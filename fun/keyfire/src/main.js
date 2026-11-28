@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=34';
-import { createSeasonalEffects } from './seasonal-effects.js?v=34';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=34';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=34';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=34';
-import { createLeaderboard } from './leaderboard.js?v=34';
-import { createEnemyMesh } from './enemy-meshes.js?v=34';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=34';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=34';
-import { createLowPolyCloud } from './lowpoly.js?v=34';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=34';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=34';
-import { createWordDeck } from './word-decks.js?v=34';
-import { createStage } from './stages.js?v=34';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=34';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=34';
-import { createStoryteller, settleLantern } from './storyteller.js?v=34';
-import { createPlasmaCannon } from './plasma-cannon.js?v=34';
-import { createRideCart } from './ride-cart.js?v=34';
+import { createKeyFireAudio } from './audio.js?v=35';
+import { createSeasonalEffects } from './seasonal-effects.js?v=35';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=35';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=35';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=35';
+import { createLeaderboard } from './leaderboard.js?v=35';
+import { createEnemyMesh } from './enemy-meshes.js?v=35';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=35';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=35';
+import { createLowPolyCloud } from './lowpoly.js?v=35';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=35';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=35';
+import { createWordDeck } from './word-decks.js?v=35';
+import { createStage } from './stages.js?v=35';
+import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=35';
+import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=35';
+import { createStoryteller, settleLantern } from './storyteller.js?v=35';
+import { createPlasmaCannon } from './plasma-cannon.js?v=35';
+import { createRideCart } from './ride-cart.js?v=35';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1156,16 +1156,7 @@ function defeatEnemy(enemy) {
     if (!advanceBossLine(enemy)) startBossDeath(enemy);
     return;
   }
-  if (enemy.isProjectile) {
-    shatterRock(enemy);
-    // A rock sets off primed chain lightning: every other rock shatters and the boss is
-    // stunned, but none of its line is finished.
-    if (powerUps.isChainLightningPrimed()) {
-      powerUps.clearChainLightningPrimed();
-      strikeWithChain(enemies.find(other => other.phraseBoss && isEnemyTargetable(other)));
-    }
-    return;
-  }
+  // Primed chain lightning goes off on a monster's or a rock's word alike.
   if (powerUps.isChainLightningPrimed()) {
     powerUps.clearChainLightningPrimed();
     enemy.dying = true;
@@ -1173,6 +1164,10 @@ function defeatEnemy(enemy) {
     activeTarget = null;
     updateHud(true);
     triggerChainLightning(enemy);
+    return;
+  }
+  if (enemy.isProjectile) {
+    shatterRock(enemy);
     return;
   }
 
@@ -1929,13 +1924,12 @@ function advanceBossLine(boss) {
   }
   boss.wordIndex += 1;
   // Primed chain lightning strikes with the next word: it finishes the rest of the line,
-  // which scores in full but is not ranked.
-  const chained = powerUps.isChainLightningPrimed();
-  if (chained) {
+  // which scores in full but is not ranked, and leaps on to the nearest other target.
+  if (powerUps.isChainLightningPrimed()) {
     powerUps.clearChainLightningPrimed();
     boss.wordIndex = boss.lineWordsList.length;
     boss.noRank = true;
-    strikeWithChain(boss);
+    triggerChainLightning(boss);
   }
   if (boss.wordIndex < boss.lineWordsList.length) {
     setBossWord(boss);
@@ -1952,10 +1946,8 @@ function advanceBossLine(boss) {
   }
 
   // A whole line: a heavy hit and a segment off the health bar.
-  // Chain lightning doubles the blow while the boss has more than two segments left.
-  const lost = chained && boss.hp > 2 ? 2 : 1;
-  boss.hp = Math.max(0, boss.hp - lost);
-  boss.lineIndex += lost;
+  boss.hp = Math.max(0, boss.hp - 1);
+  boss.lineIndex += 1;
   if (!stageWord) {
     // A whole statement or story line is ranked as one, from its first letter to its last.
     spawnRankPopup(boss, boss.prompt.replace(/[^a-z]/gi, '').length - 1);
@@ -1988,7 +1980,7 @@ function advanceBossLine(boss) {
   if (boss.hp > 0) {
     boss.stagger = 1.4;
     boss.attackTimer = Math.max(boss.attackTimer, 2.2);
-    const finished = boss.bossLines[boss.lineIndex - lost];
+    const finished = boss.bossLines[boss.lineIndex - 1];
     const next = boss.bossLines[boss.lineIndex];
     const newStage = finished.kind !== next.kind || !!finished.core !== !!next.core;
     if (boss.isClimaxBoss && newStage) {
@@ -6567,24 +6559,6 @@ function releaseChainBeams() {
   }
 }
 
-// Chain lightning in a boss fight: every rock in the air shattered and, if the boss can be
-// struck, a bolt from the cannon's core and a stun that holds off its attacks.
-function strikeWithChain(boss) {
-  playChainStrikeSound();
-  showBanner('CHAIN LIGHTNING!', 'chain-lightning');
-  weapon.cast(0, 1);
-  weapon.cast(1, 1);
-  if (boss) {
-    const to = boss.group.position.clone();
-    to.y += 1.5 * boss.group.scale.y;
-    spawnLightningVisual(weapon.origin(0), to);
-    boss.stunTimer = Math.max(boss.stunTimer || 0, CHAIN_BOSS_STUN);
-  }
-  for (const rock of enemies.filter(other => other.isProjectile && !other.dying)) shatterRock(rock, false);
-  playChainBurstSound();
-  flashLightning();
-}
-
 function burstChain(chain) {
   releaseChainBeams();
   playChainBurstSound();
@@ -6596,7 +6570,7 @@ function burstChain(chain) {
     fx.burst(reusableVector, { color: 0xffc21a, color2: 0xffffff, count: 30, speed: 8, life: 0.7, size: 0.34, up: 1.8 });
     reusableVector.y = 0.12;
     fx.ring(reusableVector, 0xffc21a, { from: 0.5, to: 4.5, life: 0.6, opacity: 0.9 });
-    defeatEnemyChainBurst(enemy);
+    defeatEnemyChainBurst(enemy, enemy === chain[0]);
   }
   flashLightning();
 }
@@ -6607,7 +6581,9 @@ function flashLightning() {
   window.setTimeout(() => lightningFlash.classList.remove('show'), 140);
 }
 
-function defeatEnemyChainBurst(enemy) {
+// `first`: the target whose word set the chain off. A boss struck first has already lost
+// its line, so only a boss the chain leaps to is stunned.
+function defeatEnemyChainBurst(enemy, first) {
   if (!enemies.includes(enemy)) return;
   const flash = new THREE.Mesh(
     new THREE.DodecahedronGeometry(0.85, 0),
@@ -6620,13 +6596,17 @@ function defeatEnemyChainBurst(enemy) {
 
   // A boss is not killed by the chain: it is stunned, a long interrupt of its attacks.
   if (enemy.isBoss) {
-    if (!enemy.dying) {
+    if (!first && !enemy.dying) {
       enemy.stunTimer = Math.max(enemy.stunTimer || 0, CHAIN_BOSS_STUN);
       playToggleSound();
     }
     return;
   }
 
+  if (enemy.isProjectile) {
+    shatterRock(enemy);
+    return;
+  }
   // Its card was hidden when the bolt marked it as dying; the popups are placed by the card.
   enemy.label.classList.remove('is-hidden');
   if (enemy.isMimic) {
