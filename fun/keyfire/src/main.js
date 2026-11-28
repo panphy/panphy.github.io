@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=32';
-import { createSeasonalEffects } from './seasonal-effects.js?v=32';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=32';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=32';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=32';
-import { createLeaderboard } from './leaderboard.js?v=32';
-import { createEnemyMesh } from './enemy-meshes.js?v=32';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=32';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=32';
-import { createLowPolyCloud } from './lowpoly.js?v=32';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=32';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=32';
-import { createWordDeck } from './word-decks.js?v=32';
-import { createStage } from './stages.js?v=32';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=32';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=32';
-import { createStoryteller, settleLantern } from './storyteller.js?v=32';
-import { createPlasmaCannon } from './plasma-cannon.js?v=32';
-import { createRideCart } from './ride-cart.js?v=32';
+import { createKeyFireAudio } from './audio.js?v=33';
+import { createSeasonalEffects } from './seasonal-effects.js?v=33';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=33';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=33';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=33';
+import { createLeaderboard } from './leaderboard.js?v=33';
+import { createEnemyMesh } from './enemy-meshes.js?v=33';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=33';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=33';
+import { createLowPolyCloud } from './lowpoly.js?v=33';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=33';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=33';
+import { createWordDeck } from './word-decks.js?v=33';
+import { createStage } from './stages.js?v=33';
+import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=33';
+import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=33';
+import { createStoryteller, settleLantern } from './storyteller.js?v=33';
+import { createPlasmaCannon } from './plasma-cannon.js?v=33';
+import { createRideCart } from './ride-cart.js?v=33';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1158,6 +1158,12 @@ function defeatEnemy(enemy) {
   }
   if (enemy.isProjectile) {
     shatterRock(enemy);
+    // A rock sets off primed chain lightning: every other rock shatters and the boss is
+    // stunned, but none of its line is finished.
+    if (powerUps.isChainLightningPrimed()) {
+      powerUps.clearChainLightningPrimed();
+      strikeWithChain(enemies.find(other => other.phraseBoss && isEnemyTargetable(other)));
+    }
     return;
   }
   if (powerUps.isChainLightningPrimed()) {
@@ -1929,7 +1935,7 @@ function advanceBossLine(boss) {
     powerUps.clearChainLightningPrimed();
     boss.wordIndex = boss.lineWordsList.length;
     boss.noRank = true;
-    strikeBossWithChain(boss);
+    strikeWithChain(boss);
   }
   if (boss.wordIndex < boss.lineWordsList.length) {
     setBossWord(boss);
@@ -6561,17 +6567,19 @@ function releaseChainBeams() {
   }
 }
 
-// Chain lightning at a boss: a bolt from the cannon's core, a stun that holds off its
-// attacks, and every rock in the air shattered.
-function strikeBossWithChain(boss) {
+// Chain lightning in a boss fight: every rock in the air shattered and, if the boss can be
+// struck, a bolt from the cannon's core and a stun that holds off its attacks.
+function strikeWithChain(boss) {
   playChainStrikeSound();
   showBanner('CHAIN LIGHTNING!', 'chain-lightning');
   weapon.cast(0, 1);
   weapon.cast(1, 1);
-  const to = boss.group.position.clone();
-  to.y += 1.5 * boss.group.scale.y;
-  spawnLightningVisual(weapon.origin(0), to);
-  boss.stunTimer = Math.max(boss.stunTimer || 0, CHAIN_BOSS_STUN);
+  if (boss) {
+    const to = boss.group.position.clone();
+    to.y += 1.5 * boss.group.scale.y;
+    spawnLightningVisual(weapon.origin(0), to);
+    boss.stunTimer = Math.max(boss.stunTimer || 0, CHAIN_BOSS_STUN);
+  }
   for (const rock of enemies.filter(other => other.isProjectile && !other.dying)) shatterRock(rock, false);
   playChainBurstSound();
   flashLightning();
