@@ -3773,7 +3773,7 @@ body.battery-saver .power-up-bar {
    each verb in the colour of what it does; then the Start key, with the best score and
    the small print under it. */
 .message-panel.is-start {
-  width: min(360px, calc(100vw - 36px));
+  width: min(420px, calc(100vw - 36px));
   justify-items: center;
   gap: 14px;
   padding: 24px 24px 16px;
@@ -3781,7 +3781,8 @@ body.battery-saver .power-up-bar {
 }
 
 .message-panel.is-start #messageKicker { order: 0; }
-.message-panel.is-start h2 { order: 1; font-size: clamp(2.1rem, 6vw, 2.8rem); }
+/* The title stays on one line, shrinking on narrow screens instead of wrapping. */
+.message-panel.is-start h2 { order: 1; font-size: clamp(1.6rem, 7.4vw, 2.7rem); white-space: nowrap; }
 .message-panel.is-start .message-copy { order: 2; }
 .message-panel.is-start > button { order: 3; margin-top: 4px; }
 .message-panel.is-start .message-score { order: 4; }
