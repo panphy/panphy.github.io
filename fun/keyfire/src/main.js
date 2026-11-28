@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=33';
-import { createSeasonalEffects } from './seasonal-effects.js?v=33';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=33';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=33';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=33';
-import { createLeaderboard } from './leaderboard.js?v=33';
-import { createEnemyMesh } from './enemy-meshes.js?v=33';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=33';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=33';
-import { createLowPolyCloud } from './lowpoly.js?v=33';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=33';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=33';
-import { createWordDeck } from './word-decks.js?v=33';
-import { createStage } from './stages.js?v=33';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=33';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=33';
-import { createStoryteller, settleLantern } from './storyteller.js?v=33';
-import { createPlasmaCannon } from './plasma-cannon.js?v=33';
-import { createRideCart } from './ride-cart.js?v=33';
+import { createKeyFireAudio } from './audio.js?v=34';
+import { createSeasonalEffects } from './seasonal-effects.js?v=34';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=34';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=34';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=34';
+import { createLeaderboard } from './leaderboard.js?v=34';
+import { createEnemyMesh } from './enemy-meshes.js?v=34';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=34';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=34';
+import { createLowPolyCloud } from './lowpoly.js?v=34';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=34';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=34';
+import { createWordDeck } from './word-decks.js?v=34';
+import { createStage } from './stages.js?v=34';
+import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=34';
+import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=34';
+import { createStoryteller, settleLantern } from './storyteller.js?v=34';
+import { createPlasmaCannon } from './plasma-cannon.js?v=34';
+import { createRideCart } from './ride-cart.js?v=34';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
