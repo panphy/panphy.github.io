@@ -241,6 +241,8 @@ const ringMaterial = new THREE.ShaderMaterial({
 });
 const rings = new THREE.Mesh(new THREE.RingGeometry(1.22, 2.29, 160, 1), ringMaterial);
 rings.rotation.x = -Math.PI / 2;
+// Hidden until applyWorld() has a map, tilt and layout for the first world.
+rings.visible = false;
 spinner.add(rings);
 
 /* Experiment rig */
@@ -257,7 +259,7 @@ rig.add(shards);
 const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
 const HUD_GAP_PX = 14;
 
-const fx = { shard: 0, shake: 0, fade: 0, ring: 0 };
+const fx = { shard: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
 const loader = new THREE.TextureLoader();
 
@@ -296,6 +298,7 @@ async function applyWorld(index) {
   spinner.rotation.y = Math.random() * Math.PI * 2;
   rings.visible = Boolean(item.rings);
   fx.fade = 0;
+  fx.ready = true;
   layout();
   return true;
 }
@@ -368,7 +371,7 @@ function burstShards() {
 
 function updateScene(dt) {
   if (!reducedMotion) spinner.rotation.y += dt * .035;
-  fx.fade = Math.min(1, fx.fade + dt * 2.4);
+  if (fx.ready) fx.fade = Math.min(1, fx.fade + dt * 2.4);
   planetMaterial.uniforms.uFade.value = fx.fade;
   ringMaterial.uniforms.uFade.value = fx.fade;
 
