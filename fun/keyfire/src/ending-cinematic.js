@@ -9,13 +9,13 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=34';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=34';
-import { createWatermill, createWindmill } from './stage-kits.js?v=34';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=34';
-import { STORY_BEATS } from './story.js?v=34';
-import { SEASON_PALETTES, FINAL_WAVE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=34';
-import { buildCannon } from './plasma-cannon.js?v=34';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=35';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=35';
+import { createWatermill, createWindmill } from './stage-kits.js?v=35';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=35';
+import { STORY_BEATS } from './story.js?v=35';
+import { SEASON_PALETTES, FINAL_WAVE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=35';
+import { buildCannon } from './plasma-cannon.js?v=35';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
