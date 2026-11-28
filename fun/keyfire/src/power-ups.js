@@ -8,6 +8,8 @@
 export const POWER_UP_TYPES = ['time_freeze', 'chain_lightning', 'shockwave', 'shield', 'railgun'];
 // The railgun's shots: each one finishes a word on its first letter.
 const RAILGUN_SHOTS = 3;
+// Seconds Shockwave stuns every monster and the boss (main.js keeps CHAIN_BOSS_STUN shorter).
+const SHOCKWAVE_STUN = 1.5;
 
 export function createPowerUpSystem({
   getMode,
@@ -237,7 +239,7 @@ export function createPowerUpSystem({
         }
         if (enemy.revealed) {
           enemy.pushbackTargetZ = Math.max(SPAWN_Z, enemy.group.position.z - 15);
-          enemy.stunTimer = 1.5;
+          enemy.stunTimer = SHOCKWAVE_STUN;
         }
       });
 

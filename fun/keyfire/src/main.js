@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=35';
-import { createSeasonalEffects } from './seasonal-effects.js?v=35';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=35';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=35';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=35';
-import { createLeaderboard } from './leaderboard.js?v=35';
-import { createEnemyMesh } from './enemy-meshes.js?v=35';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=35';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=35';
-import { createLowPolyCloud } from './lowpoly.js?v=35';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=35';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=35';
-import { createWordDeck } from './word-decks.js?v=35';
-import { createStage } from './stages.js?v=35';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=35';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=35';
-import { createStoryteller, settleLantern } from './storyteller.js?v=35';
-import { createPlasmaCannon } from './plasma-cannon.js?v=35';
-import { createRideCart } from './ride-cart.js?v=35';
+import { createKeyFireAudio } from './audio.js?v=36';
+import { createSeasonalEffects } from './seasonal-effects.js?v=36';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=36';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=36';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=36';
+import { createLeaderboard } from './leaderboard.js?v=36';
+import { createEnemyMesh } from './enemy-meshes.js?v=36';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=36';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=36';
+import { createLowPolyCloud } from './lowpoly.js?v=36';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=36';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=36';
+import { createWordDeck } from './word-decks.js?v=36';
+import { createStage } from './stages.js?v=36';
+import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=36';
+import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=36';
+import { createStoryteller, settleLantern } from './storyteller.js?v=36';
+import { createPlasmaCannon } from './plasma-cannon.js?v=36';
+import { createRideCart } from './ride-cart.js?v=36';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -98,8 +98,9 @@ const LOW_LIFE_MUSIC_THRESHOLD = 2;
 const MINION_DAMAGE = 2;
 // The railgun's colour: its shots, and the cannon's crystal while shots are left.
 const RAILGUN_COLOUR = 0xff5ad2;
-// Seconds a boss is stunned when chain lightning leaps to it.
-const CHAIN_BOSS_STUN = 5.5;
+// Seconds a boss is stunned when chain lightning finishes the last word of its line:
+// shorter than Shockwave's stun (SHOCKWAVE_STUN in power-ups.js), so that stays worth using.
+const CHAIN_BOSS_STUN = 1;
 // Bosses are drawn this much bigger than their listed scale, so they dominate
 // the scene in boss waves. The model gallery shows the listed scale.
 const BOSS_SIZE = 1.35;
@@ -1084,11 +1085,10 @@ function enterCharacter(character) {
 // one: anything with a word, a boss word included, but not what a boss throws, whose
 // units are only a key or three. The word scores in full but is not ranked.
 function fireRailgun(target) {
-  if (target.isProjectile || !powerUps.useRailgunShot()) return false;
+  if (!powerUps.useRailgunShot()) return false;
   target.noRank = true;
-  const position = target.group.position;
-  spawnRailgunShot(position);
-  playRailgunShotSound(position.x);
+  spawnRailgunShot(target);
+  playRailgunShotSound(target.group.position.x);
   kickTimer = Math.max(kickTimer, 0.45);
   hitStopTimer = Math.max(hitStopTimer, 0.07);
   // The kill's own teal beam is held back, so the shot reads as the railgun's alone.
@@ -1153,7 +1153,20 @@ function registerMistake() {
 
 function defeatEnemy(enemy) {
   if (enemy.phraseBoss) {
-    if (!advanceBossLine(enemy)) startBossDeath(enemy);
+    // Primed chain lightning goes off with a boss's word: it also clears the next word of
+    // the line, or, after the line's last word, stuns the boss briefly.
+    const chained = powerUps.isChainLightningPrimed();
+    if (chained) powerUps.clearChainLightningPrimed();
+    const lastWord = enemy.wordIndex === enemy.lineWordsList.length - 1;
+    if (!advanceBossLine(enemy)) {
+      startBossDeath(enemy);
+      return;
+    }
+    if (chained) {
+      triggerChainLightning(enemy, false);
+      if (lastWord) enemy.stunTimer = Math.max(enemy.stunTimer || 0, CHAIN_BOSS_STUN);
+      else clearBossWordWithChain(enemy);
+    }
     return;
   }
   // Primed chain lightning goes off on a monster's or a rock's word alike.
@@ -1895,11 +1908,19 @@ function hideBossHpBar() {
 }
 
 // Called for every finished word. Returns true while the boss fights on.
-function advanceBossLine(boss) {
-  typedBuffer = '';
-  activeTarget = null;
-  streak += 1;
-  score += 10 + boss.searchPrompt.length * 8;
+// Moves a boss on by one word. `cleared`: chain lightning took the word, not typing, so it
+// scores nothing and its line is not ranked.
+function advanceBossLine(boss, cleared = false) {
+  if (!cleared || activeTarget === boss) {
+    typedBuffer = '';
+    activeTarget = null;
+  }
+  if (cleared) {
+    boss.noRank = true;
+  } else {
+    streak += 1;
+    score += 10 + boss.searchPrompt.length * 8;
+  }
   boss.flinch = 1;
   // In a word stage, the word or long term that this word completes, if it completes one.
   const slot = boss.stageSlots?.[boss.wordIndex];
@@ -1907,7 +1928,7 @@ function advanceBossLine(boss) {
   if (stageWord) {
     // A word in a word stage lands like a kill: a beam, a piece knocked off, a flinch.
     const letters = buildSearchPrompt(stageWord.term).length;
-    score += 30 + letters * 6;
+    if (!cleared) score += 30 + letters * 6;
     if (!encounteredTerms.some(t => t.term === stageWord.term)) {
       encounteredTerms.push({ term: stageWord.term, definition: stageWord.definition || null, defeated: true });
     }
@@ -1923,14 +1944,6 @@ function advanceBossLine(boss) {
     spawnRankPopup(boss, letters - 1);
   }
   boss.wordIndex += 1;
-  // Primed chain lightning strikes with the next word: it finishes the rest of the line,
-  // which scores in full but is not ranked, and leaps on to the nearest other target.
-  if (powerUps.isChainLightningPrimed()) {
-    powerUps.clearChainLightningPrimed();
-    boss.wordIndex = boss.lineWordsList.length;
-    boss.noRank = true;
-    triggerChainLightning(boss);
-  }
   if (boss.wordIndex < boss.lineWordsList.length) {
     setBossWord(boss);
     if (stageWord) playDefeatSound(boss);
@@ -3903,8 +3916,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   // The gun points straight at the spot its bolts strike, the middle of the target.
   let aimPoint = null;
   if (activeTarget && !activeTarget.dying) {
-    aimPoint = cannonAimPoint.copy(activeTarget.group.position);
-    aimPoint.y += (activeTarget.isBoss ? 1.2 : 0.9) * activeTarget.group.scale.y;
+    aimPoint = strikePoint(activeTarget, cannonAimPoint);
   }
   weapon.update(seconds, envDelta, {
     target: aimPoint,
@@ -4908,11 +4920,18 @@ function glowColor(hex, gain = GLOW_GAIN) {
 // teal beam, so a railgun kill is unmistakable.
 const RAILGUN_RINGS = 9;
 let railgunFiring = false;
-function spawnRailgunShot(targetPosition) {
+// Where the gun aims and its shots and bolts strike: the middle of a monster or a boss, the
+// centre of a rock or satellite.
+function strikePoint(enemy, out = new THREE.Vector3()) {
+  out.copy(enemy.group.position);
+  if (!enemy.isProjectile && !enemy.satellite) out.y += (enemy.isBoss ? 1.2 : 0.9) * enemy.group.scale.y;
+  return out;
+}
+
+function spawnRailgunShot(target) {
   weapon.cast(1, 1);
   weapon.cast(0, 1);
-  const end = targetPosition.clone();
-  end.y += 1.2;
+  const end = strikePoint(target);
   weapon.pointAt(end);
   const start = weapon.origin(1);
   const distance = start.distanceTo(end);
@@ -6475,10 +6494,13 @@ function clearBannerTimers() {
 
 // Chain lightning: the bolt strikes the monster whose word was just typed, then leaps
 // to the nearest other target. A monster it reaches dies too; a boss is stunned instead.
-function triggerChainLightning(firstEnemy) {
+// The chain strikes `firstEnemy` and, with `leap`, leaps on to one more target: in a boss
+// fight the boss's word if it can be typed, otherwise the nearest target.
+function triggerChainLightning(firstEnemy, leap = true) {
   const origin = firstEnemy.group.position;
-  const hop = enemies
-    .filter(enemy => enemy !== firstEnemy && isEnemyTargetable(enemy))
+  const bossWord = enemies.find(enemy => enemy.phraseBoss && enemy !== firstEnemy && !enemy.shielded && isEnemyTargetable(enemy));
+  const hop = !leap ? null : bossWord || enemies
+    .filter(enemy => enemy !== firstEnemy && !enemy.shielded && isEnemyTargetable(enemy))
     .sort((a, b) => a.group.position.distanceToSquared(origin) - b.group.position.distanceToSquared(origin))[0];
 
   playChainStrikeSound();
@@ -6490,8 +6512,7 @@ function triggerChainLightning(firstEnemy) {
   const chain = [firstEnemy];
   let from = weapon.origin(0);
   const strike = (enemy) => {
-    const to = enemy.group.position.clone();
-    to.y += 0.8;
+    const to = strikePoint(enemy);
     spawnLightningVisual(from, to, true);
     from = to;
   };
@@ -6559,6 +6580,12 @@ function releaseChainBeams() {
   }
 }
 
+// Chain lightning takes a boss's current word, as if it had been typed (but unscored).
+function clearBossWordWithChain(boss) {
+  if (boss.dying || !enemies.includes(boss) || boss.rail?.phase !== 'boss' || boss.shielded) return;
+  if (!advanceBossLine(boss, true)) startBossDeath(boss);
+}
+
 function burstChain(chain) {
   releaseChainBeams();
   playChainBurstSound();
@@ -6581,25 +6608,21 @@ function flashLightning() {
   window.setTimeout(() => lightningFlash.classList.remove('show'), 140);
 }
 
-// `first`: the target whose word set the chain off. A boss struck first has already lost
-// its line, so only a boss the chain leaps to is stunned.
+// `first`: the target whose word set the chain off. A boss struck first has already been
+// dealt with (defeatEnemy); one the chain leaps to loses a word here.
 function defeatEnemyChainBurst(enemy, first) {
   if (!enemies.includes(enemy)) return;
   const flash = new THREE.Mesh(
     new THREE.DodecahedronGeometry(0.85, 0),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
   );
-  flash.position.copy(enemy.group.position);
-  flash.position.y += 0.8;
+  strikePoint(enemy, flash.position);
   effectsGroup.add(flash);
   beams.push({ kind: 'beam_flash', mesh: flash, life: 0.15, maxLife: 0.15 });
 
-  // A boss is not killed by the chain: it is stunned, a long interrupt of its attacks.
+  // A boss is not killed by the chain. One it leaps to loses its current word.
   if (enemy.isBoss) {
-    if (!first && !enemy.dying) {
-      enemy.stunTimer = Math.max(enemy.stunTimer || 0, CHAIN_BOSS_STUN);
-      playToggleSound();
-    }
+    if (!first && enemy.phraseBoss) clearBossWordWithChain(enemy);
     return;
   }
 
