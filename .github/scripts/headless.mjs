@@ -46,6 +46,8 @@ function findChrome() {
 
 const LAUNCH_ATTEMPTS = 3;
 const LAUNCH_TIMEOUT_MS = 20000;
+// How long Chrome gets to quit before it is killed outright.
+const CHROME_EXIT_TIMEOUT_MS = 5000;
 
 // Starts Chrome on a free debugging port (it writes the port to DevToolsActivePort in its profile)
 // and connects to its tab. Resolves { chrome, profile, port, socket }, or rejects with the reason and the
@@ -59,6 +61,7 @@ async function launchChrome(chromePath) {
     ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
     'about:blank'
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const closed = new Promise((done) => { chrome.once('exit', done); chrome.once('error', done); });
   let stderr = '';
   chrome.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-4000); });
   let exited = null;
@@ -87,11 +90,22 @@ async function launchChrome(chromePath) {
     } catch { /* not up yet */ }
     if (!socket) await sleep(200);
   }
-  if (socket) return { chrome, profile, port, socket };
-  chrome.kill('SIGKILL');
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome may still hold it */ }
+  if (socket) return { chrome, closed, profile, port, socket };
+  await stopChrome(chrome, closed, profile);
   const tail = stderr.trim().split('\n').slice(-15).join('\n');
   throw new Error(tail ? `${reason}. Chrome said:\n${tail}` : reason);
+}
+
+// Stops Chrome and deletes its profile. Chrome writes to the profile until it has exited, so
+// deleting it any sooner leaves the folder behind in the temp directory.
+async function stopChrome(chrome, closed, profile) {
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    chrome.kill();
+    const forced = setTimeout(() => chrome.kill('SIGKILL'), CHROME_EXIT_TIMEOUT_MS);
+    await closed;
+    clearTimeout(forced);
+  }
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the OS clears temp files */ }
 }
 
 // Opens another tab and connects to it.
@@ -183,14 +197,13 @@ export async function checkPages(items, { tabs: wanted = 1, setup = async () => 
     server.close();
     process.exit(2);
   }
-  const { chrome, profile, port, socket } = launched;
+  const { chrome, closed, profile, port, socket } = launched;
   const tabs = [];
-  const cleanUp = () => {
+  const cleanUp = async () => {
     for (const tab of tabs) tab.close();
     try { socket.close(); } catch { /* already closed */ }
-    chrome.kill();
     server.close();
-    try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome may still hold it */ }
+    await stopChrome(chrome, closed, profile);
   };
 
   try {
@@ -215,10 +228,10 @@ export async function checkPages(items, { tabs: wanted = 1, setup = async () => 
         flush();
       }
     }));
-    cleanUp();
+    await cleanUp();
   } catch (error) {
     console.error(error.message);
-    cleanUp();
+    await cleanUp();
     process.exit(2);
   }
 }
