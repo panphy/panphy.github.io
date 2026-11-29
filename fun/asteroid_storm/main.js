@@ -3,13 +3,13 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-scroll';
-import { createAudio } from './audio.js?v=20261129-scroll';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-scroll';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-scroll';
-import { mountTitle } from './title.js?v=20261129-scroll';
-import { createJoystick } from './joystick.js?v=20261129-scroll';
-import { createPilot } from './pilot.js?v=20261129-scroll';
+} from './art.js?v=20261129-level';
+import { createAudio } from './audio.js?v=20261129-level';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-level';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-level';
+import { mountTitle } from './title.js?v=20261129-level';
+import { createJoystick } from './joystick.js?v=20261129-level';
+import { createPilot } from './pilot.js?v=20261129-level';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1960,9 +1960,8 @@ function placeJoystick() {
   if (docked && pad.parentElement !== padDock) padDock.append(pad);
   else if (!docked && pad.parentElement !== padHome) padHome.insertBefore(pad, soundSpot);
   padDock.hidden = !docked;
-  padDock.parentElement.classList.toggle('is-docked', docked);
-  // The description box scrolls while docked, so it takes keyboard focus then.
-  if (docked) trophyDetail.tabIndex = 0;
+  // Beside the game the trophy description scrolls (style.css), so it takes keyboard focus then.
+  if (wideLayout.matches && !phoneSideways.matches) trophyDetail.tabIndex = 0;
   else trophyDetail.removeAttribute('tabindex');
 }
 for (const q of [wideLayout, anyTouch, phoneSideways]) q.addEventListener('change', placeJoystick);
