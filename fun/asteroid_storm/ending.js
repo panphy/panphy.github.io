@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-flame';
-import { createPilot } from './pilot.js?v=20261129-flame';
-import { createShip3D } from './ship3d.js?v=20261129-flame';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-heading';
+import { createPilot } from './pilot.js?v=20261129-heading';
+import { createShip3D } from './ship3d.js?v=20261129-heading';
 
 export const FILM_LENGTH = 31; // s
 
@@ -41,6 +41,19 @@ const SUBTITLES = [
 const CUES = [[6.25, 'flyby'], [17.9, 'jump'], [28.65, 'rumble']];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Which way a ship posed with this yaw and pitch is flying, in the stars' coordinates (y down).
+// Stars and rocks stream back along it, so their vanishing point is where the nose points.
+const headingOf = (yaw, pitch) => [Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+// The chase camera rides above the line the ship flies along, so the ship sits below the
+// vanishing point with its nose toward it and its top in view.
+const CHASE_PITCH = 0.06;
+const CHASE_AT = [0, -0.95, 3.6];
+// The deep-space shot: the ship flies straight along this line, nose first.
+const DEEP_FROM = [-2.4, -1.0, 4.2];
+const DEEP_PATH = [15, 1.9, 26];
+const DEEP_YAW = Math.atan2(DEEP_PATH[0], DEEP_PATH[2]);
+const DEEP_PITCH = Math.atan2(DEEP_PATH[1], Math.hypot(DEEP_PATH[0], DEEP_PATH[2]));
 const ease = (p) => p * p * (3 - 2 * p);
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const bayer = (x, y) => BAYER4[(y & 3) * 4 + (x & 3)];
@@ -166,6 +179,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
   let lastPass = -1;
   let smiled = 0;
   let ctx = null;
+  let flow = [0, 0, 1]; // the camera's direction of travel, which the stars stream back along
 
   const pick = (list) => list[Math.floor(rng() * list.length)];
 
@@ -210,7 +224,9 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
   function flyStars(dt, speed) {
     for (const s of stars) {
       s.pz = s.z;
-      s.z -= speed * dt;
+      s.x -= flow[0] * speed * dt;
+      s.y -= flow[1] * speed * dt;
+      s.z -= flow[2] * speed * dt;
       if (s.z < 6) {
         Object.assign(s, newStar(900 + rng() * 100));
         s.pz = s.z;
@@ -226,6 +242,8 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     }
     const shot = shotAt(t);
     const lt = t - shot.from;
+    // The chase shots travel with the ship; the others drift slowly straight ahead.
+    flow = shot.name === 'breakout' || shot.name === 'jump' ? headingOf(0, CHASE_PITCH) : [0, 0, 1];
     if (shot.name === 'breakout') {
       const speed = calm ? 110 : 420;
       flyStars(dt, speed * 0.5);
@@ -233,7 +251,9 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
       spawnBudget += dt * Math.max(0, 16 - lt * 3.6) * (calm ? 0.4 : 1);
       while (spawnBudget >= 1) { spawnBudget -= 1; rocks.push(newRock(1000)); }
       for (const r of rocks) {
-        r.z -= speed * dt;
+        r.x -= flow[0] * speed * dt;
+        r.y -= flow[1] * speed * dt;
+        r.z -= flow[2] * speed * dt;
         r.frame += r.spin * dt;
         if (!r.passed && r.z < 70) {
           r.passed = true;
@@ -288,7 +308,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
       if (x < -2 || x > W + 2 || y < TOP - 2 || y > BOTTOM + 2) continue;
       const color = s.z > 650 ? '#3b3f6b' : s.z > 350 ? '#7f86b8' : s.z > 160 ? PAL.pale : PAL.white;
       if (stretch > 0) {
-        const [px, py] = project(s.x, s.y, s.z + stretch, cx, cy);
+        const [px, py] = project(s.x + flow[0] * stretch, s.y + flow[1] * stretch, s.z + flow[2] * stretch, cx, cy);
         const n = Math.min(70, Math.ceil(Math.hypot(x - px, y - py)));
         ctx.fillStyle = color;
         for (let k = 0; k <= n; k += 1) {
@@ -346,9 +366,10 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     // Chase camera, just above and behind: the ship weaves and banks through the last rocks.
     const shake = calm ? 0 : Math.max(0, 1 - lt / 3);
     const weave = Math.sin(t * 1.3);
+    // Weaving: the nose turns the way the ship is sliding, and it banks into each turn.
     drawShip3D({
-      at: [weave * 0.3, -0.72 + Math.sin(t * 2.1) * 0.03, 3.6],
-      roll: -Math.cos(t * 1.3) * 0.3, yaw: Math.cos(t * 1.3) * 0.08, pitch: 0.3,
+      at: [CHASE_AT[0] + weave * 0.3, CHASE_AT[1] + Math.sin(t * 2.1) * 0.03, CHASE_AT[2]],
+      roll: -Math.cos(t * 1.3) * 0.3, yaw: Math.cos(t * 1.3) * 0.08, pitch: CHASE_PITCH,
     }, { cx: CX + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0) });
   }
 
@@ -363,9 +384,11 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     // The ship roars over the camera, underside and engine toward us, rolling as it goes, and
     // flies on towards the glow.
     const fly = Math.max(0, lt - 0.2);
+    // It flies straight ahead, level, so its nose points at the glow it shrinks toward; only
+    // the roll changes.
     drawShip3D({
-      at: [0.1 - fly * 0.02, 0.62 - fly * 0.04, 1.7 + 3.1 * fly ** 1.5],
-      roll: 0.45 - Math.min(fly, 3) * 0.2, pitch: -0.42 + Math.min(fly, 4) * 0.06, yaw: -0.04,
+      at: [0.1, 0.62, 1.7 + 3.1 * fly ** 1.5],
+      roll: 0.45 - Math.min(fly, 3) * 0.2, pitch: 0, yaw: 0,
     }, { cy: CY - 22 });
   }
 
@@ -403,9 +426,11 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     const stretch = calm ? 0 : 6 + 600 * p ** 3;
     drawStars({ stretch });
     const shake = calm ? 0 : p * 1.5;
+    // The ship pulls ahead along its own line of flight as the drive kicks in.
+    const ahead = p * 1.2;
     drawShip3D({
-      at: [Math.sin(t * 0.9) * 0.08, -0.75 + p * 0.25, 3.8 + p * 1.2],
-      roll: Math.sin(t * 0.7) * 0.12, pitch: 0.4,
+      at: [CHASE_AT[0], CHASE_AT[1] + Math.sin(CHASE_PITCH) * ahead, CHASE_AT[2] + Math.cos(CHASE_PITCH) * ahead],
+      roll: Math.sin(t * 0.7) * 0.12, pitch: CHASE_PITCH,
     }, { cx: CX + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0), boost: calm ? 0 : p * 3 });
     // The jump: a flash of white that the next shot fades out of.
     if (!calm && lt > 3.9) {
@@ -421,8 +446,8 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     // The ship, in three-quarter view, banks away toward the giant.
     const p = ease(clamp(lt / 5.2, 0, 1)) * 0.6 + clamp(lt / 5.2, 0, 1) * 0.4;
     drawShip3D({
-      at: [-2.4 + p * 15, -1.0 + p * 1.9, 4.2 + p * 26],
-      yaw: 0.6, roll: -0.35 + p * 0.15, pitch: 0.3,
+      at: DEEP_FROM.map((v, k) => v + DEEP_PATH[k] * p),
+      yaw: DEEP_YAW, pitch: DEEP_PITCH, roll: -0.25,
     });
     // White from the jump clears over the first second.
     if (!calm && lt < 1) {
