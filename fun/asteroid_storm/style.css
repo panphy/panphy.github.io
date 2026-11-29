@@ -107,13 +107,14 @@ h1 { margin: 0; }
 }
 
 .cabinet { grid-area: game; min-width: 0; }
-.layout > .board:not(.trophies) { grid-area: board; }
-.side { grid-area: trophies; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.side-left { grid-area: board; }
+.side-right { grid-area: trophies; }
 
 /* On wide touch screens (tablets held sideways, touchscreen PCs) main.js moves the touch pad
    here, under the trophy case. */
-.pad-dock { display: flex; justify-content: center; padding: 12px; }
-.pad-dock .joystick { display: block; width: 144px; height: 144px; }
+.pad-dock { display: flex; justify-content: center; padding: 8px; }
+.pad-dock .joystick { display: block; }
 
 /* The pilot portrait sits under the leaderboard, only while the side columns are beside the game. */
 .pilot { display: none; }
@@ -475,16 +476,15 @@ html.is-fill #game { max-height: none; }
   .trophy-grid { gap: 5px; }
   .trophy { min-height: 48px; padding: 3px; }
   .trophy img { width: 40px; height: 40px; }
-  .layout { grid-template-areas: "board game trophies" "pilot game trophies"; grid-template-rows: auto 1fr; }
-  .layout > .board.pilot { grid-area: pilot; display: flex; justify-content: center; align-items: center; padding: 9px; }
-  /* The three columns end level with the tallest: the pilot panel and the trophy description
-     take up the slack, and Pause and Sound sit at the foot of the game column. The trophy
-     description fills what is left and scrolls, so choosing a trophy never moves anything. */
-  .layout { align-items: stretch; }
-  .cabinet { display: flex; flex-direction: column; }
-  .controls { margin-top: auto; padding-top: 12px; }
+  .layout > .side-left .pilot { display: flex; justify-content: center; align-items: center; padding: 9px; }
+  /* The side columns end level with the bottom of the game screen (Pause and Sound hang below
+     it): levelColumns in main.js sets --col-h to the screen's height, or to the taller side
+     column's when one cannot shrink that far. The pilot panel and the trophy description take
+     up the slack; the description scrolls, so choosing a trophy never moves anything. */
+  .side { min-height: var(--col-h, auto); }
+  .pilot { flex: 1; }
   .trophies { flex: 1; display: flex; flex-direction: column; }
-  .trophy-detail { flex: 1 1 auto; height: 0; min-height: 4.6em; overflow-y: auto; overscroll-behavior: contain; }
+  .trophy-detail { flex: 1 1 auto; height: 0; min-height: 3em; overflow-y: auto; overscroll-behavior: contain; }
   .trophy-detail p:last-child { margin-bottom: 0; }
   .clear-records { flex: none; }
 }
@@ -525,7 +525,7 @@ html.is-fill #game { max-height: none; }
 /* Phones held sideways: the game takes the full height on the left, and a side column on the
    right holds the home link and title at the top with the touch pad and buttons below. */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
-  .layout > .board.pilot { display: none; }
+  .layout > .side-left .pilot { display: none; }
   body { --side: 200px; --game-h: calc(100dvh - var(--standalone-top, 0px) - 32px); padding-top: 10px; }
   .topbar {
     position: absolute;
