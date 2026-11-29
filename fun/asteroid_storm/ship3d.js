@@ -7,11 +7,11 @@
 // Model space: x right, y up, z forward (the nose), about 2 units long and 1.6 across the wings. Camera
 // space is the same with the camera at the origin looking along +z; a point lands on screen at
 // (cx + x * f / z, cy - y * f / z).
-import { W, H, PAL } from './art.js?v=20261129-fair';
+import { W, H, PAL } from './art.js?v=20261129-tidy';
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const NEAR = 0.2; // triangles with a corner closer than this are left out
-// Where the burn glows: [x, y, z, size] for the main engine and the two pods.
+// Where the exhaust plumes start: [x, y, z, size] for the main engine and the two pods.
 const NOZZLES = [[0, 0, -0.95, 1], [0.32, -0.07, -0.89, 0.55], [-0.32, -0.07, -0.89, 0.55]];
 
 // Shading ramps, dark to light, for each material.
@@ -257,7 +257,7 @@ export function createShip3D() {
     const y0 = Math.max(clip[0], Math.floor(minY) - 1);
     const x1 = Math.min(W - 1, Math.ceil(maxX) + 1);
     const y1 = Math.min(clip[1] - 1, Math.ceil(maxY) + 1);
-    if (x1 < x0 || y1 < y0) return engine();
+    if (x1 < x0 || y1 < y0) return;
     for (let y = y0; y <= y1; y += 1) {
       pixels.fill(0, y * W + x0, y * W + x1 + 1);
       depth.fill(0, y * W + x0, y * W + x1 + 1);
@@ -271,7 +271,7 @@ export function createShip3D() {
         if ((x > x0 && pixels[i - 1] && pixels[i - 1] !== INK) || (x < x1 && pixels[i + 1] && pixels[i + 1] !== INK)
           || (y > y0 && pixels[i - W] && pixels[i - W] !== INK) || (y < y1 && pixels[i + W] && pixels[i + W] !== INK)) {
           pixels[i] = INK;
-          depth[i] = -1; // marks an outline pixel, so its neighbours don't spread it
+          depth[i] = -1; // behind everything, so an exhaust plume can cover the outline
         }
       }
     }
@@ -298,23 +298,6 @@ export function createShip3D() {
     }
     g.putImageData(image, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     ctx.drawImage(canvas, x0, y0, x1 - x0 + 1, y1 - y0 + 1, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-    return engine();
-
-    // The nozzles (main engine, then the two pods) that face the camera, each with its
-    // screen position, how big a unit is there, and its share of the burn.
-    function engine() {
-      const out = [];
-      for (const [x, y, z, power] of NOZZLES) {
-        const p = place([x, y, z]);
-        const q = place([x, y, z + 0.4]);
-        if (p[2] < NEAR) continue;
-        const back = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-        if (back[0] * p[0] + back[1] * p[1] + back[2] * p[2] > 0) continue;
-        const unit = (f * (pose.size || 1)) / p[2];
-        out.push({ x: cx + (p[0] * f) / p[2], y: cy - (p[1] * f) / p[2], unit, power });
-      }
-      return out;
-    }
   }
 
   // Fills one triangle into the buffer, testing depth by 1/z (larger is nearer).
