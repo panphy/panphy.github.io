@@ -467,7 +467,7 @@ const ESCAPE_CELL = 10; // px
 const HELD_RETRY = 0.3; // s before a held-back hazard is tried again
 const ESCAPE_COLS = Math.ceil(W / ESCAPE_CELL);
 const ESCAPE_ROWS = Math.ceil(H / ESCAPE_CELL);
-const ESCAPE_STEP = 0.1; // s
+const ESCAPE_STEP = 0.05; // s: short enough that the ship moves at most one cell (diagonals too) a step
 const ESCAPE_HORIZON = 1.6; // s looked ahead
 const ESCAPE_REACT = 0.25; // s the pilot is given to react before moving
 const ESCAPE_MARGIN = 3; // px of room kept from every hazard
@@ -478,15 +478,18 @@ let escapeNext = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
 const escapeOffsets = new Map(); // cells within each whole-cell radius
 let escapeCache = { at: -1, ok: true }; // the check without a new hazard, once per step
 
+// The cells within `radius` cells (a real number) of a cell, itself included.
 function offsetsWithin(radius) {
-  if (!escapeOffsets.has(radius)) {
+  const key = Math.round(radius * 100);
+  if (!escapeOffsets.has(key)) {
     const list = [];
-    for (let dy = -radius; dy <= radius; dy += 1) {
-      for (let dx = -radius; dx <= radius; dx += 1) if (dx * dx + dy * dy <= radius * radius) list.push([dx, dy]);
+    const span = Math.floor(radius);
+    for (let dy = -span; dy <= span; dy += 1) {
+      for (let dx = -span; dx <= span; dx += 1) if (dx * dx + dy * dy <= radius * radius) list.push([dx, dy]);
     }
-    escapeOffsets.set(radius, list);
+    escapeOffsets.set(key, list);
   }
-  return escapeOffsets.get(radius);
+  return escapeOffsets.get(key);
 }
 
 // Where every rock and comet will be at each look-ahead step, `k` being the world's speed
@@ -602,7 +605,7 @@ function escapeExists(extra) {
   const movers = predictMovers(extra, k, steps);
   // A black hole's pull drags at the ship, so near one it is counted as slower.
   const pulled = state.wells.length + extra.wells.length > 0 ? WELL_PULL * WELL_SIZE[1] : 0;
-  const stride = offsetsWithin(Math.max(1, Math.floor(((shipSpeed() - pulled) * ESCAPE_STEP) / ESCAPE_CELL)));
+  const stride = offsetsWithin(Math.max(1, ((shipSpeed() - pulled) * ESCAPE_STEP) / ESCAPE_CELL));
   escapeReach.fill(0);
   const col = Math.min(ESCAPE_COLS - 1, Math.max(0, Math.floor(s.x / ESCAPE_CELL)));
   const row = Math.min(ESCAPE_ROWS - 1, Math.max(0, Math.floor(s.y / ESCAPE_CELL)));
