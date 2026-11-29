@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=36';
-import { createSeasonalEffects } from './seasonal-effects.js?v=36';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=36';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=36';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=36';
-import { createLeaderboard } from './leaderboard.js?v=36';
-import { createEnemyMesh } from './enemy-meshes.js?v=36';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=36';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=36';
-import { createLowPolyCloud } from './lowpoly.js?v=36';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=36';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=36';
-import { createWordDeck } from './word-decks.js?v=36';
-import { createStage } from './stages.js?v=36';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=36';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=36';
-import { createStoryteller, settleLantern } from './storyteller.js?v=36';
-import { createPlasmaCannon } from './plasma-cannon.js?v=36';
-import { createRideCart } from './ride-cart.js?v=36';
+import { createKeyFireAudio } from './audio.js?v=37';
+import { createSeasonalEffects } from './seasonal-effects.js?v=37';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=37';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=37';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=37';
+import { createLeaderboard } from './leaderboard.js?v=37';
+import { createEnemyMesh } from './enemy-meshes.js?v=37';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=37';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=37';
+import { createLowPolyCloud } from './lowpoly.js?v=37';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=37';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=37';
+import { createWordDeck } from './word-decks.js?v=37';
+import { createStage } from './stages.js?v=37';
+import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=37';
+import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=37';
+import { createStoryteller, settleLantern } from './storyteller.js?v=37';
+import { createPlasmaCannon } from './plasma-cannon.js?v=37';
+import { createRideCart } from './ride-cart.js?v=37';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1862,6 +1862,8 @@ function spawnPhraseBoss() {
   boss.lineIndex = 0;
   boss.hp = lines.length;
   boss.maxHp = lines.length;
+  boss.totalWords = lines.reduce((sum, line) => sum + lineWords(line).length, 0);
+  boss.wordsDone = 0;
   boss.damage = 0;
   const standY = boss.baseY;
   boss.rail = { phase: 'boss-entry', t: 0, from: new THREE.Vector3(0, standY + 14, boss.standZ - 4), to: new THREE.Vector3(0, standY, boss.standZ) };
@@ -1889,18 +1891,19 @@ function showBossHpBar(boss) {
     bossHpBar.setAttribute('role', 'img');
     document.getElementById('app').append(bossHpBar);
   }
-  bossHpBar.innerHTML = `<span class="boss-hp-name">${escapeHtml(boss.type.name)}</span><span class="boss-hp-segments">${'<i></i>'.repeat(boss.maxHp)}</span><span class="boss-beam" hidden><i></i></span>`;
+  bossHpBar.innerHTML = `<span class="boss-hp-name">${escapeHtml(boss.type.name)}</span><span class="boss-hp-track"><i></i></span><span class="boss-beam" hidden><i></i></span>`;
   bossHpBar.style.setProperty('--boss-accent', hexColor(boss.type.trim));
   bossHpBar.hidden = false;
   updateBossHpBar(boss);
 }
 
+// The bar is the share of the boss's words still to type: every word of every stage
+// counts the same, so it drains word by word.
 function updateBossHpBar(boss) {
   if (!bossHpBar) return;
-  bossHpBar.setAttribute('aria-label', `${boss.type.name}: ${boss.hp} of ${boss.maxHp} stages left`);
-  bossHpBar.querySelectorAll('.boss-hp-segments i').forEach((segment, index) => {
-    segment.classList.toggle('is-gone', index >= boss.hp);
-  });
+  const left = Math.max(0, boss.totalWords - boss.wordsDone);
+  bossHpBar.setAttribute('aria-label', `${boss.type.name}: ${Math.round((left / boss.totalWords) * 100)}% health left`);
+  bossHpBar.style.setProperty('--boss-hp', String(left / boss.totalWords));
 }
 
 function hideBossHpBar() {
@@ -1921,6 +1924,7 @@ function advanceBossLine(boss, cleared = false) {
     streak += 1;
     score += 10 + boss.searchPrompt.length * 8;
   }
+  boss.wordsDone += 1;
   boss.flinch = 1;
   // In a word stage, the word or long term that this word completes, if it completes one.
   const slot = boss.stageSlots?.[boss.wordIndex];
@@ -1946,6 +1950,7 @@ function advanceBossLine(boss, cleared = false) {
   boss.wordIndex += 1;
   if (boss.wordIndex < boss.lineWordsList.length) {
     setBossWord(boss);
+    updateBossHpBar(boss);
     if (stageWord) playDefeatSound(boss);
     else playTypeSound(1);
     hitEnemyWithLetter(boss);
@@ -3077,7 +3082,7 @@ const BAT_GOALS = [15, 20];
 const BAT_TIME = 30;
 const BATS_AT_ONCE = 5;
 const BAT_INTRO_TIME = 2.6;
-const BAT_BONUS = 1500;
+const BAT_BONUS = 500;
 // Where the bats flit, spread across the sky and well apart, so their cards do not
 // crowd one another. Each live bat takes a free spot.
 const BAT_SPOTS = [
