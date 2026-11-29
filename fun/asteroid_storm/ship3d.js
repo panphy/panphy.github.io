@@ -7,7 +7,7 @@
 // Model space: x right, y up, z forward (the nose), about 2 units long and 1.6 across the wings. Camera
 // space is the same with the camera at the origin looking along +z; a point lands on screen at
 // (cx + x * f / z, cy - y * f / z).
-import { W, H, PAL } from './art.js?v=20261129-encore';
+import { W, H, PAL } from './art.js?v=20261129-fair';
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const NEAR = 0.2; // triangles with a corner closer than this are left out

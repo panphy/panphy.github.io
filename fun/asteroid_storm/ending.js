@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-encore';
-import { createPilot } from './pilot.js?v=20261129-encore';
-import { createShip3D } from './ship3d.js?v=20261129-encore';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-fair';
+import { createPilot } from './pilot.js?v=20261129-fair';
+import { createShip3D } from './ship3d.js?v=20261129-fair';
 
 export const FILM_LENGTH = 34; // s
 
@@ -172,6 +172,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
 
   let t = 0;
   let calm = false; // reduced motion: no rushing rocks, streaks or flash
+  let god = false; // god mode: the pilot is in gold
   let cue = 0;
   let stars = [];
   let rocks = [];
@@ -203,6 +204,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
 
   function start(options = {}) {
     calm = Boolean(options.calm);
+    god = Boolean(options.god);
     t = 0;
     cue = 0;
     stars = Array.from({ length: 220 }, () => newStar());
@@ -274,7 +276,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
       // Tense at first, then the relief arrives as a smile.
       if (lt > 1.6 && smiled === 0) { pilot.react('capsule'); smiled = 1; }
       if (lt > 3.6 && smiled === 1) { pilot.react('capsule'); smiled = 2; }
-      pilot.frame(dt, { danger: lt < 1.4 ? 0.55 : 0, threat: 0 });
+      pilot.frame(dt, { danger: lt < 1.4 ? 0.55 : 0, threat: 0, god });
     } else if (shot.name === 'jump') {
       const p = clamp(lt / 4.2, 0, 1);
       flyStars(dt, calm ? 40 + 120 * p : 30 + 2400 * p ** 3);

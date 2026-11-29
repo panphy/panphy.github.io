@@ -67,8 +67,10 @@ function mixHex(a, b, k) {
   return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * clamp(k, 0, 1))).join(',')})`;
 }
 
-// The helmet shell never changes, so it is drawn once.
-function helmetLayer() {
+// The helmet shell never changes, so it is drawn once: in silver, and in gold for god mode.
+const SILVER = [C.pale, C.steel, C.slate];
+const GOLD_SUIT = ['#fff1c2', C.gold, C.amber];
+function helmetLayer([light, mid, dark] = SILVER) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 32;
   const g = cv.getContext('2d');
@@ -78,7 +80,7 @@ function helmetLayer() {
       if (!inside(x, y)) continue;
       const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
       const s = ((x - 16) / 12.6) * 0.6 + ((y - 15) / 13.6) * 0.6;
-      g.fillStyle = edge ? C.ink : s < 0.12 ? C.pale : s < 0.5 ? C.steel : C.slate;
+      g.fillStyle = edge ? C.ink : s < 0.12 ? light : s < 0.5 ? mid : dark;
       g.fillRect(x, y, 1, 1);
     }
   }
@@ -94,9 +96,12 @@ function drawFace(g, helmet, P, t) {
   const look = clamp(Math.round(P.gazeX * 1.4), -1, 1);
   g.clearRect(0, 0, 32, 32);
 
-  // Suit collar, helmet, stripe, ear pods with blinking lights.
-  R(5, 26, 22, 6, C.ink); R(6, 27, 20, 5, C.hull); R(6, 27, 20, 1, C.hullDark); R(20, 29, 2, 2, C.gold);
-  g.drawImage(helmet, 0, 0);
+  // Suit collar, helmet, stripe, ear pods with blinking lights; all gold in god mode.
+  const golden = P.gold > 0.5;
+  const suit = golden ? C.gold : C.hull;
+  const suitDark = golden ? C.amber : C.hullDark;
+  R(5, 26, 22, 6, C.ink); R(6, 27, 20, 5, suit); R(6, 27, 20, 1, suitDark); R(20, 29, 2, 2, golden ? C.white : C.gold);
+  g.drawImage(golden ? helmet.gold : helmet.silver, 0, 0);
   for (let y = 2; y < 8; y += 1) { R(14 + fs, y, 3, 1, C.hull); px(17 + fs, y, C.hullDark); }
   if (P.dead > 0.5) [[20, 3], [21, 4], [21, 5], [22, 6], [23, 6], [24, 7]].forEach(([x, y]) => px(x, y, C.ink));
   const led = Math.sin(t * 3.2) > -0.2 ? C.gold : C.hullDark;
@@ -310,7 +315,7 @@ export function createPilot(canvas) {
   const ctx = canvas.getContext('2d');
   const off = document.createElement('canvas');
   off.width = off.height = 32;
-  const helmet = helmetLayer();
+  const helmet = { silver: helmetLayer(SILVER), gold: helmetLayer(GOLD_SUIT) };
   let P;
   let t;
   let danger;

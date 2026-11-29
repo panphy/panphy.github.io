@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-encore';
-import { createAudio } from './audio.js?v=20261129-encore';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-encore';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-encore';
-import { mountTitle } from './title.js?v=20261129-encore';
-import { createJoystick } from './joystick.js?v=20261129-encore';
-import { createPilot } from './pilot.js?v=20261129-encore';
-import { createFilm } from './ending.js?v=20261129-encore';
+} from './art.js?v=20261129-fair';
+import { createAudio } from './audio.js?v=20261129-fair';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-fair';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-fair';
+import { mountTitle } from './title.js?v=20261129-fair';
+import { createJoystick } from './joystick.js?v=20261129-fair';
+import { createPilot } from './pilot.js?v=20261129-fair';
+import { createFilm } from './ending.js?v=20261129-fair';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -50,6 +50,8 @@ const COMET_WARNING = 0.9; // s of warning before a comet enters
 const COMET_SPEED = 300;
 const COMET_RADIUS = 3;
 const SPLIT_MIN_DIAMETER = 31;
+const SPLIT_KICK = [55, 80]; // px/s the pieces of a split rock fly apart at
+const SPLIT_PIECE = 9; // px, the hit radius of the biggest piece
 const WELL_CORE = 6;
 const WELL_REACH = 130;
 const WELL_PULL = 75; // px/s drift towards the well at its core
@@ -104,7 +106,7 @@ const READY_SECONDS = 3;
 const RESUME_GRACE = 1; // s the ship stays safe after GO
 // Set pieces: from SET_PIECE_FROM s on (Deep Storm and the encore), a big moment every
 // SET_PIECE_GAP s or so, announced with a WARNING banner, built from the usual hazards.
-const SET_PIECE_FROM = 80;
+const SET_PIECE_FROM = 100; // 20 s into Deep Storm
 const SET_PIECE_FIRST = 6; // s after SET_PIECE_FROM of the first
 const SET_PIECE_GAP = [12, 15];
 const SHOWER_SECONDS = 2.4;
@@ -298,6 +300,7 @@ const state = {
   god: false, // god mode: nothing can hit the ship
   cheatRun: false, // a cheat (god mode, or the jump to the ending) was used this run, so it is unranked
   readyT: 0, // s into the Get Ready countdown after the ending film
+  endingDone: false, // the film has played in this run
   setPieceTimer: SET_PIECE_FIRST, // s until the next set piece, counted from SET_PIECE_FROM
   lastSetPiece: null,
   shower: 0, // s of meteor shower left
@@ -357,7 +360,7 @@ function spawnRock(t, { attract = false, fromTop = false } = {}) {
     ? { x: rng() * W, y: -margin, angle: Math.PI / 2 + (rng() - 0.5) * 0.7 }
     : edgeEntry(margin);
   const splits = !attract && ROCK_DIAMETERS[sizeIndex] >= SPLIT_MIN_DIAMETER && rng() < stage.split;
-  state.rocks.push({
+  const rock = {
     kind: splits ? 'splitter' : 'rock',
     x, y,
     vx: Math.cos(angle) * speed,
@@ -371,7 +374,10 @@ function spawnRock(t, { attract = false, fromTop = false } = {}) {
     seen: false,
     near: false,
     nearDone: false,
-  });
+  };
+  if (!attract && !fair({ rocks: [rock] })) return false;
+  state.rocks.push(rock);
+  return true;
 }
 
 // Comets are telegraphed: a marker blinks where one will enter, aimed at where the ship was.
@@ -382,8 +388,11 @@ function warnComet(t) {
   const ey = Math.max(6, Math.min(H - 6, y));
   const d = Math.hypot(s.x - x, s.y - y) || 1;
   const speed = COMET_SPEED + MAX_SPEED_GROWTH * t;
-  state.warnings.push({ x, y, ex, ey, vx: ((s.x - x) / d) * speed, vy: ((s.y - y) / d) * speed, timer: COMET_WARNING });
+  const warning = { x, y, ex, ey, vx: ((s.x - x) / d) * speed, vy: ((s.y - y) / d) * speed, timer: COMET_WARNING };
+  if (!fair({ warnings: [warning] })) return false;
+  state.warnings.push(warning);
   audio.sfx('warn');
+  return true;
 }
 
 function launchComet(w) {
@@ -396,15 +405,18 @@ function launchComet(w) {
 function spawnWell(fromLeft = rng() < 0.5) {
   const y = 40 + rng() * (H - 80);
   const size = WELL_SIZE[0] + rng() * (WELL_SIZE[1] - WELL_SIZE[0]);
-  state.wells.push({
+  const well = {
     x: fromLeft ? -40 : W + 40, y,
     vx: (fromLeft ? 1 : -1) * WELL_SPEED, vy: (rng() - 0.5) * 8,
     spin: 0,
     size,
     core: WELL_CORE * size,
     reach: WELL_REACH * size,
-  });
+  };
+  if (!fair({ wells: [well] })) return false;
+  state.wells.push(well);
   audio.sfx('warn');
+  return true;
 }
 
 function spawnCapsule() {
@@ -436,6 +448,205 @@ const clampY = (y) => Math.max(SHIP_RADIUS, Math.min(H - SHIP_RADIUS, y));
 
 function hitRadius() {
   return SHIP_RADIUS * shipScale();
+}
+
+/* -----------------------------------------------------------
+ * Fair play: a new rock, comet, black hole or flare enters only
+ * if the ship would still have a way through. The next
+ * ESCAPE_HORIZON s are played forward on a grid of ESCAPE_CELL px
+ * cells: rocks and comets fly straight, flares burn when they will,
+ * black holes keep a no-go zone round their cores. Starting where
+ * the ship is, after ESCAPE_REACT s of reaction time standing
+ * still, the cells it could reach at full speed without being hit
+ * are spread step by step. If some survive to the end there is a
+ * way through. A hazard that would close the last way is held
+ * back and tried again a moment later; nothing already in play is
+ * ever changed.
+ * ----------------------------------------------------------- */
+const ESCAPE_CELL = 10; // px
+const HELD_RETRY = 0.3; // s before a held-back hazard is tried again
+const ESCAPE_COLS = Math.ceil(W / ESCAPE_CELL);
+const ESCAPE_ROWS = Math.ceil(H / ESCAPE_CELL);
+const ESCAPE_STEP = 0.05; // s: short enough that the ship moves at most one cell (diagonals too) a step
+const ESCAPE_HORIZON = 1.6; // s looked ahead
+const ESCAPE_REACT = 0.25; // s the pilot is given to react before moving
+const ESCAPE_MARGIN = 3; // px of room kept from every hazard
+const ESCAPE_WELL = 0.35; // share of a black hole's reach kept clear
+const escapeBlocked = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
+let escapeReach = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
+let escapeNext = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
+const escapeOffsets = new Map(); // cells within each whole-cell radius
+let escapeCache = { at: -1, ok: true }; // the check without a new hazard, once per step
+
+// The cells within `radius` cells (a real number) of a cell, itself included.
+function offsetsWithin(radius) {
+  const key = Math.round(radius * 100);
+  if (!escapeOffsets.has(key)) {
+    const list = [];
+    const span = Math.floor(radius);
+    for (let dy = -span; dy <= span; dy += 1) {
+      for (let dx = -span; dx <= span; dx += 1) if (dx * dx + dy * dy <= radius * radius) list.push([dx, dy]);
+    }
+    escapeOffsets.set(key, list);
+  }
+  return escapeOffsets.get(key);
+}
+
+// Where every rock and comet will be at each look-ahead step, `k` being the world's speed
+// (slow time halves it). They are moved as the game moves them, curving under the pull of
+// black holes; a comet still being warned of appears when its warning runs out.
+function predictMovers(extra, k, steps) {
+  const wells = [...state.wells, ...extra.wells];
+  const movers = [];
+  for (const list of [state.rocks, extra.rocks]) {
+    for (const r of list) {
+      movers.push({ x: r.x, y: r.y, vx: r.vx, vy: r.vy, radius: r.radius * HITBOX, from: 0, splitAt: r.kind === 'splitter' ? r.splitIn : Infinity });
+    }
+  }
+  for (const list of [state.warnings, extra.warnings]) {
+    for (const c of list) movers.push({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, radius: COMET_RADIUS, from: c.timer, splitAt: Infinity });
+  }
+  const SUB = 3;
+  const dt = (ESCAPE_STEP * k) / SUB; // world seconds per substep
+  for (const m of movers) {
+    m.path = [];
+    let { x, y, vx, vy } = m;
+    let w = 0; // world seconds from now
+    for (let n = 1; n <= steps; n += 1) {
+      for (let j = 0; j < SUB; j += 1) {
+        w += dt;
+        if (w <= m.from) continue;
+        for (const g of wells) {
+          const gx = g.x + g.vx * w - x;
+          const gy = g.y + g.vy * w - y;
+          const d = Math.hypot(gx, gy) || 1;
+          if (d > g.reach) continue;
+          const a = WELL_ROCK_PULL * g.size * (1 - d / g.reach) ** 1.5;
+          vx += (gx / d) * a * dt;
+          vy += (gy / d) * a * dt;
+        }
+        if (w > m.splitAt && !m.split) {
+          // A splitter bursts into pieces thrown out in every direction: from here on it is
+          // the ring they spread in, its centre carrying on at the rock's slowed speed.
+          m.split = w;
+          vx *= 0.7;
+          vy *= 0.7;
+        }
+        x += vx * dt;
+        y += vy * dt;
+      }
+      if (w <= m.from) m.path.push(null);
+      else if (m.split) {
+        const age = w - m.split;
+        m.path.push([x, y, Math.hypot(vx, vy) + SPLIT_KICK[1], SPLIT_PIECE + 4 + SPLIT_KICK[1] * age, Math.max(0, 4 + SPLIT_KICK[0] * age - SPLIT_PIECE)]);
+      } else m.path.push([x, y, Math.hypot(vx, vy)]);
+    }
+  }
+  return movers;
+}
+
+// Marks the cells where the ship would be hit at look-ahead step `n` (`tau` s from now).
+function markHazards(n, tau, k, hitR, extra, movers) {
+  escapeBlocked.fill(0);
+  const half = ESCAPE_CELL / 2;
+  // The ship's centre never comes closer to the edge than its own radius.
+  for (let row = 0; row < ESCAPE_ROWS; row += 1) {
+    for (let col = 0; col < ESCAPE_COLS; col += 1) {
+      const x = col * ESCAPE_CELL + half;
+      const y = row * ESCAPE_CELL + half;
+      if (x < SHIP_RADIUS || x > W - SHIP_RADIUS || y < SHIP_RADIUS || y > H - SHIP_RADIUS) escapeBlocked[row * ESCAPE_COLS + col] = 1;
+    }
+  }
+  // Each hazard is widened by half a cell's diagonal, so a free cell is safe anywhere inside
+  // it, and by half the distance it moves in a step, so nothing slips between the samples.
+  const slack = half * Math.SQRT2 + ESCAPE_MARGIN;
+  // A disc, or a ring when `inner` is given (the pieces of a split rock spreading out).
+  const disc = (cx, cy, radius, speed = 0, inner = 0) => {
+    const r = radius + hitR + slack + (speed * k * ESCAPE_STEP) / 2;
+    const ri = inner - hitR - slack - (speed * k * ESCAPE_STEP) / 2;
+    const c0 = Math.max(0, Math.floor((cx - r) / ESCAPE_CELL));
+    const c1 = Math.min(ESCAPE_COLS - 1, Math.floor((cx + r) / ESCAPE_CELL));
+    const r0 = Math.max(0, Math.floor((cy - r) / ESCAPE_CELL));
+    const r1 = Math.min(ESCAPE_ROWS - 1, Math.floor((cy + r) / ESCAPE_CELL));
+    for (let row = r0; row <= r1; row += 1) {
+      for (let col = c0; col <= c1; col += 1) {
+        const d = Math.hypot(col * ESCAPE_CELL + half - cx, row * ESCAPE_CELL + half - cy);
+        if (d < r && d > ri) escapeBlocked[row * ESCAPE_COLS + col] = 1;
+      }
+    }
+  };
+  for (const m of movers) {
+    const at = m.path[n - 1];
+    if (at) disc(at[0], at[1], at[3] ?? m.radius, at[2], at[4] ?? 0);
+  }
+  const w = tau * k;
+  for (const list of [state.wells, extra.wells]) {
+    for (const g of list) disc(g.x + g.vx * w, g.y + g.vy * w, Math.max(g.core, g.reach * ESCAPE_WELL));
+  }
+  for (const list of [state.flares, extra.flares]) {
+    for (const f of list) {
+      const ft = f.t + w;
+      if (ft < FLARE_WARN || ft > FLARE_WARN + FLARE_FIRE) continue;
+      const band = f.half + hitR * 0.6 + slack;
+      for (let i = 0; i < escapeBlocked.length; i += 1) {
+        const x = (i % ESCAPE_COLS) * ESCAPE_CELL + half;
+        const y = Math.floor(i / ESCAPE_COLS) * ESCAPE_CELL + half;
+        if (flareGap(f, x, y) < band) escapeBlocked[i] = 1;
+      }
+    }
+  }
+}
+
+function escapeExists(extra) {
+  const s = state.ship;
+  const k = state.slow > 0 ? SLOW_SCALE : 1;
+  const hitR = hitRadius();
+  const steps = Math.round(ESCAPE_HORIZON / ESCAPE_STEP);
+  const movers = predictMovers(extra, k, steps);
+  // A black hole's pull drags at the ship, so near one it is counted as slower.
+  const pulled = state.wells.length + extra.wells.length > 0 ? WELL_PULL * WELL_SIZE[1] : 0;
+  const stride = offsetsWithin(Math.max(1, ((shipSpeed() - pulled) * ESCAPE_STEP) / ESCAPE_CELL));
+  escapeReach.fill(0);
+  const col = Math.min(ESCAPE_COLS - 1, Math.max(0, Math.floor(s.x / ESCAPE_CELL)));
+  const row = Math.min(ESCAPE_ROWS - 1, Math.max(0, Math.floor(s.y / ESCAPE_CELL)));
+  escapeReach[row * ESCAPE_COLS + col] = 1;
+  for (let n = 1; n <= steps; n += 1) {
+    const tau = n * ESCAPE_STEP;
+    markHazards(n, tau, k, hitR, extra, movers);
+    escapeNext.fill(0);
+    let any = false;
+    for (let i = 0; i < escapeReach.length; i += 1) {
+      if (!escapeReach[i]) continue;
+      if (tau <= ESCAPE_REACT) {
+        // Still reacting: the ship has to be safe where it is.
+        if (!escapeBlocked[i]) { escapeNext[i] = 1; any = true; }
+        continue;
+      }
+      const c = i % ESCAPE_COLS;
+      const r = (i - c) / ESCAPE_COLS;
+      for (const [dx, dy] of stride) {
+        const cc = c + dx;
+        const rr = r + dy;
+        if (cc < 0 || rr < 0 || cc >= ESCAPE_COLS || rr >= ESCAPE_ROWS) continue;
+        const j = rr * ESCAPE_COLS + cc;
+        if (!escapeBlocked[j] && !escapeNext[j]) { escapeNext[j] = 1; any = true; }
+      }
+    }
+    if (!any) return false;
+    [escapeReach, escapeNext] = [escapeNext, escapeReach];
+  }
+  return true;
+}
+
+// True when `extra` ({ rocks, warnings, wells, flares }, any left out) can come into play
+// without closing the ship's last way through. If there is already no way, a new hazard
+// changes nothing and may come.
+function fair(extra) {
+  if (state.mode !== 'playing' || !state.ship.alive) return true;
+  const full = { rocks: [], warnings: [], wells: [], flares: [], ...extra };
+  if (escapeCache.at !== state.time) escapeCache = { at: state.time, ok: escapeExists({ rocks: [], warnings: [], wells: [], flares: [] }) };
+  if (!escapeCache.ok) return true;
+  return escapeExists(full);
 }
 
 function wellPull(x, y, strength) {
@@ -526,7 +737,7 @@ function split(r, out, audible = true) {
     const sizeIndex = 1 + Math.floor(rng() * 3);
     const sprite = rockSprite(r.palette, sizeIndex);
     const a = base + (k / pieces) * Math.PI * 2;
-    const kick = 55 + rng() * 25;
+    const kick = SPLIT_KICK[0] + rng() * (SPLIT_KICK[1] - SPLIT_KICK[0]);
     out.push({
       kind: 'rock', x: r.x + Math.cos(a) * 4, y: r.y + Math.sin(a) * 4,
       vx: r.vx * 0.7 + Math.cos(a) * kick, vy: r.vy * 0.7 + Math.sin(a) * kick,
@@ -807,9 +1018,11 @@ function warnFlare() {
   const [cx, cy] = edge.map(uc, vc);
   const width = FLARE_HALF_RANGE[0] + rng() * (FLARE_HALF_RANGE[1] - FLARE_HALF_RANGE[0]);
   const flare = { cx, cy, r: Math.hypot(half, vc), half: width, feet: [edge.map(u1, 0), edge.map(u2, 0)], t: 0, fired: false };
+  if (!fair({ flares: [flare] })) return false;
   Object.assign(flare, drawFlareArt(flare));
   state.flares.push(flare);
   audio.sfx('flarewarn');
+  return true;
 }
 
 // Distance from a point to the loop's centre line.
@@ -991,6 +1204,7 @@ function crash(rock) {
 function resetWorld() {
   state.time = 0;
   state.stage = 0;
+  state.endingDone = false;
   state.setPieceTimer = SET_PIECE_FIRST;
   state.lastSetPiece = null;
   state.shower = 0;
@@ -1142,7 +1356,7 @@ function startFilm(kind) {
   joystick.reset();
   audio.unlock();
   audio.stopMusic();
-  film.start({ calm: reduceMotion.matches });
+  film.start({ calm: reduceMotion.matches, god: state.god });
   audio.playFilm(0);
   skipFilmButton.hidden = false;
   updateButtons();
@@ -1289,10 +1503,15 @@ function update(dt) {
     state.time += world;
     for (const [secs, id] of TIME_TROPHIES) if (state.time >= secs) awardTrophy(id);
     if (state.time >= 45 && state.pickups === 0) awardTrophy('purist');
-    // The ending film cuts in at this very step; nothing else moves until the run resumes.
-    if (state.time >= ENDING_AT && !state.cheatRun && !endingSeen) {
-      endingSeen = true;
-      try { localStorage.setItem(ENDING_KEY, '1'); } catch {}
+    // The ending film cuts in at this very step; nothing else moves until the run resumes. It
+    // plays the first time a ranked run gets here, and every time in god mode (which never
+    // counts as having seen it).
+    if (state.time >= ENDING_AT && !state.endingDone && (state.god || (!state.cheatRun && !endingSeen))) {
+      state.endingDone = true;
+      if (!state.cheatRun) {
+        endingSeen = true;
+        try { localStorage.setItem(ENDING_KEY, '1'); } catch {}
+      }
       startFilm('run');
       return;
     }
@@ -1307,29 +1526,27 @@ function update(dt) {
       moveShipTowardTarget(dt);
     }
     state.spawnBudget += (SPAWN_RATE + SPAWN_GROWTH * state.time) * world;
-    while (state.spawnBudget >= 1) {
-      state.spawnBudget -= 1;
-      spawnRock(state.time);
-    }
+    // A rock held back by the fairness check waits for the next step; the backlog is capped so
+    // held rocks never pour in all at once.
+    state.spawnBudget = Math.min(state.spawnBudget, 3);
+    while (state.spawnBudget >= 1 && spawnRock(state.time)) state.spawnBudget -= 1;
     if (def.comet) {
       state.cometTimer -= world;
       if (state.cometTimer <= 0) {
-        warnComet(state.time);
-        state.cometTimer = def.comet * (0.7 + rng() * 0.6);
+        // A hazard held back by the fairness check is tried again shortly.
+        state.cometTimer = warnComet(state.time) ? def.comet * (0.7 + rng() * 0.6) : HELD_RETRY;
       }
     }
     if (def.well) {
       state.wellTimer -= world;
       if (state.wellTimer <= 0) {
-        spawnWell();
-        state.wellTimer = def.well * (0.8 + rng() * 0.4);
+        state.wellTimer = spawnWell() ? def.well * (0.8 + rng() * 0.4) : HELD_RETRY;
       }
     }
     if (def.flare) {
       state.flareTimer -= world;
       if (state.flareTimer <= 0) {
-        warnFlare();
-        state.flareTimer = def.flare * (0.8 + rng() * 0.4);
+        state.flareTimer = warnFlare() ? def.flare * (0.8 + rng() * 0.4) : HELD_RETRY;
       }
     }
     state.capsuleTimer -= world;
@@ -1389,11 +1606,16 @@ const STAGE_TROPHIES = { 2: 'ice', 3: 'magma', 4: 'storm' };
 // The set pieces: each gets a banner and its hazards, some booked a moment apart.
 const SET_PIECES = {
   shower: { name: 'METEOR SHOWER', start: () => { state.shower = SHOWER_SECONDS; } },
-  twins: { name: 'TWIN BLACK HOLES', start: () => { spawnWell(true); later(0.8, () => spawnWell(false)); } },
-  flares: { name: 'FLARE STORM', start: () => { warnFlare(); later(1.7, warnFlare); } },
-  comets: { name: 'COMET BARRAGE', start: () => { [0, 0.55, 1.1].forEach((d) => later(d, () => warnComet(state.time))); } },
+  twins: { name: 'TWIN BLACK HOLES', start: () => { insist(() => spawnWell(true)); later(0.8, () => insist(() => spawnWell(false))); } },
+  flares: { name: 'FLARE STORM', start: () => { insist(warnFlare); later(1.7, () => insist(warnFlare)); } },
+  comets: { name: 'COMET BARRAGE', start: () => { [0, 0.55, 1.1].forEach((d) => later(d, () => insist(() => warnComet(state.time)))); } },
 };
 const SET_PIECE_KINDS = Object.keys(SET_PIECES);
+
+// Runs a set-piece hazard now, or, if the fairness check holds it back, a little later.
+function insist(add) {
+  if (!add()) later(HELD_RETRY, () => insist(add));
+}
 
 // Books a hazard for `delay` s of run time from now (frozen with the world in the film).
 function later(delay, run) {
@@ -1406,7 +1628,8 @@ function updateSetPieces(world) {
   if (state.shower > 0) {
     state.shower -= world;
     state.showerBudget += SHOWER_RATE * world;
-    while (state.showerBudget >= 1) { state.showerBudget -= 1; spawnRock(state.time, { fromTop: true }); }
+    state.showerBudget = Math.min(state.showerBudget, 3);
+    while (state.showerBudget >= 1 && spawnRock(state.time, { fromTop: true })) state.showerBudget -= 1;
   }
   if (state.time < SET_PIECE_FROM) return;
   state.setPieceTimer -= world;
