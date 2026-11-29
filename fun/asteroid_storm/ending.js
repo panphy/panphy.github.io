@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-ship3d';
-import { createPilot } from './pilot.js?v=20261129-ship3d';
-import { createShip3D } from './ship3d.js?v=20261129-ship3d';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-detail';
+import { createPilot } from './pilot.js?v=20261129-detail';
+import { createShip3D } from './ship3d.js?v=20261129-detail';
 
 export const FILM_LENGTH = 31; // s
 
@@ -323,17 +323,18 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
   // The ship in 3D, posed in camera space (y up), with its engine burning when the tail is
   // turned toward the camera; `boost` swells the burn.
   function drawShip3D(pose, { cx = CX, cy = CY, boost = 0 } = {}) {
-    const engine = model.draw(ctx, { f: F, cx, cy, clip: [TOP, BOTTOM], ...pose });
-    if (!engine) return;
+    const nozzles = model.draw(ctx, { f: F, cx, cy, clip: [TOP, BOTTOM], ...pose });
     const flick = Math.floor(t * 18) % 3;
-    const size = engine.unit * 0.34 * (1 + boost * 0.5) * (1 + flick * 0.12);
-    if (size < 2) {
-      rect(engine.x - 0.5, engine.y - 0.5, 1, 1, flick ? PAL.gold : PAL.white);
-      return;
+    for (const n of nozzles) {
+      const size = n.unit * 0.34 * n.power * (1 + boost * 0.5) * (1 + flick * 0.12);
+      if (size < 2) {
+        rect(n.x - 0.5, n.y - 0.5, 1, 1, flick ? PAL.gold : PAL.white);
+        continue;
+      }
+      drawSprite(burn, n.x, n.y, size / burn.width);
+      const core = Math.max(1, Math.round(size / 5));
+      rect(n.x - core / 2, n.y - core / 2, core, core, flick ? PAL.white : '#fff1c2');
     }
-    drawSprite(burn, engine.x, engine.y, size / burn.width);
-    const core = Math.max(1, Math.round(size / 5));
-    rect(engine.x - core / 2, engine.y - core / 2, core, core, flick ? PAL.white : '#fff1c2');
   }
 
   function drawBreakout(lt) {

@@ -7,15 +7,18 @@
 // Model space: x right, y up, z forward (the nose), about 2 units long and 1.6 across the wings. Camera
 // space is the same with the camera at the origin looking along +z; a point lands on screen at
 // (cx + x * f / z, cy - y * f / z).
-import { W, H, PAL } from './art.js?v=20261129-ship3d';
+import { W, H, PAL } from './art.js?v=20261129-detail';
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const NEAR = 0.2; // triangles with a corner closer than this are left out
+// Where the burn glows: [x, y, z, size] for the main engine and the two pods.
+const NOZZLES = [[0, 0, -0.97, 1], [0.32, -0.07, -0.9, 0.5], [-0.32, -0.07, -0.9, 0.5]];
 
 // Shading ramps, dark to light, for each material.
 const RAMPS = {
   body: ['#2b2f52', '#3b4459', PAL.slate, PAL.steel, PAL.pale, PAL.white],
   hull: ['#3d1114', '#5a1a1e', PAL.hullDark, '#c2412f', PAL.hull, '#f2876a', '#ffc2a8'],
+  trim: ['#22080b', '#3d1114', '#5a1a1e', PAL.hullDark, '#b23a2c'], // panel lines, trailing edges
   glass: ['#0e1630', '#14203a', '#27466b', '#2f8fae', PAL.glass, PAL.glassHi],
   gold: ['#5e3a0c', '#8a5a14', '#c98a2a', PAL.amber, PAL.gold, '#fff1c2'],
   metal: ['#0d0b1a', '#1f2433', '#2b2f52', '#3b4459', PAL.slate],
@@ -41,19 +44,21 @@ function buildMesh() {
   const SIDES = 8;
   const stations = [ // [z, half-width, half-height, centre height]
     [0.78, 0.11, 0.1, 0], [0.4, 0.19, 0.16, 0.01], [-0.1, 0.24, 0.18, 0.01],
-    [-0.6, 0.24, 0.17, 0], [-0.9, 0.19, 0.14, 0],
+    [-0.5, 0.24, 0.17, 0], [-0.56, 0.245, 0.175, 0], [-0.9, 0.19, 0.14, 0],
   ];
+  // Each segment's finish: a red nose cone, white hull, and a dark panel band near the tail.
+  const segmentMat = ['body', 'body', 'body', 'trim', 'body'];
   const ring = ([z, w, h, c]) => Array.from({ length: SIDES }, (_, k) => {
     const a = (k / SIDES) * Math.PI * 2;
     return [Math.cos(a) * w, c + Math.sin(a) * h, z];
   });
   const rings = stations.map(ring);
   const nose = [0, 0, 1.08];
-  for (let k = 0; k < SIDES; k += 1) tri(nose, rings[0][k], rings[0][(k + 1) % SIDES], 'body');
+  for (let k = 0; k < SIDES; k += 1) tri(nose, rings[0][k], rings[0][(k + 1) % SIDES], 'hull');
   for (let i = 0; i + 1 < rings.length; i += 1) {
     for (let k = 0; k < SIDES; k += 1) {
       const k2 = (k + 1) % SIDES;
-      quad(rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], 'body');
+      quad(rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k], segmentMat[i]);
     }
   }
   // The tail: a dark cap with the glowing nozzle set into it.
@@ -97,11 +102,59 @@ function buildMesh() {
       quad(topV[k], topV[k2], botV[k2], botV[k], mat);
     }
   }
-  for (const side of [1, -1]) {
-    // Swept wing from the fuselage out to the tip, then the gold tip itself.
-    slab([[0.18 * side, 0.12], [0.7 * side, -0.48], [0.7 * side, -0.82], [0.18 * side, -0.8]], 'hull');
-    slab([[0.7 * side, -0.48], [0.8 * side, -0.58], [0.8 * side, -0.88], [0.7 * side, -0.82]], 'gold');
+  // A box between two corners, for rods and pods.
+  function box([x0, y0, z0], [x1, y1, z1], mat) {
+    const v = (x, y, z) => [x ? x1 : x0, y ? y1 : y0, z ? z1 : z0];
+    quad(v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0), mat);
+    quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1), mat);
+    quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1), mat);
+    quad(v(0, 1, 0), v(1, 1, 0), v(1, 1, 1), v(0, 1, 1), mat);
+    quad(v(0, 0, 0), v(0, 1, 0), v(0, 1, 1), v(0, 0, 1), mat);
+    quad(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1), mat);
   }
+
+  for (const side of [1, -1]) {
+    // Swept wing from the fuselage out to the tip, its trailing edge in darker trim, then the
+    // gold tip, and a slim gun reaching forward from it.
+    slab([[0.18 * side, 0.12], [0.7 * side, -0.48], [0.7 * side, -0.7], [0.18 * side, -0.68]], 'hull');
+    slab([[0.18 * side, -0.68], [0.7 * side, -0.7], [0.7 * side, -0.82], [0.18 * side, -0.8]], 'trim');
+    slab([[0.7 * side, -0.48], [0.8 * side, -0.58], [0.8 * side, -0.88], [0.7 * side, -0.82]], 'gold');
+    const gx = 0.75 * side;
+    const gy = 0.75 * 0.07; // the wing's lift at the tip
+    box([gx - 0.022, gy - 0.022, -0.55], [gx + 0.022, gy + 0.022, -0.05], 'body');
+    box([gx - 0.018, gy - 0.018, -0.05], [gx + 0.018, gy + 0.018, 0.04], 'gold');
+    // An engine pod under each wing root, with its own small nozzle.
+    const px = 0.32 * side;
+    const py = -0.07;
+    const pod = (z, r) => Array.from({ length: 6 }, (_, k) => {
+      const a = (k / 6) * Math.PI * 2;
+      return [px + Math.cos(a) * r, py + Math.sin(a) * r, z];
+    });
+    const rings2 = [pod(-0.22, 0.04), pod(-0.35, 0.075), pod(-0.86, 0.075)];
+    const tip = [px, py, -0.12];
+    for (let k = 0; k < 6; k += 1) tri(tip, rings2[0][k], rings2[0][(k + 1) % 6], 'metal');
+    for (let i = 0; i < 2; i += 1) {
+      for (let k = 0; k < 6; k += 1) quad(rings2[i][k], rings2[i][(k + 1) % 6], rings2[i + 1][(k + 1) % 6], rings2[i + 1][k], i ? 'body' : 'metal');
+    }
+    const glowCentre = [px, py, -0.88];
+    for (let k = 0; k < 6; k += 1) tri(glowCentre, rings2[2][k], rings2[2][(k + 1) % 6], 'engine');
+  }
+
+  // A small tail fin on the spine, red with a gold tip.
+  function fin(outline, mat, thick = 0.025) {
+    const L = outline.map(([z, y]) => [-thick, y, z]);
+    const R = outline.map(([z, y]) => [thick, y, z]);
+    for (let k = 1; k + 1 < outline.length; k += 1) {
+      tri(L[0], L[k], L[k + 1], mat);
+      tri(R[0], R[k], R[k + 1], mat);
+    }
+    for (let k = 0; k < outline.length; k += 1) {
+      const k2 = (k + 1) % outline.length;
+      quad(L[k], L[k2], R[k2], R[k], mat);
+    }
+  }
+  fin([[-0.45, 0.16], [-0.86, 0.13], [-0.88, 0.32], [-0.74, 0.32]], 'hull');
+  fin([[-0.74, 0.32], [-0.88, 0.32], [-0.9, 0.38], [-0.8, 0.38]], 'gold');
   return tris;
 }
 
@@ -146,8 +199,8 @@ export function createShip3D() {
   }
 
   // Draws the ship. opts: at [x, y, z] in camera space, yaw, pitch, roll, size, f (focal
-  // length), cx, cy (screen centre), clip [top, bottom] rows. Returns the engine's screen
-  // position and how big a unit is there, or null when the engine faces away.
+  // length), cx, cy (screen centre), clip [top, bottom] rows. Returns the nozzles facing the
+  // camera, for the burn glows.
   function draw(ctx, { f, cx, cy, clip = [0, H], ...pose }) {
     const place = placer(pose);
     let minX = W;
@@ -206,15 +259,20 @@ export function createShip3D() {
     ctx.drawImage(canvas, x0, y0, x1 - x0 + 1, y1 - y0 + 1, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     return engine();
 
+    // The nozzles (main engine, then the two pods) that face the camera, each with its
+    // screen position, how big a unit is there, and its share of the burn.
     function engine() {
-      // The nozzle shows when the tail is turned toward the camera.
-      const p = place([0, 0, -0.97]);
-      const q = place([0, 0, -0.6]);
-      if (p[2] < NEAR) return null;
-      const back = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-      if (back[0] * p[0] + back[1] * p[1] + back[2] * p[2] > 0) return null;
-      const unit = (f * (pose.size || 1)) / p[2];
-      return { x: cx + (p[0] * f) / p[2], y: cy - (p[1] * f) / p[2], unit };
+      const out = [];
+      for (const [x, y, z, power] of NOZZLES) {
+        const p = place([x, y, z]);
+        const q = place([x, y, z + 0.4]);
+        if (p[2] < NEAR) continue;
+        const back = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        if (back[0] * p[0] + back[1] * p[1] + back[2] * p[2] > 0) continue;
+        const unit = (f * (pose.size || 1)) / p[2];
+        out.push({ x: cx + (p[0] * f) / p[2], y: cy - (p[1] * f) / p[2], unit, power });
+      }
+      return out;
     }
   }
 
