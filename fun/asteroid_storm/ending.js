@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-detail';
-import { createPilot } from './pilot.js?v=20261129-detail';
-import { createShip3D } from './ship3d.js?v=20261129-detail';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-drift';
+import { createPilot } from './pilot.js?v=20261129-drift';
+import { createShip3D } from './ship3d.js?v=20261129-drift';
 
 export const FILM_LENGTH = 31; // s
 
@@ -193,10 +193,11 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     cue = 0;
     stars = Array.from({ length: 220 }, () => newStar());
     rocks = Array.from({ length: 70 }, () => newRock(60 + rng() * 940));
-    // The last few rocks of the flyby, close by and drifting away behind the ship.
-    drifters = Array.from({ length: 6 }, (_, k) => {
-      const a = (k / 6) * Math.PI * 2 + 0.5;
-      return { ...newRock(30 + k * 12), x: Math.cos(a) * 60, y: Math.sin(a) * 40 };
+    // The last few rocks of the flyby: left behind as the ship pulls away, they drift back
+    // past the camera and out of the picture.
+    drifters = Array.from({ length: 8 }, (_, k) => {
+      const a = (k / 8) * Math.PI * 2 + 0.5;
+      return { ...newRock(60 + ((k * 37) % 8) * 14), x: Math.cos(a) * 70, y: Math.sin(a) * 45 };
     });
     spawnBudget = 0;
     lastPass = -1;
@@ -245,9 +246,10 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     } else if (shot.name === 'flyby') {
       flyStars(dt, 14);
       for (const r of drifters) {
-        r.z += (calm ? 12 : 30) * dt;
+        r.z -= (calm ? 6 : 16) * dt;
         r.frame += r.spin * 0.3 * dt;
       }
+      drifters = drifters.filter((r) => r.z > 8);
     } else if (shot.name === 'pilot') {
       // Tense at first, then the relief arrives as a smile.
       if (lt > 1.6 && smiled === 0) { pilot.react('capsule'); smiled = 1; }
