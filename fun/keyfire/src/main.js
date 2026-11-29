@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=37';
-import { createSeasonalEffects } from './seasonal-effects.js?v=37';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=37';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=37';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=37';
-import { createLeaderboard } from './leaderboard.js?v=37';
-import { createEnemyMesh } from './enemy-meshes.js?v=37';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=37';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=37';
-import { createLowPolyCloud } from './lowpoly.js?v=37';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=37';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=37';
-import { createWordDeck } from './word-decks.js?v=37';
-import { createStage } from './stages.js?v=37';
-import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './chapters.js?v=37';
-import { storyBeatForWave, BOSS_SPEECHES } from './story.js?v=37';
-import { createStoryteller, settleLantern } from './storyteller.js?v=37';
-import { createPlasmaCannon } from './plasma-cannon.js?v=37';
-import { createRideCart } from './ride-cart.js?v=37';
+import { createKeyFireAudio } from './audio.js?v=38';
+import { createSeasonalEffects } from './seasonal-effects.js?v=38';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=38';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=38';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=38';
+import { createLeaderboard } from './leaderboard.js?v=38';
+import { createEnemyMesh } from './enemy-meshes.js?v=38';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=38';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=38';
+import { createLowPolyCloud } from './lowpoly.js?v=38';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=38';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=38';
+import { createWordDeck } from './word-decks.js?v=38';
+import { createStage } from './stages.js?v=38';
+import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=38';
+import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=38';
+import { createStoryteller, settleLantern } from './storyteller.js?v=38';
+import { createPlasmaCannon } from './plasma-cannon.js?v=38';
+import { createRideCart } from './ride-cart.js?v=38';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -102,11 +102,11 @@ const RAILGUN_COLOUR = 0xff5ad2;
 // shorter than Shockwave's stun (SHOCKWAVE_STUN in power-ups.js), so that stays worth using.
 const CHAIN_BOSS_STUN = 1;
 // Bosses are drawn this much bigger than their listed scale, so they dominate
-// the scene in boss waves. The model gallery shows the listed scale.
+// the scene in boss fights. The model gallery shows the listed scale.
 const BOSS_SIZE = 1.35;
-// Each wave's boss fight is set by bossPlan (difficulty.js).
-const FINAL_WAVE_NUMBER = WAVE_COUNT;
-// The camera rides a route through each wave's stage (stages.js) and stops for each ambush.
+// Each stage's boss fight is set by bossPlan (difficulty.js).
+const FINAL_STAGE_NUMBER = STAGE_COUNT;
+// The camera rides a route through each stage (stages.js) and stops for each ambush.
 const CAMERA_HEIGHT = 3.5;
 // The moons and clouds hang at fixed places in the world, nearer than the far hills,
 // islands and trees of a stage, which they would otherwise cover. keepInSky squeezes their
@@ -120,7 +120,7 @@ const RAIL_WALK_SPEED = 7;
 const STRIKE_Z = 2.4;
 const WINDUP_TIME = 1.1;
 const RAIL_ENEMY_CAP = 6;
-const COSMIC_WAVE_THRESHOLD = 99149236;
+const SKIP_CHEAT_HASH = 99149236;
 // A small healer gives back half a heart, a big one a whole heart. From the second
 // stage each healer has this chance of being big.
 const SMALL_HEAL = 1;
@@ -297,23 +297,23 @@ let health = MAX_LIFE;
 let cannonIsPrimed = false;
 const cannonAimPoint = new THREE.Vector3();
 let gameTimeSeconds = 0;
-let waveSet = 1;
-let wavePhase = 'normal';
+let stageNumber = 1;
+let stagePhase = 'normal';
 let normalEnemyTarget = getNormalEnemyTarget(monsterLevel());
 let normalEnemiesSpawned = 0;
 let normalTypingCostSpawned = 0;
 let cosmicBuffer = [];
-let bossWordsThisSet = [];
+let bossWordsThisStage = [];
 let hardGuestSchedule = new Map();
-let medicsSpawnedThisSet = 0;
+let medicsSpawnedThisStage = 0;
 let medicSpawnSlots = [];
-let mimicsSpawnedThisSet = 0;
+let mimicsSpawnedThisStage = 0;
 let mimicSpawnSlots = [];
 let firstMimicHintShown = false;
 let godMode = false;
 let godModeUsedThisRun = false;
 let powerUpCheatUsedThisRun = false;
-let finalWaveCheatUsedThisRun = false;
+let finalStageCheatUsedThisRun = false;
 let inputTrace = '';
 let streak = 0;
 // How many words of the run earned each rank, S to E, for the summary card.
@@ -367,11 +367,11 @@ const BOSS_STAND_Z = -15;
 const ROCK_TYPE = { name: 'Rock', body: 0x8a7f72, trim: 0xb8ab98, eye: 0xffb347, scale: 1, score: 20 };
 let bossHpBar = null;
 let bossFight = null;
-// The boss's last stand: it shudders and bursts apart before the wave can end.
+// The boss's last stand: it shudders and bursts apart before the stage can end.
 let bossDeath = null;
 let slowMoTimer = 0;
 let kickTimer = 0;
-let finalWaveScenery = null;
+let finalStageScenery = null;
 let sceneLeafMaterials = [];
 let sceneTrunkMaterial = null;
 let sceneCrystalMat = null;
@@ -414,7 +414,7 @@ const {
   playBossThrowSound,
   playBossImpactSound,
   playBossWarningSound,
-  playWaveClearSound,
+  playStageClearSound,
   playVictoryFinaleSound,
   playVictoryScore,
   stopVictoryScore,
@@ -443,9 +443,9 @@ const {
   initialEnabled: loadAudioSetting(),
   saveAudioSetting,
   getMode: () => mode,
-  getWavePhase: () => musicPhase(),
-  getWaveSet: () => waveSet,
-  getIsFinalWave: () => isFinalWave(),
+  getStagePhase: () => musicPhase(),
+  getStageNumber: () => stageNumber,
+  getIsFinalStage: () => isFinalStage(),
   getHealth: () => health,
   getIsTimeFrozen: () => Boolean(powerUps) && powerUps.isTimeFrozen(),
   lowHealth: LOW_LIFE_MUSIC_THRESHOLD,
@@ -567,8 +567,8 @@ powerUps = createPowerUpSystem({
   SPAWN_Z,
   WALL_Z
 });
-buildStageForWave(1);
-applySeasonForWave(1, true);
+buildStageFor(1);
+applySeasonForStage(1, true);
 createLifeMeter();
 
 messageScore.textContent = `Best ${formatScore(bestScore)}`;
@@ -585,8 +585,8 @@ startButton.addEventListener('click', () => {
   resumeAudio();
   if (mode === 'paused') {
     resumeGame();
-  } else if (mode === 'wave_cleared') {
-    advanceWaveSet();
+  } else if (mode === 'stage_cleared') {
+    advanceStage();
   } else {
     startGame();
   }
@@ -613,7 +613,7 @@ audioButton.addEventListener('click', () => {
     playToggleSound();
     // Not under the ending film: its own score has the stage until the summary.
     const filmPlaying = mode === 'ending' && gameEnding?.classList.contains('phase-cinematic');
-    if ((mode === 'running' || mode === 'wave_cleared' || mode === 'gameover' || mode === 'ending') && !filmPlaying) startMusicLoop(false);
+    if ((mode === 'running' || mode === 'stage_cleared' || mode === 'gameover' || mode === 'ending') && !filmPlaying) startMusicLoop(false);
   } else {
     stopMusicLoop(0.03);
   }
@@ -742,7 +742,7 @@ function startGame() {
   // The power-up cheat is cleared by powerUps.clear() below, so a fresh run starts
   // ranked; it only becomes unranked if the player re-enters the cheat mid-run.
   powerUpCheatUsedThisRun = false;
-  finalWaveCheatUsedThisRun = false;
+  finalStageCheatUsedThisRun = false;
   inputTrace = '';
   document.body.classList.remove('is-god-mode');
   if (godModeBadge) { godModeBadge.remove(); godModeBadge = null; }
@@ -754,16 +754,16 @@ function startGame() {
   gameTimeSeconds = 0;
   document.body.classList.remove('time-frozen');
   document.body.classList.remove('chain-lightning-primed');
-  document.body.classList.remove('final-wave-active');
-  setFinalWaveScenery(false);
+  document.body.classList.remove('final-stage-active');
+  setFinalStageScenery(false);
   dismissEndingSequence();
   cannonIsPrimed = false;
-  waveSet = 1;
-  wavePhase = 'normal';
+  stageNumber = 1;
+  stagePhase = 'normal';
   normalEnemyTarget = getNormalEnemyTarget(monsterLevel());
   normalEnemiesSpawned = 0;
   normalTypingCostSpawned = 0;
-  prepareWavePlan();
+  prepareStagePlan();
   streak = 0;
   rankCounts = {};
   typedAttempts = 0;
@@ -790,8 +790,8 @@ function startGame() {
   setPauseButtonState(true, false);
   updateHud(true);
   updatePhaseDisplay();
-  buildStageForWave(waveSet);
-  applySeasonForWave(waveSet, true);
+  buildStageFor(stageNumber);
+  applySeasonForStage(stageNumber, true);
   showChapterBanner();
   focusKeyboard();
   scheduleFrame();
@@ -841,7 +841,7 @@ function endGame() {
   startMusicLoop(false);
   setPauseButtonState(true, true);
   document.body.classList.remove('is-running');
-  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalWaveCheatUsedThisRun;
+  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun;
   if (!isUnranked && score > bestScore) {
     bestScore = score;
     saveBestScore(score);
@@ -862,7 +862,7 @@ function endGame() {
 }
 
 function submitRunToLeaderboard() {
-  if (godModeUsedThisRun || powerUpCheatUsedThisRun || finalWaveCheatUsedThisRun) return;
+  if (godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun) return;
   leaderboard.handleScore(score);
 }
 
@@ -915,7 +915,7 @@ function handleKeyDown(event) {
   // reach the power-up/typing handlers below; the cheat tolerates that noise.
   cosmicBuffer.push(event.key);
   if (cosmicBuffer.length > 10) cosmicBuffer.shift();
-  if (cosmicBuffer.length === 10 && fnv1a(cosmicBuffer.join(',')) === COSMIC_WAVE_THRESHOLD) {
+  if (cosmicBuffer.length === 10 && fnv1a(cosmicBuffer.join(',')) === SKIP_CHEAT_HASH) {
     cosmicBuffer = [];
     activateSkipCheat();
     return;
@@ -938,9 +938,9 @@ function handleKeyDown(event) {
     return;
   }
 
-  if (event.key === 'Enter' && !onOtherControl && mode === 'wave_cleared') {
+  if (event.key === 'Enter' && !onOtherControl && mode === 'stage_cleared') {
     event.preventDefault();
-    advanceWaveSet();
+    advanceStage();
     return;
   }
 
@@ -1549,9 +1549,9 @@ function animate(frameTime) {
 
     elapsed += currentDelta;
 
-    if (wavePhase === 'normal' || rail.state === 'travel' || rail.state === 'idle') {
+    if (stagePhase === 'normal' || rail.state === 'travel' || rail.state === 'idle') {
       updateRail(currentDelta);
-    } else if (wavePhase === 'boss' && rail.state === 'boss') {
+    } else if (stagePhase === 'boss' && rail.state === 'boss') {
       updateBossFight(currentDelta);
     }
     // A boss's lines type at the storytellers' pace in real time, untouched by the slow
@@ -1593,14 +1593,14 @@ function syncStatusBarColor(frameTime) {
 }
 
 // ── Bosses ───────────────────────────────────────────────────────────────
-// One boss per wave, met in the arena at the end of the route and fought in stages:
+// One boss per stage, met in the arena at the end of the route and fought in rounds:
 // single words, whole statements typed word by word, a shielded core word or story
-// lines. Each finished stage or line takes a segment off its health bar. Between
+// lines. Each finished round or line takes a segment off its health bar. Between
 // words the player can shatter what it throws, each rock marked with a short unit.
 
 
-function chooseBossLines(wave, count) {
-  const cap = bossPlan(wave).maxLetters;
+function chooseBossLines(level, count) {
+  const cap = bossPlan(level).maxLetters;
   const letters = entry => entry.term.replace(/[^a-z]/gi, '').length;
   const pool = BOSS_PHRASES.filter(entry => letters(entry) <= cap);
   const lines = [];
@@ -1612,10 +1612,10 @@ function chooseBossLines(wave, count) {
   return lines.sort((a, b) => letters(a) - letters(b));
 }
 
-// A stage of single words, typed one at a time like monsters' words. No two start
+// A round of single words, typed one at a time like monsters' words. No two start
 // with the same letter, and none repeats within the fight. With a longTerm cap the
-// stage ends on a long term instead: a phrase too long for any monster, typed word by word.
-function chooseBossWordStage(count, used, longTerm = 0) {
+// round ends on a long term instead: a phrase too long for any monster, typed word by word.
+function chooseBossWordRound(count, used, longTerm = 0) {
   const initials = new Set();
   const entries = [];
   const fresh = (entry, key) => !used.has(entry.term) && !initials.has(key.charAt(0));
@@ -1639,9 +1639,9 @@ function chooseBossWordStage(count, used, longTerm = 0) {
   return { kind: 'words', term: entries.map(entry => entry.term).join(' '), topic: '', entries };
 }
 
-// Where each word of a word stage sits: its entry, that entry's place in the stage and
+// Where each word of a word round sits: its entry, that entry's place in the round and
 // its first and last word. A long term is one entry of several words.
-function wordStageSlots(line) {
+function wordRoundSlots(line) {
   const slots = [];
   line.entries.forEach((entry, entryIndex) => {
     const count = lineWords(entry).length;
@@ -1675,9 +1675,9 @@ function startBossLine(boss) {
   boss.firstLetterAt = undefined;
   boss.noRank = false;
   boss.lineKind = line.kind || 'line';
-  boss.label.dataset.stage = boss.lineKind;
+  boss.label.dataset.lineKind = boss.lineKind;
   boss.lineWordsList = lineWords(line);
-  boss.stageSlots = boss.lineKind === 'words' ? wordStageSlots(line) : null;
+  boss.roundSlots = boss.lineKind === 'words' ? wordRoundSlots(line) : null;
   boss.wordIndex = 0;
   boss.beam = null;
   setBossWord(boss);
@@ -1834,17 +1834,17 @@ function updateBossBeamBar(boss) {
 
 function spawnPhraseBoss() {
   const plan = bossPlan(bossLevel());
-  const isFinal = isFinalWave();
+  const isFinal = isFinalStage();
   const used = new Set();
   const statements = chooseBossLines(bossLevel(), plan.finishers);
   const lines = [];
   for (const step of bossFightOrder(plan)) {
-    if (step.kind === 'words') lines.push(chooseBossWordStage(step.count, used, plan.longTerm));
+    if (step.kind === 'words') lines.push(chooseBossWordRound(step.count, used, plan.longTerm));
     else if (step.kind === 'line') lines.push(statements.shift());
-    else if (step.kind === 'core') lines.push({ ...chooseBossWordStage(1, used), core: true, satellites: step.satellites });
+    else if (step.kind === 'core') lines.push({ ...chooseBossWordRound(1, used), core: true, satellites: step.satellites });
     else if (step.kind === 'story') lines.push(...chooseBossStory());
   }
-  bossWordsThisSet = lines.filter(line => line.kind !== 'words')
+  bossWordsThisStage = lines.filter(line => line.kind !== 'words')
     .map(line => ({ term: line.term, definition: line.topic }));
   const boss = spawnEnemy({
     isBoss: true,
@@ -1897,7 +1897,7 @@ function showBossHpBar(boss) {
   updateBossHpBar(boss);
 }
 
-// The bar is the share of the boss's words still to type: every word of every stage
+// The bar is the share of the boss's words still to type: every word of every round
 // counts the same, so it drains word by word.
 function updateBossHpBar(boss) {
   if (!bossHpBar) return;
@@ -1926,15 +1926,15 @@ function advanceBossLine(boss, cleared = false) {
   }
   boss.wordsDone += 1;
   boss.flinch = 1;
-  // In a word stage, the word or long term that this word completes, if it completes one.
-  const slot = boss.stageSlots?.[boss.wordIndex];
-  const stageWord = slot && boss.wordIndex === slot.end - 1 ? slot.entry : null;
-  if (stageWord) {
-    // A word in a word stage lands like a kill: a beam, a piece knocked off, a flinch.
-    const letters = buildSearchPrompt(stageWord.term).length;
+  // In a word round, the word or long term that this word completes, if it completes one.
+  const slot = boss.roundSlots?.[boss.wordIndex];
+  const roundWord = slot && boss.wordIndex === slot.end - 1 ? slot.entry : null;
+  if (roundWord) {
+    // A word in a word round lands like a kill: a beam, a piece knocked off, a flinch.
+    const letters = buildSearchPrompt(roundWord.term).length;
     if (!cleared) score += 30 + letters * 6;
-    if (!encounteredTerms.some(t => t.term === stageWord.term)) {
-      encounteredTerms.push({ term: stageWord.term, definition: stageWord.definition || null, defeated: true });
+    if (!encounteredTerms.some(t => t.term === roundWord.term)) {
+      encounteredTerms.push({ term: roundWord.term, definition: roundWord.definition || null, defeated: true });
     }
     spawnBeam(boss.group.position);
     reusableVector.copy(boss.group.position);
@@ -1944,18 +1944,18 @@ function advanceBossLine(boss, cleared = false) {
     boss.hurt = Math.max(boss.hurt, 0.45);
     hitStopTimer = 0.04;
     kickTimer = Math.max(kickTimer, 0.14);
-    // Each word of a word stage is ranked like a monster's word, a long term as one.
+    // Each word of a word round is ranked like a monster's word, a long term as one.
     spawnRankPopup(boss, letters - 1);
   }
   boss.wordIndex += 1;
   if (boss.wordIndex < boss.lineWordsList.length) {
     setBossWord(boss);
     updateBossHpBar(boss);
-    if (stageWord) playDefeatSound(boss);
+    if (roundWord) playDefeatSound(boss);
     else playTypeSound(1);
     hitEnemyWithLetter(boss);
-    // The next word or long term of a word stage is timed from its own first letter.
-    if (stageWord) {
+    // The next word or long term of a word round is timed from its own first letter.
+    if (roundWord) {
       boss.firstLetterAt = undefined;
       boss.noRank = false;
     }
@@ -1966,7 +1966,7 @@ function advanceBossLine(boss, cleared = false) {
   // A whole line: a heavy hit and a segment off the health bar.
   boss.hp = Math.max(0, boss.hp - 1);
   boss.lineIndex += 1;
-  if (!stageWord) {
+  if (!roundWord) {
     // A whole statement or story line is ranked as one, from its first letter to its last.
     spawnRankPopup(boss, boss.prompt.replace(/[^a-z]/gi, '').length - 1);
     score += boss.prompt.replace(/[^a-z]/gi, '').length * 15;
@@ -2000,8 +2000,8 @@ function advanceBossLine(boss, cleared = false) {
     boss.attackTimer = Math.max(boss.attackTimer, 2.2);
     const finished = boss.bossLines[boss.lineIndex - 1];
     const next = boss.bossLines[boss.lineIndex];
-    const newStage = finished.kind !== next.kind || !!finished.core !== !!next.core;
-    if (boss.isClimaxBoss && newStage) {
+    const newRound = finished.kind !== next.kind || !!finished.core !== !!next.core;
+    if (boss.isClimaxBoss && newRound) {
       // At each change of weapon the last boss names the next one, and a big healer
       // crosses the arena (below): typing it gives back a heart.
       if (next.kind === 'story') {
@@ -2009,11 +2009,11 @@ function advanceBossLine(boss, cleared = false) {
         showBannerLater('BEAT THE BEAM!', 'variant-hint', 1600);
       } else if (next.core) showBanner('BREAK THE SATELLITES!', 'variant-hint');
       else if (next.kind !== 'words') showBanner('COMETS SPLIT IF YOU WAIT!', 'variant-hint');
-    } else if (stageWord && next.kind === 'story') showBanner(`THE TALE OF ${next.story.toUpperCase()}`);
+    } else if (roundWord && next.kind === 'story') showBanner(`THE TALE OF ${next.story.toUpperCase()}`);
     // Only the turn to the finishing blow is announced.
-    else if (stageWord && next.kind !== 'words') showBanner('FINISH IT!');
+    else if (roundWord && next.kind !== 'words') showBanner('FINISH IT!');
     startBossLine(boss);
-    if (boss.isClimaxBoss && newStage && spawnBossHealer(boss, true)) boss.healerStage = bossStageOf(boss);
+    if (boss.isClimaxBoss && newRound && spawnBossHealer(boss, true)) boss.healerRound = bossRoundOf(boss);
     updateHud(true);
     return true;
   }
@@ -2041,7 +2041,7 @@ function chooseRockWord(boss, { minLength = 1, maxLength = Infinity } = {}) {
 // Each boss attacks in its own way. rock: one rock at a time. volley: a rock from each
 // hand. summon: every other attack raises an imp from the ground instead. frost: shards
 // of ice that also frost over the boss's line for a few seconds if they land.
-// dreadnought: a weapon for each stage of the fight (see dreadnoughtAttack).
+// dreadnought: a weapon for each round of the fight (see dreadnoughtAttack).
 const BOSS_ATTACKS = {
   'Verdant Colossus': 'rock',
   'Crimson Bulwark': 'volley',
@@ -2110,7 +2110,7 @@ function frostBossLine() {
   boss.label.classList.add('is-frosted');
 }
 
-// The Stellar Dreadnought changes weapons with each stage of its fight: comets while
+// The Stellar Dreadnought changes weapons with each round of its fight: comets while
 // its words are typed, comets that split while its statement is, a shield of
 // satellites round its core word, and a charging beam during its story, with a
 // plain comet now and then, one at a time.
@@ -2228,10 +2228,10 @@ function updateBossFight(delta) {
   bossFight.clearTimer += delta;
   if (bossFight.clearTimer < 1.4) return;
   bossFight = null;
-  if (isFinalWave()) {
+  if (isFinalStage()) {
     startEndingSequence();
   } else {
-    startWaveCleared();
+    startStageCleared();
   }
 }
 
@@ -2315,30 +2315,30 @@ function updatePhraseBoss(boss, delta, seconds) {
   }
 }
 
-// Once in each stage of a boss fight, a little while after the player has lost life,
+// Once in each round of a boss fight, a little while after the player has lost life,
 // a small healer crosses the arena in front of the boss.
 const BOSS_HEALER_DELAY = 2.5;
 function updateBossHealer(boss, delta) {
-  if (boss.dying || boss.healerStage === bossStageOf(boss)) return;
+  if (boss.dying || boss.healerRound === bossRoundOf(boss)) return;
   if (health >= MAX_LIFE || enemies.some(enemy => enemy.isMedic && !enemy.dying)) {
     boss.healerWait = BOSS_HEALER_DELAY;
     return;
   }
   boss.healerWait = (boss.healerWait ?? BOSS_HEALER_DELAY) - delta;
   if (boss.healerWait > 0) return;
-  if (spawnBossHealer(boss, false)) boss.healerStage = bossStageOf(boss);
+  if (spawnBossHealer(boss, false)) boss.healerRound = bossRoundOf(boss);
 }
 
-// The stage of the fight the boss's current line belongs to: each word stage is a stage
-// of its own; a run of statements or of story lines is one stage.
-function bossStageOf(boss) {
-  let stage = 0;
+// The round of the fight the boss's current line belongs to: each word round is a round
+// of its own; a run of statements or of story lines is one round.
+function bossRoundOf(boss) {
+  let round = 0;
   for (let index = 1; index <= boss.lineIndex && index < boss.bossLines.length; index += 1) {
     const before = boss.bossLines[index - 1];
     const line = boss.bossLines[index];
-    if (line.kind === 'words' || before.kind !== line.kind || !!before.core !== !!line.core) stage += 1;
+    if (line.kind === 'words' || before.kind !== line.kind || !!before.core !== !!line.core) round += 1;
   }
-  return stage;
+  return round;
 }
 
 // A healer runs in from the side away from the boss and across the arena, a little in
@@ -2457,11 +2457,11 @@ function updateRock(rock, delta) {
 }
 
 // ── The rail ─────────────────────────────────────────────────────────────
-// Each wave has its own stage: the camera walks to a stop, an ambush bursts out of
+// Each stage has its own route: the camera walks to a stop, an ambush bursts out of
 // hiding, and once the stop is clear it walks on; the last stop is the boss arena.
 
 function currentPalette() {
-  return activePalette || chapterForWave(waveSet).palette;
+  return activePalette || chapterForStage(stageNumber).palette;
 }
 
 // The last chapter is the night sky: no clouds or weather, and the moons and drifting rocks are out.
@@ -2469,20 +2469,20 @@ function isSkyChapter() {
   return currentPalette().name === 'final';
 }
 
-// The difficulty tables were tuned over ten steps. The five waves climb the same
+// The difficulty tables were tuned over ten steps. The five stages climb the same
 // range two steps at a time: monsters at steps 1, 3, 5, 7, 9 and bosses at 2, 4, 6, 8, 10.
-function monsterLevel(wave = waveSet) {
-  return wave * 2 - 1;
+function monsterLevel(stage = stageNumber) {
+  return stage * 2 - 1;
 }
 
-function bossLevel(wave = waveSet) {
-  return wave * 2;
+function bossLevel(stage = stageNumber) {
+  return stage * 2;
 }
 
-// Split the wave's monsters, healers and chests into ambushes.
-function planBursts(wave) {
-  const level = monsterLevel(wave);
-  let left = getNormalEnemyTarget(level) + getMedicCountForWave(level) + getMimicCountForWave(level);
+// Split the stage's monsters, healers and chests into ambushes.
+function planBursts(stage) {
+  const level = monsterLevel(stage);
+  let left = getNormalEnemyTarget(level) + getMedicCountForLevel(level) + getMimicCountForLevel(level);
   const [low, high] = level <= 2 ? [2, 3] : level <= 4 ? [3, 4] : [3, 5];
   const sizes = [];
   while (left > 0) {
@@ -2494,14 +2494,14 @@ function planBursts(wave) {
   return sizes;
 }
 
-function buildStageForWave(wave) {
+function buildStageFor(stage) {
   bossFight = null;
   bossDeath = null;
   hideBossHpBar();
   endBossSpeech();
-  rail.bursts = planBursts(wave);
-  const chapter = chapterForWave(wave);
-  // The bridge fight and the cart ride take one of the wave's ambushes for themselves.
+  rail.bursts = planBursts(stage);
+  const chapter = chapterForStage(stage);
+  // The bridge fight and the cart ride take one of the stage's ambushes for themselves.
   rail.setPiece = chapter.setPiece || null;
   rail.setPieceDone = false;
   rail.setPieceCount = 0;
@@ -2509,7 +2509,7 @@ function buildStageForWave(wave) {
   if ((rail.setPiece === 'bridge' || rail.setPiece === 'cart') && rail.bursts.length >= 3) rail.setPieceCount = rail.bursts.pop();
   document.body.classList.remove('blizzard');
   if (rideCart) rideCart.group.visible = false;
-  // One stop of the wave has no ambush: someone waits there with the story.
+  // One stop of the stage has no ambush: someone waits there with the story.
   endStory();
   rail.storyIndex = Math.max(1, Math.min(2, rail.bursts.length - 1));
   rail.bursts.splice(rail.storyIndex, 0, 0);
@@ -2524,9 +2524,9 @@ function buildStageForWave(wave) {
     rail.bursts.push(0);
     rail.challengeStops = [1, rail.bursts.length - 1];
   }
-  // The wave's last ambush keeps going until all its monsters are out.
+  // The stage's last ambush keeps going until all its monsters are out.
   rail.lastAmbush = rail.bursts.findLastIndex((count, index) => index !== rail.storyIndex && !rail.challengeStops.includes(index));
-  rail.seed = Math.floor(Math.random() * 1e6) + wave;
+  rail.seed = Math.floor(Math.random() * 1e6) + stage;
   mountStage(chapter);
   recolorGround(chapter.palette);
   rail.lateDone = false;
@@ -2558,7 +2558,7 @@ function mountStage(chapter) {
 function rebuildSceneryDetail() {
   const fromIndex = rail.stage.stops.indexOf(rail.from);
   const toIndex = rail.stage.stops.indexOf(rail.to);
-  mountStage(chapterForWave(waveSet));
+  mountStage(chapterForStage(stageNumber));
   if (fromIndex >= 0) rail.from = rail.stage.stops[fromIndex];
   if (toIndex >= 0) rail.to = rail.stage.stops[toIndex];
   recolorGround(seasonFade ? seasonFade.palette : currentPalette());
@@ -2599,7 +2599,7 @@ function updateRail(delta) {
   if (!rail.stage) return;
   const stops = rail.stage.stops;
   if (rail.state === 'idle') {
-    railBeginTravel(wavePhase === 'boss' || rail.bursts.length === 0 ? stops.length - 1 : 0);
+    railBeginTravel(stagePhase === 'boss' || rail.bursts.length === 0 ? stops.length - 1 : 0);
   }
   if (rail.state === 'travel') {
     rail.t = Math.min(1, rail.t + delta / rail.duration);
@@ -2619,7 +2619,7 @@ function updateRail(delta) {
 // Some stages change partway along (the pass runs into the mine): as the camera steps
 // through, the light and the name of the place change with it.
 function enterLatePart(arc) {
-  const { late } = chapterForWave(waveSet);
+  const { late } = chapterForStage(stageNumber);
   if (!late || rail.lateDone || arc < rail.stage.lateArc + 7) return;
   rail.lateDone = true;
   applyPalette(late.palette);
@@ -2708,7 +2708,7 @@ function arriveAtStop() {
   if (rideCart) rideCart.group.visible = false;
   const stop = rail.to;
   if (stop.isBoss) {
-    if (wavePhase === 'normal') startBossPhase();
+    if (stagePhase === 'normal') startBossPhase();
     rail.state = 'boss';
     return;
   }
@@ -2720,9 +2720,9 @@ function arriveAtStop() {
     startChallenge();
     return;
   }
-  // The wave can run out of monsters early (its typing budget). A stop left with
+  // The stage can run out of monsters early (its typing budget). A stop left with
   // nothing to send gets a breather instead: one or two easy monsters and a chest.
-  if (isNormalWaveComplete() && !shouldSpawnMedic() && !shouldSpawnMimic()) {
+  if (isNormalStageComplete() && !shouldSpawnMedic() && !shouldSpawnMimic()) {
     startEncounter(stop, 0, false);
     rail.encounter.bonus = Math.random() < 0.5 ? ['easy', 'chest'] : ['easy', 'chest', 'easy'];
     return;
@@ -2733,7 +2733,7 @@ function arriveAtStop() {
 }
 
 // ── The story ────────────────────────────────────────────────────────────
-// At one stop in each wave someone is waiting (story.js). In the meadow they simply
+// At one stop in each stage someone is waiting (story.js). In the meadow they simply
 // talk. Later a myth holds them, and its word must be typed to set them free; then
 // they talk.
 const STORY_SPOT = new THREE.Vector3(2.3, 0, -4.2);
@@ -2795,7 +2795,7 @@ function showStoryLine(name, text) {
 }
 
 function startStory() {
-  const beat = storyBeatForWave(waveSet);
+  const beat = storyBeatForStage(stageNumber);
   const npc = createStoryteller(beat);
   npc.position.copy(STORY_SPOT);
   npc.position.y = GROUND_ENEMY_Y;
@@ -3233,7 +3233,7 @@ function updateEncounter(delta) {
   const encounter = rail.encounter;
   const live = enemies.filter(enemy => !enemy.dying);
   const wantsMore = encounter.remaining > 0 || (encounter.bonus && encounter.bonus.length > 0)
-    || (encounter.isLast && wavePhase === 'normal' && !isNormalWaveComplete());
+    || (encounter.isLast && stagePhase === 'normal' && !isNormalStageComplete());
   if (wantsMore) {
     encounter.clearTimer = 0;
     encounter.timer -= delta;
@@ -3256,7 +3256,7 @@ function updateEncounter(delta) {
   railBeginTravel(nextStopIndex());
 }
 
-// The stop after this one; after the wave's last ambush, the boss arena.
+// The stop after this one; after the stage's last ambush, the boss arena.
 function nextStopIndex() {
   return rail.stopIndex + 1 < rail.bursts.length ? rail.stopIndex + 1 : rail.stage.stops.length - 1;
 }
@@ -3264,9 +3264,9 @@ function nextStopIndex() {
 function spawnRailMember(encounter) {
   if (encounter.bonus && encounter.bonus.length > 0) return spawnBonusMember(encounter);
   let kind = encounter.stop.minionsOnly ? 'minion'
-    : shouldSpawnMedic() ? 'medic' : shouldSpawnMimic() ? 'mimic' : !isNormalWaveComplete() ? 'minion' : null;
+    : shouldSpawnMedic() ? 'medic' : shouldSpawnMimic() ? 'mimic' : !isNormalStageComplete() ? 'minion' : null;
   // One healer or chest per ambush: a second one waits for a later stop while monsters remain.
-  if ((kind === 'medic' || kind === 'mimic') && encounter.helperSpawned && !isNormalWaveComplete()) kind = 'minion';
+  if ((kind === 'medic' || kind === 'mimic') && encounter.helperSpawned && !isNormalStageComplete()) kind = 'minion';
   if (kind === 'medic' || kind === 'mimic') encounter.helperSpawned = true;
   if (!kind) {
     encounter.remaining = 0;
@@ -3282,7 +3282,7 @@ function spawnRailMember(encounter) {
   if (flier) spot = { ...spot, kind: 'sky' };
   const variant = kind === 'minion' && !encounter.stop.plain ? variantSchedule.get(normalEnemiesSpawned) : null;
   // From the second stage a healer may be big.
-  const later = waveSet >= 2;
+  const later = stageNumber >= 2;
   const enemy = spawnEnemy({
     isMedic: kind === 'medic',
     bigMedic: kind === 'medic' && later && Math.random() < BIG_HEALER_CHANCE,
@@ -3292,15 +3292,15 @@ function spawnRailMember(encounter) {
     flier,
   });
   registerNormalTypingCost(enemy);
-  if (kind === 'medic') medicsSpawnedThisSet += 1;
-  else if (kind === 'mimic') mimicsSpawnedThisSet += 1;
+  if (kind === 'medic') medicsSpawnedThisStage += 1;
+  else if (kind === 'mimic') mimicsSpawnedThisStage += 1;
   else normalEnemiesSpawned += 1;
   encounter.remaining -= 1;
   return enemy;
 }
 
 // A breather stop's easy monsters (plain, with short words) and its chest. They sit
-// outside the wave's count, so the healer and chest schedules are left as they were.
+// outside the stage's count, so the healer and chest schedules are left as they were.
 function spawnBonusMember(encounter) {
   const kind = encounter.bonus.shift();
   const spots = encounter.spots;
@@ -3314,7 +3314,7 @@ function spawnBonusMember(encounter) {
   return spawnEnemy({ wordData: choosePromptOfLength(3, 5), railSpot: spot, flier });
 }
 
-// Seconds a player at this wave needs for a word, from a gentle 24 words a minute upward.
+// Seconds a player at this stage needs for a word, from a gentle 24 words a minute upward.
 function railTypingEstimate(enemy) {
   const lettersPerSecond = 2.0 + (monsterLevel() - 1) * 0.17;
   return 0.7 + enemy.searchPrompt.length / lettersPerSecond;
@@ -4012,7 +4012,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   }
 
   seasonalEffects.update(seconds, envDelta);
-  updateFinalWaveScenery(seconds, envDelta);
+  updateFinalStageScenery(seconds, envDelta);
 
   updateClouds(envDelta);
 }
@@ -4342,8 +4342,8 @@ function bossWordProgress(boss) {
 // Typed words, the word in progress (its typed letters marked) and the words to come.
 function buildBossLineHtml(boss) {
   const { word, done } = bossWordProgress(boss);
-  const slot = boss.stageSlots?.[boss.wordIndex];
-  // A word stage shows one word or long term at a time; a statement shows the whole line.
+  const slot = boss.roundSlots?.[boss.wordIndex];
+  // A word round shows one word or long term at a time; a statement shows the whole line.
   const from = slot ? slot.start : 0;
   const parts = boss.lineWordsList.slice(from, slot ? slot.end : undefined).map((entry, offset) => {
     const index = from + offset;
@@ -4352,10 +4352,10 @@ function buildBossLineHtml(boss) {
     return `<span class="current-word"><span class="typed">${escapeHtml(done)}</span><span class="remaining">${escapeHtml(word.slice(done.length))}</span></span>`;
   });
   if (!slot) return parts.join(' ');
-  // A pip for each word or term of the stage.
-  const stage = boss.bossLines[boss.lineIndex].entries;
-  const pips = stage.map((entry, index) => `<i class="${index < slot.entryIndex ? 'is-done' : ''}"></i>`).join('');
-  return `${parts.join(' ')}<span class="stage-pips">${pips}</span>`;
+  // A pip for each word or term of the round.
+  const round = boss.bossLines[boss.lineIndex].entries;
+  const pips = round.map((entry, index) => `<i class="${index < slot.entryIndex ? 'is-done' : ''}"></i>`).join('');
+  return `${parts.join(' ')}<span class="round-pips">${pips}</span>`;
 }
 
 function createLifeMeter() {
@@ -4417,16 +4417,16 @@ function updateHud(force) {
 function updatePhaseDisplay() {
   if (!phaseValue) return;
   if (mode === 'running') {
-    const phase = wavePhase === 'boss' ? 'Boss' : 'On the road';
-    phaseValue.textContent = `Stage ${waveSet} · ${phase}`;
+    const phase = stagePhase === 'boss' ? 'Boss' : 'On the road';
+    phaseValue.textContent = `Stage ${stageNumber} · ${phase}`;
     return;
   }
   if (mode === 'paused') {
-    phaseValue.textContent = `Paused · Stage ${waveSet}`;
+    phaseValue.textContent = `Paused · Stage ${stageNumber}`;
     return;
   }
-  if (mode === 'wave_cleared') {
-    phaseValue.textContent = `Stage ${waveSet} cleared`;
+  if (mode === 'stage_cleared') {
+    phaseValue.textContent = `Stage ${stageNumber} cleared`;
     return;
   }
   if (mode === 'gameover' || mode === 'ending') {
@@ -4436,12 +4436,12 @@ function updatePhaseDisplay() {
   phaseValue.textContent = '';
 }
 
-function getNormalEnemyTarget(wave) {
-  return NORMAL_ENEMY_TARGETS[Math.min(wave, NORMAL_ENEMY_TARGETS.length) - 1];
+function getNormalEnemyTarget(level) {
+  return NORMAL_ENEMY_TARGETS[Math.min(level, NORMAL_ENEMY_TARGETS.length) - 1];
 }
 
-function getNormalWaveTypingBudget(wave) {
-  return NORMAL_TYPING_BUDGETS[Math.min(wave, NORMAL_TYPING_BUDGETS.length) - 1];
+function getNormalTypingBudget(level) {
+  return NORMAL_TYPING_BUDGETS[Math.min(level, NORMAL_TYPING_BUDGETS.length) - 1];
 }
 
 function getEnemyTypingCost(enemy) {
@@ -4452,15 +4452,15 @@ function getEnemyTypingCost(enemy) {
 }
 
 function registerNormalTypingCost(enemy) {
-  if (!enemy || enemy.isBoss || wavePhase !== 'normal') return;
+  if (!enemy || enemy.isBoss || stagePhase !== 'normal') return;
   normalTypingCostSpawned += getEnemyTypingCost(enemy);
 }
 
 function isNormalTypingBudgetReached() {
-  return normalTypingCostSpawned >= getNormalWaveTypingBudget(monsterLevel());
+  return normalTypingCostSpawned >= getNormalTypingBudget(monsterLevel());
 }
 
-function isNormalWaveComplete() {
+function isNormalStageComplete() {
   if (normalEnemiesSpawned >= normalEnemyTarget) return true;
   return isNormalTypingBudgetReached();
 }
@@ -4715,7 +4715,7 @@ function createSky() {
   scene.add(moon);
 
   starField = visuals.stars;
-  finalWaveScenery = createFinalWaveScenery();
+  finalStageScenery = createFinalStageScenery();
 }
 
 function createMeteors() {
@@ -5248,19 +5248,19 @@ function isEnemyTargetable(enemy) {
   return enemy.revealed;
 }
 
-function prepareWavePlan() {
-  bossWordsThisSet = [];
-  medicsSpawnedThisSet = 0;
-  medicSpawnSlots = chooseMedicSpawnSlots(normalEnemyTarget, getMedicCountForWave(monsterLevel()));
-  mimicsSpawnedThisSet = 0;
-  mimicSpawnSlots = chooseMimicSpawnSlots(normalEnemyTarget, getMimicCountForWave(monsterLevel()), medicSpawnSlots);
+function prepareStagePlan() {
+  bossWordsThisStage = [];
+  medicsSpawnedThisStage = 0;
+  medicSpawnSlots = chooseMedicSpawnSlots(normalEnemyTarget, getMedicCountForLevel(monsterLevel()));
+  mimicsSpawnedThisStage = 0;
+  mimicSpawnSlots = chooseMimicSpawnSlots(normalEnemyTarget, getMimicCountForLevel(monsterLevel()), medicSpawnSlots);
   hardGuestSchedule = monsterLevel() <= 4 ? buildHardGuestSchedule(normalEnemyTarget) : new Map();
-  variantSchedule = planVariants(waveSet, normalEnemyTarget, [...hardGuestSchedule.keys()]);
+  variantSchedule = planVariants(stageNumber, normalEnemyTarget, [...hardGuestSchedule.keys()]);
 }
 
-function getMedicCountForWave(wave) {
-  if (wave >= 7) return 3;
-  if (wave >= 5) return 2;
+function getMedicCountForLevel(level) {
+  if (level >= 7) return 3;
+  if (level >= 5) return 2;
   return 1;
 }
 
@@ -5282,9 +5282,9 @@ function chooseMedicSpawnSlots(target, count) {
 }
 
 function shouldSpawnMedic() {
-  return wavePhase === 'normal'
-    && medicsSpawnedThisSet < medicSpawnSlots.length
-    && normalEnemiesSpawned >= medicSpawnSlots[medicsSpawnedThisSet];
+  return stagePhase === 'normal'
+    && medicsSpawnedThisStage < medicSpawnSlots.length
+    && normalEnemiesSpawned >= medicSpawnSlots[medicsSpawnedThisStage];
 }
 
 function chooseMimicPrompt() {
@@ -5298,9 +5298,9 @@ function chooseMimicPrompt() {
     || usablePool[Math.floor(Math.random() * usablePool.length)];
 }
 
-function getMimicCountForWave(wave) {
-  if (wave <= 1) return 1;
-  if (wave >= 6) return 3;
+function getMimicCountForLevel(level) {
+  if (level <= 1) return 1;
+  if (level >= 6) return 3;
   return 2;
 }
 
@@ -5321,9 +5321,9 @@ function chooseMimicSpawnSlots(target, count, medicSlots) {
 }
 
 function shouldSpawnMimic() {
-  return wavePhase === 'normal'
-    && mimicsSpawnedThisSet < mimicSpawnSlots.length
-    && normalEnemiesSpawned >= mimicSpawnSlots[mimicsSpawnedThisSet];
+  return stagePhase === 'normal'
+    && mimicsSpawnedThisStage < mimicSpawnSlots.length
+    && normalEnemiesSpawned >= mimicSpawnSlots[mimicsSpawnedThisStage];
 }
 
 
@@ -5369,7 +5369,7 @@ function choosePrompt() {
     return liveKeys.some(other => other.startsWith(key) || key.startsWith(other));
   };
   // A hard guest that would clash gives its place to an ordinary word.
-  const scheduledHardGuest = wavePhase === 'normal' ? hardGuestSchedule.get(normalEnemiesSpawned) : null;
+  const scheduledHardGuest = stagePhase === 'normal' ? hardGuestSchedule.get(normalEnemiesSpawned) : null;
   if (scheduledHardGuest && !clashes(scheduledHardGuest)) return scheduledHardGuest;
 
   const pool = currentKeywordPool();
@@ -5409,7 +5409,7 @@ function currentKeywordPool() {
 
 // Each chapter has its own boss (chapters.js).
 function nextBossType() {
-  const name = chapterForWave(waveSet).boss;
+  const name = chapterForStage(stageNumber).boss;
   return BOSS_TYPES.find(type => type.name === name) || BOSS_TYPES[0];
 }
 
@@ -5492,9 +5492,9 @@ function applySeasonInstant(palette) {
   recolorGround(palette);
 }
 
-// Sets the light, colour and weather of the wave's chapter.
-function applySeasonForWave(wave, instant = false) {
-  applyPalette(chapterForWave(wave).palette, instant);
+// Sets the light, colour and weather of the stage's chapter.
+function applySeasonForStage(stage, instant = false) {
+  applyPalette(chapterForStage(stage).palette, instant);
 }
 
 // A change of palette comes in through a fog bank that hides the new scenery, then clears.
@@ -5502,7 +5502,7 @@ function applyPalette(palette, instant = false) {
   const changed = palette !== activePalette;
   activePalette = palette;
   const sky = palette.name === 'final';
-  setFinalWaveScenery(sky);
+  setFinalStageScenery(sky);
   if (starField) starField.size = sky ? 1.7 : 1;
   if (sky || palette.indoor) seasonalEffects.stopWeather();
   else seasonalEffects.setSeason(palette.name);
@@ -5814,24 +5814,24 @@ function updateFullscreenButton() {
   fullscreenButton.title = isFullscreen ? 'Exit full screen' : 'Enter full screen';
 }
 
-function isFinalWave() {
-  return waveSet === FINAL_WAVE_NUMBER;
+function isFinalStage() {
+  return stageNumber === FINAL_STAGE_NUMBER;
 }
 
-function startFinalWave() {
-  document.body.classList.add('final-wave-active');
-  showBanner('FINAL STAGE!', 'final-wave');
+function startFinalStage() {
+  document.body.classList.add('final-stage-active');
+  showBanner('FINAL STAGE!', 'final-stage');
   playBossWarningSound();
   updatePhaseDisplay();
-  applySeasonForWave(waveSet);
+  applySeasonForStage(stageNumber);
 }
 
-function setFinalWaveScenery(active) {
-  if (finalWaveScenery) finalWaveScenery.group.visible = active;
+function setFinalStageScenery(active) {
+  if (finalStageScenery) finalStageScenery.group.visible = active;
 }
 
 // Faceted moons hung in the sky and a scatter of slowly tumbling rocks above the verges.
-function createFinalWaveScenery() {
+function createFinalStageScenery() {
   const group = new THREE.Group();
   group.visible = false;
   const moonSpecs = [
@@ -5869,20 +5869,20 @@ function createFinalWaveScenery() {
   return { group, drifters };
 }
 
-function updateFinalWaveScenery(seconds, delta) {
-  if (!finalWaveScenery || !finalWaveScenery.group.visible) return;
-  for (const drifter of finalWaveScenery.drifters) {
+function updateFinalStageScenery(seconds, delta) {
+  if (!finalStageScenery || !finalStageScenery.group.visible) return;
+  for (const drifter of finalStageScenery.drifters) {
     drifter.rock.position.y = drifter.baseY + Math.sin(seconds * 0.5 + drifter.phase) * 0.6;
     drifter.rock.rotation.x += drifter.spin * delta;
     drifter.rock.rotation.y += drifter.spin * 0.7 * delta;
   }
 }
 
-// The music follows a boss's wave through its phases: the approach and the taunt
+// The music follows a stage through its phases: the approach and the taunt
 // ('boss-intro'), the fight ('boss'), the boss shuddering as it falls ('boss-falling')
 // and the time after it has burst ('boss-down').
 function musicPhase() {
-  if (wavePhase !== 'boss') return wavePhase;
+  if (stagePhase !== 'boss') return stagePhase;
   if (bossDeath) return 'boss-falling';
   const boss = enemies.find(enemy => enemy.phraseBoss);
   if (bossFight && !boss) return 'boss-down';
@@ -5890,32 +5890,32 @@ function musicPhase() {
 }
 
 function startBossPhase() {
-  wavePhase = 'boss';
+  stagePhase = 'boss';
   showBanner('BOSS!');
   playBossWarningSound();
   updatePhaseDisplay();
 }
 
-function startWaveCleared() {
-  mode = 'wave_cleared';
+function startStageCleared() {
+  mode = 'stage_cleared';
   saveRunTerms();
-  playWaveClearSound();
+  playStageClearSound();
   startMusicLoop(false);
   typedBuffer = '';
   activeTarget = null;
   setPauseButtonState(true, true);
   document.body.classList.remove('is-running');
   const copyText = streak >= 2
-    ? `${streak}-chain streak carries into stage ${waveSet + 1}!`
+    ? `${streak}-chain streak carries into stage ${stageNumber + 1}!`
     : 'Boss terms from this stage:';
   showMessage(
-    `STAGE ${waveSet} CLEARED`,
+    `STAGE ${stageNumber} CLEARED`,
     'Stage Clear',
     `Score ${formatScore(score)}`,
     'Next Stage',
     copyText
   );
-  renderWaveBossGlossary();
+  renderStageBossGlossary();
   messagePanel.classList.add('is-cleared');
   updateHud(true);
   updatePhaseDisplay();
@@ -5937,13 +5937,13 @@ function startEndingSequence() {
   endingLeaderboardOffered = false;
   stopMusicLoop(0.4);
   document.body.classList.remove('is-running');
-  document.body.classList.remove('final-wave-active');
+  document.body.classList.remove('final-stage-active');
   setPauseButtonState(true, true);
   clearEnemies();
   clearEffects();
   updatePhaseDisplay();
 
-  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalWaveCheatUsedThisRun;
+  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun;
   endingScoreNote = isUnranked ? 'unranked' : score > bestScore ? 'best' : '';
   if (!isUnranked && score > bestScore) {
     bestScore = score;
@@ -6102,12 +6102,12 @@ function dismissEndingSequence() {
 function activateSkipCheat() {
   if (mode === 'ending') return;
   if (mode === 'idle' || mode === 'gameover') startGame();
-  finalWaveCheatUsedThisRun = true;
-  if (mode === 'wave_cleared') {
-    advanceWaveSet();
+  finalStageCheatUsedThisRun = true;
+  if (mode === 'stage_cleared') {
+    advanceStage();
     jumpToBoss();
-  } else if (wavePhase === 'boss') {
-    if (isFinalWave()) {
+  } else if (stagePhase === 'boss') {
+    if (isFinalStage()) {
       bossFight = null;
       bossDeath = null;
       hideBossHpBar();
@@ -6115,7 +6115,7 @@ function activateSkipCheat() {
       return;
     }
     resumeForCheat();
-    advanceWaveSet();
+    advanceStage();
   } else {
     resumeForCheat();
     jumpToBoss();
@@ -6141,36 +6141,36 @@ function resumeForCheat() {
   startMusicLoop(false);
 }
 
-// Rebuilds this stage and walks from its last stop into the boss arena. The wave's plan
+// Rebuilds this stage and walks from its last stop into the boss arena. The stage's plan
 // starts afresh, so no healer or chest is left due, and its set-piece is skipped.
 function jumpToBoss() {
   clearEnemies();
   clearEffects();
   typedBuffer = '';
   activeTarget = null;
-  wavePhase = 'normal';
+  stagePhase = 'normal';
   normalEnemyTarget = getNormalEnemyTarget(monsterLevel());
   normalEnemiesSpawned = 0;
   normalTypingCostSpawned = 0;
-  prepareWavePlan();
-  buildStageForWave(waveSet);
-  applySeasonForWave(waveSet, true);
+  prepareStagePlan();
+  buildStageFor(stageNumber);
+  applySeasonForStage(stageNumber, true);
   rail.setPieceDone = true;
   rail.stopIndex = Math.max(-1, rail.stage.stops.length - 2);
   startBossPhase();
 }
 
-function advanceWaveSet() {
+function advanceStage() {
   playStartSound();
   clearEffects();
   powerUps.deactivateShield();
-  document.body.classList.remove('final-wave-active');
-  waveSet += 1;
-  wavePhase = 'normal';
+  document.body.classList.remove('final-stage-active');
+  stageNumber += 1;
+  stagePhase = 'normal';
   normalEnemyTarget = getNormalEnemyTarget(monsterLevel());
   normalEnemiesSpawned = 0;
   normalTypingCostSpawned = 0;
-  prepareWavePlan();
+  prepareStagePlan();
   typedBuffer = '';
   activeTarget = null;
   mode = 'running';
@@ -6181,16 +6181,16 @@ function advanceWaveSet() {
   setPauseButtonState(true, false);
   updateHud(true);
   updatePhaseDisplay();
-  buildStageForWave(waveSet);
-  applySeasonForWave(waveSet);
+  buildStageFor(stageNumber);
+  applySeasonForStage(stageNumber);
   focusKeyboard();
-  if (isFinalWave()) startFinalWave();
+  if (isFinalStage()) startFinalStage();
   else showChapterBanner();
 }
 
 // Names the place when the camera arrives somewhere new.
 function showChapterBanner() {
-  const { title } = chapterForWave(waveSet);
+  const { title } = chapterForStage(stageNumber);
   if (title) showBanner(title.toUpperCase());
 }
 
@@ -6211,7 +6211,7 @@ function rankFor(letters, since) {
 
 // The rank is the reward for a fast word, so it slams in: the better the rank, the
 // bigger the letter. Monsters, healers and chests are ranked word by word; a boss is
-// ranked for each word of a word stage and each finished line. Rocks are not ranked,
+// ranked for each word of a word round and each finished line. Rocks are not ranked,
 // nor is anything of a single letter, which has no typing time to measure.
 function spawnRankPopup(enemy, letters = enemy.searchPrompt.length - 1) {
   if (enemy.isProjectile || enemy.noRank || enemy.firstLetterAt === undefined) return;
@@ -6437,17 +6437,17 @@ function renderRunGlossary() {
   runGlossary.hidden = false;
 }
 
-function renderWaveBossGlossary() {
+function renderStageBossGlossary() {
   if (!runGlossary) return;
   runGlossary.innerHTML = '';
 
-  if (bossWordsThisSet.length === 0) {
+  if (bossWordsThisStage.length === 0) {
     runGlossary.hidden = true;
     return;
   }
 
   // This card follows the boss's defeat, so every line of it was beaten, typed or not.
-  for (const word of bossWordsThisSet) {
+  for (const word of bossWordsThisStage) {
     const item = document.createElement('div');
     item.className = 'glossary-item is-defeated';
 

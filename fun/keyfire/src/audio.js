@@ -33,7 +33,7 @@ const NOISE_BUFFER_SECONDS = 2;
 const BEAM_CHARGE_TIME = 0.07;
 // The ending score: 144 bpm, the same bar grid as ending-cinematic.js.
 const SCORE_BEAT = 60 / 144;
-// The wave tracks pass through GROOVE_TRIM and MUSIC_GAIN; this puts the score, which
+// The stage tracks pass through GROOVE_TRIM and MUSIC_GAIN; this puts the score, which
 // uses the same note levels, at the same loudness.
 const SCORE_GAIN = 0.55;
 const SCORE_REVERB_SEND = 0.14;
@@ -63,7 +63,7 @@ const KICK_TIGHT = { from: 165, to: 62, drop: 0.05, length: 0.15 };
 const KICK_HEAVY = { from: 150, to: 43, drop: 0.11, length: 0.42 };
 const KICK_SOFT = { from: 110, to: 42, drop: 0.09, length: 0.3 };
 
-// Each wave has its own track. The patterns below are one bar of steps unless noted.
+// Each stage has its own track. The patterns below are one bar of steps unless noted.
 // Bass rhythms: 0 rests, 1 plays the chord's bass note, 2 the octave above.
 // Arpeggios and melodies name chord tones by index, wrapping into higher octaves,
 // so they fit whatever the bar's harmony is; melody entries are [step, tone, length].
@@ -86,9 +86,9 @@ const NIGHT_LEAD = [
 const BOSS_STABS = [0, 6, 12];
 const LEAD_FALLING = [[0, 5, 4], [4, 4, 4], [8, 3, 6], [16, 4, 4], [20, 3, 4], [24, 2, 6]];
 
-// One profile per wave. `chords` is a loop of [bass offset, chord tones] in semitones
+// One profile per stage. `chords` is a loop of [bass offset, chord tones] in semitones
 // from the root (a MIDI note), each held for `barsPerChord` bars.
-const WAVE_MUSIC = [
+const STAGE_MUSIC = [
   {
     // Spring meadow: D dorian at 124, a bright square arpeggio over a light kick.
     name: 'meadow',
@@ -206,7 +206,7 @@ const DREADNOUGHT_MOTIF = [
 ];
 const DREADNOUGHT_BASS = [1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 2, 1];
 
-// One theme per wave's boss, in wave order.
+// One theme per stage's boss, in stage order.
 const BOSS_MUSIC = [
   {
     name: 'colossus',
@@ -354,9 +354,9 @@ export function createKeyFireAudio({
   initialEnabled,
   saveAudioSetting,
   getMode,
-  getWavePhase = () => 'normal',
-  getWaveSet,
-  getIsFinalWave = () => false,
+  getStagePhase = () => 'normal',
+  getStageNumber,
+  getIsFinalStage = () => false,
   getHealth = () => Infinity,
   getIsTimeFrozen = () => false,
   lowHealth = 0,
@@ -1006,7 +1006,7 @@ export function createKeyFireAudio({
       return;
     }
 
-    updateMusicProfile(getMusicProfile(getWaveSet()));
+    updateMusicProfile(getMusicProfile(getStageNumber()));
     const frozen = getMode() === 'running' && getIsTimeFrozen();
     const lowLife = isLowLife();
     updateMusicTone(frozen, lowLife);
@@ -1061,24 +1061,24 @@ export function createKeyFireAudio({
     }
   }
 
-  // A boss's wave goes through its phases (main.js reports them): the approach and the
+  // A stage goes through its phases (main.js reports them): the approach and the
   // taunt, the fight, the boss shuddering as it falls, and the time after it has burst,
   // whose victory music runs on under the stage-clear card.
-  function getMusicProfile(wave) {
+  function getMusicProfile(stage) {
     const mode = getMode();
     if (mode === 'ending') return ENDING_MUSIC;
     if (mode === 'gameover') return GAME_OVER_MUSIC;
-    const index = getIsFinalWave()
-      ? WAVE_MUSIC.length - 1
-      : Math.max(0, (Number.isFinite(wave) ? wave : 1) - 1) % WAVE_MUSIC.length;
+    const index = getIsFinalStage()
+      ? STAGE_MUSIC.length - 1
+      : Math.max(0, (Number.isFinite(stage) ? stage : 1) - 1) % STAGE_MUSIC.length;
     const victory = VICTORY_MUSIC[index] || AFTERMATH_MUSIC;
-    if (mode === 'wave_cleared') return victory;
-    switch (getWavePhase()) {
+    if (mode === 'stage_cleared') return victory;
+    switch (getStagePhase()) {
       case 'boss-intro': return BOSS_INTRO_MUSIC[index];
       case 'boss': return BOSS_MUSIC[index];
       case 'boss-falling': return BOSS_FALL_MUSIC[index];
       case 'boss-down': return victory;
-      default: return WAVE_MUSIC[index];
+      default: return STAGE_MUSIC[index];
     }
   }
 
@@ -1110,7 +1110,7 @@ export function createKeyFireAudio({
     // The victory score replaces the music loop until its last note is scheduled.
     if (victoryScoreActive) return false;
     const mode = getMode();
-    return mode === 'running' || mode === 'wave_cleared' || mode === 'gameover' || mode === 'ending';
+    return mode === 'running' || mode === 'stage_cleared' || mode === 'gameover' || mode === 'ending';
   }
 
   function scheduleMusicStep(step, start, stepDuration, profile, profileGain = 1, localStep = 0) {
@@ -1158,7 +1158,7 @@ export function createKeyFireAudio({
     });
   }
 
-  // Wave 1, spring meadow: the lightest track. A bright square arpeggio runs all the
+  // Stage 1, spring meadow: the lightest track. A bright square arpeggio runs all the
   // time over a tight kick, the bass is only an offbeat octave bounce, and a whistling
   // lead joins for the second half.
   function scheduleMeadowStep(step, start, stepDuration, profile, gain) {
@@ -1195,7 +1195,7 @@ export function createKeyFireAudio({
     }
   }
 
-  // Wave 2, river wood: compound time, twelve triplet steps to the bar. The kick and
+  // Stage 2, river wood: compound time, twelve triplet steps to the bar. The kick and
   // snare gallop, a hollow square bass and a triangle harp roll in threes, toms fill
   // every fourth bar, and a resonant square lead sings in the second half.
   function scheduleRiverStep(step, start, stepDuration, profile, gain) {
@@ -1241,7 +1241,7 @@ export function createKeyFireAudio({
     }
   }
 
-  // Wave 3, the pass and the mine: half-time and heavy. One long kick and one big
+  // Stage 3, the pass and the mine: half-time and heavy. One long kick and one big
   // snare to the bar, anvil clanks between them, a low saw drone under slow chords,
   // and filter plucks that ring down the echo.
   function scheduleMineStep(step, start, stepDuration, profile, gain) {
@@ -1285,7 +1285,7 @@ export function createKeyFireAudio({
     }
   }
 
-  // Wave 4, frozen lake: slow and sparse. Two soft kicks and one clap to the bar,
+  // Stage 4, frozen lake: slow and sparse. Two soft kicks and one clap to the bar,
   // long sub notes, wide pads held for two bars, wind, FM bells picking out a slow
   // melody and glassy sine notes above.
   function scheduleLakeStep(step, start, stepDuration, profile, gain) {
@@ -1323,7 +1323,7 @@ export function createKeyFireAudio({
     }
   }
 
-  // Wave 5, night sky: the fastest. Four on the floor with a layered clap and snare,
+  // Stage 5, night sky: the fastest. Four on the floor with a layered clap and snare,
   // a rolling offbeat saw bass, a two-octave doubled-saw arpeggio whose filter sweeps
   // over eight bars, a gliding lead and high pings.
   function scheduleNightStep(step, start, stepDuration, profile, gain) {
@@ -2528,11 +2528,11 @@ export function createKeyFireAudio({
     },
   };
 
-  // Wave results
+  // Stage results
 
   // Three synth stabs climbing to a held major chord, flat six and flat seven to one:
   // in D, or in the key of the victory music playing under the stage-clear card.
-  function playWaveClearSound() {
+  function playStageClearSound() {
     const key = activeMusicProfile?.victory ? activeMusicProfile.root : 38;
     const shift = Math.pow(2, ((((key - 38) % 12) + 18) % 12 - 6) / 12);
     const chord = (notes) => notes.map((frequency) => frequency * shift);
@@ -2939,7 +2939,7 @@ export function createKeyFireAudio({
     scorePump.connect(scoreBus);
     scoreMelody = context.createGain();
     scoreMelody.connect(scoreBus);
-    // An echo three sixteenths long, as on the wave tracks.
+    // An echo three sixteenths long, as on the stage tracks.
     const echo = context.createDelay(1);
     const echoSend = context.createGain();
     const echoFeedback = context.createGain();
@@ -3078,7 +3078,7 @@ export function createKeyFireAudio({
     playBossThrowSound,
     playBossImpactSound,
     playBossWarningSound,
-    playWaveClearSound,
+    playStageClearSound,
     playVictoryFinaleSound,
     playVictoryScore,
     stopVictoryScore,

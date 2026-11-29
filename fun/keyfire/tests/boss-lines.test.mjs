@@ -18,17 +18,17 @@ test('every boss line is plain words, each one typeable', () => {
   assert.equal(new Set(BOSS_PHRASES.map(line => line.term)).size, BOSS_PHRASES.length, 'no repeated lines');
 });
 
-test('every wave has enough statements short enough for its finishing blow', () => {
-  for (let wave = 1; wave <= 10; wave += 1) {
-    const plan = bossPlan(wave);
+test('every boss level has enough statements short enough for its finishing blow', () => {
+  for (let level = 1; level <= 10; level += 1) {
+    const plan = bossPlan(level);
     const fitting = BOSS_PHRASES.filter(line => letters(line) <= plan.maxLetters);
-    assert.ok(fitting.length >= Math.max(1, plan.finishers) * 6, `wave ${wave}: ${fitting.length} statements`);
+    assert.ok(fitting.length >= Math.max(1, plan.finishers) * 6, `level ${level}: ${fitting.length} statements`);
   }
 });
 
-test('a boss is word stages first, then statements, then a shielded core word or a story', () => {
+test('a boss is word rounds first, then statements, then a shielded core word or a story', () => {
   for (const row of BOSS_PLAN_TABLE) {
-    assert.ok(row.stages.length >= 1 && row.stages.every(count => count >= 3 && count <= 5));
+    assert.ok(row.wordRounds.length >= 1 && row.wordRounds.every(count => count >= 3 && count <= 5));
     assert.ok(row.finishers <= 2);
     assert.ok(row.story || row.finishers >= 1, 'every boss has a finishing blow');
     const kinds = bossFightOrder(row).map(step => step.kind);
@@ -38,18 +38,18 @@ test('a boss is word stages first, then statements, then a shielded core word or
   assert.ok(bossPlan(10).story, 'the last boss ends with a story');
 });
 
-test('bosses one to four get harder, never easier, from wave to wave', () => {
+test('bosses one to four get harder, never easier, from stage to stage', () => {
   const rows = BOSS_PLAN_TABLE.filter(row => !row.story);
   for (let index = 1; index < rows.length; index += 1) {
     const before = rows[index - 1];
     const row = rows[index];
-    const words = plan => plan.stages.reduce((sum, count) => sum + count, 0);
+    const words = plan => plan.wordRounds.reduce((sum, count) => sum + count, 0);
     assert.ok(words(row) >= words(before) && row.maxLetters >= before.maxLetters);
     assert.ok(row.attackGap <= before.attackGap && row.rockFlight <= before.rockFlight);
   }
 });
 
-test('the last boss changes weapon each stage instead of piling on words', () => {
+test('the last boss changes weapon each round instead of piling on words', () => {
   const plan = bossPlan(10);
   assert.deepEqual(bossFightOrder(plan).map(step => step.kind), ['words', 'line', 'core', 'story']);
   assert.ok(plan.satellites >= 2 && plan.satellites <= 3);
@@ -94,22 +94,22 @@ test('splitting comets have long units to start and one-letter units to split in
   assert.ok(firstsOf(keys.filter(key => key.length === 1)).size >= 5);
 });
 
-test('every term too long for a monster ends a boss word stage somewhere', () => {
+test('every term too long for a monster ends a boss word round somewhere', () => {
   const longTerms = ALL_WORDS.filter(entry => typedLength(entry) > LONGEST_MONSTER_WORD);
   assert.ok(longTerms.length >= 40);
   // The last boss takes any of them, and each earlier boss has plenty within its cap.
   assert.ok(longTerms.every(entry => typedLength(entry) <= bossPlan(10).longTerm));
   for (const row of BOSS_PLAN_TABLE) {
     const fitting = longTerms.filter(entry => typedLength(entry) <= row.longTerm);
-    assert.ok(fitting.length >= row.stages.length * 6, `from step ${row.fromWave}: ${fitting.length} long terms`);
+    assert.ok(fitting.length >= row.wordRounds.length * 6, `from step ${row.fromLevel}: ${fitting.length} long terms`);
   }
   // Caps never fall from one boss to the next.
   const caps = BOSS_PLAN_TABLE.map(row => row.longTerm);
   assert.deepEqual(caps, [...caps].sort((a, b) => a - b));
 });
 
-// The game's own stage builder and line renderer, run outside the page.
-function createStageHarness() {
+// The game's own word-round builder and line renderer, run outside the page.
+function createBossHarness() {
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
   const context = vm.createContext({
@@ -117,34 +117,34 @@ function createStageHarness() {
     monsterDeck: createWordDeck(), bossDeck: createWordDeck(), currentKeywordPool: () => ALL_WORDS,
     activeTarget: null, typedBuffer: '',
   });
-  vm.runInContext(slice('function chooseBossWordStage(', 'function chooseBossStory(')
+  vm.runInContext(slice('function chooseBossWordRound(', 'function chooseBossStory(')
     + slice('function lineWords(', 'function setBossWord(')
     + slice('function bossWordProgress(', 'function createLifeMeter('), context);
   return context;
 }
 
-test('a word stage ends on a long term within the cap; a stage without a cap has none', () => {
-  const context = createStageHarness();
+test('a word round ends on a long term within the cap; a round without a cap has none', () => {
+  const context = createBossHarness();
   for (const row of BOSS_PLAN_TABLE) {
     const used = new Set();
-    for (const count of row.stages) {
-      const stage = context.chooseBossWordStage(count, used, row.longTerm);
-      assert.equal(stage.entries.length, count);
-      const lengths = stage.entries.map(typedLength);
-      assert.ok(lengths.slice(0, -1).every(length => length <= 10), stage.term);
-      assert.ok(lengths.at(-1) > LONGEST_MONSTER_WORD && lengths.at(-1) <= row.longTerm, stage.term);
+    for (const count of row.wordRounds) {
+      const round = context.chooseBossWordRound(count, used, row.longTerm);
+      assert.equal(round.entries.length, count);
+      const lengths = round.entries.map(typedLength);
+      assert.ok(lengths.slice(0, -1).every(length => length <= 10), round.term);
+      assert.ok(lengths.at(-1) > LONGEST_MONSTER_WORD && lengths.at(-1) <= row.longTerm, round.term);
     }
   }
-  const core = context.chooseBossWordStage(1, new Set());
+  const core = context.chooseBossWordRound(1, new Set());
   assert.ok(typedLength(core.entries[0]) <= 10);
 });
 
 test('a long term shows whole and is typed word by word, one pip for the term', () => {
-  const context = createStageHarness();
+  const context = createBossHarness();
   const entries = [{ term: 'force' }, { term: 'specific heat capacity' }];
   const line = { kind: 'words', term: entries.map(entry => entry.term).join(' '), entries };
-  const boss = { lineKind: 'words', bossLines: [line], lineIndex: 0, lineWordsList: context.lineWords(line), stageSlots: context.wordStageSlots(line), wordIndex: 0, searchPrompt: 'force' };
-  const text = html => html.replace(/<span class="stage-pips">.*$/, '').replace(/<[^>]+>/g, '');
+  const boss = { lineKind: 'words', bossLines: [line], lineIndex: 0, lineWordsList: context.lineWords(line), roundSlots: context.wordRoundSlots(line), wordIndex: 0, searchPrompt: 'force' };
+  const text = html => html.replace(/<span class="round-pips">.*$/, '').replace(/<[^>]+>/g, '');
   const pipsDone = html => (html.match(/is-done/g) || []).length;
   assert.equal(text(context.buildBossLineHtml(boss)), 'force');
   // Second word of the term: "specific" is done, "heat" is in progress.
@@ -157,6 +157,6 @@ test('a long term shows whole and is typed word by word, one pip for the term', 
   assert.equal(pipsDone(html), 1);
   assert.equal((html.match(/<i /g) || []).length, 2);
   // Only the term's last word completes it.
-  const slots = boss.stageSlots;
+  const slots = boss.roundSlots;
   assert.deepEqual(Array.from(slots, (slot, index) => index === slot.end - 1), [true, false, false, true]);
 });

@@ -1,4 +1,4 @@
-// chapters.js — the five places the route passes through, one wave each, and the
+// chapters.js — the five places the route passes through, one stage each, and the
 // light and colour of each one. A chapter names the scenery kit that stages.js builds from.
 
 // The palettes' ground colours are scaled down so the road stays moody under the bright sun and sky lights.
@@ -57,7 +57,7 @@ export const SEASON_PALETTES = [
 ];
 
 // The last chapter leaves the seasons behind: a violet night among the stars, with dark stone underfoot.
-export const FINAL_WAVE_PALETTE = {
+export const FINAL_STAGE_PALETTE = {
   name: 'final',
   bgColor: 0x34275b, fogColor: 0x292443, fogNear: 40, fogFar: 112, skyTop: 0x070418,
   hemiSky: 0x9a88e8, hemiGround: 0x2a1e4a, hemiIntensity: 0.85,
@@ -87,7 +87,7 @@ export const MINE_PALETTE = {
 
 const [SPRING, SUMMER, AUTUMN, WINTER] = SEASON_PALETTES;
 
-// One wave per chapter. `boss` names the model that guards it. A chapter with a
+// One stage per chapter. `boss` names the model that guards it. A chapter with a
 // `late` part changes palette and title partway along its route, where the stage
 // says (the mountain pass runs into the mine).
 export const CHAPTERS = [
@@ -95,12 +95,12 @@ export const CHAPTERS = [
   { kit: 'forest', palette: SUMMER, title: 'The River Wood', boss: 'Crimson Bulwark', setPiece: 'bridge' },
   { kit: 'mountain', palette: AUTUMN, title: 'The Mountain Pass', boss: 'Magma Sovereign', late: { palette: MINE_PALETTE, title: 'The Crystal Mine' }, setPiece: 'cart' },
   { kit: 'winter', palette: WINTER, title: 'The Frozen Lake', boss: 'Glacial Titan', setPiece: 'blizzard' },
-  { kit: 'sky', palette: FINAL_WAVE_PALETTE, title: 'The Night Sky', boss: 'Stellar Dreadnought', setPiece: 'flight' },
+  { kit: 'sky', palette: FINAL_STAGE_PALETTE, title: 'The Night Sky', boss: 'Stellar Dreadnought', setPiece: 'flight' },
 ];
 
-export const WAVE_COUNT = CHAPTERS.length;
+export const STAGE_COUNT = CHAPTERS.length;
 
-export function chapterForWave(wave) {
-  const index = Math.min(CHAPTERS.length - 1, Math.max(0, Math.floor(wave) - 1));
+export function chapterForStage(stage) {
+  const index = Math.min(CHAPTERS.length - 1, Math.max(0, Math.floor(stage) - 1));
   return CHAPTERS[index];
 }

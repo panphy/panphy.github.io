@@ -35,7 +35,7 @@
 <body>
   <header>
     <h1>KeyFire stages</h1>
-    <label>Wave <select id="wave"></select></label>
+    <label>Stage <select id="stage"></select></label>
     <label>Ambushes <input id="bursts" type="number" min="1" max="7" value="4"></label>
     <label>Seed <input id="seed" type="number" min="1" max="999999" value="1"></label>
     <button id="reseed" type="button">New seed</button>
@@ -54,8 +54,8 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { createStage } from './src/stages.js?v=37';
-    import { chapterForWave, GROUND_TONE, WAVE_COUNT } from './src/chapters.js?v=37';
+    import { createStage } from './src/stages.js?v=38';
+    import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './src/chapters.js?v=38';
 
     const $ = (id) => document.getElementById(id);
     const canvas = $('canvas');
@@ -96,8 +96,8 @@
 
     const state = { stage: null, arc: 0, playing: false, overhead: false, spots: false, look: 0, pitch: 0 };
 
-    for (let wave = 1; wave <= WAVE_COUNT; wave += 1) {
-      $('wave').add(new Option(`${wave} · ${chapterForWave(wave).title}`, wave));
+    for (let stage = 1; stage <= STAGE_COUNT; stage += 1) {
+      $('stage').add(new Option(`${stage} · ${chapterForStage(stage).title}`, stage));
     }
 
     function applyPalette(palette) {
@@ -131,8 +131,8 @@
 
     function buildStage() {
       $('error').textContent = '';
-      const wave = Number($('wave').value);
-      const chapter = chapterForWave(wave);
+      const stage = Number($('stage').value);
+      const chapter = chapterForStage(stage);
       if (state.stage) state.stage.dispose();
       const started = performance.now();
       state.stage = createStage({
@@ -222,7 +222,7 @@
       $('spots').setAttribute('aria-pressed', String(state.spots));
     }
 
-    $('wave').addEventListener('change', build);
+    $('stage').addEventListener('change', build);
     $('seed').addEventListener('change', build);
     $('bursts').addEventListener('change', build);
     $('reseed').addEventListener('click', () => { $('seed').value = String(1 + Math.floor(Math.random() * 999999)); build(); });
@@ -293,7 +293,7 @@
         syncControls();
       }
       // A stage with a late part (the mine) takes its other palette once the camera is inside.
-      const chapter = chapterForWave(Number($('wave').value));
+      const chapter = chapterForStage(Number($('stage').value));
       const palette = chapter.late && state.arc > stage.lateArc + 7 ? chapter.late.palette : chapter.palette;
       if (palette !== state.palette) {
         state.palette = palette;

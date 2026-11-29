@@ -1,4 +1,4 @@
-// stages.js — the route the camera travels in each wave, like a rail shooter.
+// stages.js — the route the camera travels in each stage, like a rail shooter.
 //
 // A stage is built in its own "stage space". It holds a winding path through a
 // valley, a stop for every ambush and a boss arena at the end. The game never moves
@@ -11,9 +11,9 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=37';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=37';
-import { createStageKit } from './stage-kits.js?v=37';
+import { isDetailed } from './detail.js?v=38';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=38';
+import { createStageKit } from './stage-kits.js?v=38';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
@@ -247,7 +247,7 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
   // the crossing goes on some other leg.
   const lateStop = kit.late ? Math.max(1, Math.floor(burstCount / 2)) : -1;
   // It keeps off the leg into the boss arena where it can: the bridge fight there
-  // would come after the wave's last ambush.
+  // would come after the stage's last ambush.
   let crossingLegs = [];
   for (let leg = 1; leg < legLengths.length; leg += 1) if (leg !== lateStop) crossingLegs.push(leg);
   if (crossingLegs.length > 1) crossingLegs = crossingLegs.filter(leg => leg < legLengths.length - 1);

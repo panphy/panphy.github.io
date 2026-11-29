@@ -1,4 +1,4 @@
-// story.js — the game's story, told at one quiet stop in each wave. Pure data: the
+// story.js — the game's story, told at one quiet stop in each stage. Pure data: the
 // people who tell it are built in storyteller.js. The land has been overrun by myths: monsters born of bad science,
 // which only true physics words can destroy.
 //
@@ -64,8 +64,8 @@ export const STORY_BEATS = [
   },
 ];
 
-export function storyBeatForWave(wave) {
-  return STORY_BEATS[Math.min(STORY_BEATS.length, Math.max(1, Math.floor(wave))) - 1];
+export function storyBeatForStage(stage) {
+  return STORY_BEATS[Math.min(STORY_BEATS.length, Math.max(1, Math.floor(stage))) - 1];
 }
 
 // What each boss says to the player as it lands, before its fight: it mocks them,
