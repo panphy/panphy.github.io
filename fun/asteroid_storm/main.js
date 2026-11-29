@@ -487,9 +487,48 @@ function offsetsWithin(radius) {
   return escapeOffsets.get(radius);
 }
 
-// Marks the cells where the ship would be hit at `tau` s from now. `k` is the world's speed
-// (slow time halves it).
-function markHazards(tau, k, hitR, extra) {
+// Where every rock and comet will be at each look-ahead step, `k` being the world's speed
+// (slow time halves it). They are moved as the game moves them, curving under the pull of
+// black holes; a comet still being warned of appears when its warning runs out.
+function predictMovers(extra, k, steps) {
+  const wells = [...state.wells, ...extra.wells];
+  const movers = [];
+  for (const list of [state.rocks, extra.rocks]) {
+    for (const r of list) movers.push({ x: r.x, y: r.y, vx: r.vx, vy: r.vy, radius: r.radius * HITBOX, from: 0 });
+  }
+  for (const list of [state.warnings, extra.warnings]) {
+    for (const c of list) movers.push({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, radius: COMET_RADIUS, from: c.timer });
+  }
+  const SUB = 3;
+  const dt = (ESCAPE_STEP * k) / SUB; // world seconds per substep
+  for (const m of movers) {
+    m.path = [];
+    let { x, y, vx, vy } = m;
+    let w = 0; // world seconds from now
+    for (let n = 1; n <= steps; n += 1) {
+      for (let j = 0; j < SUB; j += 1) {
+        w += dt;
+        if (w <= m.from) continue;
+        for (const g of wells) {
+          const gx = g.x + g.vx * w - x;
+          const gy = g.y + g.vy * w - y;
+          const d = Math.hypot(gx, gy) || 1;
+          if (d > g.reach) continue;
+          const a = WELL_ROCK_PULL * g.size * (1 - d / g.reach) ** 1.5;
+          vx += (gx / d) * a * dt;
+          vy += (gy / d) * a * dt;
+        }
+        x += vx * dt;
+        y += vy * dt;
+      }
+      m.path.push(w > m.from ? [x, y, Math.hypot(vx, vy)] : null);
+    }
+  }
+  return movers;
+}
+
+// Marks the cells where the ship would be hit at look-ahead step `n` (`tau` s from now).
+function markHazards(n, tau, k, hitR, extra, movers) {
   escapeBlocked.fill(0);
   const half = ESCAPE_CELL / 2;
   // The ship's centre never comes closer to the edge than its own radius.
@@ -515,13 +554,11 @@ function markHazards(tau, k, hitR, extra) {
       }
     }
   };
+  for (const m of movers) {
+    const at = m.path[n - 1];
+    if (at) disc(at[0], at[1], m.radius, at[2]);
+  }
   const w = tau * k;
-  for (const list of [state.rocks, extra.rocks]) {
-    for (const r of list) disc(r.x + r.vx * w, r.y + r.vy * w, r.radius * HITBOX, Math.hypot(r.vx, r.vy));
-  }
-  for (const list of [state.warnings, extra.warnings]) {
-    for (const c of list) if (w >= c.timer) disc(c.x + c.vx * (w - c.timer), c.y + c.vy * (w - c.timer), COMET_RADIUS, Math.hypot(c.vx, c.vy));
-  }
   for (const list of [state.wells, extra.wells]) {
     for (const g of list) disc(g.x + g.vx * w, g.y + g.vy * w, Math.max(g.core, g.reach * ESCAPE_WELL));
   }
@@ -543,14 +580,18 @@ function escapeExists(extra) {
   const s = state.ship;
   const k = state.slow > 0 ? SLOW_SCALE : 1;
   const hitR = hitRadius();
-  const stride = offsetsWithin(Math.max(1, Math.floor((shipSpeed() * ESCAPE_STEP) / ESCAPE_CELL)));
+  const steps = Math.round(ESCAPE_HORIZON / ESCAPE_STEP);
+  const movers = predictMovers(extra, k, steps);
+  // A black hole's pull drags at the ship, so near one it is counted as slower.
+  const pulled = state.wells.length + extra.wells.length > 0 ? WELL_PULL * WELL_SIZE[1] : 0;
+  const stride = offsetsWithin(Math.max(1, Math.floor(((shipSpeed() - pulled) * ESCAPE_STEP) / ESCAPE_CELL)));
   escapeReach.fill(0);
   const col = Math.min(ESCAPE_COLS - 1, Math.max(0, Math.floor(s.x / ESCAPE_CELL)));
   const row = Math.min(ESCAPE_ROWS - 1, Math.max(0, Math.floor(s.y / ESCAPE_CELL)));
   escapeReach[row * ESCAPE_COLS + col] = 1;
-  for (let n = 1; n * ESCAPE_STEP <= ESCAPE_HORIZON + 1e-9; n += 1) {
+  for (let n = 1; n <= steps; n += 1) {
     const tau = n * ESCAPE_STEP;
-    markHazards(tau, k, hitR, extra);
+    markHazards(n, tau, k, hitR, extra, movers);
     escapeNext.fill(0);
     let any = false;
     for (let i = 0; i < escapeReach.length; i += 1) {
