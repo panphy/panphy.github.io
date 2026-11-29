@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-tidy';
-import { createAudio } from './audio.js?v=20261129-tidy';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-tidy';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-tidy';
-import { mountTitle } from './title.js?v=20261129-tidy';
-import { createJoystick } from './joystick.js?v=20261129-tidy';
-import { createPilot } from './pilot.js?v=20261129-tidy';
-import { createFilm } from './ending.js?v=20261129-tidy';
+} from './art.js?v=20261129-chase';
+import { createAudio } from './audio.js?v=20261129-chase';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-chase';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-chase';
+import { mountTitle } from './title.js?v=20261129-chase';
+import { createJoystick } from './joystick.js?v=20261129-chase';
+import { createPilot } from './pilot.js?v=20261129-chase';
+import { createFilm } from './ending.js?v=20261129-chase';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -101,7 +101,19 @@ const NEBULA_DRIFT_SEED = 99149236;
 // The ending film plays the first time a ranked run reaches ENDING_AT seconds; then the run
 // resumes from that very moment after a Get Ready countdown, with the world held still.
 const ENDING_AT = 120;
-const ENDING_KEY = 'dodgeEndingSeenV1';
+// The approach: the storm thins before the film and gives chase after it. From APPROACH_AT the
+// rocks taper off; from CALM_AT no new comets, black holes or flares; from EDGE_AT the stars
+// rush, the music fades and the picture fades to black for the film. After GO the rocks come
+// back at half rate and reach full rate in CHASE_RAMP s, other hazards after CHASE_HAZARDS s.
+const APPROACH_AT = 112;
+const CALM_AT = 115;
+const EDGE_AT = 117;
+const LAST_SET_PIECE_AT = 110; // no set piece starts between this and CHASE_SET_PIECE s after ENDING_AT
+const CHASE_RAMP = 2.5;
+const CHASE_HAZARDS = 1.5;
+const CHASE_SET_PIECE = 5;
+const NOTICE_LIFE = 2.6; // s a story line stays on screen
+const EVAPORATE = 2; // s a black hole takes to evaporate while the storm thins
 const READY_SECONDS = 3;
 const RESUME_GRACE = 1; // s the ship stays safe after GO
 // Set pieces: from SET_PIECE_FROM s on (Deep Storm and the encore), a big moment every
@@ -183,14 +195,13 @@ const trophies = createTrophies({
     return button;
   },
 });
-// Clears what this game keeps on the device: trophies, the personal best and having seen the
-// ending (so it plays again at 120 s). The online leaderboard is untouched.
+// Clears what this game keeps on the device: trophies and the personal best. The online
+// leaderboard is untouched.
 document.getElementById('clearRecords').addEventListener('click', () => {
   if (!window.confirm('Clear your trophies and personal best on this device? This cannot be undone. The online leaderboard is not affected.')) return;
   trophies.clear();
   state.best = 0;
-  endingSeen = false;
-  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(ENDING_KEY); } catch {}
+  try { localStorage.removeItem(BEST_KEY); } catch {}
 });
 
 const board = createLeaderboard({
@@ -301,6 +312,8 @@ const state = {
   cheatRun: false, // a cheat (god mode, or the jump to the ending) was used this run, so it is unranked
   readyT: 0, // s into the Get Ready countdown after the ending film
   endingDone: false, // the film has played in this run
+  approach: 0, // story lines shown on the way to the film: 1 almost through, 2 the edge
+  notice: null, // a story line, shown like a subtitle: { text, color, t }
   setPieceTimer: SET_PIECE_FIRST, // s until the next set piece, counted from SET_PIECE_FROM
   lastSetPiece: null,
   shower: 0, // s of meteor shower left
@@ -758,6 +771,21 @@ function updateWells(dt, collide) {
     w.x += w.vx * dt;
     w.y += w.vy * dt;
     w.spin += dt * 3;
+    // While the storm thins before the film, black holes evaporate: they shrink away over
+    // EVAPORATE s and are gone (only ever less dangerous as they go).
+    if (state.mode === 'playing' && state.time >= CALM_AT && state.time < ENDING_AT) {
+      w.full = w.full || { size: w.size, core: w.core, reach: w.reach };
+      w.evaporated = (w.evaporated || 0) + dt;
+      const k = Math.max(0, 1 - w.evaporated / EVAPORATE);
+      w.size = w.full.size * k;
+      w.core = w.full.core * k;
+      w.reach = w.full.reach * k;
+      if (k <= 0) {
+        burst(w.x, w.y, 14, [PAL.violet, PAL.rose, PAL.white], 60);
+        state.wells.splice(i, 1);
+        continue;
+      }
+    }
     if (rng() < dt * 30) {
       const a = rng() * Math.PI * 2;
       const d = 24 + rng() * 20;
@@ -1206,6 +1234,8 @@ function resetWorld() {
   state.time = 0;
   state.stage = 0;
   state.endingDone = false;
+  state.approach = 0;
+  state.notice = null;
   state.setPieceTimer = SET_PIECE_FIRST;
   state.lastSetPiece = null;
   state.shower = 0;
@@ -1339,8 +1369,6 @@ function inRun() {
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const skipFilmButton = document.getElementById('skipFilm');
 const film = createFilm({ rockSet, audio, fine });
-let endingSeen = false;
-try { endingSeen = localStorage.getItem(ENDING_KEY) === '1'; } catch {}
 
 // kind 'run': the film interrupts a run, which resumes after a countdown; 'watch': it is just
 // shown, and the screen it was started from comes back after it.
@@ -1413,6 +1441,11 @@ function updateReady(dt) {
     state.ship.grace = RESUME_GRACE;
     popup('GO!', state.ship.x, state.ship.y - 18, PAL.mint);
     audio.sfx('stage');
+    // The film ends on the storm closing in again: now it gives chase.
+    if (state.time >= ENDING_AT) {
+      state.notice = { text: 'THE STORM GIVES CHASE', color: PAL.rose, t: 0 };
+      audio.sfx('rumble');
+    }
     if (!audio.isMuted()) audio.startMusic();
     updateButtons();
   }
@@ -1460,6 +1493,10 @@ function update(dt) {
     state.callout.t += dt;
     if (state.callout.t > CALLOUT_LIFE) state.callout = null;
   }
+  if (state.notice && state.mode !== 'paused') {
+    state.notice.t += dt;
+    if (state.notice.t > NOTICE_LIFE) state.notice = null;
+  }
   if (state.mode !== 'paused' && state.toasts.length) {
     const toast = state.toasts[0];
     if (toast.t === 0) {
@@ -1489,6 +1526,10 @@ function update(dt) {
 
   if (state.mode === 'intro') updateIntro(dt);
   else state.warp = Math.max(0, state.warp - dt * 0.8);
+  // At the edge of the storm the stars start to rush past.
+  if (state.mode === 'playing' && state.time >= EDGE_AT && state.time < ENDING_AT) {
+    state.warp = Math.max(state.warp, ((state.time - EDGE_AT) / (ENDING_AT - EDGE_AT)) * 0.7);
+  }
 
   const pace = (state.mode === 'playing' ? 1 + state.time / 40 : 1) * (1 + state.warp * 9);
   state.scroll = (state.scroll + world * 10 * pace) % NEBULA_H;
@@ -1504,18 +1545,14 @@ function update(dt) {
     state.time += world;
     for (const [secs, id] of TIME_TROPHIES) if (state.time >= secs) awardTrophy(id);
     if (state.time >= 45 && state.pickups === 0) awardTrophy('purist');
-    // The ending film cuts in at this very step; nothing else moves until the run resumes. It
-    // plays the first time a ranked run gets here, and every time in god mode (which never
-    // counts as having seen it).
-    if (state.time >= ENDING_AT && !state.endingDone && (state.god || (!state.cheatRun && !endingSeen))) {
+    // The ending film cuts in at this very step in every run that gets here; nothing else
+    // moves until the run resumes.
+    if (state.time >= ENDING_AT && !state.endingDone) {
       state.endingDone = true;
-      if (!state.cheatRun) {
-        endingSeen = true;
-        try { localStorage.setItem(ENDING_KEY, '1'); } catch {}
-      }
       startFilm('run');
       return;
     }
+    updateApproach();
     const stage = stageAt(state.time);
     if (stage !== state.stage) enterStage(stage);
     const def = ALL_STAGES[state.stage];
@@ -1526,25 +1563,26 @@ function update(dt) {
       moveShipWithKeys(dt);
       moveShipTowardTarget(dt);
     }
-    state.spawnBudget += (SPAWN_RATE + SPAWN_GROWTH * state.time) * world;
+    state.spawnBudget += (SPAWN_RATE + SPAWN_GROWTH * state.time) * stormLevel(state.time) * world;
     // A rock held back by the fairness check waits for the next step; the backlog is capped so
     // held rocks never pour in all at once.
     state.spawnBudget = Math.min(state.spawnBudget, 3);
     while (state.spawnBudget >= 1 && spawnRock(state.time)) state.spawnBudget -= 1;
-    if (def.comet) {
+    const quiet = !hazardsAllowed(state.time);
+    if (def.comet && !quiet) {
       state.cometTimer -= world;
       if (state.cometTimer <= 0) {
         // A hazard held back by the fairness check is tried again shortly.
         state.cometTimer = warnComet(state.time) ? def.comet * (0.7 + rng() * 0.6) : HELD_RETRY;
       }
     }
-    if (def.well) {
+    if (def.well && !quiet) {
       state.wellTimer -= world;
       if (state.wellTimer <= 0) {
         state.wellTimer = spawnWell() ? def.well * (0.8 + rng() * 0.4) : HELD_RETRY;
       }
     }
-    if (def.flare) {
+    if (def.flare && !quiet) {
       state.flareTimer -= world;
       if (state.flareTimer <= 0) {
         state.flareTimer = warnFlare() ? def.flare * (0.8 + rng() * 0.4) : HELD_RETRY;
@@ -1604,6 +1642,52 @@ function updateIntro(dt) {
 const TIME_TROPHIES = [[30, 'liftoff'], [60, 'orbit'], [90, 'escape'], [120, 'deep']];
 const STAGE_TROPHIES = { 2: 'ice', 3: 'magma', 4: 'storm' };
 
+// How strong the rock stream is at run time t: full, then thinning toward the film, then back
+// at half strength after it and full again CHASE_RAMP s later.
+function stormLevel(t) {
+  if (t < APPROACH_AT) return 1;
+  if (t < CALM_AT) return 1 - 0.85 * ((t - APPROACH_AT) / (CALM_AT - APPROACH_AT));
+  if (t < EDGE_AT) return 0.15 - 0.1 * ((t - CALM_AT) / (EDGE_AT - CALM_AT));
+  if (t < ENDING_AT) return 0.05;
+  if (t < ENDING_AT + CHASE_RAMP) return 0.5 + 0.5 * ((t - ENDING_AT) / CHASE_RAMP);
+  return 1;
+}
+
+// Comets, black holes and flares stop coming while the storm thins, and wait a moment after GO.
+function hazardsAllowed(t) {
+  return t < CALM_AT || t >= ENDING_AT + CHASE_HAZARDS;
+}
+
+// The story lines and effects on the way to the film.
+function updateApproach() {
+  if (state.endingDone) return;
+  if (state.approach === 0 && state.time >= APPROACH_AT) {
+    state.approach = 1;
+    state.notice = { text: 'ALMOST THROUGH THE STORM...', color: PAL.glassHi, t: 0 };
+  }
+  if (state.approach === 1 && state.time >= EDGE_AT) {
+    state.approach = 2;
+    state.notice = { text: 'THE EDGE OF THE STORM', color: PAL.gold, t: 0 };
+    audio.fadeMusic(ENDING_AT - EDGE_AT);
+    audio.sfx('approach');
+    pilot.react('capsule');
+  }
+}
+
+// A story line, shown like the film's subtitles: small, on a dark strip near the bottom.
+function drawNotice() {
+  const n = state.notice;
+  if (!n) return;
+  const fade = Math.min(1, n.t / 0.25, (NOTICE_LIFE - n.t) / 0.35);
+  if (fade <= 0) return;
+  const y = H - 32;
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = 'rgba(9, 8, 24, 0.7)';
+  ctx.fillRect(0, y - 4, W, 15);
+  drawText(ctx, n.text, W / 2, y, { align: 'center', color: n.color, shadow: PAL.ink });
+  ctx.globalAlpha = 1;
+}
+
 // The set pieces: each gets a banner and its hazards, some booked a moment apart.
 const SET_PIECES = {
   shower: { name: 'METEOR SHOWER', start: () => { state.shower = SHOWER_SECONDS; } },
@@ -1633,6 +1717,12 @@ function updateSetPieces(world) {
     while (state.showerBudget >= 1 && spawnRock(state.time, { fromTop: true })) state.showerBudget -= 1;
   }
   if (state.time < SET_PIECE_FROM) return;
+  // None while the storm thins, or just after the film while it gives chase.
+  const resume = ENDING_AT + CHASE_SET_PIECE;
+  if (state.time >= LAST_SET_PIECE_AT && state.time < resume) {
+    state.setPieceTimer = Math.max(state.setPieceTimer, resume - state.time);
+    return;
+  }
   state.setPieceTimer -= world;
   if (state.setPieceTimer > 0) return;
   // Never over a stage banner; a moment later instead.
@@ -2356,12 +2446,19 @@ function draw() {
   } else {
     drawHud();
     drawCallout();
+    drawNotice();
     if (state.banner) drawBanner(state.banner);
   }
   if (state.mode === 'ready') drawReady();
   if (state.mode === 'paused') drawPaused();
   if (state.mode === 'over') drawGameOver();
   drawToast();
+  // The last second before the film fades to black, so the film opens out of it.
+  if ((state.mode === 'playing' || (state.mode === 'paused' && state.pausedFrom === 'playing')) && !state.endingDone
+    && state.time > ENDING_AT - 1 && state.time < ENDING_AT) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${state.time - (ENDING_AT - 1)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 }
 
 /* -----------------------------------------------------------
@@ -2450,7 +2547,7 @@ function pilotView() {
   const fire = live && state.flares.find((f) => f.fired);
   const comet = live && state.warnings[0];
   return {
-    danger: live ? Math.min(1, Math.min(state.stage, STAGES.length - 1) * 0.12 + crowd * 0.3) : 0,
+    danger: live && !(state.time >= CALM_AT && state.time < ENDING_AT) ? Math.min(1, Math.min(state.stage, STAGES.length - 1) * 0.12 + crowd * 0.3) : 0,
     threat,
     shield: live && s.shield,
     radar: live && state.radar > 0,

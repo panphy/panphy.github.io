@@ -364,6 +364,16 @@ export function createAudio() {
     timer = setInterval(tick, 25);
   }
 
+  // Fades the music most of the way down over `seconds` (the approach to the ending film);
+  // the next startMusic brings it back to full.
+  function fadeMusic(seconds) {
+    if (!ctx || !playing) return;
+    const g = musicBus.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(g.value, ctx.currentTime);
+    g.linearRampToValueAtTime(MUSIC_LEVEL * 0.12, ctx.currentTime + seconds);
+  }
+
   function stopMusic() {
     playing = false;
     switchIn = -1;
@@ -570,6 +580,11 @@ export function createAudio() {
         tone({ freq: 120, slideTo: 30, start: t + 4, length: 1.2, wave: 'sine', gain: 0.5, bus, release: 0.9 });
         hiss({ start: t + 4, length: 1.2, gain: 0.3, type: 'lowpass', freq: 3000, sweepTo: 150, bus });
         break;
+      case 'approach':
+        // Breaking out of the storm: the engine's roar swells as the stars start to rush.
+        hiss({ start: t, length: 3.1, gain: 0.22, type: 'bandpass', freq: 160, sweepTo: 1400, q: 0.8, attack: 2.6, bus });
+        tone({ freq: 55, slideTo: 82, start: t, length: 3.1, wave: 'sawtooth', gain: 0.07, bus, attack: 2.4, release: 0.4 });
+        break;
       case 'rumble':
         // The storm, far off but coming: a long low roll of thunder.
         hiss({ start: t, length: 2.4, gain: 0.34, type: 'lowpass', freq: 320, sweepTo: 70, attack: 0.6, bus });
@@ -600,6 +615,7 @@ export function createAudio() {
     unlock: ensure,
     startMusic,
     stopMusic,
+    fadeMusic,
     playFilm,
     stopFilm,
     sfx,
