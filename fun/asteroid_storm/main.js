@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-coda';
-import { createAudio } from './audio.js?v=20261129-coda';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-coda';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-coda';
-import { mountTitle } from './title.js?v=20261129-coda';
-import { createJoystick } from './joystick.js?v=20261129-coda';
-import { createPilot } from './pilot.js?v=20261129-coda';
-import { createFilm } from './ending.js?v=20261129-coda';
+} from './art.js?v=20261129-encore';
+import { createAudio } from './audio.js?v=20261129-encore';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-encore';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-encore';
+import { mountTitle } from './title.js?v=20261129-encore';
+import { createJoystick } from './joystick.js?v=20261129-encore';
+import { createPilot } from './pilot.js?v=20261129-encore';
+import { createFilm } from './ending.js?v=20261129-encore';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -102,6 +102,13 @@ const ENDING_AT = 120;
 const ENDING_KEY = 'dodgeEndingSeenV1';
 const READY_SECONDS = 3;
 const RESUME_GRACE = 1; // s the ship stays safe after GO
+// Set pieces: from SET_PIECE_FROM s on (Deep Storm and the encore), a big moment every
+// SET_PIECE_GAP s or so, announced with a WARNING banner, built from the usual hazards.
+const SET_PIECE_FROM = 80;
+const SET_PIECE_FIRST = 6; // s after SET_PIECE_FROM of the first
+const SET_PIECE_GAP = [12, 15];
+const SHOWER_SECONDS = 2.4;
+const SHOWER_RATE = 7; // rocks per second from the top during a meteor shower
 
 // Each stage: its name, the rock palettes it uses, and how often each hazard appears
 // (comets and wells: seconds between them; splitters: share of big rocks that split).
@@ -112,6 +119,11 @@ const STAGES = [
   { name: 'MAGMA RIFT', palettes: [4, 2], nebula: 3, comet: 4.2, split: 0.35, well: 11, flare: 6, capsule: [7.5, 10] },
   { name: 'DEEP STORM', palettes: [0, 1, 2, 3, 4], nebula: 4, comet: 3.8, split: 0.4, well: 10, flare: 5.5, capsule: [7, 9] },
 ];
+// The encore: from ENDING_AT on, the stages come round again as echoes, each 20 s, with
+// their own rocks, nebula and (remixed) music but every Deep Storm hazard. Stages 0-4 are the
+// run's own; 5-9 their echoes, which repeat while the clock (and the difficulty) keeps climbing.
+const ECHOES = STAGES.map((stage) => ({ ...STAGES[STAGES.length - 1], name: `ECHO: ${stage.name}`, palettes: stage.palettes, nebula: stage.nebula }));
+const ALL_STAGES = [...STAGES, ...ECHOES];
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -286,6 +298,11 @@ const state = {
   god: false, // god mode: nothing can hit the ship
   cheatRun: false, // a cheat (god mode, or the jump to the ending) was used this run, so it is unranked
   readyT: 0, // s into the Get Ready countdown after the ending film
+  setPieceTimer: SET_PIECE_FIRST, // s until the next set piece, counted from SET_PIECE_FROM
+  lastSetPiece: null,
+  shower: 0, // s of meteor shower left
+  showerBudget: 0,
+  later: [], // set-piece hazards booked for a moment in the run: { at, run }
   filmKind: 'watch', // 'run': the film interrupted a run, which resumes after it; 'watch': it is just shown
   filmReturn: 'title', // the screen to go back to after a film that was just shown
   overAt: 0,
@@ -301,7 +318,11 @@ try { state.best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {}
 const keys = new Set();
 const drag = { id: null }; // the pointer steering on the field
 
-const stageAt = (t) => Math.min(STAGES.length - 1, Math.floor(t / STAGE_SECONDS));
+const stageAt = (t) => (t < ENDING_AT
+  ? Math.min(STAGES.length - 1, Math.floor(t / STAGE_SECONDS))
+  : STAGES.length + (Math.floor((t - ENDING_AT) / STAGE_SECONDS) % ECHOES.length));
+// The HUD's name for where the run is: STAGE 1 to 5, then ENCORE 1, 2, 3...
+const stageLabel = (t) => (t < ENDING_AT ? `STAGE ${stageAt(t) + 1}` : `ENCORE ${Math.floor((t - ENDING_AT) / STAGE_SECONDS) + 1}`);
 const pick = (list) => list[Math.floor(rng() * list.length)];
 
 /* -----------------------------------------------------------
@@ -322,15 +343,19 @@ function rockSprite(paletteIndex, sizeIndex) {
   return pick(set[sizeIndex]);
 }
 
-function spawnRock(t, { attract = false } = {}) {
-  const stage = STAGES[attract ? 0 : stageAt(t)];
+function spawnRock(t, { attract = false, fromTop = false } = {}) {
+  const stage = ALL_STAGES[attract ? 0 : stageAt(t)];
   const palette = pick(stage.palettes);
   const sizeIndex = Math.floor(rng() * ROCK_DIAMETERS.length);
   const sprite = rockSprite(palette, sizeIndex);
   const minSpeed = attract ? 20 : MIN_SPEED + MIN_SPEED_GROWTH * t;
   const maxSpeed = attract ? 55 : MAX_SPEED + MAX_SPEED_GROWTH * t;
   const speed = minSpeed + rng() * (maxSpeed - minSpeed);
-  const { x, y, angle } = edgeEntry(Math.max(SPAWN_MARGIN, sprite.radius + 2));
+  const margin = Math.max(SPAWN_MARGIN, sprite.radius + 2);
+  // A meteor shower falls from the top edge, all heading roughly down.
+  const { x, y, angle } = fromTop
+    ? { x: rng() * W, y: -margin, angle: Math.PI / 2 + (rng() - 0.5) * 0.7 }
+    : edgeEntry(margin);
   const splits = !attract && ROCK_DIAMETERS[sizeIndex] >= SPLIT_MIN_DIAMETER && rng() < stage.split;
   state.rocks.push({
     kind: splits ? 'splitter' : 'rock',
@@ -368,8 +393,7 @@ function launchComet(w) {
   });
 }
 
-function spawnWell() {
-  const fromLeft = rng() < 0.5;
+function spawnWell(fromLeft = rng() < 0.5) {
   const y = 40 + rng() * (H - 80);
   const size = WELL_SIZE[0] + rng() * (WELL_SIZE[1] - WELL_SIZE[0]);
   state.wells.push({
@@ -967,6 +991,11 @@ function crash(rock) {
 function resetWorld() {
   state.time = 0;
   state.stage = 0;
+  state.setPieceTimer = SET_PIECE_FIRST;
+  state.lastSetPiece = null;
+  state.shower = 0;
+  state.showerBudget = 0;
+  state.later = [];
   state.rocks = [];
   state.wells = [];
   state.warnings = [];
@@ -1269,7 +1298,8 @@ function update(dt) {
     }
     const stage = stageAt(state.time);
     if (stage !== state.stage) enterStage(stage);
-    const def = STAGES[state.stage];
+    const def = ALL_STAGES[state.stage];
+    updateSetPieces(world);
     if (state.auto > 0) {
       autopilot(dt);
     } else {
@@ -1356,12 +1386,47 @@ function updateIntro(dt) {
 const TIME_TROPHIES = [[30, 'liftoff'], [60, 'orbit'], [90, 'escape'], [120, 'deep']];
 const STAGE_TROPHIES = { 2: 'ice', 3: 'magma', 4: 'storm' };
 
+// The set pieces: each gets a banner and its hazards, some booked a moment apart.
+const SET_PIECES = {
+  shower: { name: 'METEOR SHOWER', start: () => { state.shower = SHOWER_SECONDS; } },
+  twins: { name: 'TWIN BLACK HOLES', start: () => { spawnWell(true); later(0.8, () => spawnWell(false)); } },
+  flares: { name: 'FLARE STORM', start: () => { warnFlare(); later(1.7, warnFlare); } },
+  comets: { name: 'COMET BARRAGE', start: () => { [0, 0.55, 1.1].forEach((d) => later(d, () => warnComet(state.time))); } },
+};
+const SET_PIECE_KINDS = Object.keys(SET_PIECES);
+
+// Books a hazard for `delay` s of run time from now (frozen with the world in the film).
+function later(delay, run) {
+  state.later.push({ at: state.time + delay, run });
+}
+
+function updateSetPieces(world) {
+  for (const job of state.later.filter((j) => state.time >= j.at)) job.run();
+  state.later = state.later.filter((j) => state.time < j.at);
+  if (state.shower > 0) {
+    state.shower -= world;
+    state.showerBudget += SHOWER_RATE * world;
+    while (state.showerBudget >= 1) { state.showerBudget -= 1; spawnRock(state.time, { fromTop: true }); }
+  }
+  if (state.time < SET_PIECE_FROM) return;
+  state.setPieceTimer -= world;
+  if (state.setPieceTimer > 0) return;
+  // Never over a stage banner; a moment later instead.
+  if (state.banner) { state.setPieceTimer = 1; return; }
+  const kind = pick(SET_PIECE_KINDS.filter((k) => k !== state.lastSetPiece));
+  state.lastSetPiece = kind;
+  state.setPieceTimer = SET_PIECE_GAP[0] + rng() * (SET_PIECE_GAP[1] - SET_PIECE_GAP[0]);
+  state.banner = { title: 'WARNING!', name: SET_PIECES[kind].name, t: 0, color: PAL.rose };
+  audio.sfx('alarm');
+  SET_PIECES[kind].start();
+}
+
 function enterStage(stage) {
   if (STAGE_TROPHIES[stage]) awardTrophy(STAGE_TROPHIES[stage]);
   state.stage = stage;
-  state.banner = { title: `STAGE ${stage + 1}`, name: STAGES[stage].name, t: 0 };
+  state.banner = { title: stageLabel(state.time), name: ALL_STAGES[stage].name, t: 0 };
   state.warp = Math.max(state.warp, 0.6);
-  setNebula(STAGES[stage].nebula);
+  setNebula(ALL_STAGES[stage].nebula);
   audio.setStage(stage);
   audio.sfx('stage');
 }
@@ -1880,7 +1945,7 @@ function drawToast() {
 
 function drawHud() {
   drawText(ctx, formatTime(state.time).replace(' ', ''), 8, 7, { scale: 2, color: state.slow > 0 ? CAPSULES.slow.light : PAL.white });
-  drawText(ctx, `STAGE ${state.stage + 1}`, W - 8, 7, { align: 'right', color: PAL.gold });
+  drawText(ctx, stageLabel(state.time), W - 8, 7, { align: 'right', color: PAL.gold });
   if (state.best > 0) drawText(ctx, `BEST ${state.best.toFixed(2)}`, W - 8, 17, { align: 'right', color: PAL.steel });
   let row = 26;
   if (state.ship.shield) { drawText(ctx, 'SHIELD', 8, row, { color: CAPSULES.shield.light }); row += 10; }
@@ -1900,7 +1965,7 @@ function drawBanner(b) {
   ctx.fillStyle = 'rgba(9, 8, 24, 0.7)';
   ctx.fillRect(0, 84 + 0, W, 1);
   ctx.fillRect(0, 128, W, 1);
-  drawText(ctx, b.title, W / 2 + offset, 90, { scale: 2, align: 'center', color: PAL.gold, shadow: PAL.hullDark });
+  drawText(ctx, b.title, W / 2 + offset, 90, { scale: 2, align: 'center', color: b.color || PAL.gold, shadow: PAL.hullDark });
   drawText(ctx, typed, W / 2 - offset, 112, { align: 'center', color: PAL.pale });
 }
 
@@ -2001,7 +2066,7 @@ function drawPaused() {
 
   drawText(ctx, 'PAUSED', W / 2, 140, { scale: 4, align: 'center', color: PAL.gold, shadow: PAL.hullDark });
   if (state.pausedFrom === 'playing' || state.pausedFrom === 'ready') {
-    const stage = `STAGE ${state.stage + 1}  ${STAGES[state.stage].name}`;
+    const stage = `${stageLabel(state.time)}  ${ALL_STAGES[state.stage].name}`;
     drawText(ctx, `${formatTime(state.time)}   ${stage}`, W / 2, 178, { align: 'center', color: PAL.pale });
   }
   if (blink(1)) drawText(ctx, 'TAP TO RESUME', W / 2, 198, { align: 'center', color: PAL.mint });
@@ -2021,7 +2086,7 @@ function drawGameOver() {
   } else {
     drawText(ctx, `BEST ${formatTime(state.best)}`, W / 2, 124, { align: 'center', color: PAL.steel });
   }
-  drawText(ctx, `REACHED ${STAGES[state.stage].name}`, W / 2, 136, { align: 'center', color: PAL.pale });
+  drawText(ctx, `REACHED ${state.time >= ENDING_AT ? stageLabel(state.time) : STAGES[state.stage].name}`, W / 2, 136, { align: 'center', color: PAL.pale });
   drawText(ctx, `CLOSE CALLS ${state.nearMisses}   BEST STREAK X${state.bestStreak}`, W / 2, 147, { align: 'center', color: PAL.glass });
   if (state.runTrophies) drawText(ctx, `+${state.runTrophies} ${state.runTrophies === 1 ? 'TROPHY' : 'TROPHIES'}`, W / 2, 158, { align: 'center', color: PAL.gold });
   if (canRestart() && blink(1.5)) drawText(ctx, 'TAP TO FLY AGAIN', W / 2, 176, { align: 'center', color: PAL.mint });
@@ -2161,7 +2226,7 @@ function pilotView() {
   const fire = live && state.flares.find((f) => f.fired);
   const comet = live && state.warnings[0];
   return {
-    danger: live ? Math.min(1, state.stage * 0.12 + crowd * 0.3) : 0,
+    danger: live ? Math.min(1, Math.min(state.stage, STAGES.length - 1) * 0.12 + crowd * 0.3) : 0,
     threat,
     shield: live && s.shield,
     radar: live && state.radar > 0,

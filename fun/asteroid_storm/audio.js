@@ -112,6 +112,9 @@ const SONGS = [
     ],
   },
 ];
+// The encore after 120 s replays each stage's track remixed: two semitones higher, a little
+// faster, with hats if it had none. Tracks 0-4 are the stages, 5-9 their remixes.
+const TRACKS = [...SONGS, ...SONGS.map((song) => ({ ...song, bpm: Math.round(song.bpm * 1.08), shift: 2, hat: song.hat || 2 }))];
 const stepOf = (song) => 60 / song.bpm / 4;
 
 // The ending film's score: slow and warm, in D major around its relative B minor, 72 beats a
@@ -264,10 +267,13 @@ export function createAudio() {
   }
 
   function scheduleStep(s, t) {
-    const sg = SONGS[song];
+    const sg = TRACKS[song];
+    const shift = sg.shift || 0;
     const STEP = stepOf(sg);
     const barIndex = Math.floor(s / 16) % sg.bars.length;
-    const [root, chord] = sg.bars[barIndex];
+    const [plainRoot, plainChord] = sg.bars[barIndex];
+    const root = plainRoot + shift;
+    const chord = plainChord.map((n) => n + shift);
     const inBar = s % 16;
 
     for (const [at, iv, len] of sg.bass) {
@@ -290,7 +296,7 @@ export function createAudio() {
     const wave = sg.lead === 'pulse25' ? pulse25 : sg.lead === 'triangle' ? 'triangle' : pulse;
     for (const [at, midi, len] of sg.melody[barIndex]) {
       if (at === inBar) {
-        tone({ freq: mtof(midi), start: t, length: STEP * len * 0.95, wave, gain: sg.leadGain, release: 0.05, send: sg.echo ? echoIn : null });
+        tone({ freq: mtof(midi + shift), start: t, length: STEP * len * 0.95, wave, gain: sg.leadGain, release: 0.05, send: sg.echo ? echoIn : null });
       }
     }
   }
@@ -304,8 +310,8 @@ export function createAudio() {
         switchIn = -1;
       }
       scheduleStep(step, nextTime);
-      nextTime += stepOf(SONGS[song]);
-      step = (step + 1) % (SONGS[song].bars.length * 16);
+      nextTime += stepOf(TRACKS[song]);
+      step = (step + 1) % (TRACKS[song].bars.length * 16);
       if (switchIn > 0) switchIn -= 1;
     }
   }
@@ -313,10 +319,10 @@ export function createAudio() {
   // Changes track for a new stage on the next downbeat at least SWITCH_FADE away: the old
   // track fades down while a soft whoosh rises, then the new one fades back up.
   function setStage(index) {
-    wanted = Math.max(0, Math.min(SONGS.length - 1, index));
+    wanted = Math.max(0, Math.min(TRACKS.length - 1, index));
     if (!playing || !ctx) { song = wanted; switchIn = -1; return; }
     if (wanted === song) { switchIn = -1; return; }
-    const STEP = stepOf(SONGS[song]);
+    const STEP = stepOf(TRACKS[song]);
     let steps = (16 - (step % 16)) % 16;
     if (nextTime + steps * STEP - ctx.currentTime < SWITCH_FADE + 0.05) steps += 16;
     switchIn = steps;
@@ -568,6 +574,13 @@ export function createAudio() {
         // The storm, far off but coming: a long low roll of thunder.
         hiss({ start: t, length: 2.4, gain: 0.34, type: 'lowpass', freq: 320, sweepTo: 70, attack: 0.6, bus });
         tone({ freq: 46, slideTo: 33, start: t, length: 2.2, wave: 'sine', gain: 0.3, bus, attack: 0.5, release: 1.2 });
+        break;
+      case 'alarm':
+        // A set piece is coming: a two-tone klaxon, three times.
+        [0, 0.3, 0.6].forEach((d) => {
+          tone({ freq: 660, start: t + d, length: 0.14, wave: pulse25, gain: 0.08, bus });
+          tone({ freq: 880, start: t + d + 0.15, length: 0.14, wave: pulse25, gain: 0.08, bus });
+        });
         break;
       case 'blip':
         tone({ freq: mtof(79), start: t, length: 0.05, wave: pulse, gain: 0.1, bus });
