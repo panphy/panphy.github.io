@@ -50,6 +50,8 @@ const COMET_WARNING = 0.9; // s of warning before a comet enters
 const COMET_SPEED = 300;
 const COMET_RADIUS = 3;
 const SPLIT_MIN_DIAMETER = 31;
+const SPLIT_KICK = [55, 80]; // px/s the pieces of a split rock fly apart at
+const SPLIT_PIECE = 9; // px, the hit radius of the biggest piece
 const WELL_CORE = 6;
 const WELL_REACH = 130;
 const WELL_PULL = 75; // px/s drift towards the well at its core
@@ -494,10 +496,12 @@ function predictMovers(extra, k, steps) {
   const wells = [...state.wells, ...extra.wells];
   const movers = [];
   for (const list of [state.rocks, extra.rocks]) {
-    for (const r of list) movers.push({ x: r.x, y: r.y, vx: r.vx, vy: r.vy, radius: r.radius * HITBOX, from: 0 });
+    for (const r of list) {
+      movers.push({ x: r.x, y: r.y, vx: r.vx, vy: r.vy, radius: r.radius * HITBOX, from: 0, splitAt: r.kind === 'splitter' ? r.splitIn : Infinity });
+    }
   }
   for (const list of [state.warnings, extra.warnings]) {
-    for (const c of list) movers.push({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, radius: COMET_RADIUS, from: c.timer });
+    for (const c of list) movers.push({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, radius: COMET_RADIUS, from: c.timer, splitAt: Infinity });
   }
   const SUB = 3;
   const dt = (ESCAPE_STEP * k) / SUB; // world seconds per substep
@@ -518,10 +522,21 @@ function predictMovers(extra, k, steps) {
           vx += (gx / d) * a * dt;
           vy += (gy / d) * a * dt;
         }
+        if (w > m.splitAt && !m.split) {
+          // A splitter bursts into pieces thrown out in every direction: from here on it is
+          // the ring they spread in, its centre carrying on at the rock's slowed speed.
+          m.split = w;
+          vx *= 0.7;
+          vy *= 0.7;
+        }
         x += vx * dt;
         y += vy * dt;
       }
-      m.path.push(w > m.from ? [x, y, Math.hypot(vx, vy)] : null);
+      if (w <= m.from) m.path.push(null);
+      else if (m.split) {
+        const age = w - m.split;
+        m.path.push([x, y, Math.hypot(vx, vy) + SPLIT_KICK[1], SPLIT_PIECE + 4 + SPLIT_KICK[1] * age, Math.max(0, 4 + SPLIT_KICK[0] * age - SPLIT_PIECE)]);
+      } else m.path.push([x, y, Math.hypot(vx, vy)]);
     }
   }
   return movers;
@@ -542,21 +557,24 @@ function markHazards(n, tau, k, hitR, extra, movers) {
   // Each hazard is widened by half a cell's diagonal, so a free cell is safe anywhere inside
   // it, and by half the distance it moves in a step, so nothing slips between the samples.
   const slack = half * Math.SQRT2 + ESCAPE_MARGIN;
-  const disc = (cx, cy, radius, speed = 0) => {
+  // A disc, or a ring when `inner` is given (the pieces of a split rock spreading out).
+  const disc = (cx, cy, radius, speed = 0, inner = 0) => {
     const r = radius + hitR + slack + (speed * k * ESCAPE_STEP) / 2;
+    const ri = inner - hitR - slack - (speed * k * ESCAPE_STEP) / 2;
     const c0 = Math.max(0, Math.floor((cx - r) / ESCAPE_CELL));
     const c1 = Math.min(ESCAPE_COLS - 1, Math.floor((cx + r) / ESCAPE_CELL));
     const r0 = Math.max(0, Math.floor((cy - r) / ESCAPE_CELL));
     const r1 = Math.min(ESCAPE_ROWS - 1, Math.floor((cy + r) / ESCAPE_CELL));
     for (let row = r0; row <= r1; row += 1) {
       for (let col = c0; col <= c1; col += 1) {
-        if (Math.hypot(col * ESCAPE_CELL + half - cx, row * ESCAPE_CELL + half - cy) < r) escapeBlocked[row * ESCAPE_COLS + col] = 1;
+        const d = Math.hypot(col * ESCAPE_CELL + half - cx, row * ESCAPE_CELL + half - cy);
+        if (d < r && d > ri) escapeBlocked[row * ESCAPE_COLS + col] = 1;
       }
     }
   };
   for (const m of movers) {
     const at = m.path[n - 1];
-    if (at) disc(at[0], at[1], m.radius, at[2]);
+    if (at) disc(at[0], at[1], at[3] ?? m.radius, at[2], at[4] ?? 0);
   }
   const w = tau * k;
   for (const list of [state.wells, extra.wells]) {
@@ -716,7 +734,7 @@ function split(r, out, audible = true) {
     const sizeIndex = 1 + Math.floor(rng() * 3);
     const sprite = rockSprite(r.palette, sizeIndex);
     const a = base + (k / pieces) * Math.PI * 2;
-    const kick = 55 + rng() * 25;
+    const kick = SPLIT_KICK[0] + rng() * (SPLIT_KICK[1] - SPLIT_KICK[0]);
     out.push({
       kind: 'rock', x: r.x + Math.cos(a) * 4, y: r.y + Math.sin(a) * 4,
       vx: r.vx * 0.7 + Math.cos(a) * kick, vy: r.vy * 0.7 + Math.sin(a) * kick,
