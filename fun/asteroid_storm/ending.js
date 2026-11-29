@@ -6,11 +6,11 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-heading';
-import { createPilot } from './pilot.js?v=20261129-heading';
-import { createShip3D } from './ship3d.js?v=20261129-heading';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-coda';
+import { createPilot } from './pilot.js?v=20261129-coda';
+import { createShip3D } from './ship3d.js?v=20261129-coda';
 
-export const FILM_LENGTH = 31; // s
+export const FILM_LENGTH = 34; // s
 
 const TOP = 20; // letterbox: the picture fills TOP to BOTTOM, the subtitles sit below it
 const BOTTOM = 204;
@@ -18,6 +18,7 @@ const CX = W / 2;
 const CY = Math.round((TOP + BOTTOM) / 2);
 const F = 170; // focal length, field px
 const FADE = 0.45; // s of fade from and to black at each cut
+const LAST_FADE = 1.4; // s of the slower fade to black that ends the film
 
 const SHOTS = [
   { name: 'breakout', from: 0, to: 6.2 }, // the last rocks rush past as the ship breaks out
@@ -34,11 +35,11 @@ const SUBTITLES = [
   [13.0, 17.4, 'AHEAD, NOTHING BUT OPEN SPACE.'],
   [18.3, 22.4, 'COURSE SET: THE EDGE OF THE CHARTS.'],
   [24.2, 28.2, 'DEEP SPACE. UNEXPLORED.'],
-  [28.9, FILM_LENGTH - 0.2, "...BUT THE STORM ISN'T FINISHED WITH YOU YET."],
+  [29.2, FILM_LENGTH - 0.6, "...BUT THE STORM ISN'T FINISHED WITH YOU YET."],
 ];
 
 // Sound effects that follow the picture: [s into the film, effect].
-const CUES = [[6.25, 'flyby'], [17.9, 'jump'], [28.65, 'rumble']];
+const CUES = [[6.25, 'flyby'], [17.9, 'jump'], [28.65, 'rumble'], [31.4, 'rumble']];
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -465,7 +466,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     const set = rockSet(0);
     for (let k = 0; k < 9; k += 1) {
       const a = (k / 9) * Math.PI * 2 + 0.4;
-      const reach = 230 - lt * (calm ? 20 : 45) - (k % 3) * 18;
+      const reach = 230 - lt * (calm ? 12 : 26) - (k % 3) * 18;
       const img = set[5 + (k % 5)][k % 2].frames[Math.floor(lt * 6 + k * 3) % 24];
       ctx.globalAlpha = 0.55;
       drawSprite(img, CX + Math.cos(a) * reach, CY + Math.sin(a) * reach * 0.7, 1, { glide: true });
@@ -493,7 +494,7 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     // Fade from and to black at the cuts (the jump flashes to white instead).
     const length = shot.to - shot.from;
     const fadeIn = shot.name === 'deep' && !calm ? 1 : clamp(lt / FADE, 0, 1);
-    const fadeOut = shot.name === 'jump' && !calm ? 1 : clamp((length - lt) / FADE, 0, 1);
+    const fadeOut = shot.name === 'jump' && !calm ? 1 : clamp((length - lt) / (shot.name === 'storm' ? LAST_FADE : FADE), 0, 1);
     const dark = 1 - Math.min(fadeIn, fadeOut);
     if (dark > 0) {
       ctx.fillStyle = `rgba(0, 0, 0, ${dark})`;
