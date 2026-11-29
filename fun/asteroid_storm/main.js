@@ -3,13 +3,13 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-level';
-import { createAudio } from './audio.js?v=20261129-level';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-level';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-level';
-import { mountTitle } from './title.js?v=20261129-level';
-import { createJoystick } from './joystick.js?v=20261129-level';
-import { createPilot } from './pilot.js?v=20261129-level';
+} from './art.js?v=20261129-base';
+import { createAudio } from './audio.js?v=20261129-base';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-base';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-base';
+import { mountTitle } from './title.js?v=20261129-base';
+import { createJoystick } from './joystick.js?v=20261129-base';
+import { createPilot } from './pilot.js?v=20261129-base';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1966,6 +1966,24 @@ function placeJoystick() {
 }
 for (const q of [wideLayout, anyTouch, phoneSideways]) q.addEventListener('change', placeJoystick);
 placeJoystick();
+
+// Beside the game the side columns end level with the bottom of the game screen, or, where one
+// cannot shrink that far, level with the taller of them (see style.css).
+const layoutEl = document.querySelector('.layout');
+const screenEl = document.querySelector('.screen');
+const sideEls = document.querySelectorAll('.side');
+function levelColumns() {
+  layoutEl.style.removeProperty('--col-h');
+  if (!wideLayout.matches || phoneSideways.matches) return;
+  const h = Math.max(screenEl.offsetHeight, ...[...sideEls].map((el) => el.offsetHeight));
+  layoutEl.style.setProperty('--col-h', `${h}px`);
+}
+if (window.ResizeObserver) {
+  const levelObserver = new ResizeObserver(levelColumns);
+  for (const el of [screenEl, document.getElementById('scoreList'), document.getElementById('boardStatus')]) levelObserver.observe(el);
+}
+for (const q of [wideLayout, anyTouch, phoneSideways]) q.addEventListener('change', levelColumns);
+levelColumns();
 const sideOf = (x) => (x < state.ship.x ? -1 : 1);
 // The black-hole face shows only deep in a well's pull: from PILOT_HOLE_IN of its reach, until
 // the ship is back out past PILOT_HOLE_OUT (the gap stops it flickering at the edge).
@@ -2227,6 +2245,7 @@ function fitFullscreen() {
     // would, the one that shrinks them least).
     const fitAt = (w) => {
       body.style.width = `${w}px`;
+      levelColumns();
       const h = body.offsetHeight;
       const k = Math.min(innerWidth / w, innerHeight / h);
       return { w, h, k, game: canvas.offsetWidth * k };
@@ -2242,6 +2261,7 @@ function fitFullscreen() {
     const y = (innerHeight - height * scale) / 2;
     body.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
   }
+  levelColumns();
   fitCanvas();
 }
 
