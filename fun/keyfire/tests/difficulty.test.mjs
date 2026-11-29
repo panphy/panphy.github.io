@@ -14,16 +14,16 @@ test('typed length ignores spaces and punctuation', () => {
   assert.equal(typedLength({ term: "Fleming's left hand rule" }), 20);
 });
 
-test('minion caps increase gently and stay capped in late waves', () => {
-  for (let wave = 2; wave <= 10; wave += 1) {
-    assert.ok(normalPromptLengthCap(wave) >= normalPromptLengthCap(wave - 1), `wave ${wave}`);
+test('minion caps increase gently and stay capped in late stages', () => {
+  for (let level = 2; level <= 10; level += 1) {
+    assert.ok(normalPromptLengthCap(level) >= normalPromptLengthCap(level - 1), `level ${level}`);
   }
   assert.equal(normalPromptLengthCap(NORMAL_PROMPT_LENGTH_CAPS.length + 1), 14);
   assert.equal(normalPromptLengthCap(10), 14);
 });
 
-// Wave 1 draws only from the easy list, so an over-long easy keyword would be silently dropped.
-test('every easy keyword fits the wave 1 cap', () => {
+// Stage 1 draws only from the easy list, so an over-long easy keyword would be silently dropped.
+test('every easy keyword fits the stage 1 cap', () => {
   const worst = longest(EASY_WORDS);
   assert.ok(
     typedLength(worst) <= normalPromptLengthCap(1),
@@ -31,28 +31,28 @@ test('every easy keyword fits the wave 1 cap', () => {
   );
 });
 
-test('wave 1 has no hard guests and waves 2-4 have some that fit', () => {
+test('stage 1 has no hard guests and stages 2-4 have some that fit', () => {
   assert.equal(hardGuestCount(1), 0);
   assert.equal(hardGuestCount(5), 0);
-  for (let wave = 2; wave <= HARD_GUEST_COUNTS.length; wave += 1) {
-    const [fewest, most] = HARD_GUEST_COUNTS[wave - 1];
-    assert.equal(hardGuestCount(wave, () => 0), fewest);
-    assert.equal(hardGuestCount(wave, () => 0.999), most);
-    assert.ok(withinLength(HARD_WORDS, normalPromptLengthCap(wave)).length >= 10, `wave ${wave} guest pool`);
+  for (let level = 2; level <= HARD_GUEST_COUNTS.length; level += 1) {
+    const [fewest, most] = HARD_GUEST_COUNTS[level - 1];
+    assert.equal(hardGuestCount(level, () => 0), fewest);
+    assert.equal(hardGuestCount(level, () => 0.999), most);
+    assert.ok(withinLength(HARD_WORDS, normalPromptLengthCap(level)).length >= 10, `level ${level} guest pool`);
   }
 });
 
-test('every capped wave still has plenty of normal keywords', () => {
-  const poolFor = (wave) => (wave >= 5 ? [...MEDIUM_WORDS, ...HARD_WORDS] : wave >= 3 ? [...EASY_WORDS, ...MEDIUM_WORDS] : EASY_WORDS);
-  for (let wave = 1; wave <= NORMAL_PROMPT_LENGTH_CAPS.length; wave += 1) {
-    assert.ok(withinLength(poolFor(wave), normalPromptLengthCap(wave)).length >= 40, `wave ${wave}`);
+test('every capped stage still has plenty of normal keywords', () => {
+  const poolFor = (level) => (level >= 5 ? [...MEDIUM_WORDS, ...HARD_WORDS] : level >= 3 ? [...EASY_WORDS, ...MEDIUM_WORDS] : EASY_WORDS);
+  for (let level = 1; level <= NORMAL_PROMPT_LENGTH_CAPS.length; level += 1) {
+    assert.ok(withinLength(poolFor(level), normalPromptLengthCap(level)).length >= 40, `level ${level}`);
   }
 });
 
-test('long phrases stay out of normal pools at every wave', () => {
+test('long phrases stay out of normal pools at every stage', () => {
   const longTerms = HARD_WORDS.filter(entry => typedLength(entry) > 14);
-  for (let wave = 1; wave <= 10; wave += 1) {
-    assert.equal(withinLength(longTerms, normalPromptLengthCap(wave)).length, 0);
+  for (let level = 1; level <= 10; level += 1) {
+    assert.equal(withinLength(longTerms, normalPromptLengthCap(level)).length, 0);
   }
 });
 
@@ -70,7 +70,7 @@ test('startup dependencies share the page release version to avoid mixed cached 
 });
 
 
-test('the meadow has only plain monsters, and later waves add variants', () => {
+test('the meadow has only plain monsters, and later stages add variants', () => {
   assert.deepEqual(variantCounts(1), { shield: 0, splitter: 0, caster: 0 });
   assert.ok(variantCounts(2).shield > 0);
   assert.ok(variantCounts(3).splitter > 0);
@@ -79,9 +79,9 @@ test('the meadow has only plain monsters, and later waves add variants', () => {
 });
 
 test('variants never take the first monster or a reserved slot', () => {
-  for (let wave = 1; wave <= 5; wave += 1) {
-    const plan = planVariants(wave, 14, [3, 7]);
-    const counts = variantCounts(wave);
+  for (let stage = 1; stage <= 5; stage += 1) {
+    const plan = planVariants(stage, 14, [3, 7]);
+    const counts = variantCounts(stage);
     assert.equal(plan.size, counts.shield + counts.splitter + counts.caster);
     for (const slot of plan.keys()) assert.ok(slot >= 1 && slot < 14 && slot !== 3 && slot !== 7);
     for (const kind of ['shield', 'splitter', 'caster']) {

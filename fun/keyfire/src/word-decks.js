@@ -1,10 +1,10 @@
 // word-decks.js — picks words so they do not keep coming back. Pure: no DOM; the
 // game keeps last run's words in localStorage and passes them in.
 //
-// A deck picks from whatever pool the wave allows, favouring, in order: words
+// A deck picks from whatever pool the stage allows, favouring, in order: words
 // not yet used this run, then words not used in the last run, then the words
 // used least. So nothing repeats until the pool has run out, and the early
-// waves' easy words rotate from one run to the next.
+// stages' easy words rotate from one run to the next.
 export function createWordDeck({ random = Math.random } = {}) {
   const uses = new Map();
   let lastRun = new Set();

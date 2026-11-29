@@ -118,7 +118,7 @@ function createTypingHarness(prompts = ['force', 'mass'], railgunShots = 0) {
   });
   context.registerMistake = () => { context.mistakes += 1; context.streak = 0; };
   context.defeatEnemy = () => { context.kills += 1; context.typedBuffer = ''; context.activeTarget = null; };
-  vm.runInContext(mainSlice('function findMatches(', 'function prepareWavePlan(') + inputCode, context);
+  vm.runInContext(mainSlice('function findMatches(', 'function prepareStagePlan(') + inputCode, context);
   return { context, targets };
 }
 

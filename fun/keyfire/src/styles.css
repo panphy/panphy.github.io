@@ -92,7 +92,7 @@ a {
   transition: background 2s ease, opacity 1.5s ease;
 }
 
-body.final-wave-active .moon-haze {
+body.final-stage-active .moon-haze {
   background:
     radial-gradient(circle at 30% 20%, rgba(90, 40, 180, 0.35), transparent 30%),
     radial-gradient(circle at 72% 75%, rgba(40, 20, 140, 0.22), transparent 38%);
@@ -124,12 +124,12 @@ body.final-wave-active .moon-haze {
   transition: opacity 1.5s ease;
 }
 
-body.final-wave-active #starfield {
+body.final-stage-active #starfield {
   opacity: 1;
   animation: starfield-scroll 22s linear infinite;
 }
 
-body.final-wave-active {
+body.final-stage-active {
   background: #020409;
   transition: background 1.5s ease;
 }
@@ -1960,7 +1960,7 @@ body:not(.is-running) .power-up-bar {
   animation: flash-blocked 0.3s ease-in-out;
 }
 
-.boss-banner.is-final-wave {
+.boss-banner.is-final-stage {
   text-shadow:
     3px 0 0 #000,
     -3px 0 0 #000,
@@ -1971,11 +1971,11 @@ body:not(.is-running) .power-up-bar {
     0 0 72px rgba(255, 10, 0, 0.45);
 }
 
-.boss-banner.is-final-wave.is-active {
-  animation: final-wave-banner 3.4s ease-out forwards;
+.boss-banner.is-final-stage.is-active {
+  animation: final-stage-banner 3.4s ease-out forwards;
 }
 
-@keyframes final-wave-banner {
+@keyframes final-stage-banner {
   0% {
     opacity: 0;
     transform: translate(-50%, -50%) scale(2.2);
@@ -2971,7 +2971,7 @@ body.is-running:not(.is-paused) .kf-leaderboard {
 .boss-banner,
 .boss-banner.is-medic-hint,
 .boss-banner.is-mimic-hint,
-.boss-banner.is-final-wave,
+.boss-banner.is-final-stage,
 .boss-banner.is-time-freeze,
 .boss-banner.is-shockwave,
 .boss-banner.is-chain-lightning,
@@ -2985,7 +2985,7 @@ body.is-running:not(.is-paused) .kf-leaderboard {
 .boss-banner.is-medic-hint { color: #c2305c; }
 .boss-banner.is-mimic-hint { color: #9a2bb0; }
 .boss-banner.is-variant-hint { color: #0f6480; }
-.boss-banner.is-final-wave { color: #c81e0a; font-size: clamp(3rem, 10vw, 6.4rem); }
+.boss-banner.is-final-stage { color: #c81e0a; font-size: clamp(3rem, 10vw, 6.4rem); }
 .boss-banner.is-time-freeze { color: #157a70; }
 .boss-banner.is-shockwave { color: #0d63c9; }
 .boss-banner.is-chain-lightning { color: #a87400; }
@@ -3272,7 +3272,7 @@ body.loot-guide-open .power-up-bar {
 }
 
 /* Whole statements and story lines read as sentences: the body face with room between words. */
-.word-tag[data-kind="boss"]:not([data-stage="words"]) .prompt {
+.word-tag[data-kind="boss"]:not([data-line-kind="words"]) .prompt {
   font-size: clamp(1.05rem, 2.7vw, 1.4rem);
   letter-spacing: 0.01em;
   word-spacing: 0.32em;
@@ -3323,31 +3323,31 @@ body.loot-guide-open .power-up-bar {
   filter: blur(5px);
 }
 
-/* A boss's word stage: one word at a time, large, with a pip for each word of the stage. */
-.word-tag[data-kind="boss"][data-stage="words"] {
+/* A boss's word round: one word at a time, large, with a pip for each word of the stage. */
+.word-tag[data-kind="boss"][data-line-kind="words"] {
   min-width: 0;
   text-align: center;
 }
 
-.word-tag[data-kind="boss"][data-stage="words"] .prompt {
+.word-tag[data-kind="boss"][data-line-kind="words"] .prompt {
   font-size: clamp(1.3rem, 3.4vw, 1.9rem);
 }
 
-.stage-pips {
+.round-pips {
   display: flex;
   justify-content: center;
   gap: 6px;
   margin-top: 6px;
 }
 
-.stage-pips i {
+.round-pips i {
   width: 14px;
   height: 5px;
   border-radius: 3px;
   background: rgba(60, 44, 24, 0.22);
 }
 
-.stage-pips i.is-done {
+.round-pips i.is-done {
   background: var(--boss-accent, #c4621e);
 }
 
@@ -4328,16 +4328,16 @@ body.battery-saver .corner-controls .battery-saver-toggle.is-active {
   border-bottom-color: #ff3b2f;
 }
 
-.word-tag[data-kind="boss"]:not([data-stage="words"]) .prompt {
+.word-tag[data-kind="boss"]:not([data-line-kind="words"]) .prompt {
   font-family: var(--font-body);
   font-weight: 700;
 }
 
-.word-tag[data-kind="boss"] .stage-pips i {
+.word-tag[data-kind="boss"] .round-pips i {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.word-tag[data-kind="boss"] .stage-pips i.is-done {
+.word-tag[data-kind="boss"] .round-pips i.is-done {
   background: var(--boss-accent, #ffb020);
 }
 

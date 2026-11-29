@@ -9,13 +9,13 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=37';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=37';
-import { createWatermill, createWindmill } from './stage-kits.js?v=37';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=37';
-import { STORY_BEATS } from './story.js?v=37';
-import { SEASON_PALETTES, FINAL_WAVE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=37';
-import { buildCannon } from './plasma-cannon.js?v=37';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=38';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=38';
+import { createWatermill, createWindmill } from './stage-kits.js?v=38';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=38';
+import { STORY_BEATS } from './story.js?v=38';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=38';
+import { buildCannon } from './plasma-cannon.js?v=38';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -175,7 +175,7 @@ function lookFromPalette(palette) {
   };
 }
 
-const NIGHT_LOOK = lookFromPalette(FINAL_WAVE_PALETTE);
+const NIGHT_LOOK = lookFromPalette(FINAL_STAGE_PALETTE);
 const HALF_DAWN_LOOK = {
   ...NIGHT_LOOK,
   top: color(0x2b2f6e), horizon: color(0xd46a8a), bottom: color(0x8a5a8a), fog: color(0x6a4a7e),
@@ -273,7 +273,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   const UP = new THREE.Vector3(0, 1, 0);
   // The cannon's core in the camera's frame: where the words fly to.
   const coreHome = new THREE.Vector3();
-  const look = blendLooks(NIGHT_LOOK, NIGHT_LOOK, 0, lookFromPalette(FINAL_WAVE_PALETTE));
+  const look = blendLooks(NIGHT_LOOK, NIGHT_LOOK, 0, lookFromPalette(FINAL_STAGE_PALETTE));
 
   // ── Materials and small builders ──
   const materialCache = new Map();
@@ -920,7 +920,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
 
   // Astra's island in the night sky, with her telescope. The stars come out as the myth breaks.
   function buildSkyIsland() {
-    const palette = FINAL_WAVE_PALETTE;
+    const palette = FINAL_STAGE_PALETTE;
     const land = startLand(4, palette, { hills: false, ground: false });
     add(land.group, new THREE.CylinderGeometry(7.5, 1.4, 8, 8), flat(0x332a5a), 0, -4.05, 0);
     const top = facetedGround({
