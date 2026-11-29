@@ -1,6 +1,6 @@
 // Trophies: one-off badges for milestones, kept on this device (localStorage). Each has pixel
 // art drawn in code, the milestone that earns it and a short space-physics fact.
-import { PAL, CAPSULES } from './art.js?v=20261129-pad';
+import { PAL, CAPSULES } from './art.js?v=20261129-scroll';
 
 const STORE_KEY = 'dodgeTrophiesV1'; // { id: ISO date earned }
 const SEEN_KEY = 'dodgeTrophiesSeenV1'; // ids the player has looked at since earning
@@ -401,6 +401,7 @@ export function createTrophies({ grid, count, detail }) {
     const t = BY_ID[id];
     const has = Boolean(earned[id]);
     detail.replaceChildren();
+    detail.scrollTop = 0;
     const name = document.createElement('p');
     name.className = 'trophy-name';
     name.textContent = has ? t.name : `${t.name} (locked)`;

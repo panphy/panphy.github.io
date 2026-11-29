@@ -114,6 +114,10 @@ h1 { margin: 0; }
    here, under the trophy case. */
 .pad-dock { display: flex; justify-content: center; padding: 12px; }
 .pad-dock .joystick { display: block; width: 144px; height: 144px; }
+/* With the pad docked below, the trophy case keeps one height: a long trophy description
+   scrolls instead of pushing the pad down. */
+.side.is-docked .trophy-detail { height: 10em; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.side.is-docked .trophy-detail p:last-child { margin-bottom: 0; }
 
 /* The pilot portrait sits under the leaderboard, only while the side columns are beside the game. */
 .pilot { display: none; }
