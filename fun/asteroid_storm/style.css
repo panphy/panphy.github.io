@@ -476,7 +476,17 @@ html.is-fill #game { max-height: none; }
   .trophy { min-height: 48px; padding: 3px; }
   .trophy img { width: 40px; height: 40px; }
   .layout { grid-template-areas: "board game trophies" "pilot game trophies"; grid-template-rows: auto 1fr; }
-  .layout > .board.pilot { grid-area: pilot; display: flex; justify-content: center; align-self: start; padding: 9px; }
+  .layout > .board.pilot { grid-area: pilot; display: flex; justify-content: center; align-items: center; padding: 9px; }
+  /* The three columns end level with the tallest: the pilot panel and the trophy description
+     take up the slack, and Pause and Sound sit at the foot of the game column. The trophy
+     description fills what is left and scrolls, so choosing a trophy never moves anything. */
+  .layout { align-items: stretch; }
+  .cabinet { display: flex; flex-direction: column; }
+  .controls { margin-top: auto; padding-top: 12px; }
+  .trophies { flex: 1; display: flex; flex-direction: column; }
+  .trophy-detail { flex: 1 1 auto; height: 0; min-height: 4.6em; overflow-y: auto; overscroll-behavior: contain; }
+  .trophy-detail p:last-child { margin-bottom: 0; }
+  .clear-records { flex: none; }
 }
 
 /* Medium screens (tablets in portrait, small laptops): the game across the top, the

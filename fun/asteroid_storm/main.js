@@ -3,13 +3,13 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-pad';
-import { createAudio } from './audio.js?v=20261129-pad';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-pad';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-pad';
-import { mountTitle } from './title.js?v=20261129-pad';
-import { createJoystick } from './joystick.js?v=20261129-pad';
-import { createPilot } from './pilot.js?v=20261129-pad';
+} from './art.js?v=20261129-level';
+import { createAudio } from './audio.js?v=20261129-level';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-level';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-level';
+import { mountTitle } from './title.js?v=20261129-level';
+import { createJoystick } from './joystick.js?v=20261129-level';
+import { createPilot } from './pilot.js?v=20261129-level';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1953,12 +1953,16 @@ const anyTouch = window.matchMedia('(any-pointer: coarse)');
 const padDock = document.getElementById('padDock');
 const padHome = document.querySelector('.controls');
 const soundSpot = document.getElementById('soundButton');
+const trophyDetail = document.getElementById('trophyDetail');
 function placeJoystick() {
   const docked = wideLayout.matches && anyTouch.matches && !phoneSideways.matches;
   const pad = document.getElementById('joystick');
   if (docked && pad.parentElement !== padDock) padDock.append(pad);
   else if (!docked && pad.parentElement !== padHome) padHome.insertBefore(pad, soundSpot);
   padDock.hidden = !docked;
+  // Beside the game the trophy description scrolls (style.css), so it takes keyboard focus then.
+  if (wideLayout.matches && !phoneSideways.matches) trophyDetail.tabIndex = 0;
+  else trophyDetail.removeAttribute('tabindex');
 }
 for (const q of [wideLayout, anyTouch, phoneSideways]) q.addEventListener('change', placeJoystick);
 placeJoystick();
