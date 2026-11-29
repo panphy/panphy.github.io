@@ -118,7 +118,7 @@ h1 { margin: 0; }
 
 /* The pilot portrait sits under the leaderboard, only while the side columns are beside the game. */
 .pilot { display: none; }
-.pilot-face { display: block; width: 160px; height: 160px; image-rendering: pixelated; }
+.pilot-face { display: block; width: var(--pilot-size, 160px); height: var(--pilot-size, 160px); image-rendering: pixelated; }
 
 .screen {
   position: relative;
@@ -476,6 +476,10 @@ html.is-fill #game { max-height: none; }
   .trophy-grid { gap: 5px; }
   .trophy { min-height: 48px; padding: 3px; }
   .trophy img { width: 40px; height: 40px; }
+  /* Room for the top bar, the controls under the game and the footer, so a laptop screen
+     shows the whole page without scrolling. */
+  .cabinet { width: 100%; max-width: calc((100dvh - 246px - var(--standalone-top, 0px)) * 1.5 + 12px); justify-self: center; }
+  html.is-fill .cabinet { max-width: none; }
   .layout > .side-left .pilot { display: flex; justify-content: center; align-items: center; padding: 9px; }
   /* The side columns end level with the bottom of the game screen (Pause and Sound hang below
      it): levelColumns in main.js sets --col-h to the screen's height, or to the taller side

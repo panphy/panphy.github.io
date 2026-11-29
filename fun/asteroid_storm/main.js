@@ -3,13 +3,13 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-base';
-import { createAudio } from './audio.js?v=20261129-base';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-base';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-base';
-import { mountTitle } from './title.js?v=20261129-base';
-import { createJoystick } from './joystick.js?v=20261129-base';
-import { createPilot } from './pilot.js?v=20261129-base';
+} from './art.js?v=20261129-fit';
+import { createAudio } from './audio.js?v=20261129-fit';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-fit';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-fit';
+import { mountTitle } from './title.js?v=20261129-fit';
+import { createJoystick } from './joystick.js?v=20261129-fit';
+import { createPilot } from './pilot.js?v=20261129-fit';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1945,7 +1945,7 @@ function draw() {
 const pilot = createPilot(document.getElementById('pilotFace'));
 const wideLayout = window.matchMedia('(min-width: 1000px)');
 const phoneSideways = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px)');
-const pilotShown = () => wideLayout.matches && !phoneSideways.matches;
+const pilotShown = () => wideLayout.matches && !phoneSideways.matches && !pilotPanel.hidden;
 
 // On wide screens that take touch (tablets held sideways, touchscreen PCs) the touch pad moves
 // out of the controls bar to its own panel under the trophy case, and back when that changes.
@@ -1972,9 +1972,20 @@ placeJoystick();
 const layoutEl = document.querySelector('.layout');
 const screenEl = document.querySelector('.screen');
 const sideEls = document.querySelectorAll('.side');
+const leaderboardEl = document.querySelector('.side-left > .board:not(.pilot)');
+const pilotPanel = document.querySelector('.pilot');
+const PILOT_MAX = 160; // px, the portrait's full size
+const PILOT_MIN = 72; // px; below this the portrait is left out
+const PILOT_FRAME = 18 + 18; // px: the gap above the pilot panel and its padding
 function levelColumns() {
   layoutEl.style.removeProperty('--col-h');
+  layoutEl.style.removeProperty('--pilot-size');
+  pilotPanel.hidden = false;
   if (!wideLayout.matches || phoneSideways.matches) return;
+  // On a short screen the portrait shrinks, or goes, so the left column fits beside the game.
+  const room = screenEl.offsetHeight - leaderboardEl.offsetHeight - PILOT_FRAME;
+  if (room < PILOT_MIN) pilotPanel.hidden = true;
+  else if (room < PILOT_MAX) layoutEl.style.setProperty('--pilot-size', `${Math.floor(room)}px`);
   const h = Math.max(screenEl.offsetHeight, ...[...sideEls].map((el) => el.offsetHeight));
   layoutEl.style.setProperty('--col-h', `${h}px`);
 }
