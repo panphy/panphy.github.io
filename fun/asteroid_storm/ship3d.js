@@ -7,12 +7,12 @@
 // Model space: x right, y up, z forward (the nose), about 2 units long and 1.6 across the wings. Camera
 // space is the same with the camera at the origin looking along +z; a point lands on screen at
 // (cx + x * f / z, cy - y * f / z).
-import { W, H, PAL } from './art.js?v=20261129-detail';
+import { W, H, PAL } from './art.js?v=20261129-flame';
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const NEAR = 0.2; // triangles with a corner closer than this are left out
 // Where the burn glows: [x, y, z, size] for the main engine and the two pods.
-const NOZZLES = [[0, 0, -0.97, 1], [0.32, -0.07, -0.9, 0.5], [-0.32, -0.07, -0.9, 0.5]];
+const NOZZLES = [[0, 0, -0.95, 1], [0.32, -0.07, -0.89, 0.55], [-0.32, -0.07, -0.89, 0.55]];
 
 // Shading ramps, dark to light, for each material.
 const RAMPS = {
@@ -31,6 +31,8 @@ function hexToAbgr(hex) {
 }
 const PACKED = Object.fromEntries(Object.entries(RAMPS).map(([k, list]) => [k, list.map(hexToAbgr)]));
 const INK = hexToAbgr(PAL.ink);
+// The exhaust plume, from its cool tip to its white-hot core.
+const FLAME = ['#6e2a1f', '#d9542b', PAL.amber, PAL.gold, '#fff1c2', PAL.white].map(hexToAbgr);
 
 /* -----------------------------------------------------------
  * The mesh.
@@ -199,15 +201,33 @@ export function createShip3D() {
   }
 
   // Draws the ship. opts: at [x, y, z] in camera space, yaw, pitch, roll, size, f (focal
-  // length), cx, cy (screen centre), clip [top, bottom] rows. Returns the nozzles facing the
-  // camera, for the burn glows.
-  function draw(ctx, { f, cx, cy, clip = [0, H], ...pose }) {
+  // length), cx, cy (screen centre), clip [top, bottom] rows, and burn: how long the exhaust
+  // plumes are (1 cruising, more under boost, 0 for none).
+  function draw(ctx, { f, cx, cy, clip = [0, H], burn = 1, ...pose }) {
     const place = placer(pose);
     let minX = W;
     let minY = H;
     let maxX = -1;
     let maxY = -1;
     const shaded = [];
+    // Each plume streams straight back from its nozzle along the ship's axis, as a row of
+    // shrinking discs in 3D, so it points the right way from any angle and the hull can hide it.
+    const plumes = [];
+    for (const [x, y, z, power] of burn > 0 ? NOZZLES : []) {
+      const length = 0.5 * power * burn;
+      const steps = 24;
+      for (let k = 0; k <= steps; k += 1) {
+        const s = k / steps;
+        const p = place([x, y, z - length * s]);
+        if (p[2] < NEAR) continue;
+        const r = Math.max(0.6, (0.1 * power * (1 - 0.8 * s) * f * (pose.size || 1)) / p[2]);
+        const sx = cx + (p[0] * f) / p[2];
+        const sy = cy - (p[1] * f) / p[2];
+        plumes.push({ sx, sy, r, iz: 1 / p[2], s });
+        minX = Math.min(minX, sx - r); maxX = Math.max(maxX, sx + r);
+        minY = Math.min(minY, sy - r); maxY = Math.max(maxY, sy + r);
+      }
+    }
     for (const t of mesh) {
       const a = place(t.a);
       const b = place(t.b);
@@ -252,6 +272,27 @@ export function createShip3D() {
           || (y > y0 && pixels[i - W] && pixels[i - W] !== INK) || (y < y1 && pixels[i + W] && pixels[i + W] !== INK)) {
           pixels[i] = INK;
           depth[i] = -1; // marks an outline pixel, so its neighbours don't spread it
+        }
+      }
+    }
+    // The plumes, hottest at the nozzle and at their centre, ragged at the edge; drawn tip
+    // first so the hot core lands on top, and only where the hull is not in front.
+    for (let k = plumes.length - 1; k >= 0; k -= 1) {
+      const { sx, sy, r, iz, s } = plumes[k];
+      const top = Math.max(y0, Math.floor(sy - r));
+      const bottom = Math.min(y1, Math.ceil(sy + r));
+      for (let y = top; y <= bottom; y += 1) {
+        for (let x = Math.max(x0, Math.floor(sx - r)); x <= Math.min(x1, Math.ceil(sx + r)); x += 1) {
+          const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy) / r;
+          if (d > 1) continue;
+          const i = y * W + x;
+          if (depth[i] > iz) continue;
+          const b = BAYER4[(y & 3) * 4 + (x & 3)];
+          const v = (1 - d) * 0.55 + (1 - s) * 0.6 - 0.15;
+          if (v < b * 0.3) continue;
+          const steps = FLAME.length - 1;
+          const scaled = Math.min(0.999, Math.max(0, v)) * steps;
+          pixels[i] = FLAME[Math.min(steps, Math.floor(scaled) + ((scaled % 1) > b ? 1 : 0))];
         }
       }
     }

@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-detail';
-import { createPilot } from './pilot.js?v=20261129-detail';
-import { createShip3D } from './ship3d.js?v=20261129-detail';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-flame';
+import { createPilot } from './pilot.js?v=20261129-flame';
+import { createShip3D } from './ship3d.js?v=20261129-flame';
 
 export const FILM_LENGTH = 31; // s
 
@@ -151,7 +151,6 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
   const rng = makeRng(120);
   const model = createShip3D(); // the ship in 3D (ship3d.js)
   const glow = buildGlow(46, ['#16123a', '#2a2160', '#4b3a8f', '#8f6bff', '#c9b6ff']);
-  const burn = buildGlow(7, ['#6e2a1f', '#d9542b', PAL.amber, PAL.gold, '#fff1c2']);
   const giant = buildGiant(64);
   const galaxy = buildGalaxy();
   const pilotCanvas = makeCanvas(64, 64);
@@ -193,10 +192,11 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     cue = 0;
     stars = Array.from({ length: 220 }, () => newStar());
     rocks = Array.from({ length: 70 }, () => newRock(60 + rng() * 940));
-    // The last few rocks of the flyby, close by and drifting away behind the ship.
-    drifters = Array.from({ length: 6 }, (_, k) => {
-      const a = (k / 6) * Math.PI * 2 + 0.5;
-      return { ...newRock(30 + k * 12), x: Math.cos(a) * 60, y: Math.sin(a) * 40 };
+    // The last few rocks of the flyby: left behind as the ship pulls away, they drift back
+    // past the camera and out of the picture.
+    drifters = Array.from({ length: 8 }, (_, k) => {
+      const a = (k / 8) * Math.PI * 2 + 0.5;
+      return { ...newRock(60 + ((k * 37) % 8) * 14), x: Math.cos(a) * 70, y: Math.sin(a) * 45 };
     });
     spawnBudget = 0;
     lastPass = -1;
@@ -245,9 +245,10 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     } else if (shot.name === 'flyby') {
       flyStars(dt, 14);
       for (const r of drifters) {
-        r.z += (calm ? 12 : 30) * dt;
+        r.z -= (calm ? 6 : 16) * dt;
         r.frame += r.spin * 0.3 * dt;
       }
+      drifters = drifters.filter((r) => r.z > 8);
     } else if (shot.name === 'pilot') {
       // Tense at first, then the relief arrives as a smile.
       if (lt > 1.6 && smiled === 0) { pilot.react('capsule'); smiled = 1; }
@@ -320,21 +321,12 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     return { x, y, w, h };
   }
 
-  // The ship in 3D, posed in camera space (y up), with its engine burning when the tail is
-  // turned toward the camera; `boost` swells the burn.
+  // The ship in 3D, posed in camera space (y up), its exhaust streaming back from the nozzles;
+  // `boost` stretches the plumes.
   function drawShip3D(pose, { cx = CX, cy = CY, boost = 0 } = {}) {
-    const nozzles = model.draw(ctx, { f: F, cx, cy, clip: [TOP, BOTTOM], ...pose });
+    // The exhaust flickers a little and stretches out under boost.
     const flick = Math.floor(t * 18) % 3;
-    for (const n of nozzles) {
-      const size = n.unit * 0.34 * n.power * (1 + boost * 0.5) * (1 + flick * 0.12);
-      if (size < 2) {
-        rect(n.x - 0.5, n.y - 0.5, 1, 1, flick ? PAL.gold : PAL.white);
-        continue;
-      }
-      drawSprite(burn, n.x, n.y, size / burn.width);
-      const core = Math.max(1, Math.round(size / 5));
-      rect(n.x - core / 2, n.y - core / 2, core, core, flick ? PAL.white : '#fff1c2');
-    }
+    model.draw(ctx, { f: F, cx, cy, clip: [TOP, BOTTOM], burn: (1 + boost * 0.7) * (0.85 + flick * 0.1), ...pose });
   }
 
   function drawBreakout(lt) {
