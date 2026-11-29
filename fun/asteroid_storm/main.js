@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-heading';
-import { createAudio } from './audio.js?v=20261129-heading';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-heading';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-heading';
-import { mountTitle } from './title.js?v=20261129-heading';
-import { createJoystick } from './joystick.js?v=20261129-heading';
-import { createPilot } from './pilot.js?v=20261129-heading';
-import { createFilm } from './ending.js?v=20261129-heading';
+} from './art.js?v=20261129-coda';
+import { createAudio } from './audio.js?v=20261129-coda';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-coda';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-coda';
+import { mountTitle } from './title.js?v=20261129-coda';
+import { createJoystick } from './joystick.js?v=20261129-coda';
+import { createPilot } from './pilot.js?v=20261129-coda';
+import { createFilm } from './ending.js?v=20261129-coda';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
