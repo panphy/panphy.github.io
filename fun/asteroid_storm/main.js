@@ -500,8 +500,11 @@ function markHazards(tau, k, hitR, extra) {
       if (x < SHIP_RADIUS || x > W - SHIP_RADIUS || y < SHIP_RADIUS || y > H - SHIP_RADIUS) escapeBlocked[row * ESCAPE_COLS + col] = 1;
     }
   }
-  const disc = (cx, cy, radius) => {
-    const r = radius + hitR + ESCAPE_MARGIN;
+  // Each hazard is widened by half a cell's diagonal, so a free cell is safe anywhere inside
+  // it, and by half the distance it moves in a step, so nothing slips between the samples.
+  const slack = half * Math.SQRT2 + ESCAPE_MARGIN;
+  const disc = (cx, cy, radius, speed = 0) => {
+    const r = radius + hitR + slack + (speed * k * ESCAPE_STEP) / 2;
     const c0 = Math.max(0, Math.floor((cx - r) / ESCAPE_CELL));
     const c1 = Math.min(ESCAPE_COLS - 1, Math.floor((cx + r) / ESCAPE_CELL));
     const r0 = Math.max(0, Math.floor((cy - r) / ESCAPE_CELL));
@@ -514,10 +517,10 @@ function markHazards(tau, k, hitR, extra) {
   };
   const w = tau * k;
   for (const list of [state.rocks, extra.rocks]) {
-    for (const r of list) disc(r.x + r.vx * w, r.y + r.vy * w, r.radius * HITBOX);
+    for (const r of list) disc(r.x + r.vx * w, r.y + r.vy * w, r.radius * HITBOX, Math.hypot(r.vx, r.vy));
   }
   for (const list of [state.warnings, extra.warnings]) {
-    for (const c of list) if (w >= c.timer) disc(c.x + c.vx * (w - c.timer), c.y + c.vy * (w - c.timer), COMET_RADIUS);
+    for (const c of list) if (w >= c.timer) disc(c.x + c.vx * (w - c.timer), c.y + c.vy * (w - c.timer), COMET_RADIUS, Math.hypot(c.vx, c.vy));
   }
   for (const list of [state.wells, extra.wells]) {
     for (const g of list) disc(g.x + g.vx * w, g.y + g.vy * w, Math.max(g.core, g.reach * ESCAPE_WELL));
@@ -526,11 +529,11 @@ function markHazards(tau, k, hitR, extra) {
     for (const f of list) {
       const ft = f.t + w;
       if (ft < FLARE_WARN || ft > FLARE_WARN + FLARE_FIRE) continue;
-      const band = f.half + hitR * 0.6 + ESCAPE_MARGIN;
+      const band = f.half + hitR * 0.6 + slack;
       for (let i = 0; i < escapeBlocked.length; i += 1) {
         const x = (i % ESCAPE_COLS) * ESCAPE_CELL + half;
         const y = Math.floor(i / ESCAPE_COLS) * ESCAPE_CELL + half;
-        if (flareGap(f, x, y) < band + half) escapeBlocked[i] = 1;
+        if (flareGap(f, x, y) < band) escapeBlocked[i] = 1;
       }
     }
   }
