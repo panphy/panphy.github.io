@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-fair';
-import { createPilot } from './pilot.js?v=20261129-fair';
-import { createShip3D } from './ship3d.js?v=20261129-fair';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-tidy';
+import { createPilot } from './pilot.js?v=20261129-tidy';
+import { createShip3D } from './ship3d.js?v=20261129-tidy';
 
 export const FILM_LENGTH = 34; // s
 
@@ -326,22 +326,13 @@ export function createFilm({ rockSet, audio, fine = Math.round }) {
     }
   }
 
-  function drawSprite(img, cx, cy, scale, { flip = false, glide = false } = {}) {
+  function drawSprite(img, cx, cy, scale, { glide = false } = {}) {
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
     const snap = glide ? fine : Math.round;
     const x = snap(cx - w / 2);
     const y = snap(cy - h / 2);
-    if (flip) {
-      ctx.save();
-      ctx.translate(x, y + h);
-      ctx.scale(1, -1);
-      ctx.drawImage(img, 0, 0, w, h);
-      ctx.restore();
-    } else {
-      ctx.drawImage(img, x, y, w, h);
-    }
-    return { x, y, w, h };
+    ctx.drawImage(img, x, y, w, h);
   }
 
   // The ship in 3D, posed in camera space (y up), its exhaust streaming back from the nozzles;

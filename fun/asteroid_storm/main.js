@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-fair';
-import { createAudio } from './audio.js?v=20261129-fair';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-fair';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-fair';
-import { mountTitle } from './title.js?v=20261129-fair';
-import { createJoystick } from './joystick.js?v=20261129-fair';
-import { createPilot } from './pilot.js?v=20261129-fair';
-import { createFilm } from './ending.js?v=20261129-fair';
+} from './art.js?v=20261129-tidy';
+import { createAudio } from './audio.js?v=20261129-tidy';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-tidy';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-tidy';
+import { mountTitle } from './title.js?v=20261129-tidy';
+import { createJoystick } from './joystick.js?v=20261129-tidy';
+import { createPilot } from './pilot.js?v=20261129-tidy';
+import { createFilm } from './ending.js?v=20261129-tidy';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -477,6 +477,7 @@ let escapeReach = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
 let escapeNext = new Uint8Array(ESCAPE_COLS * ESCAPE_ROWS);
 const escapeOffsets = new Map(); // cells within each whole-cell radius
 let escapeCache = { at: -1, ok: true }; // the check without a new hazard, once per step
+const NO_HAZARDS = { rocks: [], warnings: [], wells: [], flares: [] };
 
 // The cells within `radius` cells (a real number) of a cell, itself included.
 function offsetsWithin(radius) {
@@ -643,8 +644,8 @@ function escapeExists(extra) {
 // changes nothing and may come.
 function fair(extra) {
   if (state.mode !== 'playing' || !state.ship.alive) return true;
-  const full = { rocks: [], warnings: [], wells: [], flares: [], ...extra };
-  if (escapeCache.at !== state.time) escapeCache = { at: state.time, ok: escapeExists({ rocks: [], warnings: [], wells: [], flares: [] }) };
+  const full = { ...NO_HAZARDS, ...extra };
+  if (escapeCache.at !== state.time) escapeCache = { at: state.time, ok: escapeExists(NO_HAZARDS) };
   if (!escapeCache.ok) return true;
   return escapeExists(full);
 }
