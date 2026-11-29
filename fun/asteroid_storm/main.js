@@ -3,13 +3,13 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261127-front';
-import { createAudio } from './audio.js?v=20261127-front';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261127-front';
-import { createTrophies, trophyArt } from './trophies.js?v=20261127-front';
-import { mountTitle } from './title.js?v=20261127-front';
-import { createJoystick } from './joystick.js?v=20261127-front';
-import { createPilot } from './pilot.js?v=20261127-front';
+} from './art.js?v=20261129-pad';
+import { createAudio } from './audio.js?v=20261129-pad';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-pad';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-pad';
+import { mountTitle } from './title.js?v=20261129-pad';
+import { createJoystick } from './joystick.js?v=20261129-pad';
+import { createPilot } from './pilot.js?v=20261129-pad';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1946,6 +1946,22 @@ const pilot = createPilot(document.getElementById('pilotFace'));
 const wideLayout = window.matchMedia('(min-width: 1000px)');
 const phoneSideways = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px)');
 const pilotShown = () => wideLayout.matches && !phoneSideways.matches;
+
+// On wide screens that take touch (tablets held sideways, touchscreen PCs) the touch pad moves
+// out of the controls bar to its own panel under the trophy case, and back when that changes.
+const anyTouch = window.matchMedia('(any-pointer: coarse)');
+const padDock = document.getElementById('padDock');
+const padHome = document.querySelector('.controls');
+const soundSpot = document.getElementById('soundButton');
+function placeJoystick() {
+  const docked = wideLayout.matches && anyTouch.matches && !phoneSideways.matches;
+  const pad = document.getElementById('joystick');
+  if (docked && pad.parentElement !== padDock) padDock.append(pad);
+  else if (!docked && pad.parentElement !== padHome) padHome.insertBefore(pad, soundSpot);
+  padDock.hidden = !docked;
+}
+for (const q of [wideLayout, anyTouch, phoneSideways]) q.addEventListener('change', placeJoystick);
+placeJoystick();
 const sideOf = (x) => (x < state.ship.x ? -1 : 1);
 // The black-hole face shows only deep in a well's pull: from PILOT_HOLE_IN of its reach, until
 // the ship is back out past PILOT_HOLE_OUT (the gap stops it flickering at the edge).
