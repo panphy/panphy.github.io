@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-film';
-import { createAudio } from './audio.js?v=20261129-film';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-film';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-film';
-import { mountTitle } from './title.js?v=20261129-film';
-import { createJoystick } from './joystick.js?v=20261129-film';
-import { createPilot } from './pilot.js?v=20261129-film';
-import { createFilm } from './ending.js?v=20261129-film';
+} from './art.js?v=20261129-ship3d';
+import { createAudio } from './audio.js?v=20261129-ship3d';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-ship3d';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-ship3d';
+import { mountTitle } from './title.js?v=20261129-ship3d';
+import { createJoystick } from './joystick.js?v=20261129-ship3d';
+import { createPilot } from './pilot.js?v=20261129-ship3d';
+import { createFilm } from './ending.js?v=20261129-ship3d';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -1094,7 +1094,7 @@ function inRun() {
  * ----------------------------------------------------------- */
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const skipFilmButton = document.getElementById('skipFilm');
-const film = createFilm({ ship, rockSet, audio });
+const film = createFilm({ rockSet, audio, fine });
 let endingSeen = false;
 try { endingSeen = localStorage.getItem(ENDING_KEY) === '1'; } catch {}
 

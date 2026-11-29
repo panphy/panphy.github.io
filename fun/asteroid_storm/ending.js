@@ -6,8 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-film';
-import { createPilot } from './pilot.js?v=20261129-film';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261129-ship3d';
+import { createPilot } from './pilot.js?v=20261129-ship3d';
+import { createShip3D } from './ship3d.js?v=20261129-ship3d';
 
 export const FILM_LENGTH = 31; // s
 
@@ -30,7 +31,7 @@ const SHOTS = [
 const SUBTITLES = [
   [0.8, 5.7, '120 SECONDS. THE STORM FINALLY THINS.'],
   [6.8, 11.9, 'THE LAST ROCKS FALL AWAY BEHIND THE PILOT.'],
-  [13.0, 17.4, 'AHEAD, NOTHING BUT OPEN SKY.'],
+  [13.0, 17.4, 'AHEAD, NOTHING BUT OPEN SPACE.'],
   [18.3, 22.4, 'COURSE SET: THE EDGE OF THE CHARTS.'],
   [24.2, 28.2, 'DEEP SPACE. UNEXPLORED.'],
   [28.9, FILM_LENGTH - 0.2, "...BUT THE STORM ISN'T FINISHED WITH YOU YET."],
@@ -54,46 +55,6 @@ function makeCanvas(w, h) {
 /* -----------------------------------------------------------
  * Art made once for the film.
  * ----------------------------------------------------------- */
-// The ship seen from behind: canopy on top, wings out to the gold tips, the engine glowing in
-// the middle. Each row is the left half up to and including the centre column.
-const REAR_HALF = [
-  '.............kkk',
-  '............kCCC',
-  '...........kcCcc',
-  '...........kcccc',
-  '..........kwpppp',
-  '.........kwppppp',
-  'kk......kwpppppp',
-  'kgk....khhpppppp',
-  'kggkkkkhhhppppss',
-  'kgghhhhhhHppssss',
-  '.kkHHHHHHHkssddk',
-  '.........kkdkaak',
-  '..........kkaggg',
-  '...........kkaww',
-  '............kkkk',
-];
-const REAR_COLORS = {
-  k: PAL.ink, w: PAL.white, p: PAL.pale, s: PAL.steel, d: PAL.slate, h: PAL.hull, H: PAL.hullDark,
-  g: PAL.gold, a: PAL.amber, c: PAL.glass, C: PAL.glassHi,
-};
-const REAR_W = REAR_HALF[0].length * 2 - 1;
-const REAR_H = REAR_HALF.length;
-
-function buildRearShip() {
-  const canvas = makeCanvas(REAR_W, REAR_H);
-  const g = canvas.getContext('2d');
-  REAR_HALF.forEach((half, y) => {
-    const row = half + half.slice(0, -1).split('').reverse().join('');
-    [...row].forEach((ch, x) => {
-      if (!REAR_COLORS[ch]) return;
-      g.fillStyle = REAR_COLORS[ch];
-      g.fillRect(x, y, 1, 1);
-    });
-  });
-  return canvas;
-}
-
 // A dithered disc of light, brightest in the middle, for the glow ahead of the ship.
 function buildGlow(radius, colors) {
   const size = radius * 2;
@@ -184,9 +145,11 @@ function buildGalaxy() {
 /* -----------------------------------------------------------
  * The film.
  * ----------------------------------------------------------- */
-export function createFilm({ ship, rockSet, audio }) {
+// `fine` rounds to the finest step the canvas can show (main.js): slow background motion uses
+// it so it glides instead of jumping a whole field pixel at a time.
+export function createFilm({ rockSet, audio, fine = Math.round }) {
   const rng = makeRng(120);
-  const rear = buildRearShip();
+  const model = createShip3D(); // the ship in 3D (ship3d.js)
   const glow = buildGlow(46, ['#16123a', '#2a2160', '#4b3a8f', '#8f6bff', '#c9b6ff']);
   const burn = buildGlow(7, ['#6e2a1f', '#d9542b', PAL.amber, PAL.gold, '#fff1c2']);
   const giant = buildGiant(64);
@@ -302,6 +265,12 @@ export function createFilm({ ship, rockSet, audio }) {
   }
 
   /* ---- drawing ---- */
+  // A dot (or small block) placed at the canvas's finest step, for smooth background motion.
+  function dot(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(fine(x), fine(y), w, h);
+  }
+
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
@@ -323,21 +292,22 @@ export function createFilm({ ship, rockSet, audio }) {
         ctx.fillStyle = color;
         for (let k = 0; k <= n; k += 1) {
           const f = n ? k / n : 0;
-          ctx.fillRect(Math.round(px + (x - px) * f), Math.round(py + (y - py) * f), 1, 1);
+          ctx.fillRect(fine(px + (x - px) * f), fine(py + (y - py) * f), 1, 1);
         }
       } else {
         const on = Math.sin(t * 3 + s.tw) > -0.6;
-        rect(x, y, 1, 1, on ? color : '#2b2f52');
-        if (s.z < 110) rect(x + 1, y, 1, 1, color);
+        dot(x, y, 1, 1, on ? color : '#2b2f52');
+        if (s.z < 110) dot(x + 1, y, 1, 1, color);
       }
     }
   }
 
-  function drawSprite(img, cx, cy, scale, { flip = false } = {}) {
+  function drawSprite(img, cx, cy, scale, { flip = false, glide = false } = {}) {
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
-    const x = Math.round(cx - w / 2);
-    const y = Math.round(cy - h / 2);
+    const snap = glide ? fine : Math.round;
+    const x = snap(cx - w / 2);
+    const y = snap(cy - h / 2);
     if (flip) {
       ctx.save();
       ctx.translate(x, y + h);
@@ -350,15 +320,20 @@ export function createFilm({ ship, rockSet, audio }) {
     return { x, y, w, h };
   }
 
-  // The rear view of the ship with its engine burning, centred at (cx, cy).
-  function drawRear(cx, cy, scale, boost = 0) {
-    const box = drawSprite(rear, cx, cy, scale);
+  // The ship in 3D, posed in camera space (y up), with its engine burning when the tail is
+  // turned toward the camera; `boost` swells the burn.
+  function drawShip3D(pose, { cx = CX, cy = CY, boost = 0 } = {}) {
+    const engine = model.draw(ctx, { f: F, cx, cy, clip: [TOP, BOTTOM], ...pose });
+    if (!engine) return;
     const flick = Math.floor(t * 18) % 3;
-    const nx = Math.round(cx) - scale;
-    const ny = box.y + 12 * scale;
-    // The burn: a round, dithered glow that flickers and swells with the boost.
-    drawSprite(burn, Math.round(cx), ny + scale, (scale * (1 + boost * 0.5)) / 2 + flick * 0.25);
-    rect(nx, ny, scale * 3, scale * 2, flick ? PAL.gold : PAL.white);
+    const size = engine.unit * 0.34 * (1 + boost * 0.5) * (1 + flick * 0.12);
+    if (size < 2) {
+      rect(engine.x - 0.5, engine.y - 0.5, 1, 1, flick ? PAL.gold : PAL.white);
+      return;
+    }
+    drawSprite(burn, engine.x, engine.y, size / burn.width);
+    const core = Math.max(1, Math.round(size / 5));
+    rect(engine.x - core / 2, engine.y - core / 2, core, core, flick ? PAL.white : '#fff1c2');
   }
 
   function drawBreakout(lt) {
@@ -372,13 +347,16 @@ export function createFilm({ ship, rockSet, audio }) {
       const size = img.width * scale;
       if (x + size < 0 || x - size > W || y + size < TOP || y - size > BOTTOM) continue;
       ctx.globalAlpha = clamp((1000 - r.z) / 300, 0, 1);
-      drawSprite(img, x, y, scale);
+      drawSprite(img, x, y, scale, { glide: true });
     }
     ctx.globalAlpha = 1;
+    // Chase camera, just above and behind: the ship weaves and banks through the last rocks.
     const shake = calm ? 0 : Math.max(0, 1 - lt / 3);
-    const sx = CX + Math.sin(t * 1.3) * 10 + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0);
-    const sy = CY + 40 + Math.sin(t * 2.1) * 3;
-    drawRear(sx, sy, 3);
+    const weave = Math.sin(t * 1.3);
+    drawShip3D({
+      at: [weave * 0.3, -0.72 + Math.sin(t * 2.1) * 0.03, 3.6],
+      roll: -Math.cos(t * 1.3) * 0.3, yaw: Math.cos(t * 1.3) * 0.08, pitch: 0.3,
+    }, { cx: CX + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0) });
   }
 
   function drawFlyby(lt) {
@@ -387,20 +365,15 @@ export function createFilm({ ship, rockSet, audio }) {
     for (const r of [...drifters].sort((a, b) => b.z - a.z)) {
       const [x, y] = project(r.x, r.y, r.z, CX, CY - 22);
       const frames = r.sprite.frames;
-      drawSprite(frames[((Math.floor(r.frame) % frames.length) + frames.length) % frames.length], x, y, (F / r.z) * 0.8);
+      drawSprite(frames[((Math.floor(r.frame) % frames.length) + frames.length) % frames.length], x, y, (F / r.z) * 0.8, { glide: true });
     }
-    // The ship passes over the camera, after the cut, and flies on towards the glow, nose first.
-    const fly = Math.max(0, lt - 0.35);
-    const z = 6 + 38 * fly ** 1.5;
-    const scale = 52 / z;
-    const y = CY - 22 - 900 / z;
-    const box = drawSprite(ship.canvas, CX, y, scale, { flip: true });
-    // The engines face the camera now: a flickering flame at the top of the flipped ship.
-    const flame = Math.max(1, Math.round((2 + (Math.floor(t * 20) % 3)) * scale));
-    const fx = Math.round(CX - scale / 2);
-    rect(fx - scale, box.y - flame, scale * 3, flame, PAL.amber);
-    rect(fx, box.y - flame - scale, scale, flame + scale, PAL.gold);
-    rect(fx, box.y - Math.max(1, scale), scale, Math.max(1, scale), PAL.white);
+    // The ship roars over the camera, underside and engine toward us, rolling as it goes, and
+    // flies on towards the glow.
+    const fly = Math.max(0, lt - 0.2);
+    drawShip3D({
+      at: [0.1 - fly * 0.02, 0.62 - fly * 0.04, 1.7 + 3.1 * fly ** 1.5],
+      roll: 0.45 - Math.min(fly, 3) * 0.2, pitch: -0.42 + Math.min(fly, 4) * 0.06, yaw: -0.04,
+    }, { cy: CY - 22 });
   }
 
   function drawPilot(lt) {
@@ -437,8 +410,10 @@ export function createFilm({ ship, rockSet, audio }) {
     const stretch = calm ? 0 : 6 + 600 * p ** 3;
     drawStars({ stretch });
     const shake = calm ? 0 : p * 1.5;
-    const sx = CX + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0);
-    drawRear(sx, CY + 44 - p * 10, 2, calm ? 0 : p * 3);
+    drawShip3D({
+      at: [Math.sin(t * 0.9) * 0.08, -0.75 + p * 0.25, 3.8 + p * 1.2],
+      roll: Math.sin(t * 0.7) * 0.12, pitch: 0.4,
+    }, { cx: CX + (shake ? Math.round((rng() - 0.5) * 2 * shake) : 0), boost: calm ? 0 : p * 3 });
     // The jump: a flash of white that the next shot fades out of.
     if (!calm && lt > 3.9) {
       ctx.fillStyle = `rgba(242, 240, 230, ${clamp((lt - 3.9) / 0.6, 0, 1)})`;
@@ -448,15 +423,14 @@ export function createFilm({ ship, rockSet, audio }) {
 
   function drawDeep(lt) {
     drawStars();
-    ctx.drawImage(galaxy, 24 + Math.round(lt * 0.6), TOP + 22);
-    drawSprite(giant, 262 - Math.round(lt * 1.2), CY - 6, 1);
-    // The ship, small now, heading out toward the giant.
-    const p = clamp(lt / 5.2, 0, 1);
-    const scale = 1.6 - p * 1.25;
-    const x = CX - 70 + p * 120;
-    const y = BOTTOM - 16 - p * 96;
-    const box = drawSprite(ship.canvas, x, y, scale);
-    if (Math.floor(t * 20) % 2 === 0) rect(x - 0.5, box.y + box.h, 1, Math.max(1, 3 * scale), PAL.gold);
+    ctx.drawImage(galaxy, fine(24 + lt * 0.6), TOP + 22);
+    drawSprite(giant, 262 - lt * 1.2, CY - 6, 1, { glide: true });
+    // The ship, in three-quarter view, banks away toward the giant.
+    const p = ease(clamp(lt / 5.2, 0, 1)) * 0.6 + clamp(lt / 5.2, 0, 1) * 0.4;
+    drawShip3D({
+      at: [-2.4 + p * 15, -1.0 + p * 1.9, 4.2 + p * 26],
+      yaw: 0.6, roll: -0.35 + p * 0.15, pitch: 0.3,
+    });
     // White from the jump clears over the first second.
     if (!calm && lt < 1) {
       ctx.fillStyle = `rgba(242, 240, 230, ${1 - lt})`;
@@ -476,7 +450,7 @@ export function createFilm({ ship, rockSet, audio }) {
       const reach = 230 - lt * (calm ? 20 : 45) - (k % 3) * 18;
       const img = set[5 + (k % 5)][k % 2].frames[Math.floor(lt * 6 + k * 3) % 24];
       ctx.globalAlpha = 0.55;
-      drawSprite(img, CX + Math.cos(a) * reach, CY + Math.sin(a) * reach * 0.7, 1);
+      drawSprite(img, CX + Math.cos(a) * reach, CY + Math.sin(a) * reach * 0.7, 1, { glide: true });
     }
     ctx.globalAlpha = 1;
   }
