@@ -1,4 +1,4 @@
-// Asteroid Storm sound: an original chiptune track for each stage, and effects, all
+// Asteroid Storm sound: an original chiptune track for each stage, the ending film's score, and effects, all
 // synthesized with Web Audio. Nothing is loaded from files.
 
 const LOOKAHEAD = 0.15;
@@ -114,6 +114,34 @@ const SONGS = [
 ];
 const stepOf = (song) => 60 / song.bpm / 4;
 
+// The ending film's score: slow and warm, in D major around its relative B minor, 72 beats a
+// minute, written to the film's cuts (ending.js): the storm thins (Bm, G), the ship breaks
+// free (D, A), the pilot smiles (Bm, G), the jump builds (A, rising), deep space opens up on a
+// big D chord at 23.3 s, and the storm's low rumble closes it. Times are in beats.
+const FILM_BEAT = 60 / 72;
+const FILM = {
+  // [beat, bass note, pad notes, beats]
+  chords: [
+    [0, 47, [59, 62, 66], 4], [4, 43, [59, 62, 67], 4], [8, 50, [57, 62, 66], 4], [12, 45, [57, 61, 64], 4],
+    [16, 47, [59, 62, 66], 4], [20, 43, [59, 62, 67], 4], [24, 45, [57, 62, 64], 2], [26, 45, [57, 61, 64], 2],
+    [28, 38, [57, 62, 66, 69], 4], [32, 43, [59, 62, 67, 71], 2.4], [34.4, 35, [54, 59, 62], 3],
+  ],
+  // [beat, note, beats]
+  melody: [
+    [0.5, 78, 1.5], [2, 76, 1], [3, 74, 1],
+    [4, 71, 2], [6, 74, 1], [7, 76, 1],
+    [8, 78, 3], [11, 81, 1],
+    [12, 76, 4],
+    [16, 74, 1], [17, 76, 1], [18, 78, 2],
+    [20, 79, 2], [22, 78, 1], [23, 76, 1],
+    [24, 76, 1], [25, 78, 1], [26, 79, 1], [27, 81, 1],
+    [28, 86, 2], [30, 85, 1], [31, 81, 1],
+    [32, 83, 2.4],
+  ],
+  rise: [24, 28], // beats of the rising arpeggio into the jump
+  sparkle: [28, 34], // beats of the high twinkles over deep space
+};
+
 export function createAudio() {
   let ctx = null;
   let master = null;
@@ -134,6 +162,7 @@ export function createAudio() {
   let timer = null;
   let whoosh = null; // the stage-change whoosh, while it is booked or playing
   let lastSwallow = -1; // ctx time of the last swallow sound, so a crowd of rocks doesn't stack up
+  let filmBus = null; // the ending film's score, while it plays
 
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch {}
 
@@ -211,6 +240,7 @@ export function createAudio() {
   function hiss({ start, length, gain = 0.2, type = 'highpass', freq = 6000, sweepTo = null, bus = musicBus, attack = 0, q = null }) {
     const src = ctx.createBufferSource();
     src.buffer = noise;
+    src.loop = length > 1.4; // the noise buffer is 2 s, so longer sounds go round it
     const filter = ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.setValueAtTime(freq, start);
@@ -342,6 +372,86 @@ export function createAudio() {
     }
   }
 
+  // Plays the ending film's score from `offset` seconds in (after a pause, from where it was).
+  function playFilm(offset = 0) {
+    if (!ensure()) return;
+    stopFilm();
+    const bus = ctx.createGain();
+    bus.gain.value = 0.85;
+    bus.connect(master);
+    filmBus = bus;
+    // A long, soft echo for the lead.
+    const echo = ctx.createGain();
+    const delay = ctx.createDelay(1.5);
+    delay.delayTime.value = FILM_BEAT * 0.75;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.42;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+    echo.connect(delay);
+    delay.connect(feedback).connect(delay);
+    delay.connect(wet).connect(bus);
+
+    const zero = ctx.currentTime + 0.05 - offset;
+    const at = (beat) => zero + beat * FILM_BEAT;
+    const live = (time) => time >= ctx.currentTime + 0.02;
+    for (const [beat, bass, pad, beats] of FILM.chords) {
+      const start = at(beat);
+      if (!live(start)) continue;
+      const length = beats * FILM_BEAT + 0.6;
+      tone({ freq: mtof(bass - 12), start, length, wave: 'sine', gain: 0.2, bus, attack: 0.3, release: 0.8 });
+      for (const note of pad) {
+        // Two slightly detuned voices per note make the pad shimmer.
+        for (const detune of [0.997, 1.003]) {
+          tone({ freq: mtof(note) * detune, start, length, wave: 'triangle', gain: 0.03, bus, attack: 0.9, release: 1 });
+        }
+      }
+    }
+    for (const [beat, note, beats] of FILM.melody) {
+      const start = at(beat);
+      if (!live(start)) continue;
+      const length = beats * FILM_BEAT * 0.98;
+      tone({ freq: mtof(note), start, length, wave: 'triangle', gain: 0.13, bus, attack: 0.04, release: 0.3, send: echo });
+      tone({ freq: mtof(note + 12), start, length, wave: 'sine', gain: 0.025, bus, attack: 0.08, release: 0.3 });
+    }
+    // The jump: a rising arpeggio that grows louder, then a deep boom as deep space opens.
+    const [riseFrom, riseTo] = FILM.rise;
+    const riseNotes = [57, 61, 64, 69, 73, 76, 81, 85];
+    for (let b = riseFrom; b < riseTo; b += 0.25) {
+      const start = at(b);
+      if (!live(start)) continue;
+      const k = Math.floor((b - riseFrom) * 4);
+      const note = riseNotes[k % riseNotes.length] + 12 * Math.floor(k / riseNotes.length / 2);
+      tone({ freq: mtof(note), start, length: FILM_BEAT * 0.24, wave: thin, gain: 0.02 + 0.04 * ((b - riseFrom) / (riseTo - riseFrom)), bus });
+    }
+    const boom = at(FILM.sparkle[0]);
+    if (live(boom - 1.2)) hiss({ start: boom - 1.2, length: 1.4, gain: 0.18, type: 'bandpass', freq: 300, sweepTo: 5000, attack: 1.1, bus });
+    if (live(boom)) {
+      tone({ freq: 80, slideTo: 32, start: boom, length: 1.8, wave: 'sine', gain: 0.45, bus, release: 1.4 });
+      hiss({ start: boom, length: 2.4, gain: 0.12, type: 'lowpass', freq: 900, sweepTo: 120, bus });
+    }
+    // Deep space: slow twinkles high above.
+    const sparkleNotes = [93, 90, 86, 88, 93, 97, 90, 86];
+    for (let b = FILM.sparkle[0]; b < FILM.sparkle[1]; b += 0.5) {
+      const start = at(b + 0.25);
+      if (!live(start)) continue;
+      const k = Math.round((b - FILM.sparkle[0]) * 2);
+      tone({ freq: mtof(sparkleNotes[k % sparkleNotes.length]), start, length: 0.5, wave: 'sine', gain: 0.025, bus, attack: 0.01, release: 0.45, send: echo });
+    }
+    // Under the opening: the low hum of the engine pushing through the storm.
+    if (live(at(0) + 0.01)) hiss({ start: at(0) + 0.01, length: 6, gain: 0.07, type: 'lowpass', freq: 260, attack: 1, bus });
+  }
+
+  function stopFilm() {
+    if (!filmBus) return;
+    const bus = filmBus;
+    filmBus = null;
+    bus.gain.cancelScheduledValues(ctx.currentTime);
+    bus.gain.setValueAtTime(bus.gain.value, ctx.currentTime);
+    bus.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.25);
+    setTimeout(() => { try { bus.disconnect(); } catch {} }, 400);
+  }
+
   function sfx(name, level = 1) {
     if (!ensure() || muted) return;
     const t = ctx.currentTime + 0.01;
@@ -437,6 +547,28 @@ export function createAudio() {
       case 'over':
         [76, 74, 72, 69, 64].forEach((m, i) => tone({ freq: mtof(m), start: t + 0.55 + i * 0.16, length: i === 4 ? 0.5 : 0.14, wave: pulse, gain: 0.12, bus }));
         break;
+      case 'flyby':
+        // The ship roars over the camera: a rush that swells and falls in pitch as it passes.
+        hiss({ start: t, length: 2.6, gain: 0.32, type: 'bandpass', freq: 3200, sweepTo: 260, q: 1.4, attack: 0.35, bus });
+        tone({ freq: 210, slideTo: 62, start: t, length: 2.4, wave: 'sawtooth', gain: 0.09, bus, attack: 0.3, release: 1.6 });
+        tone({ freq: 105, slideTo: 38, start: t, length: 2.4, wave: 'triangle', gain: 0.22, bus, attack: 0.3, release: 1.6 });
+        break;
+      case 'pass':
+        // A rock whipping past the camera.
+        hiss({ start: t, length: 0.4, gain: 0.14, type: 'bandpass', freq: 2200, sweepTo: 380, q: 2, attack: 0.08, bus });
+        break;
+      case 'jump':
+        // The jump drive charging for four seconds, then the jump itself.
+        tone({ freq: 70, slideTo: 1400, start: t, length: 4, wave: thin, gain: 0.05, bus, attack: 0.5, release: 0.2 });
+        hiss({ start: t, length: 4.1, gain: 0.26, type: 'bandpass', freq: 200, sweepTo: 7000, attack: 3.6, bus });
+        tone({ freq: 120, slideTo: 30, start: t + 4, length: 1.2, wave: 'sine', gain: 0.5, bus, release: 0.9 });
+        hiss({ start: t + 4, length: 1.2, gain: 0.3, type: 'lowpass', freq: 3000, sweepTo: 150, bus });
+        break;
+      case 'rumble':
+        // The storm, far off but coming: a long low roll of thunder.
+        hiss({ start: t, length: 2.4, gain: 0.34, type: 'lowpass', freq: 320, sweepTo: 70, attack: 0.6, bus });
+        tone({ freq: 46, slideTo: 33, start: t, length: 2.2, wave: 'sine', gain: 0.3, bus, attack: 0.5, release: 1.2 });
+        break;
       case 'blip':
         tone({ freq: mtof(79), start: t, length: 0.05, wave: pulse, gain: 0.1, bus });
         break;
@@ -455,6 +587,8 @@ export function createAudio() {
     unlock: ensure,
     startMusic,
     stopMusic,
+    playFilm,
+    stopFilm,
     sfx,
     setMuted,
     isMuted: () => muted,

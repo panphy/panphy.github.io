@@ -155,6 +155,19 @@ h1 { margin: 0; }
   outline: none;
 }
 
+/* Skips the ending film; it shows only while the film plays, over its top-right corner. */
+.skip-film {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 8px;
+  font-size: 0.8rem;
+  background: rgba(17, 15, 43, 0.88);
+}
+
 /* Between runs a swipe on the field scrolls the page (see main.js). */
 #game.is-idle {
   touch-action: pan-x pan-y;
@@ -441,6 +454,13 @@ html.is-fill #game { max-height: none; }
 .trophy[aria-pressed="true"] { background: rgba(255, 209, 102, 0.12); }
 .trophy:focus-visible { outline: 3px solid var(--glass); outline-offset: 1px; }
 .trophy.is-locked img { opacity: 0.85; }
+
+.watch-ending {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--gold);
+}
 
 .clear-records {
   width: 100%;

@@ -1,6 +1,6 @@
 // Trophies: one-off badges for milestones, kept on this device (localStorage). Each has pixel
 // art drawn in code, the milestone that earns it and a short space-physics fact.
-import { PAL, CAPSULES } from './art.js?v=20261129-fit';
+import { PAL, CAPSULES } from './art.js?v=20261129-film';
 
 const STORE_KEY = 'dodgeTrophiesV1'; // { id: ISO date earned }
 const SEEN_KEY = 'dodgeTrophiesSeenV1'; // ids the player has looked at since earning
@@ -383,7 +383,7 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
 }
 
-export function createTrophies({ grid, count, detail }) {
+export function createTrophies({ grid, count, detail, extra = () => null }) {
   const earned = load(STORE_KEY, {});
   const seen = new Set(load(SEEN_KEY, []));
   const capsules = new Set(load(CAPSULE_KEY, []));
@@ -416,6 +416,8 @@ export function createTrophies({ grid, count, detail }) {
       fact.textContent = t.fact;
       detail.append(fact);
     }
+    const more = extra(id, has); // anything else the game shows with this trophy
+    if (more) detail.append(more);
     if (has && !seen.has(id)) {
       seen.add(id);
       save(SEEN_KEY, [...seen]);
