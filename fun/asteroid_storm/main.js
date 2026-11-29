@@ -3,13 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-fit';
-import { createAudio } from './audio.js?v=20261129-fit';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-fit';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-fit';
-import { mountTitle } from './title.js?v=20261129-fit';
-import { createJoystick } from './joystick.js?v=20261129-fit';
-import { createPilot } from './pilot.js?v=20261129-fit';
+} from './art.js?v=20261129-film';
+import { createAudio } from './audio.js?v=20261129-film';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-film';
+import { createTrophies, trophyArt } from './trophies.js?v=20261129-film';
+import { mountTitle } from './title.js?v=20261129-film';
+import { createJoystick } from './joystick.js?v=20261129-film';
+import { createPilot } from './pilot.js?v=20261129-film';
+import { createFilm } from './ending.js?v=20261129-film';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -94,6 +95,13 @@ const WAVE_MIN_SPEED = 120; // px/s a pushed rock leaves at, at least
 
 const BEST_KEY = 'dodgeBestV2';
 const TRAIL_PHASE_SEED = 1819600217;
+const NEBULA_DRIFT_SEED = 99149236;
+// The ending film plays the first time a ranked run reaches ENDING_AT seconds; then the run
+// resumes from that very moment after a Get Ready countdown, with the world held still.
+const ENDING_AT = 120;
+const ENDING_KEY = 'dodgeEndingSeenV1';
+const READY_SECONDS = 3;
+const RESUME_GRACE = 1; // s the ship stays safe after GO
 
 // Each stage: its name, the rock palettes it uses, and how often each hazard appears
 // (comets and wells: seconds between them; splitters: share of big rocks that split).
@@ -150,14 +158,25 @@ const trophies = createTrophies({
   grid: document.getElementById('trophyGrid'),
   count: document.getElementById('trophyCount'),
   detail: document.getElementById('trophyDetail'),
+  // Once Deep Space is earned, its description offers the ending film again.
+  extra: (id, has) => {
+    if (id !== 'deep' || !has) return null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pixel-button ghost watch-ending';
+    button.textContent = 'Watch the ending';
+    button.addEventListener('click', () => watchEnding());
+    return button;
+  },
 });
-// Clears what this game keeps on the device: trophies and the personal best. The online
-// leaderboard is untouched.
+// Clears what this game keeps on the device: trophies, the personal best and having seen the
+// ending (so it plays again at 120 s). The online leaderboard is untouched.
 document.getElementById('clearRecords').addEventListener('click', () => {
   if (!window.confirm('Clear your trophies and personal best on this device? This cannot be undone. The online leaderboard is not affected.')) return;
   trophies.clear();
   state.best = 0;
-  try { localStorage.removeItem(BEST_KEY); } catch {}
+  endingSeen = false;
+  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(ENDING_KEY); } catch {}
 });
 
 const board = createLeaderboard({
@@ -220,7 +239,7 @@ const pendingArt = [
 const freshShip = () => ({ x: W / 2, y: H * 0.62, tx: null, ty: null, tilt: 0, moveX: 0, alive: true, shield: false, grace: 0 });
 
 const state = {
-  mode: 'title', // title | intro | playing | paused | over
+  mode: 'title', // title | intro | playing | ending (the film) | ready (Get Ready after it) | paused | over
   pausedFrom: 'playing',
   time: 0,
   stage: 0,
@@ -265,7 +284,10 @@ const state = {
   best: 0,
   newBest: false,
   god: false, // god mode: nothing can hit the ship
-  godRun: false, // god mode was on at some point this run, so it is unranked
+  cheatRun: false, // a cheat (god mode, or the jump to the ending) was used this run, so it is unranked
+  readyT: 0, // s into the Get Ready countdown after the ending film
+  filmKind: 'watch', // 'run': the film interrupted a run, which resumes after it; 'watch': it is just shown
+  filmReturn: 'title', // the screen to go back to after a film that was just shown
   overAt: 0,
   modalPending: false,
   scroll: 0,
@@ -559,7 +581,7 @@ function updateCapsules(dt, collect) {
 function applyCapsule(kind) {
   const s = state.ship;
   state.pickups += 1;
-  if (!state.godRun && trophies.noteCapsule(kind)) awardTrophy('fullset');
+  if (!state.cheatRun && trophies.noteCapsule(kind)) awardTrophy('fullset');
   pilot.react({ shield: 'shield', mini: 'mini', wave: 'shockwave' }[kind] || 'capsule');
   const label = { shield: 'SHIELD', slow: 'SLOW TIME', mini: 'MINI SHIP', wave: 'SHOCKWAVE', radar: 'RADAR', auto: 'AUTOPILOT' }[kind];
   if (kind === 'shield') s.shield = true;
@@ -724,12 +746,12 @@ function nearMiss(rock) {
   if (rock.kind === 'comet') awardTrophy('comet');
 }
 
-// Trophies are never earned in a run that used god mode.
+// Trophies are never earned in a run that used a cheat.
 // Skill trophies are not earned while the autopilot is flying.
 const PILOT_TROPHIES = new Set(['daredevil', 'untouchable', 'comet', 'flare', 'horizon']);
 
 function awardTrophy(id) {
-  if (state.godRun || state.mode !== 'playing') return;
+  if (state.cheatRun || state.mode !== 'playing') return;
   if (state.auto > 0 && PILOT_TROPHIES.has(id)) return;
   if (!trophies.award(id)) return;
   state.runTrophies += 1;
@@ -990,7 +1012,7 @@ function startIntro() {
   pilot.reset();
   state.rocks = leftover;
   state.mode = 'intro';
-  state.godRun = state.god;
+  state.cheatRun = state.god;
   state.introT = 0;
   state.ship.y = H + 30;
   audio.unlock();
@@ -1015,14 +1037,14 @@ function endRun() {
   state.overAt = state.clock;
   // The run counts in whole hundredths, so the screen, the best and the board agree.
   state.time = Math.floor(state.time * 100) / 100;
-  // A run that used god mode is unranked: no personal best and no leaderboard entry.
+  // A run that used a cheat is unranked: no personal best and no leaderboard entry.
   // The personal best keeps any length of run; the board takes only what it accepts.
-  if (!state.godRun && state.time > state.best) {
+  if (!state.cheatRun && state.time > state.best) {
     state.best = state.time;
     state.newBest = true;
     try { localStorage.setItem(BEST_KEY, String(state.time)); } catch {}
   }
-  const score = state.godRun ? null : board.sanitize(state.time);
+  const score = state.cheatRun ? null : board.sanitize(state.time);
   updateButtons();
   if (score !== null && board.qualifies(score)) {
     // No restart until the initials dialog has had its chance to open.
@@ -1035,9 +1057,13 @@ function endRun() {
 }
 
 function pause() {
-  if (state.mode !== 'playing' && state.mode !== 'intro') return;
+  if (!['playing', 'intro', 'ready', 'ending'].includes(state.mode)) return;
   state.pausedFrom = state.mode;
   state.mode = 'paused';
+  if (state.pausedFrom === 'ending') {
+    audio.stopFilm();
+    skipFilmButton.hidden = true;
+  }
   drag.id = null;
   keys.clear();
   state.ship.tx = null;
@@ -1051,7 +1077,107 @@ function resume() {
   if (state.mode !== 'paused') return;
   state.mode = state.pausedFrom;
   if (state.mode === 'playing' && !audio.isMuted()) audio.startMusic();
+  if (state.mode === 'ending') {
+    audio.playFilm(film.time);
+    skipFilmButton.hidden = false;
+  }
   updateButtons();
+}
+
+// A run is under way (or paused) on these screens.
+function inRun() {
+  return ['intro', 'playing', 'ready', 'ending', 'paused'].includes(state.mode);
+}
+
+/* -----------------------------------------------------------
+ * The ending film (ending.js) and the countdown after it
+ * ----------------------------------------------------------- */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const skipFilmButton = document.getElementById('skipFilm');
+const film = createFilm({ ship, rockSet, audio });
+let endingSeen = false;
+try { endingSeen = localStorage.getItem(ENDING_KEY) === '1'; } catch {}
+
+// kind 'run': the film interrupts a run, which resumes after a countdown; 'watch': it is just
+// shown, and the screen it was started from comes back after it.
+function startFilm(kind) {
+  // Not while the initials dialog is open or about to open, so a top-ten run is never lost.
+  if (state.mode === 'ending' || state.modalPending || modal.open) return;
+  state.filmKind = kind;
+  state.filmReturn = state.mode;
+  state.mode = 'ending';
+  drag.id = null;
+  keys.clear();
+  state.ship.tx = null;
+  state.ship.ty = null;
+  joystick.reset();
+  audio.unlock();
+  audio.stopMusic();
+  film.start({ calm: reduceMotion.matches });
+  audio.playFilm(0);
+  skipFilmButton.hidden = false;
+  updateButtons();
+}
+
+function endFilm() {
+  audio.stopFilm();
+  skipFilmButton.hidden = true;
+  if (state.filmKind === 'run') {
+    state.mode = 'ready';
+    state.readyT = 0;
+    state.ship.grace = RESUME_GRACE;
+    audio.sfx('blip');
+  } else {
+    state.mode = state.filmReturn;
+  }
+  updateButtons();
+}
+
+function skipFilm() {
+  if (state.mode === 'ending') endFilm();
+}
+
+// Shown from the Deep Space trophy: a run under way is paused first and stays paused after it.
+function watchEnding() {
+  if (state.mode === 'ending' || modal.open) return;
+  pause();
+  startFilm('watch');
+}
+
+// The cheat: from a run it cuts to the film now and resumes after it, as reaching ENDING_AT does,
+// but the run is unranked; from the title or game-over screen the film is just shown.
+function jumpToEnding() {
+  if (state.mode === 'ending') return;
+  if (inRun()) state.cheatRun = true;
+  startFilm(state.mode === 'playing' || state.mode === 'ready' ? 'run' : 'watch');
+}
+
+// Get Ready: the world holds still while the ship can be moved into place, then GO.
+function updateReady(dt) {
+  const before = Math.ceil(READY_SECONDS - state.readyT);
+  state.readyT += dt;
+  const left = Math.ceil(READY_SECONDS - state.readyT);
+  moveShipWithKeys(dt);
+  moveShipTowardTarget(dt);
+  exhaust(dt);
+  state.ship.tilt += (state.ship.moveX - state.ship.tilt) * Math.min(1, dt * 12);
+  state.ship.moveX = 0;
+  updateParticles(dt);
+  if (left !== before && left > 0) audio.sfx('blip');
+  if (state.readyT >= READY_SECONDS) {
+    state.mode = 'playing';
+    state.ship.grace = RESUME_GRACE;
+    popup('GO!', state.ship.x, state.ship.y - 18, PAL.mint);
+    audio.sfx('stage');
+    if (!audio.isMuted()) audio.startMusic();
+    updateButtons();
+  }
+}
+
+function drawReady() {
+  const left = Math.max(1, Math.ceil(READY_SECONDS - state.readyT));
+  drawText(ctx, 'GET READY', W / 2, 74, { scale: 3, align: 'center', color: PAL.gold, shadow: PAL.hullDark });
+  drawText(ctx, String(left), W / 2, 104, { scale: 4, align: 'center', color: PAL.white });
 }
 
 function canRestart() {
@@ -1077,6 +1203,7 @@ function setNebula(i) {
  * Main update
  * ----------------------------------------------------------- */
 function update(dt) {
+  if (state.mode === 'ending') return;
   state.clock += dt;
   state.shake = Math.max(0, state.shake - dt);
   state.flash = Math.max(0, state.flash - dt);
@@ -1105,6 +1232,7 @@ function update(dt) {
   }
 
   if (state.mode === 'paused') return;
+  if (state.mode === 'ready') { updateReady(dt); return; }
 
   // Slow time slows everything except the ship, the clock included.
   if (state.slow > 0) state.slow = Math.max(0, state.slow - dt);
@@ -1132,6 +1260,13 @@ function update(dt) {
     state.time += world;
     for (const [secs, id] of TIME_TROPHIES) if (state.time >= secs) awardTrophy(id);
     if (state.time >= 45 && state.pickups === 0) awardTrophy('purist');
+    // The ending film cuts in at this very step; nothing else moves until the run resumes.
+    if (state.time >= ENDING_AT && !state.cheatRun && !endingSeen) {
+      endingSeen = true;
+      try { localStorage.setItem(ENDING_KEY, '1'); } catch {}
+      startFilm('run');
+      return;
+    }
     const stage = stageAt(state.time);
     if (stage !== state.stage) enterStage(stage);
     const def = STAGES[state.stage];
@@ -1235,9 +1370,9 @@ function enterStage(stage) {
 // PAD_GAIN times as far, so a short thumb movement on the small pad covers the field.
 const PAD_GAIN = 1.8;
 const joystick = createJoystick(document.getElementById('joystick'), {
-  onPress: () => { if (state.mode !== 'playing') primaryAction(); },
+  onPress: () => { if (!steering() && state.mode !== 'ending') primaryAction(); },
   onDrag: (dx, dy) => {
-    if (state.mode !== 'playing' || !state.ship.alive) return;
+    if (!steering() || !state.ship.alive) return;
     const s = state.ship;
     const k = fieldScale() * PAD_GAIN * (state.mini > 0 ? MINI_SPEED : 1);
     setTarget((s.tx ?? s.x) + dx * k, (s.ty ?? s.y) + dy * k);
@@ -1754,7 +1889,7 @@ function drawHud() {
   if (state.radar > 0) { timerBar('RADAR', 8, row, state.radar / RADAR_SECONDS, CAPSULES.radar.light); row += 10; }
   if (state.auto > 0) timerBar('AUTOPILOT', 8, row, state.auto / AUTO_SECONDS, CAPSULES.auto.light);
   if (state.god) drawText(ctx, 'GOD MODE', W / 2, H - 14, { align: 'center', color: blink(1) ? PAL.gold : PAL.amber });
-  else if (state.godRun) drawText(ctx, 'UNRANKED', W / 2, H - 14, { align: 'center', color: PAL.steel });
+  else if (state.cheatRun) drawText(ctx, 'UNRANKED', W / 2, H - 14, { align: 'center', color: PAL.steel });
 }
 
 function drawBanner(b) {
@@ -1865,7 +2000,7 @@ function drawPaused() {
   ctx.fillRect(cx - 1, base, 3, scale);
 
   drawText(ctx, 'PAUSED', W / 2, 140, { scale: 4, align: 'center', color: PAL.gold, shadow: PAL.hullDark });
-  if (state.pausedFrom === 'playing') {
+  if (state.pausedFrom === 'playing' || state.pausedFrom === 'ready') {
     const stage = `STAGE ${state.stage + 1}  ${STAGES[state.stage].name}`;
     drawText(ctx, `${formatTime(state.time)}   ${stage}`, W / 2, 178, { align: 'center', color: PAL.pale });
   }
@@ -1879,8 +2014,8 @@ function drawGameOver() {
   drawText(ctx, 'GAME OVER', W / 2, 54, { scale: 3, align: 'center', color: PAL.hull });
   drawText(ctx, 'SURVIVED', W / 2, 84, { align: 'center', color: PAL.steel });
   drawText(ctx, formatTime(state.time), W / 2, 96, { scale: 3, align: 'center', color: PAL.white });
-  if (state.godRun) {
-    drawText(ctx, 'GOD MODE: UNRANKED', W / 2, 124, { align: 'center', color: PAL.gold });
+  if (state.cheatRun) {
+    drawText(ctx, 'CHEAT USED: UNRANKED', W / 2, 124, { align: 'center', color: PAL.gold });
   } else if (state.newBest) {
     if (blink(3)) drawText(ctx, 'NEW PERSONAL BEST!', W / 2, 124, { align: 'center', color: PAL.gold });
   } else {
@@ -1893,6 +2028,7 @@ function drawGameOver() {
 }
 
 function draw() {
+  if (state.mode === 'ending') { film.draw(ctx); return; }
   ctx.save();
   if (state.shake > 0) {
     const m = Math.ceil(state.shake * 8);
@@ -1933,6 +2069,7 @@ function draw() {
     drawCallout();
     if (state.banner) drawBanner(state.banner);
   }
+  if (state.mode === 'ready') drawReady();
   if (state.mode === 'paused') drawPaused();
   if (state.mode === 'over') drawGameOver();
   drawToast();
@@ -2045,13 +2182,17 @@ function frame(now) {
   const elapsed = lastFrame ? Math.min((now - lastFrame) / 1000, MAX_CATCH_UP) : 0;
   pending += elapsed;
   lastFrame = now;
+  if (state.mode === 'ending') {
+    pending = 0;
+    if (film.update(elapsed)) endFilm();
+  }
   while (pending >= STEP) {
     update(STEP);
     pending -= STEP;
   }
   draw();
   joystick.tick(elapsed, state.mode === 'title' || state.mode === 'over');
-  if (state.mode !== 'paused' && pilotShown()) {
+  if (state.mode !== 'paused' && state.mode !== 'ending' && pilotShown()) {
     pilot.frame(elapsed, pilotView());
     pilot.draw();
   }
@@ -2094,6 +2235,8 @@ const TAP_SLOP = 10; // px
 const TAP_TIME = 500; // ms
 const tap = { id: null, x: 0, y: 0, at: 0 };
 function isIdle() { return state.mode === 'title' || state.mode === 'over' || state.mode === 'paused'; }
+// The ship can be steered in play and while getting ready after the film.
+function steering() { return state.mode === 'playing' || state.mode === 'ready'; }
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus({ preventScroll: true });
@@ -2102,8 +2245,8 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   e.preventDefault();
-  if (state.mode !== 'playing') primaryAction();
-  if (state.mode !== 'playing') return;
+  if (!steering()) primaryAction();
+  if (!steering()) return;
   if (e.pointerType !== 'mouse') {
     drag.id = e.pointerId;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -2112,7 +2255,7 @@ canvas.addEventListener('pointerdown', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (state.mode !== 'playing' || !state.ship.alive) return;
+  if (!steering() || !state.ship.alive) return;
   if (e.pointerType === 'mouse') { steerTo(e); return; }
   // A finger held through the intro takes control as soon as play starts.
   if (drag.id === null && e.buttons) drag.id = e.pointerId;
@@ -2154,9 +2297,20 @@ function traceKey(key) {
   }
 }
 
+// The last ten keys, compared by hash in the same way.
+let sequenceTrace = [];
+function traceSequence(key) {
+  sequenceTrace.push(key.length === 1 ? key.toLowerCase() : key);
+  if (sequenceTrace.length > 10) sequenceTrace.shift();
+  if (sequenceTrace.length === 10 && fnv1a(sequenceTrace.join(',')) === NEBULA_DRIFT_SEED) {
+    sequenceTrace = [];
+    jumpToEnding();
+  }
+}
+
 function toggleGodMode() {
   state.god = !state.god;
-  if (state.god && ['intro', 'playing', 'paused'].includes(state.mode)) state.godRun = true;
+  if (state.god && inRun()) state.cheatRun = true;
   const s = state.ship;
   const where = state.mode === 'title' ? [W / 2, 206] : [s.x, s.y - 16];
   popup(state.god ? 'GOD MODE ON' : 'GOD MODE OFF', where[0], where[1], PAL.gold);
@@ -2165,7 +2319,18 @@ function toggleGodMode() {
 
 document.addEventListener('keydown', (e) => {
   if (modal.open || e.target instanceof HTMLInputElement) return;
-  if (!e.ctrlKey && !e.metaKey && !e.altKey) traceKey(e.key);
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    traceKey(e.key);
+    traceSequence(e.key);
+  }
+  // During the film Enter, Space and Escape skip it (after a moment, so a key already down
+  // doesn't); P pauses it.
+  if (state.mode === 'ending' && ['Enter', 'Space', 'Escape'].includes(e.code)) {
+    if (e.target instanceof HTMLButtonElement && e.code !== 'Escape') return;
+    e.preventDefault();
+    if (film.time > 0.6) skipFilm();
+    return;
+  }
   if (MOVE_KEYS.has(e.code)) {
     keys.add(e.code);
     if (e.code.startsWith('Arrow') && (state.mode === 'playing' || state.mode === 'intro')) e.preventDefault();
@@ -2212,7 +2377,7 @@ function updateButtons() {
   const paused = state.mode === 'paused';
   setIcon(pauseButton, paused ? 'play' : 'pause');
   setIcon(soundButton, audio.isMuted() ? 'mute' : 'sound');
-  pauseButton.disabled = !paused && state.mode !== 'playing' && state.mode !== 'intro';
+  pauseButton.disabled = !paused && !['playing', 'intro', 'ready', 'ending'].includes(state.mode);
   pauseButton.querySelector('.label').textContent = paused ? 'Resume' : 'Pause';
   pauseButton.classList.toggle('is-on', paused);
   const muted = audio.isMuted();
@@ -2230,6 +2395,7 @@ function toggleSound() {
   updateButtons();
 }
 
+skipFilmButton.addEventListener('click', skipFilm);
 pauseButton.addEventListener('click', () => {
   if (state.mode === 'paused') resume();
   else pause();
