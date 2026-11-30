@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  MASS_MIN, MASS_MAX, CHANDRASEKHAR_MASS, OPPENHEIMER_VOLKOFF_MASS, SUN_T, SUN_RADIUS_KM, AU_IN_RSUN, SN_COLLAPSE_END, SN_BREAKOUT,
+  MASS_MIN, MASS_MAX, SUN_T, SUN_RADIUS_KM, AU_IN_RSUN, SN_COLLAPSE_END, SN_BREAKOUT,
   buildLife, lifeState, hrTrack, mainSequence, blackbodyRGB
 } from './physics.js';
 import { STAGES, ELEMENT, fmt } from './content.js';
@@ -67,6 +67,7 @@ controls.enableDamping = true;
 controls.enablePan = false;
 controls.minDistance = 3.5;
 controls.maxDistance = 42;
+controls.autoRotateSpeed = 0.9;
 
 const NOISE_GLSL = `
 float hash(vec3 p){ p = fract(p*0.3183099+0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -316,7 +317,7 @@ const cloud = additivePoints(15000, v => {
     float omega = pow(max(rho, 0.35), -1.5);
     phi += uSpin*omega;
     vec3 p = vec3(rho*cos(phi), y, rho*sin(phi));
-    p += 0.22*(1. - c)*sin(uTime*0.25 + aSeed*6.283 + p0.yzx);
+    p += 0.34*(1. - c)*sin(uTime*0.5 + aSeed*6.283 + p0.yzx);
     float r = length(p);
     float heat = c*(1. - smoothstep(0.4, 3.4, r));
     vec3 dust = mix(vec3(.98,.50,.20), vec3(.30,.85,.78), smoothstep(.55, 1., aSeed.z));
@@ -873,6 +874,8 @@ let layerNames = '';
 let lastLayers = null;
 let notesKey = '';
 let liveDirty = true;
+// A change of mass keeps the stage, or moves to the one that plays the same part in the new star's life.
+const SIMILAR_STAGES = [['rgb', 'blue', 'sg', 'late'], ['pn', 'sn'], ['wd', 'ns', 'bh']];
 
 function setMass(mass, keepInput = false) {
   const M = clamp(Number(mass.toPrecision(3)), MASS_MIN, MASS_MAX);
@@ -880,7 +883,8 @@ function setMass(mass, keepInput = false) {
   state.mass = M;
   state.life = buildLife(M);
   if (previous) {
-    const same = state.life.stages.find(s => s.id === previous.stage.id);
+    const same = state.life.stages.find(s => s.id === previous.stage.id)
+      ?? state.life.stages.find(s => SIMILAR_STAGES.find(g => g.includes(previous.stage.id))?.includes(s.id));
     state.position = same ? same.index + previous.p : 0;
   }
   if (!keepInput) $('mass-input').value = M;
@@ -896,13 +900,7 @@ function setMass(mass, keepInput = false) {
   const fate = FATE[life.fate];
   const fateBox = $('fate');
   fateBox.style.setProperty('--fate-color', fate.color);
-  const universe = life.outlivesUniverse ? ` That is ${fmt.sig(life.yearsToRemnant / 1.38e10, 2)} times the present age of the universe.` : '';
-  const limit = {
-    whiteDwarf: `below the Chandrasekhar limit of about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>`,
-    neutronStar: `between the Chandrasekhar limit (about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>) and the Oppenheimer–Volkoff limit (about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>)`,
-    blackHole: `above the Oppenheimer–Volkoff limit of about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>`
-  }[life.fate];
-  fateBox.innerHTML = `A star with a starting mass of <b>${fmt.mass(M)}</b> shines for about ${fmt.years(life.yearsToRemnant)} and ends as a <b>${fate.name}</b>. Its core mass is ${fmt.mass(life.remnant)}, ${limit}.${universe}`;
+  fateBox.innerHTML = `<b>${fate.name[0].toUpperCase() + fate.name.slice(1)}</b> after ${fmt.years(life.yearsToRemnant)}`;
 
   $('stages').innerHTML = life.stages.map((stage, i) => `<li><button type="button" data-index="${i}"><strong>${stageName(stage)}</strong><span>${chipDuration(stage)}</span><i></i></button></li>`).join('');
   $('scrub').max = life.stages.length;
@@ -927,13 +925,25 @@ function setMass(mass, keepInput = false) {
 
 function setPosition(position) {
   state.position = clamp(position, 0, state.life.stages.length);
+  hideBigPlay();
   refresh();
 }
 
+// The large Play button waits over the star until the first action, and again after a reset.
+// Meanwhile the view turns slowly, so the page never looks like a still picture.
+function showBigPlay() {
+  $('big-play').hidden = false;
+  controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function hideBigPlay() {
+  $('big-play').hidden = true;
+  controls.autoRotate = false;
+}
 function setPlaying(playing) {
   state.playing = playing;
   $('play').setAttribute('aria-pressed', String(playing));
-  $('play-label').textContent = playing ? 'Pause' : 'Play';
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  if (playing) hideBigPlay();
   $('play-icon').setAttribute('d', playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7z');
 }
 
@@ -960,10 +970,10 @@ function renderStageNotes(st) {
   $('stage-eyebrow').textContent = `STAGE ${stage.index + 1} OF ${count} · ${last ? 'THE END STATE' : stage.id === 'sn' ? 'SECONDS, THEN MONTHS' : fmt.years(stage.years).toUpperCase()}`;
   $('stage-name').textContent = stageName(stage);
   $('stage-tagline').textContent = notes.tagline;
+  $('stage-tagline').hidden = !notes.live;
   PanPhyMath.setMathHtml($('stage-body'), notes.body(c));
   PanPhyMath.setMath($('stage-look'), notes.look(c));
   PanPhyMath.setMathHtml($('stage-deeper'), notes.deeper(c));
-  $('scene-title').textContent = stageName(stage).toUpperCase();
   const key = `${state.mass}|${stage.id}`;
   if (key !== notesKey) {
     notesKey = key;
@@ -1002,7 +1012,7 @@ function reserveLive() {
   let height = 0;
   texts.forEach(text => { liveProbe.innerHTML = text; height = Math.max(height, liveProbe.offsetHeight); });
   liveProbe.remove();
-  live.style.minHeight = `max(calc(3.1em + 20px), ${height}px)`;
+  live.style.minHeight = `${height}px`;
 }
 
 function renderLayers(st) {
@@ -1046,6 +1056,8 @@ function renderReadout(st) {
   $('r-temp').textContent = id === 'bh' ? 'no surface' : fmt.temp(st.T);
   $('r-lum').innerHTML = id === 'cloud' ? 'infrared only' : id === 'bh' ? (state.gas ? 'gas: X-rays' : 'none') : fmt.lum(st.L);
   $('r-core').textContent = fmt.temp(st.coreT);
+
+  document.querySelectorAll('[data-copy]').forEach(copy => { copy.innerHTML = $(copy.dataset.copy).innerHTML; });
 
   const c = context(st);
   const notes = STAGES[id];
@@ -1352,38 +1364,14 @@ $('reset').addEventListener('click', () => {
   layerSignature = '';
   resetCamera();
   state.position = 0;
+  showBigPlay();
   refresh(true);
 });
 // Fullscreen, with an expanded-panel fallback for browsers without element fullscreen (iPhone).
-// On wide screens the controls move into the right-hand column, beside the 3D view.
 const workspace = $('workspace');
-const viewerPanel = $('viewer-panel');
-const sideControls = $('side-controls');
 const notes = $('notes');
 const fullscreenButton = $('fullscreen');
-const wideQuery = window.matchMedia('(min-width: 900px)');
 let fallbackFullscreen = false;
-// The mass panel sits above the workspace, out of sight in fullscreen, so fullscreen borrows its
-// stepper, outcome and example stars for the top of the controls and hands them back on exit.
-const fsMass = $('fs-mass');
-const massParts = [$('fate'), document.querySelector('.mass-entry'), $('presets')];
-const massHomes = massParts.map(part => ({ parent: part.parentElement, next: part.nextElementSibling }));
-function placeMass(expanded) {
-  if (expanded && fsMass.firstElementChild !== massParts[1]) {
-    fsMass.append(massParts[1], massParts[0], massParts[2]);
-  } else if (!expanded && massParts[1].parentElement === fsMass) {
-    massParts.forEach((part, i) => massHomes[i].parent.insertBefore(part, massHomes[i].next));
-  }
-  fsMass.hidden = !expanded;
-}
-function placeControls() {
-  const expanded = workspace.classList.contains('is-fullscreen');
-  const inSide = expanded && wideQuery.matches;
-  if (inSide && sideControls.parentElement !== notes) notes.prepend(sideControls);
-  else if (!inSide && sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
-  placeMass(expanded);
-  liveDirty = true;
-}
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
   workspace.classList.toggle('is-fullscreen', expanded);
@@ -1395,9 +1383,8 @@ function updateFullscreen() {
     ? 'M20 4l-6 6M14 5.5V10h4.5M4 20l6-6M10 18.5V14H5.5'
     : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
   fullscreenButton.setAttribute('aria-pressed', String(expanded));
-  placeControls();
+  liveDirty = true;
 }
-wideQuery.addEventListener('change', placeControls);
 fullscreenButton.addEventListener('click', async () => {
   if (document.fullscreenElement === workspace) {
     await document.exitFullscreen();
@@ -1417,11 +1404,26 @@ document.addEventListener('fullscreenchange', updateFullscreen);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && fallbackFullscreen) { fallbackFullscreen = false; updateFullscreen(); }
 });
-viewer.addEventListener('keydown', event => {
+// Space and the arrow keys work anywhere on the page while the 3D view is on screen, except on another control.
+document.addEventListener('keydown', event => {
+  if (!viewerOnScreen || event.shiftKey || event.target.closest?.('input, button, a, summary') || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === ' ') { event.preventDefault(); $('play').click(); }
   else if (event.key === 'ArrowRight') { event.preventDefault(); setPosition(state.position + 0.02); }
   else if (event.key === 'ArrowLeft') { event.preventDefault(); setPosition(state.position - 0.02); }
 });
+// The controls on the 3D view must not start a drag: the orbit controls would capture the pointer and swallow the click.
+document.querySelectorAll('#big-play, .view-tools').forEach(el =>
+  ['pointerdown', 'pointerup'].forEach(type => el.addEventListener(type, event => event.stopPropagation())));
+$('big-play').addEventListener('click', () => { $('play').click(); $('play').focus({ preventScroll: true }); });
+controls.addEventListener('start', () => { controls.autoRotate = false; });
+// On phones the gauges go below the controls, leaving the star clear.
+const phone = window.matchMedia('(max-width: 760px)');
+const insets = [...document.querySelectorAll('.balance, .true-scale, .mini-hr')];
+function placeInsets() {
+  (phone.matches ? $('under') : viewer).append(...insets);
+}
+phone.addEventListener('change', placeInsets);
+placeInsets();
 
 // Picking a layer in the cutaway: find where the ray enters the removed octant, then which face it meets.
 const raycaster = new THREE.Raycaster();
@@ -1548,8 +1550,9 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   // On tall screens widen the field of view so that the scene keeps its width.
+  // Elsewhere it leaves room for the largest giants.
   const half = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
-  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(camera.aspect < 1.1 ? Math.min(half * 1.1 / camera.aspect, 1.1) : half));
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(half * 1.2, Math.min(half * 1.1 / camera.aspect, 1.1))));
   camera.updateProjectionMatrix();
   const px = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   [cloud, wind, shell, jets].forEach(points => { points.material.uniforms.uPx.value = px; });
@@ -1581,7 +1584,7 @@ function frame() {
   }
   const st = lifeState(state.life, state.position);
   if (viewerOnScreen) {
-    controls.update();
+    controls.update(dt);
     sky.position.copy(camera.position);
     applyVisuals(st, dt, time);
   }
@@ -1603,5 +1606,7 @@ function frame() {
 setMass(1);
 resize();
 resetCamera();
+view.cloud = 1;
+showBigPlay();
 $('load-status').hidden = true;
 requestAnimationFrame(frame);
