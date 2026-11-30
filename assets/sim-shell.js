@@ -30,6 +30,10 @@
       show(next.getAttribute('aria-controls'));
     });
   });
+  // Marks a view focused by a press rather than by Tab, until the focus leaves it (see sim-shell.css).
+  const viewer = document.getElementById('viewer');
+  viewer.addEventListener('pointerdown', () => viewer.classList.add('is-pointed'), true);
+  viewer.addEventListener('blur', () => viewer.classList.remove('is-pointed'));
   // A control on the 3D view is not a drag or a key press on the model.
   document.querySelectorAll('.view-tools').forEach(tools => {
     ['pointerdown', 'pointerup', 'keydown'].forEach(type => tools.addEventListener(type, event => event.stopPropagation()));
