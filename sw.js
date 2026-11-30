@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-11-30T14:05:32Z';
+const BUILD_ID = '2026-11-30T14:23:07Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -48,6 +48,8 @@ const ASSETS_TO_CACHE = [
   '/assets/math.js',
   '/assets/graph-range.js',
   '/assets/standalone-top.css',
+  '/assets/sim-shell.css?v=20261130c',
+  '/assets/sim-shell.js?v=20261130c',
   '/assets/design.css',
   '/assets/footer.css',
   '/assets/fonts/fonts.css',
@@ -285,24 +287,24 @@ const ASSETS_TO_CACHE = [
 
   // Simulations
   '/simulations/atomic_models.html',
-  '/simulations/atomic_models/style.css?v=20261123',
-  '/simulations/atomic_models/app.js?v=20261130b',
+  '/simulations/atomic_models/style.css?v=20261130c',
+  '/simulations/atomic_models/app.js?v=20261130c',
   '/simulations/atomic_models/content.js',
   '/simulations/nuclear_decay.html',
-  '/simulations/nuclear_decay/style.css?v=20261123',
-  '/simulations/nuclear_decay/app.js?v=20261130b',
+  '/simulations/nuclear_decay/style.css?v=20261130c',
+  '/simulations/nuclear_decay/app.js?v=20261130c',
   '/simulations/nuclear_decay/content.js',
   '/simulations/fission_fusion.html',
-  '/simulations/fission_fusion/style.css?v=20261123',
-  '/simulations/fission_fusion/app.js?v=20261130b',
+  '/simulations/fission_fusion/style.css?v=20261130c',
+  '/simulations/fission_fusion/app.js?v=20261130c',
   '/simulations/fission_fusion/content.js',
   '/simulations/electric_motors.html',
-  '/simulations/electric_motors/style.css?v=20261123',
-  '/simulations/electric_motors/app.js?v=20261130b',
+  '/simulations/electric_motors/style.css?v=20261130c',
+  '/simulations/electric_motors/app.js?v=20261130c',
   '/simulations/electric_motors/content.js',
   '/simulations/charges_in_fields.html',
-  '/simulations/charges_in_fields/style.css?v=20261123',
-  '/simulations/charges_in_fields/app.js?v=20261130b',
+  '/simulations/charges_in_fields/style.css?v=20261130c',
+  '/simulations/charges_in_fields/app.js?v=20261130c',
   '/simulations/charges_in_fields/content.js',
   '/simulations/star_life_cycle.html',
   '/simulations/star_life_cycle/style.css?v=20261130b',

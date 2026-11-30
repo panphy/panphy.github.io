@@ -76,15 +76,15 @@ const HOME = {
 };
 
 const viewer = $('viewer');
-const viewerPanel = $('viewer-panel');
+const workspace = $('workspace');
 const readout = $('part-readout');
 
 // ---------- Fullscreen ----------
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
 function updateFullscreen() {
-  const expanded = document.fullscreenElement === viewerPanel || fallbackFullscreen;
-  viewerPanel.classList.toggle('is-fullscreen', expanded);
+  const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
+  workspace.classList.toggle('is-fullscreen', expanded);
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
   fullscreenButton.setAttribute('aria-label', expanded ? 'Exit fullscreen' : 'Enter fullscreen');
@@ -96,33 +96,24 @@ function updateFullscreen() {
   fullscreenButton.focus({ preventScroll: true });
   updateLayout();
 }
-// Stacked: one column with the 3D view pinned above the scrolling controls. Otherwise the controls sit beside it.
 function isExpanded() {
-  return document.fullscreenElement === viewerPanel || fallbackFullscreen;
+  return document.fullscreenElement === workspace || fallbackFullscreen;
 }
-// On a narrow screen the 3D view is short, so the info boxes fold away whenever the layout stacks, keeping the model in sight.
-function foldInfoBoxes() {
-  for (const id of ['measurements', 'endview']) $(id).open = false;
-}
-if (viewerPanel.classList.contains('is-stacked')) foldInfoBoxes();
 function updateLayout() {
   const expanded = isExpanded();
-  const wasStacked = viewerPanel.classList.contains('is-stacked');
-  viewerPanel.classList.toggle('is-stacked', expanded ? window.innerHeight > window.innerWidth : window.innerWidth < 1000);
-  if (!wasStacked && viewerPanel.classList.contains('is-stacked')) foldInfoBoxes();
   // On the page a vertical swipe scrolls past the model; in fullscreen every drag turns it.
   renderer.domElement.style.touchAction = expanded ? 'none' : 'pan-y';
 }
 window.addEventListener('resize', updateLayout);
 fullscreenButton.addEventListener('click', async () => {
-  if (document.fullscreenElement === viewerPanel) {
+  if (document.fullscreenElement === workspace) {
     await document.exitFullscreen();
   } else if (fallbackFullscreen) {
     fallbackFullscreen = false;
     updateFullscreen();
   } else {
     try {
-      await viewerPanel.requestFullscreen();
+      await workspace.requestFullscreen();
     } catch {
       // Keep an expanded viewer available on browsers without element fullscreen.
       fallbackFullscreen = true;
@@ -1622,7 +1613,7 @@ function fitDistance({ w, h }) {
   // The DC controls make the desktop viewer taller than the AC viewer. Fit both
   // coils to the same reference height so extra canvas space does not magnify one.
   const height = renderer.domElement.clientHeight;
-  const referenceHeight = state.mode !== 'force' && !viewerPanel.classList.contains('is-stacked') && !isExpanded()
+  const referenceHeight = state.mode !== 'force' && window.innerWidth >= 900 && !isExpanded()
     ? Math.min(height, parseFloat(getComputedStyle(viewer).minHeight) || height)
     : height;
   return Math.max(h / tan * (height / referenceHeight || 1), w / (tan * camera.aspect));
@@ -1752,8 +1743,7 @@ $('step').addEventListener('click', () => {
   drawEndView();
   updateObservation();
 });
-$('measurements').addEventListener('toggle', () => { updateEquation(); drawGraph(); });
-$('endview').addEventListener('toggle', drawEndView);
+document.addEventListener('sim-tab', () => { updateEquation(); drawGraph(); drawEndView(); });
 
 function updateObservation() {
   if (!sim) return;
@@ -2031,7 +2021,7 @@ function selectMode(mode, animate = true) {
   updateEndViewVisibility();
   $('action-hint').textContent = data.hint;
   setMath(readout, DEFAULT_READOUT[mode]);
-  for (const [id, key] of Object.entries({ 'scene-title': 'title', 'mode-heading': 'heading', description: 'description', evidence: 'evidence', deeper: 'deeper' })) setMath($(id), data[key]);
+  for (const [id, key] of Object.entries({ 'mode-heading': 'heading', description: 'description', evidence: 'evidence', deeper: 'deeper' })) setMath($(id), data[key]);
   document.querySelectorAll('.models [data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   viewer.setAttribute('aria-label', `${data.title}. ${data.heading} Drag or use arrow keys to rotate; pinch or plus and minus keys to zoom.`);
   $('graph-canvas').setAttribute('aria-label', GRAPH_LABELS[mode]);
@@ -2092,7 +2082,7 @@ function resize() {
 const resizeObserver = new ResizeObserver(resize);
 resizeObserver.observe(viewer);
 resizeObserver.observe(renderer.domElement);
-new IntersectionObserver(entries => { state.visible = entries[entries.length - 1].isIntersecting; }).observe(viewerPanel);
+new IntersectionObserver(entries => { state.visible = entries[entries.length - 1].isIntersecting; }).observe(viewer);
 renderer.domElement.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   $('load-status').hidden = false;

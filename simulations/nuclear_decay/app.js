@@ -51,33 +51,24 @@ const modeKey = () => (state.mode === 'beta' && state.betaSign === 'plus' ? 'bet
 const modeData = () => MODES[modeKey()];
 
 const viewer = $('viewer');
-const viewerPanel = $('viewer-panel');
 const workspace = $('workspace');
-const sideControls = $('side-controls');
-const sideAside = workspace.querySelector('aside');
-const wideQuery = window.matchMedia('(min-width: 900px)');
 const readout = $('particle-readout');
 
 // ---------- Fullscreen ----------
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
-// The controls sit in their own column beside the 3D view. Wide fullscreen puts them above the
-// explanation; narrow fullscreen scrolls them with the view.
-function placeControls() {
-  const expanded = workspace.classList.contains('is-fullscreen');
-  if (expanded && wideQuery.matches) {
-    if (sideControls.parentElement !== sideAside) sideAside.prepend(sideControls);
-  } else if (expanded) {
-    if (sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
-  } else if (sideControls.nextElementSibling !== sideAside) {
-    workspace.insertBefore(sideControls, sideAside);
-  }
+// The half-life graph sits in Controls so it never covers the sample. Phones keep it above the 3D view,
+// where it stays in sight while the sample decays.
+const graphPanel = $('graph');
+const phoneQuery = window.matchMedia('(max-width: 760px)');
+function placeGraph() {
+  if (phoneQuery.matches) viewer.prepend(graphPanel); else readout.after(graphPanel);
 }
-wideQuery.addEventListener('change', placeControls);
+placeGraph();
+phoneQuery.addEventListener('change', placeGraph);
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
   workspace.classList.toggle('is-fullscreen', expanded);
-  placeControls();
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
   fullscreenButton.setAttribute('aria-label', expanded ? 'Exit fullscreen' : 'Enter fullscreen');
@@ -1430,7 +1421,7 @@ function selectMode(mode, animate = true) {
 // Texts, legend and beta toggle for the current mode (and beta sign).
 function showModeText() {
   const data = modeData();
-  for (const [id, key] of Object.entries({ 'scene-title': 'title', 'mode-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
+  for (const [id, key] of Object.entries({ 'mode-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
   document.querySelectorAll('[data-legend]').forEach(item => { item.hidden = !LEGEND[modeKey()].includes(item.dataset.legend); });
   document.querySelectorAll('#beta-sign [data-sign]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.sign === state.betaSign)));
   viewer.setAttribute('aria-label', `${data.title}. ${data.heading} Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.`);

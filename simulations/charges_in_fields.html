@@ -59,7 +59,8 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="charges_in_fields/style.css?v=20261123">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130c">
+  <link rel="stylesheet" href="charges_in_fields/style.css?v=20261130c">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -78,21 +79,18 @@
   </header>
   <script>window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));</script>
   <main>
-    <nav class="models" aria-label="Choose an experiment">
-      <button type="button" data-mode="efield" aria-pressed="true"><strong>Electric field</strong><small>Parabola between plates</small></button>
-      <button type="button" data-mode="bfield" aria-pressed="false"><strong>Magnetic field</strong><small>Circles and helices</small></button>
-      <button type="button" data-mode="selector" aria-pressed="false"><strong>Velocity selector</strong><small>Crossed fields</small></button>
-      <button type="button" data-mode="cyclotron" aria-pressed="false"><strong>Cyclotron</strong><small>A particle accelerator</small></button>
-    </nav>
     <section class="workspace" id="workspace" aria-label="Charges in fields explorer">
+      <nav class="models" aria-label="Choose an experiment">
+        <button type="button" data-mode="efield" aria-pressed="true"><strong>Electric field</strong><small>Parabola between plates</small></button>
+        <button type="button" data-mode="bfield" aria-pressed="false"><strong>Magnetic field</strong><small>Circles and helices</small></button>
+        <button type="button" data-mode="selector" aria-pressed="false"><strong>Velocity selector</strong><small>Crossed fields</small></button>
+        <button type="button" data-mode="cyclotron" aria-pressed="false"><strong>Cyclotron</strong><small>A particle accelerator</small></button>
+      </nav>
       <div class="viewer-panel" id="viewer-panel">
-        <div class="viewer-heading"><span id="scene-title">CHARGE IN AN ELECTRIC FIELD</span><span class="scale">MOTION SLOWED · PARTICLES ENLARGED</span><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
-        <div class="stack">
-          <details class="info-box" id="equation-box"><summary>Equation &amp; values</summary><div class="equation" id="equation" aria-live="off"></div></details>
-          <details class="info-box" id="graph-box"><summary>Graph</summary><div class="graph" id="graph"><canvas id="graph-canvas" role="img" aria-label="Graph"></canvas></div></details>
-        </div>
-        <div id="viewer" tabindex="0" role="img" aria-label="Interactive 3D view. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
+        <div id="viewer" tabindex="0" role="group" aria-label="Interactive 3D view. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
           <p id="load-status" role="status">Loading the 3D model…</p>
+          <div class="view-tools"><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+          <p class="scale">Motion slowed, particles enlarged</p>
           <div class="legend overlay" aria-label="Legend">
             <span data-legend="efield"><i style="background:var(--e-field)">E</i> Electric field</span>
             <span data-legend="bfield"><i style="background:var(--field)">B</i> Magnetic field</span>
@@ -101,35 +99,43 @@
             <span data-legend="speed" class="speed-key">Slow <i class="speed-pill" style="background:linear-gradient(90deg,var(--south),var(--current))"></i> Fast</span>
           </div>
         </div>
-        <div class="toolbar playback" aria-label="Playback controls">
-          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span id="motion-label" data-reserve="Pause motion">Pause motion</span></button>
-          <button type="button" id="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M5 7h14M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg><span>Clear tracks</span></button>
-          <button type="button" id="reset" title="Start this experiment again: every setting, the tracks and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span>Reset</span></button>
+        <div class="deck" role="group" aria-label="Playback">
+          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span class="label" id="motion-label">Pause motion</span></button>
+          <button type="button" id="fire" class="fire" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="fire-icon" d="M5 12h12M12 6l6 6-6 6"/></svg><span id="fire-label">Fire</span></button>
+          <button type="button" id="clear" title="Clear tracks"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M5 7h14M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg><span class="label">Clear tracks</span></button>
+          <button type="button" id="reset" title="Start this experiment again: every setting, the tracks and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span class="label">Reset</span></button>
         </div>
       </div>
-      <div class="console" id="side-controls" role="group" aria-label="Experiment controls">
-        <button type="button" id="fire" class="fire" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="fire-icon" d="M5 12h12M12 6l6 6-6 6"/></svg><span id="fire-label">Fire</span></button>
+      <aside id="notes" aria-label="Controls and explanation">
+        <div class="tabs" role="tablist" aria-label="About this simulation">
+          <button type="button" role="tab" id="tab-controls" aria-controls="controls-panel" aria-selected="true">Controls</button>
+          <button type="button" role="tab" id="tab-data" aria-controls="data-panel" aria-selected="false" tabindex="-1">Data</button>
+          <button type="button" role="tab" id="tab-story" aria-controls="story-panel" aria-selected="false" tabindex="-1">Story</button>
+        </div>
+        <div class="panel controls" id="controls-panel" role="tabpanel" aria-labelledby="tab-controls">
         <p class="particle-readout" id="particle-readout" role="status">Tap a part to discover its job.</p>
         <div class="sample-controls" id="controls"></div>
-      </div>
-      <aside aria-live="polite">
-        <div class="guide-text">
+        </div>
+        <div class="panel data" id="data-panel" role="tabpanel" aria-labelledby="tab-data" hidden>
+          <div class="equation" id="equation" aria-live="off"></div>
+          <div class="graph" id="graph"><canvas id="graph-canvas" role="img" aria-label="Graph"></canvas></div>
+        </div>
+        <div class="panel" id="story-panel" role="tabpanel" aria-labelledby="tab-story" aria-live="polite" hidden>
         <h2 id="mode-heading"></h2>
         <p id="description"></p>
-        </div>
-        <div class="guide-study">
         <h3>What does it mean?</h3><p id="evidence"></p>
         <div class="deeper"><h3>Going further</h3><p id="deeper"></p></div>
         </div>
       </aside>
     </section>
-    <section class="reality"><span aria-hidden="true">↗</span><div><h2>A model is an explanation, not a photograph.</h2><p data-math-static>Every track is calculated step by step from the force \(q\boldsymbol{E} + q\boldsymbol{v} \times \boldsymbol{B}\) using real charges, masses, voltages and fields, so the shapes and sizes are right. The plates, fields and tracks are drawn to scale in centimeters (the cyclotron in tens of centimeters), but the particles are drawn enormously larger than they really are.</p><p>The motion is slowed down billions of times: an electron crosses these plates in a few nanoseconds. Each track is replayed at a speed that makes it easy to follow, so different particles are not shown at their true relative speeds. Gravity is ignored because it is far too weak to matter, and so are the forces between particles in the beam.</p><p>The fields are perfectly uniform inside the plates or the shaded region and zero outside; real fields spread out at the edges. The cyclotron is non-relativistic, its dees have no deflector to steer the beam out, and the particle starts from rest at the center.</p></div></section>
+    <section class="reality"><details><summary>About this model</summary><p data-math-static>Every track is calculated step by step from the force \(q\boldsymbol{E} + q\boldsymbol{v} \times \boldsymbol{B}\) using real charges, masses, voltages and fields, so the shapes and sizes are right. The plates, fields and tracks are drawn to scale in centimeters (the cyclotron in tens of centimeters), but the particles are drawn enormously larger than they really are.</p><p>The motion is slowed down billions of times: an electron crosses these plates in a few nanoseconds. Each track is replayed at a speed that makes it easy to follow, so different particles are not shown at their true relative speeds. Gravity is ignored because it is far too weak to matter, and so are the forces between particles in the beam.</p><p>The fields are perfectly uniform inside the plates or the shaded region and zero outside; real fields spread out at the edges. The cyclotron is non-relativistic, its dees have no deflector to steer the beam out, and the particle starts from rest at the center.</p></details></section>
   </main>
   <footer class="panphy-footer">
     <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
-  <script type="module">import('./charges_in_fields/app.js?v=20261130b').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script src="/assets/sim-shell.js?v=20261130c"></script>
+  <script type="module">import('./charges_in_fields/app.js?v=20261130c').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>

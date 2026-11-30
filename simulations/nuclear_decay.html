@@ -59,7 +59,8 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="nuclear_decay/style.css?v=20261123">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130c">
+  <link rel="stylesheet" href="nuclear_decay/style.css?v=20261130c">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -78,17 +79,18 @@
   </header>
   <script>window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));</script>
   <main>
-    <nav class="models" aria-label="Choose a type of decay">
-      <button type="button" data-mode="alpha" aria-pressed="true"><strong>Alpha decay</strong><small>Americium-241</small></button>
-      <button type="button" data-mode="beta" aria-pressed="false"><strong>Beta decay</strong><small>Carbon-14 or Fluorine-18</small></button>
-      <button type="button" data-mode="gamma" aria-pressed="false"><strong>Gamma emission</strong><small>Technetium-99m</small></button>
-      <button type="button" data-mode="halflife" aria-pressed="false"><strong>Half-life</strong><small>A random sample</small></button>
-    </nav>
     <section class="workspace" id="workspace" aria-label="Nuclear decay explorer">
+      <nav class="models" aria-label="Choose a type of decay">
+        <button type="button" data-mode="alpha" aria-pressed="true"><strong>Alpha decay</strong><small>Americium-241</small></button>
+        <button type="button" data-mode="beta" aria-pressed="false"><strong>Beta decay</strong><small>Carbon-14 or Fluorine-18</small></button>
+        <button type="button" data-mode="gamma" aria-pressed="false"><strong>Gamma emission</strong><small>Technetium-99m</small></button>
+        <button type="button" data-mode="halflife" aria-pressed="false"><strong>Half-life</strong><small>A random sample</small></button>
+      </nav>
       <div class="viewer-panel" id="viewer-panel">
-        <div class="viewer-heading"><span id="scene-title">ALPHA DECAY</span><span class="scale">NOT TO SCALE</span><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="viewer-panel" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
-        <div id="viewer" tabindex="0" role="img" aria-label="Interactive 3D nucleus. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
+        <div id="viewer" tabindex="0" role="group" aria-label="Interactive 3D nucleus. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
           <p id="load-status" role="status">Loading the 3D model…</p>
+          <div class="view-tools"><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+          <p class="scale">Not to scale</p>
           <div class="legend overlay" aria-label="Legend">
             <span data-legend="proton"><i class="proton">+</i> Proton</span>
             <span data-legend="neutron"><i class="neutron">0</i> Neutron</span>
@@ -103,14 +105,20 @@
           </div>
           <div class="beam-stats overlay mono" id="beam-stats" hidden></div>
           <div class="equation overlay" id="equation" aria-live="polite"></div>
-          <div class="graph overlay" id="graph" hidden><canvas id="graph-canvas" aria-label="Graph of undecayed nuclei against time" role="img"></canvas><p class="graph-stats mono" id="graph-stats"></p></div>
         </div>
-        <div class="toolbar playback" aria-label="Playback controls">
-          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span id="motion-label" data-reserve="Continue decay">Pause motion</span></button>
-          <button type="button" id="reset" title="Start this experiment again: every setting and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span>Reset</span></button>
+        <div class="deck" role="group" aria-label="Playback">
+          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span class="label" id="motion-label">Pause motion</span></button>
+          <button type="button" id="decay" class="fire">Decay this nucleus</button>
+          <button type="button" id="step-half" class="fire" hidden>Run one half-life</button>
+          <button type="button" id="reset" title="Start this experiment again: every setting and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span class="label">Reset</span></button>
         </div>
       </div>
-      <div class="console" id="side-controls" role="group" aria-label="Experiment controls">
+      <aside id="notes" aria-label="Controls and explanation">
+        <div class="tabs" role="tablist" aria-label="About this simulation">
+          <button type="button" role="tab" id="tab-controls" aria-controls="controls-panel" aria-selected="true">Controls</button>
+          <button type="button" role="tab" id="tab-story" aria-controls="story-panel" aria-selected="false" tabindex="-1">Story</button>
+        </div>
+        <div class="panel controls" id="controls-panel" role="tabpanel" aria-labelledby="tab-controls">
         <div class="section" id="beta-sign" hidden>
           <span class="section-title">Type of beta decay</span>
           <div class="choice-row segmented" role="group" aria-label="Type of beta decay">
@@ -118,9 +126,8 @@
             <button type="button" data-sign="plus" aria-pressed="false" aria-label="Beta-plus" data-math-static>\(\beta^{+}\)</button>
           </div>
         </div>
-        <button type="button" id="decay" class="fire">Decay this nucleus</button>
-        <button type="button" id="step-half" class="fire" hidden>Run one half-life</button>
         <p class="particle-readout" id="particle-readout" role="status">Tap a particle to discover its job.</p>
+          <div class="graph" id="graph" hidden><canvas id="graph-canvas" aria-label="Graph of undecayed nuclei against time" role="img"></canvas><p class="graph-stats mono" id="graph-stats"></p></div>
         <div class="section" id="experiments">
           <span class="section-title">Try this</span>
           <button type="button" id="penetration" class="action" aria-pressed="false">Test penetration</button>
@@ -145,24 +152,22 @@
             </label>
           </div>
         </div>
-      </div>
-      <aside aria-live="polite">
-        <div class="guide-text">
+        </div>
+        <div class="panel" id="story-panel" role="tabpanel" aria-labelledby="tab-story" aria-live="polite" hidden>
         <h2 id="mode-heading">The nucleus throws out a helium nucleus.</h2>
         <p id="description">An alpha particle is two protons and two neutrons: a helium nucleus. The nucleus loses 4 from its mass number and 2 from its atomic number, so it becomes a different element. The new nucleus recoils a little the other way. Americium-241 is the source inside many smoke alarms.</p>
-        </div>
-        <div class="guide-study">
         <h3>What does it mean?</h3><p id="evidence">Alpha particles are large and have a +2 charge, so they collide with many atoms and are strongly ionizing. That also means they lose energy fast: a few centimeters of air or a sheet of paper stops them. Try “Test penetration”.</p>
         </div>
       </aside>
     </section>
-    <section class="reality"><span aria-hidden="true">↗</span><div><h2>A model is an explanation, not a photograph.</h2><p>Protons and neutrons are drawn as colored balls packed together; real nucleons are not hard spheres, and colors and sizes are chosen to help you see the ideas. A nucleus is about 1/100 000 of an atom’s width; the electrons around the atom are not shown. Every motion is slowed down enormously: real alpha particles leave at about 5% of the speed of light, beta particles at up to 99%, and gamma rays travel at the speed of light.</p><p>“Decay this nucleus” makes one nucleus decay on demand so that you can watch it. Real decay is random: nothing can make a particular nucleus decay, or predict when it will. Americium-241 has a half-life of 432 years, carbon-14 5730 years and technetium-99m 6.0 hours. In the half-life view, one half-life always takes a few seconds on screen, whatever the isotope. Beta-minus decay also releases an antineutrino, which is drawn faintly. In beta-plus decay, a proton becomes a neutron and a positron and a neutrino are emitted; fluorine-18 (half-life 110 minutes) is the tracer used in PET scans. Technetium-99m emits almost only gamma rays, a reason it is chosen as a medical tracer.</p><p>Penetration ranges are typical classroom values: alpha is stopped by a sheet of paper or a few centimeters of air; beta by a few millimeters of aluminum; gamma is reduced, but never stopped completely, by several centimeters of lead. In the test, a quarter of the gamma rays get through the lead to show this; the real fraction depends on the thickness.</p></div></section>
+    <section class="reality"><details><summary>About this model</summary><p>Protons and neutrons are drawn as colored balls packed together; real nucleons are not hard spheres, and colors and sizes are chosen to help you see the ideas. A nucleus is about 1/100 000 of an atom’s width; the electrons around the atom are not shown. Every motion is slowed down enormously: real alpha particles leave at about 5% of the speed of light, beta particles at up to 99%, and gamma rays travel at the speed of light.</p><p>“Decay this nucleus” makes one nucleus decay on demand so that you can watch it. Real decay is random: nothing can make a particular nucleus decay, or predict when it will. Americium-241 has a half-life of 432 years, carbon-14 5730 years and technetium-99m 6.0 hours. In the half-life view, one half-life always takes a few seconds on screen, whatever the isotope. Beta-minus decay also releases an antineutrino, which is drawn faintly. In beta-plus decay, a proton becomes a neutron and a positron and a neutrino are emitted; fluorine-18 (half-life 110 minutes) is the tracer used in PET scans. Technetium-99m emits almost only gamma rays, a reason it is chosen as a medical tracer.</p><p>Penetration ranges are typical classroom values: alpha is stopped by a sheet of paper or a few centimeters of air; beta by a few millimeters of aluminum; gamma is reduced, but never stopped completely, by several centimeters of lead. In the test, a quarter of the gamma rays get through the lead to show this; the real fraction depends on the thickness.</p></details></section>
   </main>
   <footer class="panphy-footer">
     <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
-  <script type="module">import('./nuclear_decay/app.js?v=20261130b').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script src="/assets/sim-shell.js?v=20261130c"></script>
+  <script type="module">import('./nuclear_decay/app.js?v=20261130c').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>

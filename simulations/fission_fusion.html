@@ -59,7 +59,8 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="fission_fusion/style.css?v=20261123">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130c">
+  <link rel="stylesheet" href="fission_fusion/style.css?v=20261130c">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -78,17 +79,18 @@
   </header>
   <script>window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));</script>
   <main>
-    <nav class="models" aria-label="Choose a nuclear reaction">
-      <button type="button" data-mode="fission" aria-pressed="true"><strong>Nuclear fission</strong><small>Uranium-235</small></button>
-      <button type="button" data-mode="chain" aria-pressed="false"><strong>Chain reaction</strong><small>A block of fuel</small></button>
-      <button type="button" data-mode="fusion" aria-pressed="false"><strong>Nuclear fusion</strong><small>Deuterium + tritium</small></button>
-      <button type="button" data-mode="energy" aria-pressed="false"><strong>Binding energy</strong><small>Why energy is released</small></button>
-    </nav>
     <section class="workspace" id="workspace" aria-label="Nuclear fission and fusion explorer">
+      <nav class="models" aria-label="Choose a nuclear reaction">
+        <button type="button" data-mode="fission" aria-pressed="true"><strong>Nuclear fission</strong><small>Uranium-235</small></button>
+        <button type="button" data-mode="chain" aria-pressed="false"><strong>Chain reaction</strong><small>A block of fuel</small></button>
+        <button type="button" data-mode="fusion" aria-pressed="false"><strong>Nuclear fusion</strong><small>Deuterium + tritium</small></button>
+        <button type="button" data-mode="energy" aria-pressed="false"><strong>Binding energy</strong><small>Why energy is released</small></button>
+      </nav>
       <div class="viewer-panel" id="viewer-panel">
-        <div class="viewer-heading"><span id="scene-title">NUCLEAR FISSION</span><span class="scale">NOT TO SCALE</span><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="viewer-panel" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
-        <div id="viewer" tabindex="0" role="img" aria-label="Interactive 3D nucleus. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
+        <div id="viewer" tabindex="0" role="group" aria-label="Interactive 3D nucleus. Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.">
           <p id="load-status" role="status">Loading the 3D model…</p>
+          <div class="view-tools"><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+          <p class="scale">Not to scale</p>
           <div class="legend overlay" aria-label="Legend">
             <span data-legend="proton"><i class="proton">+</i> Proton</span>
             <span data-legend="neutron"><i class="neutron">0</i> Neutron</span>
@@ -105,13 +107,18 @@
             <div class="bea-stats mono" id="bea-stats"></div>
           </div>
         </div>
-        <div class="toolbar playback" aria-label="Playback controls">
-          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span id="motion-label" data-reserve="Continue motion">Pause motion</span></button>
-          <button type="button" id="reset" title="Start this experiment again: every setting and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span>Reset</span></button>
+        <div class="deck" role="group" aria-label="Playback">
+          <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span class="label" id="motion-label">Pause motion</span></button>
+          <button type="button" id="fire" class="fire">Fire a neutron</button>
+          <button type="button" id="reset" title="Start this experiment again: every setting and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span class="label">Reset</span></button>
         </div>
       </div>
-      <div class="console" id="side-controls" role="group" aria-label="Experiment controls">
-        <button type="button" id="fire" class="fire">Fire a neutron</button>
+      <aside id="notes" aria-label="Controls and explanation">
+        <div class="tabs" role="tablist" aria-label="About this simulation">
+          <button type="button" role="tab" id="tab-controls" aria-controls="controls-panel" aria-selected="true">Controls</button>
+          <button type="button" role="tab" id="tab-story" aria-controls="story-panel" aria-selected="false" tabindex="-1">Story</button>
+        </div>
+        <div class="panel controls" id="controls-panel" role="tabpanel" aria-labelledby="tab-controls">
         <p class="particle-readout" id="particle-readout" role="status">Tap a particle to discover its job.</p>
         <div class="sample-controls" id="controls-chain" hidden>
           <div class="section">
@@ -147,24 +154,22 @@
             </div>
           </div>
         </div>
-      </div>
-      <aside aria-live="polite">
-        <div class="guide-text">
+        </div>
+        <div class="panel" id="story-panel" role="tabpanel" aria-labelledby="tab-story" aria-live="polite" hidden>
         <h2 id="mode-heading">A slow neutron splits a heavy nucleus in two.</h2>
         <p id="description"></p>
-        </div>
-        <div class="guide-study">
         <h3>What does it mean?</h3><p id="evidence"></p>
         </div>
       </aside>
     </section>
-    <section class="reality"><span aria-hidden="true">↗</span><div><h2>A model is an explanation, not a photograph.</h2><p>Protons and neutrons are drawn as colored balls packed together; real nucleons are not hard spheres, and colors and sizes are chosen to help you see the ideas. A nucleus is about 1/100 000 of an atom’s width. Every motion is slowed down enormously: real fission fragments leave at about 3% of the speed of light, and fission takes far less than a billionth of a second.</p><p>In the fission view every one of the 236 nucleons is drawn, and the numbers of protons and neutrons in the fragments are exact: 92 + 143 + 1 = 56 + 85 + 36 + 56 + 3. Real fission is random: uranium-236 can split in dozens of different ways, and this is just one of them. The energy of about 170 MeV is shared out as the kinetic energy of the fragments and neutrons, plus gamma rays and later radioactive decay of the fragments.</p><p>The chain reaction is a simplified model: neutrons fly in straight lines and are absorbed with fixed probabilities, and a real reactor also needs a moderator to slow the neutrons down. The fuel percentages are chosen to show the behavior, not to match real reactor fuel or bombs. The fusion view uses a simple classical model of two repelling nuclei. In reality the barrier is about 0.4 MeV, far more than the average thermal energy at 100 million °C; fusion happens because the fastest nuclei reach the barrier and quantum tunneling helps them through. Fusion in the Sun proceeds by a different route, starting from hydrogen-1, and each nucleus waits billions of years to react.</p></div></section>
+    <section class="reality"><details><summary>About this model</summary><p>Protons and neutrons are drawn as colored balls packed together; real nucleons are not hard spheres, and colors and sizes are chosen to help you see the ideas. A nucleus is about 1/100 000 of an atom’s width. Every motion is slowed down enormously: real fission fragments leave at about 3% of the speed of light, and fission takes far less than a billionth of a second.</p><p>In the fission view every one of the 236 nucleons is drawn, and the numbers of protons and neutrons in the fragments are exact: 92 + 143 + 1 = 56 + 85 + 36 + 56 + 3. Real fission is random: uranium-236 can split in dozens of different ways, and this is just one of them. The energy of about 170 MeV is shared out as the kinetic energy of the fragments and neutrons, plus gamma rays and later radioactive decay of the fragments.</p><p>The chain reaction is a simplified model: neutrons fly in straight lines and are absorbed with fixed probabilities, and a real reactor also needs a moderator to slow the neutrons down. The fuel percentages are chosen to show the behavior, not to match real reactor fuel or bombs. The fusion view uses a simple classical model of two repelling nuclei. In reality the barrier is about 0.4 MeV, far more than the average thermal energy at 100 million °C; fusion happens because the fastest nuclei reach the barrier and quantum tunneling helps them through. Fusion in the Sun proceeds by a different route, starting from hydrogen-1, and each nucleus waits billions of years to react.</p></details></section>
   </main>
   <footer class="panphy-footer">
     <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
-  <script type="module">import('./fission_fusion/app.js?v=20261130b').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script src="/assets/sim-shell.js?v=20261130c"></script>
+  <script type="module">import('./fission_fusion/app.js?v=20261130c').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>
