@@ -76,29 +76,12 @@ const FUSION = {
 };
 
 const viewer = $('viewer');
-const viewerPanel = $('viewer-panel');
 const workspace = $('workspace');
-const sideControls = $('side-controls');
-const sideAside = workspace.querySelector('aside');
-const wideQuery = window.matchMedia('(min-width: 900px)');
 const readout = $('particle-readout');
 
 // ---------- Fullscreen ----------
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
-// The controls sit in their own column beside the 3D view. Wide fullscreen puts them above the
-// explanation; narrow fullscreen scrolls them with the view.
-function placeControls() {
-  const expanded = workspace.classList.contains('is-fullscreen');
-  if (expanded && wideQuery.matches) {
-    if (sideControls.parentElement !== sideAside) sideAside.prepend(sideControls);
-  } else if (expanded) {
-    if (sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
-  } else if (sideControls.nextElementSibling !== sideAside) {
-    workspace.insertBefore(sideControls, sideAside);
-  }
-}
-wideQuery.addEventListener('change', placeControls);
 // The chain and fusion graphs sit in the control column so they never cover the nuclei.
 // Phones keep them above the 3D view, where they stay in sight while the model runs.
 const graphPanel = $('graph');
@@ -115,7 +98,6 @@ phoneQuery.addEventListener('change', placeGraph);
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
   workspace.classList.toggle('is-fullscreen', expanded);
-  placeControls();
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
   fullscreenButton.setAttribute('aria-label', expanded ? 'Exit fullscreen' : 'Enter fullscreen');
@@ -1937,12 +1919,12 @@ function selectMode(mode, animate = true) {
   $('controls-chain').hidden = mode !== 'chain';
   $('controls-fusion').hidden = mode !== 'fusion';
   $('controls-energy').hidden = mode !== 'energy';
-  document.querySelector('.scale').hidden = mode === 'energy';
+  viewer.querySelector('.scale').hidden = mode === 'energy';
   $('fire').hidden = mode === 'energy';
   $('motion').hidden = mode === 'energy';
   $('reset').hidden = mode === 'energy';
   if (mode !== 'energy') setMath(readout, DEFAULT_READOUT[mode]());
-  for (const [id, key] of Object.entries({ 'scene-title': 'title', 'mode-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
+  for (const [id, key] of Object.entries({ 'mode-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
   document.querySelectorAll('.models [data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
   viewer.setAttribute('aria-label', mode === 'energy'
     ? `${data.title}. ${data.description}`

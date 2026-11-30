@@ -46,33 +46,15 @@ const MEASURE_TIME = 1.2; // Seconds a batch of measurements takes to arrive.
 const EXCITE_PHASES = [['in', 1.4], ['up', 0.6], ['stay', 1.6], ['down', 0.5], ['out', 1.4]];
 
 const viewer = $('viewer');
-const viewerPanel = $('viewer-panel');
 const workspace = $('workspace');
-const sideControls = $('side-controls');
-const sideAside = workspace.querySelector('aside');
-const wideQuery = window.matchMedia('(min-width: 900px)');
 const readout = $('particle-readout');
 
 // ---------- Fullscreen ----------
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
-// The controls sit in their own column beside the 3D view. Wide fullscreen puts them above the
-// explanation; narrow fullscreen scrolls them with the view.
-function placeControls() {
-  const expanded = workspace.classList.contains('is-fullscreen');
-  if (expanded && wideQuery.matches) {
-    if (sideControls.parentElement !== sideAside) sideAside.prepend(sideControls);
-  } else if (expanded) {
-    if (sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
-  } else if (sideControls.nextElementSibling !== sideAside) {
-    workspace.insertBefore(sideControls, sideAside);
-  }
-}
-wideQuery.addEventListener('change', placeControls);
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
   workspace.classList.toggle('is-fullscreen', expanded);
-  placeControls();
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
   fullscreenButton.setAttribute('aria-label', expanded ? 'Exit fullscreen' : 'Enter fullscreen');
@@ -1428,7 +1410,7 @@ function selectModel(model, animate = true) {
   for (const id of ['measure', 'cloud-controls', 'radial-graph']) $(id).hidden = model !== 'cloud';
   $('look-closer').hidden = model === 'cloud';
   setMath(readout, DEFAULT_READOUT[model]);
-  for (const [id, key] of Object.entries({ 'scene-title': 'title', 'model-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
+  for (const [id, key] of Object.entries({ 'model-heading': 'heading', description: 'description', evidence: 'evidence' })) setMath($(id), data[key]);
   document.querySelectorAll('.models [data-model]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.model === model)));
   viewer.setAttribute('aria-label', `${data.title}. ${data.heading} Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.`);
   if (previous !== model || !animate) resetView();
