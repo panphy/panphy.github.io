@@ -348,8 +348,6 @@ aside.swap > :not(.fate, .side-controls) { animation: notes-in .45s ease both; }
 .deeper { border: 1px dashed var(--input-border); border-radius: 12px; padding: 0 16px; margin: 18px 0 0; }
 .deeper summary { min-height: 48px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: .88rem; font-weight: 700; color: var(--brand-primary); list-style: none; }
 .deeper summary::-webkit-details-marker { display: none; }
-.deeper summary::before { content: '+'; font: 600 1.1rem var(--font-mono); width: 1ch; }
-.deeper[open] summary::before { content: '−'; }
 .deeper p { font-size: .88rem; }
 
 /* Charts */
@@ -374,8 +372,6 @@ aside.swap > :not(.fate, .side-controls) { animation: notes-in .45s ease both; }
 .reality { margin: 18px 0 30px; padding: 8px 24px; border: 1px solid var(--card-border); border-radius: 20px; background: var(--card-bg); box-shadow: var(--card-shadow); }
 .reality summary { min-height: 48px; display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-weight: 700; color: var(--brand-primary); }
 .reality summary::-webkit-details-marker { display: none; }
-.reality summary::before { content: '+'; font: 600 1.1rem var(--font-mono); width: 1ch; }
-.reality [open] summary::before { content: '−'; }
 .reality p { margin: 0 0 10px; color: var(--text-secondary); font-size: .92rem; }
 footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 0 max(28px, env(safe-area-inset-bottom)); color: var(--text-secondary); font-size: .82rem; }
 footer a { min-height: 48px; display: inline-flex; align-items: center; }
