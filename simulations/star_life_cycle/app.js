@@ -1611,6 +1611,9 @@ function showLayerNotes() {
   if (pageShift > 0 && !workspace.classList.contains('is-fullscreen')) window.scrollBy({ top: pageShift, behavior });
 }
 
+// Marks a view focused by a press rather than by Tab, until the focus leaves it (see style.css).
+viewer.addEventListener('pointerdown', () => viewer.classList.add('is-pointed'), true);
+viewer.addEventListener('blur', () => viewer.classList.remove('is-pointed'));
 let downAt = null;
 viewer.addEventListener('pointerdown', event => { downAt = [event.clientX, event.clientY]; });
 viewer.addEventListener('pointerup', event => {
