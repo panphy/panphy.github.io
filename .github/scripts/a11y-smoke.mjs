@@ -1,5 +1,6 @@
-// Accessibility and layout smoke check. Opens every page in sitemap.xml at phone size in headless
-// Chrome, with touch emulated, and fails if a page:
+// Accessibility and layout smoke check. Opens every page in sitemap.xml in headless Chrome at
+// tablet size, the smallest supported layout (the homepage at phone size, which it must also fit),
+// with touch emulated, and fails if a page:
 //   - throws an uncaught error while loading,
 //   - scrolls sideways,
 //   - has no <h1>,
@@ -12,7 +13,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, checkPages } from './headless.mjs';
 
-const VIEWPORT = { width: 375, height: 812 };
+const VIEWPORT = { width: 768, height: 1024 };
+const PHONE_VIEWPORT = { width: 375, height: 812 };
+const PHONE_PAGES = new Set(['', 'index.html']);
 const SETTLE_MS = 1500;
 
 // Errors that say more about the test browser than about the page: headless Chrome has no camera
@@ -79,12 +82,13 @@ async function main() {
   await checkPages(pages, {
     tabs: 2,
     setup: async ({ send }) => {
-      await send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 2, mobile: true });
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     },
-    check: async ({ open, evaluate, errors }, path) => {
+    check: async ({ send, open, evaluate, errors }, path) => {
       const problems = [];
       try {
+        const viewport = PHONE_PAGES.has(path) ? PHONE_VIEWPORT : VIEWPORT;
+        await send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 2, mobile: true });
         problems.push(...await open(path, SETTLE_MS));
         problems.push(...await evaluate(auditPage));
       } catch (error) {

@@ -21,5 +21,5 @@ Network-only apps (`fun/`) skip steps 4 to 6. Public support or reference pages 
 ## Verify
 
 - `node .github/scripts/check.mjs --base origin/main` checks the wiring: cached files exist, homepage offline requirements are cached, `BUILD_ID` changed, catalog and sitemap links resolve, and sitemap pages have their canonical, description, `standalone-top.css`, status-bar style, font order and `<lastmod>`.
-- `node .github/scripts/a11y-smoke.mjs <page>` for the phone-size layout and accessibility checks.
+- `node .github/scripts/a11y-smoke.mjs <page>` for the tablet-size layout and accessibility checks.
 - Load the page from a clean browser context, then offline, and check the update prompt (skill `service-worker`).
