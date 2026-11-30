@@ -9,26 +9,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/standalone-top.css">
-  <title>Two-Channel Tone Generator (Sine Wave) — PanPhy Labs</title>
-  <meta name="description" content="A free online tone generator: mix two sine-wave channels with precise frequency and level controls, for sound and wave experiments.">
+  <title>Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs</title>
+  <meta name="description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
   <link rel="canonical" href="https://panphy.app/tools/tone_generator.html">
 <!-- panphy-discovery -->
-  <meta property="og:title" content="Two-Channel Tone Generator (Sine Wave) — PanPhy Labs">
-  <meta property="og:description" content="A free online tone generator: mix two sine-wave channels with precise frequency and level controls, for sound and wave experiments.">
+  <meta property="og:title" content="Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs">
+  <meta property="og:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://panphy.app/tools/tone_generator.html">
   <meta property="og:image" content="https://panphy.app/assets/og-default.png">
   <meta property="og:site_name" content="PanPhy Labs">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Two-Channel Tone Generator (Sine Wave) — PanPhy Labs">
-  <meta name="twitter:description" content="A free online tone generator: mix two sine-wave channels with precise frequency and level controls, for sound and wave experiments.">
+  <meta name="twitter:title" content="Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs">
+  <meta name="twitter:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
   <meta name="twitter:image" content="https://panphy.app/assets/og-default.png">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Tone Generator",
-  "description": "A free online tone generator: mix two sine-wave channels with precise frequency and level controls, for sound and wave experiments.",
+  "description": "A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.",
   "url": "https://panphy.app/tools/tone_generator.html",
   "applicationCategory": "EducationalApplication",
   "operatingSystem": "Any",
@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/assets/design.css">
   <style>
     /* Tone Generator: an app bar, the combined output with master controls on the
-       left, and up to two channel cards on the right. On laptop screens and larger
+       left, up to two channel cards on the right. On laptop screens and larger
        everything fits the window without scrolling; narrow screens stack and scroll. */
 
     /* Colors and fonts come from the shared design system (/assets/design.css);
@@ -191,8 +191,8 @@
     .tool-danger:hover:not(:disabled) { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 
     .play-main {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: var(--hit); min-width: 112px; padding: 0 18px;
+      display: inline-flex; align-items: center; justify-content: center; flex: none;
+      min-height: var(--hit); width: 64px; padding: 0;
       font-size: .92rem; font-weight: 700;
       color: var(--accent-ink); background: var(--brand-accent);
       border: 1px solid transparent; border-radius: 999px;
@@ -204,32 +204,48 @@
     .play-main.is-playing { color: var(--text-main); background: var(--surface-3); border-color: var(--border-strong); box-shadow: none; }
     .play-main.is-playing:hover { background: var(--border); }
 
-    /* Status pill with a dot. */
-    .state-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      min-height: 24px; padding: 0 9px; border-radius: 999px;
-      font-size: .72rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap;
-      color: var(--text-secondary); background: var(--surface-3);
-      user-select: none;
+    .tool[aria-pressed="true"], .ch-presets button[aria-pressed="true"], .phase-presets button[aria-pressed="true"] {
+      color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
     }
-    .state-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .7; }
-    .state-chip.playing { color: var(--brand-accent); background: var(--accent-soft); }
-    .state-chip.playing::before { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 25%, transparent); }
-    .state-chip.ready { color: var(--brand-primary); background: var(--warm-soft); }
 
-    /* Segmented switch (radio group). */
-    .seg {
-      display: inline-flex; padding: 3px; gap: 2px;
-      background: var(--surface-3); border-radius: var(--radius-sm);
+    .switch {
+      display: inline-flex; align-items: center; gap: 8px; min-height: var(--hit); padding: 0 6px;
+      font-size: .86rem; font-weight: 600; color: var(--text-main); background: none; border: 0; border-radius: var(--radius-sm);
     }
-    .seg label { position: relative; display: inline-flex; }
-    .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-    .seg span {
-      display: inline-flex; align-items: center; min-height: calc(var(--hit) - 6px); padding: 0 10px;
-      border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;
+    .switch [data-role="toggle-text"] { min-width: 1.6rem; text-align: left; }
+    .switch-track { position: relative; width: 38px; height: 22px; border-radius: 999px; background: var(--text-muted); transition: background-color .15s ease; }
+    .switch-track::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+      background: #fff; transition: transform .15s ease;
     }
-    .seg input:checked + span { color: var(--text-main); background: var(--surface); box-shadow: var(--shadow); }
-    .seg input:focus-visible + span { outline: 2px solid var(--brand-accent); outline-offset: 1px; }
+    .switch[aria-checked="true"] .switch-track { background: var(--accent); }
+    .switch[aria-checked="true"] .switch-track::after { transform: translateX(16px); }
+
+    .num, select, #sweepRow input {
+      min-width: 0; min-height: 36px; padding: 0 6px; color: var(--text-main);
+      background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
+    }
+    .num, #sweepRow input { font-family: var(--font-mono); font-size: .86rem; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+    .num::-webkit-outer-spin-button, .num::-webkit-inner-spin-button,
+    #sweepRow input::-webkit-outer-spin-button, #sweepRow input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    select { font-size: .86rem; font-weight: 600; }
+    :is(.num, select, .row-reset, .ch-presets button, .phase-presets button):disabled { opacity: .5; cursor: not-allowed; }
+
+    .control-row { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 4.4rem 1.4rem 28px; align-items: center; gap: 6px; min-width: 0; }
+    .row-reset {
+      display: grid; place-items: center; width: 28px; min-height: 36px; padding: 0;
+      color: var(--text-secondary); background: none; border: 0; border-radius: 8px;
+    }
+    .row-reset:hover:not(:disabled) { background: var(--surface-3); }
+    .row-reset .button-icon { width: 15px; height: 15px; }
+    .row-reset.is-default { visibility: hidden; }
+
+    .ch-presets, .phase-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ch-presets button, .phase-presets button {
+      flex: 1 1 auto; min-height: 32px; padding: 0 6px; font-size: .78rem; font-weight: 600; white-space: nowrap;
+      color: var(--text-main); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .ch-presets button:hover, .phase-presets button:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-strong); }
 
     /* ---------- Sliders ---------- */
     input[type="range"] {
@@ -255,26 +271,33 @@
     @media (pointer: coarse) {
       input[type="range"] { height: var(--hit); }
       input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; }
-      .readout-btn { min-height: var(--hit); }
+      .num, select, #sweepRow input { min-height: var(--hit); font-size: 16px; }
+      .row-reset { min-height: var(--hit); width: 40px; }
+      .control-row { grid-template-columns: 5rem minmax(0, 1fr) 4.8rem 1.4rem 40px; gap: 4px; }
+      .ch-presets button, .phase-presets button { min-height: var(--hit); }
     }
-
-    .readout {
-      font-family: var(--font-mono); font-size: .78rem; color: var(--text-main);
-      white-space: nowrap; text-align: right;
-    }
-    .readout-btn {
-      min-height: 32px; padding: 0 6px; text-align: center;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-    }
-    .readout-btn:hover:not(:disabled) { border-color: var(--brand-accent); }
-    .readout-btn:disabled { cursor: not-allowed; opacity: .6; }
 
     /* ---------- Combined output ---------- */
     .panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .panel-head h2 { margin: 0; font: 500 .98rem var(--font-display); letter-spacing: -.02em; }
-    .head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .head-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    #activeSummary { margin: 0; font-size: .78rem; font-weight: 600; color: var(--text-secondary); }
+    .panel-head { flex-wrap: nowrap; }
+    .panel-head .tool { flex: none; }
+    .head-text { flex: 1; min-width: 0; }
+    #audioMessage { margin: 0; font-size: .8rem; font-weight: 600; color: var(--danger); }
+    #audioMessage:empty { display: none; }
+
+    #outputPanel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    #monitor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 4px; }
+    .monitor-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: var(--hit); font-size: .84rem; }
+    .monitor-foot p { margin: 0; }
+    #beatValue { white-space: nowrap; font-family: var(--font-mono); font-weight: 600; }
+    #reducedChip { margin-left: auto; font-weight: 600; color: var(--warn); }
+    #masterPanel { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 12px; }
+    #masterControls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; }
+    #sweepRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .sweep-range { display: inline-flex; align-items: center; gap: 6px; }
+    #sweepRow input { width: 4.6rem; }
+    #sweepBtn { margin-left: auto; }
 
     #combinedCanvasWrap {
       position: relative; flex: 1; min-height: 160px;
@@ -282,19 +305,6 @@
       background: var(--canvas-bg);
     }
     #combinedCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .plot-note { margin: -2px 0 0; font-size: .74rem; line-height: 1.4; color: var(--text-muted); }
-
-    .master-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .control-block {
-      min-width: 0; padding: 8px 10px 4px;
-      background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm);
-    }
-    .control-header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-    .control-header label {
-      font-size: .68rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
-      color: var(--text-secondary); white-space: nowrap;
-    }
-
     /* ---------- Channels ---------- */
     /* Scrolls only on very short screens; laptops fit without it. */
     #channelsList { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
@@ -306,18 +316,19 @@
       background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius);
       transition: border-color .2s ease;
     }
-    .channel-card[data-state="playing"] { border-color: color-mix(in srgb, var(--brand-accent) 55%, var(--border)); }
-
     .ch-head { display: flex; align-items: center; gap: 8px; min-height: var(--hit); }
     .ch-swatch { width: 10px; height: 10px; flex: none; border-radius: 3px; background: var(--ch1-line); }
     .channel-card[data-index="1"] .ch-swatch { background: var(--ch2-line); }
     .ch-title { margin: 0; font-size: .98rem; font-weight: 700; white-space: nowrap; }
     .ch-actions { margin-left: auto; display: inline-flex; gap: 6px; }
 
-    .ch-row { display: grid; align-items: center; gap: 8px; }
-    .ch-freq { grid-template-columns: 4.6rem auto auto minmax(0, 1fr); }
-    .ch-mix { grid-template-columns: 4.6rem minmax(0, 1fr) 3rem auto minmax(0, 1fr) 4.6rem; }
-    .ch-mix [data-role="pan-label"] { padding-left: 8px; }
+    .ch-freq { display: grid; grid-template-columns: 5rem auto auto minmax(0, 1fr); align-items: center; gap: 8px; }
+    .ch-mix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+    .ch-mix .control-row { grid-template-columns: 2.4rem minmax(0, 1fr) 3.6rem 1rem 28px; }
+    .ch-phase { display: flex; align-items: center; gap: 8px; }
+    .phase-row { flex: 1; min-width: 0; }
+    .phase-row .control-row { grid-template-columns: 2.6rem minmax(0, 1fr) 3.6rem 1rem 28px; }
+    .phase-presets { flex: none; flex-wrap: nowrap; }
     .row-label { font-size: .79rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
     .unit { font-size: .79rem; color: var(--text-muted); }
 
@@ -329,13 +340,7 @@
       touch-action: manipulation; -webkit-user-select: none; user-select: none;
     }
     .step-btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-strong); }
-    .step-input {
-      min-width: 0; min-height: var(--hit); padding: 0 4px; text-align: center;
-      font-family: var(--font-mono); font-size: .92rem; color: var(--text-main);
-      background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-      -moz-appearance: textfield; appearance: textfield;
-    }
-    .step-input::-webkit-outer-spin-button, .step-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .stepper .num { min-height: var(--hit); font-size: .92rem; border-radius: var(--radius-sm); }
 
     .ch-plot {
       position: relative; flex: 1; min-height: 56px;
@@ -349,39 +354,78 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
     }
-    #emptyState { margin: 0; padding: 12px; text-align: center; font-size: .86rem; font-weight: 600; color: var(--text-secondary); }
 
-    /* Narrower desktops: icon-only channel buttons keep each card header on one line. */
+    /* Desktops that are not tall enough for both cards: tighter rows. */
     @media (max-width: 1240px) {
-      .ch-actions .tool:not(.tool-icon) span { display: none; }
-      .ch-actions .tool:not(.tool-icon) { width: var(--hit); padding: 0; }
-      .master-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ch-mix .control-row { gap: 4px; grid-template-columns: 2.1rem minmax(0, 1fr) 3rem .8rem 22px; }
+      .ch-mix .row-reset { width: 22px; }
+      #sweepRow { gap: 6px; }
+      #sweepRow input { width: 3.7rem; }
+      #sweepRow select { padding: 0 2px; }
+      #masterControls { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (min-width: 951px) and (max-height: 760px) {
+      .channel-card { gap: 5px; padding-block: 6px 8px; }
+      #combinedCanvasWrap { min-height: 110px; }
     }
 
-    /* Tablets and phones: stack the panels and let the page scroll. */
+    /* Tablets and phones: the page scrolls and the output stays pinned above the controls. */
     @media (max-width: 950px) {
       #app { height: auto; min-height: 100dvh; }
-      #workspace { flex: none; grid-template-columns: 1fr; padding: 10px; gap: 10px; }
-      #combinedCanvasWrap { flex: none; height: 240px; }
-      #channelsList { flex: none; }
+      #workspace { flex: none; grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
+      #outputPanel { display: contents; }
+      #monitor, #masterPanel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+      #monitor { position: sticky; top: var(--standalone-top, 0px); z-index: 5; }
+      #masterPanel { padding: 12px; }
+      #sweepRow input { width: 4.5rem; }
+      .monitor-foot:not(:has(#beatReadout:not([hidden]), #reducedChip:not(:empty))) { display: none; }
+      #combinedCanvasWrap { flex: none; height: 200px; min-height: 0; }
+      #monitor { padding-bottom: 8px; }
+      #channelsList { flex: none; overflow: visible; }
       .channel-card { flex: none; }
       .ch-plot { flex: none; height: 110px; }
       #addChannelSlot { flex: none; min-height: 110px; }
-      .ch-actions .tool:not(.tool-icon) span { display: inline; }
-      .ch-actions .tool:not(.tool-icon) { width: auto; padding: 0 12px; }
+    }
+    @media (min-width: 701px) and (max-width: 950px) {
+      .ch-mix, #masterControls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 700px) {
+      .ch-mix { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 950px) and (max-height: 500px) {
+      #combinedCanvasWrap { height: 92px; }
+      .monitor-foot { position: absolute; top: 4px; left: 264px; right: 152px; min-height: var(--hit); flex-wrap: nowrap; }
+      .panel-head h2 { white-space: nowrap; font-size: .84rem; }
+      #reducedChip { font-size: .74rem; }
+      .monitor-foot { line-height: 1.15; }
+      #monitor { padding-block: 4px; gap: 2px; }
     }
 
     @media (max-width: 600px) {
       .audio-appbar { padding-inline: 12px; gap: 8px; }
       .audio-brand h1 { font-size: .9rem; }
-      .ch-head { flex-wrap: wrap; }
-      .ch-mix { grid-template-columns: 4.6rem minmax(0, 1fr) 4.6rem; }
-      .ch-mix [data-role="pan-label"] { padding-left: 0; }
-      .ch-freq { grid-template-columns: 4.6rem auto minmax(0, 1fr); }
-      .ch-freq .unit { display: none; }
-      .stepper { grid-template-columns: var(--hit) 4.6rem var(--hit); }
+      #combinedCanvasWrap { height: 150px; }
+      .panel-head { gap: 8px; }
+      .panel-head h2 { font-size: .84rem; }
+      .ch-head { gap: 6px; }
+      .ch-head select { padding: 0 2px; }
+      .ch-freq { grid-template-columns: 4.6rem auto minmax(0, 1fr); gap: 6px; }
+      .ch-presets { display: grid; grid-template-columns: repeat(6, 1fr); }
+      .ch-presets [data-hz] { grid-column: span 2; }
+      .ch-presets [data-octave] { grid-column: span 3; }
+      #sweepBtn { order: 1; }
+      .sweep-range { order: 2; }
+      .ch-freq .stepper { grid-template-columns: var(--hit) 4.4rem var(--hit); gap: 3px; }
       .ch-freq input[type="range"] { grid-column: 1 / -1; }
-      .audio-statusbar-legal { white-space: normal; text-align: right; }
+      .ch-phase { flex-direction: column; align-items: stretch; }
+    }
+    @media (pointer: coarse) {
+      .phase-row .control-row { grid-template-columns: 2.8rem minmax(0, 1fr) 4rem 1rem 40px; }
+      .ch-mix .row-reset { width: 40px; }
+      .ch-mix .control-row { grid-template-columns: 2.6rem minmax(0, 1fr) 3.4rem 1rem 40px; }
+    }
+    @media (max-width: 600px) {
+      .switch [data-role="toggle-text"] { display: none; }
     }
   </style>
   <link rel="stylesheet" href="/assets/theme-toggle.css">
@@ -402,48 +446,43 @@
     </header>
 
     <main id="workspace">
-      <section id="outputPanel" class="panel" aria-labelledby="outputTitle">
-        <div class="panel-head">
-          <button id="toggleCombinedBtn" class="play-main" type="button" disabled><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="fill" d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/></svg><span>Play</span></button>
-          <div class="head-text">
-            <h2 id="outputTitle" title="Channels added together, as heard midway between the speakers; panned channels differ at each speaker">Combined Output</h2>
-            <div class="head-meta">
-              <span id="combinedStateChip" class="state-chip">Paused</span>
-              <p id="activeSummary">0 of 0 channels on</p>
+      <section id="outputPanel" aria-labelledby="outputTitle">
+        <div id="monitor">
+          <div class="panel-head">
+            <button id="toggleCombinedBtn" class="play-main" type="button" aria-label="Play" title="Play"></button>
+            <div class="head-text">
+              <h2 id="outputTitle" title="Channels added together, as heard midway between the speakers; panned channels differ at each speaker">Combined Output</h2>
+              <p id="audioMessage" role="status"></p>
             </div>
+            <button id="freezeBtn" class="tool" type="button" aria-pressed="false" title="Holds the traces still; the sound is unchanged">Freeze</button>
+            <button id="resetBtn" class="tool tool-icon" type="button" aria-label="Reset" title="Reset"></button>
+          </div>
+          <div id="combinedCanvasWrap">
+            <canvas id="combinedCanvas" role="img" aria-label="Combined waveform of the channels that are on"></canvas>
+          </div>
+          <div class="monitor-foot">
+            <p id="beatReadout" hidden><span id="beatLabel"></span> <output id="beatValue"></output></p>
+            <button id="fitBeatsBtn" class="tool" type="button" title="Shows two beats across the plot" hidden>Fit beats</button>
+            <p id="reducedChip" role="status" title="Tones that would add to more than full scale are turned down together, so the sound does not clip. The plot shows them before this."></p>
           </div>
         </div>
-        <div id="combinedCanvasWrap">
-          <canvas id="combinedCanvas" role="img" aria-label="Combined waveform of the channels that are on"></canvas>
-        </div>
-        <div class="master-grid">
-          <div class="control-block">
-            <div class="control-header">
-              <label for="volumeSlider">Volume</label>
-              <output id="volumeValue" class="readout" for="volumeSlider">100%</output>
-            </div>
-            <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="1">
-          </div>
-          <div class="control-block">
-            <div class="control-header">
-              <label for="panningSlider">Master Pan</label>
-              <output id="panningValue" class="readout" for="panningSlider">Center</output>
-            </div>
-            <input type="range" id="panningSlider" min="-1" max="1" step="0.05" value="0" title="Pans the whole mix. Double-click to center.">
-          </div>
-          <div class="control-block">
-            <div class="control-header">
-              <label for="timeScaleSlider">Animation Speed</label>
-              <output id="timeScaleValue" class="readout" for="timeScaleSlider">1&times;</output>
-            </div>
-            <input type="range" id="timeScaleSlider" min="-3" max="1" step="0.01" value="0" title="Slows the drawing down; the sound is unchanged. Double-click for real time.">
-          </div>
-          <div class="control-block">
-            <div class="control-header">
-              <label for="zoomScaleSlider">Time Shown</label>
-              <output id="zoomScaleValue" class="readout" for="zoomScaleSlider">10 ms</output>
-            </div>
-            <input type="range" id="zoomScaleSlider" min="-2" max="1.7" step="0.01" value="0" title="Time across the width of each plot. Double-click for 10 ms.">
+        <div id="masterPanel">
+          <div id="masterControls"></div>
+          <div id="sweepRow" role="group" aria-label="Frequency sweep">
+            <span class="row-label">Sweep</span>
+            <select id="sweepChannel" aria-label="Channel to sweep"></select>
+            <span class="sweep-range">
+              <input id="sweepFrom" type="number" inputmode="decimal" step="any" value="20" aria-label="Sweep from, in hertz">
+              <span class="unit">to</span>
+              <input id="sweepTo" type="number" inputmode="decimal" step="any" value="20000" aria-label="Sweep to, in hertz">
+              <span class="unit">Hz</span>
+            </span>
+            <span class="sweep-range">
+              <span class="unit">in</span>
+              <input id="sweepTime" type="number" inputmode="decimal" min="1" max="300" step="any" value="20" aria-label="Sweep time, in seconds">
+              <span class="unit">s</span>
+            </span>
+            <button id="sweepBtn" class="tool tool-icon" type="button" aria-label="Start sweep" title="Start sweep"></button>
           </div>
         </div>
       </section>
@@ -465,39 +504,47 @@
   </div>
 
   <template id="channelTemplate">
-    <article class="channel-card" data-state="paused">
+    <article class="channel-card">
       <div class="ch-head">
         <span class="ch-swatch" aria-hidden="true"></span>
         <h3 class="ch-title" data-role="title">Channel</h3>
-        <span class="state-chip" data-role="state">Paused</span>
-        <div class="seg" role="radiogroup" data-role="phase">
-          <label><input type="radio" value="in" checked><span>In phase</span></label>
-          <label><input type="radio" value="anti"><span>Anti-phase</span></label>
-        </div>
+        <select data-role="wave">
+          <option value="sine">Sine</option>
+          <option value="square">Square</option>
+          <option value="triangle">Triangle</option>
+          <option value="sawtooth">Sawtooth</option>
+        </select>
         <div class="ch-actions">
-          <button type="button" class="tool" data-role="toggle"></button>
+          <button type="button" class="switch" role="switch" data-role="toggle"><span class="switch-track" aria-hidden="true"></span><span data-role="toggle-text">On</span></button>
           <button type="button" class="tool tool-icon tool-danger" data-role="remove"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7"/></svg></button>
         </div>
       </div>
-      <div class="ch-row ch-freq">
+      <div class="ch-freq">
         <label class="row-label" data-role="freq-label">Frequency</label>
         <div class="stepper">
           <button type="button" class="step-btn" data-role="freq-down">&minus;</button>
-          <input type="number" class="step-input" data-role="freq-number" inputmode="numeric" step="1">
+          <input type="number" class="num" data-role="freq-number" inputmode="decimal" step="0.1">
           <button type="button" class="step-btn" data-role="freq-up">+</button>
         </div>
         <span class="unit">Hz</span>
-        <input type="range" data-role="freq-slider" min="0" max="1000" step="1" title="Logarithmic scale. Use the &minus; and + buttons or type for exact values.">
+        <input type="range" data-role="freq-slider" min="0" max="5000" step="1" title="Logarithmic scale">
       </div>
-      <div class="ch-row ch-mix">
-        <label class="row-label" data-role="level-label">Level</label>
-        <input type="range" data-role="level" min="0" max="100" step="1">
-        <output class="readout" data-role="level-value">100%</output>
-        <label class="row-label" data-role="pan-label">Pan</label>
-        <input type="range" data-role="pan" min="-1" max="1" step="0.05" title="Left to right. Double-click to center.">
-        <button type="button" class="readout readout-btn" data-role="pan-value" title="Center this channel">Center</button>
+      <div class="ch-presets" role="group" data-role="presets">
+        <button type="button" data-hz="256">256 Hz</button>
+        <button type="button" data-hz="440">440 Hz</button>
+        <button type="button" data-hz="1000">1 kHz</button>
+        <button type="button" data-octave="0.5">&minus;1 octave</button>
+        <button type="button" data-octave="2">+1 octave</button>
       </div>
-      <div class="ch-plot"><canvas class="channel-canvas" data-role="canvas"></canvas></div>
+      <div class="ch-mix" data-role="mix"></div>
+      <div class="ch-phase" data-role="phase-group" hidden>
+        <div class="phase-row" data-role="phase-row"></div>
+        <div class="phase-presets">
+          <button type="button" data-phase="0">In phase</button>
+          <button type="button" data-phase="180">Anti-phase</button>
+        </div>
+      </div>
+      <div class="ch-plot"><canvas class="channel-canvas" data-role="canvas" role="img"></canvas></div>
     </article>
   </template>
 
@@ -507,132 +554,108 @@
 
     (function () {
     const $ = (id) => document.getElementById(id);
+    const channelsList = $('channelsList');
     const addChannelBtn = $('addChannelBtn');
     const addChannelSlot = $('addChannelSlot');
-    const channelsList = $('channelsList');
-    const channelTemplate = $('channelTemplate');
-
     const combinedCanvas = $('combinedCanvas');
     const combinedCtx = combinedCanvas.getContext('2d');
     const toggleCombinedBtn = $('toggleCombinedBtn');
-    const combinedStateChip = $('combinedStateChip');
-    const activeSummary = $('activeSummary');
+    const freezeBtn = $('freezeBtn');
+    const fitBeatsBtn = $('fitBeatsBtn');
+    const sweepBtn = $('sweepBtn');
+    const sweepChannel = $('sweepChannel');
+    const audioMessage = $('audioMessage');
 
-    const volumeSlider = $('volumeSlider');
-    const volumeValue = $('volumeValue');
-    const panningSlider = $('panningSlider');
-    const panningValue = $('panningValue');
-    const timeScaleSlider = $('timeScaleSlider');
-    const timeScaleValue = $('timeScaleValue');
-    const zoomScaleSlider = $('zoomScaleSlider');
-    const zoomScaleValue = $('zoomScaleValue');
-    const transportHint = $('transportHint');
-
-    const DEFAULT_TRANSPORT_HINT = 'Space: play / pause';
-    const AUDIO_BLOCKED_HINT = 'Tap or click to enable audio, then try again.';
-    const AUDIO_UNAVAILABLE_HINT = 'Audio output is unavailable in this browser.';
-
-    // Decorative icons; each button keeps a text label or aria-label for its name.
     const ICONS = {
       play: '<path class="fill" d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/>',
-      pause: '<rect class="fill" x="6.5" y="5" width="3.6" height="14" rx="1"/><rect class="fill" x="13.9" y="5" width="3.6" height="14" rx="1"/>'
+      pause: '<rect class="fill" x="6.5" y="5" width="3.6" height="14" rx="1"/><rect class="fill" x="13.9" y="5" width="3.6" height="14" rx="1"/>',
+      stop: '<rect class="fill" x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+      reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>'
     };
+    const svgIcon = (icon) => `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[icon]}</svg>`;
     function setIconButton(button, label, icon) {
-      button.innerHTML = '<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-        ICONS[icon] + '</svg><span>' + label + '</span>';
+      button.innerHTML = svgIcon(icon);
+      button.setAttribute('aria-label', label);
+      button.title = label;
     }
+    setIconButton(toggleCombinedBtn, 'Play', 'play');
+    setIconButton($('resetBtn'), 'Reset', 'reset');
+    setIconButton(sweepBtn, 'Start sweep', 'play');
 
-    function setAudioUnavailableState(message) {
-      transportHint.textContent = message || AUDIO_UNAVAILABLE_HINT;
-      combinedStateChip.className = 'state-chip';
-      combinedStateChip.textContent = 'Unavailable';
-      activeSummary.textContent = 'Audio unavailable';
-      [addChannelBtn, toggleCombinedBtn, volumeSlider, panningSlider, timeScaleSlider, zoomScaleSlider]
-        .forEach((control) => { control.disabled = true; });
-    }
-
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     let audioCtx = null;
-    if (AudioContextClass) {
-      try {
-        audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
-      } catch (_) {
-        try {
-          audioCtx = new AudioContextClass();
-        } catch (_) {
-          audioCtx = null;
-        }
-      }
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    } catch (_) {
+      // Reported below.
     }
-
     if (!audioCtx) {
-      setAudioUnavailableState(AUDIO_UNAVAILABLE_HINT);
+      audioMessage.textContent = 'Audio output is unavailable in this browser.';
+      document.querySelectorAll('main button, main select, main input').forEach((control) => { control.disabled = true; });
       return;
     }
 
-    // Graph: oscillator -> voice gain -> channel gain -> channel panner -> bus
-    //        -> volume -> combined (play/pause) -> master panner -> speakers.
-    const channelBus = audioCtx.createGain();
-    const volumeGain = audioCtx.createGain();
-    const combinedGain = audioCtx.createGain();
-    combinedGain.gain.value = 0;
-
-    let stereoPanner = null;
-    if (typeof audioCtx.createStereoPanner === 'function') {
-      try {
-        stereoPanner = audioCtx.createStereoPanner();
-      } catch (_) {
-        stereoPanner = null;
-      }
-    }
-    const supportsStereoPanner = Boolean(stereoPanner);
-
-    channelBus.connect(volumeGain);
-    volumeGain.connect(combinedGain);
-    if (stereoPanner) {
-      combinedGain.connect(stereoPanner);
-      stereoPanner.connect(audioCtx.destination);
+    // Graph: oscillator -> voice gain -> channel gain -> channel panner
+    //        -> output (volume and any reduction) -> play/pause -> master panner -> speakers.
+    const outputGain = audioCtx.createGain();
+    const transportGain = audioCtx.createGain();
+    transportGain.gain.value = 0;
+    outputGain.connect(transportGain);
+    const supportsStereoPanner = typeof audioCtx.createStereoPanner === 'function';
+    const masterPanner = supportsStereoPanner ? audioCtx.createStereoPanner() : null;
+    if (masterPanner) {
+      transportGain.connect(masterPanner);
+      masterPanner.connect(audioCtx.destination);
     } else {
-      combinedGain.connect(audioCtx.destination);
-      panningSlider.disabled = true;
-      panningValue.textContent = 'N/A';
+      transportGain.connect(audioCtx.destination);
     }
 
     const MIN_FREQUENCY_HZ = 15;
-    const MAX_FREQUENCY_HZ = Math.max(
-      MIN_FREQUENCY_HZ,
-      Math.min(23000, Math.floor(audioCtx.sampleRate / 2) - 1)
-    );
-    const LOG_FREQ_MIN = Math.log(MIN_FREQUENCY_HZ);
-    const LOG_FREQ_MAX = Math.log(MAX_FREQUENCY_HZ);
-    const FREQ_SLIDER_STEPS = 1000;
+    const MAX_FREQUENCY_HZ = Math.min(23000, Math.floor(audioCtx.sampleRate / 2) - 1);
     const MAX_CHANNELS = 2;
-    const BASE_WINDOW = 0.01;
     const CROSSFADE_S = 0.015;
-    const INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OUTPUT']);
-    const PHASE_MODE_IN = 'in';
-    const PHASE_MODE_ANTI = 'anti';
-    const STEPPER_HOLD_DELAY_MS = 400;
-    const STEPPER_REPEAT_START_MS = 140;
-    const STEPPER_REPEAT_MIN_MS = 35;
+    const DEFAULT_FREQUENCY_HZ = 440;
+    const DEFAULT_VOLUME = 30;
+    const DEFAULT_SPEED = 0.001;
+    const DEFAULT_WINDOW_MS = 10;
+    const MAX_WINDOW_MS = 20000;
+    const MAX_BEAT_HZ = 50;
+    const SWEEP_DEFAULTS = { sweepFrom: 20, sweepTo: 20000, sweepTime: 20 };
+    const HOLD_DELAY_MS = 400;
+    const REPEAT_START_MS = 140;
+    const REPEAT_MIN_MS = 35;
+    const RESYNC_THROTTLE_MS = 40;
+
+    // Each waveform's Fourier sine coefficient for harmonic n, its shape over one cycle, and the
+    // largest peak its band-limited sound can reach (a square wave cut to its fundamental is 4/π).
+    const TAU = 2 * Math.PI;
+    const HARMONICS = 512;
+    const WAVES = {
+      sine: { b: (n) => (n === 1 ? 1 : 0), shape: (c) => Math.sin(TAU * c), peak: 1 },
+      square: { b: (n) => (n % 2 ? 4 / (Math.PI * n) : 0), shape: (c) => (c < 0.5 ? 1 : -1), peak: 1.28 },
+      triangle: {
+        b: (n) => (n % 2 ? (n % 4 === 1 ? 8 : -8) / (Math.PI * Math.PI * n * n) : 0),
+        shape: (c) => (c < 0.25 ? 4 * c : c < 0.75 ? 2 - 4 * c : 4 * c - 4), peak: 1
+      },
+      sawtooth: { b: (n) => (n % 2 ? 2 : -2) / (Math.PI * n), shape: (c) => (c < 0.5 ? 2 * c : 2 * c - 2), peak: 1.19 }
+    };
 
     const channels = [];
-    let nextChannelId = 1;
-    let combinedPlaying = false;
-    let timeScale = 1;
-    let zoomScale = 1;
-    let masterPan = 0;
-    let lastFrameTime = null;
-    let needsDraw = true;
-    let audioPrimed = false;
+    const state = {
+      nextChannelId: 1,
+      playing: false,
+      frozen: false,
+      volume: DEFAULT_VOLUME,
+      pan: 0,
+      speed: DEFAULT_SPEED,
+      windowMs: DEFAULT_WINDOW_MS,
+      sweep: null,
+      lastFrameTime: null,
+      needsDraw: true
+    };
 
-    function clamp(value, min, max) {
-      return Math.min(max, Math.max(min, value));
-    }
-
-    function requestRedraw() {
-      needsDraw = true;
-    }
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    const roundTo = (value, places) => Number(value.toFixed(places));
+    const requestRedraw = () => { state.needsDraw = true; };
 
     // ---------- Audio helpers ----------
 
@@ -672,35 +695,39 @@
       rampRecords.set(param, { from, to: targetValue, t0: startTime, t1: startTime + duration });
     }
 
-    function setGain(node, targetValue) {
-      rampParam(node.gain, targetValue);
+    // Shifting every harmonic n by n times the phase shifts the whole wave, whatever its shape.
+    function makeWave(type, phaseRad) {
+      const real = new Float32Array(HARMONICS + 1);
+      const imag = new Float32Array(HARMONICS + 1);
+      for (let n = 1; n <= HARMONICS; n += 1) {
+        const b = WAVES[type].b(n);
+        real[n] = b * Math.sin(n * phaseRad);
+        imag[n] = b * Math.cos(n * phaseRad);
+      }
+      return audioCtx.createPeriodicWave(real, imag, { disableNormalization: true });
     }
 
-    function primeAudioContext() {
-      if (audioPrimed) return;
-      try {
-        const source = audioCtx.createBufferSource();
-        source.buffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
-        source.connect(audioCtx.destination);
-        source.start(audioCtx.currentTime);
-        source.stop(audioCtx.currentTime + 0.001);
-        audioPrimed = true;
-      } catch (_) {
-        // If priming fails, the normal playback path still runs.
-      }
+    function sweepFrequencyAt(time) {
+      const { from, to, start, end } = state.sweep;
+      return from * Math.pow(to / from, clamp((time - start) / (end - start), 0, 1));
     }
 
     // A voice is one oscillator with its own fade gain, so a channel can swap
     // oscillators with a short crossfade instead of a click.
     function createVoice(channel, startTime, fadeIn) {
       const oscillator = audioCtx.createOscillator();
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(channel.frequency, startTime);
+      oscillator.setPeriodicWave(makeWave(channel.wave, effectivePhase(channel) * Math.PI / 180));
+      if (state.sweep && state.sweep.channel === channel) {
+        const { to, start, end } = state.sweep;
+        const begin = Math.max(startTime, start);
+        oscillator.frequency.setValueAtTime(sweepFrequencyAt(begin), begin);
+        if (end > begin) oscillator.frequency.exponentialRampToValueAtTime(to, end);
+      } else {
+        oscillator.frequency.setValueAtTime(channel.frequency, startTime);
+      }
       const fade = audioCtx.createGain();
       fade.gain.value = fadeIn ? 0 : 1;
-      if (fadeIn) {
-        rampParam(fade.gain, 1, CROSSFADE_S, startTime);
-      }
+      if (fadeIn) rampParam(fade.gain, 1, CROSSFADE_S, startTime);
       oscillator.connect(fade);
       fade.connect(channel.gainNode);
       oscillator.start(startTime);
@@ -711,62 +738,32 @@
       if (!voice) return;
       rampParam(voice.fade.gain, 0, CROSSFADE_S, startTime);
       voice.oscillator.onended = () => {
-        try {
-          voice.oscillator.disconnect();
-          voice.fade.disconnect();
-        } catch (_) {
-          // Already disconnected.
-        }
+        voice.oscillator.disconnect();
+        voice.fade.disconnect();
       };
-      try {
-        voice.oscillator.stop(startTime + CROSSFADE_S + 0.005);
-      } catch (_) {
-        // Already stopped.
-      }
+      voice.oscillator.stop(startTime + CROSSFADE_S + 0.005);
     }
 
-    // Restart every channel's oscillator at the same instant, so channels set to the
-    // same frequency are exactly in (or anti-) phase. Each swap is a crossfade, and the
-    // plots restart at phase zero with the sound.
-    function resyncRunningOscillators() {
-      if (audioCtx.state !== 'running' || channels.length === 0) return;
+    // Restart every channel's oscillator at the same instant, so channels set to the same
+    // frequency keep exactly the phase difference asked for. Each swap is a crossfade, and
+    // the plots restart with the sound.
+    let resyncTimer = 0;
+    function resyncOscillators() {
+      clearTimeout(resyncTimer);
+      resyncTimer = 0;
       const startAt = audioCtx.currentTime + 0.01;
+      const running = audioCtx.state === 'running';
       channels.forEach((channel) => {
+        channel.cycles = 0;
+        if (!running) return;
         const oldVoice = channel.voice;
         channel.voice = createVoice(channel, startAt, Boolean(oldVoice));
         retireVoice(oldVoice, startAt);
-        channel.waveTime = 0;
       });
       requestRedraw();
     }
-
-    function getChannelAmplitude(channel) {
-      if (!channel) return 1;
-      return clamp(Number.isFinite(channel.amplitude) ? channel.amplitude : 1, 0, 1);
-    }
-
-    // Anti-phase inverts the channel gain to -1, so the Web Audio mixer performs real
-    // destructive interference: equal tones in anti-phase on the same speaker sum to zero.
-    function getChannelOutputGain(channel) {
-      if (!channel || !channel.isPlaying) return 0;
-      const polarity = channel.phaseMode === PHASE_MODE_ANTI ? -1 : 1;
-      return polarity * getChannelAmplitude(channel);
-    }
-
-    function setChannelOutputGain(channel) {
-      if (channel && channel.gainNode) {
-        setGain(channel.gainNode, getChannelOutputGain(channel));
-      }
-    }
-
-    function formatPan(pan) {
-      if (Math.abs(pan) < 0.001) return 'Center';
-      return (pan < 0 ? 'L ' : 'R ') + Math.round(Math.abs(pan) * 100) + '%';
-    }
-
-    function snapPan(rawPan) {
-      const pan = Number.isFinite(rawPan) ? rawPan : 0;
-      return clamp(Math.round(pan * 20) / 20, -1, 1);
+    function resyncSoon() {
+      if (!resyncTimer) resyncTimer = setTimeout(resyncOscillators, RESYNC_THROTTLE_MS);
     }
 
     // Equal-power gains of a StereoPannerNode fed a mono signal.
@@ -784,363 +781,204 @@
       return [left * Math.cos(pan * Math.PI / 2), right + left * Math.sin(pan * Math.PI / 2)];
     }
 
-    // How much of a channel reaches each speaker after its own pan and the master pan.
     function getChannelSpeakerGains(channel) {
-      if (!channel.panner) {
-        return stereoPanner ? monoPanGains(masterPan) : [1, 1];
-      }
-      const [left, right] = monoPanGains(channel.pan);
-      return stereoPanner ? stereoPanGains(left, right, masterPan) : [left, right];
+      if (!masterPanner) return [1, 1];
+      const [left, right] = monoPanGains(channel.pan / 100);
+      return stereoPanGains(left, right, state.pan / 100);
     }
 
-    // Two tones can line up and add, so keep the worst-case peak at each
-    // speaker at or below 1 (full scale), allowing for every pan setting.
-    function updateChannelBusNormalization() {
+    // Two tones can line up and add, so the worst-case peak at each speaker is kept at or
+    // below full scale, allowing for volume and every pan setting. Volume and reduction
+    // share one gain, so changing both together cannot overshoot.
+    function updateOutputGain() {
       let peakLeft = 0;
       let peakRight = 0;
       channels.forEach((channel) => {
-        if (!channel.isPlaying) return;
-        const amplitude = getChannelAmplitude(channel);
+        if (!channel.on) return;
+        const amplitude = channel.level / 100 * WAVES[channel.wave].peak;
         const [left, right] = getChannelSpeakerGains(channel);
-        peakLeft += amplitude * Math.abs(left);
-        peakRight += amplitude * Math.abs(right);
+        peakLeft += amplitude * left;
+        peakRight += amplitude * right;
       });
-      const peak = Math.max(peakLeft, peakRight);
-      setGain(channelBus, peak > 1 ? 1 / peak : 1);
+      const volume = state.volume / 100;
+      const reduction = Math.min(1, 1 / Math.max(1e-9, volume * Math.max(peakLeft, peakRight)));
+      rampParam(outputGain.gain, volume * reduction);
+      const percent = Math.round(reduction * 100);
+      $('reducedChip').textContent = percent < 100 ? `Output reduced to ${percent}%` : '';
     }
 
+    function setChannelOutputGain(channel) {
+      rampParam(channel.gainNode.gain, channel.on ? channel.level / 100 : 0);
+    }
+
+    // resume() can stay pending for ever when the browser blocks sound, so it gets a time limit.
     async function ensureAudioContext() {
-      if (audioCtx.state === 'running') {
-        primeAudioContext();
-        if (channels.some((channel) => !channel.voice)) {
-          syncPhaseModesToReference();
-        }
-        return true;
-      }
-      try {
-        await audioCtx.resume();
-      } catch (_) {
-        // Retry once; iPad Safari can transiently reject the first resume attempt.
-      }
       if (audioCtx.state !== 'running') {
         try {
-          await audioCtx.resume();
+          await Promise.race([audioCtx.resume(), new Promise((resolve) => setTimeout(resolve, 1500))]);
         } catch (_) {
-          // Reported as blocked below.
+          // Reported below.
         }
       }
       const running = audioCtx.state === 'running';
-      if (running) {
-        primeAudioContext();
-        syncPhaseModesToReference();
-      }
+      audioMessage.textContent = running ? '' : 'Sound is blocked. Press Play to try again.';
+      if (running && channels.some((channel) => !channel.voice)) resyncOscillators();
       return running;
     }
 
-    function setAudioBlockedHint() {
-      transportHint.textContent = AUDIO_BLOCKED_HINT;
-    }
+    audioCtx.addEventListener('statechange', () => {
+      if (state.playing && audioCtx.state !== 'running') {
+        setPlaying(false);
+        audioMessage.textContent = 'Sound was interrupted. Press Play to resume.';
+      }
+    });
 
-    function setAudioReadyHint() {
-      transportHint.textContent = DEFAULT_TRANSPORT_HINT;
+    // ---------- Slider and number rows ----------
+
+    // One line: label, slider, typed value, unit and a reset shown only when the value has changed.
+    function makeRow(host, options) {
+      const { label, name = label, unit, min, max, places = 0, value: initial, log, sliderStep = 1, apply, commit } = options;
+      const row = document.createElement('div');
+      row.className = 'control-row';
+      row.innerHTML = '<label class="row-label"></label><input type="range"><input class="num" type="number"><span class="unit"></span><button class="row-reset" type="button"></button>';
+      const [labelEl, slider, number, unitEl, reset] = row.children;
+      const id = 'control-' + (makeRow.count = (makeRow.count || 0) + 1);
+      const LOG_STEPS = 1000;
+      let value = initial;
+      labelEl.textContent = label;
+      labelEl.htmlFor = number.id = id;
+      unitEl.textContent = unit;
+      number.min = min;
+      number.max = max;
+      number.step = 'any';
+      if (min >= 0) number.inputMode = places ? 'decimal' : 'numeric';
+      slider.min = log ? 0 : min;
+      slider.max = log ? LOG_STEPS : max;
+      slider.step = log ? 1 : sliderStep;
+      if (options.title) slider.title = options.title;
+      reset.innerHTML = svgIcon('reset');
+
+      const toSlider = (v) => (log ? Math.log(v / min) / Math.log(max / min) * LOG_STEPS : v);
+      const fromSlider = (v) => (log ? Number((min * Math.pow(max / min, v / LOG_STEPS)).toPrecision(2)) : v);
+      function set(raw, fromDrag) {
+        value = roundTo(clamp(Number.isFinite(raw) ? raw : value, min, max), places);
+        if (!fromDrag) slider.value = toSlider(value);
+        number.value = String(value);
+        slider.setAttribute('aria-valuetext', `${value} ${unit}`);
+        reset.classList.toggle('is-default', value === initial);
+        apply(value);
+      }
+      function setName(text) {
+        number.setAttribute('aria-label', text);
+        slider.setAttribute('aria-label', text + ' slider');
+        reset.setAttribute('aria-label', 'Reset ' + text);
+        reset.title = 'Reset ' + text;
+      }
+      slider.addEventListener('input', () => set(fromSlider(parseFloat(slider.value)), true));
+      slider.addEventListener('dblclick', () => set(initial));
+      number.addEventListener('change', () => { set(parseFloat(number.value)); if (commit) commit(); });
+      number.addEventListener('keydown', (event) => { if (event.key === 'Enter') number.blur(); });
+      reset.addEventListener('click', () => { set(initial); number.focus({ preventScroll: true }); if (matchMedia('(pointer: coarse)').matches) number.blur(); });
+      setName(name);
+      host.append(row);
+      return {
+        set, setName,
+        setDisabled(disabled) {
+          [slider, number, reset].forEach((control) => { control.disabled = disabled; });
+        },
+        init() { set(initial); }
+      };
     }
 
     // ---------- Phase ----------
 
-    function getPhaseOffsetForMode(mode) {
-      return mode === PHASE_MODE_ANTI ? Math.PI : 0;
+    function frequenciesMatch() {
+      return channels.length === 2 && channels[0].frequency === channels[1].frequency && !state.sweep;
     }
 
-    function updateChannelPhaseToggle(channel) {
-      const isSecondChannel = channels[1] === channel;
-      channel.phaseGroup.hidden = !isSecondChannel;
-      channel.phaseInputs.forEach((input) => {
-        input.checked = input.value === channel.phaseMode;
-      });
+    // A phase difference lasts only while both frequencies are equal.
+    function effectivePhase(channel) {
+      return channels[1] === channel && frequenciesMatch() ? channel.phase : 0;
     }
 
-    function syncPhaseModesToReference(options = {}) {
-      if (channels.length === 0) return;
+    function syncPhaseUi() {
       channels.forEach((channel, index) => {
-        if (index === 0) {
-          channel.phaseMode = PHASE_MODE_IN;
-        } else if (channel.phaseMode !== PHASE_MODE_ANTI) {
-          channel.phaseMode = PHASE_MODE_IN;
-        }
-        channel.phaseOffsetRad = getPhaseOffsetForMode(channel.phaseMode);
-        updateChannelPhaseToggle(channel);
-        setChannelOutputGain(channel);
+        channel.phaseGroup.hidden = index === 0;
+        const enabled = frequenciesMatch();
+        channel.phaseGroup.title = enabled ? 'Relative to Channel 1' : 'Needs both channels at the same frequency';
+        channel.phaseRow.setDisabled(!enabled);
+        channel.phaseGroup.querySelectorAll('[data-phase]').forEach((button) => {
+          button.disabled = !enabled;
+          button.setAttribute('aria-pressed', String(enabled && Number(button.dataset.phase) === channel.phase));
+        });
       });
-      if (options.resyncAudio !== false) {
-        resyncRunningOscillators();
-      }
-      requestRedraw();
-    }
-
-    function setChannelPhaseMode(channel, mode) {
-      if (!channel) return;
-      channel.phaseMode = channel !== channels[0] && mode === PHASE_MODE_ANTI ? PHASE_MODE_ANTI : PHASE_MODE_IN;
-      syncPhaseModesToReference();
     }
 
     // ---------- Channel values ----------
 
-    function freqToSlider(frequency) {
-      return Math.round((Math.log(frequency) - LOG_FREQ_MIN) / (LOG_FREQ_MAX - LOG_FREQ_MIN) * FREQ_SLIDER_STEPS);
-    }
-
+    const FREQ_SLIDER_STEPS = 5000;
+    const FREQ_LOG_RANGE = Math.log(MAX_FREQUENCY_HZ / MIN_FREQUENCY_HZ);
+    const freqToSlider = (frequency) => Math.log(frequency / MIN_FREQUENCY_HZ) / FREQ_LOG_RANGE * FREQ_SLIDER_STEPS;
     function sliderToFreq(value) {
-      return Math.exp(LOG_FREQ_MIN + (value / FREQ_SLIDER_STEPS) * (LOG_FREQ_MAX - LOG_FREQ_MIN));
+      const frequency = MIN_FREQUENCY_HZ * Math.exp(value / FREQ_SLIDER_STEPS * FREQ_LOG_RANGE);
+      const step = frequency < 100 ? 0.1 : frequency < 1000 ? 1 : frequency < 10000 ? 10 : 100;
+      return Math.round(frequency / step) * step;
     }
 
-    // options.fromSlider leaves the slider where the pointer put it (log steps are finer
-    // than 1 Hz at low frequencies); options.skipResync is for drags and held steppers.
+    function showFrequency(channel, fromSlider) {
+      if (!fromSlider) channel.freqSlider.value = String(freqToSlider(channel.frequency));
+      channel.freqNumber.value = String(roundTo(channel.frequency, 1));
+      channel.freqSlider.setAttribute('aria-valuetext', `${roundTo(channel.frequency, 1)} Hz`);
+      updateBeat();
+    }
+
+    // options.fromSlider leaves the slider where the pointer put it; options.skipResync is
+    // for drags and held steppers.
     function applyFrequency(channel, rawFrequency, options = {}) {
-      const frequency = Math.round(clamp(Number.isFinite(rawFrequency) ? rawFrequency : channel.frequency, MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ));
-      channel.frequency = frequency;
-      if (channel.voice) {
-        channel.voice.oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
-      }
-      if (!options.fromSlider) {
-        channel.freqSlider.value = String(freqToSlider(frequency));
-      }
-      channel.freqNumber.value = String(frequency);
+      if (state.sweep) stopSweep();
+      const frequency = Number.isFinite(rawFrequency) ? rawFrequency : channel.frequency;
+      channel.frequency = roundTo(clamp(frequency, MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ), 1);
+      if (channel.voice) channel.voice.oscillator.frequency.setValueAtTime(channel.frequency, audioCtx.currentTime);
+      showFrequency(channel, options.fromSlider);
+      syncPhaseUi();
       requestRedraw();
-      if (!options.skipResync) {
-        resyncRunningOscillators();
-      }
+      if (!options.skipResync) resyncOscillators();
     }
 
     function stepFrequency(channel, direction, size, options) {
       const current = channel.frequency;
-      const next = direction > 0
-        ? Math.floor(current / size) * size + size
-        : Math.ceil(current / size) * size - size;
+      const next = size === 1
+        ? current + direction
+        : direction > 0 ? Math.floor(current / size) * size + size : Math.ceil(current / size) * size - size;
       applyFrequency(channel, next, options);
-    }
-
-    function applyAmplitudePercent(channel, rawPercent) {
-      const percent = clamp(Number.isFinite(rawPercent) ? Math.round(rawPercent) : 100, 0, 100);
-      channel.amplitude = percent / 100;
-      channel.levelSlider.value = String(percent);
-      channel.levelValue.textContent = percent + '%';
-      setChannelOutputGain(channel);
-      updateChannelBusNormalization();
-      requestRedraw();
-    }
-
-    function updateChannelPanUi(channel) {
-      if (!channel.panner) {
-        channel.panValueBtn.textContent = 'N/A';
-        return;
-      }
-      channel.panSlider.value = String(channel.pan);
-      channel.panValueBtn.textContent = formatPan(channel.pan);
-      channel.panValueBtn.setAttribute('aria-label', `${channel.name} pan ${formatPan(channel.pan)}. Press to center.`);
-    }
-
-    function applyChannelPan(channel, rawPan) {
-      if (!channel || !channel.panner) return;
-      channel.pan = snapPan(rawPan);
-      rampParam(channel.panner.pan, channel.pan);
-      updateChannelPanUi(channel);
-      updateChannelBusNormalization();
-    }
-
-    function applyMasterPan(rawPan) {
-      if (!stereoPanner) return;
-      masterPan = snapPan(rawPan);
-      panningSlider.value = String(masterPan);
-      rampParam(stereoPanner.pan, masterPan);
-      updateControlReadouts();
-      updateChannelBusNormalization();
-    }
-
-    // ---------- Readouts and state ----------
-
-    function formatSpeed(value) {
-      if (Math.abs(value - 1) < 0.005) return '1×';
-      return (value >= 1 ? value.toFixed(2) : String(Number(value.toPrecision(2)))) + '×';
-    }
-
-    function formatWindow(seconds) {
-      const ms = seconds * 1000;
-      if (ms < 1) return ms.toFixed(2) + ' ms';
-      if (ms < 10) return ms.toFixed(1) + ' ms';
-      return Math.round(ms) + ' ms';
-    }
-
-    function updateControlReadouts() {
-      volumeValue.textContent = Math.round(parseFloat(volumeSlider.value) * 100) + '%';
-      panningValue.textContent = stereoPanner ? formatPan(masterPan) : 'N/A';
-      timeScaleValue.textContent = formatSpeed(timeScale);
-      zoomScaleValue.textContent = formatWindow(BASE_WINDOW * zoomScale);
-      requestRedraw();
-    }
-
-    function refreshChannelTitles() {
-      channels.forEach((channel, index) => {
-        const name = `Channel ${index + 1}`;
-        channel.name = name;
-        channel.card.dataset.index = String(index);
-        channel.title.textContent = name;
-        channel.freqSlider.setAttribute('aria-label', `${name} frequency`);
-        channel.freqNumber.setAttribute('aria-label', `${name} frequency in hertz`);
-        channel.freqDown.setAttribute('aria-label', `Lower ${name} frequency`);
-        channel.freqUp.setAttribute('aria-label', `Raise ${name} frequency`);
-        channel.levelSlider.setAttribute('aria-label', `${name} level`);
-        channel.panSlider.setAttribute('aria-label', `${name} pan`);
-        channel.phaseGroup.setAttribute('aria-label', `${name} phase relative to Channel 1`);
-        channel.removeBtn.setAttribute('aria-label', `Remove ${name}`);
-        channel.removeBtn.title = `Remove ${name}`;
-        updateChannelPanUi(channel);
-        syncChannelUi(channel);
-      });
-    }
-
-    function syncChannelUi(channel) {
-      let state = 'paused';
-      let label = 'Paused';
-      if (channel.isPlaying && combinedPlaying) {
-        state = 'playing';
-        label = 'Playing';
-      } else if (channel.isPlaying) {
-        state = 'ready';
-        label = 'Ready';
-      }
-      channel.card.dataset.state = state;
-      channel.stateChip.className = 'state-chip ' + state;
-      channel.stateChip.textContent = label;
-      channel.stateChip.title = state === 'ready' ? 'On, waiting for Combined Output to play' : '';
-
-      setIconButton(channel.toggleBtn, channel.isPlaying ? 'Pause' : 'Play', channel.isPlaying ? 'pause' : 'play');
-      channel.toggleBtn.setAttribute('aria-label', `${channel.isPlaying ? 'Pause' : 'Play'} ${channel.name || 'channel'}`);
-      requestRedraw();
-    }
-
-    function syncCombinedUi() {
-      if (channels.length === 0) {
-        combinedStateChip.className = 'state-chip';
-        combinedStateChip.textContent = 'No channels';
-      } else if (combinedPlaying) {
-        combinedStateChip.className = 'state-chip playing';
-        combinedStateChip.textContent = 'Playing';
-      } else {
-        combinedStateChip.className = 'state-chip';
-        combinedStateChip.textContent = 'Paused';
-      }
-      setIconButton(toggleCombinedBtn, combinedPlaying ? 'Pause' : 'Play', combinedPlaying ? 'pause' : 'play');
-      toggleCombinedBtn.classList.toggle('is-playing', combinedPlaying);
-      toggleCombinedBtn.disabled = channels.length === 0;
-      requestRedraw();
-    }
-
-    function refreshSummary() {
-      const activeCount = channels.filter((channel) => channel.isPlaying).length;
-      activeSummary.textContent = `${activeCount} of ${channels.length} channel${channels.length === 1 ? '' : 's'} on`;
-      updateChannelBusNormalization();
-
-      const reachedMaxChannels = channels.length >= MAX_CHANNELS;
-      addChannelBtn.disabled = reachedMaxChannels;
-      addChannelSlot.hidden = reachedMaxChannels;
-      addChannelBtn.querySelector('span').textContent = channels.length === 0 ? 'Add Channel' : `Add Channel ${channels.length + 1}`;
-
-      if (channels.length === 0 && combinedPlaying) {
-        combinedPlaying = false;
-        setGain(combinedGain, 0);
-      }
-      syncCombinedUi();
-      requestAnimationFrame(resizeAllCanvases);
-    }
-
-    // ---------- Channels ----------
-
-    async function toggleChannel(channel) {
-      const ready = await ensureAudioContext();
-      if (!ready) {
-        setAudioBlockedHint();
-        return;
-      }
-      setAudioReadyHint();
-      channel.isPlaying = !channel.isPlaying;
-      setChannelOutputGain(channel);
-      if (channel.isPlaying && channels.length > 1) {
-        resyncRunningOscillators();
-      }
-      syncChannelUi(channel);
-      refreshSummary();
-    }
-
-    function removeChannel(channel) {
-      const index = channels.indexOf(channel);
-      if (index === -1) return;
-      channels.splice(index, 1);
-
-      // Fade out before disconnecting, so removing a sounding channel does not click.
-      setGain(channel.gainNode, 0);
-      const voice = channel.voice;
-      channel.voice = null;
-      retireVoice(voice, audioCtx.currentTime + 0.015);
-      setTimeout(() => {
-        try {
-          channel.gainNode.disconnect();
-          if (channel.panner) channel.panner.disconnect();
-        } catch (_) {
-          // Already disconnected.
-        }
-      }, 80);
-
-      canvasObserver.unobserve(channel.canvas);
-      channel.card.remove();
-
-      refreshChannelTitles();
-      syncPhaseModesToReference();
-      refreshSummary();
-      if (channels.length === 0) {
-        renderEmptyState();
-      }
-    }
-
-    function renderEmptyState() {
-      if ($('emptyState')) return;
-      const empty = document.createElement('p');
-      empty.id = 'emptyState';
-      empty.textContent = 'No channels yet. Add a channel to begin mixing.';
-      addChannelSlot.prepend(empty);
-    }
-
-    function clearEmptyState() {
-      const empty = $('emptyState');
-      if (empty) empty.remove();
     }
 
     function bindFrequencyStepper(channel, button, direction) {
       let holdTimer = 0;
-      let repeatDelay = STEPPER_REPEAT_START_MS;
+      let repeatDelay = REPEAT_START_MS;
       let repeats = 0;
       let holding = false;
-      const stepSize = () => (repeats > 40 ? 100 : repeats > 12 ? 10 : 1);
       const repeat = () => {
         repeats += 1;
-        stepFrequency(channel, direction, stepSize(), { skipResync: true });
-        repeatDelay = Math.max(STEPPER_REPEAT_MIN_MS, repeatDelay * 0.85);
+        stepFrequency(channel, direction, repeats > 40 ? 100 : repeats > 12 ? 10 : 1, { skipResync: true });
+        repeatDelay = Math.max(REPEAT_MIN_MS, repeatDelay * 0.85);
         holdTimer = setTimeout(repeat, repeatDelay);
       };
       const stopHold = () => {
         if (!holding) return;
         holding = false;
         clearTimeout(holdTimer);
-        resyncRunningOscillators();
+        resyncOscillators();
       };
       button.addEventListener('pointerdown', (event) => {
-        if (button.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
         event.preventDefault();
         holding = true;
         repeats = 0;
-        repeatDelay = STEPPER_REPEAT_START_MS;
+        repeatDelay = REPEAT_START_MS;
         stepFrequency(channel, direction, 1, { skipResync: true });
         clearTimeout(holdTimer);
-        holdTimer = setTimeout(repeat, STEPPER_HOLD_DELAY_MS);
+        holdTimer = setTimeout(repeat, HOLD_DELAY_MS);
       });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach((type) => button.addEventListener(type, stopHold));
       button.addEventListener('click', (event) => {
@@ -1149,221 +987,386 @@
       });
     }
 
-    function addChannel(options = {}) {
-      if (channels.length >= MAX_CHANNELS) {
-        refreshSummary();
-        return false;
-      }
-      clearEmptyState();
+    function updateBeat() {
+      const both = channels.length === 2 && channels.every((channel) => channel.on);
+      const difference = both ? roundTo(Math.abs(channels[0].frequency - channels[1].frequency), 1) : 0;
+      const beats = difference <= MAX_BEAT_HZ && channels.every((channel) => channel.wave === 'sine');
+      $('beatReadout').hidden = fitBeatsBtn.hidden = !both;
+      $('beatLabel').textContent = beats ? 'Beat frequency' : 'Frequency difference';
+      $('beatValue').textContent = `${difference} Hz`;
+      fitBeatsBtn.disabled = difference === 0 || !beats;
+    }
 
-      const channel = {
-        id: nextChannelId,
-        name: 'Channel',
-        frequency: Math.round(clamp(Number.isFinite(options.frequency) ? options.frequency : 440, MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ)),
-        amplitude: Number.isFinite(options.amplitude) ? clamp(options.amplitude, 0, 1) : 1,
-        isPlaying: options.isPlaying === undefined ? true : Boolean(options.isPlaying),
-        waveTime: channels[0] ? channels[0].waveTime : 0,
-        phaseMode: PHASE_MODE_IN,
-        phaseOffsetRad: 0,
-        pan: snapPan(options.pan),
-        voice: null
-      };
-      nextChannelId += 1;
+    // ---------- Sweep ----------
 
-      channel.gainNode = audioCtx.createGain();
-      channel.gainNode.gain.value = 0;
-      let panner = null;
-      if (supportsStereoPanner) {
-        try {
-          panner = audioCtx.createStereoPanner();
-          panner.pan.value = channel.pan;
-        } catch (_) {
-          panner = null;
-        }
-      }
-      if (panner) {
-        channel.gainNode.connect(panner);
-        panner.connect(channelBus);
-      } else {
-        channel.gainNode.connect(channelBus);
-      }
-      channel.panner = panner;
+    function readSweepField(id, min, max) {
+      const input = $(id);
+      const raw = parseFloat(input.value);
+      const value = roundTo(clamp(Number.isFinite(raw) ? raw : SWEEP_DEFAULTS[id], min, max), 1);
+      input.value = String(value);
+      return value;
+    }
 
-      const card = channelTemplate.content.firstElementChild.cloneNode(true);
+    async function startSweep() {
+      const channel = channels[Number(sweepChannel.value)];
+      if (!channel) return;
+      if (!await ensureAudioContext()) return;
+      const from = readSweepField('sweepFrom', MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ);
+      const to = readSweepField('sweepTo', MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ);
+      const seconds = readSweepField('sweepTime', 1, 300);
+      if (!channels.includes(channel)) return;
+      const start = audioCtx.currentTime + 0.01;
+      state.sweep = { channel, from, to, start, end: start + seconds };
+      channel.frequency = from;
+      if (!channel.on) setChannelOn(channel, true);
+      setPlaying(true);
+      syncPhaseUi();
+      showFrequency(channel);
+      setIconButton(sweepBtn, 'Stop sweep', 'stop');
+    }
+
+    // The channel keeps the frequency the sweep had reached, so a resonance can be read off.
+    function stopSweep() {
+      if (!state.sweep) return;
+      const { channel } = state.sweep;
+      channel.frequency = roundTo(sweepFrequencyAt(audioCtx.currentTime), 1);
+      state.sweep = null;
+      setIconButton(sweepBtn, 'Start sweep', 'play');
+      if (channel.voice) {
+        const param = channel.voice.oscillator.frequency;
+        param.cancelScheduledValues(0);
+        param.setValueAtTime(channel.frequency, audioCtx.currentTime);
+      }
+      showFrequency(channel);
+      syncPhaseUi();
+      resyncOscillators();
+    }
+
+    // ---------- Channels ----------
+
+    function setChannelOn(channel, on) {
+      channel.on = on;
+      channel.toggleBtn.setAttribute('aria-checked', String(on));
+      channel.toggleText.textContent = on ? 'On' : 'Off';
+      setChannelOutputGain(channel);
+      updateOutputGain();
+      updateBeat();
+      requestRedraw();
+    }
+
+    function refreshChannels() {
+      channels.forEach((channel, index) => {
+        const name = `Channel ${index + 1}`;
+        channel.card.dataset.index = String(index);
+        channel.title.textContent = name;
+        channel.waveSelect.setAttribute('aria-label', `${name} waveform`);
+        channel.toggleBtn.setAttribute('aria-label', name);
+        channel.freqSlider.setAttribute('aria-label', `${name} frequency slider`);
+        channel.freqNumber.setAttribute('aria-label', `${name} frequency in hertz`);
+        channel.freqDown.setAttribute('aria-label', `Lower ${name} frequency`);
+        channel.freqUp.setAttribute('aria-label', `Raise ${name} frequency`);
+        channel.presets.setAttribute('aria-label', `${name} frequency presets`);
+        channel.canvas.setAttribute('aria-label', `${name} waveform`);
+        channel.levelRow.setName(`${name} level`);
+        channel.panRow.setName(`${name} pan`);
+        channel.phaseRow.setName(`${name} phase`);
+        channel.removeBtn.setAttribute('aria-label', `Remove ${name}`);
+        channel.removeBtn.title = `Remove ${name}`;
+      });
+      if (channels[0]) channels[0].phaseRow.set(0);
+
+      const selected = clamp(Number(sweepChannel.value) || 0, 0, Math.max(0, channels.length - 1));
+      sweepChannel.innerHTML = channels.map((_, index) => `<option value="${index}">Channel ${index + 1}</option>`).join('');
+      sweepChannel.value = String(selected);
+      sweepChannel.disabled = sweepBtn.disabled = toggleCombinedBtn.disabled = channels.length === 0;
+
+      addChannelSlot.hidden = channels.length >= MAX_CHANNELS;
+      addChannelBtn.querySelector('span').textContent = channels.length === 0 ? 'Add Channel' : `Add Channel ${channels.length + 1}`;
+      if (channels.length === 0 && state.playing) setPlaying(false);
+      syncPhaseUi();
+      updateOutputGain();
+      updateBeat();
+      resyncOscillators();
+      requestAnimationFrame(resizeAllCanvases);
+    }
+
+    function removeChannel(channel) {
+      stopSweep();
+      channels.splice(channels.indexOf(channel), 1);
+      // Fade out before disconnecting, so removing a sounding channel does not click.
+      rampParam(channel.gainNode.gain, 0);
+      retireVoice(channel.voice, audioCtx.currentTime + 0.015);
+      channel.voice = null;
+      setTimeout(() => {
+        channel.gainNode.disconnect();
+        if (channel.panner) channel.panner.disconnect();
+      }, 80);
+      canvasObserver.unobserve(channel.canvas);
+      channel.card.remove();
+      refreshChannels();
+      (addChannelBtn.offsetParent ? addChannelBtn : toggleCombinedBtn).focus({ preventScroll: true });
+    }
+
+    function addChannel() {
+      if (channels.length >= MAX_CHANNELS) return;
+      stopSweep();
+      const card = $('channelTemplate').content.firstElementChild.cloneNode(true);
       const part = (role) => card.querySelector(`[data-role="${role}"]`);
-      Object.assign(channel, {
-        card,
+      const channel = {
+        frequency: DEFAULT_FREQUENCY_HZ, wave: 'sine', level: 100, pan: 0, phase: 0, on: true,
+        cycles: 0, voice: null, card,
+        gainNode: audioCtx.createGain(),
+        panner: supportsStereoPanner ? audioCtx.createStereoPanner() : null,
         title: part('title'),
-        stateChip: part('state'),
-        phaseGroup: part('phase'),
+        waveSelect: part('wave'),
         toggleBtn: part('toggle'),
+        toggleText: part('toggle-text'),
         removeBtn: part('remove'),
         freqSlider: part('freq-slider'),
         freqNumber: part('freq-number'),
         freqDown: part('freq-down'),
         freqUp: part('freq-up'),
-        levelSlider: part('level'),
-        levelValue: part('level-value'),
-        panSlider: part('pan'),
-        panValueBtn: part('pan-value'),
+        presets: part('presets'),
+        phaseGroup: part('phase-group'),
         canvas: part('canvas')
-      });
+      };
       channel.ctx = channel.canvas.getContext('2d');
-      channel.phaseInputs = Array.from(channel.phaseGroup.querySelectorAll('input'));
-      channel.phaseInputs.forEach((input) => { input.name = 'phase-' + channel.id; });
+      channel.gainNode.gain.value = 0;
+      if (channel.panner) {
+        channel.gainNode.connect(channel.panner);
+        channel.panner.connect(outputGain);
+      } else {
+        channel.gainNode.connect(outputGain);
+      }
 
-      const ids = { 'freq-number': 'freq-number-', level: 'level-', pan: 'pan-' };
-      Object.keys(ids).forEach((role) => { part(role).id = ids[role] + channel.id; });
-      part('freq-label').htmlFor = 'freq-number-' + channel.id;
-      part('level-label').htmlFor = 'level-' + channel.id;
-      part('pan-label').htmlFor = 'pan-' + channel.id;
-      channel.levelValue.htmlFor = 'level-' + channel.id;
-
+      channel.freqNumber.id = 'freq-number-' + state.nextChannelId;
+      part('freq-label').htmlFor = channel.freqNumber.id;
+      state.nextChannelId += 1;
       channel.freqNumber.min = String(MIN_FREQUENCY_HZ);
       channel.freqNumber.max = String(MAX_FREQUENCY_HZ);
-      channel.freqNumber.value = String(channel.frequency);
-      channel.freqSlider.value = String(freqToSlider(channel.frequency));
-      channel.levelSlider.value = String(Math.round(channel.amplitude * 100));
-      channel.levelValue.textContent = Math.round(channel.amplitude * 100) + '%';
-      channel.panSlider.value = String(channel.pan);
-      if (!panner) {
-        channel.panSlider.disabled = true;
-        channel.panValueBtn.disabled = true;
-        channel.panValueBtn.title = 'Panning is not supported in this browser';
-      }
+
+      channel.levelRow = makeRow(part('mix'), {
+        label: 'Level', unit: '%', min: 0, max: 100, value: 100,
+        apply(value) {
+          channel.level = value;
+          setChannelOutputGain(channel);
+          updateOutputGain();
+          requestRedraw();
+        }
+      });
+      channel.panRow = makeRow(part('mix'), {
+        label: 'Pan', unit: '%', min: -100, max: 100, value: 0, sliderStep: 5, title: 'Left is negative, right is positive',
+        apply(value) {
+          channel.pan = value;
+          if (channel.panner) rampParam(channel.panner.pan, value / 100);
+          updateOutputGain();
+        }
+      });
+      channel.panRow.setDisabled(!channel.panner);
+      channel.phaseRow = makeRow(part('phase-row'), {
+        label: 'Phase', unit: '°', min: 0, max: 360, value: 0,
+        apply(value) {
+          if (value === channel.phase) return;
+          channel.phase = value;
+          syncPhaseUi();
+          resyncSoon();
+        }
+      });
 
       channelsList.insertBefore(card, addChannelSlot);
       canvasObserver.observe(channel.canvas);
 
+      channel.waveSelect.addEventListener('change', () => {
+        channel.wave = channel.waveSelect.value;
+        updateOutputGain();
+        updateBeat();
+        resyncOscillators();
+      });
       channel.freqSlider.addEventListener('input', () => {
         applyFrequency(channel, sliderToFreq(parseFloat(channel.freqSlider.value)), { fromSlider: true, skipResync: true });
       });
-      channel.freqSlider.addEventListener('change', () => {
-        applyFrequency(channel, channel.frequency, { fromSlider: true });
-      });
-      channel.freqNumber.addEventListener('change', () => {
-        applyFrequency(channel, parseFloat(channel.freqNumber.value));
-      });
-      channel.freqNumber.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') channel.freqNumber.blur();
-      });
+      channel.freqSlider.addEventListener('change', () => resyncOscillators());
+      channel.freqNumber.addEventListener('change', () => applyFrequency(channel, parseFloat(channel.freqNumber.value)));
+      channel.freqNumber.addEventListener('keydown', (event) => { if (event.key === 'Enter') channel.freqNumber.blur(); });
       bindFrequencyStepper(channel, channel.freqDown, -1);
       bindFrequencyStepper(channel, channel.freqUp, 1);
-
-      channel.levelSlider.addEventListener('input', () => {
-        applyAmplitudePercent(channel, parseFloat(channel.levelSlider.value));
+      channel.presets.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        applyFrequency(channel, button.dataset.hz ? Number(button.dataset.hz) : channel.frequency * Number(button.dataset.octave));
       });
-      channel.panSlider.addEventListener('input', () => {
-        applyChannelPan(channel, parseFloat(channel.panSlider.value));
+      channel.phaseGroup.querySelectorAll('[data-phase]').forEach((button) => {
+        button.addEventListener('click', () => channel.phaseRow.set(Number(button.dataset.phase)));
       });
-      channel.panSlider.addEventListener('dblclick', () => applyChannelPan(channel, 0));
-      channel.panValueBtn.addEventListener('click', () => applyChannelPan(channel, 0));
-      channel.phaseInputs.forEach((input) => {
-        input.addEventListener('change', () => {
-          if (input.checked) setChannelPhaseMode(channel, input.value);
-        });
-      });
-      channel.toggleBtn.addEventListener('click', () => toggleChannel(channel));
+      channel.toggleBtn.addEventListener('click', () => setChannelOn(channel, !channel.on));
       channel.removeBtn.addEventListener('click', () => removeChannel(channel));
 
       channels.push(channel);
-      refreshChannelTitles();
-      syncPhaseModesToReference();
-      refreshSummary();
-      return true;
+      [channel.levelRow, channel.panRow, channel.phaseRow].forEach((row) => row.init());
+      showFrequency(channel);
+      setChannelOn(channel, true);
+      refreshChannels();
     }
 
-    async function toggleCombined() {
+    // ---------- Transport ----------
+
+    function setPlaying(playing) {
+      if (!playing) stopSweep();
+      state.playing = playing;
+      if (playing) resyncOscillators();
+      rampParam(transportGain.gain, playing ? 1 : 0);
+      if (!playing) setFrozen(false);
+      freezeBtn.disabled = !playing;
+      setIconButton(toggleCombinedBtn, playing ? 'Pause' : 'Play', playing ? 'pause' : 'play');
+      toggleCombinedBtn.classList.toggle('is-playing', playing);
+      requestRedraw();
+    }
+
+    function setFrozen(frozen) {
+      state.frozen = frozen;
+      freezeBtn.setAttribute('aria-pressed', String(frozen));
+      requestRedraw();
+    }
+
+    async function togglePlaying() {
       if (channels.length === 0) return;
-      if (!combinedPlaying) {
-        const ready = await ensureAudioContext();
-        if (!ready) {
-          setAudioBlockedHint();
-          syncCombinedUi();
-          return;
-        }
-        setAudioReadyHint();
-        if (channels.length > 1) {
-          resyncRunningOscillators();
-        }
+      if (state.playing) {
+        setPlaying(false);
+      } else if (await ensureAudioContext() && channels.length > 0) {
+        setPlaying(true);
       }
-      combinedPlaying = !combinedPlaying;
-      setGain(combinedGain, combinedPlaying ? 1 : 0);
-      syncCombinedUi();
-      channels.forEach(syncChannelUi);
+    }
+
+    function resetAll() {
+      setPlaying(false);
+      while (channels.length) removeChannel(channels[channels.length - 1]);
+      Object.keys(SWEEP_DEFAULTS).forEach((id) => { $(id).value = String(SWEEP_DEFAULTS[id]); });
+      masterRows.forEach((row) => row.init());
+      sweepChannel.value = '0';
+      audioMessage.textContent = '';
+      addChannel();
+      $('resetBtn').focus({ preventScroll: true });
     }
 
     // ---------- Drawing ----------
 
-    function getCssVar(name) {
-      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    }
-
-    let cachedThemeColors = null;
+    let themeColors = null;
     function getThemeColors() {
-      if (!cachedThemeColors) {
-        cachedThemeColors = {
-          canvasBg: getCssVar('--canvas-bg'),
-          axisLine: getCssVar('--axis-line'),
-          textMuted: getCssVar('--text-muted'),
-          channelLines: [getCssVar('--ch1-line'), getCssVar('--ch2-line')],
-          combinedLine: getCssVar('--combined-line')
+      if (!themeColors) {
+        const styles = getComputedStyle(document.documentElement);
+        const color = (name) => styles.getPropertyValue(name).trim();
+        themeColors = {
+          background: color('--canvas-bg'), grid: color('--line'), axis: color('--line-strong'), text: color('--ink-2'),
+          channels: [color('--ch1-line'), color('--ch2-line')], combined: color('--combined-line')
         };
       }
-      return cachedThemeColors;
+      return themeColors;
     }
-
-    new MutationObserver(() => {
-      cachedThemeColors = null;
-      requestRedraw();
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.addEventListener('panphy:theme-change', () => {
-      cachedThemeColors = null;
+      themeColors = null;
       requestRedraw();
     });
 
-    function prepareCanvas(ctx, canvas, colors) {
-      const dpr = window.devicePixelRatio || 1;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const width = canvas._cssWidth || 1;
-      const height = canvas._cssHeight || 1;
-      ctx.fillStyle = colors.canvasBg;
-      ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = colors.axisLine;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(0, height / 2);
-      ctx.lineTo(width, height / 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      return { width, height };
+    function niceStep(span, target) {
+      const raw = span / target;
+      const power = Math.pow(10, Math.floor(Math.log10(raw)));
+      return [1, 2, 5, 10].find((factor) => factor * power >= raw * 0.999) * power;
     }
 
-    // Draws a signal across the plot; sampleAt(fraction) gives values in [-scale, scale].
-    // One sample per pixel would show a false (aliased) wave at high frequencies, so the
-    // line is sampled about 24 times per cycle. Once a pixel column holds two or more
-    // whole cycles, each column is drawn from its minimum to its maximum instead,
-    // which is the true envelope.
-    function plotSignal(ctx, width, height, sampleAt, cyclesAcross, scale, color, dimmed) {
-      const columns = Math.max(2, Math.round(width));
-      const cyclesPerColumn = cyclesAcross / columns;
-      const middle = height / 2;
-      const amplitude = middle * 0.88;
-      const toY = (value) => middle - (value / scale) * amplitude;
+    // Draws the axes and returns the plot area. Time runs left to right from the left edge.
+    // scale is the amplitude at the top of the axis, fixed so levels can be compared.
+    function prepareCanvas(ctx, canvas, scale, named, colors) {
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas._cssWidth || 1;
+      const height = canvas._cssHeight || 1;
+      const labelled = height >= 80;
+      named = named && height >= 120;
+      const area = { left: labelled ? (named ? 46 : 28) : 4, top: 8 };
+      area.width = Math.max(1, width - area.left - 14);
+      area.height = Math.max(1, height - area.top - (labelled ? (named ? 36 : 20) : 6));
+      area.middle = area.top + area.height / 2;
+      area.unit = area.height / 2 / (scale * 1.08);
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = colors.background;
+      ctx.fillRect(0, 0, width, height);
+      ctx.font = '11px "IBM Plex Mono", monospace';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = colors.text;
+      ctx.strokeStyle = colors.grid;
+
+      const seconds = state.windowMs >= 1000;
+      const span = seconds ? state.windowMs / 1000 : state.windowMs;
+      const step = niceStep(span, clamp(Math.floor(area.width / 70), 2, 10));
+      const places = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let i = 0; i * step <= span * 1.0001; i += 1) {
+        const x = Math.round(area.left + i * step / span * area.width) + 0.5;
+        ctx.strokeStyle = i === 0 ? colors.axis : colors.grid;
+        ctx.beginPath();
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.top + area.height);
+        ctx.stroke();
+        if (labelled) ctx.fillText((i * step).toFixed(places), x, area.top + area.height + 5);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let value = -scale; value <= scale; value += 1) {
+        const y = Math.round(area.middle - value * area.unit) + 0.5;
+        ctx.strokeStyle = value === 0 ? colors.axis : colors.grid;
+        ctx.beginPath();
+        ctx.moveTo(area.left, y);
+        ctx.lineTo(area.left + area.width, y);
+        ctx.stroke();
+        if (labelled) ctx.fillText(value < 0 ? '−' + -value : String(value), area.left - 6, y);
+      }
+      if (labelled && named) {
+        ctx.font = '600 12px Figtree, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(seconds ? 'Time (s)' : 'Time (ms)', area.left + area.width / 2, height - 5);
+        ctx.save();
+        ctx.translate(14, area.middle);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText('Amplitude', 0, 0);
+        ctx.restore();
+      }
+      return area;
+    }
+
+    function makeSampler(channel, frequency, startCycles) {
+      const shape = WAVES[channel.wave].shape;
+      const amplitude = channel.level / 100;
+      const offset = startCycles + effectivePhase(channel) / 360;
+      const cyclesAcross = frequency * state.windowMs / 1000;
+      return (fraction) => {
+        const cycles = offset + fraction * cyclesAcross;
+        return amplitude * shape(cycles - Math.floor(cycles));
+      };
+    }
+
+    // One sample per pixel would show a false (aliased) wave at high frequencies, so the
+    // line is sampled many times per cycle. Once a pixel column holds two or more whole
+    // cycles, each column is drawn from its minimum to its maximum instead, which is the
+    // true envelope; uneven sample spacing keeps that from aliasing too.
+    function plotSignal(ctx, area, sampleAt, cyclesAcross, color, dimmed) {
+      const columns = Math.max(2, Math.round(area.width));
+      const cyclesPerColumn = cyclesAcross / columns;
+      const toY = (value) => area.middle - value * area.unit;
       ctx.save();
-      ctx.globalAlpha = dimmed ? 0.45 : 1;
+      ctx.beginPath();
+      ctx.rect(area.left, area.top, area.width, area.height);
+      ctx.clip();
+      ctx.globalAlpha = dimmed ? 0.55 : 1;
       ctx.strokeStyle = color;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       if (cyclesPerColumn < 2) {
-        const points = Math.max(columns, Math.ceil(cyclesAcross * 24));
+        const points = Math.max(columns * 2, Math.ceil(cyclesAcross * 24));
         ctx.lineWidth = cyclesPerColumn < 0.25 ? 2 : 1.25;
         for (let i = 0; i <= points; i += 1) {
-          const fraction = i / points;
-          const y = toY(sampleAt(fraction));
-          if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(fraction * width, y);
+          ctx.lineTo(area.left + i / points * area.width, toY(sampleAt(i / points)));
         }
       } else {
         const subSamples = Math.min(96, Math.ceil(cyclesPerColumn * 6) + 2);
@@ -1372,102 +1375,66 @@
           let low = Infinity;
           let high = -Infinity;
           for (let k = 0; k < subSamples; k += 1) {
-            const value = sampleAt((x + k / (subSamples - 1)) / columns);
+            const jitter = (k * 0.6180339887) % 1;
+            const value = sampleAt((x + (k + jitter) / subSamples) / columns);
             if (value < low) low = value;
             if (value > high) high = value;
           }
-          ctx.moveTo(x + 0.5, toY(high));
-          ctx.lineTo(x + 0.5, toY(low));
+          ctx.moveTo(area.left + x + 0.5, toY(high));
+          ctx.lineTo(area.left + x + 0.5, toY(low));
         }
       }
       ctx.stroke();
       ctx.restore();
     }
 
-    function drawLabel(ctx, text, x, y, align, colors) {
-      ctx.font = '11px "IBM Plex Mono", monospace';
-      ctx.textAlign = align;
-      const textWidth = ctx.measureText(text).width;
-      const left = align === 'right' ? x - textWidth : x;
-      ctx.fillStyle = colors.canvasBg;
-      ctx.fillRect(left - 5, y - 12, textWidth + 10, 17);
-      ctx.fillStyle = colors.textMuted;
-      ctx.fillText(text, x, y);
-    }
-
-    function drawChannelWave(channel, index, colors) {
-      const { width, height } = prepareCanvas(channel.ctx, channel.canvas, colors);
-      const timeWindow = BASE_WINDOW * zoomScale;
-      const omega = 2 * Math.PI * channel.frequency;
-      const amplitude = getChannelAmplitude(channel);
-      const phase = channel.phaseOffsetRad || 0;
-      const animated = combinedPlaying && channel.isPlaying;
-      plotSignal(
-        channel.ctx, width, height,
-        (fraction) => amplitude * Math.sin(omega * (channel.waveTime - fraction * timeWindow) + phase),
-        channel.frequency * timeWindow, 1,
-        colors.channelLines[index] || colors.channelLines[0],
-        !animated
-      );
-    }
-
-    function drawCombinedWave(colors) {
-      const { width, height } = prepareCanvas(combinedCtx, combinedCanvas, colors);
-      const activeChannels = channels.filter((channel) => channel.isPlaying);
-      if (activeChannels.length === 0) {
-        combinedCtx.fillStyle = colors.textMuted;
+    function drawPlots() {
+      const colors = getThemeColors();
+      const seconds = state.windowMs / 1000;
+      const active = [];
+      channels.forEach((channel, index) => {
+        const sampleAt = makeSampler(channel, channel.frequency, channel.cycles);
+        const area = prepareCanvas(channel.ctx, channel.canvas, 1, false, colors);
+        plotSignal(channel.ctx, area, sampleAt, channel.frequency * seconds, colors.channels[index], !channel.on);
+        if (channel.on) active.push({ sampleAt, frequency: channel.frequency });
+      });
+      const area = prepareCanvas(combinedCtx, combinedCanvas, 2, true, colors);
+      if (active.length === 0) {
+        combinedCtx.fillStyle = colors.text;
         combinedCtx.textAlign = 'center';
-        combinedCtx.font = '13px "IBM Plex Mono", monospace';
-        combinedCtx.fillText('No channels on', width / 2, height / 2 - 10);
-        combinedCtx.fillText('Press Play on a channel to add it to the mix', width / 2, height / 2 + 14);
+        combinedCtx.font = '600 13px Figtree, sans-serif';
+        combinedCtx.fillText('No channels on', area.left + area.width / 2, area.middle - 10);
         return;
       }
-      const timeWindow = BASE_WINDOW * zoomScale;
-      const terms = activeChannels.map((channel) => ({
-        amplitude: getChannelAmplitude(channel),
-        omega: 2 * Math.PI * channel.frequency,
-        phase: channel.phaseOffsetRad || 0,
-        waveTime: channel.waveTime
-      }));
-      const scale = Math.max(1, terms.reduce((total, term) => total + term.amplitude, 0));
-      const maxFrequency = Math.max(...activeChannels.map((channel) => channel.frequency));
-      plotSignal(
-        combinedCtx, width, height,
-        (fraction) => {
-          let sum = 0;
-          for (const term of terms) {
-            sum += term.amplitude * Math.sin(term.omega * (term.waveTime - fraction * timeWindow) + term.phase);
-          }
-          return sum;
-        },
-        maxFrequency * timeWindow, scale, colors.combinedLine, !combinedPlaying
-      );
-      drawLabel(combinedCtx, formatWindow(timeWindow) + ' across', width - 10, height - 10, 'right', colors);
+      const sum = (fraction) => active.reduce((total, { sampleAt }) => total + sampleAt(fraction), 0);
+      plotSignal(combinedCtx, area, sum, Math.max(...active.map(({ frequency }) => frequency)) * seconds, colors.combined, false);
     }
 
     function draw(timestamp) {
       requestAnimationFrame(draw);
-      const deltaSeconds = lastFrameTime === null ? 0 : Math.min((timestamp - lastFrameTime) / 1000, 0.1);
-      lastFrameTime = timestamp;
+      const deltaSeconds = state.lastFrameTime === null ? 0 : Math.min((timestamp - state.lastFrameTime) / 1000, 0.1);
+      state.lastFrameTime = timestamp;
 
-      const animating = combinedPlaying && channels.some((channel) => channel.isPlaying);
+      if (state.sweep) {
+        const now = audioCtx.currentTime;
+        if (now >= state.sweep.end) {
+          stopSweep();
+        } else {
+          const { channel } = state.sweep;
+          channel.frequency = sweepFrequencyAt(now);
+          showFrequency(channel);
+        }
+      }
+      const animating = state.playing && !state.frozen;
       if (animating) {
-        const step = deltaSeconds * timeScale;
         channels.forEach((channel) => {
-          if (!channel.isPlaying) return;
-          channel.waveTime += step;
-          // Wrap by a whole number of cycles to keep precision without a phase jump.
-          const wrapAt = 1e5 / Math.max(1, channel.frequency);
-          if (channel.waveTime > wrapAt) channel.waveTime -= wrapAt;
+          channel.cycles = (channel.cycles + deltaSeconds * state.speed * channel.frequency) % 1;
         });
       }
       // Redraw only while animating or after a change, to save battery.
-      if (!animating && !needsDraw) return;
-      needsDraw = false;
-
-      const colors = getThemeColors();
-      channels.forEach((channel, index) => drawChannelWave(channel, index, colors));
-      drawCombinedWave(colors);
+      if (!animating && !state.needsDraw) return;
+      state.needsDraw = false;
+      drawPlots();
     }
 
     function resizeCanvas(canvas) {
@@ -1485,69 +1452,72 @@
     }
 
     function resizeAllCanvases() {
-      resizeCanvas(combinedCanvas);
-      channels.forEach((channel) => resizeCanvas(channel.canvas));
+      [combinedCanvas, ...channels.map((channel) => channel.canvas)].forEach(resizeCanvas);
     }
 
-    const canvasObserver = new ResizeObserver((entries) => {
-      entries.forEach(({ target }) => resizeCanvas(target));
-    });
+    const canvasObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => resizeCanvas(target)));
 
     // ---------- Controls ----------
 
-    addChannelBtn.addEventListener('click', async () => {
-      const ready = await ensureAudioContext();
-      if (!ready) {
-        setAudioBlockedHint();
-        return;
+    const masterControls = $('masterControls');
+    const volumeRow = makeRow(masterControls, {
+      label: 'Volume', unit: '%', min: 0, max: 100, value: DEFAULT_VOLUME,
+      apply(value) { state.volume = value; updateOutputGain(); }
+    });
+    const panRow = makeRow(masterControls, {
+      label: 'Pan', name: 'Master pan', unit: '%', min: -100, max: 100, value: 0, sliderStep: 5,
+      title: 'Pans the whole mix: left is negative, right is positive',
+      apply(value) {
+        state.pan = value;
+        if (masterPanner) rampParam(masterPanner.pan, value / 100);
+        updateOutputGain();
       }
-      setAudioReadyHint();
-      addChannel({ frequency: 440, isPlaying: true });
     });
-
-    toggleCombinedBtn.addEventListener('click', () => {
-      toggleCombined();
+    const speedRow = makeRow(masterControls, {
+      label: 'Speed', name: 'Animation speed', unit: '×', min: 0.0001, max: 10, places: 4, value: DEFAULT_SPEED, log: true,
+      title: 'Speed of the drawing compared with real time; the sound is unchanged',
+      apply(value) { state.speed = value; }
     });
-
-    volumeSlider.addEventListener('input', () => {
-      setGain(volumeGain, parseFloat(volumeSlider.value));
-      updateControlReadouts();
+    const windowRow = makeRow(masterControls, {
+      label: 'Time shown', unit: 'ms', min: 0.1, max: MAX_WINDOW_MS, places: 2, value: DEFAULT_WINDOW_MS, log: true,
+      title: 'Time across the width of each plot',
+      apply(value) { state.windowMs = value; requestRedraw(); }
     });
+    const masterRows = [volumeRow, panRow, speedRow, windowRow];
+    if (!masterPanner) panRow.setDisabled(true);
 
-    panningSlider.addEventListener('input', () => applyMasterPan(parseFloat(panningSlider.value)));
-    panningSlider.addEventListener('dblclick', () => applyMasterPan(0));
-
-    function applyTimeScale(sliderValue) {
-      timeScaleSlider.value = String(sliderValue);
-      timeScale = Math.pow(10, sliderValue);
-      updateControlReadouts();
-    }
-    timeScaleSlider.addEventListener('input', () => applyTimeScale(parseFloat(timeScaleSlider.value)));
-    timeScaleSlider.addEventListener('dblclick', () => applyTimeScale(0));
-
-    function applyZoom(sliderValue) {
-      zoomScaleSlider.value = String(sliderValue);
-      zoomScale = Math.min(50, Math.pow(10, sliderValue));
-      updateControlReadouts();
-    }
-    zoomScaleSlider.addEventListener('input', () => applyZoom(parseFloat(zoomScaleSlider.value)));
-    zoomScaleSlider.addEventListener('dblclick', () => applyZoom(0));
+    toggleCombinedBtn.addEventListener('click', togglePlaying);
+    freezeBtn.addEventListener('click', () => setFrozen(!state.frozen));
+    $('resetBtn').addEventListener('click', resetAll);
+    sweepBtn.addEventListener('click', () => { if (state.sweep) stopSweep(); else startSweep(); });
+    ['sweepFrom', 'sweepTo', 'sweepTime'].forEach((id) => {
+      const [min, max] = id === 'sweepTime' ? [1, 300] : [MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ];
+      $(id).min = min;
+      $(id).max = max;
+      $(id).addEventListener('change', () => readSweepField(id, min, max));
+      $(id).addEventListener('keydown', (event) => { if (event.key === 'Enter') $(id).blur(); });
+    });
+    addChannelBtn.addEventListener('click', async () => {
+      if (await ensureAudioContext()) addChannel();
+    });
+    fitBeatsBtn.addEventListener('click', () => {
+      const difference = Math.abs(channels[0].frequency - channels[1].frequency);
+      if (difference > 0) {
+        windowRow.set(2000 / difference);
+        resyncOscillators();
+      }
+    });
 
     document.addEventListener('keydown', (event) => {
-      if (event.code !== 'Space' || event.repeat) return;
-      const target = event.target;
-      const tag = target && target.tagName ? target.tagName.toUpperCase() : '';
-      if (INTERACTIVE_TAGS.has(tag) || (target.closest && target.closest('a, summary, label, [contenteditable]'))) return;
+      if (event.code !== 'Space' || event.repeat || event.target.closest?.('input, select, textarea, button, a, label')) return;
       event.preventDefault();
-      toggleCombined();
+      togglePlaying();
     });
 
     canvasObserver.observe(combinedCanvas);
-    resizeCanvas(combinedCanvas);
-    updateControlReadouts();
-    syncCombinedUi();
-    renderEmptyState();
-    addChannel({ frequency: 440, isPlaying: true });
+    masterRows.forEach((row) => row.init());
+    setPlaying(false);
+    addChannel();
     requestAnimationFrame(draw);
     })();
   </script>
