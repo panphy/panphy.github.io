@@ -1,6 +1,6 @@
 # PanPhyCircuits
 
-A circuit builder and simulator for GCSE and IB Physics. Entry point: `sandboxes/panphycircuits.html`, listed under Sandboxes on the homepage. Plain HTML, CSS and classic scripts; no build step. It works offline: every file here is in `ASSETS_TO_CACHE` in `sw.js` and in the page's offline requirements in `index.html`, so add new files to both and bump `BUILD_ID`.
+A circuit builder and simulator for physics. Entry point: `sandboxes/panphycircuits.html`, listed under Sandboxes on the homepage. Plain HTML, CSS and classic scripts; no build step. It works offline: every file here is in `ASSETS_TO_CACHE` in `sw.js` and in the page's offline requirements in `index.html`, so add new files to both and bump `BUILD_ID`.
 
 ## Structure
 
