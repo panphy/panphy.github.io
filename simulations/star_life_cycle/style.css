@@ -258,7 +258,7 @@ body.viewer-expanded { overflow: hidden; }
 .view-tools { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 .view-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 6px 12px; border: 1px solid var(--space-border); border-radius: 12px; background: var(--space-panel); color: var(--space-text); font-size: .85rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .view-tools button[hidden] { display: none; }
-.view-tools #fullscreen { --panphy-fs-size: 48px; padding: 0 !important; background: var(--space-panel) !important; border-radius: 12px !important; }
+.view-tools #fullscreen { --panphy-fs-size: 48px; padding: 0 !important; background: var(--space-panel) !important; border-radius: 12px !important; color: var(--space-text) !important; }
 #big-play { position: absolute; z-index: 3; left: 50%; top: 54%; width: 88px; height: 88px; margin: -44px; padding: 0; border: 0; border-radius: 50%; background: var(--brand-accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 8px color-mix(in srgb, var(--brand-accent), transparent 75%), 0 8px 30px rgba(0, 0, 0, .6); }
 #big-play[hidden] { display: none; }
 #big-play:hover { filter: brightness(1.1); }
@@ -322,12 +322,12 @@ aside p { color: var(--text-secondary); font-size: .92rem; margin: 0 0 12px; }
 aside p b { color: var(--text-main); }
 aside .tagline { color: var(--text-main); font-weight: 600; font-size: 1rem; margin-bottom: 16px; }
 aside .note { font-size: .82rem; padding-left: 12px; border-left: 2px solid var(--input-border); }
-aside.swap > :not(.fate) { animation: notes-in .45s ease both; }
+aside.swap > :not(.fate, .side-controls) { animation: notes-in .45s ease both; }
 /* Side by side, the 3D view sets the height and the notes scroll inside it, so the page does not jump when the notes change length. */
 @media (min-width: 1280px) {
   aside { contain: size; overflow-y: auto; }
   /* The outcome stays in view while the notes scroll under it. */
-  aside .fate { position: sticky; top: 0; z-index: 1; margin: 0 0 16px !important; box-shadow: 0 -18px 0 var(--card-bg), 0 8px 0 var(--card-bg); }
+  aside > .fate { position: sticky; top: 0; z-index: 1; margin: 0 0 16px !important; box-shadow: 0 -18px 0 var(--card-bg), 0 8px 0 var(--card-bg); }
   aside::after { content: ''; display: block; position: sticky; bottom: -18px; height: 40px; margin-top: -40px; background: linear-gradient(transparent, var(--card-bg)); pointer-events: none; }
 }
 @keyframes notes-in { from { opacity: 0; transform: translateY(6px); } }
@@ -411,8 +411,10 @@ footer a { min-height: 48px; display: inline-flex; align-items: center; }
   .timeline { display: contents; }
   #scrub { grid-column: 2; grid-row: 1; }
   .deck .play { grid-row: 1; height: 48px; }
-  .stages { grid-column: 1 / -1; grid-row: 2; grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .stages button { height: 52px; }
+  .stages { grid-column: 1 / -1; grid-row: 2; grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 74px); }
+  .stages button { height: 74px; padding: 4px 4px 7px; }
+  .stages button > strong { font-size: .69rem; }
+  .stages button > span { font-size: .64rem; }
   .toolbar { grid-column: 1 / -1; grid-template-columns: 1.6fr repeat(3, 1fr); }
   .speed { grid-column: auto; min-width: 144px; }
   .under-readout { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; position: static; margin-top: 10px; font-size: .68rem; color: var(--space-text); }
@@ -420,19 +422,50 @@ footer a { min-height: 48px; display: inline-flex; align-items: center; }
   #under { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   #under .overlay { position: static; width: auto; color: var(--space-text); }
   #under .balance { grid-column: 1 / -1; }
+  #under .balance p { min-height: 2.7em; }
   #under .true-scale figcaption { height: calc(4 * 1.35em); }
   aside, .card { padding: 18px; }
   .fate-band i { display: none; }
   .durations td:last-child { white-space: normal; }
 }
 @media (max-width: 480px) {
-  .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fate-band span { min-height: 18px; padding: 0; font-size: 0; }
   .fate-key { display: flex; }
+}
+/* Fullscreen. The star fills the height; on wide screens the controls and notes share the right-hand column. */
+.fs-mass { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--card-border); }
+.fs-mass[hidden] { display: none; }
+.fs-mass .mass-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.fs-mass .mass-entry label { width: 100%; height: auto; }
+.workspace .fs-mass .fate { margin: 0; font-size: .82rem; }
+.fs-mass .presets { margin: 0; gap: 4px; }
+.fs-mass .presets button { padding: 4px 8px; font-size: .74rem; }
+.workspace.is-fullscreen .mass-panel { display: none; }
+@media (max-width: 899px) {
+  .workspace.is-fullscreen aside { display: none; }
+  .workspace.is-fullscreen .side-controls { display: flex; flex-direction: column; }
+  .workspace.is-fullscreen .fs-mass { order: 1; margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--card-border); }
+}
+@media (min-width: 900px) {
+  .workspace.is-fullscreen { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 30vw, 460px); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .workspace.is-fullscreen .viewer-panel { order: 0; }
+  .workspace.is-fullscreen #viewer { flex: 1; height: auto; min-height: 0; margin: 0; }
+  .workspace.is-fullscreen aside { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px; border-top: 0; border-left: 1px solid var(--card-border); }
+  aside .side-controls { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--card-border); }
+  aside .side-controls p { color: var(--text-main); }
+  aside .live { background: var(--muted-bg); font-size: .82rem; margin-bottom: 8px; }
+  aside .deck { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+  aside .timeline { display: contents; }
+  aside #scrub { grid-column: 2; grid-row: 1; }
+  aside .deck .play { grid-row: 1; height: 48px; }
+  aside .stages { grid-column: 1 / -1; grid-row: 2; grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 72px); }
+  aside .stages button { height: 72px; padding: 4px 5px 7px; }
+  aside .toolbar { grid-column: 1 / -1; grid-template-columns: 1.6fr repeat(3, 1fr); }
+  aside .speed { grid-column: auto; min-width: 144px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .switch.nudge { animation: none; }
   .toolbar button, .switch-track, .switch-track::after { transition: none; }
-  aside.swap > :not(.fate) { animation: none; }
+  aside.swap > :not(.fate, .side-controls) { animation: none; }
   #balance-fill, #balance-marker { transition: none; }
 }

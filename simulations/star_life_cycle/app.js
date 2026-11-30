@@ -858,7 +858,7 @@ function applyVisuals(st, dt, time) {
 
 /* ───────────────────────── Interface ───────────────────────── */
 
-const context = st => ({ M: state.mass, life: state.life, ms: state.life.ms, stage: st.stage, st, gas: state.gas });
+const context = (st, M = state.mass, life = state.life) => ({ M, life, ms: life.ms, stage: st.stage, st, gas: state.gas });
 const compactYears = y => fmt.years(y).replace(' years', ' yr');
 const chipDuration = stage => {
   if (stage.id === 'sn') return 'seconds, then months';
@@ -876,6 +876,17 @@ let notesKey = '';
 let liveDirty = true;
 // A change of mass keeps the stage, or moves to the one that plays the same part in the new star's life.
 const SIMILAR_STAGES = [['rgb', 'blue', 'sg', 'late'], ['pn', 'sn'], ['wd', 'ns', 'bh']];
+
+// What becomes of a star of this mass, and how its core compares with the two limits.
+function fateText(M, life) {
+  const universe = life.outlivesUniverse ? ` That is ${fmt.sig(life.yearsToRemnant / 1.38e10, 2)} times the present age of the universe.` : '';
+  const limit = {
+    whiteDwarf: `below the Chandrasekhar limit of about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>`,
+    neutronStar: `between the Chandrasekhar limit (about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>) and the Oppenheimer–Volkoff limit (about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>)`,
+    blackHole: `above the Oppenheimer–Volkoff limit of about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>`
+  }[life.fate];
+  return `A star with a starting mass of <b>${fmt.mass(M)}</b> shines for about ${fmt.years(life.yearsToRemnant)} and ends as a <b>${FATE[life.fate].name}</b>. Its core mass is ${fmt.mass(life.remnant)}, ${limit}.${universe}`;
+}
 
 function setMass(mass, keepInput = false) {
   const M = clamp(Number(mass.toPrecision(3)), MASS_MIN, MASS_MAX);
@@ -900,13 +911,7 @@ function setMass(mass, keepInput = false) {
   const fate = FATE[life.fate];
   const fateBox = $('fate');
   fateBox.style.setProperty('--fate-color', fate.color);
-  const universe = life.outlivesUniverse ? ` That is ${fmt.sig(life.yearsToRemnant / 1.38e10, 2)} times the present age of the universe.` : '';
-  const limit = {
-    whiteDwarf: `below the Chandrasekhar limit of about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>`,
-    neutronStar: `between the Chandrasekhar limit (about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>) and the Oppenheimer–Volkoff limit (about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>)`,
-    blackHole: `above the Oppenheimer–Volkoff limit of about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>`
-  }[life.fate];
-  fateBox.innerHTML = `A star with a starting mass of <b>${fmt.mass(M)}</b> shines for about ${fmt.years(life.yearsToRemnant)} and ends as a <b>${fate.name}</b>. Its core mass is ${fmt.mass(life.remnant)}, ${limit}.${universe}`;
+  fateBox.innerHTML = fateText(M, life);
 
   $('stages').innerHTML = life.stages.map((stage, i) => `<li><button type="button" data-index="${i}"><strong>${stageName(stage)}</strong><span>${chipDuration(stage)}</span><i></i></button></li>`).join('');
   $('scrub').max = life.stages.length;
@@ -921,7 +926,6 @@ function setMass(mass, keepInput = false) {
     const duration = stage.id === 'sn' ? 'under a second, then months' : last ? 'no end' : fmt.years(stage.years);
     return `<tr data-index="${i}"><td><i style="background:${STAGE_COLOR[stage.id]}"></i></td><td>${stageName(stage)}</td><td>${duration}${percent}</td></tr>`;
   }).join('');
-  liveDirty = true;
   $('life-caption').textContent = `This star spends ${fmt.sig(life.ms.years / life.yearsToRemnant * 100, 2)}% of its life on the main sequence. That is why most of the stars in the sky are main sequence stars.`;
 
   shownStage = -1;
@@ -997,29 +1001,53 @@ function renderStageNotes(st) {
   document.querySelectorAll('#durations tr').forEach((row, i) => row.classList.toggle('current', i === stage.index));
 }
 
-const liveText = st => {
+const liveText = (st, M, life) => {
   const notes = STAGES[st.stage.id];
-  return notes.live ? notes.live(context(st)) : `<b>${stageName(st.stage)}.</b> ${notes.tagline}`;
+  return notes.live ? notes.live(context(st, M, life)) : `<b>${stageName(st.stage)}.</b> ${notes.tagline}`;
 };
-// Keep the line under the 3D view as tall as its longest message in this life, so the controls below it never move.
-const liveProbe = $('live').cloneNode();
-liveProbe.removeAttribute('id');
-liveProbe.removeAttribute('role');
-liveProbe.setAttribute('aria-hidden', 'true');
-liveProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;min-height:0;margin:0';
-function reserveLive() {
-  const live = $('live');
-  const width = live.getBoundingClientRect().width;
-  if (!width) return;
-  const texts = new Set();
-  for (let s = 0; s < state.life.stages.length; s += 0.05) texts.add(liveText(lifeState(state.life, s)));
-  live.after(liveProbe);
-  liveProbe.style.width = `${width}px`;
-  let height = 0;
-  texts.forEach(text => { liveProbe.innerHTML = text; height = Math.max(height, liveProbe.offsetHeight); });
-  liveProbe.remove();
-  live.style.minHeight = `${height}px`;
+// The line under the 3D view and the outcome keep the height of their longest text for any star at any age, so
+// nothing around them moves when the mass or the stage changes. Only the longest texts are worth measuring.
+const longest = texts => {
+  const plain = document.createElement('div');
+  const length = html => { plain.innerHTML = html; return plain.textContent.length; };
+  return [...new Set(texts)].map(html => [length(html), html]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(item => item[1]);
+};
+let reservedTexts = null;
+function textsToReserve() {
+  const lives = MASS_STEPS.map(M => [M, buildLife(M)]);
+  const lines = [];
+  lives.forEach(([M, life]) => {
+    for (let s = 0; s < life.stages.length; s += 0.05) lines.push(liveText(lifeState(life, s), M, life));
+  });
+  // Every mass the slider can reach, to two significant figures.
+  const fates = [];
+  for (let step = -1; step <= 2; step += 0.005) {
+    const M = Number((10 ** step).toPrecision(2));
+    fates.push(fateText(M, buildLife(M)));
+  }
+  return { live: longest(lines), fate: longest(fates) };
 }
+function reserveHeight(box, texts) {
+  const { width } = box.getBoundingClientRect();
+  if (!width) return;
+  const probe = box.cloneNode();
+  probe.removeAttribute('id');
+  probe.removeAttribute('role');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;min-height:0;margin:0';
+  probe.style.width = `${width}px`;
+  box.after(probe);
+  let height = 0;
+  texts.forEach(text => { probe.innerHTML = text; height = Math.max(height, probe.offsetHeight); });
+  probe.remove();
+  box.style.minHeight = `${height}px`;
+}
+function reserveLive() {
+  reservedTexts ??= textsToReserve();
+  reserveHeight($('live'), reservedTexts.live);
+  reserveHeight($('fate'), reservedTexts.fate);
+}
+document.fonts.ready.then(() => { liveDirty = true; });
 
 function renderLayers(st) {
   const layers = currentLayers(st);
@@ -1378,6 +1406,41 @@ const workspace = $('workspace');
 const notes = $('notes');
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
+// Fullscreen hides the mass panel, so it borrows the stepper, outcome and example stars for the top of the
+// controls. On wide screens the controls then move into the right-hand column, leaving the star the full height.
+// Otherwise the outcome heads the notes when they are beside the star, or stays with the mass controls.
+const wideQuery = window.matchMedia('(min-width: 900px)');
+const sideBySide = window.matchMedia('(min-width: 1280px)');
+const viewerPanel = $('viewer-panel');
+const sideControls = $('side-controls');
+const fsMass = $('fs-mass');
+const massPanel = document.querySelector('.mass-panel');
+const massEntry = document.querySelector('.mass-entry');
+const massHome = massEntry.parentElement;
+const presetsHome = $('presets').parentElement;
+function placeControls() {
+  const expanded = workspace.classList.contains('is-fullscreen');
+  const inSide = expanded && wideQuery.matches;
+  // Elements move only when their place changes, so that they keep keyboard focus.
+  if (inSide && sideControls.parentElement !== notes) notes.prepend(sideControls);
+  else if (!inSide && sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
+  if (expanded && massEntry.parentElement !== fsMass) {
+    fsMass.append(massEntry, $('fate'), $('presets'));
+  } else if (!expanded) {
+    if (massEntry.parentElement === fsMass) {
+      massHome.prepend(massEntry);
+      presetsHome.append($('presets'));
+    }
+    const fateHome = sideBySide.matches ? notes : massPanel;
+    if ($('fate').parentElement !== fateHome) {
+      if (fateHome === notes) notes.prepend($('fate')); else massPanel.append($('fate'));
+    }
+  }
+  fsMass.hidden = !expanded;
+  liveDirty = true;
+}
+[wideQuery, sideBySide].forEach(query => query.addEventListener('change', placeControls));
+placeControls();
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
   workspace.classList.toggle('is-fullscreen', expanded);
@@ -1389,7 +1452,7 @@ function updateFullscreen() {
     ? 'M20 4l-6 6M14 5.5V10h4.5M4 20l6-6M10 18.5V14H5.5'
     : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
   fullscreenButton.setAttribute('aria-pressed', String(expanded));
-  liveDirty = true;
+  placeControls();
 }
 fullscreenButton.addEventListener('click', async () => {
   if (document.fullscreenElement === workspace) {
@@ -1428,13 +1491,6 @@ const insets = [...document.querySelectorAll('.balance, .true-scale, .mini-hr')]
 function placeInsets() {
   (phone.matches ? $('under') : viewer).append(...insets);
 }
-// The outcome heads the notes beside the star; where the notes are below it, it stays with the mass controls.
-const sideBySide = window.matchMedia('(min-width: 1280px)');
-function placeFate() {
-  if (sideBySide.matches) notes.prepend($('fate')); else document.querySelector('.mass-panel').append($('fate'));
-}
-sideBySide.addEventListener('change', placeFate);
-placeFate();
 phone.addEventListener('change', placeInsets);
 placeInsets();
 
@@ -1535,7 +1591,7 @@ function showLayerNotes() {
   const view3d = viewer.getBoundingClientRect();
   const margin = 16;
   // The outcome stays at the top of the pane.
-  const top = Math.max(pane.top, view3d.top, 0) + $('fate').offsetHeight;
+  const top = Math.max(pane.top, view3d.top, 0) + ($('fate').parentElement === aside ? $('fate').offsetHeight : 0);
   if (box.top >= top && box.bottom <= Math.min(pane.bottom, window.innerHeight)) return;
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const paneShift = clamp(box.top - top - margin, -aside.scrollTop, aside.scrollHeight - aside.clientHeight - aside.scrollTop);

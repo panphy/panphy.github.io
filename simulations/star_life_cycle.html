@@ -73,6 +73,7 @@
     <h1 class="banner-title">Life Cycle of a Star</h1>
     <div class="banner-actions">
       <button id="theme-button" type="button" data-panphy-theme-toggle aria-label="Toggle light/dark theme" title="Toggle between light and dark themes"></button>
+      <button type="button" class="panphy-fullscreen-button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
     </div>
   </header>
   <script>window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));</script>
@@ -152,6 +153,7 @@
           </figure>
         </div>
         <div class="side-controls" id="side-controls">
+          <div class="fs-mass" id="fs-mass" role="group" aria-label="Starting mass" hidden></div>
           <p class="live" id="live" role="status"></p>
           <div class="deck">
             <button type="button" id="play" class="play" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg></button>
