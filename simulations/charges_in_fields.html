@@ -59,8 +59,8 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130c">
-  <link rel="stylesheet" href="charges_in_fields/style.css?v=20261130c">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130d">
+  <link rel="stylesheet" href="charges_in_fields/style.css?v=20261130d">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -110,7 +110,7 @@
         <div class="tabs" role="tablist" aria-label="About this simulation">
           <button type="button" role="tab" id="tab-controls" aria-controls="controls-panel" aria-selected="true">Controls</button>
           <button type="button" role="tab" id="tab-data" aria-controls="data-panel" aria-selected="false" tabindex="-1">Data</button>
-          <button type="button" role="tab" id="tab-story" aria-controls="story-panel" aria-selected="false" tabindex="-1">Story</button>
+          <button type="button" role="tab" id="tab-physics" aria-controls="physics-panel" aria-selected="false" tabindex="-1">The Physics</button>
         </div>
         <div class="panel controls" id="controls-panel" role="tabpanel" aria-labelledby="tab-controls">
         <p class="particle-readout" id="particle-readout" role="status">Tap a part to discover its job.</p>
@@ -120,7 +120,7 @@
           <div class="equation" id="equation" aria-live="off"></div>
           <div class="graph" id="graph"><canvas id="graph-canvas" role="img" aria-label="Graph"></canvas></div>
         </div>
-        <div class="panel" id="story-panel" role="tabpanel" aria-labelledby="tab-story" aria-live="polite" hidden>
+        <div class="panel" id="physics-panel" role="tabpanel" aria-labelledby="tab-physics" aria-live="polite" hidden>
         <h2 id="mode-heading"></h2>
         <p id="description"></p>
         <h3>What does it mean?</h3><p id="evidence"></p>
@@ -135,7 +135,7 @@
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
-  <script src="/assets/sim-shell.js?v=20261130c"></script>
-  <script type="module">import('./charges_in_fields/app.js?v=20261130c').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script src="/assets/sim-shell.js?v=20261130d"></script>
+  <script type="module">import('./charges_in_fields/app.js?v=20261130d').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>

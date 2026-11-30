@@ -1304,28 +1304,6 @@ function resetScene() {
   setPlaying(!reducedMotion);
   selectMode(mode, false);
 }
-$('reset').addEventListener('click', resetScene);
-
-function bindStepper(minus, plus, change) {
-  for (const [button, direction] of [[minus, -1], [plus, 1]]) {
-    let delay = null;
-    let timer = null;
-    const stop = () => {
-      clearTimeout(delay);
-      clearInterval(timer);
-      delay = timer = null;
-    };
-    button.addEventListener('pointerdown', event => {
-      if (button.disabled) return;
-      event.preventDefault();
-      change(direction);
-      stop();
-      delay = setTimeout(() => { timer = setInterval(() => change(direction), 110); }, 420);
-    });
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(type, stop);
-    button.addEventListener('click', event => { if (event.detail === 0) change(direction); });
-  }
-}
 function setValue(key, value, { user = false } = {}) {
   const spec = stepperSpec(key);
   const stepped = Math.round((value - spec.min) / spec.step) * spec.step + spec.min;
@@ -1335,8 +1313,7 @@ function setValue(key, value, { user = false } = {}) {
   const input = $(`input-${key}`);
   if (input) {
     input.value = state.values[key].toFixed(spec.decimals);
-    $(`minus-${key}`).disabled = state.values[key] <= spec.min;
-    $(`plus-${key}`).disabled = state.values[key] >= spec.max;
+    $(`slider-${key}`).value = state.values[key];
   }
   onValueChange(key, user, previous !== state.values[key]);
 }
@@ -1396,14 +1373,14 @@ function buildControls() {
   for (const key of config.steppers) {
     const spec = stepperSpec(key);
     const field = document.createElement('div');
-    field.className = 'field setting';
+    field.className = 'field setting ranged';
     field.dataset.setting = key;
     field.setAttribute('role', 'group');
     field.setAttribute('aria-labelledby', `label-${key}`);
-    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><div class="stepper"><button type="button" id="minus-${key}" aria-label="Decrease ${spec.aria.toLowerCase()}">−</button><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" inputmode="decimal" aria-label="${spec.aria}"><button type="button" id="plus-${key}" aria-label="Increase ${spec.aria.toLowerCase()}">+</button></div>`;
+    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" inputmode="decimal" aria-label="${spec.aria}"><input type="range" id="slider-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" aria-label="${spec.aria}">`;
     settings.appendChild(field);
     setMath($(`label-${key}`), spec.label);
-    bindStepper($(`minus-${key}`), $(`plus-${key}`), direction => setValue(key, state.values[key] + direction * spec.step, { user: true }));
+    $(`slider-${key}`).addEventListener('input', event => setValue(key, Number(event.target.value), { user: true }));
     $(`input-${key}`).addEventListener('change', event => setValue(key, Number(event.target.value), { user: true }));
     if (state.values[key] === undefined) state.values[key] = spec.value;
     setValue(key, state.values[key]);

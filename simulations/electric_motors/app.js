@@ -1807,53 +1807,6 @@ function restoreDefaults() {
   Object.assign(state, TOGGLE_DEFAULTS);
   for (const [key, spec] of Object.entries(STEPPERS)) state.values[key] = spec.value;
 }
-$('home-view').addEventListener('click', resetModel);
-// Reset all: the same, with every experiment setting back to its starting value.
-$('reset').addEventListener('click', () => {
-  restoreDefaults();
-  state.showFlow = false;
-  $('show-flow').checked = false;
-  buildControls();
-  resetModel();
-});
-
-// Steppers: one exact step per tap, a steady ramp while held, and typed values kept as typed.
-// A tap acts on release, so a scroll that starts on a button changes nothing.
-function bindStepper(minus, plus, change) {
-  for (const [button, direction] of [[minus, -1], [plus, 1]]) {
-    let delay = null;
-    let timer = null;
-    let ramped = false;
-    const stop = () => {
-      clearTimeout(delay);
-      clearInterval(timer);
-      delay = timer = null;
-    };
-    button.addEventListener('pointerdown', event => {
-      if (button.disabled || event.button > 0) return;
-      stop();
-      ramped = false;
-      delay = setTimeout(() => {
-        ramped = true;
-        change(direction);
-        timer = setInterval(() => change(direction), 110);
-      }, 420);
-    });
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(type, stop);
-    button.addEventListener('contextmenu', event => event.preventDefault());
-    button.addEventListener('click', () => {
-      if (!ramped) change(direction);
-      ramped = false;
-    });
-  }
-}
-// The next whole step above or below the present value, which may itself be a typed in-between value.
-function stepValue(key, direction) {
-  const spec = STEPPERS[key];
-  const position = (state.values[key] - spec.min) / spec.step;
-  const index = direction > 0 ? Math.floor(position + 1e-6) + 1 : Math.ceil(position - 1e-6) - 1;
-  setValue(key, spec.min + index * spec.step);
-}
 function setValue(key, value) {
   const spec = STEPPERS[key];
   // An empty or unreadable entry leaves the value as it was.
@@ -1861,8 +1814,7 @@ function setValue(key, value) {
   const input = $(`input-${key}`);
   if (input) {
     input.value = valueText(key);
-    $(`minus-${key}`).disabled = state.values[key] <= spec.min;
-    $(`plus-${key}`).disabled = state.values[key] >= spec.max;
+    $(`slider-${key}`).value = state.values[key];
   }
   onValueChange(key);
 }
@@ -1885,13 +1837,13 @@ function buildControls() {
   for (const key of config.steppers) {
     const spec = STEPPERS[key];
     const field = document.createElement('div');
-    field.className = 'field setting';
+    field.className = 'field setting ranged';
     field.setAttribute('role', 'group');
     field.setAttribute('aria-labelledby', `label-${key}`);
-    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><div class="stepper"><button type="button" id="minus-${key}" aria-label="Decrease ${spec.aria.toLowerCase()}">−</button><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="any" inputmode="decimal" aria-label="${spec.aria}" title="Type any value from ${spec.min} to ${spec.max}"><button type="button" id="plus-${key}" aria-label="Increase ${spec.aria.toLowerCase()}">+</button></div>`;
+    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="any" inputmode="decimal" aria-label="${spec.aria}" title="Type any value from ${spec.min} to ${spec.max}"><input type="range" id="slider-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" aria-label="${spec.aria}">`;
     settings.appendChild(field);
     setMath($(`label-${key}`), spec.label);
-    bindStepper($(`minus-${key}`), $(`plus-${key}`), direction => stepValue(key, direction));
+    $(`slider-${key}`).addEventListener('input', event => setValue(key, Number(event.target.value)));
     $(`input-${key}`).addEventListener('change', event => setValue(key, event.target.value.trim() === '' ? NaN : Number(event.target.value)));
     setValue(key, state.values[key]);
   }
