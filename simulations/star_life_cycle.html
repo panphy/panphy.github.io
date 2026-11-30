@@ -59,7 +59,7 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="star_life_cycle/style.css">
+  <link rel="stylesheet" href="star_life_cycle/style.css?v=20261130">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -78,47 +78,97 @@
   </header>
   <script>window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));</script>
   <main>
-
     <section class="workspace" id="workspace" aria-label="Star life cycle explorer">
-    <section class="mass-panel" aria-label="Starting mass">
-      <div class="mass-row">
-        <div class="mass-entry">
-          <label for="mass-input" title="1 M☉ is the mass of the Sun. From 0.1 to 100.">Starting mass</label>
-          <div class="stepper">
-            <button type="button" id="mass-down" aria-label="Lower mass">−</button>
-            <input id="mass-input" class="mono" type="number" inputmode="decimal" min="0.1" max="100" step="any" value="1">
-            <span class="unit mono">M<sub>☉</sub></span>
-            <button type="button" id="mass-up" aria-label="Higher mass">+</button>
-          </div>
-
-        </div>
-        <div class="mass-scale">
-          <div class="ticks mono" aria-hidden="true"><span style="--x:0">0.1</span><span style="--x:.3333">1</span><span style="--x:.6667">10</span><span style="--x:1">100</span></div>
-          <div class="band-slider">
-            <div class="fate-band" aria-hidden="true">
-              <span class="band-wd" style="flex:1.903"><b>White dwarf</b><i>below 8</i></span>
-              <span class="band-ns" style="flex:0.398"><b>Neutron star</b><i>8 to 20</i></span>
-              <span class="band-bh" style="flex:0.699"><b>Black hole</b><i>above 20</i></span>
+      <div class="mass-panel" id="mass-panel" role="group" aria-label="Starting mass">
+        <div class="mass-row" id="mass-row">
+          <div class="mass-entry" id="mass-entry">
+            <label for="mass-input" title="1 M☉ is the mass of the Sun. From 0.1 to 100.">Starting mass</label>
+            <div class="stepper">
+              <button type="button" id="mass-down" aria-label="Lower mass">−</button>
+              <input id="mass-input" class="mono" type="number" inputmode="decimal" min="0.1" max="100" step="any" value="1">
+              <span class="unit mono">M<sub>☉</sub></span>
+              <button type="button" id="mass-up" aria-label="Higher mass">+</button>
             </div>
-            <input id="mass-slider" type="range" min="-1" max="2" step="0.005" value="0" aria-label="Starting mass on a logarithmic scale">
-            <output class="mass-bubble mono" id="mass-bubble" for="mass-slider" aria-hidden="true"></output>
           </div>
-          <p class="fate-key"><span>Starting mass:</span><span><i class="band-wd"></i>White dwarf: below 8</span><span><i class="band-ns"></i>Neutron star: 8 to 20</span><span><i class="band-bh"></i>Black hole: above 20</span></p>
-          <div class="presets" id="presets" aria-label="Example stars">
-            <button type="button" data-mass="0.12"><b>0.12</b> Proxima Centauri</button>
-            <button type="button" data-mass="1"><b>1</b> The Sun</button>
-            <button type="button" data-mass="2.1"><b>2.1</b> Sirius A</button>
-            <button type="button" data-mass="5"><b>5</b> Blue-white star</button>
-            <button type="button" data-mass="18"><b>18</b> Betelgeuse</button>
-            <button type="button" data-mass="40"><b>40</b> Blue giant</button>
+          <div class="mass-scale">
+            <div class="band-slider">
+              <div class="fate-band" aria-hidden="true">
+                <span class="band-wd" style="flex:1.903"><b>White dwarf</b><i>below 8</i></span>
+                <span class="band-ns" style="flex:0.398"><b>Neutron star</b><i>8 to 20</i></span>
+                <span class="band-bh" style="flex:0.699"><b>Black hole</b><i>above 20</i></span>
+              </div>
+              <input id="mass-slider" type="range" min="-1" max="2" step="0.005" value="0" aria-label="Starting mass on a logarithmic scale">
+              <output class="mass-bubble mono" id="mass-bubble" for="mass-slider" aria-hidden="true"></output>
+            </div>
           </div>
+          <select id="examples" aria-label="Example stars">
+            <option value="" disabled>Example stars</option>
+            <option value="0.12">Proxima Centauri (0.12)</option>
+            <option value="1">The Sun (1)</option>
+            <option value="2.1">Sirius A (2.1)</option>
+            <option value="5">Blue-white star (5)</option>
+            <option value="18">Betelgeuse (18)</option>
+            <option value="40">Blue giant (40)</option>
+          </select>
         </div>
       </div>
-    </section>
+
       <div class="viewer-panel" id="viewer-panel">
         <div id="viewer" tabindex="0" role="group" aria-label="Interactive 3D view of the star. Drag to rotate; click then scroll, or pinch, to zoom.">
           <p id="load-status" role="status">Loading the 3D model…</p>
-          <dl class="readout overlay mono" id="readout" aria-label="Current values">
+          <div class="view-tools">
+            <button type="button" id="cutaway" class="switch" aria-pressed="false"><span class="switch-label">Cutaway</span><span class="switch-track" aria-hidden="true"></span></button>
+            <button type="button" id="gas" class="switch" aria-pressed="false" hidden title="Add a disk of gas spiraling into the black hole"><span class="switch-label">Infalling gas</span><span class="switch-track" aria-hidden="true"></span></button>
+            <button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          </div>
+          <button type="button" id="big-play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+          <p class="live" id="live" role="status"></p>
+          <div class="glance">
+            <dl aria-label="Current values">
+              <div><dt>Age</dt><dd data-copy="r-age"></dd></div>
+              <div><dt>Surface</dt><dd data-copy="r-temp"></dd></div>
+              <div><dt>Brightness</dt><dd data-copy="r-lum"></dd></div>
+            </dl>
+            <p>Sizes and times compressed</p>
+          </div>
+        </div>
+        <div class="side-controls" id="side-controls">
+          <div class="fs-mass" id="fs-mass" role="group" aria-label="Starting mass" hidden></div>
+          <div class="deck">
+            <button type="button" id="play" class="play" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg></button>
+            <div class="timeline">
+              <ol class="stages" id="stages" aria-label="Stages of this star's life"></ol>
+              <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Move through the star's life">
+            </div>
+            <button type="button" id="speed" class="plain mono" title="Playback speed"></button>
+            <button type="button" id="reset" class="plain" aria-label="Reset" title="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg></button>
+            <div class="stage-now">
+              <button type="button" id="prev" class="plain" aria-label="Previous stage" title="Previous stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M15 5l-7 7 7 7"/></svg></button>
+              <span id="stage-now"></span>
+              <button type="button" id="next" class="plain" aria-label="Next stage" title="Next stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside id="notes" aria-label="About this star">
+        <div class="tabs" role="tablist" aria-label="About this star">
+          <button type="button" role="tab" id="tab-story" data-tab="story" aria-controls="story" aria-selected="true">Story</button>
+          <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="data" aria-selected="false" tabindex="-1">Data</button>
+          <button type="button" role="tab" id="tab-inside" data-tab="inside" aria-controls="inside" aria-selected="false" tabindex="-1">Inside</button>
+        </div>
+        <div class="panel" id="story" role="tabpanel" aria-labelledby="tab-story">
+          <p class="fate" id="fate" role="status"></p>
+          <div id="stage-notes" aria-live="polite">
+            <h2 id="stage-name"></h2>
+            <p class="tagline" id="stage-tagline"></p>
+            <div id="stage-body"></div>
+            <div class="idea"><h3><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21"/></svg> Look for</h3><p id="stage-look"></p></div>
+            <details class="deeper"><summary>Going further</summary><div id="stage-deeper"></div></details>
+          </div>
+        </div>
+        <div class="panel data" id="data" role="tabpanel" aria-labelledby="tab-data" hidden>
+          <dl class="readout mono" id="readout" aria-label="Current values">
             <div><dt>Age</dt><dd id="r-age">—</dd></div>
             <div><dt>Mass now</dt><dd id="r-mass">—</dd></div>
             <div><dt>Radius</dt><dd id="r-radius">—</dd></div>
@@ -126,19 +176,17 @@
             <div><dt>Brightness</dt><dd id="r-lum">—</dd></div>
             <div><dt>Core</dt><dd id="r-core">—</dd></div>
           </dl>
-          <div class="view-tools">
-            <button type="button" id="cutaway" class="switch" aria-pressed="false"><span class="switch-label">Cutaway</span><span class="switch-track" aria-hidden="true"></span></button>
-            <button type="button" id="gas" class="switch" aria-pressed="false" hidden title="Add a disk of gas spiraling into the black hole"><span class="switch-label">Infalling gas</span><span class="switch-track" aria-hidden="true"></span></button>
-            <button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
-          </div>
-          <button type="button" id="big-play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-          <span class="scale mono">Sizes and times compressed</span>
-          <div class="balance overlay" id="balance" aria-live="off">
+          <div class="balance" id="balance" aria-live="off">
             <div class="balance-labels mono"><span>GRAVITY</span><span>PRESSURE</span></div>
             <div class="balance-track"><i id="balance-fill"></i><b id="balance-marker"></b></div>
             <p id="balance-text"></p>
           </div>
-          <figure class="true-scale overlay" aria-label="Real size of the star on a ladder of familiar widths">
+          <div class="pair">
+            <figure class="mini-hr">
+            <canvas id="mini-hr-canvas" width="300" height="230" role="img" aria-label="Small Hertzsprung–Russell diagram showing where the star is now"></canvas>
+            <figcaption id="mini-hr-caption" class="mono"></figcaption>
+          </figure>
+            <figure class="true-scale" aria-label="Real size of the star on a ladder of familiar widths">
             <p class="ladder-title mono">REAL SIZE</p>
             <div class="ladder" id="ladder">
               <ol id="ladder-rungs"></ol>
@@ -147,51 +195,13 @@
             </div>
             <figcaption id="scale-caption"></figcaption>
           </figure>
-          <figure class="mini-hr overlay">
-            <canvas id="mini-hr-canvas" width="300" height="230" role="img" aria-label="Small Hertzsprung–Russell diagram showing where the star is now"></canvas>
-            <figcaption id="mini-hr-caption" class="mono"></figcaption>
-          </figure>
-        </div>
-        <div class="side-controls" id="side-controls">
-          <div class="fs-mass" id="fs-mass" role="group" aria-label="Starting mass" hidden></div>
-          <p class="live" id="live" role="status"></p>
-          <div class="deck">
-            <button type="button" id="play" class="play" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg></button>
-            <div class="timeline">
-              <ol class="stages" id="stages" aria-label="Stages of this star's life"></ol>
-              <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Move through the star's life">
-            </div>
-            <div class="toolbar" aria-label="Playback controls">
-              <div class="speed" role="group" aria-label="Playback speed"><button type="button" data-speed="0.5" aria-pressed="false">½×</button><button type="button" data-speed="1" aria-pressed="true">1×</button><button type="button" data-speed="2" aria-pressed="false">2×</button></div>
-              <button type="button" id="prev" aria-label="Previous stage" title="Previous stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14L8 12zM5 5h2v14H5z"/></svg></button>
-              <button type="button" id="next" aria-label="Next stage" title="Next stage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l10-7zM17 5h2v14h-2z"/></svg></button>
-              <button type="button" id="reset" aria-label="Reset" title="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg></button>
-            </div>
           </div>
-          <dl class="readout under-readout mono" aria-label="More current values">
-            <div><dt>Mass now</dt><dd data-copy="r-mass"></dd></div>
-            <div><dt>Radius</dt><dd data-copy="r-radius"></dd></div>
-            <div><dt>Brightness</dt><dd data-copy="r-lum"></dd></div>
-            <div><dt>Core</dt><dd data-copy="r-core"></dd></div>
-          </dl>
-          <div id="under"></div>
         </div>
-      </div>
-
-      <aside id="notes" aria-live="polite">
-        <p class="fate" id="fate" role="status"></p>
-        <p class="eyebrow" id="stage-eyebrow"></p>
-        <h2 id="stage-name"></h2>
-        <p class="tagline" id="stage-tagline"></p>
-        <div id="stage-body"></div>
-        <div class="idea"><h3><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21"/></svg> Look for</h3><p id="stage-look"></p></div>
-        <div class="layers" id="layers-box" hidden>
-          <h3>Inside the star</h3>
+        <div class="panel layers" id="inside" role="tabpanel" aria-labelledby="tab-inside" hidden>
           <p class="layers-hint" id="layers-hint"></p>
           <ul id="layers"></ul>
           <p class="layer-info" id="layer-info"></p>
         </div>
-        <details class="deeper"><summary>Going further</summary><div id="stage-deeper"></div></details>
       </aside>
     </section>
 
@@ -220,6 +230,6 @@
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D model.</p></noscript>
-  <script type="module">import('./star_life_cycle/app.js').catch(error => { console.error(error); const status = document.getElementById('load-status'); status.hidden = false; status.textContent = 'The 3D viewer could not load. Check your internet connection and reload.'; });</script>
+  <script type="module">import('./star_life_cycle/app.js?v=20261130').catch(error => { console.error(error); const status = document.getElementById('load-status'); status.hidden = false; status.textContent = 'The 3D viewer could not load. Check your internet connection and reload.'; });</script>
 </body>
 </html>
