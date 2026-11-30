@@ -873,7 +873,11 @@ let layerSignature = '';
 let layerNames = '';
 let lastLayers = null;
 let notesKey = '';
-let liveDirty = true;
+let fateDirty = true;
+const workspace = $('workspace');
+const notes = $('notes');
+const SPEEDS = [1, 2, 0.5];
+const EXAMPLES = [...$('examples').options].map(option => option.value).filter(Boolean);
 // A change of mass keeps the stage, or moves to the one that plays the same part in the new star's life.
 const SIMILAR_STAGES = [['rgb', 'blue', 'sg', 'late'], ['pn', 'sn'], ['wd', 'ns', 'bh']];
 
@@ -905,11 +909,12 @@ function setMass(mass, keepInput = false) {
   bubble.style.setProperty('--x', massX(M));
   $('mass-down').disabled = M <= MASS_MIN;
   $('mass-up').disabled = M >= MASS_MAX;
-  document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.mass) === M)));
+  $('examples').value = EXAMPLES.includes(String(M)) ? String(M) : '';
 
   const { life } = state;
   const fate = FATE[life.fate];
   const fateBox = $('fate');
+  workspace.dataset.fate = life.fate;
   fateBox.style.setProperty('--fate-color', fate.color);
   fateBox.innerHTML = fateText(M, life);
 
@@ -943,10 +948,12 @@ function setPosition(position) {
 // Meanwhile the view turns slowly, so the page never looks like a still picture.
 function showBigPlay() {
   $('big-play').hidden = false;
+  workspace.classList.add('is-waiting');
   controls.autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 function hideBigPlay() {
   $('big-play').hidden = true;
+  workspace.classList.remove('is-waiting');
   controls.autoRotate = false;
 }
 function setPlaying(playing) {
@@ -957,7 +964,42 @@ function setPlaying(playing) {
   $('play-icon').setAttribute('d', playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7z');
 }
 
+/* Story, Data and Inside: one kind of information at a time beside the star. */
+const tabs = [...document.querySelectorAll('[data-tab]')];
+function showTab(name) {
+  tabs.forEach(tab => {
+    const on = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(tab.dataset.tab).hidden = !on;
+  });
+  // The small diagram is only drawn while its tab is open, and the outcome only measured while it shows.
+  hrDirty = true;
+  fateDirty = true;
+}
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => { showTab(tab.dataset.tab); notes.scrollTop = 0; });
+  tab.addEventListener('keydown', event => {
+    const open = tabs.filter(item => !item.disabled);
+    const target = { ArrowRight: open.indexOf(tab) + 1, ArrowLeft: open.indexOf(tab) - 1, Home: 0, End: open.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = open[(target + open.length) % open.length];
+    next.focus();
+    next.click();
+  });
+});
+
+function setSpeed(speed) {
+  state.speed = speed;
+  const label = speed === 0.5 ? '½×' : `${speed}×`;
+  $('speed').textContent = label;
+  $('speed').setAttribute('aria-label', `Playback speed ${label}`);
+}
+
 function setCutaway(on) {
+  if (on) showTab('inside');
+  else if (!$('inside').hidden) showTab('story');
   state.cutaway = on;
   if (!on) state.layer = -1;
   layerSignature = '';
@@ -967,6 +1009,7 @@ function setCutaway(on) {
 function selectLayer(index) {
   state.layer = state.layer === index ? -1 : index;
   if (state.layer >= 0 && !state.cutaway) state.cutaway = true;
+  showTab('inside');
   layerSignature = '';
   refresh(true);
 }
@@ -975,20 +1018,17 @@ function renderStageNotes(st) {
   const { stage } = st;
   const c = context(st);
   const notes = STAGES[stage.id];
-  const count = state.life.stages.length;
-  const last = stage.index === count - 1;
-  $('stage-eyebrow').textContent = `STAGE ${stage.index + 1} OF ${count} · ${last ? 'THE END STATE' : stage.id === 'sn' ? 'SECONDS, THEN MONTHS' : fmt.years(stage.years).toUpperCase()}`;
   $('stage-name').textContent = stageName(stage);
   $('stage-tagline').textContent = notes.tagline;
-  $('stage-tagline').hidden = !notes.live;
+  $('stage-now').textContent = `${stageName(stage)}, ${chipDuration(stage)}`;
   PanPhyMath.setMathHtml($('stage-body'), notes.body(c));
   PanPhyMath.setMath($('stage-look'), notes.look(c));
   PanPhyMath.setMathHtml($('stage-deeper'), notes.deeper(c));
   const key = `${state.mass}|${stage.id}`;
   if (key !== notesKey) {
     notesKey = key;
-    const aside = document.querySelector('aside');
-    aside.scrollTop = 0;
+    const aside = $('notes');
+    if (!$('story').hidden) aside.scrollTop = 0;
     aside.classList.remove('swap');
     void aside.offsetWidth;
     aside.classList.add('swap');
@@ -1001,31 +1041,22 @@ function renderStageNotes(st) {
   document.querySelectorAll('#durations tr').forEach((row, i) => row.classList.toggle('current', i === stage.index));
 }
 
-const liveText = (st, M, life) => {
-  const notes = STAGES[st.stage.id];
-  return notes.live ? notes.live(context(st, M, life)) : `<b>${stageName(st.stage)}.</b> ${notes.tagline}`;
-};
-// The line under the 3D view and the outcome keep the height of their longest text for any star at any age, so
-// nothing around them moves when the mass or the stage changes. Only the longest texts are worth measuring.
+// The outcome keeps the height of its longest text for any star, so nothing below it moves when the mass
+// changes. Only the longest texts are worth measuring.
 const longest = texts => {
   const plain = document.createElement('div');
   const length = html => { plain.innerHTML = html; return plain.textContent.length; };
   return [...new Set(texts)].map(html => [length(html), html]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(item => item[1]);
 };
-let reservedTexts = null;
-function textsToReserve() {
-  const lives = MASS_STEPS.map(M => [M, buildLife(M)]);
-  const lines = [];
-  lives.forEach(([M, life]) => {
-    for (let s = 0; s < life.stages.length; s += 0.05) lines.push(liveText(lifeState(life, s), M, life));
-  });
+let reservedFates = null;
+function fatesToReserve() {
   // Every mass the slider can reach, to two significant figures.
   const fates = [];
   for (let step = -1; step <= 2; step += 0.005) {
     const M = Number((10 ** step).toPrecision(2));
     fates.push(fateText(M, buildLife(M)));
   }
-  return { live: longest(lines), fate: longest(fates) };
+  return longest(fates);
 }
 function reserveHeight(box, texts) {
   const { width } = box.getBoundingClientRect();
@@ -1042,12 +1073,11 @@ function reserveHeight(box, texts) {
   probe.remove();
   box.style.minHeight = `${height}px`;
 }
-function reserveLive() {
-  reservedTexts ??= textsToReserve();
-  reserveHeight($('live'), reservedTexts.live);
-  reserveHeight($('fate'), reservedTexts.fate);
+function reserveFate() {
+  reservedFates ??= fatesToReserve();
+  reserveHeight($('fate'), reservedFates);
 }
-document.fonts.ready.then(() => { liveDirty = true; });
+document.fonts.ready.then(() => { fateDirty = true; });
 
 function renderLayers(st) {
   const layers = currentLayers(st);
@@ -1069,7 +1099,9 @@ function renderLayers(st) {
   const rebuild = names !== layerNames;
   layerSignature = signature;
   layerNames = names;
-  $('layers-box').hidden = !layers;
+  $('tab-inside').disabled = !layers;
+  $('tab-inside').title = layers ? '' : 'This stage has no layers inside';
+  if (!layers && !$('inside').hidden) showTab('story');
   if (!layers) return;
   if (state.layer >= layers.length) state.layer = -1;
   $('layers-hint').textContent = state.cutaway
@@ -1095,7 +1127,8 @@ function renderReadout(st) {
 
   const c = context(st);
   const notes = STAGES[id];
-  const live = liveText(st);
+  // News from inside the star appears over it as a subtitle, in the stages that have any.
+  const live = notes.live ? notes.live(c) : '';
   if ($('live').innerHTML !== live) $('live').innerHTML = live;
   const balance = notes.balance(c);
   const half = balance.v * 50;
@@ -1342,18 +1375,9 @@ $('mass-slider').addEventListener('keydown', event => {
 const bandSlider = document.querySelector('.band-slider');
 $('mass-slider').addEventListener('pointerdown', () => bandSlider.classList.add('dragging'));
 ['pointerup', 'pointercancel', 'blur'].forEach(type => $('mass-slider').addEventListener(type, () => bandSlider.classList.remove('dragging')));
-// Example stars sit on the band at their masses; the last ones hang left so they stay inside it.
-document.querySelectorAll('#presets button').forEach(button => {
-  const x = massX(Number(button.dataset.mass));
-  button.style.setProperty('--x', x);
-  button.classList.toggle('flip', x > 0.8);
-});
 $('mass-down').addEventListener('click', () => setMass(massDown()));
 $('mass-up').addEventListener('click', () => setMass(massUp()));
-$('presets').addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (button) setMass(Number(button.dataset.mass));
-});
+$('examples').addEventListener('change', event => setMass(Number(event.target.value)));
 $('stages').addEventListener('click', event => {
   const button = event.target.closest('button');
   if (button) setPosition(Number(button.dataset.index));
@@ -1368,10 +1392,7 @@ $('prev').addEventListener('click', () => {
   setPosition(state.position - index > 0.05 ? index : Math.max(0, index - 1));
 });
 $('next').addEventListener('click', () => setPosition(Math.min(state.life.stages.length - 1, Math.floor(state.position) + 1)));
-document.querySelectorAll('.speed button').forEach(button => button.addEventListener('click', () => {
-  state.speed = Number(button.dataset.speed);
-  document.querySelectorAll('.speed button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-}));
+$('speed').addEventListener('click', () => setSpeed(SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length]));
 $('cutaway').addEventListener('click', () => setCutaway(!state.cutaway));
 $('gas').addEventListener('click', () => {
   state.gas = !state.gas;
@@ -1390,8 +1411,8 @@ function resetCamera() {
 $('reset').addEventListener('click', () => {
   setPlaying(false);
   setMass(1);
-  state.speed = 1;
-  document.querySelectorAll('.speed button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.speed === '1')));
+  setSpeed(1);
+  showTab('story');
   state.cutaway = false;
   state.layer = -1;
   state.gas = false;
@@ -1402,22 +1423,19 @@ $('reset').addEventListener('click', () => {
   refresh(true);
 });
 // Fullscreen, with an expanded-panel fallback for browsers without element fullscreen (iPhone).
-const workspace = $('workspace');
-const notes = $('notes');
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
-// Fullscreen hides the mass panel, so it borrows the stepper, outcome and example stars for the top of the
+// Fullscreen hides the mass panel, so it borrows the stepper, example stars and outcome for the top of the
 // controls. On wide screens the controls then move into the right-hand column, leaving the star the full height.
-// Otherwise the outcome heads the notes when they are beside the star, or stays with the mass controls.
+// Otherwise the outcome heads the story when it is beside the star, or stays with the mass controls.
 const wideQuery = window.matchMedia('(min-width: 900px)');
 const sideBySide = window.matchMedia('(min-width: 1280px)');
 const viewerPanel = $('viewer-panel');
 const sideControls = $('side-controls');
 const fsMass = $('fs-mass');
-const massPanel = document.querySelector('.mass-panel');
-const massEntry = document.querySelector('.mass-entry');
-const massHome = massEntry.parentElement;
-const presetsHome = $('presets').parentElement;
+const massRow = $('mass-row');
+const massEntry = $('mass-entry');
+const story = $('story');
 function placeControls() {
   const expanded = workspace.classList.contains('is-fullscreen');
   const inSide = expanded && wideQuery.matches;
@@ -1425,19 +1443,19 @@ function placeControls() {
   if (inSide && sideControls.parentElement !== notes) notes.prepend(sideControls);
   else if (!inSide && sideControls.parentElement !== viewerPanel) viewerPanel.append(sideControls);
   if (expanded && massEntry.parentElement !== fsMass) {
-    fsMass.append(massEntry, $('fate'), $('presets'));
+    fsMass.append(massEntry, $('examples'), $('fate'));
   } else if (!expanded) {
     if (massEntry.parentElement === fsMass) {
-      massHome.prepend(massEntry);
-      presetsHome.append($('presets'));
+      massRow.prepend(massEntry);
+      massRow.append($('examples'));
     }
-    const fateHome = sideBySide.matches ? notes : massPanel;
+    const fateHome = sideBySide.matches ? story : $('mass-panel');
     if ($('fate').parentElement !== fateHome) {
-      if (fateHome === notes) notes.prepend($('fate')); else massPanel.append($('fate'));
+      if (fateHome === story) story.prepend($('fate')); else fateHome.append($('fate'));
     }
   }
   fsMass.hidden = !expanded;
-  liveDirty = true;
+  fateDirty = true;
 }
 [wideQuery, sideBySide].forEach(query => query.addEventListener('change', placeControls));
 placeControls();
@@ -1475,7 +1493,7 @@ document.addEventListener('keydown', event => {
 });
 // Space and the arrow keys work anywhere on the page while the 3D view is on screen, except on another control.
 document.addEventListener('keydown', event => {
-  if (!viewerOnScreen || event.shiftKey || event.target.closest?.('input, button, a, summary') || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!viewerOnScreen || event.shiftKey || event.target.closest?.('input, select, button, a, summary') || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === ' ') { event.preventDefault(); $('play').click(); }
   else if (event.key === 'ArrowRight') { event.preventDefault(); setPosition(state.position + 0.02); }
   else if (event.key === 'ArrowLeft') { event.preventDefault(); setPosition(state.position - 0.02); }
@@ -1485,15 +1503,6 @@ document.querySelectorAll('#big-play, .view-tools').forEach(el =>
   ['pointerdown', 'pointerup'].forEach(type => el.addEventListener(type, event => event.stopPropagation())));
 $('big-play').addEventListener('click', () => { $('play').click(); $('play').focus({ preventScroll: true }); });
 controls.addEventListener('start', () => { controls.autoRotate = false; });
-// On phones the gauges go below the controls, leaving the star clear.
-const phone = window.matchMedia('(max-width: 760px)');
-const insets = [...document.querySelectorAll('.balance, .true-scale, .mini-hr')];
-function placeInsets() {
-  (phone.matches ? $('under') : viewer).append(...insets);
-}
-phone.addEventListener('change', placeInsets);
-placeInsets();
-
 // Picking a layer in the cutaway: find where the ray enters the removed octant, then which face it meets.
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -1522,7 +1531,7 @@ function pickLayer(event) {
   const index = lastLayers.findIndex((layer, i) => r <= view.layerRad[i]);
   return index < 0 ? lastLayers.length - 1 : index;
 }
-// The same diagram as a small inset on the 3D view: the main sequence, this star's track and where it is now.
+// The same diagram smaller, beside the 3D view: the main sequence, this star's track and where it is now.
 function drawMiniHR(st) {
   const track = hrTrack(state.life, 28);
   const canvas = $('mini-hr-canvas');
@@ -1587,11 +1596,11 @@ function showLayerNotes() {
   const aside = $('notes');
   if (!/auto|scroll/.test(getComputedStyle(aside).overflowY)) return;
   const pane = aside.getBoundingClientRect();
-  const box = $('layers-box').getBoundingClientRect();
+  const box = $('inside').getBoundingClientRect();
   const view3d = viewer.getBoundingClientRect();
   const margin = 16;
-  // The outcome stays at the top of the pane.
-  const top = Math.max(pane.top, view3d.top, 0) + ($('fate').parentElement === aside ? $('fate').offsetHeight : 0);
+  // The tabs stay at the top of the pane.
+  const top = Math.max(pane.top, view3d.top, 0) + aside.querySelector('.tabs').offsetHeight;
   if (box.top >= top && box.bottom <= Math.min(pane.bottom, window.innerHeight)) return;
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const paneShift = clamp(box.top - top - margin, -aside.scrollTop, aside.scrollHeight - aside.clientHeight - aside.scrollTop);
@@ -1627,7 +1636,7 @@ function resize() {
   const px = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   [cloud, wind, shell, jets].forEach(points => { points.material.uniforms.uPx.value = px; });
   hrDirty = true;
-  liveDirty = true;
+  fateDirty = true;
 }
 new ResizeObserver(resize).observe(viewer);
 new ResizeObserver(() => { hrDirty = true; }).observe($('hr-canvas').parentElement);
@@ -1636,7 +1645,6 @@ new MutationObserver(() => { hrDirty = true; }).observe(document.documentElement
 // Drawing the 3D view is most of the work, so skip it while the view is scrolled out of sight.
 // Playback, the notes and the HR diagram keep going.
 let viewerOnScreen = true;
-let miniDirty = false;
 new IntersectionObserver(([entry]) => { viewerOnScreen = entry.isIntersecting; }).observe(viewer);
 
 const clock = new THREE.Clock();
@@ -1665,15 +1673,16 @@ function frame() {
   // While playing, the diagram only needs to keep up roughly ten times a second.
   if (hrDirty && time - lastHR > (state.playing ? 0.1 : 0)) {
     hrDirty = false; lastHR = time; drawHR(st);
-    if (viewerOnScreen) drawMiniHR(st); else miniDirty = true;
+    if (!$('data').hidden) drawMiniHR(st);
   }
-  if (viewerOnScreen && miniDirty) { miniDirty = false; drawMiniHR(st); }
-  if (liveDirty) { liveDirty = false; reserveLive(); }
+  if (fateDirty) { fateDirty = false; reserveFate(); }
   if (viewerOnScreen) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
+setSpeed(1);
 setMass(1);
+reserveFate();
 resize();
 resetCamera();
 view.cloud = 1;
