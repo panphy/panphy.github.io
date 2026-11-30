@@ -13,7 +13,7 @@ export const MASS_MAX = 100;
 export const HELIUM_IGNITION_MASS = 0.5;
 export const WHITE_DWARF_MAX_MASS = 8;
 export const NEUTRON_STAR_MAX_MASS = 20;
-// Limits on the core left at the end, as in the IB course: the largest white dwarf and the largest neutron star.
+// Limits on the core left at the end: the largest white dwarf and the largest neutron star.
 export const CHANDRASEKHAR_MASS = 1.4;
 export const OPPENHEIMER_VOLKOFF_MASS = 3;
 
@@ -183,7 +183,7 @@ export function buildLife(M) {
       const tipL = heliumIgnites ? Math.max(2500, 4 * ms.L) : 800;
       const tipT = clamp(3400 + 100 * M, 3400, 4200);
       const giantFraction = M <= 1.5 ? 0.13 : 0.13 * (1.5 / M) ** 1.2;
-      // One red giant stage, as at GCSE and A level. Astronomers split it into three phases: the red giant
+      // One red giant stage. Astronomers split it into three phases: the red giant
       // branch (hydrogen shell only), core helium fusion (the star shrinks for a while) and the asymptotic
       // giant branch (two shells). Each phase takes a fixed share of the stage so that the short ones can be seen.
       const tip = { L: tipL, T: tipT };

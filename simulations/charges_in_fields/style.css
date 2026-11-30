@@ -337,7 +337,6 @@ h3 { font-size: .88rem; margin: 0; }
 .idea h3 .icon { color: var(--brand-accent-strong); }
 .idea { border-left: 3px solid var(--brand-accent); border-radius: 0 12px 12px 0; padding: 13px 16px; margin: 20px 0; background: var(--muted-bg); }
 .idea p { margin: 6px 0 0; }
-.level { display: inline-block; margin: 0 0 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--input-border); font-family: var(--font-mono); font-size: .7rem; letter-spacing: .06em; color: var(--text-secondary); }
 .deeper { border: 1px dashed var(--input-border); border-radius: 12px; padding: 12px 16px; margin: 0 0 20px; }
 .deeper p { margin: 6px 0 0; font-size: .88rem; }
 .deeper h3 { color: var(--brand-primary); }
