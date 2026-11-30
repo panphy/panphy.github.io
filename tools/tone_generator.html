@@ -10,25 +10,25 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/standalone-top.css">
   <title>Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs</title>
-  <meta name="description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
+  <meta name="description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves and hear beats and interference, for sound and wave experiments.">
   <link rel="canonical" href="https://panphy.app/tools/tone_generator.html">
 <!-- panphy-discovery -->
   <meta property="og:title" content="Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs">
-  <meta property="og:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
+  <meta property="og:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves and hear beats and interference, for sound and wave experiments.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://panphy.app/tools/tone_generator.html">
   <meta property="og:image" content="https://panphy.app/assets/og-default.png">
   <meta property="og:site_name" content="PanPhy Labs">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Two-Channel Tone Generator: Sine, Square, Triangle, Sawtooth — PanPhy Labs">
-  <meta name="twitter:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.">
+  <meta name="twitter:description" content="A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves and hear beats and interference, for sound and wave experiments.">
   <meta name="twitter:image" content="https://panphy.app/assets/og-default.png">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Tone Generator",
-  "description": "A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves, hear beats and interference, and sweep the frequency, for sound and wave experiments.",
+  "description": "A free online tone generator: mix two channels of sine, square, triangle or sawtooth waves and hear beats and interference, for sound and wave experiments.",
   "url": "https://panphy.app/tools/tone_generator.html",
   "applicationCategory": "EducationalApplication",
   "operatingSystem": "Any",
@@ -221,13 +221,12 @@
     .switch[aria-checked="true"] .switch-track { background: var(--accent); }
     .switch[aria-checked="true"] .switch-track::after { transform: translateX(16px); }
 
-    .num, select, #sweepRow input {
+    .num, select {
       min-width: 0; min-height: 36px; padding: 0 6px; color: var(--text-main);
       background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
     }
-    .num, #sweepRow input { font-family: var(--font-mono); font-size: .86rem; text-align: center; -moz-appearance: textfield; appearance: textfield; }
-    .num::-webkit-outer-spin-button, .num::-webkit-inner-spin-button,
-    #sweepRow input::-webkit-outer-spin-button, #sweepRow input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .num { font-family: var(--font-mono); font-size: .86rem; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+    .num::-webkit-outer-spin-button, .num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     select { font-size: .86rem; font-weight: 600; }
     :is(.num, select, .row-reset, .ch-presets button, .phase-presets button):disabled { opacity: .5; cursor: not-allowed; }
 
@@ -271,7 +270,7 @@
     @media (pointer: coarse) {
       input[type="range"] { height: var(--hit); }
       input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; }
-      .num, select, #sweepRow input { min-height: var(--hit); font-size: 16px; }
+      .num, select { min-height: var(--hit); font-size: 16px; }
       .row-reset { min-height: var(--hit); width: 40px; }
       .control-row { grid-template-columns: 5rem minmax(0, 1fr) 4.8rem 1.4rem 40px; gap: 4px; }
       .ch-presets button, .phase-presets button { min-height: var(--hit); }
@@ -294,10 +293,6 @@
     #reducedChip { margin-left: auto; font-weight: 600; color: var(--warn); }
     #masterPanel { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 12px; }
     #masterControls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; }
-    #sweepRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding-top: 8px; border-top: 1px solid var(--border); }
-    .sweep-range { display: inline-flex; align-items: center; gap: 6px; }
-    #sweepRow input { width: 4.6rem; }
-    #sweepBtn { margin-left: auto; }
 
     #combinedCanvasWrap {
       position: relative; flex: 1; min-height: 160px;
@@ -359,9 +354,6 @@
     @media (max-width: 1240px) {
       .ch-mix .control-row { gap: 4px; grid-template-columns: 2.1rem minmax(0, 1fr) 3rem .8rem 22px; }
       .ch-mix .row-reset { width: 22px; }
-      #sweepRow { gap: 6px; }
-      #sweepRow input { width: 3.7rem; }
-      #sweepRow select { padding: 0 2px; }
       #masterControls { grid-template-columns: minmax(0, 1fr); }
     }
     @media (min-width: 951px) and (max-height: 760px) {
@@ -377,7 +369,6 @@
       #monitor, #masterPanel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
       #monitor { position: sticky; top: var(--standalone-top, 0px); z-index: 5; }
       #masterPanel { padding: 12px; }
-      #sweepRow input { width: 4.5rem; }
       .monitor-foot:not(:has(#beatReadout:not([hidden]), #reducedChip:not(:empty))) { display: none; }
       #combinedCanvasWrap { flex: none; height: 200px; min-height: 0; }
       #monitor { padding-bottom: 8px; }
@@ -413,8 +404,6 @@
       .ch-presets { display: grid; grid-template-columns: repeat(6, 1fr); }
       .ch-presets [data-hz] { grid-column: span 2; }
       .ch-presets [data-octave] { grid-column: span 3; }
-      #sweepBtn { order: 1; }
-      .sweep-range { order: 2; }
       .ch-freq .stepper { grid-template-columns: var(--hit) 4.4rem var(--hit); gap: 3px; }
       .ch-freq input[type="range"] { grid-column: 1 / -1; }
       .ch-phase { flex-direction: column; align-items: stretch; }
@@ -468,22 +457,6 @@
         </div>
         <div id="masterPanel">
           <div id="masterControls"></div>
-          <div id="sweepRow" role="group" aria-label="Frequency sweep">
-            <span class="row-label">Sweep</span>
-            <select id="sweepChannel" aria-label="Channel to sweep"></select>
-            <span class="sweep-range">
-              <input id="sweepFrom" type="number" inputmode="decimal" step="any" value="20" aria-label="Sweep from, in hertz">
-              <span class="unit">to</span>
-              <input id="sweepTo" type="number" inputmode="decimal" step="any" value="20000" aria-label="Sweep to, in hertz">
-              <span class="unit">Hz</span>
-            </span>
-            <span class="sweep-range">
-              <span class="unit">in</span>
-              <input id="sweepTime" type="number" inputmode="decimal" min="1" max="300" step="any" value="20" aria-label="Sweep time, in seconds">
-              <span class="unit">s</span>
-            </span>
-            <button id="sweepBtn" class="tool tool-icon" type="button" aria-label="Start sweep" title="Start sweep"></button>
-          </div>
         </div>
       </section>
 
@@ -562,14 +535,11 @@
     const toggleCombinedBtn = $('toggleCombinedBtn');
     const freezeBtn = $('freezeBtn');
     const fitBeatsBtn = $('fitBeatsBtn');
-    const sweepBtn = $('sweepBtn');
-    const sweepChannel = $('sweepChannel');
     const audioMessage = $('audioMessage');
 
     const ICONS = {
       play: '<path class="fill" d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/>',
       pause: '<rect class="fill" x="6.5" y="5" width="3.6" height="14" rx="1"/><rect class="fill" x="13.9" y="5" width="3.6" height="14" rx="1"/>',
-      stop: '<rect class="fill" x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
       reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>'
     };
     const svgIcon = (icon) => `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[icon]}</svg>`;
@@ -580,7 +550,6 @@
     }
     setIconButton(toggleCombinedBtn, 'Play', 'play');
     setIconButton($('resetBtn'), 'Reset', 'reset');
-    setIconButton(sweepBtn, 'Start sweep', 'play');
 
     let audioCtx = null;
     try {
@@ -619,7 +588,6 @@
     const DEFAULT_WINDOW_MS = 10;
     const MAX_WINDOW_MS = 20000;
     const MAX_BEAT_HZ = 50;
-    const SWEEP_DEFAULTS = { sweepFrom: 20, sweepTo: 20000, sweepTime: 20 };
     const HOLD_DELAY_MS = 400;
     const REPEAT_START_MS = 140;
     const REPEAT_MIN_MS = 35;
@@ -648,7 +616,6 @@
       pan: 0,
       speed: DEFAULT_SPEED,
       windowMs: DEFAULT_WINDOW_MS,
-      sweep: null,
       lastFrameTime: null,
       needsDraw: true
     };
@@ -707,24 +674,12 @@
       return audioCtx.createPeriodicWave(real, imag, { disableNormalization: true });
     }
 
-    function sweepFrequencyAt(time) {
-      const { from, to, start, end } = state.sweep;
-      return from * Math.pow(to / from, clamp((time - start) / (end - start), 0, 1));
-    }
-
     // A voice is one oscillator with its own fade gain, so a channel can swap
     // oscillators with a short crossfade instead of a click.
     function createVoice(channel, startTime, fadeIn) {
       const oscillator = audioCtx.createOscillator();
       oscillator.setPeriodicWave(makeWave(channel.wave, effectivePhase(channel) * Math.PI / 180));
-      if (state.sweep && state.sweep.channel === channel) {
-        const { to, start, end } = state.sweep;
-        const begin = Math.max(startTime, start);
-        oscillator.frequency.setValueAtTime(sweepFrequencyAt(begin), begin);
-        if (end > begin) oscillator.frequency.exponentialRampToValueAtTime(to, end);
-      } else {
-        oscillator.frequency.setValueAtTime(channel.frequency, startTime);
-      }
+      oscillator.frequency.setValueAtTime(channel.frequency, startTime);
       const fade = audioCtx.createGain();
       fade.gain.value = fadeIn ? 0 : 1;
       if (fadeIn) rampParam(fade.gain, 1, CROSSFADE_S, startTime);
@@ -893,7 +848,7 @@
     // ---------- Phase ----------
 
     function frequenciesMatch() {
-      return channels.length === 2 && channels[0].frequency === channels[1].frequency && !state.sweep;
+      return channels.length === 2 && channels[0].frequency === channels[1].frequency;
     }
 
     // A phase difference lasts only while both frequencies are equal.
@@ -935,7 +890,6 @@
     // options.fromSlider leaves the slider where the pointer put it; options.skipResync is
     // for drags and held steppers.
     function applyFrequency(channel, rawFrequency, options = {}) {
-      if (state.sweep) stopSweep();
       const frequency = Number.isFinite(rawFrequency) ? rawFrequency : channel.frequency;
       channel.frequency = roundTo(clamp(frequency, MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ), 1);
       if (channel.voice) channel.voice.oscillator.frequency.setValueAtTime(channel.frequency, audioCtx.currentTime);
@@ -997,51 +951,6 @@
       fitBeatsBtn.disabled = difference === 0 || !beats;
     }
 
-    // ---------- Sweep ----------
-
-    function readSweepField(id, min, max) {
-      const input = $(id);
-      const raw = parseFloat(input.value);
-      const value = roundTo(clamp(Number.isFinite(raw) ? raw : SWEEP_DEFAULTS[id], min, max), 1);
-      input.value = String(value);
-      return value;
-    }
-
-    async function startSweep() {
-      const channel = channels[Number(sweepChannel.value)];
-      if (!channel) return;
-      if (!await ensureAudioContext()) return;
-      const from = readSweepField('sweepFrom', MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ);
-      const to = readSweepField('sweepTo', MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ);
-      const seconds = readSweepField('sweepTime', 1, 300);
-      if (!channels.includes(channel)) return;
-      const start = audioCtx.currentTime + 0.01;
-      state.sweep = { channel, from, to, start, end: start + seconds };
-      channel.frequency = from;
-      if (!channel.on) setChannelOn(channel, true);
-      setPlaying(true);
-      syncPhaseUi();
-      showFrequency(channel);
-      setIconButton(sweepBtn, 'Stop sweep', 'stop');
-    }
-
-    // The channel keeps the frequency the sweep had reached, so a resonance can be read off.
-    function stopSweep() {
-      if (!state.sweep) return;
-      const { channel } = state.sweep;
-      channel.frequency = roundTo(sweepFrequencyAt(audioCtx.currentTime), 1);
-      state.sweep = null;
-      setIconButton(sweepBtn, 'Start sweep', 'play');
-      if (channel.voice) {
-        const param = channel.voice.oscillator.frequency;
-        param.cancelScheduledValues(0);
-        param.setValueAtTime(channel.frequency, audioCtx.currentTime);
-      }
-      showFrequency(channel);
-      syncPhaseUi();
-      resyncOscillators();
-    }
-
     // ---------- Channels ----------
 
     function setChannelOn(channel, on) {
@@ -1075,10 +984,7 @@
       });
       if (channels[0]) channels[0].phaseRow.set(0);
 
-      const selected = clamp(Number(sweepChannel.value) || 0, 0, Math.max(0, channels.length - 1));
-      sweepChannel.innerHTML = channels.map((_, index) => `<option value="${index}">Channel ${index + 1}</option>`).join('');
-      sweepChannel.value = String(selected);
-      sweepChannel.disabled = sweepBtn.disabled = toggleCombinedBtn.disabled = channels.length === 0;
+      toggleCombinedBtn.disabled = channels.length === 0;
 
       addChannelSlot.hidden = channels.length >= MAX_CHANNELS;
       addChannelBtn.querySelector('span').textContent = channels.length === 0 ? 'Add Channel' : `Add Channel ${channels.length + 1}`;
@@ -1091,7 +997,6 @@
     }
 
     function removeChannel(channel) {
-      stopSweep();
       channels.splice(channels.indexOf(channel), 1);
       // Fade out before disconnecting, so removing a sounding channel does not click.
       rampParam(channel.gainNode.gain, 0);
@@ -1109,7 +1014,6 @@
 
     function addChannel() {
       if (channels.length >= MAX_CHANNELS) return;
-      stopSweep();
       const card = $('channelTemplate').content.firstElementChild.cloneNode(true);
       const part = (role) => card.querySelector(`[data-role="${role}"]`);
       const channel = {
@@ -1211,7 +1115,6 @@
     // ---------- Transport ----------
 
     function setPlaying(playing) {
-      if (!playing) stopSweep();
       state.playing = playing;
       if (playing) resyncOscillators();
       rampParam(transportGain.gain, playing ? 1 : 0);
@@ -1240,9 +1143,7 @@
     function resetAll() {
       setPlaying(false);
       while (channels.length) removeChannel(channels[channels.length - 1]);
-      Object.keys(SWEEP_DEFAULTS).forEach((id) => { $(id).value = String(SWEEP_DEFAULTS[id]); });
       masterRows.forEach((row) => row.init());
-      sweepChannel.value = '0';
       audioMessage.textContent = '';
       addChannel();
       $('resetBtn').focus({ preventScroll: true });
@@ -1415,16 +1316,6 @@
       const deltaSeconds = state.lastFrameTime === null ? 0 : Math.min((timestamp - state.lastFrameTime) / 1000, 0.1);
       state.lastFrameTime = timestamp;
 
-      if (state.sweep) {
-        const now = audioCtx.currentTime;
-        if (now >= state.sweep.end) {
-          stopSweep();
-        } else {
-          const { channel } = state.sweep;
-          channel.frequency = sweepFrequencyAt(now);
-          showFrequency(channel);
-        }
-      }
       const animating = state.playing && !state.frozen;
       if (animating) {
         channels.forEach((channel) => {
@@ -1489,14 +1380,6 @@
     toggleCombinedBtn.addEventListener('click', togglePlaying);
     freezeBtn.addEventListener('click', () => setFrozen(!state.frozen));
     $('resetBtn').addEventListener('click', resetAll);
-    sweepBtn.addEventListener('click', () => { if (state.sweep) stopSweep(); else startSweep(); });
-    ['sweepFrom', 'sweepTo', 'sweepTime'].forEach((id) => {
-      const [min, max] = id === 'sweepTime' ? [1, 300] : [MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ];
-      $(id).min = min;
-      $(id).max = max;
-      $(id).addEventListener('change', () => readSweepField(id, min, max));
-      $(id).addEventListener('keydown', (event) => { if (event.key === 'Enter') $(id).blur(); });
-    });
     addChannelBtn.addEventListener('click', async () => {
       if (await ensureAudioContext()) addChannel();
     });
