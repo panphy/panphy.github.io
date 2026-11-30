@@ -6,10 +6,11 @@ const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PLAYBACK_DEFAULT = 0.35;
 const state = {
   mode: 'force',
   playing: !reducedMotion,
-  playback: 0.35,
+  playback: PLAYBACK_DEFAULT,
   showFlow: false,
   visible: true,
   powered: false,
@@ -1813,7 +1814,11 @@ $('reset').addEventListener('click', () => {
   restoreDefaults();
   state.showFlow = false;
   $('show-flow').checked = false;
+  state.endView = true;
+  $('playback').value = PLAYBACK_DEFAULT;
+  state.playback = PLAYBACK_DEFAULT;
   buildControls();
+  updateEndViewVisibility();
   resetModel();
 });
 
