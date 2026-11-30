@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODES, MODE_ORDER, PARTS, STEPPERS, CONTROLS } from './content.js';
+import { MODES, PARTS, STEPPERS, CONTROLS } from './content.js';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
@@ -1148,7 +1148,7 @@ function coilInStep() {
   }
   return high - low < 1.5 && Math.abs(history[history.length - 1][2] - history[0][2]) < 0.5;
 }
-// A stepper value as text: its usual decimal places, or more if a finer value was typed.
+// A setting's value as text: its usual decimal places, or more if a finer value was typed.
 function valueText(key) {
   const spec = STEPPERS[key];
   const value = state.values[key];
@@ -1807,6 +1807,16 @@ function restoreDefaults() {
   Object.assign(state, TOGGLE_DEFAULTS);
   for (const [key, spec] of Object.entries(STEPPERS)) state.values[key] = spec.value;
 }
+$('home-view').addEventListener('click', resetModel);
+// Reset all: the same, with every experiment setting back to its starting value.
+$('reset').addEventListener('click', () => {
+  restoreDefaults();
+  state.showFlow = false;
+  $('show-flow').checked = false;
+  buildControls();
+  resetModel();
+});
+
 function setValue(key, value) {
   const spec = STEPPERS[key];
   // An empty or unreadable entry leaves the value as it was.

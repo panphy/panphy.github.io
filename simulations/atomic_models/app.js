@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture, rgbaTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODELS, MODEL_ORDER, PARTICLES, ORBITALS } from './content.js';
+import { MODELS, PARTICLES, ORBITALS } from './content.js';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
@@ -829,7 +829,6 @@ function positionElectrons() {
 }
 
 // ---------- Camera ----------
-const ORIGIN = new THREE.Vector3();
 function flyTo({ direction, distance }) {
   const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   const dir = (direction || camera.position.clone().sub(controls.target)).clone().normalize();

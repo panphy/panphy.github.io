@@ -1,8 +1,6 @@
 // Text content for the electric motors explorer: mode descriptions, part readouts
 // and control settings. Kept separate from the 3D scene code.
 
-export const MODE_ORDER = ['force', 'dc', 'ac'];
-
 export const MODES = {
   force: {
     title: 'THE MOTOR EFFECT',
@@ -49,7 +47,7 @@ export const PARTS = {
   current: 'CURRENT · Orange arrows show conventional current direction, from + to − through the external circuit. Optional cyan moving markers show direction, not the speed of individual charges. In the motors, follow the moving arrowheads: the coil current reverses at each DC commutator swap, while AC moves back and forth in both the coil and supply leads.'
 };
 
-// Steppers for each mode. Values are in the units in the label. The buttons move in whole steps;
+// Settings for each mode. Values are in the units in the label. The sliders move in whole steps;
 // a typed value is kept to `precision` decimal places.
 export const STEPPERS = {
   current: { label: 'Current \\(I\\) (A)', min: 0, max: 5, step: 0.5, value: 2, decimals: 1, precision: 2, aria: 'Current in amps' },
