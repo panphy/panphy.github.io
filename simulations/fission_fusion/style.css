@@ -78,7 +78,8 @@
 .eq .coef { font-weight: 600; margin-right: -2px; }
 .nuclide.unknown { color: var(--text-secondary); }
 .equation .check b { color: var(--correct-border); font-weight: 600; }
-.graph-stats { margin: 4px 4px 0; font-size: .7rem; line-height: 1.4; color: var(--text-secondary); }
+/* Fixed, so the settings (and on phones the view) below never move. */
+.graph-stats { height: calc(4 * 1.4em); overflow-y: auto; scrollbar-width: thin; margin: 4px 4px 0; font-size: .7rem; line-height: 1.4; color: var(--text-secondary); }
 .graph-stats b { color: var(--undecayed); font-weight: 600; }
 .bea canvas { display: block; width: 100%; height: 0; flex: 1; min-height: 0; cursor: pointer; }
 .bea-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px 14px;  font-size: .72rem; line-height: 1.45; }
@@ -97,6 +98,12 @@
 .bea-stats { padding: 4px 0; background: none; }
 /* The binding-energy curve has nothing to fire. */
 body[data-mode=energy] .deck #motion { visibility: hidden; }
+/* Beside a graph the message has only the lines its longest text needs. */
+@media (min-width: 1200px) {
+  body[data-mode=chain] .particle-readout, body[data-mode=fusion] .particle-readout { height: calc(4 * 1.45em); }
+  body[data-mode=chain] .graph-stats { height: calc(3 * 1.4em); }
+  body[data-mode=fusion] .graph-stats { height: calc(2 * 1.4em); }
+}
 @media (max-width: 760px) {
   body[data-mode=chain] #viewer, body[data-mode=fusion] #viewer { height: 640px; }
   body[data-mode=energy] #viewer { height: 560px; }

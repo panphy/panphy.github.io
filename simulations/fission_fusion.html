@@ -59,8 +59,8 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130c">
-  <link rel="stylesheet" href="fission_fusion/style.css?v=20261130c">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130d">
+  <link rel="stylesheet" href="fission_fusion/style.css?v=20261130d">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -116,16 +116,17 @@
       <aside id="notes" aria-label="Controls and explanation">
         <div class="tabs" role="tablist" aria-label="About this simulation">
           <button type="button" role="tab" id="tab-controls" aria-controls="controls-panel" aria-selected="true">Controls</button>
-          <button type="button" role="tab" id="tab-story" aria-controls="story-panel" aria-selected="false" tabindex="-1">Story</button>
+          <button type="button" role="tab" id="tab-physics" aria-controls="physics-panel" aria-selected="false" tabindex="-1">The Physics</button>
         </div>
         <div class="panel controls" id="controls-panel" role="tabpanel" aria-labelledby="tab-controls">
         <p class="particle-readout" id="particle-readout" role="status">Tap a particle to discover its job.</p>
         <div class="sample-controls" id="controls-chain" hidden>
           <div class="section">
             <span class="section-title">Settings</span>
-            <div class="field setting" role="group" aria-labelledby="rods-label">
+            <div class="field setting ranged" role="group" aria-labelledby="rods-label">
               <span class="setting-label" id="rods-label">Control rods</span>
-              <div class="stepper"><button type="button" id="rods-minus" aria-label="Remove one control rod">−</button><output id="rods-out" aria-live="polite">0 of 6</output><button type="button" id="rods-plus" aria-label="Insert one control rod">+</button></div>
+              <input type="range" id="rods-slider" min="0" max="6" step="1" value="0" aria-label="Control rods inserted">
+              <output id="rods-out" for="rods-slider">0 of 6</output>
             </div>
             <label class="setting"><span class="setting-label">Fuel</span>
               <select id="enrichment">
@@ -139,9 +140,10 @@
         <div class="sample-controls" id="controls-fusion" hidden>
           <div class="section">
             <span class="section-title">Settings</span>
-            <div class="field setting" role="group" aria-labelledby="temp-label">
+            <div class="field setting ranged" role="group" aria-labelledby="temp-label">
               <span class="setting-label" id="temp-label">Temperature (million °C)</span>
-              <div class="stepper"><button type="button" id="temp-minus" aria-label="Lower the temperature by 10 million degrees">−</button><input type="number" id="temp-input" min="10" max="200" step="10" value="50" inputmode="numeric" aria-label="Temperature in millions of degrees Celsius"><button type="button" id="temp-plus" aria-label="Raise the temperature by 10 million degrees">+</button></div>
+              <input type="number" id="temp-input" min="10" max="200" step="10" value="50" inputmode="numeric" aria-label="Temperature in millions of degrees Celsius">
+              <input type="range" id="temp-slider" min="10" max="200" step="10" value="50" aria-label="Temperature in millions of degrees Celsius">
             </div>
           </div>
         </div>
@@ -155,7 +157,7 @@
           </div>
         </div>
         </div>
-        <div class="panel" id="story-panel" role="tabpanel" aria-labelledby="tab-story" aria-live="polite" hidden>
+        <div class="panel" id="physics-panel" role="tabpanel" aria-labelledby="tab-physics" aria-live="polite" hidden>
         <h2 id="mode-heading">A slow neutron splits a heavy nucleus in two.</h2>
         <p id="description"></p>
         <h3>What does it mean?</h3><p id="evidence"></p>
@@ -169,7 +171,7 @@
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
-  <script src="/assets/sim-shell.js?v=20261130c"></script>
-  <script type="module">import('./fission_fusion/app.js?v=20261130c').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script src="/assets/sim-shell.js?v=20261130d"></script>
+  <script type="module">import('./fission_fusion/app.js?v=20261130d').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>

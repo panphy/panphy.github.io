@@ -262,7 +262,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 @keyframes nudge { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand-primary), transparent 75%); } }
 
 
-/* Story, Data and Inside */
+/* Data, The Physics and Inside */
 aside { min-width: 0; padding: 0 22px 12px; border-left: 1px solid var(--card-border); background: var(--card-bg); }
 aside h2 { margin: 0 0 8px; font-size: 1.4rem; line-height: 1.12; }
 aside p { margin: 0 0 12px; font-size: .92rem; color: var(--text-secondary); }

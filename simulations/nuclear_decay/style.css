@@ -76,7 +76,8 @@
 .nuclide.gamma { color: var(--photon); }
 .nuclide.unknown { color: var(--text-secondary); }
 .equation .check b { color: var(--correct-border); font-weight: 600; }
-.graph-stats { margin: 4px 4px 0; font-size: .7rem; line-height: 1.4; color: var(--text-secondary); }
+/* Fixed, so the settings (and on phones the view) below never move. */
+.graph-stats { height: calc(2 * 1.4em); overflow-y: auto; scrollbar-width: thin; margin: 4px 4px 0; font-size: .7rem; line-height: 1.4; color: var(--text-secondary); }
 .graph-stats b { color: var(--undecayed); font-weight: 600; }
 .legend [data-legend=undecayed], .legend [data-legend=decayed] { order: -1; }
 
@@ -88,6 +89,10 @@
 .beam-stats:not([hidden]) ~ .equation { top: 92px; }
 /* The half-life graph: in Controls, or above the 3D view on phones. */
 .graph canvas { display: block; width: 100%; height: auto; aspect-ratio: 290 / 190; flex: none; min-height: 0; }
+/* Beside a graph the message has only the lines its longest text needs. */
+@media (min-width: 1200px) {
+  body[data-mode=halflife] .particle-readout { height: calc(5 * 1.45em); }
+}
 @media (max-width: 760px) {
   .equation { left: 12px; font-size: .88rem; }
   .beam-stats { left: 12px; }

@@ -964,7 +964,7 @@ function setPlaying(playing) {
   $('play-icon').setAttribute('d', playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7z');
 }
 
-/* Data, Story and Inside: one kind of information at a time beside the star. */
+/* Data, The Physics and Inside: one kind of information at a time beside the star. */
 const tabs = [...document.querySelectorAll('[data-tab]')];
 function showTab(name) {
   tabs.forEach(tab => {
@@ -1028,7 +1028,7 @@ function renderStageNotes(st) {
   if (key !== notesKey) {
     notesKey = key;
     const aside = $('notes');
-    if (!$('story').hidden) aside.scrollTop = 0;
+    if (!$('physics').hidden) aside.scrollTop = 0;
     aside.classList.remove('swap');
     void aside.offsetWidth;
     aside.classList.add('swap');

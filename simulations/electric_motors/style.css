@@ -81,14 +81,14 @@ body[data-mode="ac"] .equation .status { min-height: 3em; }
 .speed select { min-height: 48px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); font: 600 .85rem var(--font-body); cursor: pointer; }
 .speed select:hover { background: var(--muted-bg); color: var(--text-main); }
 #action-hint { margin: 0; font-size: .86rem; line-height: 1.45; }
-.experiment-controls { display: flex; flex-direction: column; gap: 14px; }
-/* Room for three lines, so a longer message does not move the settings below. */
-.part-readout { margin: 0; min-height: 4.35em; font-size: .82rem; line-height: 1.45; color: var(--text-main); }
+.experiment-controls { display: flex; flex-direction: column; gap: 10px; }
+/* Room for four lines; a longer message scrolls, so the settings below never move. */
+.part-readout { margin: 0; height: 5.8em; overflow-y: auto; scrollbar-width: thin; font-size: .82rem; line-height: 1.45; color: var(--text-main); }
 /* Data: what the model is doing now. */
-.observation { min-height: 6.4em; }
+.observation { height: 7em; overflow-y: auto; scrollbar-width: thin; }
 .observation p { margin: 4px 0 0; font-size: .86rem; line-height: 1.5; }
 .turning-display { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
-.turning-display p { margin: 4px 0 0; font-size: .8rem; line-height: 1.5; }
+.turning-display p { height: 4.6em; overflow-y: auto; scrollbar-width: thin; margin: 4px 0 0; font-size: .8rem; line-height: 1.5; }
 .equation { margin: 8px 0 14px; font-family: var(--font-mono); font-size: .8rem; line-height: 1.6; }
 .graph canvas { display: block; width: 100%; height: auto; aspect-ratio: 300 / 170; }
 .endview { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--card-border); }

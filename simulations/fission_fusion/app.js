@@ -837,8 +837,7 @@ let rodCount = 0;
 function setRods(count) {
   rodCount = THREE.MathUtils.clamp(count, 0, CHAIN.maxRods);
   $('rods-out').textContent = `${rodCount} of ${CHAIN.maxRods}`;
-  $('rods-minus').disabled = rodCount <= 0;
-  $('rods-plus').disabled = rodCount >= CHAIN.maxRods;
+  $('rods-slider').value = rodCount;
   if (chain) chain.rods.forEach((rod, i) => { rod.target = i < rodCount ? 1 : 0; });
 }
 function spawnNeutron(x, y, z, vx, vy, vz, gen) {
@@ -1127,7 +1126,7 @@ function startFusion() {
 }
 function updateFusionControls() {
   const running = fusion && fusion.phase !== 'idle' && fusion.phase !== 'done';
-  for (const id of ['temp-minus', 'temp-plus', 'temp-input']) $(id).disabled = Boolean(running);
+  for (const id of ['temp-slider', 'temp-input']) $(id).disabled = Boolean(running);
 }
 function stepFusion(delta) {
   const f = fusion;
@@ -1761,7 +1760,7 @@ function resetScene() {
     rodCount = 0;
     for (const option of $('enrichment').options) option.selected = option.defaultSelected;
   } else if (state.mode === 'fusion') {
-    $('temp-input').value = $('temp-input').defaultValue;
+    $('temp-slider').value = $('temp-input').value = $('temp-input').defaultValue;
   }
   state.playing = !reducedMotion;
   buildMode(false);
@@ -1810,42 +1809,16 @@ $('enrichment').addEventListener('change', () => {
 });
 document.querySelectorAll('[data-reaction]').forEach(button => button.addEventListener('click', () => selectReaction(button.dataset.reaction)));
 
-// Steppers: one exact step per tap, and a steady ramp while the button is held.
-function bindStepper(minus, plus, change) {
-  for (const [button, direction] of [[minus, -1], [plus, 1]]) {
-    let delay = null;
-    let timer = null;
-    const stop = () => {
-      clearTimeout(delay);
-      clearInterval(timer);
-      delay = timer = null;
-    };
-    button.addEventListener('pointerdown', event => {
-      if (button.disabled) return;
-      event.preventDefault();
-      change(direction);
-      stop();
-      delay = setTimeout(() => { timer = setInterval(() => change(direction), 110); }, 420);
-    });
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(type, stop);
-    // Keyboard activation arrives as a click with no pointer.
-    button.addEventListener('click', event => { if (event.detail === 0) change(direction); });
-  }
-}
-bindStepper($('rods-minus'), $('rods-plus'), direction => {
-  setRods(rodCount + direction);
+$('rods-slider').addEventListener('input', event => {
+  setRods(Number(event.target.value));
   if (chain) setMath(readout, `${rodCount} CONTROL ROD${rodCount === 1 ? '' : 'S'} · ${rodCount ? 'Rods absorb neutrons, so fewer cause fission.' : 'No rods: nothing absorbs neutrons except uranium-238 and the edge of the block.'}`);
 });
 function setTemperature(value) {
   $('temp-input').value = THREE.MathUtils.clamp(Math.round(value), FUSION.minTemp, FUSION.maxTemp);
-  $('temp-minus').disabled = currentTemperature() <= FUSION.minTemp || Boolean(fusion && fusion.phase !== 'idle' && fusion.phase !== 'done');
-  $('temp-plus').disabled = currentTemperature() >= FUSION.maxTemp || Boolean(fusion && fusion.phase !== 'idle' && fusion.phase !== 'done');
+  $('temp-slider').value = currentTemperature();
   if (fusion && fusion.phase === 'idle') drawFusionGraph();
 }
-bindStepper($('temp-minus'), $('temp-plus'), direction => {
-  const value = currentTemperature();
-  setTemperature(direction > 0 ? Math.floor(value / 10) * 10 + 10 : Math.ceil(value / 10) * 10 - 10);
-});
+$('temp-slider').addEventListener('input', event => setTemperature(Number(event.target.value)));
 $('temp-input').addEventListener('change', () => setTemperature(currentTemperature()));
 $('temp-input').addEventListener('input', () => { if (fusion && fusion.phase === 'idle') drawFusionGraph(); });
 
@@ -1872,7 +1845,7 @@ viewer.addEventListener('keydown', event => {
 const DEFAULT_READOUT = {
   fission: () => 'URANIUM-235 · 92 protons + 143 neutrons, and a slow neutron waiting on the left. Press “Fire a neutron”, then tap a nucleon to see which nucleus it belongs to.',
   chain: () => 'A BLOCK OF FUEL · Red spheres are uranium-235, gray spheres are uranium-238. Press “Start chain reaction”, then change the number of control rods and watch k in the graph panel.',
-  fusion: () => 'DEUTERIUM + TRITIUM · Two hydrogen nuclei, each with charge +1. Try 50 million °C and press “Collide the nuclei”, then step the temperature up by 10 until the nuclei fuse.',
+  fusion: () => 'DEUTERIUM + TRITIUM · Two hydrogen nuclei, each with charge +1. Try 50 million °C and press “Collide the nuclei”, then raise the temperature by 10 at a time until the nuclei fuse.',
   energy: () => 'Switch between the two reactions and compare the last row of numbers, or tap a nucleus on the curve to read its binding energy per nucleon.'
 };
 const LEGEND = {
