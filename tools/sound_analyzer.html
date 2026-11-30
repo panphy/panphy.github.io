@@ -531,6 +531,29 @@
     #waveform-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .waveform-stage { flex: 1; position: relative; min-height: 0; }
     #waveform { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; touch-action: none; }
+    /* Start sits in the middle of the idle oscilloscope; once running it docks as a small pill in the corner. */
+    .scope-toggle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 56px; padding: 0 28px 0 22px; border: none; border-radius: 999px;
+      background: var(--brand-accent); color: var(--accent-ink);
+      font: 600 1rem var(--font-sans); box-shadow: var(--shadow-2, 0 6px 18px rgba(0,0,0,.18));
+      transition: background-color .2s ease, box-shadow .2s ease;
+    }
+    .scope-toggle .button-icon { width: 22px; height: 22px; flex-basis: 22px; }
+    .scope-toggle:not(.is-docked) .button-icon { fill: currentColor; }
+    .scope-toggle:hover:not(:disabled) { background: var(--brand-secondary); }
+    .scope-toggle:disabled { cursor: progress; opacity: .9; }
+    .scope-toggle.is-docked {
+      top: 8px; left: auto; right: 8px; transform: none;
+      min-height: 0; height: 30px; padding: 0 12px; gap: 6px;
+      border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-secondary);
+      font-size: .72rem; font-weight: 500; box-shadow: none;
+    }
+    .scope-toggle.is-docked .button-icon { width: 16px; height: 16px; flex-basis: 16px; }
+    .scope-toggle.is-docked:hover:not(:disabled) { background: var(--card-bg); border-color: var(--brand-primary); color: var(--brand-primary); }
+    /* Keeps a 48px touch target around the small docked pill. */
+    .scope-toggle.is-docked::before { content: ''; position: absolute; inset: -9px -4px; }
     .btn-primary, .btn-secondary { min-height: 48px; border-radius: 9px; box-shadow: none; }
     .btn-primary { background: var(--brand-accent); color: var(--accent-ink); }
     .hint-text { margin: auto 0 0; padding: 14px; font-size: .7rem; opacity: 1; }
@@ -585,7 +608,10 @@
     <section class="simulation-area" id="waveform-panel">
       <div class="panel-header" title="Pause, then drag the markers to measure a time interval">Oscilloscope</div>
       <div id="waveform-container" class="panel-body">
-        <div class="waveform-stage"><canvas id="waveform" width="800" height="200"></canvas></div>
+        <div class="waveform-stage">
+          <canvas id="waveform" width="800" height="200"></canvas>
+          <button id="toggleBtn" class="scope-toggle" type="button" title="Start / pause (Space)"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 11 7-11 7Z"/></svg><span>Start</span></button>
+        </div>
         <div class="grid-legend">
           <span class="grid-legend-item"><span class="grid-legend-icon">&harr;</span> 1 div = <span id="gridTimeDiv">--</span></span>
           <span class="grid-legend-item"><span class="grid-legend-icon">&varr;</span> 1 div = <span id="gridAmpDiv">-- /div</span></span>
@@ -647,7 +673,6 @@
       <div class="control-section">
         <h3 class="section-title">Actions</h3>
         <div class="button-group">
-          <button id="toggleBtn" class="btn-primary" title="Start / pause (Space)"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 11 7-11 7Z"/></svg><span>Start</span></button>
           <button id="exportSpectrumBtn" class="btn-secondary" disabled><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg><span>Export Spectrum (.csv)</span></button>
           <button id="exportWaveformBtn" class="btn-secondary" disabled><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg><span>Export Waveform (.csv)</span></button>
         </div>
@@ -682,6 +707,9 @@
     loading: '<path d="M12 4a8 8 0 1 1-8 8"/>'
   };
   function setAudioButton(button, label, icon) {
+    // The run button docks in the oscilloscope's corner once a session has started (Pause/Resume),
+    // and stays put while starting so a resume does not jump back to the middle.
+    if (button === toggleBtn && icon !== 'loading') button.classList.toggle('is-docked', label !== 'Start');
     button.innerHTML = '<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
       AUDIO_BUTTON_ICONS[icon] + '</svg><span>' + label + '</span>';
   }
