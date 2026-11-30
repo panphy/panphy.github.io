@@ -34,5 +34,4 @@
   document.querySelectorAll('.view-tools').forEach(tools => {
     ['pointerdown', 'pointerup', 'keydown'].forEach(type => tools.addEventListener(type, event => event.stopPropagation()));
   });
-  window.PanPhySimTabs = { show };
 })();

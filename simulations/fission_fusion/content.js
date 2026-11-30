@@ -1,8 +1,6 @@
 // Text content for the fission and fusion explorer: mode descriptions, particle
 // readouts and binding-energy data. Kept separate from the scene code.
 
-export const MODE_ORDER = ['fission', 'chain', 'fusion', 'energy'];
-
 export const MODES = {
   fission: {
     title: 'NUCLEAR FISSION',

@@ -1,8 +1,6 @@
 // Text content for the nuclear decay explorer: mode descriptions, particle
 // readouts and isotopes. Kept separate from the 3D scene code.
 
-export const MODE_ORDER = ['alpha', 'beta', 'gamma', 'halflife'];
-
 // A nuclide is written as mass number A over atomic number Z.
 export const MODES = {
   alpha: {
@@ -27,7 +25,7 @@ export const MODES = {
     partner: { tex: '\\bar{\\nu}_{e}', plain: 'ν̄', label: 'antineutrino' },
     halfLife: '5730 years'
   },
-  // Beta-plus is shown through the Beta decay tab's β⁻/β⁺ toggle, so it is not in MODE_ORDER.
+  // Beta-plus is shown through the Beta decay tab's β⁻/β⁺ toggle, so it has no tab of its own.
   betaPlus: {
     title: 'BETA DECAY',
     heading: 'A proton turns into a neutron.',

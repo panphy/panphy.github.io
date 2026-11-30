@@ -1,8 +1,6 @@
 // Text content for the atomic models explorer: model descriptions, particle
 // readouts. Kept separate from the 3D scene code.
 
-export const MODEL_ORDER = ['plum', 'rutherford', 'bohr', 'cloud'];
-
 export const MODELS = {
   plum: {
     title: 'PLUM PUDDING MODEL',

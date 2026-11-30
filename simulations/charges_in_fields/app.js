@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODES, MODE_ORDER, PARTICLES, MODE_PARTICLES, STEPPERS, CONTROLS, PARTS } from './content.js';
+import { MODES, PARTICLES, MODE_PARTICLES, STEPPERS, CONTROLS, PARTS } from './content.js';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
@@ -1304,6 +1304,8 @@ function resetScene() {
   setPlaying(!reducedMotion);
   selectMode(mode, false);
 }
+$('reset').addEventListener('click', resetScene);
+
 function setValue(key, value, { user = false } = {}) {
   const spec = stepperSpec(key);
   const stepped = Math.round((value - spec.min) / spec.step) * spec.step + spec.min;

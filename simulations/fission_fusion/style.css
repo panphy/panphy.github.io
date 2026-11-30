@@ -20,18 +20,13 @@
   --nav-bg: var(--surface);
   --nav-border: var(--line);
   --viewer-bg: var(--surface-3);
-  --overlay-bg: var(--surface);
   --focus: var(--accent);
-  --electron: #1675BB;
   --positive: #B7791F;
   --proton: #D45132;
   --neutron: #657481;
-  --alpha: #B5179E;
   --photon: #7C3AED;
-  --antineutrino: #8E8A84;
   --undecayed: #D45132;
   --decayed: #9DB4B0;
-  --paper: #EFE6CF;
   --aluminum: #AEB9C4;
   --lead: #4A5360;
   --correct-border: #3F7A55;
@@ -41,16 +36,12 @@
 [data-theme="dark"] {
   --scene-accent: #5EEAD4;
   --scene-accent-strong: #2DD4BF;
-  --electron: #4BA3E3;
   --positive: #E0A445;
   --proton: #EF6A48;
   --neutron: #8C9AA6;
-  --alpha: #E879F9;
   --photon: #A78BFA;
-  --antineutrino: #8F8B84;
   --undecayed: #EF6A48;
   --decayed: #3F5A57;
-  --paper: #D9CFB4;
   --aluminum: #8E9AA6;
   --lead: #5B6573;
   --correct-border: #4ADE80;
@@ -58,21 +49,16 @@
 }
 
 /* The layout is shared: /assets/sim-shell.css. */
-.legend .electron { background: var(--electron); }
 .legend .positive { background: var(--positive); }
 .legend .neutron { background: var(--neutron); }
-.legend .alpha { background: var(--alpha); }
 .legend .proton { background: var(--proton); }
 .legend .gamma { background: var(--photon); }
-.legend .antineutrino { background: var(--antineutrino); }
 .legend .undecayed { background: var(--undecayed); }
 .legend .decayed { background: var(--decayed); }
 .legend .u238 { background: var(--aluminum); }
 .legend .rod { background: var(--lead); border-radius: 3px; }
 .nuclide { display: inline-flex; align-items: center; font-weight: 600; }
 .nuclide .nums { display: inline-flex; flex-direction: column; align-items: flex-end; margin-right: 2px; font-size: .66rem; line-height: 1.15; }
-.nuclide.alpha { color: var(--alpha); }
-.nuclide.electron { color: var(--electron); }
 .nuclide.gamma { color: var(--photon); }
 .nuclide.neutron { color: var(--neutron); }
 .eq .coef { font-weight: 600; margin-right: -2px; }

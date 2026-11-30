@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODES, MODE_ORDER, PARTICLES, NUCLIDES, CURVE, REACTIONS } from './content.js';
+import { MODES, PARTICLES, NUCLIDES, CURVE, REACTIONS } from './content.js';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
@@ -167,7 +167,6 @@ let nucleus = null;
 let decay = null;
 let chain = null;
 let fusion = null;
-let cameraTween = null;
 let fadeIn = null;
 
 function readPalette() {
@@ -756,7 +755,6 @@ function stepSeparate(delta) {
 // Chain reaction
 // ====================================================================
 const dummy = new THREE.Object3D();
-const tint = new THREE.Color();
 function buildChain() {
   const { N, spacing, nucleusRadius } = CHAIN;
   const half = (N - 1) / 2;
@@ -1619,35 +1617,7 @@ function prepareCanvas(canvas) {
 }
 
 // ---------- Camera ----------
-function flyTo({ direction, distance, target = controls.target }) {
-  const offset = camera.position.clone().sub(controls.target);
-  const from = new THREE.Spherical().setFromVector3(offset);
-  const dir = (direction || offset).clone().normalize();
-  const to = new THREE.Spherical().setFromVector3(dir.multiplyScalar(THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance)));
-  to.phi = THREE.MathUtils.clamp(to.phi, 0.1, Math.PI - 0.1);
-  let turn = to.theta - from.theta;
-  turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  to.theta = from.theta + turn;
-  cameraTween = { from, to, fromTarget: controls.target.clone(), toTarget: target.clone(), t: 0, duration: reducedMotion ? 0 : 0.9 };
-  stepCamera(0);
-}
-function stepCamera(delta) {
-  if (!cameraTween) return;
-  cameraTween.t += delta;
-  const k = cameraTween.duration ? ease(Math.min(1, cameraTween.t / cameraTween.duration)) : 1;
-  const { from, to, fromTarget, toTarget } = cameraTween;
-  controls.target.lerpVectors(fromTarget, toTarget, k);
-  const spherical = new THREE.Spherical(
-    THREE.MathUtils.lerp(from.radius, to.radius, k),
-    THREE.MathUtils.lerp(from.phi, to.phi, k),
-    THREE.MathUtils.lerp(from.theta, to.theta, k)
-  );
-  camera.position.setFromSpherical(spherical).add(controls.target);
-  camera.lookAt(controls.target);
-  if (k >= 1) cameraTween = null;
-}
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
-  cameraTween = null;
   const spherical = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   spherical.theta += dTheta;
   spherical.phi = THREE.MathUtils.clamp(spherical.phi + dPhi, 0.1, Math.PI - 0.1);
@@ -1655,14 +1625,12 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
   camera.position.setFromSpherical(spherical).add(controls.target);
   controls.update();
 }
-controls.addEventListener('start', () => { cameraTween = null; });
 // Distance at which the given half-width and half-height both fit, whatever the viewer's shape.
 function fitDistance({ w, h }) {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   return Math.max(h / tan, w / (tan * camera.aspect));
 }
 function resetView() {
-  cameraTween = null;
   controls.reset();
   if (state.mode === 'energy') return;
   const direction = new THREE.Vector3(...HOME_DIRECTION[state.mode]).normalize();
@@ -1885,7 +1853,6 @@ function selectMode(mode, animate = true) {
   state.mode = mode;
   const data = MODES[mode];
   document.body.dataset.mode = mode;
-  cameraTween = null;
   buildMode(animate && previous !== mode);
   document.querySelectorAll('[data-legend]').forEach(item => { item.hidden = !LEGEND[mode].includes(item.dataset.legend); });
   document.querySelector('.legend').hidden = !LEGEND[mode].length;
@@ -1988,7 +1955,6 @@ function frame(time) {
     stage.scale.setScalar(0.85 + 0.15 * ease(k));
     if (k >= 1) fadeIn = null;
   }
-  stepCamera(delta);
   if (halo.parent) halo.material.opacity = 0.28 + 0.14 * Math.sin(time / 220);
   if (chain && state.playing) {
     chain.statsClock += delta;

@@ -3,8 +3,6 @@
 // Math is LaTeX between \( and \), typeset by /assets/math.js; String.raw keeps the backslashes.
 const R = String.raw;
 
-export const MODE_ORDER = ['efield', 'bfield', 'selector', 'cyclotron'];
-
 export const MODES = {
   efield: {
     title: 'CHARGE IN AN ELECTRIC FIELD',
@@ -70,7 +68,7 @@ export const MODE_PARTICLES = {
   cyclotron: ['proton', 'alpha']
 };
 
-// Steppers. A spec with `from` takes its range from the chosen particle.
+// Settings (sliders). A spec with `from` takes its range from the chosen particle.
 export const STEPPERS = {
   voltage: { label: R`Voltage \(V\) (V)`, min: 0, max: 500, step: 25, value: 200, decimals: 0, aria: 'Plate voltage in volts' },
   separation: { label: R`Plate gap \(d\) (cm)`, min: 2, max: 8, step: 1, value: 4, decimals: 0, aria: 'Plate separation in centimeters' },

@@ -20,7 +20,6 @@
   --nav-bg: var(--surface);
   --nav-border: var(--line);
   --viewer-bg: var(--surface-3);
-  --overlay-bg: var(--surface);
   --focus: var(--accent);
   /* Physics colors shared by the 3D scene, legend and graphs. */
   --north: #D45132;

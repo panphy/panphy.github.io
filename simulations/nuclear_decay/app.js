@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODES, MODE_ORDER, ISOTOPES, PARTICLES } from './content.js';
+import { MODES, ISOTOPES, PARTICLES } from './content.js';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);

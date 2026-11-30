@@ -19,7 +19,7 @@ a { color: var(--brand-primary); }
 button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 button:disabled { cursor: default; opacity: .9; }
 .mono { font-family: var(--font-mono); }
-.sr-only, .deck .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.deck .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 h1, h2 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; }
 h3 { margin: 0; font-size: .88rem; }
 
