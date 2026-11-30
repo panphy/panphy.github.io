@@ -15,7 +15,7 @@ Resources for the IB Diploma Programme Physics course (first assessment 2025), o
 | `assets/equations.js` | The equations of every topic as LaTeX with a meaning for each symbol, used by both reference pages; it also typesets them and shows the explanations |
 | `assets/page.css` | Styles shared by those two reference pages, light and dark, including the equation lists |
 | `decks/a1-kinematics/` | A.1 teaching deck, 47 slides: SL and HL, with no additional HL content |
-| `decks/a2-forces-and-momentum/` | A.2 teaching deck, 65 slides: SL and HL, with slides marked HL only (47 to 48: collisions in two dimensions) |
+| `decks/a2-forces-and-momentum/` | A.2 teaching deck, 68 slides: SL and HL, with slides marked HL only (47 to 48: collisions in two dimensions) |
 | `decks/a3-work-energy-and-power/` | A.3 teaching deck, 39 slides: SL and HL, with no additional HL content |
 | `decks/a4-rigid-body-mechanics/` | A.4 teaching deck, 37 slides: HL only |
 | `decks/a5-galilean-and-special-relativity/` | A.5 teaching deck, 41 slides: HL only |
@@ -40,7 +40,7 @@ Resources for the IB Diploma Programme Physics course (first assessment 2025), o
 | `decks/e5-fusion-and-stars/` | E.5 teaching deck, 44 slides: SL and HL, with no additional HL content |
 | `decks/assets/deck.css`, `deck.js`, `figures.js`, `deck-math.js` | Styles, slide engine, shared drawing helpers with the A.1, A.2, E.1 and E.2 diagrams, and MathJax setup |
 | `decks/assets/readable.css` | Large-room type for a 75" screen read from the back of a 10 m lab, loaded by every deck after `deck.css`: student-read text at least 28px on the 1600 × 900 slide, body text 34–40px, larger diagram labels and narrower side margins. E.2’s drawings are laid out for the largest label sizes (`deck-labels-large` on its `<html>`) |
-| `decks/<deck>/figures.js` | The diagrams of one deck (every deck except A.1, A.2, E.1 and E.2), loaded after the shared `figures.js` |
+| `decks/<deck>/figures.js` | The diagrams of one deck (every deck except A.1, E.1 and E.2), loaded after the shared `figures.js`; in A.2, only the derivation of centripetal acceleration (slides 53 to 55), with its motion in `figures.css` |
 | `decks/a4-rigid-body-mechanics/disks.js` | The two disks of slide 28, drawn with Three.js over the flat `a4-coupled` figure |
 | `decks/b1-thermal-energy-transfers/brightness.js` | The spheres of radius d and 2d on slide 38, drawn with Three.js over the flat `b1-inverse-square` figure |
 | `decks/b2-greenhouse-effect/quarter.js` | The planet, its intercepting disk and the sunlight of slide 11, drawn with Three.js over the flat `b2-quarter` figure |

@@ -15,6 +15,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/deck.css?v=20261122d">
   <link rel="stylesheet" href="../assets/readable.css?v=20261122d">
+  <link rel="stylesheet" href="figures.css">
   <link rel="stylesheet" href="../assets/deck-notes.css?v=20261118n">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
@@ -1434,6 +1435,91 @@
         </aside>
       </section>
 
+      <section class="slide" data-title="Is it accelerating?">
+        <h2>Constant speed: is it accelerating<span>?</span></h2>
+        <div class="split fig-first">
+          <div class="panel">
+            <div class="panel-head"><span>ROUND A CIRCLE AT CONSTANT SPEED</span></div>
+            <div class="fig" data-fig="a2-circ-turn" data-controls="off"></div>
+          </div>
+          <div class="stack">
+            <ul class="points small">
+              <li class="step">Its velocity has <b>changed direction</b></li>
+            </ul>
+            <div class="equation small step"><span>\(a = \dfrac{v_\mathrm{f} - v_\mathrm{i}}{\Delta t}\)</span></div>
+          </div>
+        </div>
+        <div class="slide-foot"><span>A.2 FORCES AND MOMENTUM, SL + HL</span><span data-page></span></div>
+        <aside class="revision-note" hidden>
+          <div class="rn-main">
+            <h3 class="rn-head">Accelerating without getting faster</h3>
+            <p>Velocity is a vector, so it changes when its size changes, when its direction changes, or both. Here the two arrows have the same length, because the speed is constant, but they are not the same vector: \(v_\mathrm{f} - v_\mathrm{i}\) is not zero. A change of velocity in a time \(\Delta t\) is an acceleration, whatever the speed does.</p>
+          </div>
+          <div class="rn-side">
+            <p class="trap">Subtracting the speeds and getting zero. The subtraction in \(v_\mathrm{f} - v_\mathrm{i}\) is of vectors, so their directions matter.</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="slide" data-title="Which way is the acceleration?">
+        <h2>Which way is the acceleration<span>?</span></h2>
+        <div class="split fig-first">
+          <div class="panel">
+            <div class="panel-head"><span>CHANGE IN VELOCITY</span></div>
+            <div class="fig" data-fig="a2-circ-delta" data-controls="off"></div>
+          </div>
+          <div class="stack">
+            <div class="equation small"><span>\(a = \dfrac{v_\mathrm{f} - v_\mathrm{i}}{\Delta t}\)</span></div>
+            <ul class="points small">
+              <li class="step">Direction of \(a\): <b>towards the center</b></li>
+            </ul>
+          </div>
+        </div>
+        <div class="slide-foot"><span>A.2 FORCES AND MOMENTUM, SL + HL</span><span data-page></span></div>
+        <aside class="revision-note" hidden>
+          <div class="rn-main">
+            <h3 class="rn-head">Subtracting a vector</h3>
+            <p>To find \(v_\mathrm{f} - v_\mathrm{i}\), add \(v_\mathrm{f}\) and the reverse of \(v_\mathrm{i}\). Moving an arrow without turning it leaves the vector unchanged, so both can be drawn from one point, and the diagonal of the parallelogram is \(\Delta v\).</p>
+            <h3 class="rn-head">Why midway</h3>
+            <p>The acceleration found from two velocities is the average over the arc between them. By symmetry it points to the center from the middle of the arc, which is why the arrows are drawn there. Bring the two points closer together and this becomes the acceleration at a single point.</p>
+          </div>
+          <div class="rn-side">
+            <p class="tip">\(a = \dfrac{\Delta v}{\Delta t}\) and \(\Delta t\) is a scalar, so \(a\) always has the same direction as \(\Delta v\).</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="slide" data-title="How large is the acceleration?">
+        <h2>How large is the acceleration<span>?</span></h2>
+        <div class="stack">
+          <div class="panel" style="flex: 1; min-height: 0;">
+            <div class="fig" data-fig="a2-circ-size" data-controls="off"></div>
+          </div>
+          <div class="work cols">
+            <div class="col">
+              <span class="step">For small \(\Delta \theta\): \(\Delta v \approx l = v \Delta \theta\)</span>
+              <span class="step">\(a = \dfrac{\Delta v}{\Delta t} = v \dfrac{\Delta \theta}{\Delta t} = v \omega\)</span>
+            </div>
+            <div class="col">
+              <span class="step">But \(v = \omega r\)</span>
+              <span class="step">\(a = \class{res}{\dfrac{v^{2}}{r} = \omega^{2} r}\)</span>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot"><span>A.2 FORCES AND MOMENTUM, SL + HL</span><span data-page></span></div>
+        <aside class="revision-note" hidden>
+          <div class="rn-main">
+            <h3 class="rn-head">The same angle twice</h3>
+            <p>Each velocity is at right angles to its radius. When the radius turns through \(\Delta \theta\) the velocity turns through \(\Delta \theta\) too, so the angle between the velocity arrows equals the angle between the radii.</p>
+            <h3 class="rn-head">Why the approximation becomes exact</h3>
+            <p>\(\Delta v\) is the straight chord joining the tips of the arrows; \(l\) is the arc of a circle of radius \(v\). At 60° the chord is about 5% shorter than the arc, at 10° only about 0.1%. Acceleration at an instant means taking \(\Delta t\), and so \(\Delta \theta\), towards zero, where the two are equal. The result is exact.</p>
+          </div>
+          <div class="rn-side">
+            <p class="tip">The angle must be in radians, because \(l = v \Delta \theta\) is the arc length formula with the radius replaced by \(v\).</p>
+          </div>
+        </aside>
+      </section>
+
       <section class="slide" data-title="Centripetal acceleration">
         <h2>Centripetal acceleration<span>.</span></h2>
         <div class="split">
@@ -1741,6 +1827,7 @@
   <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
 
   <script src="../assets/figures.js?v=20261122d"></script>
+  <script src="figures.js"></script>
   <script src="../assets/deck-math.js?v=20261122e"></script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
   <script src="../assets/deck-notes.js"></script>
