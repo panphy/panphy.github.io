@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-11-30T14:52:35Z';
+const BUILD_ID = '2026-11-30T14:55:45Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -534,7 +534,10 @@ async function verifyAppFilesNow(group) {
     .filter((url) => !STABLE_ASSET_SET.has(url))
     .map((url) => new URL(url, self.location.origin))
     .filter((url) => url.origin === self.location.origin)
-    .filter((url) => [group, 'shared'].includes(getAssetGroup(url.pathname)));
+    .filter((url) => [group, 'shared'].includes(getAssetGroup(url.pathname)))
+    // A versioned shared file belongs to the apps' cached pages that name that version. Replacing its content while
+    // checking one app would give every other app's older pages and scripts a newer stylesheet.
+    .filter((url) => !(url.search && getAssetGroup(url.pathname) === 'shared'));
 
   let fresh;
   try {
