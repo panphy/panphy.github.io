@@ -964,7 +964,7 @@ function setPlaying(playing) {
   $('play-icon').setAttribute('d', playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7z');
 }
 
-/* Story, Data and Inside: one kind of information at a time beside the star. */
+/* Data, Story and Inside: one kind of information at a time beside the star. */
 const tabs = [...document.querySelectorAll('[data-tab]')];
 function showTab(name) {
   tabs.forEach(tab => {
@@ -999,7 +999,7 @@ function setSpeed(speed) {
 
 function setCutaway(on) {
   if (on) showTab('inside');
-  else if (!$('inside').hidden) showTab('story');
+  else if (!$('inside').hidden) showTab('data');
   state.cutaway = on;
   if (!on) state.layer = -1;
   layerSignature = '';
@@ -1101,7 +1101,7 @@ function renderLayers(st) {
   layerNames = names;
   $('tab-inside').disabled = !layers;
   $('tab-inside').title = layers ? '' : 'This stage has no layers inside';
-  if (!layers && !$('inside').hidden) showTab('story');
+  if (!layers && !$('inside').hidden) showTab('data');
   if (!layers) return;
   if (state.layer >= layers.length) state.layer = -1;
   $('layers-hint').textContent = state.cutaway
@@ -1412,7 +1412,7 @@ $('reset').addEventListener('click', () => {
   setPlaying(false);
   setMass(1);
   setSpeed(1);
-  showTab('story');
+  showTab('data');
   state.cutaway = false;
   state.layer = -1;
   state.gas = false;
@@ -1427,7 +1427,7 @@ const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
 // Fullscreen hides the mass panel, so it borrows the stepper, example stars and outcome for the top of the
 // controls. On wide screens the controls then move into the right-hand column, leaving the star the full height.
-// Otherwise the outcome heads the story when it is beside the star, or stays with the mass controls.
+// Otherwise the outcome heads the data when it is beside the star, or stays with the mass controls.
 const wideQuery = window.matchMedia('(min-width: 900px)');
 const sideBySide = window.matchMedia('(min-width: 1280px)');
 const viewerPanel = $('viewer-panel');
@@ -1435,7 +1435,7 @@ const sideControls = $('side-controls');
 const fsMass = $('fs-mass');
 const massRow = $('mass-row');
 const massEntry = $('mass-entry');
-const story = $('story');
+const dataPanel = $('data');
 function placeControls() {
   const expanded = workspace.classList.contains('is-fullscreen');
   const inSide = expanded && wideQuery.matches;
@@ -1449,9 +1449,9 @@ function placeControls() {
       massRow.prepend(massEntry);
       massRow.append($('examples'));
     }
-    const fateHome = sideBySide.matches ? story : $('mass-panel');
+    const fateHome = sideBySide.matches ? dataPanel : $('mass-panel');
     if ($('fate').parentElement !== fateHome) {
-      if (fateHome === story) story.prepend($('fate')); else fateHome.append($('fate'));
+      if (fateHome === dataPanel) dataPanel.prepend($('fate')); else fateHome.append($('fate'));
     }
   }
   fsMass.hidden = !expanded;

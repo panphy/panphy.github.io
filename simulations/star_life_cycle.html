@@ -59,7 +59,7 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="star_life_cycle/style.css?v=20261130">
+  <link rel="stylesheet" href="star_life_cycle/style.css?v=20261130b">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -153,21 +153,12 @@
 
       <aside id="notes" aria-label="About this star">
         <div class="tabs" role="tablist" aria-label="About this star">
-          <button type="button" role="tab" id="tab-story" data-tab="story" aria-controls="story" aria-selected="true">Story</button>
-          <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="data" aria-selected="false" tabindex="-1">Data</button>
+          <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="data" aria-selected="true">Data</button>
+          <button type="button" role="tab" id="tab-story" data-tab="story" aria-controls="story" aria-selected="false" tabindex="-1">Story</button>
           <button type="button" role="tab" id="tab-inside" data-tab="inside" aria-controls="inside" aria-selected="false" tabindex="-1">Inside</button>
         </div>
-        <div class="panel" id="story" role="tabpanel" aria-labelledby="tab-story">
+        <div class="panel data" id="data" role="tabpanel" aria-labelledby="tab-data">
           <p class="fate" id="fate" role="status"></p>
-          <div id="stage-notes" aria-live="polite">
-            <h2 id="stage-name"></h2>
-            <p class="tagline" id="stage-tagline"></p>
-            <div id="stage-body"></div>
-            <div class="idea"><h3><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21"/></svg> Look for</h3><p id="stage-look"></p></div>
-            <details class="deeper"><summary>Going further</summary><div id="stage-deeper"></div></details>
-          </div>
-        </div>
-        <div class="panel data" id="data" role="tabpanel" aria-labelledby="tab-data" hidden>
           <dl class="readout mono" id="readout" aria-label="Current values">
             <div><dt>Age</dt><dd id="r-age">—</dd></div>
             <div><dt>Mass now</dt><dd id="r-mass">—</dd></div>
@@ -195,6 +186,15 @@
             </div>
             <figcaption id="scale-caption"></figcaption>
           </figure>
+          </div>
+        </div>
+        <div class="panel" id="story" role="tabpanel" aria-labelledby="tab-story" hidden>
+          <div id="stage-notes" aria-live="polite">
+            <h2 id="stage-name"></h2>
+            <p class="tagline" id="stage-tagline"></p>
+            <div id="stage-body"></div>
+            <div class="idea"><h3><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21"/></svg> Look for</h3><p id="stage-look"></p></div>
+            <details class="deeper"><summary>Going further</summary><div id="stage-deeper"></div></details>
           </div>
         </div>
         <div class="panel layers" id="inside" role="tabpanel" aria-labelledby="tab-inside" hidden>
@@ -230,6 +230,6 @@
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D model.</p></noscript>
-  <script type="module">import('./star_life_cycle/app.js?v=20261130').catch(error => { console.error(error); const status = document.getElementById('load-status'); status.hidden = false; status.textContent = 'The 3D viewer could not load. Check your internet connection and reload.'; });</script>
+  <script type="module">import('./star_life_cycle/app.js?v=20261130b').catch(error => { console.error(error); const status = document.getElementById('load-status'); status.hidden = false; status.textContent = 'The 3D viewer could not load. Check your internet connection and reload.'; });</script>
 </body>
 </html>
