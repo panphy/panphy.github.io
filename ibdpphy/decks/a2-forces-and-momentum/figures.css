@@ -1,0 +1,22 @@
+/* Motion of figures.js, on the live slide only. A state's transition applies only while its step
+   is the latest shown, so going back or arriving from the next slide does not replay the motion. */
+@media screen {
+  #deck .a2-runner { transform-origin: 330px 290px; }
+  #deck .fig:not(:has(.k4.shown)) .a2-runner { transform: rotate(60deg); }
+  #deck .fig:not(:has(.k2.shown)) .a2-runner { transform: rotate(220deg); }
+  #deck .fig:not(:has(.k1.shown)) .a2-runner { transform: rotate(1120deg); }
+  #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-runner { transition: transform 7.5s linear; }
+  #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-runner { transition: transform 1.33s linear; }
+  #deck .fig:has(.k4.shown):not(:has(.k5.shown)) .a2-runner { transition: transform .5s linear; }
+
+  #deck .fig:not(:has(.k1.shown)) .a2-vf, #deck .fig:not(:has(.k2.shown)) .a2-vi { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); }
+  #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-vf, #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-vi { transition: transform 1.3s ease-in-out; }
+  #deck .fig:not(:has(.k1.shown)) .a2-after-1, #deck .fig:not(:has(.k2.shown)) .a2-after-2 { opacity: 0; }
+  #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-after-1, #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-after-2 { transition: opacity .3s ease 1.1s; }
+  #deck .fig:not(:has(.k1.shown)) .a2-before-1, #deck .fig:not(:has(.k2.shown)) .a2-before-2 { opacity: 1; }
+}
+.a2-ghost { opacity: .45; }
+.a2-before-1, .a2-before-2 { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  #deck .fig .a2-runner, #deck .fig :is(.a2-vf, .a2-vi, .a2-after-1, .a2-after-2) { transition: none !important; }
+}
