@@ -2,12 +2,10 @@
    is the latest shown, so going back or arriving from the next slide does not replay the motion. */
 @media screen {
   #deck .a2-runner { transform-origin: 330px 290px; }
-  #deck .fig:not(:has(.k4.shown)) .a2-runner { transform: rotate(60deg); }
-  #deck .fig:not(:has(.k2.shown)) .a2-runner { transform: rotate(220deg); }
-  #deck .fig:not(:has(.k1.shown)) .a2-runner { transform: rotate(1120deg); }
-  #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-runner { transition: transform 7.5s linear; }
-  #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-runner { transition: transform 1.33s linear; }
-  #deck .fig:has(.k4.shown):not(:has(.k5.shown)) .a2-runner { transition: transform .5s linear; }
+  #deck .fig:not(:has(.k3.shown)) .a2-runner { transform: rotate(60deg); }
+  #deck .fig:not(:has(.k1.shown)) .a2-runner { transform: rotate(220deg); }
+  #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-runner { transition: transform 1.33s linear; }
+  #deck .fig:has(.k3.shown):not(:has(.k4.shown)) .a2-runner { transition: transform .5s linear; }
 
   #deck .fig:not(:has(.k1.shown)) .a2-vf, #deck .fig:not(:has(.k2.shown)) .a2-vi { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); }
   #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-vf, #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-vi { transition: transform 1.3s ease-in-out; }
