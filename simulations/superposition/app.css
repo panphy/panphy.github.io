@@ -675,7 +675,7 @@ footer.panphy-footer kbd {
   display: inline-flex;
   align-items: center;
   min-height: 22px;
-  color: var(--brand);
+  color: var(--accent);
   font-weight: 600;
   cursor: pointer;
 }

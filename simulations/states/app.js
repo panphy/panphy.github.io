@@ -624,7 +624,7 @@ canvas.addEventListener('keydown', (event) => {
   actions[event.key]();
 });
 
-const INTERACTIVE = 'button, input, select, textarea, a, label, [role="radio"], [contenteditable]';
+const INTERACTIVE = 'button, summary, input, select, textarea, a, label, [role="radio"], [contenteditable]';
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target instanceof Element && e.target.closest(INTERACTIVE)) return;
@@ -633,6 +633,17 @@ document.addEventListener('keydown', (e) => {
     togglePlay();
   } else if (e.code === 'KeyR') {
     resetSimulation();
+  }
+});
+
+const modelNote = document.getElementById('modelNote');
+document.addEventListener('pointerdown', (event) => {
+  if (modelNote.open && !modelNote.contains(event.target)) modelNote.open = false;
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && modelNote.open) {
+    modelNote.open = false;
+    modelNote.querySelector('summary').focus();
   }
 });
 

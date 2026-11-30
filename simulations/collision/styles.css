@@ -274,7 +274,7 @@ select {
     flex-direction: column;
     gap: 8px;
     width: 100%;
-    padding: 10px 12px 0;
+    padding: 10px 12px 14px;
 }
 
 .cl-hint {
@@ -1631,7 +1631,7 @@ button.stepper-btn:hover:not(:disabled) {
 /* Phones: the page scrolls and the view takes the full width. */
 @media (max-width: 700px) {
     .app {
-        padding: 8px 8px 0;
+        padding: 8px 8px 12px;
     }
 
     .cl-main {

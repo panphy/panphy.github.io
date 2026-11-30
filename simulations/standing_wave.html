@@ -276,6 +276,7 @@
 
         /* Controls Panel */
         .controls-panel {
+            margin-bottom: 14px;
             display: grid;
             grid-template-columns: minmax(170px, 0.8fr) minmax(240px, 1.4fr) minmax(210px, 1fr);
             margin-top: 16px;
@@ -445,65 +446,36 @@
         }
 
         /* Notes on the model open over the page, so they never take room from the string. */
-        .hint-row {
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 4px 18px;
-            margin-top: 14px;
-        }
-
-        .hint-row .hint-text {
-            margin-top: 0;
-        }
-
+        .model-note { position: relative; display: inline-block; margin-left: 12px; text-align: left; }
         .model-note summary {
             display: inline-flex;
             align-items: center;
-            min-height: 28px;
-            font-size: 0.76rem;
+            min-height: 22px;
+            color: var(--accent);
             font-weight: 600;
-            color: var(--brand-primary);
             cursor: pointer;
         }
-
         .model-note-body {
             position: absolute;
-            bottom: calc(100% + 8px);
-            left: 50%;
-            z-index: 30;
-            width: min(600px, calc(100vw - 40px));
-            transform: translateX(-50%);
+            bottom: calc(100% + 10px);
+            left: 0;
+            z-index: 60;
+            width: min(560px, calc(100vw - 28px));
             padding: 14px 16px;
-            border: 1px solid var(--card-border);
+            border: 1px solid var(--line-strong);
             border-radius: 12px;
-            background: var(--card-bg);
-            box-shadow: var(--card-shadow);
+            background: var(--surface);
+            box-shadow: var(--shadow-2, 0 12px 32px rgba(0, 0, 0, 0.25));
+            color: var(--ink);
             font-size: 0.82rem;
             line-height: 1.5;
-            color: var(--text-main);
-            text-align: left;
         }
-
-        .model-note-body p + p {
-            margin-top: 8px;
-        }
-
-        @media (pointer: coarse) {
-            .model-note summary {
-                min-height: 44px;
-            }
-        }
-
-        @media (max-width: 900px) {
-            .model-note-body {
-                position: static;
-                width: auto;
-                transform: none;
-                margin-top: 6px;
-            }
+        .model-note-body p { margin: 0; }
+        .model-note-body p + p { margin-top: 8px; }
+        @media (pointer: coarse) { .model-note summary { min-height: 44px; } }
+        @media (max-width: 640px) {
+            .model-note { margin-left: 0; }
+            .model-note-body { position: fixed; left: 14px; right: 14px; bottom: 64px; width: auto; max-height: 60vh; overflow-y: auto; }
         }
 
         .omega-detail {
@@ -929,10 +901,6 @@
                 padding: 2px 10px;
             }
 
-            .hint-row {
-                margin-top: 8px;
-            }
-
             footer {
                 flex-shrink: 0;
                 padding: 8px 20px 10px;
@@ -1118,20 +1086,19 @@
                 </div>
             </div>
         </div>
-
-        <div class="hint-row">
-            <details class="model-note" id="modelNote">
-                <summary>About this model</summary>
-                <div class="model-note-body">
-                    <p>The string is 1.00 m long. The harmonic sets the wavelength, and frequency = wave speed &divide; wavelength, so a higher harmonic on the same string has a higher frequency. Here &#969; = <span id="omegaValue">3.14</span> rad/s.</p>
-                    <p>A standing wave is two identical waves traveling in opposite directions and adding together. Switch on &ldquo;Traveling waves&rdquo; to see them: where they always cancel there is a node, and where they add to the most there is an antinode.</p>
-                    <p><strong>What the model leaves out.</strong> This is an ideal string: it loses no energy, so the wave never dies away and nothing has to keep driving it. A real string is slightly stiff, its nodes are not perfectly still, and it needs a vibrator to keep it going. The displacement is drawn much larger than on a real string, and the motion is slowed down so that you can follow it. A free end is one that can slide up and down without friction, like a light ring on a smooth rod.</p>
-                </div>
-            </details>
-        </div>
     </div>
 
     <footer class="panphy-footer">
+      <span class="panphy-footer-status">
+        <details class="model-note" id="modelNote">
+            <summary>About this model</summary>
+            <div class="model-note-body">
+                <p>The string is 1.00 m long. The harmonic sets the wavelength, and frequency = wave speed &divide; wavelength, so a higher harmonic on the same string has a higher frequency. Here &#969; = <span id="omegaValue">3.14</span> rad/s.</p>
+                <p>A standing wave is two identical waves traveling in opposite directions and adding together. Switch on &ldquo;Traveling waves&rdquo; to see them: where they always cancel there is a node, and where they add to the most there is an antinode.</p>
+                <p><strong>What the model leaves out.</strong> This is an ideal string: it loses no energy, so the wave never dies away and nothing has to keep driving it. A real string is slightly stiff, its nodes are not perfectly still, and it needs a vibrator to keep it going. The displacement is drawn much larger than on a real string, and the motion is slowed down so that you can follow it. A free end is one that can slide up and down without friction, like a light ring on a smooth rod.</p>
+            </div>
+        </details>
+      </span>
       <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
         <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
     </footer>
@@ -1414,7 +1381,7 @@
 
         document.addEventListener("keydown", (event) => {
             const targetTag = event.target?.tagName?.toLowerCase();
-            if (targetTag === "input" || targetTag === "select" || targetTag === "textarea" || targetTag === "button") {
+            if (targetTag === "input" || targetTag === "select" || targetTag === "textarea" || targetTag === "button" || targetTag === "summary") {
                 return;
             }
             if (event.code === "Space" || event.key === " " || event.key === "Spacebar") {
