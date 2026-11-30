@@ -23,12 +23,12 @@ window.DeckFigures.add(P => {
     'a2-circ-turn': () => {
       let s = circle(...C, R) + dot(...C);
       const ti = tip(pi, I + 90), tf = tip(pf, F + 90);
-      s += step(3, vector(...pi, V, I + 90, 'brand-accent') + label(ti[0] + 18, ti[1] + 20, 'v', 'i', 'start'));
+      s += step(2, vector(...pi, V, I + 90, 'brand-accent') + label(ti[0] + 18, ti[1] + 20, 'v', 'i', 'start'));
       s += `<g class="a2-runner">${body(...pf, 20)}</g>`;
-      // The steps in click order, with the moves of the ball as empty ones.
-      const run = step(1, '') + step(2, '');
-      s = s.replace('<g class="step k3">', `${run}<g class="step k3">`) + step(4, '');
-      s += step(5, vector(...pf, V, F + 90, 'brand-accent') + label(tf[0] + 26, tf[1] - 8, 'v', 'f', 'start'));
+      // The steps in click order, with the two moves of the ball as empty ones.
+      const run = step(1, '');
+      s = s.replace('<g class="step k2">', `${run}<g class="step k2">`) + step(3, '');
+      s += step(4, vector(...pf, V, F + 90, 'brand-accent') + label(tf[0] + 26, tf[1] - 8, 'v', 'f', 'start'));
       return svg('0 0 660 580', s, 'A ball moves round a circle at constant speed. Its velocity along the tangent is drawn at one point, v i, and again 60 degrees further on, v f: the arrows have the same length but different directions');
     },
 
