@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-11-30T13:54:17Z';
+const BUILD_ID = '2026-11-30T14:05:32Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -305,8 +305,8 @@ const ASSETS_TO_CACHE = [
   '/simulations/charges_in_fields/app.js?v=20261130b',
   '/simulations/charges_in_fields/content.js',
   '/simulations/star_life_cycle.html',
-  '/simulations/star_life_cycle/style.css?v=20261130',
-  '/simulations/star_life_cycle/app.js?v=20261130',
+  '/simulations/star_life_cycle/style.css?v=20261130b',
+  '/simulations/star_life_cycle/app.js?v=20261130b',
   '/simulations/star_life_cycle/content.js',
   '/simulations/star_life_cycle/physics.js',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',

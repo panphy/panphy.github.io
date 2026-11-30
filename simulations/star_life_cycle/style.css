@@ -183,7 +183,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .mass-bubble { position: absolute; z-index: 2; top: 32px; transform: translateX(-50%); padding: 2px 8px; border-radius: 8px; background: var(--text-main); color: var(--card-bg); font-size: .76rem; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
 .band-slider.dragging .mass-bubble, .band-slider:has(#mass-slider:focus-visible) .mass-bubble { opacity: 1; }
 #examples { min-height: 48px; width: 196px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 12px; background: var(--card-bg); color: var(--text-main); font: 500 .86rem var(--font-body); cursor: pointer; }
-.workspace .fate { margin: 0 0 16px; font-size: .9rem; line-height: 1.5; color: var(--text-secondary); }
+.workspace .fate { margin: 0 0 10px; font-size: .86rem; line-height: 1.45; color: var(--text-secondary); }
 .workspace .fate b { color: var(--fate-color, var(--brand-accent-strong)); }
 
 /* 3D view. Size containment keeps the canvas pixel size from feeding back into its height. */
@@ -263,13 +263,13 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 
 
 /* Story, Data and Inside */
-aside { min-width: 0; padding: 0 22px 18px; border-left: 1px solid var(--card-border); background: var(--card-bg); }
+aside { min-width: 0; padding: 0 22px 12px; border-left: 1px solid var(--card-border); background: var(--card-bg); }
 aside h2 { margin: 0 0 8px; font-size: 1.4rem; line-height: 1.12; }
 aside p { margin: 0 0 12px; font-size: .92rem; color: var(--text-secondary); }
 aside p b { color: var(--text-main); }
 aside .tagline { margin-bottom: 14px; font-size: 1rem; font-weight: 600; color: var(--text-main); }
 aside .note { padding-left: 12px; border-left: 2px solid var(--input-border); font-size: .82rem; }
-.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 22px; margin: 0 -22px 14px; padding: 0 22px; border-bottom: 1px solid var(--card-border); background: var(--card-bg); }
+.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 22px; margin: 0 -22px 10px; padding: 0 22px; border-bottom: 1px solid var(--card-border); background: var(--card-bg); }
 .tabs button { min-width: 48px; min-height: 48px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: .9rem; font-weight: 600; color: var(--text-secondary); }
 .tabs button:hover:not(:disabled) { color: var(--text-main); }
 .tabs button[aria-selected=true] { border-color: var(--brand-primary); color: var(--text-main); }
@@ -290,11 +290,11 @@ aside.swap #stage-notes { animation: notes-in .45s ease both; }
 .deeper summary::-webkit-details-marker { display: none; }
 .deeper p { font-size: .88rem; }
 
-.readout { margin: 0 0 20px; font-size: .88rem; line-height: 2; }
+.readout { margin: 0 0 10px; font-size: .86rem; line-height: 1.6; }
 .readout div { display: flex; justify-content: space-between; gap: 14px; }
 .readout dt { font-family: var(--font-body); color: var(--text-secondary); }
 .readout dd { margin: 0; font-weight: 600; text-align: right; white-space: nowrap; }
-.balance { margin: 0 0 18px; }
+.balance { margin: 0 0 8px; }
 .balance-labels { display: flex; justify-content: space-between; font-size: .7rem; font-weight: 600; letter-spacing: .08em; }
 .balance-labels span:first-child { color: var(--chart-track); }
 .balance-labels span:last-child { color: var(--scene-accent); }
@@ -304,10 +304,10 @@ aside.swap #stage-notes { animation: notes-in .45s ease both; }
 #balance-marker { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--text-main); transition: left .4s; }
 .balance p { min-height: 2.7em; margin: 0; font-size: .86rem; line-height: 1.35; color: var(--text-main); }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.mini-hr, .true-scale { margin: 0; padding: 10px; border-radius: 12px; background: var(--space); color: var(--space-text); }
+.mini-hr, .true-scale { margin: 0; padding: 8px; border-radius: 12px; background: var(--space); color: var(--space-text); }
 /* Real size: a log ladder of familiar widths, largest at the top, with the star's width marked on it. */
 .ladder-title { margin: 0 0 4px; font-size: .62rem; letter-spacing: .08em; color: var(--space-muted); }
-.ladder { position: relative; height: 150px; margin: 0 2px 0 4px; }
+.ladder { position: relative; height: 122px; margin: 0 2px 0 4px; }
 .ladder::before { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--space-border); }
 .ladder ol { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
 .ladder li { position: absolute; left: 3px; right: 0; display: flex; align-items: center; gap: 7px; transform: translateY(50%); font-size: .64rem; line-height: 1; white-space: nowrap; color: var(--space-muted); }
@@ -317,7 +317,7 @@ aside.swap #stage-notes { animation: notes-in .45s ease both; }
 .ladder-dot { position: absolute; left: 1px; width: 14px; height: 14px; margin-bottom: -7px; border-radius: 50%; border: 2px solid var(--space-text); box-shadow: 0 0 8px rgba(0, 0, 0, .6); }
 .mini-hr canvas { display: block; width: 100%; height: auto; aspect-ratio: 300 / 230; }
 /* Fixed heights for the longest captions, so the boxes never jump. */
-.true-scale figcaption { height: calc(4 * 1.35em); margin-top: 8px; font-size: .68rem; line-height: 1.35; }
+.true-scale figcaption { height: calc(3 * 1.35em); margin-top: 8px; font-size: .68rem; line-height: 1.35; }
 .mini-hr figcaption { min-height: 2.7em; margin-top: 4px; font-size: .68rem; line-height: 1.35; text-align: center; color: var(--space-muted); }
 
 .layers-hint { font-size: .82rem; }
@@ -396,6 +396,7 @@ footer a { min-height: 48px; display: inline-flex; align-items: center; }
   aside, .card { padding: 18px; }
   aside { padding-top: 0; }
   .tabs { margin: 0 -18px 14px; padding: 0 18px; }
+  .true-scale figcaption { height: calc(4 * 1.35em); }
   .durations td:last-child { white-space: normal; }
 }
 /* Fullscreen. The star fills the height; on wide screens the controls and tabs share the right-hand column. */
