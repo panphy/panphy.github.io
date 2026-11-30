@@ -1007,17 +1007,18 @@
       <section class="slide" data-title="A solid bumper: safe or not?">
         <p class="eyebrow">Impulse in a crash</p>
         <h2>A solid bumper: safe or not<span>?</span></h2>
-        <div class="story" style="--photo-h: 380px;">
-          <div class="story-photos">
-            <figure><img src="images/crash-test.webp" width="1280" height="853" alt="A white pickup truck after a crash test, its front end crushed and folded while the cabin is undamaged"><figcaption>After a crash test at 56&nbsp;km&nbsp;h⁻¹: the <b>front crumples</b>, the cabin does not</figcaption><p class="credits">Photograph: <a href="https://commons.wikimedia.org/wiki/File:Ford_F-150_Crew_Cab_Frontal_Crash_Test.jpg" target="_blank" rel="noopener">Calspan Corporation for the US National Highway Traffic Safety Administration</a>, public domain.</p></figure>
-          </div>
+        <div class="story" style="--photo-h: 340px;">
           <div class="work">
-            <span class="ask">A 5500 kg truck at 20&nbsp;m&nbsp;s⁻¹ hits a wall and stops.</span>
-            <span class="step">\(\Delta p = mv = 5500 \times 20 = 1.1 \times 10^{5} \,\mathrm{kg} \,\mathrm{m} \,\mathrm{s}^{-1}\)</span>
+            <span class="ask">A 5500&nbsp;kg truck at 20&nbsp;m&nbsp;s⁻¹ hits a wall and stops. Towards the wall is positive.</span>
+            <span class="step">\(\Delta p = m(v - u)\)</span>
+            <span class="step">\(\Delta p = 5500(0 - 20) = -1.1 \times 10^{5} \,\mathrm{kg} \,\mathrm{m} \,\mathrm{s}^{-1}\)</span>
             <span class="say step">Solid front: stops in 0.10 s</span>
-            <span class="step">\(F = \dfrac{\Delta p}{\Delta t} = \dfrac{1.1 \times 10^{5}}{0.10} = \class{res}{1.1 \times 10^{6} \,\mathrm{N}}\)</span>
+            <span class="step">\(F = \dfrac{\Delta p}{\Delta t} = \dfrac{-1.1 \times 10^{5}}{0.10} = \class{res}{-1.1 \times 10^{6} \,\mathrm{N}}\)</span>
             <span class="say step">Crumple zone: stops in 0.50 s</span>
-            <span class="step">\(F = \dfrac{1.1 \times 10^{5}}{0.50} = \class{res}{2.2 \times 10^{5} \,\mathrm{N}}\)</span>
+            <span class="step">\(F = \dfrac{-1.1 \times 10^{5}}{0.50} = \class{res}{-2.2 \times 10^{5} \,\mathrm{N}}\)</span>
+          </div>
+          <div class="story-photos" style="order: -1; flex-direction: column;">
+            <figure><img src="images/crash-test.webp" width="1280" height="853" alt="A white pickup truck after a crash test, its front end crushed and folded while the cabin is undamaged"><figcaption>After a crash test at 56&nbsp;km&nbsp;h⁻¹: the <b>front crumples</b>, the cabin does not</figcaption><p class="credits">Photograph: <a href="https://commons.wikimedia.org/wiki/File:Ford_F-150_Crew_Cab_Frontal_Crash_Test.jpg" target="_blank" rel="noopener">Calspan Corporation for the US National Highway Traffic Safety Administration</a>, public domain.</p></figure>
             <div class="idea step">Same impulse, five times the time: <b>one fifth</b> of the force.</div>
           </div>
         </div>
@@ -1025,9 +1026,9 @@
         <aside class="revision-note" hidden>
           <div class="rn-main">
             <h3 class="rn-head">The impulse is fixed</h3>
-            <p>Whatever the front of the truck is made of, it must lose all its momentum, \(1.1 \times 10^{5} \,\mathrm{kg} \,\mathrm{m} \,\mathrm{s}^{-1}\). The impulse \(F \Delta t\) is therefore the same in every design. The only thing a designer can change is how that impulse is shared between force and time.</p>
+            <p>Whatever the front of the truck is made of, it must lose all its momentum, \(1.1 \times 10^{5} \,\mathrm{kg} \,\mathrm{m} \,\mathrm{s}^{-1}\). The change in momentum is negative, so the force on the truck points away from the wall, against its motion. The impulse \(F \Delta t\) is therefore the same in every design. The only thing a designer can change is how that impulse is shared between force and time.</p>
             <h3 class="rn-head">What the people inside feel</h3>
-            <p>With the solid front the deceleration is \(\dfrac{F}{m} = \dfrac{1.1 \times 10^{6}}{5500} = 200 \,\mathrm{m} \,\mathrm{s}^{-2}\), about twenty times \(g\). The crumple zone brings it down to \(40 \,\mathrm{m} \,\mathrm{s}^{-2}\). Seat belts and airbags do the same for the passengers: they stretch out the time over which each person stops.</p>
+            <p>With the solid front the acceleration is \(\dfrac{F}{m} = \dfrac{-1.1 \times 10^{6}}{5500} = -200 \,\mathrm{m} \,\mathrm{s}^{-2}\): a deceleration about twenty times \(g\). The crumple zone brings the deceleration down to \(40 \,\mathrm{m} \,\mathrm{s}^{-2}\). Seat belts and airbags do the same for the passengers: they stretch out the time over which each person stops.</p>
           </div>
           <div class="rn-side">
             <p class="trap">Saying a crumple zone reduces the change in momentum. It does not: it reduces the force by making the change take longer.</p>
