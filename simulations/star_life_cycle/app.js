@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  MASS_MIN, MASS_MAX, SUN_T, SUN_RADIUS_KM, AU_IN_RSUN, SN_COLLAPSE_END, SN_BREAKOUT,
+  MASS_MIN, MASS_MAX, CHANDRASEKHAR_MASS, OPPENHEIMER_VOLKOFF_MASS, SUN_T, SUN_RADIUS_KM, AU_IN_RSUN, SN_COLLAPSE_END, SN_BREAKOUT,
   buildLife, lifeState, hrTrack, mainSequence, blackbodyRGB
 } from './physics.js';
 import { STAGES, ELEMENT, fmt } from './content.js';
@@ -900,7 +900,13 @@ function setMass(mass, keepInput = false) {
   const fate = FATE[life.fate];
   const fateBox = $('fate');
   fateBox.style.setProperty('--fate-color', fate.color);
-  fateBox.innerHTML = `<b>${fate.name[0].toUpperCase() + fate.name.slice(1)}</b> after ${fmt.years(life.yearsToRemnant)}`;
+  const universe = life.outlivesUniverse ? ` That is ${fmt.sig(life.yearsToRemnant / 1.38e10, 2)} times the present age of the universe.` : '';
+  const limit = {
+    whiteDwarf: `below the Chandrasekhar limit of about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>`,
+    neutronStar: `between the Chandrasekhar limit (about ${CHANDRASEKHAR_MASS}&nbsp;M<sub>☉</sub>) and the Oppenheimer–Volkoff limit (about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>)`,
+    blackHole: `above the Oppenheimer–Volkoff limit of about ${OPPENHEIMER_VOLKOFF_MASS}&nbsp;M<sub>☉</sub>`
+  }[life.fate];
+  fateBox.innerHTML = `A star with a starting mass of <b>${fmt.mass(M)}</b> shines for about ${fmt.years(life.yearsToRemnant)} and ends as a <b>${fate.name}</b>. Its core mass is ${fmt.mass(life.remnant)}, ${limit}.${universe}`;
 
   $('stages').innerHTML = life.stages.map((stage, i) => `<li><button type="button" data-index="${i}"><strong>${stageName(stage)}</strong><span>${chipDuration(stage)}</span><i></i></button></li>`).join('');
   $('scrub').max = life.stages.length;
@@ -1422,6 +1428,13 @@ const insets = [...document.querySelectorAll('.balance, .true-scale, .mini-hr')]
 function placeInsets() {
   (phone.matches ? $('under') : viewer).append(...insets);
 }
+// The outcome heads the notes beside the star; where the notes are below it, it stays with the mass controls.
+const sideBySide = window.matchMedia('(min-width: 1280px)');
+function placeFate() {
+  if (sideBySide.matches) notes.prepend($('fate')); else document.querySelector('.mass-panel').append($('fate'));
+}
+sideBySide.addEventListener('change', placeFate);
+placeFate();
 phone.addEventListener('change', placeInsets);
 placeInsets();
 
@@ -1521,7 +1534,8 @@ function showLayerNotes() {
   const box = $('layers-box').getBoundingClientRect();
   const view3d = viewer.getBoundingClientRect();
   const margin = 16;
-  const top = Math.max(pane.top, view3d.top, 0);
+  // The outcome stays at the top of the pane.
+  const top = Math.max(pane.top, view3d.top, 0) + $('fate').offsetHeight;
   if (box.top >= top && box.bottom <= Math.min(pane.bottom, window.innerHeight)) return;
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const paneShift = clamp(box.top - top - margin, -aside.scrollTop, aside.scrollHeight - aside.clientHeight - aside.scrollTop);

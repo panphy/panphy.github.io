@@ -113,8 +113,8 @@ h3 { font-size: .88rem; margin: 0; }
 .mass-panel { grid-column: 1 / -1; padding: 10px 20px 2px; border-bottom: 1px solid var(--card-border); }
 .mass-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
 .mass-entry label { display: block; height: 22px; font-family: var(--font-mono); font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
-.fate { margin: 6px 0 0; font-size: .88rem; line-height: 1.5; }
-.fate b { color: var(--fate-color, var(--brand-accent-strong)); }
+.workspace .fate { margin: 6px 0 12px; padding: 8px 14px; border-left: 3px solid var(--fate-color, var(--brand-accent)); border-radius: 0 12px 12px 0; background: var(--muted-bg); color: var(--text-main); font-size: .88rem; line-height: 1.45; }
+.workspace .fate b { color: var(--fate-color, var(--brand-accent-strong)); }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper button {
   min-width: 48px; min-height: 48px; padding: 8px 14px;
@@ -322,10 +322,12 @@ aside p { color: var(--text-secondary); font-size: .92rem; margin: 0 0 12px; }
 aside p b { color: var(--text-main); }
 aside .tagline { color: var(--text-main); font-weight: 600; font-size: 1rem; margin-bottom: 16px; }
 aside .note { font-size: .82rem; padding-left: 12px; border-left: 2px solid var(--input-border); }
-aside.swap > * { animation: notes-in .45s ease both; }
+aside.swap > :not(.fate) { animation: notes-in .45s ease both; }
 /* Side by side, the 3D view sets the height and the notes scroll inside it, so the page does not jump when the notes change length. */
 @media (min-width: 1280px) {
   aside { contain: size; overflow-y: auto; }
+  /* The outcome stays in view while the notes scroll under it. */
+  aside .fate { position: sticky; top: 0; z-index: 1; margin: 0 0 16px !important; box-shadow: 0 -18px 0 var(--card-bg), 0 8px 0 var(--card-bg); }
   aside::after { content: ''; display: block; position: sticky; bottom: -18px; height: 40px; margin-top: -40px; background: linear-gradient(transparent, var(--card-bg)); pointer-events: none; }
 }
 @keyframes notes-in { from { opacity: 0; transform: translateY(6px); } }
@@ -431,6 +433,6 @@ footer a { min-height: 48px; display: inline-flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) {
   .switch.nudge { animation: none; }
   .toolbar button, .switch-track, .switch-track::after { transition: none; }
-  aside.swap > * { animation: none; }
+  aside.swap > :not(.fate) { animation: none; }
   #balance-fill, #balance-marker { transition: none; }
 }
