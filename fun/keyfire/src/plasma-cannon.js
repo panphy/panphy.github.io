@@ -21,6 +21,52 @@ const BARREL_LENGTH = 0.5;
 const BARREL_RADIUS = 0.062;
 const MUZZLE_Z = 0.3 + BARREL_LENGTH;
 
+// Skins a run of cross-sections, each { z, points } with the same number of points,
+// listed clockwise as seen from the muzzle, and closes both ends.
+function skin(sections) {
+  const positions = [];
+  const count = sections[0].points.length;
+  const corner = (section, index) => [...section.points[index % count], section.z];
+  for (let at = 0; at < sections.length - 1; at += 1) {
+    const near = sections[at];
+    const far = sections[at + 1];
+    for (let index = 0; index < count; index += 1) {
+      positions.push(
+        ...corner(near, index), ...corner(far, index), ...corner(far, index + 1),
+        ...corner(near, index), ...corner(far, index + 1), ...corner(near, index + 1),
+      );
+    }
+  }
+  const first = sections[0];
+  const last = sections[sections.length - 1];
+  for (let index = 1; index < count - 1; index += 1) {
+    positions.push(
+      ...corner(first, 0), ...corner(first, index), ...corner(first, index + 1),
+      ...corner(last, 0), ...corner(last, index + 1), ...corner(last, index),
+    );
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// `w` and `h` are half the width and height at that point along the gun.
+function bodySection(z, w, h) {
+  return { z, points: [
+    [-w * 0.4, h], [w * 0.4, h], [w, h * 0.38], [w, -h * 0.5],
+    [w * 0.5, -h], [-w * 0.5, -h], [-w, -h * 0.5], [-w, h * 0.38],
+  ] };
+}
+
+function shellSection(side, z, w, h) {
+  const points = [
+    [w * 0.42, h + 0.01], [w * 1.06, h * 0.4], [w * 1.06, -h * 0.35],
+    [w * 0.9, -h * 0.35], [w * 0.88, h * 0.25], [w * 0.36, h - 0.012],
+  ];
+  return { z, points: side > 0 ? points : points.map(([x, y]) => [-x, y]).reverse() };
+}
+
 // Everything is built with the muzzle along +z, which is where lookAt points an object.
 export function buildCannon(materials, crystalMaterial) {
   const gun = new THREE.Group();
@@ -31,19 +77,32 @@ export function buildCannon(materials, crystalMaterial) {
     return mesh;
   };
 
-  // Housing: a chamfered block with armour plates. Its back end stays below the view.
-  const housing = add(new THREE.CylinderGeometry(0.115, 0.13, 0.42, 8), materials.metal, 0, 0, 0.06);
-  housing.rotation.x = Math.PI / 2;
-  housing.rotation.y = Math.PI / 8;
-  add(new THREE.BoxGeometry(0.2, 0.05, 0.3), materials.plate, 0, 0.115, 0.04);
+  // A tapered body, with a smooth shell over each side and a dark channel down the spine.
+  // Its back end stays below the view.
+  add(skin([
+    bodySection(-0.2, 0.1, 0.095),
+    bodySection(-0.12, 0.124, 0.112),
+    bodySection(0.04, 0.128, 0.114),
+    bodySection(0.15, 0.106, 0.1),
+    bodySection(0.27, 0.088, 0.086),
+  ]), materials.metal, 0, 0, 0);
   for (const side of [-1, 1]) {
-    const cheek = add(new THREE.BoxGeometry(0.03, 0.15, 0.34), materials.plate, side * 0.13, -0.005, 0.05);
-    cheek.rotation.z = side * -0.12;
-    // A glowing vent slot along each cheek.
-    add(new THREE.BoxGeometry(0.012, 0.03, 0.22), materials.glow, side * 0.149, 0.01, 0.05);
+    add(skin([
+      shellSection(side, -0.2, 0.112, 0.106),
+      shellSection(side, -0.1, 0.13, 0.118),
+      shellSection(side, 0.06, 0.128, 0.116),
+      shellSection(side, 0.215, 0.096, 0.094),
+    ]), materials.plate, 0, 0, 0);
   }
+  const channel = add(new THREE.BoxGeometry(0.07, 0.012, 0.2), materials.dark, 0, 0.105, 0.13);
+  channel.rotation.x = 0.15;
+  // A lit line runs along it, from the crystal to the coils.
+  const line = add(new THREE.BoxGeometry(0.016, 0.014, 0.17), materials.glow, 0, 0.108, 0.14);
+  line.rotation.x = 0.15;
+  add(new THREE.CylinderGeometry(0.06, 0.076, 0.03, 10), materials.dark, 0, 0.118, -0.02);
+  add(new THREE.TorusGeometry(0.095, 0.011, 6, 16), materials.metal, 0, 0, 0.262);
 
-  // Coils between the housing and the barrels, lit from inside.
+  // Coils between the body and the barrels, lit from inside.
   const coils = [];
   for (let index = 0; index < 3; index += 1) {
     const coil = add(new THREE.TorusGeometry(0.105 - index * 0.008, 0.016, 5, 10), materials.glow, 0, 0, 0.3 + index * 0.055);
@@ -79,15 +138,11 @@ export function buildCannon(materials, crystalMaterial) {
     rune.rotation.z = angle;
   }
 
-  // The crystal core rides on top in a cage, with two rings turning round it.
+  // The crystal core floats above its seat, with two rings turning round it.
   const cage = new THREE.Group();
   cage.position.set(0, 0.17, -0.02);
   cage.scale.setScalar(0.75);
   gun.add(cage);
-  for (const side of [-1, 1]) {
-    const prong = add(new THREE.BoxGeometry(0.016, 0.16, 0.02), materials.plate, side * 0.07, -0.02, 0, cage);
-    prong.rotation.z = side * 0.35;
-  }
   const core = add(new THREE.OctahedronGeometry(0.058, 0), crystalMaterial, 0, 0.02, 0, cage);
   const ringA = add(new THREE.TorusGeometry(0.095, 0.006, 4, 16), materials.glow, 0, 0.02, 0, cage);
   const ringB = add(new THREE.TorusGeometry(0.078, 0.006, 4, 16), materials.glow, 0, 0.02, 0, cage);
@@ -120,6 +175,7 @@ export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null
     metal: lit(0x3b4252, 0x141a2a, 0.9, { roughness: 0.55, metalness: 0.45 }),
     plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.4, metalness: 0.55 }),
     barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.35, metalness: 0.7 }),
+    dark: lit(0x1b2130, 0x080b14, 1, { roughness: 0.7, metalness: 0.3 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x7ff5e6 }),
     flash: new THREE.MeshBasicMaterial({
       color: 0xd8fff8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending,
@@ -127,7 +183,7 @@ export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null
     }),
   };
 
-  // God mode gilds the gun: the same parts in gold, with warm light in the vents and coils.
+  // God mode gilds the gun: the same parts in gold, with warm light in the line and coils.
   const GOLD = {
     metal: [0xb8862b, 0x4a3008],
     plate: [0xf2c14e, 0x5a3d08],
