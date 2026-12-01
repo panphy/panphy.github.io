@@ -1,25 +1,25 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=40';
-import { createSeasonalEffects } from './seasonal-effects.js?v=40';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=40';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=40';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=40';
-import { createLeaderboard } from './leaderboard.js?v=40';
-import { createEnemyMesh } from './enemy-meshes.js?v=40';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=40';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=40';
-import { createLowPolyCloud } from './lowpoly.js?v=40';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=40';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=40';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=40';
-import { createWordDeck } from './word-decks.js?v=40';
-import { createStage } from './stages.js?v=40';
-import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=40';
-import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=40';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=40';
-import { createStoryteller, settleLantern } from './storyteller.js?v=40';
-import { createPlasmaCannon } from './plasma-cannon.js?v=40';
-import { createRideCart } from './ride-cart.js?v=40';
+import { createKeyFireAudio } from './audio.js?v=41';
+import { createSeasonalEffects } from './seasonal-effects.js?v=41';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=41';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=41';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=41';
+import { createLeaderboard } from './leaderboard.js?v=41';
+import { createEnemyMesh } from './enemy-meshes.js?v=41';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=41';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=41';
+import { createLowPolyCloud } from './lowpoly.js?v=41';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=41';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=41';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=41';
+import { createWordDeck } from './word-decks.js?v=41';
+import { createStage } from './stages.js?v=41';
+import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=41';
+import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=41';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=41';
+import { createStoryteller, settleLantern } from './storyteller.js?v=41';
+import { createPlasmaCannon } from './plasma-cannon.js?v=41';
+import { createRideCart } from './ride-cart.js?v=41';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -2744,8 +2744,8 @@ function arriveAtStop() {
 // talk. Later a myth holds them, and its word must be typed to set them free; then
 // they talk.
 const STORY_LETTERS_PER_SECOND = 20;
-// However they leave, the camera walks on after this long.
-const STORY_LEAVE_TIME = 2.2;
+// However far they have to walk, the camera moves on after this long.
+const STORY_LEAVE_TIME = 4;
 
 // A held storyteller cries for help above their head, rather than in the card, so the
 // player can type at the myth at once without missing a line of the story.
@@ -2875,9 +2875,9 @@ function updateStory(delta) {
   }
   const grow = Math.min(1, story.age / 0.35);
   story.npc.scale.setScalar(Math.max(0.01, 1.26 * (1 - (1 - grow) ** 3)));
-  story.npc.rotation.y = Math.atan2(-story.npc.position.x, CAMERA_DISTANCE - story.npc.position.z);
+  if (story.walkFrom === undefined) story.npc.rotation.y = Math.atan2(-story.npc.position.x, CAMERA_DISTANCE - story.npc.position.z);
   if (story.held) story.stage.hold(story, GROUND_ENEMY_Y);
-  else story.stage.talk(story, GROUND_ENEMY_Y);
+  else story.stage.talk(story, GROUND_ENEMY_Y, delta);
   head.rotation.z = Math.sin(story.age * 2.2) * 0.08;
   settleLantern(story.npc.userData.parts);
   dome.rotation.y = story.age * 1.4;
@@ -2905,15 +2905,18 @@ function updateStory(delta) {
   if (story.line < 0 && (story.stage.ready ? story.stage.ready(story) : story.age > 0.5)) advanceStoryLine();
 }
 
-// The storyteller leaves in their own way; once they are gone the camera walks on.
+// The storyteller leaves in their own way; once they are out of view the camera walks on.
 function leaveStory(story, delta) {
+  // Skipped while still walking in, they turn round from there.
+  if (story.leaving <= 0.01) story.walkFrom = undefined;
   story.leaving += delta;
-  // Their scene may shrink them from full size.
   story.npc.scale.setScalar(1.26);
-  const gone = story.stage.leave(story, GROUND_ENEMY_Y, delta);
+  story.stage.leave(story, GROUND_ENEMY_Y, delta);
   settleLantern(story.npc.userData.parts);
-  if (!gone && story.leaving < STORY_LEAVE_TIME) return;
-  if (story.sparkle) fx.burst(story.npc.position, { color: 0xfff0b0, color2: 0x7ff5e6, count: 18, speed: 3, life: 0.7, size: 0.3 });
+  reusableVector.copy(story.npc.position);
+  const behind = reusableVector.z > CAMERA_DISTANCE - 1;
+  reusableVector.project(camera);
+  if (!behind && Math.abs(reusableVector.x) < 1.25 && story.leaving < STORY_LEAVE_TIME) return;
   endStory();
   railBeginTravel(nextStopIndex());
 }

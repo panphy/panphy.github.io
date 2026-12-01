@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// From the hip to the ground, before the figure is scaled.
+export const LEG_LENGTH = 0.6;
+
 const LOOKS = {
   professor: { skin: 0xcf9877, hair: 0xd4c6ae, cloth: 0x315b60, shoulders: 0.32, height: 1.04 },
   miller: { skin: 0xd49a72, hair: 0x69412f, cloth: 0x677255, shoulders: 0.41, height: 0.95 },
@@ -106,10 +109,14 @@ export function createStoryteller(beat) {
   };
   const ring = (p, c, x, y, z, r, tube) => part(p, new THREE.TorusGeometry(r, tube, 5, 12), c, x, y, z);
 
-  for (const side of [-1, 1]) {
-    drum(figure, look.cloth, side * 0.15, 0.37, 0, 0.115, 0.095, 0.55);
-    box(figure, ink, side * 0.15, 0.115, 0.053, 0.225, 0.20, 0.35);
-  }
+  // Each leg swings from the hip.
+  const legs = [-1, 1].map(side => {
+    const leg = pivot(figure, side * 0.15, LEG_LENGTH, 0);
+    leg.userData.side = side;
+    drum(leg, look.cloth, 0, 0.37 - LEG_LENGTH, 0, 0.115, 0.095, 0.55);
+    box(leg, ink, 0, 0.115 - LEG_LENGTH, 0.053, 0.225, 0.20, 0.35);
+    return leg;
+  });
   const torso = drum(figure, beat.coat, 0, 0.94, 0, look.shoulders * 1.07, 0.34, 0.74);
   torso.scale.z = 0.78;
   drum(figure, look.skin, 0, 1.34, 0, 0.11, 0.14, 0.18);
@@ -222,13 +229,13 @@ export function createStoryteller(beat) {
       break;
     }
   }
-  for (const p of [figure, head, ...arms, ...forearms]) batchRigidParts(p);
+  for (const p of [figure, head, ...arms, ...forearms, ...legs]) batchRigidParts(p);
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1),
     new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.28, depthWrite: false, wireframe: true }));
   dome.position.y = 0.95;
   dome.visible = false;
   group.add(dome);
-  group.userData.parts = { head, arms, forearms, dome, lanternHandle };
+  group.userData.parts = { head, arms, forearms, legs, dome, lanternHandle };
   return group;
 }
 

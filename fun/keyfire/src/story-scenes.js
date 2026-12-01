@@ -4,8 +4,9 @@
 //
 // enter: called once, as the story starts. ready: they may begin to speak. hold: each
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
-// leave: each frame at the end; returns true once they are out of the way.
+// leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
+import { LEG_LENGTH } from './storyteller.js?v=41';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -25,50 +26,65 @@ function struggle(npc, age) {
   pose(npc, [2.6 + Math.sin(age * 14) * 0.2, 0], [2.6 - Math.sin(age * 14) * 0.2, 0]);
 }
 
-// Running on the spot they are at: bobbing, arms pumping.
-function stride(npc, time, floor, rate = 15) {
-  npc.position.y = floor + Math.abs(Math.sin(time * rate)) * 0.14;
-  const swing = Math.sin(time * rate) * 0.9;
-  pose(npc, [0.25, -swing], [0.25, swing]);
+function stand(npc) {
+  for (const leg of npc.userData.parts.legs) leg.rotation.x = 0;
 }
 
-function turnTo(npc, story, heading, time) {
-  if (story.runFrom === undefined) story.runFrom = npc.rotation.y;
-  const turn = Math.atan2(Math.sin(heading - story.runFrom), Math.cos(heading - story.runFrom));
-  npc.rotation.y = story.runFrom + turn * Math.min(1, time / 0.18);
+// Walks along a heading. The legs are driven by the ground covered, so the feet never
+// slide. `swing` is how far the legs reach: more for a run. `arms` is how far the arms do.
+function walk(story, floor, heading, speed, delta, { swing = 0.55, arms = 0.6 } = {}) {
+  const { npc } = story;
+  if (story.walkFrom === undefined) {
+    story.walkFrom = npc.rotation.y;
+    story.walkAge = 0;
+    story.walked = 0;
+    story.walkHeight = Math.max(0, npc.position.y - floor);
+  }
+  story.walkAge += delta;
+  const turn = Math.atan2(Math.sin(heading - story.walkFrom), Math.cos(heading - story.walkFrom));
+  npc.rotation.y = story.walkFrom + turn * Math.min(1, story.walkAge / 0.25);
+  npc.rotation.z = 0;
+  const step = speed * Math.min(1, story.walkAge / 0.3) * delta;
+  npc.position.x += Math.sin(heading) * step;
+  npc.position.z += Math.cos(heading) * step;
+  story.walked += step;
+  // A full cycle is two steps, each as long as the spread of the legs.
+  const legLength = LEG_LENGTH * npc.scale.y;
+  const phase = (story.walked / (4 * legLength * Math.sin(swing))) * Math.PI * 2;
+  for (const leg of npc.userData.parts.legs) leg.rotation.x = -leg.userData.side * Math.sin(phase) * swing;
+  // Skipped in mid-air, they come down as they set off.
+  story.walkHeight = Math.max(0, story.walkHeight - 5 * delta);
+  npc.position.y = floor + story.walkHeight - legLength * (1 - Math.cos(Math.sin(phase) * swing)) * 0.8 + Math.max(0, swing - 0.6) * 0.3 * Math.abs(Math.cos(phase));
+  pose(npc, [0.2, -Math.sin(phase) * arms], [0.2, Math.sin(phase) * arms]);
 }
 
-function move(npc, heading, speed, delta) {
-  npc.position.x += Math.sin(heading) * speed * delta;
-  npc.position.z += Math.cos(heading) * speed * delta;
-}
-
-const runSpeed = (time) => (time < 0.18 ? 0 : Math.min(9, 3 + (time - 0.18) * 10));
-
-const IN_FROM_LEFT = 1.5;
+const RUN = { swing: 0.85, arms: 0.95 };
+// Off to one side and a little toward the camera, clear of the scenery by the route.
+const TO_THE_LEFT = -0.95;
+const TO_THE_RIGHT = 0.85;
 
 export const STORY_SCENES = {
-  // Nobody holds the professor: she strolls in from the left with her book, and back out.
+  // Nobody holds the professor: she walks in from the left with her book, and back out.
   professor: {
     spot: [-2.5, 0, -4.2],
     enter(story) { story.npc.position.x -= 9; },
-    ready: (story) => story.age > IN_FROM_LEFT + 0.1,
-    talk({ npc, age }, floor) {
-      const t = Math.min(1, age / IN_FROM_LEFT);
-      npc.position.x = -11.5 + 9 * (1 - (1 - t) ** 2);
-      if (t < 1) {
-        npc.rotation.y = Math.PI / 2 - 0.3;
-        stride(npc, age, floor, 10);
-      } else {
-        pose(npc, [0.15, -0.65], [0.5 + Math.sin(age * 4) * 0.35, -0.3]);
+    ready: (story) => story.arrived,
+    talk(story, floor, delta) {
+      const { npc, age } = story;
+      if (npc.position.x < -2.5) {
+        walk(story, floor, Math.PI / 2, 6, delta);
+        return;
       }
+      if (story.walkFrom !== undefined) {
+        story.walkFrom = undefined;
+        story.arrived = true;
+        npc.position.y = floor;
+        stand(npc);
+      }
+      pose(npc, [0.15, -0.65], [0.5 + Math.sin(age * 4) * 0.35, -0.3]);
     },
     leave(story, floor, delta) {
-      const heading = -Math.PI / 2 + 0.25;
-      turnTo(story.npc, story, heading, story.leaving);
-      move(story.npc, heading, Math.min(7, runSpeed(story.leaving)), delta);
-      stride(story.npc, story.leaving, floor, 11);
-      return story.leaving > 1.9;
+      walk(story, floor, TO_THE_LEFT, 5.5, delta);
     },
   },
 
@@ -95,16 +111,12 @@ export const STORY_SCENES = {
       pose(npc, [shrug, -0.5], [shrug, -0.5]);
     },
     leave(story, floor, delta) {
-      const heading = -0.42;
-      turnTo(story.npc, story, heading, story.leaving);
-      move(story.npc, heading, runSpeed(story.leaving), delta);
-      stride(story.npc, story.leaving, floor);
-      return story.npc.position.z > 9.5;
+      walk(story, floor, -0.5, 9, delta, RUN);
     },
   },
 
-  // A myth prowls round and round the miner. Freed, she holds up her lantern to talk, and
-  // runs on ahead down the tunnel.
+  // A myth prowls round and round the miner. Freed, she holds up her lantern to talk and
+  // to light her way off to the right.
   miner: {
     spot: [1.0, 0, -6.6],
     guard: { name: 'Cinder Imp', at: [-1.2, 0, -6.2] },
@@ -119,18 +131,15 @@ export const STORY_SCENES = {
       pose(npc, [0.35, -1.5 + Math.sin(age * 2) * 0.12], [0.2 + Math.sin(age * 4.4) * 0.15, -0.4]);
     },
     leave(story, floor, delta) {
-      const heading = Math.PI + Math.atan2(story.npc.position.x, 40);
-      turnTo(story.npc, story, heading, story.leaving);
-      move(story.npc, heading, runSpeed(story.leaving) * 1.5, delta);
-      stride(story.npc, story.leaving, floor);
-      // Far enough off to be lost in the gloom.
-      story.npc.scale.multiplyScalar(1 - ease((story.leaving - 1.5) / 0.4));
-      return story.leaving > 1.9;
+      walk(story, floor, TO_THE_RIGHT, 5.2, delta);
+      // The lantern stays up, to light the way.
+      const [left] = story.npc.userData.parts.arms;
+      left.rotation.set(-1.3, 0, left.userData.side * 0.3);
     },
   },
 
   // The captain is frozen in a block of ice, with a myth hovering over him. Freed, he
-  // salutes, and skates away across the lake.
+  // salutes, and marches off to the left.
   captain: {
     spot: [0.3, 0, -5.4],
     guard: { name: 'Glowmite', at: [2.9, 2.0, -5.8] },
@@ -163,21 +172,13 @@ export const STORY_SCENES = {
       pose(npc, [0.12, -0.15], salute ? [0.9, -2.1] : [0.35 + Math.sin(age * 2.6) * 0.2, -0.5]);
     },
     leave(story, floor, delta) {
-      const { npc, leaving } = story;
-      const heading = Math.PI / 2 - 0.3;
-      turnTo(npc, story, heading + (leaving > 0.18 ? Math.sin(leaving * 6) * 0.35 : 0), leaving);
-      move(npc, heading, Math.min(13, leaving * 10), delta);
-      npc.position.y = floor;
-      // Skating: leaning from one leg to the other, arms out.
-      npc.rotation.z = Math.sin(leaving * 6) * 0.16;
-      const swing = Math.sin(leaving * 6) * 0.5;
-      pose(npc, [0.9, -swing], [0.9, swing]);
-      return leaving > 2.1;
+      // A brisk march, arms swinging high.
+      walk(story, floor, TO_THE_LEFT, 6.2, delta, { swing: 0.62, arms: 1.1 });
     },
   },
 
   // The stargazer floats far back on a leash of dark light, with the myth that holds it in
-  // front. Freed, she stays weightless, points at the stars, and rises away among them.
+  // front. Freed, she sinks gently to the ground, points at the stars, and walks off waving.
   stargazer: {
     spot: [2.2, 0, -7.6],
     guard: { name: 'Bog Shambler', at: [-2.3, 0, -3.8] },
@@ -207,18 +208,15 @@ export const STORY_SCENES = {
     free(story) { story.leash.visible = false; },
     talk({ npc, age, freedAt }, floor) {
       const settle = ease((age - freedAt) / 1.2);
-      npc.position.y = floor + 1.3 - 0.9 * settle + Math.sin(age * 1.6) * 0.14;
+      npc.position.y = floor + 1.3 * (1 - settle);
       // One arm stays pointing at the sky.
       pose(npc, [0.5 + Math.sin(age * 2) * 0.15, -0.2], [2.45 + Math.sin(age * 1.4) * 0.12, -0.2]);
     },
     leave(story, floor, delta) {
-      const { npc, leaving } = story;
-      npc.position.y += Math.min(9, leaving * leaving * 7) * delta;
-      npc.rotation.y += delta * (1 + leaving * 5);
-      pose(npc, [2.7, 0], [2.7, 0]);
-      npc.scale.multiplyScalar(1 - ease((leaving - 1.5) / 0.4));
-      if (leaving > 1.9) story.sparkle = true;
-      return leaving > 1.9;
+      walk(story, floor, TO_THE_RIGHT, 5.5, delta);
+      // A wave goodbye.
+      const right = story.npc.userData.parts.arms[1];
+      right.rotation.set(0, 0, 2.5 + Math.sin(story.leaving * 9) * 0.3);
     },
   },
 };
