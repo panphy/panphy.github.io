@@ -2,7 +2,7 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { setLightingActive } from './lighting.js?v=40';
+import { setLightingActive } from './lighting.js?v=41';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
