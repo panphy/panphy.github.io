@@ -9,13 +9,13 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=38';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=38';
-import { createWatermill, createWindmill } from './stage-kits.js?v=38';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=38';
-import { STORY_BEATS } from './story.js?v=38';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=38';
-import { buildCannon } from './plasma-cannon.js?v=38';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=39';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=39';
+import { createWatermill, createWindmill } from './stage-kits.js?v=39';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=39';
+import { STORY_BEATS } from './story.js?v=39';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=39';
+import { buildCannon } from './plasma-cannon.js?v=39';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -596,6 +596,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
       metal: lit(0x3b4252, 0x141a2a, 0.9, { roughness: 0.55, metalness: 0.45 }),
       plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.4, metalness: 0.55 }),
       barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.35, metalness: 0.7 }),
+      dark: lit(0x1b2130, 0x080b14, 1, { roughness: 0.7, metalness: 0.3 }),
       glow: new THREE.MeshBasicMaterial({ color: 0x7ff5e6 }),
       flash: new THREE.MeshBasicMaterial(additive({ color: 0xd8fff8, opacity: 0.8, side: THREE.DoubleSide })),
     };
