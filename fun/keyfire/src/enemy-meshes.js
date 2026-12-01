@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { GLOW_GAIN } from './visuals.js?v=39';
-import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest } from './lowpoly-creatures.js?v=39';
+import { makeHero } from './lighting.js?v=40';
+import { GLOW_GAIN } from './visuals.js?v=40';
+import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest } from './lowpoly-creatures.js?v=40';
 
 const materialCache = new Map();
 
 function getCachedMaterial(key, options) {
   if (!materialCache.has(key)) {
     const mat = new THREE.MeshStandardMaterial(options);
+    // What glows is bright enough already.
+    if (!options.emissiveIntensity) makeHero(mat);
     mat.userData.isShared = true;
     const origColor = mat.color;
     const gray = 0.299 * origColor.r + 0.587 * origColor.g + 0.114 * origColor.b;
@@ -16,6 +19,7 @@ function getCachedMaterial(key, options) {
       gray * 0.9 + 0.45
     );
     const stunMat = mat.clone();
+    if (!options.emissiveIntensity) makeHero(stunMat);
     stunMat.color.copy(stunColor);
     stunMat.emissive.setRGB(0.1, 0.35, 0.6);
     stunMat.emissiveIntensity = 0.8;
