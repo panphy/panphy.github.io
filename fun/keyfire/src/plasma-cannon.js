@@ -166,15 +166,106 @@ export function buildCannon(materials, crystalMaterial) {
   return { gun, barrels, runes, coils, core, ringA, ringB, flash, muzzle };
 }
 
-export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null }) {
+const CHARGED_GLOW = 0xffd24a;
+const GOLDEN_GLOW = 0xfff0a0;
+const ARC_POINTS = 10;
+// How often the arcs jump to a new path. Between jumps they only thin out.
+const ARC_INTERVAL = 0.085;
+const ARC_CORE = new THREE.Vector3(0, 0.185, -0.02);
+
+// Jagged bolts drawn as thin three-sided tubes in one mesh, rebuilt each time they jump.
+// Each has a start and an end, how far it strays and how thick it is.
+function createArcs() {
+  const near = (z, radius, angle) => new THREE.Vector3(Math.sin(angle) * radius, Math.cos(angle) * radius, z);
+  const pick = (min, max) => min + Math.random() * (max - min);
+  const routes = [
+    // From the crystal to the coils, one to each side and one down the middle.
+    () => [ARC_CORE, near(pick(0.3, 0.4), 0.112, pick(-1.3, -0.5)), 0.05, 0.0062],
+    () => [ARC_CORE, near(pick(0.3, 0.4), 0.112, pick(0.5, 1.3)), 0.05, 0.0062],
+    () => [ARC_CORE, near(pick(0.28, 0.36), 0.115, pick(-0.4, 0.4)), 0.04, 0.0075],
+    // Along the barrels to the muzzle's ring.
+    () => { const a = pick(-1.6, 1.6); return [near(0.42, 0.1, a), near(0.82, 0.125, a + pick(-0.6, 0.6)), 0.035, 0.0055]; },
+    () => { const a = pick(-1.6, 1.6); return [near(0.42, 0.1, a), near(0.82, 0.125, a + pick(-0.6, 0.6)), 0.035, 0.0055]; },
+    // Short forks that spit out round the crystal.
+    () => { const a = pick(-1.5, 1.5); return [ARC_CORE, near(pick(-0.12, 0.1), pick(0.24, 0.33), a), 0.03, 0.0042]; },
+    () => { const a = pick(-1.5, 1.5); return [ARC_CORE, near(pick(-0.12, 0.1), pick(0.24, 0.33), a), 0.03, 0.0042]; },
+  ];
+  const SIDES = 3;
+  const positions = new Float32Array(routes.length * ARC_POINTS * SIDES * 3);
+  const index = [];
+  routes.forEach((_, arc) => {
+    for (let point = 0; point < ARC_POINTS - 1; point += 1) {
+      for (let side = 0; side < SIDES; side += 1) {
+        const a = (arc * ARC_POINTS + point) * SIDES + side;
+        const b = (arc * ARC_POINTS + point) * SIDES + ((side + 1) % SIDES);
+        index.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setIndex(index);
+  // Bright enough to bloom; a pale yellow, so the hottest parts read as white.
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0xfff0a8).multiplyScalar(2.4), transparent: true, depthWrite: false,
+    side: THREE.DoubleSide, fog: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = false;
+  const direction = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const over = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  let jumpedAt = -1;
+
+  function rebuild() {
+    routes.forEach((route, arc) => {
+      const [from, to, stray, thickness] = route();
+      direction.copy(to).sub(from).normalize();
+      across.set(direction.y, direction.z, direction.x).cross(direction).normalize();
+      over.crossVectors(direction, across);
+      for (let step = 0; step < ARC_POINTS; step += 1) {
+        const t = step / (ARC_POINTS - 1);
+        // Free to stray in the middle, and held at both ends. It arches away from the gun.
+        const loose = Math.sin(t * Math.PI);
+        point.lerpVectors(from, to, t)
+          .addScaledVector(across, (Math.random() - 0.5) * 2 * stray * loose)
+          .addScaledVector(over, (Math.random() - 0.5) * 2 * stray * loose);
+        point.y += loose * stray * 0.9;
+        const width = thickness * (1 - 0.75 * t);
+        for (let side = 0; side < SIDES; side += 1) {
+          const angle = (side / SIDES) * Math.PI * 2;
+          const at = ((arc * ARC_POINTS + step) * SIDES + side) * 3;
+          positions[at] = point.x + (across.x * Math.cos(angle) + over.x * Math.sin(angle)) * width;
+          positions[at + 1] = point.y + (across.y * Math.cos(angle) + over.y * Math.sin(angle)) * width;
+          positions[at + 2] = point.z + (across.z * Math.cos(angle) + over.z * Math.sin(angle)) * width;
+        }
+      }
+    });
+    geometry.attributes.position.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    update(seconds) {
+      if (seconds - jumpedAt > ARC_INTERVAL || seconds < jumpedAt) {
+        jumpedAt = seconds;
+        rebuild();
+      }
+      material.opacity = 1 - 0.45 * ((seconds - jumpedAt) / ARC_INTERVAL);
+    },
+  };
+}
+
+export function createPlasmaCannon({ camera, crystalMaterial }) {
   const lit = (color, emissive, intensity, extra = {}) => new THREE.MeshStandardMaterial({
     color, emissive, emissiveIntensity: intensity, flatShading: true, ...extra,
   });
   const materials = {
     // A little of their own light keeps the gun readable at night and underground.
-    metal: lit(0x3b4252, 0x141a2a, 0.9, { roughness: 0.55, metalness: 0.45 }),
-    plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.4, metalness: 0.55 }),
-    barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.35, metalness: 0.7 }),
+    metal: lit(0x3b4252, 0x141a2a, 0.9, { roughness: 0.62, metalness: 0.27 }),
+    plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.62, metalness: 0.33 }),
+    barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.62, metalness: 0.42 }),
     dark: lit(0x1b2130, 0x080b14, 1, { roughness: 0.7, metalness: 0.3 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x7ff5e6 }),
     flash: new THREE.MeshBasicMaterial({
@@ -199,19 +290,12 @@ export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null
   const parts = buildCannon(materials, crystalMaterial);
   mount.add(parts.gun);
 
-  // A small lightning crown over the core, shown while chain lightning is primed.
-  const crowns = [];
-  if (createCrown) {
-    const crown = createCrown();
-    crown.visible = false;
-    // The game sizes and spins the crown itself, so a holder shrinks it to the core.
-    const holder = new THREE.Group();
-    holder.scale.setScalar(0.32);
-    holder.position.y = 0.1;
-    holder.add(crown);
-    parts.core.add(holder);
-    crowns.push(crown);
-  }
+  // Primed for chain lightning: arcs crackle between the crystal, the coils and the muzzle.
+  const arcs = createArcs();
+  parts.gun.add(arcs.mesh);
+  let golden = false;
+  let charged = false;
+  const tintGlow = () => materials.glow.color.setHex(charged ? CHARGED_GLOW : golden ? GOLDEN_GLOW : plainGlow);
 
   group.traverse((child) => {
     if (!child.isMesh) return;
@@ -232,14 +316,19 @@ export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null
   let surge = 0;
 
   return {
-    crowns,
+    setCharged(on) {
+      charged = on;
+      arcs.mesh.visible = on;
+      tintGlow();
+    },
     setGolden(on) {
       for (const key of Object.keys(GOLD)) {
         const [color, emissive] = on ? GOLD[key] : plain[key];
         materials[key].color.setHex(color);
         materials[key].emissive.setHex(emissive);
       }
-      materials.glow.color.setHex(on ? 0xfff0a0 : plainGlow);
+      golden = on;
+      tintGlow();
     },
     // What pulses with the plasma: scaled by the game along with its other crystals.
     glows: [parts.core],
@@ -312,6 +401,8 @@ export function createPlasmaCannon({ camera, crystalMaterial, createCrown = null
         parts.flash.rotation.z = spin * 1.7;
         materials.flash.opacity = 0.35 + flashLife * 0.6;
       }
+
+      if (charged) arcs.update(seconds);
 
       // The core turns in its cage; its rings tumble faster when a charge surges through.
       surge = Math.max(0, surge - delta / 0.5);

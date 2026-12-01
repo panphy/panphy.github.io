@@ -1,23 +1,25 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=39';
-import { createSeasonalEffects } from './seasonal-effects.js?v=39';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=39';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=39';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=39';
-import { createLeaderboard } from './leaderboard.js?v=39';
-import { createEnemyMesh } from './enemy-meshes.js?v=39';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=39';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=39';
-import { createLowPolyCloud } from './lowpoly.js?v=39';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=39';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=39';
-import { createWordDeck } from './word-decks.js?v=39';
-import { createStage } from './stages.js?v=39';
-import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=39';
-import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=39';
-import { createStoryteller, settleLantern } from './storyteller.js?v=39';
-import { createPlasmaCannon } from './plasma-cannon.js?v=39';
-import { createRideCart } from './ride-cart.js?v=39';
+import { createKeyFireAudio } from './audio.js?v=40';
+import { createSeasonalEffects } from './seasonal-effects.js?v=40';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=40';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=40';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=40';
+import { createLeaderboard } from './leaderboard.js?v=40';
+import { createEnemyMesh } from './enemy-meshes.js?v=40';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=40';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=40';
+import { createLowPolyCloud } from './lowpoly.js?v=40';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=40';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=40';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=40';
+import { createWordDeck } from './word-decks.js?v=40';
+import { createStage } from './stages.js?v=40';
+import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=40';
+import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=40';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=40';
+import { createStoryteller, settleLantern } from './storyteller.js?v=40';
+import { createPlasmaCannon } from './plasma-cannon.js?v=40';
+import { createRideCart } from './ride-cart.js?v=40';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -286,7 +288,6 @@ const beams = [];
 const debris = [];
 const cannonGlows = [];
 const strikeLights = [];
-const lightningCrowns = [];
 const clouds = [];
 const meteors = [];
 
@@ -480,6 +481,10 @@ const visuals = createVisuals({
 });
 const fx = visuals.effects;
 const skyTopColor = new THREE.Color(0x07120f);
+// The place's light and air (lighting.js), faded with the season.
+const look = createLook(litPalette(chapterForStage(1).palette));
+const moonDirection = new THREE.Vector3();
+let hemiLightBaseIntensity = 1.35;
 
 const world = new THREE.Group();
 scene.add(world);
@@ -506,6 +511,7 @@ moonLight.shadow.camera.top = 22;
 moonLight.shadow.camera.bottom = -22;
 moonLight.shadow.camera.near = 0.5;
 moonLight.shadow.camera.far = 70;
+moonLight.shadow.radius = 2.2;
 moonLight.shadow.bias = -0.0004;
 moonLight.shadow.normalBias = 0.02;
 scene.add(moonLight);
@@ -747,6 +753,7 @@ function startGame() {
   document.body.classList.remove('is-god-mode');
   if (godModeBadge) { godModeBadge.remove(); godModeBadge = null; }
   weapon?.setGolden(false);
+  weapon?.setCharged(false);
   score = 0;
   health = MAX_LIFE;
   renderedHealth = null;
@@ -2736,12 +2743,9 @@ function arriveAtStop() {
 // At one stop in each stage someone is waiting (story.js). In the meadow they simply
 // talk. Later a myth holds them, and its word must be typed to set them free; then
 // they talk.
-const STORY_SPOT = new THREE.Vector3(2.3, 0, -4.2);
 const STORY_LETTERS_PER_SECOND = 20;
-// Done with talking, the storyteller turns and runs off to the right, a little toward
-// the camera so the scenery beside the route does not hide them, until out of view.
-const STORY_RUN_DIRECTION = Math.atan2(1, 0.45);
-const STORY_RUN_TIME = 2;
+// However they leave, the camera walks on after this long.
+const STORY_LEAVE_TIME = 2.2;
 
 // A held storyteller cries for help above their head, rather than in the card, so the
 // player can type at the myth at once without missing a line of the story.
@@ -2797,16 +2801,18 @@ function showStoryLine(name, text) {
 function startStory() {
   const beat = storyBeatForStage(stageNumber);
   const npc = createStoryteller(beat);
-  npc.position.copy(STORY_SPOT);
+  const stage = STORY_SCENES[beat.role];
+  npc.position.fromArray(stage.spot);
   npc.position.y = GROUND_ENEMY_Y;
   npc.scale.setScalar(0.01);
   enemyGroup.add(npc);
   rail.state = 'story';
-  rail.story = { beat, npc, line: -1, age: 0, guard: null, held: !!beat.held, leaving: 0 };
+  rail.story = { beat, npc, stage, freedAt: 0, line: -1, age: 0, guard: null, held: !!beat.held, leaving: 0 };
   if (beat.held) {
     // The myth that holds them: it stands its ground and does no harm, but will not leave.
-    const guard = spawnEnemy({ wordData: choosePromptOfLength(4, 8), type: ENEMY_TYPES.find(type => type.name === 'Bog Shambler') });
-    const at = new THREE.Vector3(STORY_SPOT.x - 1.9, guard.baseY, STORY_SPOT.z - 0.6);
+    const guard = spawnEnemy({ wordData: choosePromptOfLength(4, 8), type: { ...ENEMY_TYPES.find(type => type.name === stage.guard.name), score: GUARD_SCORE } });
+    guard.baseY += stage.guard.at[1];
+    const at = new THREE.Vector3(stage.guard.at[0], guard.baseY, stage.guard.at[2]);
     guard.damage = 0;
     guard.lane = at.x;
     guard.rail = { phase: 'guard', t: 0, to: at };
@@ -2817,6 +2823,7 @@ function startStory() {
     npc.userData.parts.dome.visible = true;
     placeHelpBubble(npc);
   }
+  stage.enter?.(rail.story);
 }
 
 
@@ -2861,21 +2868,17 @@ function updateStory(delta) {
   const story = rail.story;
   if (!story) return;
   story.age += delta;
-  const { head, arms, dome } = story.npc.userData.parts;
+  const { head, dome } = story.npc.userData.parts;
   if (story.leaving > 0) {
-    runStorytellerOff(story, delta);
+    leaveStory(story, delta);
     return;
   }
   const grow = Math.min(1, story.age / 0.35);
   story.npc.scale.setScalar(Math.max(0.01, 1.26 * (1 - (1 - grow) ** 3)));
   story.npc.rotation.y = Math.atan2(-story.npc.position.x, CAMERA_DISTANCE - story.npc.position.z);
-  story.npc.position.y = GROUND_ENEMY_Y + Math.abs(Math.sin(story.age * (story.held ? 9 : 3))) * (story.held ? 0.05 : 0.03);
+  if (story.held) story.stage.hold(story, GROUND_ENEMY_Y);
+  else story.stage.talk(story, GROUND_ENEMY_Y);
   head.rotation.z = Math.sin(story.age * 2.2) * 0.08;
-  for (const arm of arms) {
-    // Held: arms up and shaking. Free: one arm waves while they talk.
-    const wave = story.held ? 2.6 + Math.sin(story.age * 14) * 0.2 : arm.userData.side > 0 ? 0.5 + Math.sin(story.age * 5) * 0.5 : 0.1;
-    arm.rotation.z = arm.userData.side * wave;
-  }
   settleLantern(story.npc.userData.parts);
   dome.rotation.y = story.age * 1.4;
   updateStoryText(delta);
@@ -2888,39 +2891,29 @@ function updateStory(delta) {
     // Freed: the dome bursts, the player is thanked with a heart, and the tale begins.
     story.held = false;
     story.guard = null;
+    story.freedAt = story.age;
+    story.stage.free?.(story);
     hideHelpBubble();
     dome.visible = false;
     reusableVector.copy(story.npc.position);
     reusableVector.y += 1;
-    fx.burst(reusableVector, { color: 0x9a5cff, color2: 0xffffff, count: 26, speed: 5, life: 0.6, size: 0.3 });
-    fx.ring(reusableVector, 0x9a5cff, { from: 0.4, to: 3, life: 0.45, opacity: 0.8, flat: false });
+    fx.burst(reusableVector, { color: story.stage.burst || 0x9a5cff, color2: 0xffffff, count: 26, speed: 5, life: 0.6, size: 0.3 });
+    fx.ring(reusableVector, story.stage.burst || 0x9a5cff, { from: 0.4, to: 3, life: 0.45, opacity: 0.8, flat: false });
     advanceStoryLine();
     return;
   }
-  if (story.line < 0 && story.age > 0.5) advanceStoryLine();
+  if (story.line < 0 && (story.stage.ready ? story.stage.ready(story) : story.age > 0.5)) advanceStoryLine();
 }
 
-// The storyteller turns away and runs off to the right, arms pumping, picking up speed;
-// once they are out of view the camera walks on.
-function runStorytellerOff(story, delta) {
+// The storyteller leaves in their own way; once they are gone the camera walks on.
+function leaveStory(story, delta) {
   story.leaving += delta;
-  const { npc } = story;
-  const { arms } = npc.userData.parts;
-  if (story.runFrom === undefined) story.runFrom = npc.rotation.y;
-  const turn = Math.min(1, story.leaving / 0.18);
-  npc.rotation.y = THREE.MathUtils.lerp(story.runFrom, STORY_RUN_DIRECTION, turn);
-  const speed = turn < 1 ? 0 : Math.min(9, 3 + (story.leaving - 0.18) * 10);
-  npc.position.x += Math.sin(STORY_RUN_DIRECTION) * speed * delta;
-  npc.position.z += Math.cos(STORY_RUN_DIRECTION) * speed * delta;
-  npc.position.y = GROUND_ENEMY_Y + Math.abs(Math.sin(story.leaving * 15)) * 0.14;
-  for (const arm of arms) {
-    arm.rotation.z = arm.userData.side * 0.25;
-    arm.rotation.x = arm.userData.side * Math.sin(story.leaving * 15) * 0.9;
-  }
-  settleLantern(npc.userData.parts);
-  reusableVector.copy(npc.position);
-  reusableVector.project(camera);
-  if (story.leaving < STORY_RUN_TIME && reusableVector.x < 1.25) return;
+  // Their scene may shrink them from full size.
+  story.npc.scale.setScalar(1.26);
+  const gone = story.stage.leave(story, GROUND_ENEMY_Y, delta);
+  settleLantern(story.npc.userData.parts);
+  if (!gone && story.leaving < STORY_LEAVE_TIME) return;
+  if (story.sparkle) fx.burst(story.npc.position, { color: 0xfff0b0, color2: 0x7ff5e6, count: 18, speed: 3, life: 0.7, size: 0.3 });
   endStory();
   railBeginTravel(nextStopIndex());
 }
@@ -2948,6 +2941,10 @@ function endStory() {
   if (!rail.story) return;
   enemyGroup.remove(rail.story.npc);
   disposeObject(rail.story.npc);
+  if (rail.story.leash) {
+    enemyGroup.remove(rail.story.leash);
+    disposeObject(rail.story.leash);
+  }
   rail.story = null;
 }
 
@@ -3963,12 +3960,21 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   }
 
   starField.update(seconds, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
-  rimLight.color.copy(hemiLight.color);
-  visuals.sky.sync(camera, scene.fog.color, scene.background, skyTopColor, moon);
+  const moonShare = moon && moon.visible ? moon.material.opacity : 0;
+  rimLight.color.copy(look.rim);
+  rimLight.intensity = look.rimIntensity;
+  rimLight.position.set(moon ? moon.position.x * 0.8 * moonShare : 0, 9, -40);
+  hemiLight.intensity = hemiLightBaseIntensity * moonlessFill(moonShadowStrength);
+  visuals.sky.sync(camera, look, scene.background, skyTopColor, moon);
+  if (moon) {
+    moonDirection.copy(moon.position).sub(camera.position).normalize();
+    updateLighting(look, seconds, moonDirection, moonShare);
+    visuals.syncShafts(look, moon, moonShare);
+  }
   visuals.motes.update(seconds, emberLight.color);
   fx.update(delta, camera);
 
-  // A primed charge lights the cannon's crystal: gold with a crown of sparks for chain
+  // A primed charge lights the cannon's crystal: gold and wrapped in arcs for chain
   // lightning, magenta for the railgun.
   const primedColour = powerUps.isChainLightningPrimed() ? 0xfde068 : powerUps.getRailgunShots() > 0 ? RAILGUN_COLOUR : null;
   if (primedColour !== null && cannonIsPrimed !== primedColour) {
@@ -3976,14 +3982,14 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
     sceneCrystalMat.color.setHex(primedColour);
     sceneCrystalMat.emissive.setHex(primedColour);
     sceneCrystalMat.emissiveIntensity = 3.5;
-    for (const crown of lightningCrowns) crown.visible = primedColour === 0xfde068;
+    weapon.setCharged(primedColour === 0xfde068);
     for (const light of strikeLights) light.color.setHex(primedColour);
   } else if (primedColour === null && cannonIsPrimed) {
     cannonIsPrimed = false;
     sceneCrystalMat.color.setHex(0x58dfcf);
     sceneCrystalMat.emissive.setHex(0x2dd4bf);
     sceneCrystalMat.emissiveIntensity = 2.6;
-    for (const crown of lightningCrowns) crown.visible = false;
+    weapon.setCharged(false);
     for (const light of strikeLights) light.color.setHex(0x2dd4bf);
   }
 
@@ -3993,11 +3999,6 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
       flame.mesh.scale.set(pulse, pulse, pulse);
     }
     sceneCrystalMat.emissiveIntensity = 3.2 + Math.sin(seconds * 9.0) * 0.8;
-    for (const crown of lightningCrowns) {
-      crown.rotation.y = seconds * 5.5;
-      const cs = 1.0 + Math.sin(seconds * 11.0) * 0.12;
-      crown.scale.set(cs, cs, cs);
-    }
     for (const light of strikeLights) {
       light.intensity = 2.6 + Math.sin(seconds * 10.0 + light.userData.phase) * 0.5;
     }
@@ -4626,35 +4627,6 @@ function createShaderKeepers() {
   world.add(keepers);
 }
 
-function createLightningCrown() {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xfde068, emissive: 0xfde068, emissiveIntensity: 3.2,
-    roughness: 0.05, metalness: 0.1,
-  });
-  const crown = new THREE.Group();
-  const R = 0.42;
-  for (let i = 0; i < 3; i++) {
-    const angle = (i / 3) * Math.PI * 2;
-    const boltGroup = new THREE.Group();
-    boltGroup.position.set(Math.sin(angle) * R, 0, Math.cos(angle) * R);
-    boltGroup.rotation.y = angle;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.05), mat);
-    top.position.set(0.05, 0.28, 0);
-    top.rotation.z = 0.55;
-    boltGroup.add(top);
-    const mid = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.05), mat);
-    mid.position.set(-0.04, 0.06, 0);
-    mid.rotation.z = -0.55;
-    boltGroup.add(mid);
-    const bot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.04), mat);
-    bot.position.set(0.06, -0.12, 0);
-    bot.rotation.z = 0.55;
-    boltGroup.add(bot);
-    crown.add(boltGroup);
-  }
-  return crown;
-}
-
 function createWeapon() {
   sceneCrystalMat = new THREE.MeshStandardMaterial({
     color: 0x58dfcf, emissive: 0x2dd4bf, emissiveIntensity: 2.6,
@@ -4663,9 +4635,8 @@ function createWeapon() {
 
   // The cannon hangs from the camera, which must be in the scene for it to draw.
   scene.add(camera);
-  weapon = createPlasmaCannon({ camera, crystalMaterial: sceneCrystalMat, createCrown: createLightningCrown });
+  weapon = createPlasmaCannon({ camera, crystalMaterial: sceneCrystalMat });
   for (const glow of weapon.glows) cannonGlows.push({ mesh: glow, phase: Math.random() * Math.PI * 2 });
-  lightningCrowns.push(...weapon.crowns);
 
   // The mine cart the player rides in, seen only during the ride. It hangs from the camera too.
   rideCart = createRideCart(camera);
@@ -4689,6 +4660,7 @@ function createSceneryMaterials() {
     new THREE.MeshStandardMaterial({ color: 0x2f7247, roughness: 0.95, flatShading: true }),
     new THREE.MeshStandardMaterial({ color: 0x163d30, roughness: 0.95, flatShading: true }),
   ];
+  sceneLeafMaterials.forEach(makeSway);
   sceneRockMaterial = new THREE.MeshStandardMaterial({ color: 0xd6ccb4, roughness: 1, flatShading: true });
 }
 
@@ -4881,8 +4853,8 @@ function updateClouds(delta) {
   cloudWeatherBlend += (weatherTarget - cloudWeatherBlend) * Math.min(1, delta * 2.4);
 
   if (baseCloudMaterial) {
-    baseCloudMaterial.emissive.setHex(weather.seasonName === 'summer' ? 0x18213c : 0x6a6670);
-    baseCloudMaterial.color.setHex(weather.seasonName === 'summer' ? 0x3f5579 : isSnowyWinter ? 0xf4fbff : 0xf0f2f8);
+    baseCloudMaterial.emissive.copy(look.cloudGlow);
+    baseCloudMaterial.color.copy(look.cloud);
     baseCloudMaterial.color.lerp(scene.background, CLOUD_SKY_TINT);
     baseCloudMaterial.opacity = 0.9 + cloudWeatherBlend * 0.06;
   }
@@ -5435,7 +5407,8 @@ function buildSeasonFromScene() {
     fogFar: scene.fog.far,
     hemiSky: hemiLight.color.clone(),
     hemiGround: hemiLight.groundColor.clone(),
-    hemiIntensity: hemiLight.intensity,
+    hemiIntensity: hemiLightBaseIntensity,
+    look: copyLook(look),
     sunColor: moonLight.color.clone(),
     sunIntensity: moonLightBaseIntensity,
     emberColor: emberLight.color.clone(),
@@ -5448,8 +5421,10 @@ function buildSeasonFromScene() {
   };
 }
 
-function buildSeasonTarget(palette) {
+function buildSeasonTarget(place) {
+  const palette = litPalette(place);
   return {
+    look: createLook(palette),
     bgColor: new THREE.Color(palette.bgColor),
     fogColor: new THREE.Color(palette.fogColor),
     fogNear: palette.fogNear,
@@ -5469,14 +5444,18 @@ function buildSeasonTarget(palette) {
   };
 }
 
-function applySeasonInstant(palette) {
+function applySeasonInstant(place) {
+  const palette = litPalette(place);
   scene.background.setHex(palette.bgColor);
   scene.fog.color.setHex(palette.fogColor);
   scene.fog.near = palette.fogNear;
   scene.fog.far = palette.fogFar;
   hemiLight.color.setHex(palette.hemiSky);
   hemiLight.groundColor.setHex(palette.hemiGround);
-  hemiLight.intensity = palette.hemiIntensity;
+  hemiLightBaseIntensity = palette.hemiIntensity;
+  const placeLook = createLook(palette);
+  lerpLook(look, placeLook, placeLook, 1);
+  visuals.setEnvironment(palette);
   moonLight.color.setHex(palette.sunColor);
   moonLightBaseIntensity = palette.sunIntensity;
   updateMoonShadowLighting();
@@ -5489,7 +5468,7 @@ function applySeasonInstant(palette) {
   if (moon) moon.material.color.setHex(palette.moonColor).multiplyScalar(MOON_GLOW_GAIN);
   if (starField) starField.opacity = palette.starOpacity;
   skyTopColor.setHex(palette.skyTop);
-  recolorGround(palette);
+  recolorGround(place);
 }
 
 // Sets the light, colour and weather of the stage's chapter.
@@ -5526,7 +5505,8 @@ function updateSeasonFade(delta) {
   scene.fog.far = THREE.MathUtils.lerp(from.fogFar, to.fogFar, t);
   hemiLight.color.lerpColors(from.hemiSky, to.hemiSky, t);
   hemiLight.groundColor.lerpColors(from.hemiGround, to.hemiGround, t);
-  hemiLight.intensity = THREE.MathUtils.lerp(from.hemiIntensity, to.hemiIntensity, t);
+  hemiLightBaseIntensity = THREE.MathUtils.lerp(from.hemiIntensity, to.hemiIntensity, t);
+  lerpLook(look, from.look, to.look, t);
   moonLight.color.lerpColors(from.sunColor, to.sunColor, t);
   moonLightBaseIntensity = THREE.MathUtils.lerp(from.sunIntensity, to.sunIntensity, t);
   updateMoonShadowLighting();
@@ -5569,6 +5549,13 @@ function startSeasonFade(palette) {
   from.fogColor.copy(to.fogColor);
   from.bgColor.copy(to.fogColor);
   from.skyTop.copy(to.fogColor);
+  // The fog bank hides the change of reflections; the glow of the sky comes through as it clears.
+  visuals.setEnvironment(litPalette(palette));
+  from.look.environment = to.look.environment;
+  from.look.horizon.copy(to.fogColor);
+  from.look.skyGlow = 0;
+  from.look.nebula = 0;
+  from.look.rays = 0;
   from.fogNear = 2;
   from.fogFar = 16;
   updateSeasonFade(0);

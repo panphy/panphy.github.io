@@ -2,7 +2,7 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { setLightingActive } from './lighting.js?v=40';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
@@ -46,6 +46,9 @@ function createSky(scene) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uHorizon: { value: new THREE.Color(0x07120f) },
+      uGlow: { value: new THREE.Color(0x000000) },
+      uSkyGlow: { value: 0 },
+      uNebula: { value: 0 },
       uMid: { value: new THREE.Color(0x07120f) },
       uTop: { value: new THREE.Color(0x07120f) },
       uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -66,14 +69,35 @@ function createSky(scene) {
       uniform vec3 uMoonDir;
       uniform vec3 uMoonColor;
       uniform float uMoonGlow;
+      uniform vec3 uGlow;
+      uniform float uSkyGlow;
+      uniform float uNebula;
       varying vec3 vDir;
+      float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        vec2 e = vec2(0.0, 1.0);
+        return mix(
+          mix(mix(hash3(i), hash3(i + e.yxx), f.x), mix(hash3(i + e.xyx), hash3(i + e.yyx), f.x), f.y),
+          mix(mix(hash3(i + e.xxy), hash3(i + e.yxy), f.x), mix(hash3(i + e.xyy), hash3(i + e.yyy), f.x), f.y), f.z);
+      }
       void main() {
         vec3 dir = normalize(vDir);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 color = mix(uHorizon, uMid, smoothstep(0.0, 0.16, h));
-        color = mix(color, uTop, smoothstep(0.1, 0.62, h));
+        vec3 color = mix(uHorizon, uMid, smoothstep(0.0, 0.2, h));
+        color = mix(color, uTop, smoothstep(0.12, 0.62, h));
         float toMoon = max(dot(dir, uMoonDir), 0.0);
-        color += uMoonColor * uMoonGlow * (pow(toMoon, 220.0) * 0.28 + pow(toMoon, 14.0) * 0.07);
+        if (uNebula > 0.0) {
+          float n = noise3(dir * 5.0 + noise3(dir * 7.0) * 1.2) * 0.42 + noise3(dir * 13.0) * 0.26
+            + noise3(dir * 29.0) * 0.18 + noise3(dir * 61.0) * 0.14;
+          float across = (dir.y - 0.26 - dir.x * 0.22) * 5.5;
+          vec3 hue = mix(vec3(0.04, 0.4, 0.5), vec3(0.5, 0.08, 0.36), smoothstep(-0.3, 0.5, dir.x + noise3(dir * 3.0 + 9.0) - 0.5));
+          color += uNebula * exp(-across * across) * smoothstep(0.36, 0.85, n) * 0.62 * hue;
+        }
+        color += uGlow * uSkyGlow * (pow(toMoon, 5.0) * 0.1 + pow(toMoon, 24.0) * 0.16);
+        color += uMoonColor * uMoonGlow * pow(toMoon, 220.0) * 0.28;
         gl_FragColor = vec4(color, 1.0);
         ${TONEMAPPED_OUTPUT}
       }
@@ -88,21 +112,44 @@ function createSky(scene) {
   dome.renderOrder = -1000;
   scene.add(dome);
 
-  function sync(camera, horizon, mid, top, moon) {
+  function sync(camera, look, mid, top, moon) {
     dome.position.copy(camera.position);
-    material.uniforms.uHorizon.value.copy(horizon);
+    material.uniforms.uHorizon.value.copy(look.horizon);
+    material.uniforms.uGlow.value.copy(look.glow);
+    material.uniforms.uNebula.value = look.nebula;
     material.uniforms.uMid.value.copy(mid);
     material.uniforms.uTop.value.copy(top);
     if (moon && moon.visible) {
       material.uniforms.uMoonDir.value.copy(moon.position).sub(camera.position).normalize();
       material.uniforms.uMoonColor.value.copy(moon.material.color);
       material.uniforms.uMoonGlow.value = moon.material.opacity;
+      material.uniforms.uSkyGlow.value = look.skyGlow * moon.material.opacity;
     } else {
       material.uniforms.uMoonGlow.value = 0;
+      material.uniforms.uSkyGlow.value = 0;
     }
   }
 
-  return { sync };
+  // The sky as a still, small enough to reflect: what a place's shiny and shaded faces pick up.
+  function bakeEnvironment(renderer, lit) {
+    const probe = new THREE.Scene();
+    const baked = material.clone();
+    baked.uniforms.uHorizon.value.setHex(lit.horizon);
+    baked.uniforms.uMid.value.setHex(lit.bgColor);
+    baked.uniforms.uTop.value.setHex(lit.skyTop);
+    baked.uniforms.uNebula.value = lit.nebula;
+    probe.add(new THREE.Mesh(dome.geometry, baked));
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const toneMapping = renderer.toneMapping;
+    renderer.toneMapping = THREE.NoToneMapping;
+    const texture = pmrem.fromScene(probe, 0.03, 0.1, 100).texture;
+    renderer.toneMapping = toneMapping;
+    pmrem.dispose();
+    baked.dispose();
+    return texture;
+  }
+
+  return { sync, bakeEnvironment };
 }
 
 function createStars(scene, count = 420) {
@@ -492,6 +539,45 @@ function createBurstEffects(scene, glowTexture) {
   };
 }
 
+// Samples the depth from each pixel toward the light: where sky shows through, light comes.
+// SKY_DEPTH is nearer than the band the moon and clouds are drawn in (SKY_BAND in main.js).
+function createShafts(post) {
+  const SKY_DEPTH = '0.99989';
+  return new post.Effect('LightShafts', `
+    uniform vec2 uSunUv;
+    uniform vec3 uGlow;
+    uniform float uStrength;
+    uniform float uAspect;
+    void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+      vec2 q = (uv - uSunUv) * vec2(uAspect, 1.0);
+      float near = exp(-dot(q, q) * 2.2);
+      float light = 0.0;
+      float total = 0.0;
+      float weight = 1.0;
+      vec2 stride = (uSunUv - uv) / 24.0;
+      vec2 p = uv + stride * fract(sin(dot(gl_FragCoord.xy, vec2(127.1, 311.7))) * 43758.5453);
+      for (int i = 0; i < 24; i++) {
+        vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));
+        light += weight * mix(1.0, step(${SKY_DEPTH}, readDepth(clamp(p, 0.0, 1.0))), inside.x * inside.y);
+        total += weight;
+        weight *= 0.97;
+        p += stride;
+      }
+      light /= total;
+      float reach = depth < ${SKY_DEPTH} ? 0.5 * smoothstep(10.0, 60.0, -getViewZ(depth)) : 0.2;
+      outputColor = vec4(inputColor.rgb + uGlow * light * light * near * uStrength * reach, inputColor.a);
+    }`, {
+    attributes: post.EffectAttribute.DEPTH,
+    blendFunction: post.BlendFunction.NORMAL,
+    uniforms: new Map([
+      ['uSunUv', new THREE.Uniform(new THREE.Vector2())],
+      ['uGlow', new THREE.Uniform(new THREE.Color())],
+      ['uStrength', new THREE.Uniform(0)],
+      ['uAspect', new THREE.Uniform(1)],
+    ]),
+  });
+}
+
 export function createVisuals({ renderer, scene, camera, available, onQualityChange = null }) {
   const glowTexture = createGlowTexture();
   const sky = createSky(scene);
@@ -501,6 +587,10 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
 
   let composer = null;
   let aoPass = null;
+  let shafts = null;
+  let shaftPass = null;
+  const environments = new Map();
+  const sunOnScreen = new THREE.Vector3();
   let maxSamples = 0;
   let quality = 'high';
   let autoQuality = 'high';
@@ -517,11 +607,6 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
   if (available) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = EXPOSURE;
-    // A soft neutral environment so metal (chest trim, the cannon) has something to reflect.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.3;
-    pmrem.dispose();
     loadComposer();
   }
 
@@ -538,14 +623,18 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
       built.addPass(new post.RenderPass(scene, camera));
 
       aoPass = new n8ao.N8AOPostPass(scene, camera, width, height);
-      aoPass.configuration.aoRadius = 1.1;
+      aoPass.configuration.aoRadius = 1.5;
       aoPass.configuration.distanceFalloff = 1.2;
-      aoPass.configuration.intensity = 2.4;
+      aoPass.configuration.intensity = 2.8;
       aoPass.configuration.halfRes = true;
       aoPass.configuration.depthAwareUpsampling = true;
       aoPass.configuration.color = new THREE.Color(0x0a0f1e);
       aoPass.setQualityMode('Low');
       built.addPass(aoPass);
+
+      shafts = createShafts(post);
+      shaftPass = new post.EffectPass(camera, shafts);
+      built.addPass(shaftPass);
 
       const bloom = new post.BloomEffect({
         mipmapBlur: true,
@@ -556,8 +645,9 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
       });
       const vignette = new post.VignetteEffect({ offset: 0.32, darkness: 0.52 });
       const grade = new post.HueSaturationEffect({ saturation: 0.1 });
+      const contrast = new post.BrightnessContrastEffect({ contrast: 0.05 });
       const toneMapping = new post.ToneMappingEffect({ mode: post.ToneMappingMode.ACES_FILMIC });
-      built.addPass(new post.EffectPass(camera, bloom, toneMapping, grade, vignette));
+      built.addPass(new post.EffectPass(camera, bloom, toneMapping, grade, contrast, vignette));
 
       composer = built;
       applyQuality();
@@ -629,11 +719,36 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
     if (!available) return;
     if (measure) trackFrame();
     else lastFrameStamp = 0;
+    setLightingActive(true);
     if (usesComposer()) composer.render(delta);
     else renderer.render(scene, camera);
+    setLightingActive(false);
+  }
+
+  // Gives the scene the place's own sky to reflect. Each is baked once, at first use.
+  function setEnvironment(lit) {
+    if (!available) return;
+    if (!environments.has(lit.name)) environments.set(lit.name, sky.bakeEnvironment(renderer, lit));
+    scene.environment = environments.get(lit.name);
+  }
+
+  // Light shafts from the moon or sun, on high quality, while it is in or near the view.
+  function syncShafts(look, moon, share) {
+    scene.environmentIntensity = look.environment;
+    if (!shaftPass) return;
+    sunOnScreen.copy(moon.position).project(camera);
+    const away = Math.max(Math.abs(sunOnScreen.x), Math.abs(sunOnScreen.y));
+    const strength = look.rays * share * look.skyGlow * (1 - THREE.MathUtils.smoothstep(away, 1, 1.7));
+    shaftPass.enabled = quality === 'high' && strength > 0.005;
+    shafts.uniforms.get('uStrength').value = strength;
+    shafts.uniforms.get('uSunUv').value.set(sunOnScreen.x * 0.5 + 0.5, sunOnScreen.y * 0.5 + 0.5);
+    shafts.uniforms.get('uGlow').value.copy(look.glow);
+    shafts.uniforms.get('uAspect').value = camera.aspect;
   }
 
   return {
+    setEnvironment,
+    syncShafts,
     sky,
     stars,
     motes,

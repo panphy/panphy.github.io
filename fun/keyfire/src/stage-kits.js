@@ -5,8 +5,8 @@
 // Nothing here adds a light: glows are emissive materials, so the light count never
 // changes between stages. A kit's own materials are made per stage and disposed with it.
 import * as THREE from 'three';
-import { firCrown } from './lowpoly.js?v=39';
-import { roundSides, polyDetail, roughen } from './detail.js?v=39';
+import { firCrown } from './lowpoly.js?v=40';
+import { roundSides, polyDetail, roughen } from './detail.js?v=40';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...extra });
 const lit = (color, intensity = 1.6, extra = {}) => flat(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.5, ...extra });
@@ -1417,7 +1417,7 @@ function skyKit() {
 
   return {
     materials: () => ({
-      stone: flat(0x6a5aa8), stoneDark: flat(0x3a2f6a), turf: flat(0x4a3c8c),
+      stone: flat(0x9a8ca0), stoneDark: flat(0x5c5068), turf: flat(0x4a3c8c),
       ring: flat(0x8f7fe0, { emissive: 0x5a3fd0, emissiveIntensity: 0.9 }),
       brass: flat(0xc59962), rune: lit(0xca72ea, 1.5), crystal: lit(0x58e6ff, 1.8), star: lit(0xffe08a, 2.6),
       light: lit(0xb9f0ff, 1.5, { roughness: 0.3 }),
