@@ -14,8 +14,6 @@ const { N } = Physics;
 const KELVIN_PER_UNIT = 750;
 const MELT_K = 300;
 const BOIL_K = 625;
-const MIN_K = 50;
-const MAX_K = 1000;
 const DISPLAY_MAX_K = 1100;
 const PRESET_K = { solid: 100, liquid: 450, gas: 1000 };
 
@@ -53,10 +51,6 @@ const HOLDS = [
   { key: 'condense', t: kelvinToReduced(580), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
 ];
 const HOLD_TIMEOUT = 150;
-// Heater mode: energy per particle per time unit. Small enough for the sample
-// to keep up, so boiling shows as a level stretch on the heating curve.
-const HEATER_POWER = 0.04;
-const HEATER_SIGN = { cool: -1, off: 0, heat: 1 };
 const CURVE_INTERVAL = 0.5; // time units between points on the heating curve
 const CURVE_MIN_SPAN = 60;
 const CURVE_MAX_POINTS = 1200;
@@ -88,13 +82,7 @@ const keVal = $('keVal');
 const peVal = $('peVal');
 const teVal = $('teVal');
 const fastForwardToggle = $('fastForwardToggle');
-const tempSlider = $('tempSlider');
-const tempInput = $('tempInput');
-const thermostatControls = $('thermostatControls');
-const heaterControls = $('heaterControls');
 const curveCanvas = $('curveCanvas');
-const modeButtons = Array.from(document.querySelectorAll('[data-heat-mode]'));
-const heaterButtons = Array.from(document.querySelectorAll('[data-heater]'));
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const playPauseBtn = $('playPauseBtn');
 const resetBtn = $('resetBtn');
@@ -114,8 +102,7 @@ const state = {
   // Start paused for people who have asked their device for less motion.
   playing: !reducedMotion.matches,
   fastForwardEnabled: true,
-  mode: 'thermostat',
-  heater: 'off',
+  activePreset: 'solid',
   rampTarget: kelvinToReduced(PRESET_K.solid),
   anneal: null,
   hold: null,
@@ -190,15 +177,11 @@ function updateThermostat(dt) {
   if (anneal && anneal.stage === 'done' && sim.targetT === state.rampTarget) state.anneal = null;
 }
 
-// Sets the thermostat. The Solid preset also grows a crystal on the way down;
-// the slider and number box do not, so a quick cool with them leaves a glass.
-function setTarget(kelvin, preset = null) {
-  const k = clamp(Math.round(kelvin), MIN_K, MAX_K);
-  state.rampTarget = kelvinToReduced(k);
+function applyPreset(preset) {
+  state.rampTarget = kelvinToReduced(PRESET_K[preset]);
+  state.activePreset = preset;
   state.anneal = null;
   state.skippedHolds.clear();
-  tempSlider.value = k;
-  tempInput.value = k;
   const change = state.rampTarget - state.smoothT;
   if (Math.abs(change) > 0.005) state.direction = Math.sign(change);
   if (preset === 'solid') {
@@ -214,9 +197,8 @@ function setTarget(kelvin, preset = null) {
 }
 
 function updatePresetButtons() {
-  const target = Math.round(reducedToKelvin(state.rampTarget));
   for (const [key, button] of Object.entries(presetButtons)) {
-    const active = PRESET_K[key] === target;
+    const active = state.activePreset === key;
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
@@ -229,33 +211,6 @@ function setRadio(buttons, attribute, value, focus) {
     button.tabIndex = selected ? 0 : -1;
     if (selected && focus) button.focus();
   }
-}
-
-function setHeater(setting, focus) {
-  state.heater = setting;
-  sim.heaterPower = HEATER_POWER * HEATER_SIGN[setting];
-  setRadio(heaterButtons, 'heater', setting, focus);
-}
-
-// Thermostat: the page sets the temperature. Heater: the page adds or removes
-// energy at a steady rate and the temperature is left to respond.
-function setMode(mode, focus) {
-  if (mode !== state.mode) {
-    state.mode = mode;
-    state.anneal = null;
-    state.hold = null;
-    if (mode === 'heater') {
-      setHeater('off');
-    } else {
-      sim.heaterPower = null;
-      sim.targetT = state.smoothT;
-      setTarget(Math.round(reducedToKelvin(state.smoothT) / 10) * 10);
-    }
-  }
-  setRadio(modeButtons, 'heatMode', mode, focus);
-  thermostatControls.hidden = mode !== 'thermostat';
-  heaterControls.hidden = mode !== 'heater';
-  thermoTargetLine.hidden = mode !== 'thermostat';
 }
 
 // --- Phase ------------------------------------------------------------------
@@ -307,7 +262,7 @@ function describePhase() {
     default:
       return state.ordered
         ? { data: 'solid', label: 'Solid', detail: 'Particles are locked in a regular pattern and vibrate about fixed positions.' }
-        : { data: 'solid', label: 'Solid', detail: 'Particles are locked in place, but in a jumbled arrangement: an amorphous solid, like glass. It froze too quickly for a crystal to grow.' + (state.mode === 'thermostat' ? ' Choose Solid to regrow a crystal.' : '') };
+        : { data: 'solid', label: 'Solid', detail: 'Particles are locked in place, but in a jumbled arrangement: an amorphous solid, like glass. It froze too quickly for a crystal to grow. Choose Solid to regrow a crystal.' };
   }
 }
 
@@ -617,10 +572,9 @@ function resetSimulation() {
   const start = kelvinToReduced(PRESET_K.solid);
   Physics.resetSim(sim, start);
   state.smoothT = start;
-  state.mode = 'heater'; // so that setMode below does a full switch back
-  setMode('thermostat');
-  setTarget(PRESET_K.solid);
-  sim.targetT = start;
+  applyPreset('solid');
+  state.anneal = null;
+  state.hold = null;
   state.smoothKE = sim.kinetic / N;
   state.smoothPE = sim.potential / N;
   state.direction = 1;
@@ -660,7 +614,7 @@ function togglePlay() {
 }
 
 function isFastForwarding() {
-  return state.fastForwardEnabled && state.mode === 'thermostat' && Boolean(state.hold || (state.anneal && state.anneal.holding));
+  return state.fastForwardEnabled && Boolean(state.hold || (state.anneal && state.anneal.holding));
 }
 
 function advance(realDt) {
@@ -674,19 +628,11 @@ function advance(realDt) {
   }
   const alpha = TIME_STEP / TEMPERATURE_SMOOTHING_TIME;
   for (let s = 0; s < steps; s++) {
-    if (state.mode === 'thermostat') updateThermostat(TIME_STEP);
+    updateThermostat(TIME_STEP);
     Physics.stepSim(sim, TIME_STEP);
     state.smoothT += (Physics.temperatureOf(sim) - state.smoothT) * alpha;
   }
   recordCurve();
-
-  if (state.mode === 'heater') {
-    // The heater switches itself off at the ends of the thermometer's range.
-    const kelvin = reducedToKelvin(state.smoothT);
-    if ((state.heater === 'heat' && kelvin >= MAX_K) || (state.heater === 'cool' && kelvin <= MIN_K)) setHeater('off');
-    if (state.heater !== 'off') state.direction = HEATER_SIGN[state.heater];
-    return;
-  }
 
   // Heating or cooling, judged from where the thermostat is heading so that
   // noise cannot flip "Melting" to "Freezing" while the sample is held.
@@ -808,14 +754,8 @@ function drawCurve() {
 
 // --- Events -------------------------------------------------------------------
 for (const [key, button] of Object.entries(presetButtons)) {
-  button.addEventListener('click', () => setTarget(PRESET_K[key], key));
+  button.addEventListener('click', () => applyPreset(key));
 }
-
-tempSlider.addEventListener('input', () => setTarget(Number(tempSlider.value)));
-tempInput.addEventListener('change', () => {
-  const typed = Number(tempInput.value);
-  setTarget(tempInput.value.trim() !== '' && Number.isFinite(typed) ? typed : reducedToKelvin(state.rampTarget));
-});
 
 function wireRadios(buttons, attribute, select) {
   buttons.forEach((button, index) => {
@@ -828,8 +768,6 @@ function wireRadios(buttons, attribute, select) {
     });
   });
 }
-wireRadios(modeButtons, 'heatMode', setMode);
-wireRadios(heaterButtons, 'heater', setHeater);
 
 function readFastForwardPreference() {
   try {

@@ -141,49 +141,26 @@
 
         <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
 
-        <section class="control-card" aria-labelledby="heatingHeading">
-          <h3 id="heatingHeading" class="card-title">Heating</h3>
-          <div class="segmented segmented--two" role="radiogroup" aria-labelledby="heatingHeading">
-            <button type="button" role="radio" aria-checked="true" data-heat-mode="thermostat" title="Holds the sample at a set temperature, like a large bath around it">Heat reservoir</button>
-            <button type="button" role="radio" aria-checked="false" data-heat-mode="heater" tabindex="-1" title="Add or remove energy at a steady rate">Heater</button>
+        <section class="control-card" aria-labelledby="statesHeading">
+          <h3 id="statesHeading" class="card-title">Choose a state</h3>
+          <div class="state-buttons">
+            <button id="presetSolidBtn" class="state-preset" type="button" data-preset="solid" aria-pressed="false" title="Cools gently through the freezing point so a crystal can grow">
+              <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--solid" aria-hidden="true"></span>Solid</span>
+              <span class="state-preset-temp" data-preset-temp="solid">100 K</span>
+            </button>
+            <button id="presetLiquidBtn" class="state-preset" type="button" data-preset="liquid" aria-pressed="false">
+              <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--liquid" aria-hidden="true"></span>Liquid</span>
+              <span class="state-preset-temp" data-preset-temp="liquid">450 K</span>
+            </button>
+            <button id="presetGasBtn" class="state-preset" type="button" data-preset="gas" aria-pressed="false">
+              <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--gas" aria-hidden="true"></span>Gas</span>
+              <span class="state-preset-temp" data-preset-temp="gas">1000 K</span>
+            </button>
           </div>
-
-          <div id="thermostatControls" class="mode-controls">
-            <div class="temp-row">
-              <input id="tempSlider" type="range" min="50" max="1000" step="10" value="100" aria-label="Set temperature in kelvin">
-              <label class="temp-entry">
-                <input id="tempInput" type="number" min="50" max="1000" step="10" value="100" inputmode="numeric" aria-label="Set temperature in kelvin">
-                <span aria-hidden="true">K</span>
-              </label>
-            </div>
-            <div class="state-buttons">
-              <button id="presetSolidBtn" class="state-preset" type="button" data-preset="solid" aria-pressed="false" title="Cools gently through the freezing point so a crystal can grow">
-                <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--solid" aria-hidden="true"></span>Solid</span>
-                <span class="state-preset-temp" data-preset-temp="solid">100 K</span>
-              </button>
-              <button id="presetLiquidBtn" class="state-preset" type="button" data-preset="liquid" aria-pressed="false">
-                <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--liquid" aria-hidden="true"></span>Liquid</span>
-                <span class="state-preset-temp" data-preset-temp="liquid">450 K</span>
-              </button>
-              <button id="presetGasBtn" class="state-preset" type="button" data-preset="gas" aria-pressed="false">
-                <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--gas" aria-hidden="true"></span>Gas</span>
-                <span class="state-preset-temp" data-preset-temp="gas">1000 K</span>
-              </button>
-            </div>
-            <label class="toggle-row" for="fastForwardToggle" title="Runs ×4 faster while the sample melts, boils, condenses or freezes">
-              <strong>Fast-forward changes of state</strong>
-              <input id="fastForwardToggle" class="switch" type="checkbox" role="switch" checked>
-            </label>
-          </div>
-
-          <div id="heaterControls" class="mode-controls" hidden>
-            <div class="segmented" role="radiogroup" aria-label="Heater">
-              <button type="button" role="radio" aria-checked="false" data-heater="cool" tabindex="-1">Cool</button>
-              <button type="button" role="radio" aria-checked="true" data-heater="off">Off</button>
-              <button type="button" role="radio" aria-checked="false" data-heater="heat" tabindex="-1">Heat</button>
-            </div>
-          </div>
-
+          <label class="toggle-row" for="fastForwardToggle" title="Runs ×4 faster while the sample melts, boils, condenses or freezes">
+            <strong>Fast-forward changes of state</strong>
+            <input id="fastForwardToggle" class="switch" type="checkbox" role="switch" checked>
+          </label>
         </section>
 
         <div class="control-card">
@@ -212,7 +189,7 @@
             <p>The 256 particles move by Newton&rsquo;s laws, worked out in small time steps. Two particles attract when they are a short distance apart and repel when they are pushed closer together, as simple atoms such as argon do. Nothing tells them to be a solid, a liquid or a gas: melting, boiling and freezing come from these forces and the temperature.</p>
             <p>A constant outside pressure pushes the lid down, as the air does on a real sample. The lid rests on a solid or liquid and rises when the sample boils.</p>
             <p>The substance is imaginary. The temperatures are scaled so that it melts near 300 K and boils near 625 K at this outside pressure. Energies are in units of &epsilon;, the energy needed to pull apart two particles that are the best distance from each other.</p>
-            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, many are at the surface, so melting and boiling are less sharp than in a real sample, and readings fluctuate. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The heat reservoir and the heater both work by adjusting every particle&rsquo;s speed, where a real sample is heated or cooled through its container. On its way to a new temperature the heat reservoir waits at each change of state until the sample has caught up. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
+            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, many are at the surface, so melting and boiling are less sharp than in a real sample, and readings fluctuate. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The temperature is controlled by adjusting every particle&rsquo;s speed, where a real sample is heated or cooled through its container. On the way to a new temperature, the temperature is held just past each change of state until the sample has caught up. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
           </div>
         </details>
       </span>
