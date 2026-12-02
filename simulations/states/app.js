@@ -453,8 +453,13 @@ function syncScene() {
   lidGroup.position.y = lidFace;
 }
 
+// The camera frames the container at its tallest, as a gas at the Gas
+// preset's temperature (the lid averages about 31 there and peaks near 35 in
+// Node), and stays put. So the container is drawn at one size in every state,
+// and the lid is seen to rise and fall.
+const VIEW_HEIGHT = 36 + 0.3 + ROD_LENGTH;
 const cameraOffset = new THREE.Vector3();
-const desiredTarget = new THREE.Vector3();
+const desiredTarget = new THREE.Vector3(0, VIEW_HEIGHT * 0.45, 0);
 
 function fitDistance() {
   const width = canvas.clientWidth || 1;
@@ -462,17 +467,16 @@ function fitDistance() {
   const usableAspect = Math.max(0.3, (width - state.viewReserve) / height);
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * usableAspect);
-  const frameHeight = sim.lid + 0.3 + ROD_LENGTH;
-  const radius = 0.5 * Math.sqrt(2 * containerWidth * containerWidth + frameHeight * frameHeight);
-  // A tall column of gas is seen from above its middle, so its top comes
-  // closer to the camera than a low box does and needs a little more room.
-  const tall = clamp(frameHeight / containerWidth - 1, 0, 1);
+  const radius = 0.5 * Math.sqrt(2 * containerWidth * containerWidth + VIEW_HEIGHT * VIEW_HEIGHT);
+  // A tall column is seen from above its middle, so its top comes closer to
+  // the camera than a low box does and needs a little more room.
+  const tall = clamp(VIEW_HEIGHT / containerWidth - 1, 0, 1);
   return (radius / Math.sin(Math.min(vFov, hFov) / 2)) * (0.9 + 0.12 * tall);
 }
 
+// Keeps the camera at the distance that fits the panel (which changes when
+// the panel is resized), times the zoom the user chose.
 function updateCamera() {
-  const frameHeight = sim.lid + 0.3 + ROD_LENGTH;
-  desiredTarget.set(0, frameHeight * 0.45, 0);
   const shift = desiredTarget.clone().sub(controls.target).multiplyScalar(0.08);
   controls.target.add(shift);
   camera.position.add(shift);
@@ -490,10 +494,11 @@ function updateCamera() {
   }
 }
 
-// The view as on arrival: the whole container, seen from a little above.
+// The view as on arrival: room for the whole container at its tallest, seen
+// from a little above.
 function resetView() {
   state.userZoom = 1;
-  controls.target.set(0, (sim.lid + 0.3 + ROD_LENGTH) * 0.45, 0);
+  controls.target.copy(desiredTarget);
   camera.position.copy(controls.target).add(new THREE.Vector3(0.3, 0.42, 1).normalize().multiplyScalar(fitDistance()));
 }
 
