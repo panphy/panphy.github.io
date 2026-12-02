@@ -8,6 +8,11 @@
 // (sigma = epsilon = mass = 1); the page converts temperature to kelvin with a
 // single proportional factor.
 //
+// Energy enters in one of two ways. With sim.heaterPower null, a thermostat
+// steers the temperature towards sim.targetT. With a number, that much energy
+// per particle per time unit is added (or removed, if negative) and the
+// temperature is left to respond, as with a real heater.
+//
 // The module has no DOM or three.js dependencies so it can be run in Node.
 
 export const N_CELLS = 4;
@@ -21,14 +26,18 @@ const LATTICE_CONST = Math.sqrt(2) * Math.pow(2, 1 / 6);
 export const BOX_WIDTH = 18;
 export const HALF_WIDTH = BOX_WIDTH / 2;
 export const LID_MIN = 2;
-export const LID_MAX = 30;
+export const LID_MAX = 42;
 export const WALL_CONTACT = 0.5;
 const WALL_K = 800;
 export const OUTSIDE_PRESSURE = 0.03;
 const LID_AREA = BOX_WIDTH * BOX_WIDTH;
 const LID_MASS = 2;
-const LID_DAMPING = 1.5;
-export const GRAVITY = 0.02;
+// Strong enough to settle the slow bounce of the gas column under the lid
+// within about one swing, so the temperature does not surge and dip with it.
+const LID_DAMPING = 4;
+// The sample's whole weight is about an eighth of the push on the lid, so the
+// gas is close to uniform from floor to lid.
+export const GRAVITY = 0.005;
 
 export const T_MIN = 0.02;
 export const T_MAX = 2.0;
@@ -43,6 +52,13 @@ const ISOLATED_COORDINATION = 1;
 const SNAPSHOT_INTERVAL = 0.5;
 const SNAPSHOT_COUNT = 9; // window = 8 intervals = 4 time units
 const MOBILE_DISPLACEMENT_SQ = 0.7 * 0.7;
+// Volume of the solid or liquid: the space within VOLUME_REACH of a particle
+// that has neighbors, counted on a grid. The reach is just large enough to
+// fill the gaps inside a close-packed crystal.
+const VOLUME_CELL = 0.3;
+const VOLUME_REACH = 0.9;
+const VOLUME_NX = Math.ceil(BOX_WIDTH / VOLUME_CELL);
+const VOLUME_NY = Math.ceil(LID_MAX / VOLUME_CELL);
 
 // Horizontal center-of-mass drift and spin about the vertical axis are removed.
 const DOF = 3 * N - 3;
@@ -57,6 +73,7 @@ export function createSim() {
     lidForce: 0,
     time: 0,
     targetT: T_MIN,
+    heaterPower: null,
     kinetic: 0,
     potential: 0,
     coordination: new Uint8Array(N),
@@ -65,7 +82,11 @@ export function createSim() {
     // cell list scratch
     cellHead: new Int32Array(1),
     cellNext: new Int32Array(N),
-    cellDims: [1, 1, 1]
+    cellDims: [1, 1, 1],
+    clusterParent: new Int32Array(N),
+    clusterSize: new Int32Array(N),
+    volumeStamp: new Int32Array(VOLUME_NX * VOLUME_NY * VOLUME_NX),
+    volumeGeneration: 0
   };
   for (let i = 0; i < SNAPSHOT_COUNT; i++) sim.snapshots.push(new Float64Array(N * 3));
   resetSim(sim);
@@ -101,6 +122,7 @@ export function resetSim(sim, temperature = T_MIN) {
   sim.lidVel = 0;
   sim.time = 0;
   sim.targetT = temperature;
+  sim.heaterPower = null;
   removeBulkMotion(sim);
   scaleToTemperature(sim, temperature);
   computeForces(sim);
@@ -326,11 +348,20 @@ export function stepSim(sim, dt) {
   capSpeeds(sim);
   removeBulkMotion(sim);
 
-  // Weak Berendsen thermostat towards the target temperature.
   const before = kineticEnergy(sim);
-  const current = (2 * before) / DOF;
-  const coupling = Math.min(1, dt / THERMOSTAT_TAU);
-  const after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
+  let after;
+  if (sim.heaterPower === null) {
+    // Weak Berendsen thermostat towards the target temperature.
+    const current = (2 * before) / DOF;
+    const coupling = Math.min(1, dt / THERMOSTAT_TAU);
+    after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
+  } else {
+    // Heater: a fixed amount of energy each step. The energy the lid's damper
+    // takes out is handed back to the particles, so with the heater off the
+    // sample keeps its energy.
+    const damperHeat = LID_DAMPING * sim.lidVel * sim.lidVel * dt;
+    after = Math.max(0.05 * before, before + sim.heaterPower * N * dt + damperHeat);
+  }
   if (before > 1e-12 && after !== before) {
     const scale = Math.sqrt(after / before);
     for (let i = 0; i < N * 3; i++) vel[i] *= scale;
@@ -362,18 +393,82 @@ function capSpeeds(sim) {
   }
 }
 
+function clusterRoot(parent, i) {
+  while (parent[i] !== i) {
+    parent[i] = parent[parent[i]];
+    i = parent[i];
+  }
+  return i;
+}
+
+// Volume taken up by the particles that have neighbors (the solid or liquid).
+function condensedVolume(sim) {
+  const pos = sim.pos;
+  const coordination = sim.coordination;
+  const stamp = sim.volumeStamp;
+  const generation = ++sim.volumeGeneration;
+  const reachSq = VOLUME_REACH * VOLUME_REACH;
+  const ny = Math.min(VOLUME_NY, Math.ceil(sim.lid / VOLUME_CELL));
+  let cells = 0;
+  for (let i = 0; i < N; i++) {
+    if (coordination[i] <= ISOLATED_COORDINATION) continue;
+    const px = pos[i * 3] + HALF_WIDTH;
+    const py = pos[i * 3 + 1];
+    const pz = pos[i * 3 + 2] + HALF_WIDTH;
+    const x0 = Math.max(0, Math.floor((px - VOLUME_REACH) / VOLUME_CELL));
+    const x1 = Math.min(VOLUME_NX - 1, Math.floor((px + VOLUME_REACH) / VOLUME_CELL));
+    const y0 = Math.max(0, Math.floor((py - VOLUME_REACH) / VOLUME_CELL));
+    const y1 = Math.min(ny - 1, Math.floor((py + VOLUME_REACH) / VOLUME_CELL));
+    const z0 = Math.max(0, Math.floor((pz - VOLUME_REACH) / VOLUME_CELL));
+    const z1 = Math.min(VOLUME_NX - 1, Math.floor((pz + VOLUME_REACH) / VOLUME_CELL));
+    for (let z = z0; z <= z1; z++) {
+      const dz = (z + 0.5) * VOLUME_CELL - pz;
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y + 0.5) * VOLUME_CELL - py;
+        const dyz = dy * dy + dz * dz;
+        if (dyz > reachSq) continue;
+        const row = VOLUME_NX * (y + VOLUME_NY * z);
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x + 0.5) * VOLUME_CELL - px;
+          if (dx * dx + dyz > reachSq || stamp[row + x] === generation) continue;
+          stamp[row + x] = generation;
+          cells++;
+        }
+      }
+    }
+  }
+  return cells * VOLUME_CELL * VOLUME_CELL * VOLUME_CELL;
+}
+
+// The volume the sample takes up. A solid or liquid is a lump much narrower
+// than the container, so its volume is the lump's own. A gas fills the whole
+// space under the lid. In between, the share of the space counted as gas grows
+// smoothly as particles leave the liquid.
+export function sampleVolume(sim, condensed, isolatedFraction) {
+  const container = LID_AREA * sim.lid;
+  const t = Math.min(1, Math.max(0, (isolatedFraction - 0.25) / 0.25));
+  const gasShare = t * t * (3 - 2 * t);
+  return condensed + gasShare * Math.max(0, container - condensed);
+}
+
 // Count close neighbors for every particle. Optionally
 // writes bond line segments (pairs of endpoints) into bondBuffer and returns
 // how many bonds were written.
 export function analyzeStructure(sim, bondBuffer) {
   const coordination = sim.coordination;
   const pos = sim.pos;
+  const parent = sim.clusterParent;
+  const size = sim.clusterSize;
   coordination.fill(0);
+  for (let i = 0; i < N; i++) parent[i] = i;
   const maxBonds = bondBuffer ? Math.floor(bondBuffer.length / 6) : 0;
   let bonds = 0;
   forEachPair(sim, BOND_CUTOFF, (i, j) => {
     if (coordination[i] < 255) coordination[i]++;
     if (coordination[j] < 255) coordination[j]++;
+    const ri = clusterRoot(parent, i);
+    const rj = clusterRoot(parent, j);
+    if (ri !== rj) parent[ri] = rj;
     if (bonds < maxBonds) {
       const o = bonds * 6;
       bondBuffer[o] = pos[i * 3];
@@ -407,10 +502,20 @@ export function analyzeStructure(sim, bondBuffer) {
     if (dx * dx + dy * dy + dz * dz > MOBILE_DISPLACEMENT_SQ) mobileCondensed++;
   }
 
+  // The largest group of particles joined to one another by close contacts.
+  size.fill(0);
+  let largest = 0;
+  for (let i = 0; i < N; i++) {
+    const count = ++size[clusterRoot(parent, i)];
+    if (count > largest) largest = count;
+  }
+
   return {
     bonds,
     crystalFraction: crystalLike / N,
     isolatedFraction: isolated / N,
+    largestClusterFraction: largest / N,
+    condensedVolume: condensedVolume(sim),
     // Share of the non-gas particles that have wandered from their place.
     mobileFraction: condensed > 0 ? mobileCondensed / condensed : 1
   };
