@@ -8,11 +8,6 @@
 // (sigma = epsilon = mass = 1); the page converts temperature to kelvin with a
 // single proportional factor.
 //
-// Energy enters in one of two ways. With sim.heaterPower null, a thermostat
-// steers the temperature towards sim.targetT. With a number, that much energy
-// per particle per time unit is added (or removed, if negative) and the
-// temperature is left to respond, as with a real heater.
-//
 // The module has no DOM or three.js dependencies so it can be run in Node.
 
 export const N_CELLS = 4;
@@ -73,7 +68,6 @@ export function createSim() {
     lidForce: 0,
     time: 0,
     targetT: T_MIN,
-    heaterPower: null,
     kinetic: 0,
     potential: 0,
     coordination: new Uint8Array(N),
@@ -122,7 +116,6 @@ export function resetSim(sim, temperature = T_MIN) {
   sim.lidVel = 0;
   sim.time = 0;
   sim.targetT = temperature;
-  sim.heaterPower = null;
   removeBulkMotion(sim);
   scaleToTemperature(sim, temperature);
   computeForces(sim);
@@ -348,20 +341,11 @@ export function stepSim(sim, dt) {
   capSpeeds(sim);
   removeBulkMotion(sim);
 
+  // Weak Berendsen thermostat towards the target temperature.
   const before = kineticEnergy(sim);
-  let after;
-  if (sim.heaterPower === null) {
-    // Weak Berendsen thermostat towards the target temperature.
-    const current = (2 * before) / DOF;
-    const coupling = Math.min(1, dt / THERMOSTAT_TAU);
-    after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
-  } else {
-    // Heater: a fixed amount of energy each step. The energy the lid's damper
-    // takes out is handed back to the particles, so with the heater off the
-    // sample keeps its energy.
-    const damperHeat = LID_DAMPING * sim.lidVel * sim.lidVel * dt;
-    after = Math.max(0.05 * before, before + sim.heaterPower * N * dt + damperHeat);
-  }
+  const current = (2 * before) / DOF;
+  const coupling = Math.min(1, dt / THERMOSTAT_TAU);
+  const after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
   if (before > 1e-12 && after !== before) {
     const scale = Math.sqrt(after / before);
     for (let i = 0; i < N * 3; i++) vel[i] *= scale;
