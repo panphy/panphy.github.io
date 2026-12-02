@@ -8,6 +8,15 @@
 // (sigma = epsilon = mass = 1); the page converts temperature to kelvin with a
 // single proportional factor.
 //
+// Energy enters in one of two ways. With sim.heaterPower null, a thermostat
+// steers the temperature towards sim.targetT. With a number, that much energy
+// per particle per time unit is added (or removed, if negative) and the
+// temperature is left to respond, so a change of state shows as a level
+// stretch that finds its own temperature. The heater's energy goes to the
+// particles of the solid or liquid, as from a hot plate under a real sample:
+// shared among every particle it would mostly superheat the vapor, and the
+// liquid would never settle at a boiling temperature.
+//
 // The module has no DOM or three.js dependencies so it can be run in Node.
 
 export const N_CELLS = 4;
@@ -37,6 +46,11 @@ export const GRAVITY = 0.005;
 export const T_MIN = 0.02;
 export const T_MAX = 2.0;
 const THERMOSTAT_TAU = 0.25;
+// The heater finds the particles of the solid or liquid by counting neighbors
+// this often. Once fewer than this share of the sample is left in lumps, the
+// energy is shared among every particle.
+const HEATER_REFRESH_TIME = 0.25;
+const HEATER_MIN_SHARE = 0.1;
 const SPEED_LIMIT = 10;
 
 export const BOND_CUTOFF = 1.35;
@@ -68,6 +82,8 @@ export function createSim() {
     lidForce: 0,
     time: 0,
     targetT: T_MIN,
+    heaterPower: null,
+    heaterTimer: 0,
     kinetic: 0,
     potential: 0,
     coordination: new Uint8Array(N),
@@ -116,6 +132,8 @@ export function resetSim(sim, temperature = T_MIN) {
   sim.lidVel = 0;
   sim.time = 0;
   sim.targetT = temperature;
+  sim.heaterPower = null;
+  sim.heaterTimer = 0;
   removeBulkMotion(sim);
   scaleToTemperature(sim, temperature);
   computeForces(sim);
@@ -341,16 +359,20 @@ export function stepSim(sim, dt) {
   capSpeeds(sim);
   removeBulkMotion(sim);
 
-  // Weak Berendsen thermostat towards the target temperature.
-  const before = kineticEnergy(sim);
-  const current = (2 * before) / DOF;
-  const coupling = Math.min(1, dt / THERMOSTAT_TAU);
-  const after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
-  if (before > 1e-12 && after !== before) {
-    const scale = Math.sqrt(after / before);
-    for (let i = 0; i < N * 3; i++) vel[i] *= scale;
+  if (sim.heaterPower === null) {
+    // Weak Berendsen thermostat towards the target temperature.
+    const before = kineticEnergy(sim);
+    const current = (2 * before) / DOF;
+    const coupling = Math.min(1, dt / THERMOSTAT_TAU);
+    const after = before * Math.max(0.05, 1 + coupling * (sim.targetT / Math.max(current, 1e-9) - 1));
+    if (before > 1e-12 && after !== before) {
+      const scale = Math.sqrt(after / before);
+      for (let i = 0; i < N * 3; i++) vel[i] *= scale;
+    }
+    sim.kinetic = after;
+  } else {
+    applyHeater(sim, dt);
   }
-  sim.kinetic = after;
   sim.time += dt;
 
   sim.snapshotTimer += dt;
@@ -360,6 +382,55 @@ export function stepSim(sim, dt) {
     oldest.set(pos);
     sim.snapshots.push(oldest);
   }
+}
+
+// Heater: a fixed amount of energy each step, to the particles that have
+// neighbors. The energy the lid's damper takes out is handed back, so with the
+// heater at zero the sample keeps its energy.
+function applyHeater(sim, dt) {
+  const vel = sim.vel;
+  const coordination = sim.coordination;
+  sim.heaterTimer -= dt;
+  if (sim.heaterTimer <= 0) {
+    sim.heaterTimer = HEATER_REFRESH_TIME;
+    countNeighbors(sim);
+  }
+  let lumpKinetic = 0;
+  let lumpCount = 0;
+  let kinetic = 0;
+  for (let i = 0; i < N; i++) {
+    const b = i * 3;
+    const ke = 0.5 * (vel[b] * vel[b] + vel[b + 1] * vel[b + 1] + vel[b + 2] * vel[b + 2]);
+    kinetic += ke;
+    if (coordination[i] > ISOLATED_COORDINATION) {
+      lumpKinetic += ke;
+      lumpCount++;
+    }
+  }
+  const energy = sim.heaterPower * N * dt + LID_DAMPING * sim.lidVel * sim.lidVel * dt;
+  const lumpOnly = lumpCount >= HEATER_MIN_SHARE * N && lumpKinetic > 1e-9;
+  const share = lumpOnly ? lumpKinetic : kinetic;
+  if (share > 1e-12) {
+    const scale = Math.sqrt(Math.max(0.05, 1 + energy / share));
+    for (let i = 0; i < N; i++) {
+      if (lumpOnly && coordination[i] <= ISOLATED_COORDINATION) continue;
+      const b = i * 3;
+      vel[b] *= scale;
+      vel[b + 1] *= scale;
+      vel[b + 2] *= scale;
+    }
+    kinetic += share * (scale * scale - 1);
+  }
+  sim.kinetic = kinetic;
+}
+
+function countNeighbors(sim) {
+  const coordination = sim.coordination;
+  coordination.fill(0);
+  forEachPair(sim, BOND_CUTOFF, (i, j) => {
+    if (coordination[i] < 255) coordination[i]++;
+    if (coordination[j] < 255) coordination[j]++;
+  });
 }
 
 function capSpeeds(sim) {

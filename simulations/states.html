@@ -58,7 +58,7 @@
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="states/style.css">
+  <link rel="stylesheet" href="states/style.css?v=20261202a">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -132,19 +132,13 @@
               <div class="thermo-mark thermometer-target-line"></div>
               <div class="thermometer-bulb"></div>
             </div>
-            <div id="meltMarker" class="thermo-mark thermometer-marker thermometer-marker--melt">
-              <span class="thermometer-marker-label">Melting</span>
-            </div>
-            <div id="boilMarker" class="thermo-mark thermometer-marker thermometer-marker--boil">
-              <span class="thermometer-marker-label">Boiling</span>
-            </div>
           </div>
           <div id="thermoReadout" class="thermo-readout">100 K</div>
         </div>
       </div>
 
       <div id="controlsPanel" class="panel">
-        <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
+        <canvas id="curveCanvas" class="curve" role="img" aria-label="Sketch of a heating curve, temperature against energy supplied: the temperature rises in the solid, stays level during melting, rises in the liquid, stays level during boiling and rises in the gas. A dot marks the stage the sample has reached."></canvas>
 
         <div class="controls-header">
           <h2>Controls</h2>
@@ -153,7 +147,7 @@
         <section class="control-card" aria-labelledby="statesHeading">
           <h3 id="statesHeading" class="card-title">Choose a state</h3>
           <div class="state-buttons">
-            <button id="presetSolidBtn" class="state-preset" type="button" data-preset="solid" aria-pressed="false" title="Cools gently through the freezing point so a crystal can grow">
+            <button id="presetSolidBtn" class="state-preset" type="button" data-preset="solid" aria-pressed="false">
               <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--solid" aria-hidden="true"></span>Solid</span>
               <span class="state-preset-temp" data-preset-temp="solid">100 K</span>
             </button>
@@ -166,8 +160,8 @@
               <span class="state-preset-temp" data-preset-temp="gas">1000 K</span>
             </button>
           </div>
-          <label class="toggle-row" for="fastForwardToggle" title="Runs ×4 faster while the sample melts, boils, condenses or freezes">
-            <strong>Fast-forward changes of state</strong>
+          <label class="toggle-row" for="fastForwardToggle" title="Runs ×4 faster while the sample is heated or cooled">
+            <strong>Fast-forward heating and cooling</strong>
             <input id="fastForwardToggle" class="switch" type="checkbox" role="switch" checked>
           </label>
         </section>
@@ -193,8 +187,10 @@
           <div class="model-note-body">
             <p>The 256 particles move by Newton&rsquo;s laws, worked out in small time steps. Two particles attract when they are a short distance apart and repel when they are pushed closer together, as simple atoms such as argon do. Nothing tells them to be a solid, a liquid or a gas: melting, boiling and freezing come from these forces and the temperature.</p>
             <p>A constant outside pressure pushes the lid down, as the air does on a real sample. The lid rests on a solid or liquid and rises when the sample boils.</p>
-            <p>The substance is imaginary. The temperatures are scaled so that it melts near 300 K and boils near 640 K at this outside pressure. Energies are in units of &epsilon;, the energy needed to pull apart two particles that are the best distance from each other.</p>
-            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, many are at the surface, so melting and boiling are less sharp than in a real sample, and readings fluctuate. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The temperature is controlled by adjusting every particle&rsquo;s speed, where a real sample is heated or cooled through its container. On the way to a new temperature, the temperature is held at each change of state until the sample has caught up. So few particles need a push to start boiling, condensing or freezing, so those holds sit past the boiling or melting point: a little above it for boiling, a little below for condensing and well below for freezing, as a real liquid can be heated past its boiling point or cooled below its freezing point when nothing starts the change off. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
+            <p>Choosing a state heats or cools the sample at a constant power until it reaches that temperature, where it is then held. The energy goes into the solid or liquid, as from a hot plate under a real sample, or into the gas when there is no liquid left. Nothing tells the sample when to melt or boil.</p>
+            <p>The graph is a sketch, not a measurement. It shows the heating curve of a large sample of a substance like this one, and the dot shows the stage the 256 particles have reached. Followed the other way, it is the cooling curve.</p>
+            <p>The substance is imaginary. Energies are in units of &epsilon;, the energy needed to pull apart two particles that are the best distance from each other.</p>
+            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, more than half are at the surface, where they are held less tightly, so the sample has no sharp melting or boiling point and none is marked. Its temperature keeps creeping up while it melts and wavers while it boils, where a large sample&rsquo;s stays level, as the sketch shows. The gas condenses at a slightly lower temperature than the liquid boils, and freezing is spread over a range of temperatures. Before it boils, the liquid loses particles into the empty space beside it, which takes energy, so the liquid warms more slowly than it otherwise would. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
           </div>
         </details>
       </span>
@@ -204,7 +200,7 @@
   </div>
 
   <script type="module">
-    import('./states/app.js').catch(() => {
+    import('./states/app.js?v=20261202a').catch(() => {
       const status = document.getElementById('loadStatus');
       status.hidden = false;
       status.textContent = 'The 3D simulation could not load. Check your internet connection and reload the page.';
