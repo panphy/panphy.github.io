@@ -667,6 +667,12 @@
 			border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 		}
 
+		/* Auto picture with only one of brightness and contrast on. */
+		.cv-tool[aria-pressed="mixed"] {
+			color: var(--accent);
+			border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+		}
+
 		.cv-tool.btn-danger {
 			color: var(--danger);
 		}
@@ -1173,8 +1179,13 @@
 			text-decoration: underline;
 		}
 
+		/* Tablet portrait: icons only and no group dividers keep the toolbar on one row. */
 		@media (max-width: 900px) {
 			.cv-tool .cv-label {
+				display: none;
+			}
+
+			.cv-dock > .cv-sep {
 				display: none;
 			}
 		}
@@ -1211,7 +1222,7 @@
 		</div>
 		<div class="cv-appbar-actions">
 			<button id="theme-button" data-panphy-theme-toggle class="theme-toggle-button" aria-label="Toggle Light/Dark Theme" title="Toggle between light and dark themes">&#9728;&#65039;</button>
-			<button type="button" class="panphy-fullscreen-button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
+			<button id="headerFullscreenBtn" type="button" class="panphy-fullscreen-button" aria-pressed="false" aria-label="Enter full screen (F)" title="Full screen (F)"><svg class="panphy-fs-icon enter-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="panphy-fs-icon exit-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="display:none"><path d="M20 4l-6 6M14 5.5V10h4.5M4 20l6-6M10 18.5V14H5.5"/></svg></button>
 		</div>
 	</header>
 
@@ -1308,12 +1319,9 @@
 					</button>
 				</div>
 				<span class="cv-sep"></span>
-				<div class="cv-group" role="group" aria-label="Auto picture">
-					<button id="autoBrightnessBtn" class="cv-tool" type="button" aria-pressed="false" aria-label="Auto brightness" data-tooltip="Auto brightness">
-						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1"/><path d="m15.6 22 2.7-6.6L21 22M16.6 19.7h3.4"/></svg>
-					</button>
-					<button id="autoContrastBtn" class="cv-tool" type="button" aria-pressed="false" aria-label="Auto contrast" data-tooltip="Auto contrast">
-						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path class="fill" d="M10 3a7 7 0 0 1 0 14z"/><path d="m15.6 22 2.7-6.6L21 22M16.6 19.7h3.4"/></svg>
+				<div class="cv-group">
+					<button id="autoPictureBtn" class="cv-tool" type="button" aria-pressed="false" aria-label="Auto brightness and contrast" data-tooltip="Auto brightness and contrast">
+						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path class="fill" d="M10 6.6a3.4 3.4 0 0 1 0 6.8z"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1"/><path d="m15.6 22 2.7-6.6L21 22M16.6 19.7h3.4"/></svg>
 					</button>
 				</div>
 				<span class="cv-sep"></span>
@@ -1480,6 +1488,7 @@
 			const stage = document.getElementById('stage');
 			const view = document.getElementById('view');
 			const fullscreenBtn = document.getElementById('fullscreenBtn');
+			const headerFullscreenBtn = document.getElementById('headerFullscreenBtn');
 			const toast = document.getElementById('toast');
 
 			/* Filename popup refs */
@@ -1522,8 +1531,7 @@
 			const brightnessVal = document.getElementById('brightnessVal');
 			const contrastSlider = document.getElementById('contrastSlider');
 			const contrastVal = document.getElementById('contrastVal');
-			const autoBrightnessBtn = document.getElementById('autoBrightnessBtn');
-			const autoContrastBtn = document.getElementById('autoContrastBtn');
+			const autoPictureBtn = document.getElementById('autoPictureBtn');
 			const autoBrightnessSwitch = document.getElementById('autoBrightnessSwitch');
 			const autoContrastSwitch = document.getElementById('autoContrastSwitch');
 
@@ -1678,6 +1686,11 @@
 				fullscreenBtn.querySelector('.exit-icon').style.display = active ? 'block' : 'none';
 				fullscreenBtn.setAttribute('aria-label', active ? 'Exit full screen (F)' : 'Enter full screen (F)');
 				fullscreenBtn.setAttribute('data-tooltip', active ? 'Exit full screen (F)' : 'Full screen (F)');
+				headerFullscreenBtn.querySelector('.enter-icon').style.display = active ? 'none' : 'block';
+				headerFullscreenBtn.querySelector('.exit-icon').style.display = active ? 'block' : 'none';
+				headerFullscreenBtn.setAttribute('aria-pressed', String(active));
+				headerFullscreenBtn.setAttribute('aria-label', active ? 'Exit full screen (F)' : 'Enter full screen (F)');
+				headerFullscreenBtn.setAttribute('title', active ? 'Exit full screen (F)' : 'Full screen (F)');
 			}
 
 			async function toggleFullscreen() {
@@ -1716,6 +1729,7 @@
 			}
 
 			fullscreenBtn.addEventListener('click', toggleFullscreen);
+			headerFullscreenBtn.addEventListener('click', toggleFullscreen);
 
 			document.addEventListener('keydown', (e) => {
 				if (e.key === 'Escape' && pseudoFullscreenActive) {
@@ -2702,8 +2716,8 @@
 			}
 
 			function updateAutoUI() {
-				autoBrightnessBtn.setAttribute('aria-pressed', String(autoBrightness));
-				autoContrastBtn.setAttribute('aria-pressed', String(autoContrast));
+				// Mixed when only one of the two is on.
+				autoPictureBtn.setAttribute('aria-pressed', autoBrightness && autoContrast ? 'true' : (autoBrightness || autoContrast ? 'mixed' : 'false'));
 				autoBrightnessSwitch.setAttribute('aria-pressed', String(autoBrightness));
 				autoContrastSwitch.setAttribute('aria-pressed', String(autoContrast));
 				brightnessSlider.disabled = autoBrightness;
@@ -2730,8 +2744,13 @@
 				if (announce) showToast((kind === 'brightness' ? 'Auto brightness ' : 'Auto contrast ') + (on ? 'on' : 'off'));
 			}
 
-			autoBrightnessBtn.addEventListener('click', () => setAuto('brightness', !autoBrightness));
-			autoContrastBtn.addEventListener('click', () => setAuto('contrast', !autoContrast));
+			// The toolbar button turns both on, or both off once both are on.
+			autoPictureBtn.addEventListener('click', () => {
+				const on = !(autoBrightness && autoContrast);
+				setAuto('brightness', on, false);
+				setAuto('contrast', on, false);
+				showToast('Auto brightness and contrast ' + (on ? 'on' : 'off'));
+			});
 			autoBrightnessSwitch.addEventListener('click', () => setAuto('brightness', !autoBrightness));
 			autoContrastSwitch.addEventListener('click', () => setAuto('contrast', !autoContrast));
 
