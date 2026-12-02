@@ -188,6 +188,12 @@ a:hover {
   outline-offset: -3px;
 }
 
+/* A view that was clicked or touched needs no ring to show where the focus
+   is. Without this, pressing Shift to slide the view draws one. */
+#simCanvas.pointer-focus:focus-visible {
+  outline: none;
+}
+
 #simCanvas:active {
   cursor: grabbing;
 }

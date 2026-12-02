@@ -845,6 +845,12 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
   state.lastInteraction = performance.now();
   controls.update();
 }
+// The focus ring is for people who reach the view with the keyboard. Browsers
+// also draw it on a view that was clicked as soon as any key is pressed, Shift
+// included, so a view focused by pointer is marked until the focus leaves it.
+canvas.addEventListener('pointerdown', () => canvas.classList.add('pointer-focus'));
+canvas.addEventListener('blur', () => canvas.classList.remove('pointer-focus'));
+
 const panRight = new THREE.Vector3();
 const panUp = new THREE.Vector3();
 // Slides the view by a share of the camera's distance: right and up as seen on screen.
