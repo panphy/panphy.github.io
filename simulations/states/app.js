@@ -35,16 +35,18 @@ const TIME_STEP = 0.005;
 const MAX_STEPS_PER_FRAME = 40;
 const RAMP_RATE = 0.15; // reduced temperature per time unit between presets
 const TEMPERATURE_SMOOTHING_TIME = 1.0;
-// The Solid preset first lets any gas condense into a liquid, then pauses just
-// below the freezing point until the particles have lined up into a crystal
-// (or the wait times out), then cools to the preset. Crystals take a while to
-// grow, so by default the pause runs in fast-forward; users can turn that off.
-const CONDENSE_T = 0.55;
-// Before freezing starts, nearly all the particles must be in one lump that
-// has had time to pull itself together: separate or straggling lumps freeze
-// into several small crystals.
+// The Solid preset first lets any gas condense into a liquid, then pauses below
+// the freezing point until the particles have lined up into a crystal (or the
+// wait times out), then cools to the preset. Crystals take a while to grow, so
+// by default the pause runs in fast-forward; users can turn that off.
+// Before freezing starts, nearly all the particles must be in one lump:
+// separate lumps freeze into several small crystals or a glass. A freshly
+// condensed liquid is still in pieces, so it cools slowly (a gentle slope on
+// the graph, never a flat stretch, which would look like a change of state)
+// until it has pulled together. A liquid that is already one lump cools at
+// the usual rate.
 const MERGED_FRACTION = 0.95;
-const SETTLE_TIME = 15;
+const MERGE_RAMP_RATE = 0.01;
 const ANNEAL_T = 0.3;
 const ANNEAL_MIN_TIME = 5;
 const ANNEAL_TIMEOUT = 100;
@@ -140,13 +142,16 @@ const state = {
 function updateThermostat(dt) {
   let goal = state.rampTarget;
   const anneal = state.anneal;
-  if (anneal && anneal.stage === 'condense') {
-    goal = Math.max(goal, CONDENSE_T);
-    const m = state.metrics;
-    anneal.holding = sim.targetT === goal;
-    if (anneal.holding && m.isolated < 0.08 && m.largest >= MERGED_FRACTION) {
-      anneal.settled += dt;
-      if (anneal.settled >= SETTLE_TIME) anneal.stage = 'hold';
+  let rate = RAMP_RATE;
+  if (anneal && anneal.stage === 'merge') {
+    goal = Math.max(goal, ANNEAL_T);
+    if (isMerged() || sim.targetT <= ANNEAL_T) {
+      anneal.stage = 'hold';
+      anneal.holding = false;
+    } else {
+      // Slow only once the gas has condensed; the gas itself cools as usual.
+      anneal.holding = state.phaseKey !== 'gas' && state.phaseKey !== 'boiling';
+      if (anneal.holding) rate = MERGE_RAMP_RATE;
     }
   }
   if (anneal && anneal.stage === 'hold') {
@@ -181,9 +186,14 @@ function updateThermostat(dt) {
     state.hold = null;
   }
 
-  const step = RAMP_RATE * dt;
+  const step = rate * dt;
   sim.targetT = sim.targetT < goal ? Math.min(goal, sim.targetT + step) : Math.max(goal, sim.targetT - step);
   if (anneal && anneal.stage === 'done' && sim.targetT === state.rampTarget) state.anneal = null;
+}
+
+function isMerged() {
+  const m = state.metrics;
+  return m.isolated < 0.08 && m.largest >= MERGED_FRACTION;
 }
 
 function applyPreset(preset) {
@@ -198,8 +208,7 @@ function applyPreset(preset) {
     // the sample is already a cold, well-ordered crystal.
     const alreadyCrystal = state.smoothT < ANNEAL_T && Physics.isWellOrdered(sim, state.smoothT);
     if (!alreadyCrystal) {
-      const needsCondensing = state.metrics.isolated > 0.08 || state.smoothT > CONDENSE_T;
-      state.anneal = { stage: needsCondensing ? 'condense' : 'hold', held: 0, settled: 0, holding: false };
+      state.anneal = { stage: isMerged() ? 'hold' : 'merge', held: 0, holding: false };
     }
   }
   updatePresetButtons();
