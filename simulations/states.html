@@ -89,7 +89,7 @@
 
     <div id="workspace">
       <div id="simPanel" class="panel">
-        <canvas id="simCanvas" tabindex="0" aria-label="3D view of the particles in a container with a piston lid. Drag or use the arrow keys to turn it; scroll, pinch or use the plus and minus keys to zoom."></canvas>
+        <canvas id="simCanvas" tabindex="0" aria-label="3D view of the particles in a container with a piston lid. Drag or use the arrow keys to turn it; scroll, pinch or use the plus and minus keys to zoom; drag with two fingers or the right mouse button, or hold Shift with the arrow keys, to move it."></canvas>
         <p id="loadStatus" class="load-status" hidden></p>
         <div class="sim-side">
           <div class="sim-info">
@@ -200,7 +200,7 @@
   </div>
 
   <script type="module">
-    import('./states/app.js?v=20261202b').catch(() => {
+    import('./states/app.js?v=20261202c').catch(() => {
       const status = document.getElementById('loadStatus');
       status.hidden = false;
       status.textContent = 'The 3D simulation could not load. Check your internet connection and reload the page.';

@@ -304,7 +304,8 @@ camera.position.set(8, 12, 30);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.enablePan = false;
+// Right-drag, Shift-drag or a two-finger drag slides the view.
+controls.enablePan = true;
 controls.minDistance = 3;
 controls.maxDistance = 300;
 controls.target.set(0, 4, 0);
@@ -456,10 +457,14 @@ function syncScene() {
 // The camera frames the container at its tallest, as a gas at the Gas
 // preset's temperature (the lid averages about 31 there and peaks near 35 in
 // Node), and stays put. So the container is drawn at one size in every state,
-// and the lid is seen to rise and fall.
+// and the lid is seen to rise and fall. The user can slide the view, but not
+// so far that the container is lost.
 const VIEW_HEIGHT = 36 + 0.3 + ROD_LENGTH;
 const cameraOffset = new THREE.Vector3();
 const desiredTarget = new THREE.Vector3(0, VIEW_HEIGHT * 0.45, 0);
+const PAN_MIN = new THREE.Vector3(-containerWidth, -0.25 * VIEW_HEIGHT, -containerWidth);
+const PAN_MAX = new THREE.Vector3(containerWidth, 1.25 * VIEW_HEIGHT, containerWidth);
+const panCorrection = new THREE.Vector3();
 
 function fitDistance() {
   const width = canvas.clientWidth || 1;
@@ -477,9 +482,11 @@ function fitDistance() {
 // Keeps the camera at the distance that fits the panel (which changes when
 // the panel is resized), times the zoom the user chose.
 function updateCamera() {
-  const shift = desiredTarget.clone().sub(controls.target).multiplyScalar(0.08);
-  controls.target.add(shift);
-  camera.position.add(shift);
+  // Hold the point the camera looks at within reach of the container, moving
+  // the camera with it so that the view slides back and does not turn.
+  panCorrection.copy(controls.target).clamp(PAN_MIN, PAN_MAX).sub(controls.target);
+  controls.target.add(panCorrection);
+  camera.position.add(panCorrection);
 
   cameraOffset.copy(camera.position).sub(controls.target);
   const distance = cameraOffset.length();
@@ -826,7 +833,8 @@ playPauseBtn.addEventListener('click', togglePlay);
 syncPlayButton();
 resetBtn.addEventListener('click', resetSimulation);
 
-// Keyboard control of the view, for people who cannot drag: arrow keys turn it, plus and minus zoom.
+// Keyboard control of the view, for people who cannot drag: arrow keys turn
+// it, Shift with an arrow key slides it, plus and minus zoom.
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
   const spherical = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   spherical.theta += dTheta;
@@ -837,9 +845,34 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
   state.lastInteraction = performance.now();
   controls.update();
 }
+const panRight = new THREE.Vector3();
+const panUp = new THREE.Vector3();
+// Slides the view by a share of the camera's distance: right and up as seen on screen.
+function slideCamera(right, up) {
+  const reach = camera.position.distanceTo(controls.target);
+  panRight.setFromMatrixColumn(camera.matrix, 0).multiplyScalar(right * reach);
+  panUp.setFromMatrixColumn(camera.matrix, 1).multiplyScalar(up * reach);
+  controls.target.add(panRight).add(panUp);
+  camera.position.add(panRight).add(panUp);
+  state.lastInteraction = performance.now();
+  controls.update();
+}
 canvas.addEventListener('keydown', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const step = 0.12;
+  const slide = 0.06;
+  // The arrow keys move the camera, so the container goes the other way.
+  const slides = {
+    ArrowLeft: () => slideCamera(slide, 0),
+    ArrowRight: () => slideCamera(-slide, 0),
+    ArrowUp: () => slideCamera(0, -slide),
+    ArrowDown: () => slideCamera(0, slide)
+  };
+  if (event.shiftKey && slides[event.key]) {
+    event.preventDefault();
+    slides[event.key]();
+    return;
+  }
   const actions = {
     ArrowLeft: () => nudgeCamera(-step, 0),
     ArrowRight: () => nudgeCamera(step, 0),
