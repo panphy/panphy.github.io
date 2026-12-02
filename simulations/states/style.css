@@ -11,21 +11,15 @@
   --text-secondary: var(--ink-2);
 
   --brand-primary: var(--accent);
-  --scene-accent: #0D9488;
 
   --surface-alt: var(--surface-2);
   --border: var(--line);
   --shadow: var(--shadow-1);
 
-  --btn-primary: var(--accent);
-  --btn-primary-hover: var(--accent-hover);
-  --btn-text: var(--accent-ink);
-
   --nav-bg: var(--surface);
   --nav-border: var(--line);
 
   --slider-track: var(--line-strong);
-  --toggle-hover: var(--accent-soft);
   --brand-soft: var(--accent-soft);
   --brand-line: color-mix(in srgb, var(--accent) 35%, transparent);
 
@@ -39,7 +33,6 @@
 }
 
 [data-theme="dark"] {
-  --scene-accent: #2DD4BF;
 
   --phase-solid: #2DD4BF;
   --phase-liquid: #F59E0B;
@@ -212,24 +205,6 @@ a:hover {
 
 .load-status[hidden] {
   display: none;
-}
-
-.sim-hint {
-  position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  background: var(--nav-bg);
-  padding: 4px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--nav-border);
-  pointer-events: none;
-  opacity: 0.85;
-  white-space: nowrap;
 }
 
 .phase-dot {
@@ -504,12 +479,7 @@ a:hover {
   gap: 0.5rem;
   pointer-events: none;
   z-index: 5;
-  --thermo-offset: 23px;
   --thermo-height: 182px;
-}
-
-.thermo-wrap {
-  position: relative;
 }
 
 .thermometer {
@@ -563,15 +533,11 @@ a:hover {
   border: 2px solid var(--thermo-glass);
 }
 
-.thermo-mark {
-  position: absolute;
-  bottom: calc(var(--thermo-offset) + var(--thermo-height) * var(--p, 0));
-  transform: translateY(50%);
-}
-
 .thermometer-target-line {
+  position: absolute;
   /* Measured from inside the thermometer's border. */
-  --thermo-offset: 22px;
+  bottom: calc(22px + var(--thermo-height) * var(--p, 0));
+  transform: translateY(50%);
   left: 8px;
   right: 8px;
   height: 2px;
@@ -624,18 +590,13 @@ a:hover {
   gap: 0.9rem;
 }
 
-.card-title,
-.field-label {
+.card-title {
   margin: 0;
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-}
-
-.field-label {
-  font-size: 0.74rem;
 }
 
 /* Heating curve: grows to fill the rest of the controls panel. The explicit
@@ -830,85 +791,12 @@ a:hover {
 }
 
 /* Buttons */
-.btn {
-  border: 1px solid transparent;
-  border-radius: 12px;
-  min-height: 44px;
-  padding: 0.5rem 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  font-family: var(--font-body);
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  transition: transform 0.16s ease, filter 0.16s ease, border-color 0.16s ease;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.btn:focus-visible,
 .state-preset:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
 }
 
-.btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.02);
-}
-
-.btn-primary {
-  background: var(--btn-primary);
-  color: var(--btn-text);
-}
-
-.btn-primary:hover {
-  background: var(--btn-primary-hover);
-}
-
-.btn-secondary {
-  background: var(--surface-alt);
-  color: var(--text-main);
-  border-color: var(--border);
-}
-
-.btn-small {
-  min-height: 36px;
-  padding: 0.3rem 0.8rem;
-  font-size: 0.8rem;
-  background: var(--surface);
-  color: var(--text-main);
-  border-color: var(--border);
-}
-
-.keyboard-hint {
-  margin: 0;
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  line-height: 1.5;
-}
-
-.copyright-note {
-  margin: auto 0 0;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-kbd {
-  display: inline-block;
-  padding: 1px 5px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: 0 1px 0 var(--border);
-}
-
 @media (pointer: coarse) {
-  .btn,
   .segmented button {
     min-height: 48px;
   }

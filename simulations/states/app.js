@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as Physics from './physics.js?v=20261202a';
+import * as Physics from './physics.js?v=20261202b';
 
 const { N } = Physics;
 
@@ -109,7 +109,7 @@ const state = {
   playing: !reducedMotion.matches,
   fastForwardEnabled: true,
   activePreset: 'solid',
-  rampTarget: kelvinToReduced(PRESET_K.solid),
+  presetTarget: kelvinToReduced(PRESET_K.solid),
   heater: 0, // +1 heating, -1 cooling, 0 while the thermostat holds the temperature
   goal: kelvinToReduced(PRESET_K.solid),
   anneal: null,
@@ -120,7 +120,7 @@ const state = {
   smoothKE: 0,
   smoothPE: 0,
   direction: 1,
-  metrics: { crystal: 0.42, isolated: 0, mobile: 0, largest: 1, volume: 1 },
+  metrics: { isolated: 0, mobile: 0, volume: 1 },
   ordered: true,
   phaseKey: 'solid',
   phaseCandidate: 'solid',
@@ -166,18 +166,18 @@ function updateHeating(dt) {
   const ordered = anneal.held > ANNEAL_MIN_TIME && Physics.isWellOrdered(sim, state.smoothT);
   if (ordered || anneal.held > ANNEAL_TIMEOUT) {
     state.anneal = null;
-    headFor(state.rampTarget);
+    headFor(state.presetTarget);
   }
 }
 
 function applyPreset(preset) {
-  state.rampTarget = kelvinToReduced(PRESET_K[preset]);
+  state.presetTarget = kelvinToReduced(PRESET_K[preset]);
   state.activePreset = preset;
   state.anneal = null;
   // A cold glass is warmed until it can rearrange into a crystal.
   const coldGlass = preset === 'solid' && state.phaseKey === 'solid' && !state.ordered && state.smoothT < ANNEAL_T;
   if (coldGlass) state.anneal = { held: 0 };
-  headFor(coldGlass ? ANNEAL_T : state.rampTarget);
+  headFor(coldGlass ? ANNEAL_T : state.presetTarget);
   updatePresetButtons();
   drawCurve();
 }
@@ -262,10 +262,8 @@ function renderPhase() {
 function updateStructure() {
   const result = Physics.analyzeStructure(sim, bondPositions);
   const m = state.metrics;
-  m.crystal += (result.crystalFraction - m.crystal) * 0.25;
   m.isolated += (result.isolatedFraction - m.isolated) * 0.25;
   m.mobile += (result.mobileFraction - m.mobile) * 0.25;
-  m.largest += (result.largestClusterFraction - m.largest) * 0.25;
   m.volume += (Physics.sampleVolume(sim, result.condensedVolume, m.isolated) - m.volume) * 0.25;
 
   // Crystal or glass, with a little hysteresis so the wording cannot flicker.
@@ -545,7 +543,7 @@ function updateReadouts() {
     tempVal.textContent = shownT;
   }
   thermoOverlay.style.setProperty('--fill', kelvinFraction(reducedToKelvin(state.smoothT)).toFixed(4));
-  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(state.rampTarget)).toFixed(4));
+  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(state.presetTarget)).toFixed(4));
 
   const volume = state.metrics.volume / state.referenceVolume;
   volumeVal.textContent = (volume < 9.95 ? volume.toFixed(1) : Math.round(volume)) + '×';
@@ -575,9 +573,7 @@ function resetSimulation() {
   const result = Physics.analyzeStructure(sim, bondPositions);
   state.referenceVolume = result.condensedVolume;
   state.metrics.volume = result.condensedVolume;
-  state.metrics.largest = result.largestClusterFraction;
   state.referenceBonds = Math.max(1, result.bonds);
-  state.metrics.crystal = result.crystalFraction;
   state.metrics.isolated = result.isolatedFraction;
   state.metrics.mobile = 0;
   state.phaseCandidate = 'solid';

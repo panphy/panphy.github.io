@@ -19,10 +19,10 @@
 //
 // The module has no DOM or three.js dependencies so it can be run in Node.
 
-export const N_CELLS = 4;
+const N_CELLS = 4;
 export const N = N_CELLS * N_CELLS * N_CELLS * 4;
 
-export const LJ_CUTOFF = 2.5;
+const LJ_CUTOFF = 2.5;
 const LJ_SHIFT = 4 * (Math.pow(LJ_CUTOFF, -12) - Math.pow(LJ_CUTOFF, -6));
 const MIN_R2 = 0.36;
 const LATTICE_CONST = Math.sqrt(2) * Math.pow(2, 1 / 6);
@@ -33,7 +33,7 @@ export const LID_MIN = 2;
 export const LID_MAX = 42;
 export const WALL_CONTACT = 0.5;
 const WALL_K = 800;
-export const OUTSIDE_PRESSURE = 0.03;
+const OUTSIDE_PRESSURE = 0.03;
 const LID_AREA = BOX_WIDTH * BOX_WIDTH;
 const LID_MASS = 2;
 // Strong enough to settle the slow bounce of the gas column under the lid
@@ -41,10 +41,9 @@ const LID_MASS = 2;
 const LID_DAMPING = 4;
 // The sample's whole weight is about an eighth of the push on the lid, so the
 // gas is close to uniform from floor to lid.
-export const GRAVITY = 0.005;
+const GRAVITY = 0.005;
 
 export const T_MIN = 0.02;
-export const T_MAX = 2.0;
 const THERMOSTAT_TAU = 0.25;
 // The heater finds the particles of the solid or liquid by counting neighbors
 // this often. Once fewer than this share of the sample is left in lumps, the
@@ -53,7 +52,7 @@ const HEATER_REFRESH_TIME = 0.25;
 const HEATER_MIN_SHARE = 0.1;
 const SPEED_LIMIT = 10;
 
-export const BOND_CUTOFF = 1.35;
+const BOND_CUTOFF = 1.35;
 const CRYSTAL_COORDINATION = 11;
 const ISOLATED_COORDINATION = 1;
 // Mobility: how far each particle has moved over the last few time units.
@@ -93,8 +92,6 @@ export function createSim() {
     cellHead: new Int32Array(1),
     cellNext: new Int32Array(N),
     cellDims: [1, 1, 1],
-    clusterParent: new Int32Array(N),
-    clusterSize: new Int32Array(N),
     volumeStamp: new Int32Array(VOLUME_NX * VOLUME_NY * VOLUME_NX),
     volumeGeneration: 0
   };
@@ -448,14 +445,6 @@ function capSpeeds(sim) {
   }
 }
 
-function clusterRoot(parent, i) {
-  while (parent[i] !== i) {
-    parent[i] = parent[parent[i]];
-    i = parent[i];
-  }
-  return i;
-}
-
 // Volume taken up by the particles that have neighbors (the solid or liquid).
 function condensedVolume(sim) {
   const pos = sim.pos;
@@ -512,18 +501,12 @@ export function sampleVolume(sim, condensed, isolatedFraction) {
 export function analyzeStructure(sim, bondBuffer) {
   const coordination = sim.coordination;
   const pos = sim.pos;
-  const parent = sim.clusterParent;
-  const size = sim.clusterSize;
   coordination.fill(0);
-  for (let i = 0; i < N; i++) parent[i] = i;
   const maxBonds = bondBuffer ? Math.floor(bondBuffer.length / 6) : 0;
   let bonds = 0;
   forEachPair(sim, BOND_CUTOFF, (i, j) => {
     if (coordination[i] < 255) coordination[i]++;
     if (coordination[j] < 255) coordination[j]++;
-    const ri = clusterRoot(parent, i);
-    const rj = clusterRoot(parent, j);
-    if (ri !== rj) parent[ri] = rj;
     if (bonds < maxBonds) {
       const o = bonds * 6;
       bondBuffer[o] = pos[i * 3];
@@ -557,19 +540,10 @@ export function analyzeStructure(sim, bondBuffer) {
     if (dx * dx + dy * dy + dz * dz > MOBILE_DISPLACEMENT_SQ) mobileCondensed++;
   }
 
-  // The largest group of particles joined to one another by close contacts.
-  size.fill(0);
-  let largest = 0;
-  for (let i = 0; i < N; i++) {
-    const count = ++size[clusterRoot(parent, i)];
-    if (count > largest) largest = count;
-  }
-
   return {
     bonds,
     crystalFraction: crystalLike / N,
     isolatedFraction: isolated / N,
-    largestClusterFraction: largest / N,
     condensedVolume: condensedVolume(sim),
     // Share of the non-gas particles that have wandered from their place.
     mobileFraction: condensed > 0 ? mobileCondensed / condensed : 1
