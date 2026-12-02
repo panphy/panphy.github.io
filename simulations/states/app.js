@@ -8,16 +8,20 @@ const { N } = Physics;
 // One proportional factor turns the simulation's reduced temperature into
 // kelvin for a fictional substance, so equal steps in the model are equal
 // steps on the thermometer. With this factor the 256-particle sample melts
-// at 300 K and boils at 675 K at the lid's outside pressure: held at either
-// temperature, it finishes changing state well within HOLD_TIMEOUT (measured
-// in Node; below 675 K boiling often stalls). The thermometer and the graph
-// mark both, and the heating curve's flat parts sit on them.
+// near 300 K and boils near 640 K at the lid's outside pressure: held between
+// about 625 K and 650 K, neither boiling nor condensing gets anywhere, and the
+// thermometer and the graph mark both points.
 const KELVIN_PER_UNIT = 750;
 const MELT_K = 300;
-const BOIL_K = 675;
-// Liquid and gas only coexist in a band below the boiling point, so the gas
-// condenses on a hold a little lower (at 625 K it stalls).
-const CONDENSE_K = 580;
+const BOIL_K = 640;
+// So small a sample has to be pushed past a change of state before it gets
+// going, as a real one is when nothing starts the change off: held at these
+// temperatures it finishes well within HOLD_TIMEOUT (measured in Node). The
+// liquid boils a little above the boiling point (superheating) and the gas
+// condenses a little below it; freezing needs the sample far below its
+// melting point (supercooling, see ANNEAL_T). Melting needs no push.
+const BOIL_HOLD_K = 675;
+const CONDENSE_HOLD_K = 600;
 const DISPLAY_MAX_K = 1100;
 const PRESET_K = { solid: 100, liquid: 450, gas: 1000 };
 
@@ -47,14 +51,14 @@ const ANNEAL_TIMEOUT = 100;
 const FAST_FORWARD = 4;
 // A change of state takes the sample far longer than the thermostat takes to
 // change the temperature. So on its way to a new temperature the thermostat
-// waits at the melting and boiling points until the sample has changed state
+// waits at each change of state until the sample has changed state
 // (or the wait times out), as the temperature of a real sample does.
 const HOLDS = [
   { key: 'melt', t: kelvinToReduced(MELT_K), rising: true, done: (phase) => phase !== 'solid' && phase !== 'melting' },
-  { key: 'boil', t: kelvinToReduced(BOIL_K), rising: true, done: (phase) => phase === 'gas' },
-  { key: 'condense', t: kelvinToReduced(CONDENSE_K), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
+  { key: 'boil', t: kelvinToReduced(BOIL_HOLD_K), rising: true, done: (phase) => phase === 'gas' },
+  { key: 'condense', t: kelvinToReduced(CONDENSE_HOLD_K), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
 ];
-const HOLD_TIMEOUT = 150;
+const HOLD_TIMEOUT = 250;
 const HOLD_LABEL_MARGIN_K = 15;
 const CURVE_INTERVAL = 0.5; // time units between points on the heating curve
 const CURVE_MIN_SPAN = 60;
@@ -241,12 +245,12 @@ function describePhase() {
   const key = state.phaseKey;
   const heating = state.direction >= 0;
   // While the thermostat waits at a change of state, name the change, once the
-  // sample itself has nearly reached it (the smoothed reading creeps up to the
-  // hold while the change of state takes in energy).
+  // sample itself has reached the melting or boiling point (the smoothed
+  // reading creeps up to the melting hold, so allow a margin there).
   const kelvin = reducedToKelvin(state.smoothT);
   if (state.hold === 'melt' && kelvin >= MELT_K - HOLD_LABEL_MARGIN_K) return PHASE_TEXT.melting;
-  if (state.hold === 'boil' && kelvin >= BOIL_K - HOLD_LABEL_MARGIN_K) return PHASE_TEXT.boiling;
-  if (state.hold === 'condense' && kelvin <= CONDENSE_K + HOLD_LABEL_MARGIN_K) return PHASE_TEXT.condensing;
+  if (state.hold === 'boil' && kelvin >= BOIL_K) return PHASE_TEXT.boiling;
+  if (state.hold === 'condense' && kelvin <= BOIL_K) return PHASE_TEXT.condensing;
   if (state.anneal && state.anneal.stage === 'hold' && state.anneal.holding && key !== 'gas' && key !== 'boiling') {
     return {
       data: 'melting',
