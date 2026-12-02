@@ -94,10 +94,14 @@ body[data-state="results"] #worldTag { visibility: hidden; }
 
 #brand img { width: 40px; height: 40px; display: block; }
 
+/* In portrait the panels cover the bottom corner, so the logo sits top left,
+   beside the HUD. */
 @media (max-aspect-ratio: 6/5) {
-  body[data-state="menu"] #brand,
-  body[data-state="intro"] #brand,
-  body[data-state="results"] #brand { display: none; }
+  #brand {
+    top: calc(var(--top) + env(safe-area-inset-top, 0px) + 8px);
+    bottom: auto;
+  }
+  #hudLeft { padding-left: 52px; }
 }
 
 #readout {
