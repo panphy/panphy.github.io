@@ -685,6 +685,18 @@ button.cl-preset:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
+/* Auto picture with only one of brightness and contrast on. */
+.cl-tool[aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.cl-tool[aria-pressed="mixed"] {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 .cl-check:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -1203,6 +1215,10 @@ button.ball-launch-all {
     min-height: var(--hit);
     margin: 0;
     accent-color: var(--accent);
+}
+
+.control-block input[type="range"]:disabled {
+    opacity: 0.55;
 }
 
 .value-badge {

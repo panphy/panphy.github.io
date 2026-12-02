@@ -41,6 +41,13 @@ const ui = {
     presetsBtn: document.getElementById('presetsBtn'),
     presetsMenu: document.getElementById('presetsMenu'),
     trackingToggle: document.getElementById('trackingToggle'),
+    autoPictureBtn: document.getElementById('autoPictureBtn'),
+    brightnessRange: document.getElementById('brightnessRange'),
+    brightnessValue: document.getElementById('brightnessValue'),
+    contrastRange: document.getElementById('contrastRange'),
+    contrastValue: document.getElementById('contrastValue'),
+    autoBrightnessToggle: document.getElementById('autoBrightnessToggle'),
+    autoContrastToggle: document.getElementById('autoContrastToggle'),
     video: document.getElementById('camera'),
     canvas: document.getElementById('renderCanvas'),
     tipCanvas: document.getElementById('tipCanvas'),
@@ -4452,6 +4459,151 @@ ui.oneDToggle.addEventListener('change', () => {
     }
     updateOneDDependentUI();
 });
+// --- Camera picture: brightness and contrast, set by hand or automatically ---
+// Only the shown video is filtered; hand tracking reads the camera frames as they are.
+// Auto samples a small copy of the frame a few times a second and eases the values:
+// brightness lifts dark pictures as far as the highlights allow and only dims when they
+// clip; contrast stretches the 2nd-98th percentile range around mid-grey.
+const PICTURE_MIN = 50;
+const PICTURE_MAX = 200;
+const AUTO_PICTURE_INTERVAL_MS = 250;
+const AUTO_PICTURE_EASE = 0.35;
+const picture = {
+    brightness: 100,
+    contrast: 100,
+    autoBrightness: false,
+    autoContrast: false,
+    autoB: 100,
+    autoC: 100,
+    timer: null,
+    sample: null,
+    sampleCtx: null
+};
+
+function clampPicture(value) {
+    return Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, Math.round(Number(value) || 100)));
+}
+
+function setPicture(brightness, contrast) {
+    picture.brightness = clampPicture(brightness);
+    picture.contrast = clampPicture(contrast);
+    ui.brightnessRange.value = String(picture.brightness);
+    ui.contrastRange.value = String(picture.contrast);
+    ui.brightnessValue.textContent = `${picture.brightness}%`;
+    ui.contrastValue.textContent = `${picture.contrast}%`;
+    ui.video.style.filter = (picture.brightness === 100 && picture.contrast === 100)
+        ? ''
+        : `brightness(${picture.brightness}%) contrast(${picture.contrast}%)`;
+}
+
+function samplePictureTones() {
+    if (!state.running || ui.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !ui.video.videoWidth) {
+        return null;
+    }
+    if (!picture.sample) {
+        picture.sample = document.createElement('canvas');
+        picture.sample.width = 64;
+        picture.sample.height = 48;
+        picture.sampleCtx = picture.sample.getContext('2d', { willReadFrequently: true });
+    }
+    const { width, height } = picture.sample;
+    try {
+        picture.sampleCtx.drawImage(ui.video, 0, 0, width, height);
+    } catch (error) {
+        return null;
+    }
+    const data = picture.sampleCtx.getImageData(0, 0, width, height).data;
+    const hist = new Uint32Array(256);
+    let count = 0;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        const y = Math.round((0.2126 * data[i]) + (0.7152 * data[i + 1]) + (0.0722 * data[i + 2]));
+        hist[y] += 1;
+        sum += y;
+        count += 1;
+    }
+    const percentile = (p) => {
+        const target = p * count;
+        let acc = 0;
+        for (let v = 0; v < 256; v += 1) {
+            acc += hist[v];
+            if (acc >= target) return v / 255;
+        }
+        return 1;
+    };
+    return { mean: sum / count / 255, lo: percentile(0.02), hi: percentile(0.98), p95: percentile(0.95) };
+}
+
+function autoPictureTick() {
+    const tones = samplePictureTones();
+    if (!tones) return;
+    let b = picture.brightness / 100;
+    if (picture.autoBrightness) {
+        const toMid = 0.5 / Math.max(tones.mean, 0.02);
+        const toHighlights = 0.92 / Math.max(tones.p95, 0.02);
+        b = Math.max(Math.min(toMid, toHighlights), Math.min(1, toHighlights));
+    }
+    let c = picture.contrast / 100;
+    if (picture.autoContrast) {
+        const hi = Math.min(1, tones.hi * b);
+        const lo = Math.min(1, tones.lo * b);
+        const up = hi > 0.5 ? 0.48 / (hi - 0.5) : Infinity;
+        const down = lo < 0.5 ? 0.48 / (0.5 - lo) : Infinity;
+        c = Math.max(1, Math.min(up, down));
+    }
+    const clampRaw = (v) => Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, v));
+    if (picture.autoBrightness) picture.autoB += (clampRaw(b * 100) - picture.autoB) * AUTO_PICTURE_EASE;
+    if (picture.autoContrast) picture.autoC += (clampRaw(c * 100) - picture.autoC) * AUTO_PICTURE_EASE;
+    const nextB = picture.autoBrightness ? picture.autoB : picture.brightness;
+    const nextC = picture.autoContrast ? picture.autoC : picture.contrast;
+    if (Math.round(nextB) !== picture.brightness || Math.round(nextC) !== picture.contrast) {
+        setPicture(nextB, nextC);
+    }
+}
+
+function updateAutoPictureUI() {
+    const { autoBrightness, autoContrast } = picture;
+    // Mixed when only one of the two is on.
+    ui.autoPictureBtn.setAttribute('aria-pressed',
+        autoBrightness && autoContrast ? 'true' : (autoBrightness || autoContrast ? 'mixed' : 'false'));
+    ui.autoBrightnessToggle.checked = autoBrightness;
+    ui.autoContrastToggle.checked = autoContrast;
+    ui.brightnessRange.disabled = autoBrightness;
+    ui.contrastRange.disabled = autoContrast;
+}
+
+// Turning auto off keeps the last value as the setting.
+function setAutoPicture(autoBrightness, autoContrast) {
+    picture.autoBrightness = autoBrightness;
+    picture.autoContrast = autoContrast;
+    picture.autoB = picture.brightness;
+    picture.autoC = picture.contrast;
+    updateAutoPictureUI();
+    const running = autoBrightness || autoContrast;
+    if (running && !picture.timer) {
+        picture.timer = setInterval(autoPictureTick, AUTO_PICTURE_INTERVAL_MS);
+        autoPictureTick();
+    } else if (!running && picture.timer) {
+        clearInterval(picture.timer);
+        picture.timer = null;
+    }
+}
+
+ui.brightnessRange.addEventListener('input', () => setPicture(ui.brightnessRange.value, picture.contrast));
+ui.contrastRange.addEventListener('input', () => setPicture(picture.brightness, ui.contrastRange.value));
+ui.autoBrightnessToggle.addEventListener('change', () => {
+    setAutoPicture(ui.autoBrightnessToggle.checked, picture.autoContrast);
+});
+ui.autoContrastToggle.addEventListener('change', () => {
+    setAutoPicture(picture.autoBrightness, ui.autoContrastToggle.checked);
+});
+// The toolbar button turns both on, or both off once both are on.
+ui.autoPictureBtn.addEventListener('click', () => {
+    const on = !(picture.autoBrightness && picture.autoContrast);
+    setAutoPicture(on, on);
+    setStatus(on ? 'Auto brightness and contrast on.' : 'Auto brightness and contrast off.');
+});
+
 ui.sensitivityRange.addEventListener('input', () => {
     const nextValue = Number(ui.sensitivityRange.value);
     if (!Number.isFinite(nextValue)) {
