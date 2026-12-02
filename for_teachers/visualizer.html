@@ -891,6 +891,18 @@
 			justify-self: end;
 		}
 
+		.cv-line.is-switch {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.cv-line.is-switch > .cv-line-end {
+			grid-column: 2;
+		}
+
+		.cv-line input[type="range"]:disabled {
+			opacity: .55;
+		}
+
 		.cv-line > .cv-line-fill {
 			grid-column: 2 / 4;
 			display: flex;
@@ -1296,6 +1308,15 @@
 					</button>
 				</div>
 				<span class="cv-sep"></span>
+				<div class="cv-group" role="group" aria-label="Auto picture">
+					<button id="autoBrightnessBtn" class="cv-tool" type="button" aria-pressed="false" aria-label="Auto brightness" data-tooltip="Auto brightness">
+						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1"/><path d="m15.6 22 2.7-6.6L21 22M16.6 19.7h3.4"/></svg>
+					</button>
+					<button id="autoContrastBtn" class="cv-tool" type="button" aria-pressed="false" aria-label="Auto contrast" data-tooltip="Auto contrast">
+						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path class="fill" d="M10 3a7 7 0 0 1 0 14z"/><path d="m15.6 22 2.7-6.6L21 22M16.6 19.7h3.4"/></svg>
+					</button>
+				</div>
+				<span class="cv-sep"></span>
 				<div class="cv-group">
 					<button id="settingsBtn" class="cv-tool" type="button" aria-expanded="false" aria-controls="settingsPanel" aria-label="Camera and view settings" data-tooltip="Settings">
 						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -1332,7 +1353,7 @@
 			<div id="settingsPanel" role="dialog" aria-labelledby="settingsTitle" hidden>
 				<div class="cv-panel-head">
 					<h2 id="settingsTitle">Settings</h2>
-					<button id="defaultsBtn" class="cv-icon-btn is-quiet" type="button" aria-label="Reset settings" title="Reset settings: colors, sizes, zoom, brightness, contrast, mirror and fit. Drawings stay.">
+					<button id="defaultsBtn" class="cv-icon-btn is-quiet" type="button" aria-label="Reset settings" title="Reset settings: colors, sizes, zoom, brightness, contrast, auto picture, mirror and fit. Drawings stay.">
 						<svg class="cv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.6 14.5A7.5 7.5 0 1 0 6 7.2L4 10"/></svg>
 					</button>
 				</div>
@@ -1367,6 +1388,14 @@
 						<label for="contrastSlider">Contrast</label>
 						<input id="contrastSlider" type="range" min="50" max="200" step="5" value="100">
 						<span id="contrastVal" class="cv-value">100%</span>
+					</div>
+					<div class="cv-line is-switch">
+						<span class="cv-line-label" id="autoBrightnessLabel">Auto brightness</span>
+						<button id="autoBrightnessSwitch" class="cv-switch cv-line-end" type="button" aria-pressed="false" aria-labelledby="autoBrightnessLabel"></button>
+					</div>
+					<div class="cv-line is-switch">
+						<span class="cv-line-label" id="autoContrastLabel">Auto contrast</span>
+						<button id="autoContrastSwitch" class="cv-switch cv-line-end" type="button" aria-pressed="false" aria-labelledby="autoContrastLabel"></button>
 					</div>
 					<div class="cv-line">
 						<span class="cv-line-label" id="mirrorLabel">Mirror</span>
@@ -1493,6 +1522,10 @@
 			const brightnessVal = document.getElementById('brightnessVal');
 			const contrastSlider = document.getElementById('contrastSlider');
 			const contrastVal = document.getElementById('contrastVal');
+			const autoBrightnessBtn = document.getElementById('autoBrightnessBtn');
+			const autoContrastBtn = document.getElementById('autoContrastBtn');
+			const autoBrightnessSwitch = document.getElementById('autoBrightnessSwitch');
+			const autoContrastSwitch = document.getElementById('autoContrastSwitch');
 
 			/* ===== Persistence ===== */
 			function saveStr(k, v) { try { localStorage.setItem(k, v == null ? '' : String(v)); } catch (e) {} }
@@ -2572,11 +2605,13 @@
 				return Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, Math.round(Number(v) || 100)));
 			}
 
-			function setPicture(b, c) {
+			function setPicture(b, c, save = true) {
 				brightness = clampPicture(b);
 				contrast = clampPicture(c);
-				saveNum('brightness', brightness);
-				saveNum('contrast', contrast);
+				if (save) {
+					saveNum('brightness', brightness);
+					saveNum('contrast', contrast);
+				}
 				brightnessSlider.value = String(brightness);
 				contrastSlider.value = String(contrast);
 				brightnessVal.textContent = brightness + '%';
@@ -2588,6 +2623,117 @@
 
 			brightnessSlider.addEventListener('input', e => setPicture(e.target.value, contrast));
 			contrastSlider.addEventListener('input', e => setPicture(brightness, e.target.value));
+
+			/* Auto brightness and contrast: sample a small copy of the picture a few
+			   times a second and ease the sliders toward values that spread its tones.
+			   Brightness lifts dark pictures as far as the highlights allow and only
+			   dims when highlights clip; contrast stretches the 2nd-98th percentile
+			   range around mid-grey (CSS contrast pivots at 50%). */
+			const AUTO_INTERVAL_MS = 250;
+			const AUTO_EASE = 0.35;
+			const autoSample = document.createElement('canvas');
+			autoSample.width = 64;
+			autoSample.height = 48;
+			const autoSampleCtx = autoSample.getContext('2d', { willReadFrequently: true });
+			let autoBrightness = loadStr('autoBrightness', 'false') === 'true';
+			let autoContrast = loadStr('autoContrast', 'false') === 'true';
+			let autoTimer = null;
+			let autoB = brightness, autoC = contrast;
+
+			function samplePictureTones() {
+				let src = null;
+				if (isPaused && hasFrozen) src = frozen;
+				else if (stream && video.readyState >= 2 && video.videoWidth) src = video;
+				if (!src) return null;
+				const w = autoSample.width, h = autoSample.height;
+				autoSampleCtx.clearRect(0, 0, w, h);
+				try {
+					autoSampleCtx.drawImage(src, 0, 0, w, h);
+				} catch (e) { return null; }
+				const data = autoSampleCtx.getImageData(0, 0, w, h).data;
+				const hist = new Uint32Array(256);
+				let n = 0, sum = 0;
+				for (let i = 0; i < data.length; i += 4) {
+					if (data[i + 3] < 128) continue; // letterbox around a frozen frame
+					const y = Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+					hist[y]++;
+					sum += y;
+					n++;
+				}
+				if (n < 32) return null;
+				const pct = p => {
+					const target = p * n;
+					let acc = 0;
+					for (let v = 0; v < 256; v++) {
+						acc += hist[v];
+						if (acc >= target) return v / 255;
+					}
+					return 1;
+				};
+				return { mean: sum / n / 255, lo: pct(0.02), hi: pct(0.98), p95: pct(0.95) };
+			}
+
+			function autoTargets(t) {
+				let b = brightness / 100;
+				if (autoBrightness) {
+					const toMid = 0.5 / Math.max(t.mean, 0.02);
+					const toHighlights = 0.92 / Math.max(t.p95, 0.02);
+					b = Math.max(Math.min(toMid, toHighlights), Math.min(1, toHighlights));
+				}
+				let c = contrast / 100;
+				if (autoContrast) {
+					const hi = Math.min(1, t.hi * b), lo = Math.min(1, t.lo * b);
+					const up = hi > 0.5 ? 0.48 / (hi - 0.5) : Infinity;
+					const down = lo < 0.5 ? 0.48 / (0.5 - lo) : Infinity;
+					c = Math.max(1, Math.min(up, down));
+				}
+				return { b: b * 100, c: c * 100 };
+			}
+
+			function autoTick() {
+				const t = samplePictureTones();
+				if (!t) return;
+				const target = autoTargets(t);
+				if (autoBrightness) autoB += (Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, target.b)) - autoB) * AUTO_EASE;
+				if (autoContrast) autoC += (Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, target.c)) - autoC) * AUTO_EASE;
+				const b = autoBrightness ? autoB : brightness;
+				const c = autoContrast ? autoC : contrast;
+				if (Math.round(b) !== brightness || Math.round(c) !== contrast) setPicture(b, c, false);
+			}
+
+			function updateAutoUI() {
+				autoBrightnessBtn.setAttribute('aria-pressed', String(autoBrightness));
+				autoContrastBtn.setAttribute('aria-pressed', String(autoContrast));
+				autoBrightnessSwitch.setAttribute('aria-pressed', String(autoBrightness));
+				autoContrastSwitch.setAttribute('aria-pressed', String(autoContrast));
+				brightnessSlider.disabled = autoBrightness;
+				contrastSlider.disabled = autoContrast;
+			}
+
+			function setAuto(kind, on, announce = true) {
+				if (kind === 'brightness') autoBrightness = on;
+				else autoContrast = on;
+				saveStr(kind === 'brightness' ? 'autoBrightness' : 'autoContrast', String(on));
+				autoB = brightness;
+				autoC = contrast;
+				// Turning auto off keeps the last value as the manual setting.
+				if (!on) setPicture(brightness, contrast);
+				updateAutoUI();
+				const running = autoBrightness || autoContrast;
+				if (running && !autoTimer) {
+					autoTimer = setInterval(autoTick, AUTO_INTERVAL_MS);
+					autoTick();
+				} else if (!running && autoTimer) {
+					clearInterval(autoTimer);
+					autoTimer = null;
+				}
+				if (announce) showToast((kind === 'brightness' ? 'Auto brightness ' : 'Auto contrast ') + (on ? 'on' : 'off'));
+			}
+
+			autoBrightnessBtn.addEventListener('click', () => setAuto('brightness', !autoBrightness));
+			autoContrastBtn.addEventListener('click', () => setAuto('contrast', !autoContrast));
+			autoBrightnessSwitch.addEventListener('click', () => setAuto('brightness', !autoBrightness));
+			autoContrastSwitch.addEventListener('click', () => setAuto('contrast', !autoContrast));
 
 			mirrorBtn.addEventListener('click', () => {
 				isMirrored = !isMirrored;
@@ -2669,6 +2815,8 @@
 
 				// Apply zoom, picture adjustments and transforms
 				setZoom(zoomLevel);
+				setAuto('brightness', false, false);
+				setAuto('contrast', false, false);
 				setPicture(DEFAULTS.brightness, DEFAULTS.contrast);
 				updateFitButton();
 				updateMirrorButton();
@@ -3053,6 +3201,9 @@
 				updateMirrorButton();
 				setZoom(zoomLevel);
 				setPicture(brightness, contrast);
+				if (autoBrightness) setAuto('brightness', true, false);
+				if (autoContrast) setAuto('contrast', true, false);
+				updateAutoUI();
 				applyFitMode();
 				updateFitButton();
 				updateStatusUI();
