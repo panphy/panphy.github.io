@@ -537,8 +537,9 @@ a:hover {
   height: calc(var(--fill, 0) * 100%);
   border-radius: 999px 999px 7px 7px;
   /* The gradient is sized to the whole track, so each color always sits at
-     the same temperature. */
-  background: linear-gradient(0deg, var(--phase-solid) 0%, var(--phase-solid) 24%, var(--phase-liquid) 30%, var(--phase-liquid) 54%, var(--phase-gas) 60%, var(--phase-gas) 100%);
+     the same temperature. The colors blend over the ranges in which this
+     small sample melts and boils; it has no sharp melting or boiling point. */
+  background: linear-gradient(0deg, var(--phase-solid) 0%, var(--phase-solid) 22%, var(--phase-liquid) 34%, var(--phase-liquid) 50%, var(--phase-gas) 66%, var(--phase-gas) 100%);
   background-size: 100% var(--thermo-height);
   background-position: bottom;
   transition: height 0.18s ease;
@@ -563,7 +564,7 @@ a:hover {
 }
 
 .thermometer-target-line {
-  /* Inside the thermometer's border box, so 1px lower than the markers. */
+  /* Measured from inside the thermometer's border. */
   --thermo-offset: 22px;
   left: 8px;
   right: 8px;
@@ -571,38 +572,6 @@ a:hover {
   border-radius: 999px;
   background: var(--text-main);
   transition: bottom 0.18s ease;
-}
-
-.thermometer-marker {
-  right: calc(100% - 12px);
-  display: flex;
-  align-items: center;
-  flex-direction: row-reverse;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
-
-.thermometer-marker::before {
-  content: '';
-  width: 20px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--marker-color, var(--brand-primary));
-}
-
-.thermometer-marker--melt { --marker-color: var(--phase-liquid); }
-.thermometer-marker--boil { --marker-color: var(--phase-gas); }
-
-.thermometer-marker-label {
-  padding: 2px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 600;
-  line-height: 1.2;
 }
 
 .thermo-readout {

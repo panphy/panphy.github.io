@@ -100,3 +100,59 @@ test('the gas is nearly as dense at the top of the container as at the bottom', 
   }
   assert.ok(lower / upper < 1.2, `gravity barely layers the gas (lower half holds ${(lower / upper).toFixed(2)} times the upper half)`);
 });
+
+test('the heater adds energy at a steady rate, and none when it is set to zero', () => {
+  const sim = createSim();
+  sim.targetT = 0.2;
+  run(sim, 20);
+  const energy = () => (kineticEnergy(sim) + sim.potential) / N;
+
+  sim.heaterPower = 0;
+  const start = energy();
+  run(sim, 20);
+  assert.ok(Math.abs(energy() - start) < 0.03, `at zero power the energy stays put (changed by ${(energy() - start).toFixed(3)})`);
+
+  sim.heaterPower = 0.03;
+  const before = energy();
+  run(sim, 10);
+  const gained = energy() - before;
+  assert.ok(Math.abs(gained - 0.3) < 0.06, `ten time units at 0.03 add 0.3 per particle (added ${gained.toFixed(3)})`);
+
+  sim.heaterPower = -0.03;
+  run(sim, 10);
+  assert.ok(Math.abs(energy() - before) < 0.06, `ten time units of cooling take it out again (left ${(energy() - before).toFixed(3)})`);
+
+  resetSim(sim, 0.2);
+  assert.equal(sim.heaterPower, null, 'a reset hands control back to the thermostat');
+});
+
+test('the heater warms the lump and leaves a lone particle to the collisions', () => {
+  const sim = createSim();
+  // Cold enough for nothing else to have left the lump.
+  resetSim(sim, 0.3);
+  run(sim, 10);
+  analyzeStructure(sim, null);
+  // Move one particle far from the lump and send it straight up: alone, it
+  // gets no share of the heater's energy.
+  let loner = 0;
+  for (let i = 0; i < N; i += 1) if (sim.coordination[i] > sim.coordination[loner]) loner = i;
+  sim.pos[loner * 3] = HALF_WIDTH - 1;
+  sim.pos[loner * 3 + 1] = sim.lid - 2;
+  sim.pos[loner * 3 + 2] = HALF_WIDTH - 1;
+  sim.vel[loner * 3] = 0;
+  sim.vel[loner * 3 + 1] = 1;
+  sim.vel[loner * 3 + 2] = 0;
+  // A step at zero power first, so the forces belong to the new positions.
+  sim.heaterPower = 0;
+  stepSim(sim, DT);
+  const before = sim.vel[loner * 3 + 1];
+  const lumpBefore = kineticEnergy(sim);
+  // Then one at a power high enough to add 20 to the lump's kinetic energy,
+  // far more than it trades with its potential energy in a step.
+  sim.heaterPower = 20;
+  stepSim(sim, DT);
+  const change = sim.vel[loner * 3 + 1] - before;
+  assert.ok(Math.abs(change) < 0.0005, `the lone particle is not heated (its speed changed by ${change.toFixed(5)})`);
+  const gained = kineticEnergy(sim) - lumpBefore;
+  assert.ok(gained > 15 && gained < 26, `the lump is (it gained ${gained.toFixed(1)} of ${(20 * N * DT).toFixed(1)})`);
+});

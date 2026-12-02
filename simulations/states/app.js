@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as Physics from './physics.js';
+import * as Physics from './physics.js?v=20261202a';
 
 const { N } = Physics;
 
@@ -8,20 +8,10 @@ const { N } = Physics;
 // One proportional factor turns the simulation's reduced temperature into
 // kelvin for a fictional substance, so equal steps in the model are equal
 // steps on the thermometer. With this factor the 256-particle sample melts
-// near 300 K and boils near 640 K at the lid's outside pressure: held between
-// about 625 K and 650 K, neither boiling nor condensing gets anywhere, and the
-// thermometer and the graph mark both points.
+// at roughly 300 K and boils at roughly 600 to 700 K at the lid's outside
+// pressure. So small a sample has no sharp melting or boiling point (more
+// than half its particles are at the surface), so the page marks neither.
 const KELVIN_PER_UNIT = 750;
-const MELT_K = 300;
-const BOIL_K = 640;
-// So small a sample has to be pushed past a change of state before it gets
-// going, as a real one is when nothing starts the change off: held at these
-// temperatures it finishes well within HOLD_TIMEOUT (measured in Node). The
-// liquid boils a little above the boiling point (superheating) and the gas
-// condenses a little below it; freezing needs the sample far below its
-// melting point (supercooling, see ANNEAL_T). Melting needs no push.
-const BOIL_HOLD_K = 675;
-const CONDENSE_HOLD_K = 600;
 const DISPLAY_MAX_K = 1100;
 const PRESET_K = { solid: 100, liquid: 450, gas: 1000 };
 
@@ -33,38 +23,45 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const SIM_SPEED = 2.5; // simulation time units per real second
 const TIME_STEP = 0.005;
 const MAX_STEPS_PER_FRAME = 40;
-const RAMP_RATE = 0.15; // reduced temperature per time unit between presets
+// Choosing a state heats or cools the sample at a constant power until it
+// reaches that state's temperature, where a thermostat takes over and holds
+// it. Nothing but the sample decides when it melts or boils. The power (energy
+// per particle per time unit) is low enough for boiling to keep up: at 0.04
+// the temperature climbs right through it, and below 0.02 the run only gets
+// longer (Node).
+const HEATER_POWER = 0.03;
+const ARRIVAL_MARGIN = 0.02; // a closer target needs no heating, just the thermostat
 const TEMPERATURE_SMOOTHING_TIME = 1.0;
-// The Solid preset first lets any gas condense into a liquid, then pauses below
-// the freezing point until the particles have lined up into a crystal (or the
-// wait times out), then cools to the preset. Crystals take a while to grow, so
-// by default the pause runs in fast-forward; users can turn that off.
-// Before freezing starts, nearly all the particles must be in one lump:
-// separate lumps freeze into several small crystals or a glass. A freshly
-// condensed liquid is still in pieces, so it cools slowly (a gentle slope on
-// the graph, never a flat stretch, which would look like a change of state)
-// until it has pulled together. A liquid that is already one lump cools at
-// the usual rate.
-const MERGED_FRACTION = 0.95;
-const MERGE_RAMP_RATE = 0.01;
+// At this power the liquid freezes into a crystal on its way down (every Node
+// run did). Should a sample ever end up a glass, choosing Solid again warms it
+// to ANNEAL_T and holds it there until the particles have lined up (or the
+// wait times out), then cools it again.
 const ANNEAL_T = 0.3;
 const ANNEAL_MIN_TIME = 5;
 const ANNEAL_TIMEOUT = 100;
+// Heating from Solid to Gas takes about 270 time units, so by default the
+// heating and cooling run in fast-forward; users can turn that off.
 const FAST_FORWARD = 4;
-// A change of state takes the sample far longer than the thermostat takes to
-// change the temperature. So on its way to a new temperature the thermostat
-// waits at each change of state until the sample has changed state
-// (or the wait times out), as the temperature of a real sample does.
-const HOLDS = [
-  { key: 'melt', t: kelvinToReduced(MELT_K), rising: true, done: (phase) => phase !== 'solid' && phase !== 'melting' },
-  { key: 'boil', t: kelvinToReduced(BOIL_HOLD_K), rising: true, done: (phase) => phase === 'gas' },
-  { key: 'condense', t: kelvinToReduced(CONDENSE_HOLD_K), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
+// The graph is a sketch of the heating curve of a large sample, not a
+// measurement: 256 particles have no sharp melting or boiling point, so their
+// own temperature climbs through melting and wavers through boiling. A dot on
+// the sketch shows the stage the sample has reached. The stage comes from the
+// phase shown in the readouts, and the place within it from the sample's
+// energy (kinetic plus potential, per particle), which rises steadily under
+// the heater. Each stage lists its span across the graph and up it (percent)
+// and the energies at its ends, measured in Node while heating and cooling at
+// HEATER_POWER. The slopes differ as the heat capacities do: the liquid's is
+// the largest, so its line is the shallowest, and the gas's the smallest.
+const CURVE_STAGES = [
+  { key: 'solid', x: [0, 14], y: [0, 30], energy: [-5.53, -4.05] },
+  { key: 'melting', x: [14, 27], y: [30, 30], energy: [-4.05, -3.7] },
+  { key: 'liquid', x: [27, 51], y: [30, 62], energy: [-3.7, -0.65] },
+  { key: 'boiling', x: [51, 89], y: [62, 62], energy: [-0.65, 0.9] },
+  { key: 'gas', x: [89, 100], y: [62, 100], energy: [0.9, 1.95] }
 ];
-const HOLD_TIMEOUT = 250;
-const HOLD_LABEL_MARGIN_K = 15;
-const CURVE_INTERVAL = 0.5; // time units between points on the heating curve
-const CURVE_MIN_SPAN = 60;
-const CURVE_MAX_POINTS = 1200;
+const CURVE_INTERVAL = 0.5; // time units between redraws of the dot
+const CURVE_ENERGY_SMOOTHING_TIME = 2.0;
+const CURVE_DOT_EASE = 0.3; // share of the way to its new place the dot moves per redraw
 const FAST_FORWARD_STORAGE_KEY = 'panphy-states-fast-forward';
 const DIAG_INTERVAL = 3; // frames between structure analyses
 const PHASE_CONFIRM_COUNT = 6; // analyses a new phase must persist for
@@ -80,8 +77,6 @@ const canvas = $('simCanvas');
 const simPanel = $('simPanel');
 const thermoOverlay = document.querySelector('.sim-thermometer-overlay');
 const thermoTargetLine = document.querySelector('.thermometer-target-line');
-const meltMarker = $('meltMarker');
-const boilMarker = $('boilMarker');
 const thermoReadout = $('thermoReadout');
 const simInfo = document.querySelector('.sim-info');
 const phaseVal = $('phaseVal');
@@ -115,11 +110,13 @@ const state = {
   fastForwardEnabled: true,
   activePreset: 'solid',
   rampTarget: kelvinToReduced(PRESET_K.solid),
+  heater: 0, // +1 heating, -1 cooling, 0 while the thermostat holds the temperature
+  goal: kelvinToReduced(PRESET_K.solid),
   anneal: null,
-  hold: null,
-  holdTime: 0,
-  skippedHolds: new Set(),
   smoothT: kelvinToReduced(PRESET_K.solid),
+  curveEnergy: 0,
+  curveDot: 0, // the dot's place across the graph, in percent
+  curveNextTime: 0,
   smoothKE: 0,
   smoothPE: 0,
   direction: 1,
@@ -138,80 +135,51 @@ const state = {
   accumulator: 0
 };
 
-// --- Thermostat ---------------------------------------------------------------
-function updateThermostat(dt) {
-  let goal = state.rampTarget;
-  const anneal = state.anneal;
-  let rate = RAMP_RATE;
-  if (anneal && anneal.stage === 'merge') {
-    goal = Math.max(goal, ANNEAL_T);
-    if (isMerged() || sim.targetT <= ANNEAL_T) {
-      anneal.stage = 'hold';
-      anneal.holding = false;
-    } else {
-      // Slow only once the gas has condensed; the gas itself cools as usual.
-      anneal.holding = state.phaseKey !== 'gas' && state.phaseKey !== 'boiling';
-      if (anneal.holding) rate = MERGE_RAMP_RATE;
-    }
+// --- Heating and cooling --------------------------------------------------------
+// Heat or cool at constant power towards a temperature; the thermostat takes
+// over on arrival (see updateHeating).
+function headFor(goal) {
+  state.goal = goal;
+  const change = goal - state.smoothT;
+  if (Math.abs(change) <= ARRIVAL_MARGIN) {
+    state.heater = 0;
+    sim.heaterPower = null;
+    sim.targetT = goal;
+    return;
   }
-  if (anneal && anneal.stage === 'hold') {
-    goal = Math.max(goal, ANNEAL_T);
-    anneal.holding = sim.targetT === ANNEAL_T && goal === ANNEAL_T;
-    if (anneal.holding) {
-      anneal.held += dt;
-      const ordered = anneal.held > ANNEAL_MIN_TIME && Physics.isWellOrdered(sim, state.smoothT);
-      if (ordered || anneal.held > ANNEAL_TIMEOUT) {
-        anneal.stage = 'done';
-        anneal.holding = false;
-      }
-    }
-  }
-
-  let hold = null;
-  for (const h of HOLDS) {
-    if (state.skippedHolds.has(h.key) || h.done(state.phaseKey)) continue;
-    const ahead = h.rising ? sim.targetT <= h.t && goal > h.t : sim.targetT >= h.t && goal < h.t;
-    if (ahead) {
-      goal = h.t;
-      hold = h.key;
-      break;
-    }
-  }
-  if (hold && sim.targetT === goal) {
-    if (state.hold !== hold) state.holdTime = 0;
-    state.hold = hold;
-    state.holdTime += dt;
-    if (state.holdTime > HOLD_TIMEOUT) state.skippedHolds.add(hold);
-  } else {
-    state.hold = null;
-  }
-
-  const step = rate * dt;
-  sim.targetT = sim.targetT < goal ? Math.min(goal, sim.targetT + step) : Math.max(goal, sim.targetT - step);
-  if (anneal && anneal.stage === 'done' && sim.targetT === state.rampTarget) state.anneal = null;
+  state.heater = Math.sign(change);
+  state.direction = state.heater;
+  sim.heaterPower = state.heater * HEATER_POWER;
 }
 
-function isMerged() {
-  const m = state.metrics;
-  return m.isolated < 0.08 && m.largest >= MERGED_FRACTION;
+function updateHeating(dt) {
+  if (state.heater !== 0) {
+    const arrived = state.heater > 0 ? state.smoothT >= state.goal : state.smoothT <= state.goal;
+    if (!arrived) return;
+    state.heater = 0;
+    sim.heaterPower = null;
+    sim.targetT = state.goal;
+  }
+  const anneal = state.anneal;
+  if (!anneal) return;
+  anneal.held += dt;
+  const ordered = anneal.held > ANNEAL_MIN_TIME && Physics.isWellOrdered(sim, state.smoothT);
+  if (ordered || anneal.held > ANNEAL_TIMEOUT) {
+    state.anneal = null;
+    headFor(state.rampTarget);
+  }
 }
 
 function applyPreset(preset) {
   state.rampTarget = kelvinToReduced(PRESET_K[preset]);
   state.activePreset = preset;
   state.anneal = null;
-  state.skippedHolds.clear();
-  const change = state.rampTarget - state.smoothT;
-  if (Math.abs(change) > 0.005) state.direction = Math.sign(change);
-  if (preset === 'solid') {
-    // Cool (or warm a glassy solid) gently through the freezing point unless
-    // the sample is already a cold, well-ordered crystal.
-    const alreadyCrystal = state.smoothT < ANNEAL_T && Physics.isWellOrdered(sim, state.smoothT);
-    if (!alreadyCrystal) {
-      state.anneal = { stage: isMerged() ? 'hold' : 'merge', held: 0, holding: false };
-    }
-  }
+  // A cold glass is warmed until it can rearrange into a crystal.
+  const coldGlass = preset === 'solid' && state.phaseKey === 'solid' && !state.ordered && state.smoothT < ANNEAL_T;
+  if (coldGlass) state.anneal = { held: 0 };
+  headFor(coldGlass ? ANNEAL_T : state.rampTarget);
   updatePresetButtons();
+  drawCurve();
 }
 
 function updatePresetButtons() {
@@ -235,36 +203,31 @@ function setRadio(buttons, attribute, value, focus) {
 // Gas is judged by how many particles have almost no neighbors; solid versus
 // liquid by whether the other particles stay in place or wander off. Far below
 // the freezing point anything that is not gas is solid, even if a loose,
-// frosty clump is still settling.
+// frosty clump is still settling. The lid starts to rise once about three
+// particles in ten have left the liquid, and the last drops are gone at about
+// eight in ten (a gas this dense always has a few particles passing close).
 function classifyPhase(m) {
-  if (m.isolated >= 0.6) return 'gas';
-  if (m.isolated >= 0.35) return 'boiling';
-  if (m.mobile < 0.22 || state.smoothT < 0.25) return 'solid';
-  if (m.mobile < 0.36) return 'melting';
+  if (m.isolated >= 0.8) return 'gas';
+  if (m.isolated >= 0.3) return 'boiling';
+  if (m.mobile < 0.2 || state.smoothT < 0.25) return 'solid';
+  if (m.mobile < 0.42) return 'melting';
   return 'liquid';
 }
 
 const PHASE_TEXT = {
   melting: { data: 'melting', label: 'Melting', detail: 'The regular pattern is breaking up as the energy going in loosens the particles.' },
   boiling: { data: 'boiling', label: 'Boiling', detail: 'Particles are escaping from the liquid into the gas, which needs far more room, so the lid rises. The energy going in pulls particles apart, so the temperature hardly rises.' },
-  condensing: { data: 'boiling', label: 'Condensing', detail: 'Gas particles are clumping back into a liquid, which needs far less room, so the lid comes down. They give out energy as they come together.' }
+  condensing: { data: 'boiling', label: 'Condensing', detail: 'Gas particles are clumping back into a liquid, which needs far less room, so the lid comes down. They give out energy as they come together, so the temperature hardly falls.' }
 };
 
 function describePhase() {
   const key = state.phaseKey;
   const heating = state.direction >= 0;
-  // While the thermostat waits at a change of state, name the change, once the
-  // sample itself has reached the melting or boiling point (the smoothed
-  // reading creeps up to the melting hold, so allow a margin there).
-  const kelvin = reducedToKelvin(state.smoothT);
-  if (state.hold === 'melt' && kelvin >= MELT_K - HOLD_LABEL_MARGIN_K) return PHASE_TEXT.melting;
-  if (state.hold === 'boil' && kelvin >= BOIL_K) return PHASE_TEXT.boiling;
-  if (state.hold === 'condense' && kelvin <= BOIL_K) return PHASE_TEXT.condensing;
-  if (state.anneal && state.anneal.stage === 'hold' && state.anneal.holding && key !== 'gas' && key !== 'boiling') {
+  if (state.anneal && state.heater === 0) {
     return {
-      data: 'melting',
-      label: 'Freezing',
-      detail: 'Held just below the freezing point so the particles have time to line up into a crystal. Freezing gives out energy, which the surroundings take away.'
+      data: 'solid',
+      label: 'Crystal growing',
+      detail: 'Kept just warm enough for the particles to shuffle into a regular pattern. They give out energy as they settle, which the surroundings take away.'
     };
   }
   switch (key) {
@@ -539,7 +502,7 @@ function resize() {
   const height = simPanel.clientHeight;
   if (!width || !height) return;
   const panelRect = simPanel.getBoundingClientRect();
-  const leftEdge = Math.min(thermoOverlay.getBoundingClientRect().left, meltMarker.getBoundingClientRect().left, boilMarker.getBoundingClientRect().left);
+  const leftEdge = thermoOverlay.getBoundingClientRect().left;
   // Center the container in the space between the readouts and the
   // thermometer instead of letting it disappear behind them.
   const right = clamp(panelRect.right - leftEdge + 8, 0, width * 0.35);
@@ -570,7 +533,7 @@ function updateReadouts() {
     tempVal.textContent = shownT;
   }
   thermoOverlay.style.setProperty('--fill', kelvinFraction(reducedToKelvin(state.smoothT)).toFixed(4));
-  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(sim.targetT)).toFixed(4));
+  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(state.rampTarget)).toFixed(4));
 
   const volume = state.metrics.volume / state.referenceVolume;
   volumeVal.textContent = (volume < 9.95 ? volume.toFixed(1) : Math.round(volume)) + '×';
@@ -591,9 +554,9 @@ function resetSimulation() {
   const start = kelvinToReduced(PRESET_K.solid);
   Physics.resetSim(sim, start);
   state.smoothT = start;
+  state.phaseKey = 'solid';
+  state.ordered = true;
   applyPreset('solid');
-  state.anneal = null;
-  state.hold = null;
   state.smoothKE = sim.kinetic / N;
   state.smoothPE = sim.potential / N;
   state.direction = 1;
@@ -605,8 +568,6 @@ function resetSimulation() {
   state.metrics.crystal = result.crystalFraction;
   state.metrics.isolated = result.isolatedFraction;
   state.metrics.mobile = 0;
-  state.phaseKey = 'solid';
-  state.ordered = true;
   state.phaseCandidate = 'solid';
   state.phaseCandidateCount = 0;
   smoothCoordination.set(sim.coordination);
@@ -616,7 +577,7 @@ function resetSimulation() {
   syncScene();
   setColorMode('neighbors');
   resetView();
-  clearCurve();
+  resetCurve();
   updateReadouts();
   // Moving again, unless the device asks for less motion, as on arrival.
   if (state.playing === reducedMotion.matches) togglePlay();
@@ -635,7 +596,7 @@ function togglePlay() {
 }
 
 function isFastForwarding() {
-  return state.fastForwardEnabled && Boolean(state.hold || (state.anneal && state.anneal.holding));
+  return state.fastForwardEnabled && (state.heater !== 0 || Boolean(state.anneal));
 }
 
 function advance(realDt) {
@@ -648,43 +609,48 @@ function advance(realDt) {
     state.accumulator -= steps * TIME_STEP;
   }
   const alpha = TIME_STEP / TEMPERATURE_SMOOTHING_TIME;
+  const energyAlpha = TIME_STEP / CURVE_ENERGY_SMOOTHING_TIME;
   for (let s = 0; s < steps; s++) {
-    updateThermostat(TIME_STEP);
+    updateHeating(TIME_STEP);
     Physics.stepSim(sim, TIME_STEP);
     state.smoothT += (Physics.temperatureOf(sim) - state.smoothT) * alpha;
+    state.curveEnergy += ((sim.kinetic + sim.potential) / N - state.curveEnergy) * energyAlpha;
   }
-  recordCurve();
-
-  // Heating or cooling, judged from where the thermostat is heading so that
-  // noise cannot flip "Melting" to "Freezing" while the sample is held.
-  if (sim.targetT - state.smoothT > 0.03) state.direction = 1;
-  else if (sim.targetT - state.smoothT < -0.03) state.direction = -1;
+  moveCurveDot();
 }
 
-// --- Heating curve: temperature against time ---------------------------------
-const curve = { times: [], temps: [], nextTime: 0 };
-
-function clearCurve() {
-  curve.times.length = 0;
-  curve.temps.length = 0;
-  curve.nextTime = 0;
-  recordCurve();
+// --- Heating curve: a sketch with a dot for the sample --------------------------
+function curveStage() {
+  return CURVE_STAGES.find((stage) => stage.key === state.phaseKey) || CURVE_STAGES[0];
 }
 
-function recordCurve() {
-  let added = false;
-  while (sim.time >= curve.nextTime) {
-    curve.times.push(curve.nextTime);
-    curve.temps.push(reducedToKelvin(state.smoothT));
-    curve.nextTime += CURVE_INTERVAL;
-    added = true;
+// Where the sample is across the graph, in percent.
+function curveDotTarget() {
+  const stage = curveStage();
+  const share = clamp((state.curveEnergy - stage.energy[0]) / (stage.energy[1] - stage.energy[0]), 0, 1);
+  return stage.x[0] + share * (stage.x[1] - stage.x[0]);
+}
+
+function curveHeight(x) {
+  const stage = CURVE_STAGES.find((s) => x <= s.x[1]) || CURVE_STAGES[CURVE_STAGES.length - 1];
+  return stage.y[0] + ((x - stage.x[0]) / (stage.x[1] - stage.x[0])) * (stage.y[1] - stage.y[0]);
+}
+
+function resetCurve() {
+  state.curveEnergy = (sim.kinetic + sim.potential) / N;
+  state.curveDot = curveDotTarget();
+  state.curveNextTime = 0;
+  drawCurve();
+}
+
+function moveCurveDot() {
+  let moved = false;
+  while (sim.time >= state.curveNextTime) {
+    state.curveDot += (curveDotTarget() - state.curveDot) * CURVE_DOT_EASE;
+    state.curveNextTime += CURVE_INTERVAL;
+    moved = true;
   }
-  if (curve.times.length > CURVE_MAX_POINTS) {
-    const extra = curve.times.length - CURVE_MAX_POINTS;
-    curve.times.splice(0, extra);
-    curve.temps.splice(0, extra);
-  }
-  if (added) drawCurve();
+  if (moved) drawCurve();
 }
 
 function drawCurve() {
@@ -699,77 +665,115 @@ function drawCurve() {
   const ctx = curveCanvas.getContext('2d');
   const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
-  const left = 46;
-  const right = width - 8;
-  const top = 8;
-  const bottom = height - 20;
-  const yOf = (kelvin) => bottom - (clamp(kelvin, 0, DISPLAY_MAX_K) / DISPLAY_MAX_K) * (bottom - top);
-  const first = curve.times.length ? curve.times[0] : 0;
-  const last = curve.times.length ? curve.times[curve.times.length - 1] : 0;
-  const span = Math.max(CURVE_MIN_SPAN, last - first);
-  const xOf = (time) => left + ((time - first) / span) * (right - left);
+  const left = 28;
+  const right = width - 12;
+  const top = 12;
+  const bottom = height - 24;
+  // The curve keeps clear of the axes and of their arrowheads.
+  const plotWidth = right - left - 16;
+  const plotHeight = bottom - top - 20;
+  const xOf = (x) => left + 6 + (x / 100) * plotWidth;
+  const yOf = (y) => bottom - 8 - (y / 100) * plotHeight;
 
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = '10px ' + (color('--font-mono') || 'monospace');
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Axes with arrowheads and no numbers: the sketch claims no temperatures.
+  ctx.strokeStyle = color('--ink-3');
   ctx.lineWidth = 1;
-
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  for (const kelvin of [0, 500, 1000]) {
-    const y = Math.round(yOf(kelvin)) + 0.5;
-    ctx.strokeStyle = color('--line');
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.fillStyle = color('--ink-2');
-    ctx.fillText(String(kelvin), left - 5, y);
-  }
-
-  // The melting and boiling points, in the thermometer's marker colors.
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
-  ctx.setLineDash([4, 3]);
-  for (const [kelvin, name, label] of [[MELT_K, '--phase-liquid', 'Melting'], [BOIL_K, '--phase-gas', 'Boiling']]) {
-    const y = Math.round(yOf(kelvin)) + 0.5;
-    ctx.strokeStyle = color(name);
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.fillStyle = color('--ink-2');
-    ctx.fillText(label, right, y - 2);
-  }
-  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(left + 0.5, top);
+  ctx.lineTo(left + 0.5, bottom + 0.5);
+  ctx.lineTo(right, bottom + 0.5);
+  ctx.moveTo(left - 3, top + 5);
+  ctx.lineTo(left + 0.5, top);
+  ctx.lineTo(left + 4, top + 5);
+  ctx.moveTo(right - 5, bottom - 3);
+  ctx.lineTo(right, bottom + 0.5);
+  ctx.lineTo(right - 5, bottom + 4);
+  ctx.stroke();
 
   ctx.fillStyle = color('--ink-2');
   ctx.font = '11px ' + (color('--font-body') || 'sans-serif');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText('Time', (left + right) / 2, height - 2);
+  ctx.fillText('Energy supplied', (left + right) / 2, height - 3);
   ctx.save();
   ctx.translate(11, (top + bottom) / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textBaseline = 'middle';
-  ctx.fillText('Temperature / K', 0, 0);
+  ctx.fillText('Temperature', 0, 0);
   ctx.restore();
 
-  if (!curve.times.length) return;
-  ctx.strokeStyle = color('--accent');
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let i = 0; i < curve.times.length; i++) {
-    const x = xOf(curve.times[i]);
-    const y = yOf(curve.temps[i]);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  // The curve, with the stage the sample is in picked out.
+  const current = curveStage();
+  for (const stage of CURVE_STAGES) {
+    const active = stage === current;
+    ctx.strokeStyle = color(active ? '--accent' : '--ink-3');
+    ctx.lineWidth = active ? 3 : 2;
+    ctx.beginPath();
+    ctx.moveTo(xOf(stage.x[0]), yOf(stage.y[0]));
+    ctx.lineTo(xOf(stage.x[1]), yOf(stage.y[1]));
+    ctx.stroke();
   }
-  ctx.stroke();
+
+  // Stage names in the clear space beside each stretch, far enough from the
+  // curve for the dot to pass: under the level stretches, below and to the
+  // right of the solid's line, above and to the left of the liquid's and the
+  // gas's. On a graph too small for all five, only the current stage is
+  // named. On the way down the level stretches are freezing and condensing.
+  const cooling = state.direction < 0;
+  const labels = [
+    { key: 'solid', text: 'Solid', at: 5, side: 'below' },
+    { key: 'melting', text: cooling ? 'Freezing' : 'Melting', at: 14, side: 'under' },
+    { key: 'liquid', text: 'Liquid', at: 39, side: 'above' },
+    { key: 'boiling', text: cooling ? 'Condensing' : 'Boiling', at: 70, side: 'under' },
+    { key: 'gas', text: 'Gas', at: 94.5, side: 'above' }
+  ];
+  const lineAt = (px) => yOf(curveHeight(clamp(((px - left - 6) / plotWidth) * 100, 0, 100)));
+  const font = (active) => (active ? '600 ' : '') + '11px ' + (color('--font-body') || 'sans-serif');
+  const clearance = 10;
+  const textHeight = 11;
+  for (const label of labels) {
+    label.active = label.key === current.key;
+    ctx.font = font(label.active);
+    const textWidth = ctx.measureText(label.text).width;
+    const anchor = xOf(label.at);
+    if (label.side === 'below') {
+      label.left = anchor + 10;
+      label.top = Math.min(lineAt(label.left) + clearance, bottom - 3 - textHeight);
+    } else if (label.side === 'above') {
+      label.left = anchor - 10 - textWidth;
+      label.top = lineAt(anchor - 10) - clearance - textHeight;
+    } else {
+      // Under a level stretch: from its start for melting, centered for boiling.
+      label.left = label.key === 'melting' ? anchor + 4 : anchor - textWidth / 2;
+      label.top = lineAt(anchor + 1) + clearance;
+    }
+    label.right = label.left + textWidth;
+  }
+  const overlap = (p, q) => p.left < q.right + 4 && q.left < p.right + 4 && p.top < q.top + textHeight + 2 && q.top < p.top + textHeight + 2;
+  const roomForAll = !labels.some((p, i) => labels.some((q, j) => j > i && overlap(p, q)));
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  for (const label of labels) {
+    if (!label.active && !roomForAll) continue;
+    ctx.font = font(label.active);
+    ctx.fillStyle = color(label.active ? '--ink' : '--ink-2');
+    ctx.fillText(label.text, label.left, label.top);
+  }
+
+  const dotX = xOf(state.curveDot);
+  const dotY = yOf(curveHeight(state.curveDot));
+  ctx.fillStyle = color('--surface');
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 7.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = color('--accent');
   ctx.beginPath();
-  ctx.arc(xOf(last), yOf(curve.temps[curve.temps.length - 1]), 3, 0, Math.PI * 2);
+  ctx.arc(dotX, dotY, 5.5, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -878,16 +882,14 @@ new ResizeObserver(resize).observe(simPanel);
 new ResizeObserver(drawCurve).observe(curveCanvas);
 
 // --- Start --------------------------------------------------------------------
-function placeStaticMarkers() {
-  meltMarker.style.setProperty('--p', kelvinFraction(MELT_K).toFixed(4));
-  boilMarker.style.setProperty('--p', kelvinFraction(BOIL_K).toFixed(4));
+function showPresetTemperatures() {
   for (const [key, k] of Object.entries(PRESET_K)) {
     const label = document.querySelector('[data-preset-temp="' + key + '"]');
     if (label) label.textContent = k + ' K';
   }
 }
 
-placeStaticMarkers();
+showPresetTemperatures();
 applyTheme();
 setFastForward(readFastForwardPreference());
 resetSimulation();
