@@ -1,0 +1,38 @@
+# PanPhy3D
+
+A beginner's 3D modeling app for 3D printing, in millimeters: add solids or draw a flat shape and
+pull it up, push and pull faces, round or chamfer edges by dragging, merge, subtract and intersect,
+then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
+
+## How it is built
+
+- **Geometry** is done by a real CAD kernel, [replicad](https://replicad.xyz) on OpenCascade
+  compiled to WebAssembly, loaded from jsDelivr at pinned versions (about 6 MB on first open, then
+  cached by the browser). That is what makes exact round edges and STEP export possible. It runs in
+  a worker (`js/kernel.worker.js`); the operations themselves are in `js/kernel-core.js`, which has
+  no CDN imports so it can be run in Node against the npm packages of the same versions.
+- **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
+  display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
+  `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
+  document still shows are freed (`collect`).
+- **Selection drills down.** A tap selects an object; a tap on a face or edge of the selected
+  object selects that part and shows the orange arrow that pulls or rounds it.
+- **Files.** `.pp3d` is JSON holding each body's BREP text; the same data is autosaved to
+  IndexedDB. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
+
+| File | Holds |
+| --- | --- |
+| `js/app.js` | Model, history, selection, gestures, inspector, file commands |
+| `js/view.js` | Three.js scene, camera, picking |
+| `js/handles.js` | Drag arrows and rings |
+| `js/geom.js` | Drawing planes, outlines, reading a display mesh |
+| `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
+| `js/files.js` | STL, 3MF, download, autosave |
+
+## Not obvious
+
+- replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
+  clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
+- The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
+  reshaped; after that it scales as a whole.
+- Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

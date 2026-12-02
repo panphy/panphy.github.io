@@ -1,0 +1,616 @@
+/* PanPhy3D viewport: the Three.js scene (print bed, bodies, sketches, highlights), camera
+   navigation and picking. Z is up, as on a printer, and one unit is one millimeter. The scene is
+   drawn on demand: call invalidate() after any change. */
+import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { isSeam, outline2d } from './geom.js';
+
+const FOV = 32;
+const RAD = Math.PI / 180;
+const HOME = { yaw: -58 * RAD, pitch: 27 * RAD };
+const PITCH_LIMIT = 89.5 * RAD;
+const VIEWS = {
+  top: { yaw: -90 * RAD, pitch: PITCH_LIMIT },
+  bottom: { yaw: -90 * RAD, pitch: -PITCH_LIMIT },
+  front: { yaw: -90 * RAD, pitch: 0 },
+  back: { yaw: 90 * RAD, pitch: 0 },
+  right: { yaw: 0, pitch: 0 },
+  left: { yaw: 180 * RAD, pitch: 0 }
+};
+
+export function createView(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.autoClear = false;
+  const scene = new THREE.Scene();
+  const overlay = new THREE.Scene(); // handles, drawn over everything else
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 5000);
+  camera.up.set(0, 0, 1);
+  scene.add(camera);
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a93a6, 1.15);
+  hemi.position.set(0, 0, 1);
+  scene.add(hemi);
+  // A headlight over the viewer's left shoulder, so faces always shade apart.
+  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+  sun.position.set(-0.7, 0.9, 0.6);
+  sun.target.position.set(0, 0, -1);
+  camera.add(sun, sun.target);
+
+  const bedRoot = new THREE.Group();
+  const bodyRoot = new THREE.Group();
+  const sketchRoot = new THREE.Group();
+  const markRoot = new THREE.Group();
+  scene.add(bedRoot, bodyRoot, sketchRoot, markRoot);
+
+  const size = { w: 1, h: 1 };
+  const cam = { target: new THREE.Vector3(0, 0, 8), yaw: HOME.yaw, pitch: HOME.pitch, dist: 420 };
+  const colors = {};
+  const beforeRender = [];
+  let frame = 0;
+  let bed = { w: 180, d: 180 };
+
+  // ---------- Theme ----------
+
+  const lineMaterials = [];
+  function lineMaterial(options) {
+    const material = new LineMaterial({ color: 0x000000, linewidth: 1, ...options });
+    lineMaterials.push(material);
+    return material;
+  }
+  const mat = {
+    edge: lineMaterial({ linewidth: 1.3 }),
+    edgeSelected: lineMaterial({ linewidth: 2.4 }),
+    edgeHover: lineMaterial({ linewidth: 2 }),
+    bounds: lineMaterial({ linewidth: 1.1, transparent: true, opacity: 0.55 }),
+    pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
+    hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
+    sketch: lineMaterial({ linewidth: 2.2 }),
+    sketchSelected: lineMaterial({ linewidth: 3.2 }),
+    pickFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
+    hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
+    sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  };
+
+  function applyTheme() {
+    const css = getComputedStyle(document.documentElement);
+    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'select', 'sketch']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
+    scene.background = new THREE.Color(colors.stage);
+    mat.edge.color.set(colors.edge);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
+    for (const key of ['sketch', 'sketchSelected', 'sketchFill', 'sketchFillSelected']) mat[key].color.set(colors.sketch);
+    buildBed();
+    invalidate();
+  }
+
+  // ---------- Print bed ----------
+
+  function clearGroup(group) {
+    for (const child of [...group.children]) {
+      group.remove(child);
+      if (child.geometry) child.geometry.dispose();
+    }
+  }
+
+  function gridLines(step, skipStep) {
+    const points = [];
+    const hw = bed.w / 2;
+    const hd = bed.d / 2;
+    for (let x = 0; x <= hw + 1e-6; x += step) {
+      if (skipStep && Math.round(x) % skipStep === 0) continue;
+      for (const sx of x === 0 ? [0] : [x, -x]) points.push(sx, -hd, 0, sx, hd, 0);
+    }
+    for (let y = 0; y <= hd + 1e-6; y += step) {
+      if (skipStep && Math.round(y) % skipStep === 0) continue;
+      for (const sy of y === 0 ? [0] : [y, -y]) points.push(-hw, sy, 0, hw, sy, 0);
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  }
+
+  function buildBed() {
+    clearGroup(bedRoot);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(bed.w, bed.d),
+      new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false }));
+    plate.position.z = -0.02;
+    plate.renderOrder = -3;
+    const minor = new THREE.LineSegments(gridLines(10, 50), new THREE.LineBasicMaterial({ color: colors.grid, transparent: true, opacity: 0.8, depthWrite: false }));
+    const major = new THREE.LineSegments(gridLines(50), new THREE.LineBasicMaterial({ color: colors['grid-major'], transparent: true, opacity: 0.9, depthWrite: false }));
+    const hw = bed.w / 2;
+    const hd = bed.d / 2;
+    const border = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position',
+      new THREE.Float32BufferAttribute([-hw, -hd, 0, hw, -hd, 0, hw, hd, 0, -hw, hd, 0], 3)), new THREE.LineBasicMaterial({ color: colors['grid-major'], depthWrite: false }));
+    const axis = (x, y, color) => new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.02, x, y, 0.02], 3)),
+      new THREE.LineBasicMaterial({ color, depthWrite: false }));
+    for (const line of [minor, major, border]) line.renderOrder = -2;
+    bedRoot.add(plate, minor, major, border, axis(14, 0, 0xE5484D), axis(0, 14, 0x2FA36B));
+  }
+
+  function setBed(next) {
+    bed = { ...next };
+    buildBed();
+    invalidate();
+  }
+
+  // ---------- Bodies ----------
+
+  const bodies = new Map(); // id -> { group, mesh, lines, payload, color }
+
+  // Edge segments without the seams of round faces, which are not real edges.
+  function visibleEdgeLines(payload) {
+    const out = [];
+    for (let e = 0; e < payload.edgeGroups.length / 2; e++) {
+      if (isSeam(payload, e)) continue;
+      const start = payload.edgeGroups[e * 2] * 3;
+      const end = start + payload.edgeGroups[e * 2 + 1] * 3;
+      for (let i = start; i < end; i++) out.push(payload.edgeLines[i]);
+    }
+    return out;
+  }
+
+  // The twelve edges of a box [minx, miny, minz, maxx, maxy, maxz], as line segments.
+  function boxLines(b) {
+    const out = [];
+    for (const [i, j, k] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+      for (const u of [b[j], b[j + 3]]) {
+        for (const v of [b[k], b[k + 3]]) {
+          const from = [0, 0, 0];
+          const to = [0, 0, 0];
+          from[i] = b[i];
+          to[i] = b[i + 3];
+          from[j] = to[j] = u;
+          from[k] = to[k] = v;
+          out.push(...from, ...to);
+        }
+      }
+    }
+    return out;
+  }
+
+  function setLines(lines, positions) {
+    lines.visible = positions.length >= 6;
+    if (!lines.visible) return;
+    lines.geometry.dispose();
+    lines.geometry = new LineSegmentsGeometry().setPositions(positions);
+  }
+
+  function setBodies(list) {
+    const seen = new Set();
+    for (const item of list) {
+      seen.add(item.id);
+      let body = bodies.get(item.id);
+      if (!body) {
+        const material = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+        mesh.userData.id = item.id;
+        const lines = new LineSegments2(new LineSegmentsGeometry(), mat.edge);
+        const bounds = new LineSegments2(new LineSegmentsGeometry(), mat.bounds);
+        bounds.visible = false;
+        const group = new THREE.Group();
+        group.matrixAutoUpdate = false;
+        group.add(mesh, lines, bounds);
+        bodyRoot.add(group);
+        body = { group, mesh, lines, bounds, payload: null, color: null };
+        bodies.set(item.id, body);
+      }
+      if (body.payload !== item.payload) {
+        const payload = item.payload;
+        body.mesh.geometry.dispose();
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(payload.positions, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
+        geometry.setIndex(new THREE.BufferAttribute(payload.indices, 1));
+        body.mesh.geometry = geometry;
+        setLines(body.lines, visibleEdgeLines(payload));
+        body.bounds.geometry.dispose();
+        body.bounds.geometry = new LineSegmentsGeometry().setPositions(boxLines(payload.bbox));
+        body.payload = payload;
+      }
+      if (body.color !== item.color) {
+        body.mesh.material.color.set(item.color);
+        body.color = item.color;
+      }
+      body.group.matrix.identity();
+      body.group.matrixWorldNeedsUpdate = true;
+    }
+    for (const [id, body] of bodies) {
+      if (seen.has(id)) continue;
+      bodyRoot.remove(body.group);
+      body.mesh.geometry.dispose();
+      body.mesh.material.dispose();
+      body.lines.geometry.dispose();
+      body.bounds.geometry.dispose();
+      bodies.delete(id);
+    }
+    invalidate();
+  }
+
+  // Shows the bodies under a transform while they are being dragged (null ends the preview).
+  function previewTransform(ids, matrix) {
+    for (const [id, body] of bodies) {
+      if (matrix && ids.includes(id)) body.group.matrix.copy(matrix);
+      else body.group.matrix.identity();
+      body.group.matrixWorldNeedsUpdate = true;
+    }
+    invalidate();
+  }
+
+  // ---------- Selection and hover marks ----------
+
+  const marks = { selected: new Set(), hovered: null, boxed: false };
+
+  function styleBodies() {
+    for (const [id, body] of bodies) {
+      const selected = marks.selected.has(id);
+      // With a face or edge picked, the body's own edges stay dark so the picked part stands out.
+      body.lines.material = selected && marks.boxed ? mat.edgeSelected : id === marks.hovered ? mat.edgeHover : mat.edge;
+      body.bounds.visible = selected && marks.boxed;
+    }
+  }
+
+  function faceMesh(payload, face, material) {
+    const start = payload.faceGroups[face * 2];
+    const count = payload.faceGroups[face * 2 + 1];
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(payload.positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(payload.indices.slice(start, start + count), 1));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = 2;
+    return mesh;
+  }
+
+  function edgeLines(payload, edges, material) {
+    const positions = [];
+    for (const e of edges) {
+      const start = payload.edgeGroups[e * 2] * 3;
+      const end = start + payload.edgeGroups[e * 2 + 1] * 3;
+      for (let i = start; i < end; i++) positions.push(payload.edgeLines[i]);
+    }
+    if (positions.length < 6) return null;
+    const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
+    lines.renderOrder = 3;
+    return lines;
+  }
+
+  const selectionRoot = new THREE.Group();
+  const hoverRoot = new THREE.Group();
+  markRoot.add(selectionRoot, hoverRoot);
+
+  function fillMarks(root, mark, faceMaterial, edgeMaterial) {
+    clearGroup(root);
+    if (mark && mark.face) root.add(faceMesh(mark.face.payload, mark.face.index, faceMaterial));
+    if (mark && mark.edges) {
+      const lines = edgeLines(mark.edges.payload, mark.edges.indices, edgeMaterial);
+      if (lines) root.add(lines);
+    }
+  }
+
+  // mark: { bodies: [id], face: { payload, index }, edges: { payload, indices }, plain }
+  // Whole bodies get a box around them; a body shown for its face or edge (or plain) does not.
+  function setSelection(mark) {
+    marks.selected = new Set((mark && mark.bodies) || []);
+    marks.boxed = Boolean(mark && !mark.face && !mark.edges && !mark.plain);
+    styleBodies();
+    fillMarks(selectionRoot, mark, mat.pickFace, mat.pickEdge);
+    invalidate();
+  }
+
+  // mark: { body: id } or { face } or { edges }, or null
+  function setHover(mark) {
+    marks.hovered = mark && mark.body != null ? mark.body : null;
+    styleBodies();
+    fillMarks(hoverRoot, mark, mat.hoverFace, mat.hoverEdge);
+    invalidate();
+  }
+
+  // ---------- Sketches ----------
+
+  const sketches = new Map(); // id -> { group, fill }
+  let draftGroup = null;
+
+  function planeMatrix(plane, lift) {
+    const x = new THREE.Vector3(...plane.x);
+    const n = new THREE.Vector3(...plane.n);
+    const y = new THREE.Vector3().crossVectors(n, x);
+    return new THREE.Matrix4().makeBasis(x, y, n).setPosition(new THREE.Vector3(...plane.o).addScaledVector(n, lift));
+  }
+
+  function sketchGroup(sketch, selected) {
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    group.matrix.copy(planeMatrix(sketch.plane, 0.03));
+    const points = outline2d(sketch.profile);
+    const closed = sketch.profile.kind !== 'path';
+    const positions = [];
+    for (let i = 0; i + 1 < points.length || (closed && i < points.length); i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      positions.push(a[0], a[1], 0, b[0], b[1], 0);
+    }
+    let fill = null;
+    if (closed && points.length >= 3) {
+      fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points.map((p) => new THREE.Vector2(p[0], p[1])))), selected ? mat.sketchFillSelected : mat.sketchFill);
+      fill.userData.sketch = sketch.id;
+      fill.renderOrder = 1;
+      group.add(fill);
+    }
+    if (positions.length >= 6) {
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), selected ? mat.sketchSelected : mat.sketch);
+      lines.renderOrder = 2;
+      group.add(lines);
+    }
+    // The first corner of a polygon in progress: tapping it closes the shape.
+    if (!closed && points.length) {
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(sketch.profile.dot || 1, 20), mat.sketchFillSelected);
+      dot.position.set(points[0][0], points[0][1], 0);
+      dot.userData.dot = true;
+      group.add(dot);
+    }
+    return { group, fill };
+  }
+
+  function disposeGroup(group) {
+    group.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
+    group.removeFromParent();
+  }
+
+  function setSketches(list, selectedId) {
+    for (const entry of sketches.values()) disposeGroup(entry.group);
+    sketches.clear();
+    for (const sketch of list) {
+      const entry = sketchGroup(sketch, sketch.id === selectedId);
+      sketchRoot.add(entry.group);
+      sketches.set(sketch.id, entry);
+    }
+    invalidate();
+  }
+
+  // The shape being drawn: { plane, profile } or null.
+  function setDraft(draft) {
+    if (draftGroup) disposeGroup(draftGroup);
+    draftGroup = null;
+    if (draft) {
+      draftGroup = sketchGroup({ id: null, ...draft }, true).group;
+      sketchRoot.add(draftGroup);
+    }
+    invalidate();
+  }
+
+  // ---------- Camera ----------
+
+  function applyCamera() {
+    const cp = Math.cos(cam.pitch);
+    camera.position.set(cam.target.x + cam.dist * cp * Math.cos(cam.yaw), cam.target.y + cam.dist * cp * Math.sin(cam.yaw), cam.target.z + cam.dist * Math.sin(cam.pitch));
+    camera.near = Math.max(0.05, cam.dist / 300);
+    camera.far = cam.dist * 30 + 4000;
+    camera.aspect = size.w / size.h;
+    camera.lookAt(cam.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+  }
+
+  // World length of one CSS pixel at a point.
+  const scratch = new THREE.Vector3();
+  function wpp(point) {
+    const forward = camera.getWorldDirection(scratch);
+    const depth = Math.max(0.01, new THREE.Vector3().subVectors(point, camera.position).dot(forward));
+    return (2 * depth * Math.tan((FOV * RAD) / 2)) / size.h;
+  }
+
+  function orbit(dx, dy) {
+    cancelTween();
+    cam.yaw -= dx * 0.0085;
+    cam.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, cam.pitch + dy * 0.0085));
+    invalidate();
+  }
+
+  function pan(dx, dy) {
+    cancelTween();
+    const scale = wpp(cam.target);
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    cam.target.addScaledVector(right, -dx * scale).addScaledVector(up, dy * scale);
+    invalidate();
+  }
+
+  // Zooms about the screen point (x, y), which stays put.
+  function zoomAt(factor, x, y) {
+    cancelTween();
+    const next = Math.max(4, Math.min(6000, cam.dist * factor));
+    const applied = next / cam.dist;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, cam.target);
+    const anchor = ray(x, y).intersectPlane(plane, new THREE.Vector3());
+    if (anchor) cam.target.lerp(anchor, 1 - applied);
+    cam.dist = next;
+    invalidate();
+  }
+
+  let tween = 0;
+  function cancelTween() {
+    if (tween) cancelAnimationFrame(tween);
+    tween = 0;
+  }
+
+  function moveTo(goal, animate = true) {
+    cancelTween();
+    const from = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target: cam.target.clone() };
+    const to = { yaw: goal.yaw ?? cam.yaw, pitch: goal.pitch ?? cam.pitch, dist: goal.dist ?? cam.dist, target: goal.target ? goal.target.clone() : cam.target.clone() };
+    // Turn the short way round.
+    to.yaw = from.yaw + (((to.yaw - from.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const started = performance.now();
+    const step = (now) => {
+      const t = animate && !still ? Math.min(1, (now - started) / 260) : 1;
+      const k = t * t * (3 - 2 * t);
+      cam.yaw = from.yaw + (to.yaw - from.yaw) * k;
+      cam.pitch = from.pitch + (to.pitch - from.pitch) * k;
+      cam.dist = from.dist + (to.dist - from.dist) * k;
+      cam.target.lerpVectors(from.target, to.target, k);
+      invalidate();
+      tween = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    step(started);
+  }
+
+  // The camera distance that fits a box [minx, miny, minz, maxx, maxy, maxz] in view.
+  function framing(box, margin) {
+    const center = new THREE.Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
+    const radius = Math.max(8, 0.5 * Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
+    const half = Math.tan((FOV * RAD) / 2) * Math.min(1, size.w / size.h);
+    return { target: center, dist: (radius / half) * margin };
+  }
+
+  function bedBox() {
+    return [-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0];
+  }
+
+  // Frames the given box with room to work around it, or the whole bed.
+  function fit(box, animate = true) {
+    moveTo(box ? framing(box, 1.9) : framing(bedBox(), 1.12), animate);
+  }
+
+  function setView(name, box) {
+    if (name === 'home') moveTo({ ...HOME, ...(box ? framing(box, 1.9) : framing(bedBox(), 1.12)) });
+    else if (VIEWS[name]) moveTo(VIEWS[name]);
+  }
+
+  // ---------- Picking ----------
+
+  const raycaster = new THREE.Raycaster();
+  function ray(x, y) {
+    settle();
+    raycaster.setFromCamera(new THREE.Vector2((x / size.w) * 2 - 1, 1 - (y / size.h) * 2), camera);
+    return raycaster.ray;
+  }
+
+  function toScreen(point) {
+    settle();
+    const v = scratch.copy(point).project(camera);
+    return { x: (v.x + 1) * 0.5 * size.w, y: (1 - v.y) * 0.5 * size.h, behind: v.z > 1 };
+  }
+
+  // Which face each triangle belongs to, worked out once per mesh.
+  function triangleFaces(payload) {
+    if (!payload.triFace) {
+      const triFace = new Uint32Array(payload.indices.length / 3);
+      for (let f = 0; f < payload.faceGroups.length / 2; f++) {
+        const start = payload.faceGroups[f * 2] / 3;
+        triFace.fill(f, start, start + payload.faceGroups[f * 2 + 1] / 3);
+      }
+      payload.triFace = triFace;
+    }
+    return payload.triFace;
+  }
+
+  // The nearest body under (x, y): { id, face, point, normal, planar, distance }, or null.
+  function pick(x, y) {
+    ray(x, y);
+    const hit = raycaster.intersectObjects([...bodies.values()].map((body) => body.mesh), false)[0];
+    if (!hit) return null;
+    const id = hit.object.userData.id;
+    const payload = bodies.get(id).payload;
+    const face = triangleFaces(payload)[hit.faceIndex];
+    const a = payload.indices[hit.faceIndex * 3] * 3;
+    const normal = new THREE.Vector3(payload.normals[a], payload.normals[a + 1], payload.normals[a + 2]);
+    return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
+  }
+
+  function pickSketch(x, y) {
+    ray(x, y);
+    const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
+    const hit = raycaster.intersectObjects(fills, false)[0];
+    return hit ? { id: hit.object.userData.sketch, distance: hit.distance } : null;
+  }
+
+  // The edge of one body nearest to (x, y) within maxPx, unless something hides it.
+  function pickEdge(x, y, id, maxPx) {
+    const body = bodies.get(id);
+    if (!body) return null;
+    const { edgeLines: lines, edgeGroups } = body.payload;
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    let best = null;
+    for (let e = 0; e < edgeGroups.length / 2; e++) {
+      if (isSeam(body.payload, e)) continue;
+      const start = edgeGroups[e * 2];
+      const end = start + edgeGroups[e * 2 + 1];
+      for (let i = start; i + 1 < end; i += 2) {
+        a.fromArray(lines, i * 3);
+        b.fromArray(lines, (i + 1) * 3);
+        const sa = toScreen(a);
+        const sb = toScreen(b);
+        if (sa.behind || sb.behind) continue;
+        const dx = sb.x - sa.x;
+        const dy = sb.y - sa.y;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - sa.x) * dx + (y - sa.y) * dy) / len2)) : 0;
+        const d = Math.hypot(x - (sa.x + dx * t), y - (sa.y + dy * t));
+        if (d <= maxPx && (!best || d < best.d)) best = { edge: e, d, point: a.clone().lerp(b, t) };
+      }
+    }
+    if (!best) return null;
+    const hit = pick(x, y);
+    const reach = camera.position.distanceTo(best.point);
+    if (hit && hit.distance < reach - (wpp(best.point) * maxPx * 2 + 0.3)) return null;
+    return best;
+  }
+
+  // Where the ray through (x, y) meets a plane given by a point and a normal.
+  function planePoint(x, y, origin, normal) {
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, origin);
+    return ray(x, y).intersectPlane(plane, new THREE.Vector3());
+  }
+
+  // ---------- Rendering ----------
+
+  function resize() {
+    const w = Math.max(1, canvas.clientWidth);
+    const h = Math.max(1, canvas.clientHeight);
+    if (w === size.w && h === size.h) return;
+    size.w = w;
+    size.h = h;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    for (const material of lineMaterials) material.resolution.set(w, h);
+    invalidate();
+  }
+
+  let rendering = false;
+  function render() {
+    frame = 0;
+    rendering = true;
+    resize();
+    applyCamera();
+    for (const callback of beforeRender) callback();
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.clearDepth();
+    renderer.render(overlay, camera);
+    rendering = false;
+  }
+
+  // Picking reads the camera and the object matrices, so a pending redraw is done first.
+  function settle() {
+    if (!frame || rendering) return;
+    cancelAnimationFrame(frame);
+    render();
+  }
+
+  function invalidate() {
+    if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  new ResizeObserver(invalidate).observe(canvas);
+  canvas.addEventListener('webglcontextrestored', invalidate);
+  applyCamera();
+  applyTheme();
+
+  return {
+    camera, overlay, size, cam,
+    invalidate, applyTheme, setBed, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft,
+    orbit, pan, zoomAt, fit, setView, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, lineMaterial,
+    onBeforeRender: (callback) => beforeRender.push(callback)
+  };
+}
