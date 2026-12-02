@@ -604,8 +604,10 @@ function resetSimulation() {
 }
 
 function syncPlayButton() {
-  playPauseBtn.textContent = state.playing ? 'Pause' : 'Play';
-  playPauseBtn.className = state.playing ? 'btn btn-primary' : 'btn btn-secondary';
+  const label = state.playing ? 'Pause' : 'Play';
+  playPauseBtn.dataset.playing = state.playing ? 'true' : 'false';
+  playPauseBtn.setAttribute('aria-label', label);
+  playPauseBtn.title = label + ' (Space)';
 }
 
 function togglePlay() {

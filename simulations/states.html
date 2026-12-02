@@ -114,6 +114,15 @@
           </div>
           <div id="fastForwardBadge" class="ff-badge" hidden>Fast-forward ×4</div>
         </div>
+        <div class="sim-transport">
+          <button id="playPauseBtn" class="transport-btn transport-btn--play" type="button" data-playing="true" aria-label="Pause" title="Pause (Space)">
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+          </button>
+          <button id="resetBtn" class="transport-btn" type="button" aria-label="Reset" title="Reset (R)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-stroke" d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 3.5v5.2h5.2z"/></svg>
+          </button>
+        </div>
         <div class="sim-thermometer-overlay" aria-hidden="true">
           <div id="thermoWrap" class="thermo-wrap">
             <div class="thermometer">
@@ -135,11 +144,11 @@
       </div>
 
       <div id="controlsPanel" class="panel">
+        <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
+
         <div class="controls-header">
           <h2>Controls</h2>
         </div>
-
-        <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
 
         <section class="control-card" aria-labelledby="statesHeading">
           <h3 id="statesHeading" class="card-title">Choose a state</h3>
@@ -174,10 +183,6 @@
           <p class="legend" data-legend="speed" hidden><span>Slow</span><span class="legend-bar legend-bar--speed" aria-hidden="true"></span><span>Fast</span></p>
         </div>
 
-        <div class="sim-actions">
-          <button id="playPauseBtn" class="btn btn-primary" type="button" title="Play / pause (Space)">Pause</button>
-          <button id="resetBtn" class="btn btn-secondary" type="button" title="Reset (R)">Reset</button>
-        </div>
 
       </div>
     </div>
