@@ -238,21 +238,3 @@
 .lab-tf-split { grid-template-columns: auto 1fr; align-items: start; }
 .lab-tf-split .photo img { width: 700px; height: 560px; }
 .lab-tf-split .photo figcaption { margin-top: 16px; }
-
-/* Video slide (video.js): only the video and the page number. A local poster with a play button
-   keeps the slide whole offline; the YouTube player loads on click, and with no connection the
-   frame lists what the video shows. */
-#deck .slide.video-slide { padding: 10px 0 0; }
-.video-slide .year-badge { display: none; }
-.video-slide .slide-foot { border-top: 0; }
-.video { display: flex; justify-content: center; }
-.video-frame { position: relative; width: 1450px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); background: #0b1220; }
-.video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
-.video-play { position: absolute; left: 50%; top: 50%; width: 170px; height: 170px; margin: -85px 0 0 -85px; display: grid; place-items: center; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: var(--accent); color: var(--ink); cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
-.video-play svg { width: 84px; height: 84px; margin-left: 12px; fill: currentColor; }
-.video-play:hover { transform: scale(1.05); }
-.video-play:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
-.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.video-offline { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 34px; padding: 60px 110px; background: var(--card); color: var(--ink); }
-.video-offline[hidden] { display: none; }
-.video-offline-head { margin: 0; font-size: 36px; font-weight: 800; line-height: 1.25; }
