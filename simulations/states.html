@@ -58,7 +58,7 @@
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="states/style.css?v=20261202b">
+  <link rel="stylesheet" href="states/style.css?v=20261202c">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -104,7 +104,7 @@
               <div><dt>Potential</dt><dd id="peVal">0.00</dd></div>
               <div class="readout-total"><dt>Total</dt><dd id="teVal">0.00</dd></div>
             </dl>
-            <details id="explainNote" class="explain">
+            <details class="explain">
               <summary>Explanation</summary>
               <div class="explain-body">
                 <p id="phaseDetail">Particles are locked in a regular pattern and vibrate about fixed positions.</p>
@@ -124,14 +124,12 @@
           </button>
         </div>
         <div class="sim-thermometer-overlay" aria-hidden="true">
-          <div id="thermoWrap" class="thermo-wrap">
-            <div class="thermometer">
-              <div class="thermometer-track">
-                <div class="thermometer-fill"></div>
-              </div>
-              <div class="thermo-mark thermometer-target-line"></div>
-              <div class="thermometer-bulb"></div>
+          <div class="thermometer">
+            <div class="thermometer-track">
+              <div class="thermometer-fill"></div>
             </div>
+            <div class="thermometer-target-line"></div>
+            <div class="thermometer-bulb"></div>
           </div>
           <div id="thermoReadout" class="thermo-readout">100 K</div>
         </div>
@@ -147,15 +145,15 @@
         <section class="control-card" aria-labelledby="statesHeading">
           <h3 id="statesHeading" class="card-title">Choose a state</h3>
           <div class="state-buttons">
-            <button id="presetSolidBtn" class="state-preset" type="button" data-preset="solid" aria-pressed="false">
+            <button id="presetSolidBtn" class="state-preset" type="button" aria-pressed="false">
               <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--solid" aria-hidden="true"></span>Solid</span>
               <span class="state-preset-temp" data-preset-temp="solid">100 K</span>
             </button>
-            <button id="presetLiquidBtn" class="state-preset" type="button" data-preset="liquid" aria-pressed="false">
+            <button id="presetLiquidBtn" class="state-preset" type="button" aria-pressed="false">
               <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--liquid" aria-hidden="true"></span>Liquid</span>
               <span class="state-preset-temp" data-preset-temp="liquid">450 K</span>
             </button>
-            <button id="presetGasBtn" class="state-preset" type="button" data-preset="gas" aria-pressed="false">
+            <button id="presetGasBtn" class="state-preset" type="button" aria-pressed="false">
               <span class="state-preset-name"><span class="state-preset-swatch state-preset-swatch--gas" aria-hidden="true"></span>Gas</span>
               <span class="state-preset-temp" data-preset-temp="gas">1000 K</span>
             </button>
@@ -200,7 +198,7 @@
   </div>
 
   <script type="module">
-    import('./states/app.js?v=20261202d').catch(() => {
+    import('./states/app.js?v=20261202e').catch(() => {
       const status = document.getElementById('loadStatus');
       status.hidden = false;
       status.textContent = 'The 3D simulation could not load. Check your internet connection and reload the page.';

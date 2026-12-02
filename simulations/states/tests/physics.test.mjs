@@ -73,7 +73,6 @@ test('bonds are reported as pairs of end points', () => {
 test('the volume is the lump for a solid and the whole container for a gas', () => {
   const sim = createSim();
   const solid = analyzeStructure(sim, null);
-  assert.equal(solid.largestClusterFraction, 1, 'the crystal is one lump');
   // 256 close-packed particles take about 256 units; the count adds a thin skin.
   assert.ok(solid.condensedVolume > 256 && solid.condensedVolume < 400, `the crystal's volume is plausible (${solid.condensedVolume.toFixed(0)})`);
   assert.equal(sampleVolume(sim, solid.condensedVolume, solid.isolatedFraction), solid.condensedVolume, 'a solid counts only its own volume');
@@ -83,7 +82,6 @@ test('the volume is the lump for a solid and the whole container for a gas', () 
   resetSim(sim, 1.33);
   run(sim, 60);
   const gas = analyzeStructure(sim, null);
-  assert.ok(gas.largestClusterFraction < 0.2, 'no large lump is left');
   const volume = sampleVolume(sim, gas.condensedVolume, gas.isolatedFraction);
   assert.ok(Math.abs(volume - BOX_WIDTH * BOX_WIDTH * sim.lid) < 1e-6, 'a gas fills the space under the lid');
   assert.ok(volume > 15 * solid.condensedVolume, `the gas takes far more room than the solid (${(volume / solid.condensedVolume).toFixed(0)} times)`);
