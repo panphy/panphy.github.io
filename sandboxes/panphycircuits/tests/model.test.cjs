@@ -369,21 +369,62 @@ test('tidy up draws a series loop as a textbook rectangle with even spacing', ()
   }
 });
 
-test('series-parallel recognition: parallel branches yes, transistors and bridges no', () => {
-  assert.ok(layout.seriesParallel(examples.build(examples.list[1], 'schematic'), 'schematic'), 'series and parallel example');
-  assert.equal(layout.seriesParallel(examples.build(examples.list.findIndex((e) => /NPN/.test(e.title)) >= 0 ? examples.list[examples.list.findIndex((e) => /NPN/.test(e.title))] : examples.list[7], 'schematic'), 'schematic'), null, 'transistor circuits use the search');
-  // A Wheatstone bridge is not series-parallel.
-  const doc = circuit.createDoc();
-  const ids = {};
-  for (const [k, t] of [['B', 'battery'], ['R1', 'resistor'], ['R2', 'resistor'], ['R3', 'resistor'], ['R4', 'resistor'], ['R5', 'resistor']]) {
-    const c = circuit.addComponent(doc, t);
-    ids[k] = c.id;
-    for (const v of layout.VIEWS) doc.layouts[v].comps[c.id] = { x: 0, y: 0, r: 0, f: false };
+// Parts scattered about (the same in both views) and wired as listed: 'B.p R1.a'.
+function sketch(parts, wires, seed = 5) {
+  const doc = circuit.createDoc(), ids = {};
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const [name, type] of Object.entries(parts)) {
+    const c = circuit.addComponent(doc, type);
+    ids[name] = c.id;
+    const at = { x: Math.round(rand() * 60) * 10, y: Math.round(rand() * 40) * 10 };
+    doc.layouts.realistic.comps[c.id] = { ...at, r: 0, f: false };
+    doc.layouts.schematic.comps[c.id] = { ...at, r: type === 'junction' || layout.artFor('schematic', type).bodyBounds ? 0 : Math.floor(rand() * 4), f: false };
   }
-  const w = (a, at, b, bt) => circuit.addWire(doc, { c: ids[a], t: at }, { c: ids[b], t: bt });
-  w('B', 'p', 'R1', 'a'); w('B', 'p', 'R2', 'a'); w('R1', 'b', 'R3', 'a'); w('R2', 'b', 'R4', 'a');
-  w('R3', 'b', 'B', 'n'); w('R4', 'b', 'B', 'n'); w('R5', 'a', 'R1', 'b'); w('R5', 'b', 'R2', 'b');
-  assert.equal(layout.seriesParallel(doc, 'schematic'), null, 'bridge');
+  for (const wire of wires) {
+    const [[a, at], [b, bt]] = wire.split(' ').map((end) => end.split('.'));
+    assert.ok(circuit.addWire(doc, { c: ids[a], t: at }, { c: ids[b], t: bt }).wire, wire);
+  }
+  doc.layouts.realistic.ready = true; doc.layouts.schematic.ready = true;
+  const T = (view, end) => { const [name, t] = end.split('.'); return layout.termWorld(doc, view, { c: ids[name], t }); };
+  return { doc, ids, T };
+}
+
+// Tidy must leave nothing overlapping, crossing or drawn over a part, change
+// no connection, and find nothing more to do on a second click.
+function tidiesCleanly(doc, view, label, crossings = 0) {
+  const wires = JSON.stringify(doc.wires);
+  layout.tidy(doc, view);
+  assert.equal(JSON.stringify(doc.wires), wires, `${label}: connections unchanged`);
+  if (view === 'schematic') {
+    const q = layout.schematicQuality(doc);
+    assert.deepEqual([q.overlaps, q.overParts, q.wireConflicts, q.crossings], [0, 0, 0, crossings], `${label}: ${JSON.stringify(q)}`);
+  } else {
+    const report = {};
+    layout.tidyCost(doc, view, null, null, report);
+    assert.deepEqual([report.overlaps, report.crossings, report.overParts], [0, 0, 0], `${label}: ${JSON.stringify(report)}`);
+  }
+  const once = JSON.stringify(doc.layouts[view]);
+  assert.equal(layout.tidy(doc, view), false, `${label}: a second click changes nothing`);
+  assert.equal(JSON.stringify(doc.layouts[view]), once, `${label}: stable`);
+}
+
+const WHEATSTONE = [{ B: 'battery', R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', G: 'ammeter' },
+  ['B.p R1.a', 'B.p R2.a', 'R1.b R3.a', 'R2.b R4.a', 'R3.b B.n', 'R4.b B.n', 'G.p R1.b', 'G.n R2.b']];
+
+test('textbook layout recognition: series and parallel, three-terminal parts, bridges and transformers', () => {
+  const example = (title) => examples.build(examples.list.find((e) => title.test(e.title)), 'schematic');
+  for (const title of [/Series and parallel/, /NPN/, /Potentiometer/, /Capacitor charging/, /bridge rectifier/]) {
+    assert.ok(layout.seriesParallel(example(title), 'schematic'), String(title));
+  }
+  assert.ok(layout.seriesParallel(sketch(...WHEATSTONE).doc, 'schematic'), 'Wheatstone bridge');
+  assert.ok(layout.seriesParallel(sketch({ S: 'acsupply', T: 'transformer', L: 'lamp' }, ['S.p T.p1', 'S.n T.p2', 'T.s1 L.a', 'T.s2 L.b']).doc, 'schematic'), 'transformer');
+  // Anything else is left to the search: a Darlington pair, two bridges
+  // sharing a link, a transformer with a supply on both coils.
+  const not = (parts, wires, why) => assert.equal(layout.seriesParallel(sketch(parts, wires).doc, 'schematic'), null, why);
+  not({ B: 'battery', T1: 'npn', T2: 'npn', R: 'resistor', L: 'lamp' }, ['B.p R.a', 'R.b T1.b', 'B.p L.a', 'L.b T2.c', 'L.b T1.c', 'T1.e T2.b', 'T2.e B.n'], 'Darlington pair');
+  not({ B: 'battery', R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', R5: 'resistor', R6: 'resistor', R7: 'resistor', R8: 'resistor' },
+    ['B.p R1.a', 'B.p R2.a', 'B.p R3.a', 'R1.b R4.a', 'R2.b R5.a', 'R3.b R6.a', 'R4.b B.n', 'R5.b B.n', 'R6.b B.n', 'R7.a R1.b', 'R7.b R2.b', 'R8.a R2.b', 'R8.b R3.b'], 'three rows cross-linked');
+  not({ S1: 'acsupply', S2: 'acsupply', T: 'transformer' }, ['S1.p T.p1', 'S1.n T.p2', 'S2.p T.s1', 'S2.n T.s2'], 'a supply on each coil');
 });
 
 test('tidy up keeps meters and AC/DC supplies upright on the bench', () => {
@@ -979,12 +1020,165 @@ test('Tidy finishes promptly and a second click leaves a tidied diagram alone', 
     const start = Date.now();
     layout.tidy(doc, 'schematic');
     assert.ok(Date.now() - start < 5000, `${ex.title}: ${Date.now() - start} ms`);
-    // The search on the bridge may still find more after its time runs out.
-    if (/bridge/.test(ex.title)) continue;
     const once = JSON.stringify(doc.layouts.schematic);
     assert.equal(layout.tidy(doc, 'schematic'), false, ex.title);
     assert.equal(JSON.stringify(doc.layouts.schematic), once, ex.title);
   }
+});
+
+test('Tidy draws a potential divider with its load hanging from the wiper', () => {
+  for (const view of layout.VIEWS) {
+    const { doc, T } = sketch({ B: 'battery', P: 'potentiometer', A: 'ammeter', L: 'lamp', V: 'voltmeter' },
+      ['B.p P.a', 'B.n P.b', 'P.w A.p', 'A.n L.a', 'L.b P.b', 'V.p L.a', 'V.n L.b']);
+    tidiesCleanly(doc, view, `divider, ${view}`);
+    const t = (end) => T(view, end);
+    assert.equal(t('P.a').y, t('P.b').y, `${view}: track along the row`);
+    assert.ok(t('P.a').x < t('P.w').x && t('P.w').x < t('P.b').x && t('P.w').dy > 0.5, `${view}: wiper between the ends, pointing down`);
+    assert.ok(t('B.p').y < t('P.a').y && t('A.p').y > t('P.w').y && t('V.p').y > t('L.a').y, `${view}: battery, track, load, voltmeter from the top down`);
+    assert.ok(t('A.p').x >= t('P.w').x && t('L.b').x > t('A.n').x, `${view}: the load runs on from under the wiper`);
+  }
+});
+
+test('Tidy stands a transistor upright, its base toward the supply and what feeds the base in between', () => {
+  // A light-dependent divider switching a lamp: the classic two-column drawing.
+  const { doc, T } = sketch({ B: 'battery', R1: 'ldr', R2: 'resistor', L: 'lamp', Q: 'npn' },
+    ['B.p R1.a', 'R1.b R2.a', 'R2.b B.n', 'R1.b Q.b', 'B.p L.a', 'L.b Q.c', 'Q.e B.n']);
+  tidiesCleanly(doc, 'schematic', 'transistor switch');
+  const t = (end) => T('schematic', end);
+  assert.ok(t('Q.c').x === t('Q.e').x && t('Q.c').y < t('Q.e').y && t('Q.b').x < t('Q.c').x, 'collector above emitter, base on the left');
+  assert.ok(t('B.p').x === t('B.n').x && t('B.p').y < t('B.n').y && t('B.p').x < t('R1.a').x, 'battery on the left, positive end up');
+  assert.ok(t('R1.a').x === t('R1.b').x && t('R1.a').x === t('R2.b').x && t('R1.a').x < t('Q.b').x, 'the divider is one column between battery and transistor');
+  assert.ok(t('L.a').x === t('Q.c').x && t('L.b').y <= t('Q.c').y, 'lamp above the collector');
+  assert.ok(t('R1.b').y < t('Q.b').y && t('Q.b').y < t('R2.a').y, 'base level with the join of the divider');
+  // On the bench nothing is turned on its side for it; the drawing stays in rows.
+  const bench = sketch({ B: 'battery', R: 'resistor', K: 'pushswitch', L: 'lamp', Q: 'pnp' }, ['B.p Q.e', 'Q.c L.a', 'L.b B.n', 'Q.b R.a', 'R.b K.a', 'K.b B.n']);
+  tidiesCleanly(bench.doc, 'realistic', 'transistor switch on the bench');
+  tidiesCleanly(bench.doc, 'schematic', 'PNP switch');
+  assert.ok(bench.T('schematic', 'Q.e').y < bench.T('schematic', 'Q.c').y, 'PNP emitter up, toward the positive rail');
+});
+
+test('Tidy draws a two-way switch as a bypass, and a pair of them facing each other', () => {
+  for (const view of layout.VIEWS) {
+    // Charge and discharge: contact B is wired round the capacitor branch.
+    const cap = sketch({ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor', V: 'voltmeter' },
+      ['B.p S.a', 'S.c R.a', 'R.b C.p', 'C.n B.n', 'S.b B.n', 'V.p C.p', 'V.n C.n']);
+    tidiesCleanly(cap.doc, view, `charge and discharge, ${view}`);
+    const c = (end) => cap.T(view, end);
+    assert.equal(c('S.c').y, c('R.a').y, `${view}: the common contact leads along the row`);
+    assert.ok(c('S.c').x < c('R.a').x && c('R.b').x < c('C.p').x && c('S.a').x < c('S.c').x, `${view}: switch, resistor, capacitor in order`);
+    assert.ok(c('S.b').y < c('S.c').y && c('S.a').y > c('S.c').y, `${view}: the spare contact is on the inside of the loop`);
+    // Two-way lighting: the switches face each other, joined contact to contact.
+    for (const cross of [false, true]) {
+      const pair = sketch({ B: 'battery', S1: 'switch2', S2: 'switch2', L: 'lamp' },
+        ['B.p S1.c', cross ? 'S1.a S2.b' : 'S1.a S2.a', cross ? 'S1.b S2.a' : 'S1.b S2.b', 'S2.c L.a', 'L.b B.n']);
+      tidiesCleanly(pair.doc, view, `two-way pair, ${view}`);
+      const p = (end) => pair.T(view, end);
+      assert.equal(p('S1.c').y, p('S2.c').y, `${view}: both switches on the row`);
+      assert.ok(p('S1.c').x < p('S1.a').x && p('S2.a').x < p('S2.c').x, `${view}: contacts face each other`);
+      assert.equal(p('S1.a').y, p(cross ? 'S2.b' : 'S2.a').y, `${view}: one strap straight across`);
+      assert.equal(p('S1.b').y, p(cross ? 'S2.a' : 'S2.b').y, `${view}: and the other`);
+    }
+    // One switch choosing between two branches, each needing room for a meter.
+    const choose = sketch({ B: 'battery', S: 'switch2', A1: 'ammeter', A2: 'ammeter', R: 'resistor', L: 'lamp' },
+      ['B.p S.c', 'S.a A1.p', 'S.b A2.p', 'A1.n R.a', 'A2.n L.a', 'R.b B.n', 'L.b B.n']);
+    tidiesCleanly(choose.doc, view, `selector, ${view}`);
+    const level = choose.T(view, 'S.c').y;
+    assert.ok((choose.T(view, 'A1.p').y - level) * (choose.T(view, 'A2.p').y - level) < 0, `${view}: a branch each side of the switch`);
+  }
+});
+
+test('Tidy draws a bridge as two rows of two arms with the link between them', () => {
+  const { doc, T } = sketch(...WHEATSTONE);
+  tidiesCleanly(doc, 'schematic', 'Wheatstone bridge');
+  const t = (end) => T('schematic', end);
+  for (const [left, right] of [['R1', 'R3'], ['R2', 'R4']]) {
+    assert.ok(new Set([`${left}.a`, `${left}.b`, `${right}.a`, `${right}.b`].map((end) => t(end).y)).size === 1, `${left} and ${right} in one row`);
+  }
+  assert.equal(t('G.p').x, t('G.n').x, 'meter upright');
+  const rows = [t('R1.b').y, t('R2.b').y].sort((a, b) => a - b);
+  assert.ok(Math.min(t('G.p').y, t('G.n').y) > rows[0] && Math.max(t('G.p').y, t('G.n').y) < rows[1], 'between the rows');
+  assert.equal(t('G.p').x, (t('R1.b').x + t('R3.a').x) / 2, 'on the middle of the rows');
+  // A bench meter is not stood on end: it lies between the rows instead.
+  const bench = sketch(...WHEATSTONE);
+  tidiesCleanly(bench.doc, 'realistic', 'Wheatstone bridge on the bench');
+  assert.equal(bench.doc.layouts.realistic.comps[bench.ids.G].r, 0);
+  // So does a link that is more than one part: the load and scope of the rectifier.
+  const rectifier = examples.build(examples.list.find((e) => /bridge rectifier/.test(e.title)), 'schematic');
+  let seed = 9;
+  for (const pl of Object.values(rectifier.layouts.schematic.comps)) { seed = (seed * 16807) % 2147483647; pl.x = seed % 600; pl.y = (seed >> 8) % 400; }
+  for (const w of rectifier.wires) rectifier.layouts.schematic.wires[w.id] = { pts: [] };
+  tidiesCleanly(rectifier, 'schematic', 'bridge rectifier');
+});
+
+test('Tidy keeps a hand-drawn bridge when turning a part is all it needs', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { doc } = circuit.importDoc(fs.readFileSync(path.join(__dirname, 'fixtures/wheatstone-bridge.ppcir'), 'utf8'));
+  doc.view = 'schematic';
+  const places = JSON.stringify(Object.values(doc.layouts.schematic.comps).map((pl) => [pl.x, pl.y]));
+  assert.ok(layout.seriesParallel(doc, 'schematic'), 'a bridge the textbook layout could redraw');
+  assert.equal(layout.tidy(doc, 'schematic'), true);
+  assert.equal(JSON.stringify(Object.values(doc.layouts.schematic.comps).map((pl) => [pl.x, pl.y])), places, 'no part moved');
+});
+
+test('Tidy draws a logic circuit with its signals running left to right', () => {
+  for (const view of layout.VIEWS) {
+    const { doc, ids } = sketch({ A: 'logic_in', B: 'logic_in', C: 'logic_in', D: 'logic_in', G1: 'gate_and', G2: 'gate_and', G3: 'gate_or', N: 'gate_not', G5: 'gate_nand', Q1: 'logic_out', Q2: 'logic_out' },
+      ['A.q G1.a', 'B.q G1.b', 'C.q G2.a', 'D.q G2.b', 'G1.q G3.a', 'G2.q G3.b', 'G3.q N.a', 'N.q Q1.a', 'G3.q G5.a', 'D.q G5.b', 'G5.q Q2.a']);
+    tidiesCleanly(doc, view, `logic, ${view}`);
+    const at = (name) => doc.layouts[view].comps[ids[name]];
+    const col = (...names) => { const xs = new Set(names.map((n) => at(n).x)); assert.equal(xs.size, 1, `${view}: ${names} in one column`); return [...xs][0]; };
+    const xs = [col('A', 'B', 'C', 'D'), col('G1', 'G2'), col('G3'), col('N', 'G5'), col('Q1', 'Q2')];
+    assert.deepEqual(xs, xs.slice().sort((a, b) => a - b), `${view}: columns in signal order`);
+    assert.ok(at('A').y < at('B').y && at('B').y < at('C').y && at('C').y < at('D').y, `${view}: inputs in the order of the gates they feed`);
+    assert.ok(doc.components.every((c) => doc.layouts[view].comps[c.id].r === 0), `${view}: every symbol upright`);
+  }
+  // A latch has to cross its wires once; its gates share a column, each
+  // input on the outer side of its gate, and it is still drawn left to right.
+  const latch = sketch({ S: 'logic_in', R: 'logic_in', G1: 'gate_nor', G2: 'gate_nor', Q: 'logic_out', Qn: 'logic_out', J1: 'junction', J2: 'junction' },
+    ['R.q G1.a', 'S.q G2.b', 'G1.q J1.j', 'J1.j Q.a', 'J1.j G2.a', 'G2.q J2.j', 'J2.j Qn.a', 'J2.j G1.b']);
+  tidiesCleanly(latch.doc, 'schematic', 'latch', 1);
+  const at = (name) => latch.doc.layouts.schematic.comps[latch.ids[name]];
+  assert.ok(at('R').x < at('G1').x && at('G1').x === at('G2').x && at('G1').x < at('Q').x && at('Q').x === at('Qn').x);
+  assert.ok(at('G1').y < at('G2').y && at('R').y < at('S').y && at('Q').y < at('Qn').y);
+  // An indicator on a gate's output follows on from it, part by part, to its rail.
+  for (const view of layout.VIEWS) {
+    const lit = sketch({ A: 'logic_in', B: 'logic_in', G: 'gate_and', Q: 'logic_out', R: 'resistor', D: 'led', Z: 'rail_0v' },
+      ['A.q G.a', 'B.q G.b', 'G.q Q.a', 'G.q R.a', 'R.b D.k', 'D.a Z.t']);
+    tidiesCleanly(lit.doc, view, `gate with an indicator, ${view}`);
+    const x = (name) => lit.doc.layouts[view].comps[lit.ids[name]].x;
+    assert.ok(x('A') < x('G') && x('G') < x('R') && x('R') < x('D') && x('D') < x('Z') && x('Q') === x('R'), `${view}: left to right`);
+    assert.ok(lit.T(view, 'D.k').x < lit.T(view, 'D.a').x, `${view}: the LED is turned to face the way it is wired`);
+  }
+  // A part with three terminals among the gates: not a logic diagram.
+  assert.equal(layout.layoutLogic(sketch({ A: 'logic_in', G: 'gate_not', R: 'resistor', Q: 'npn' }, ['A.q G.a', 'G.q R.a', 'R.b Q.b']).doc, 'schematic'), false);
+});
+
+test('Tidy puts a transformer between the loops of its two coils', () => {
+  const parts = { S: 'acsupply', K: 'switch', T: 'transformer', V1: 'voltmeter', L: 'lamp', R: 'resistor', V2: 'voltmeter' };
+  const wires = ['S.p K.a', 'K.b T.p1', 'S.n T.p2', 'V1.p T.p1', 'V1.n T.p2', 'T.s1 L.a', 'L.b R.a', 'R.b T.s2', 'V2.p T.s1', 'V2.n T.s2'];
+  const { doc, ids, T } = sketch(parts, wires);
+  tidiesCleanly(doc, 'schematic', 'transformer');
+  const t = (end) => T('schematic', end);
+  assert.equal(doc.layouts.schematic.comps[ids.T].r % 2, 0, 'transformer upright');
+  assert.ok(t('T.p1').x < t('T.s1').x && t('T.p1').dx < -0.5 && t('T.s1').dx > 0.5, 'primary on the left');
+  for (const end of ['S.p', 'S.n', 'K.a', 'K.b', 'V1.p', 'V1.n']) assert.ok(t(end).x < t('T.p1').x, `${end} left of the transformer`);
+  for (const end of ['L.a', 'L.b', 'R.a', 'R.b', 'V2.p', 'V2.n']) assert.ok(t(end).x > t('T.s1').x, `${end} right of the transformer`);
+  // Bench supplies stay upright, so there the loops are stacked instead.
+  const bench = sketch(parts, wires);
+  tidiesCleanly(bench.doc, 'realistic', 'transformer on the bench');
+  assert.equal(bench.doc.layouts.realistic.comps[bench.ids.S].r, 0);
+});
+
+test('Tidy hangs a loudspeaker from the loop and steps the wire to a part whose ends are not in line', () => {
+  const speaker = sketch({ S: 'acsupply', P: 'speaker', R: 'resistor' }, ['S.p P.a', 'P.b R.a', 'R.b S.n']);
+  tidiesCleanly(speaker.doc, 'schematic', 'loudspeaker');
+  const routes = layout.routeAll(speaker.doc, 'schematic');
+  for (const w of speaker.doc.wires) assert.deepEqual(routes.get(w.id).pts, speaker.doc.layouts.schematic.wires[w.id].pts, 'wires drawn as planned');
+  assert.ok(speaker.T('schematic', 'P.a').dy < -0.5 && speaker.T('schematic', 'P.a').y === speaker.T('schematic', 'P.b').y, 'both leads up to the loop');
+  const rheostat = sketch({ B: 'battery', R: 'rheostat', L: 'lamp', A: 'ammeter' }, ['B.p R.a', 'R.b L.a', 'L.b A.p', 'A.n B.n']);
+  assert.ok(layout.layoutSeriesParallel(rheostat.doc, 'realistic', layout.seriesParallel(rheostat.doc, 'realistic')), 'the bench rheostat, whose ends are at different heights');
+  tidiesCleanly(rheostat.doc, 'realistic', 'bench rheostat');
 });
 
 test('display settings missing from a file match a new circuit; saved ones are kept', () => {
