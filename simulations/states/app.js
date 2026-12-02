@@ -8,12 +8,20 @@ const { N } = Physics;
 // One proportional factor turns the simulation's reduced temperature into
 // kelvin for a fictional substance, so equal steps in the model are equal
 // steps on the thermometer. With this factor the 256-particle sample melts
-// near 300 K and boils near 625 K at the lid's outside pressure (measured by
-// holding this model at fixed temperatures, starting from each side); the
-// thermometer marks both.
+// near 300 K and boils near 640 K at the lid's outside pressure: held between
+// about 625 K and 650 K, neither boiling nor condensing gets anywhere, and the
+// thermometer and the graph mark both points.
 const KELVIN_PER_UNIT = 750;
 const MELT_K = 300;
-const BOIL_K = 625;
+const BOIL_K = 640;
+// So small a sample has to be pushed past a change of state before it gets
+// going, as a real one is when nothing starts the change off: held at these
+// temperatures it finishes well within HOLD_TIMEOUT (measured in Node). The
+// liquid boils a little above the boiling point (superheating) and the gas
+// condenses a little below it; freezing needs the sample far below its
+// melting point (supercooling, see ANNEAL_T). Melting needs no push.
+const BOIL_HOLD_K = 675;
+const CONDENSE_HOLD_K = 600;
 const DISPLAY_MAX_K = 1100;
 const PRESET_K = { solid: 100, liquid: 450, gas: 1000 };
 
@@ -27,30 +35,33 @@ const TIME_STEP = 0.005;
 const MAX_STEPS_PER_FRAME = 40;
 const RAMP_RATE = 0.15; // reduced temperature per time unit between presets
 const TEMPERATURE_SMOOTHING_TIME = 1.0;
-// The Solid preset first lets any gas condense into a liquid, then pauses just
-// below the freezing point until the particles have lined up into a crystal
-// (or the wait times out), then cools to the preset. Crystals take a while to
-// grow, so by default the pause runs in fast-forward; users can turn that off.
-const CONDENSE_T = 0.55;
-// Before freezing starts, nearly all the particles must be in one lump that
-// has had time to pull itself together: separate or straggling lumps freeze
-// into several small crystals.
+// The Solid preset first lets any gas condense into a liquid, then pauses below
+// the freezing point until the particles have lined up into a crystal (or the
+// wait times out), then cools to the preset. Crystals take a while to grow, so
+// by default the pause runs in fast-forward; users can turn that off.
+// Before freezing starts, nearly all the particles must be in one lump:
+// separate lumps freeze into several small crystals or a glass. A freshly
+// condensed liquid is still in pieces, so it cools slowly (a gentle slope on
+// the graph, never a flat stretch, which would look like a change of state)
+// until it has pulled together. A liquid that is already one lump cools at
+// the usual rate.
 const MERGED_FRACTION = 0.95;
-const SETTLE_TIME = 15;
+const MERGE_RAMP_RATE = 0.01;
 const ANNEAL_T = 0.3;
 const ANNEAL_MIN_TIME = 5;
 const ANNEAL_TIMEOUT = 100;
 const FAST_FORWARD = 4;
 // A change of state takes the sample far longer than the thermostat takes to
 // change the temperature. So on its way to a new temperature the thermostat
-// waits just past each melting or boiling point until the sample has changed
-// state (or the wait times out), as the temperature of a real sample does.
+// waits at each change of state until the sample has changed state
+// (or the wait times out), as the temperature of a real sample does.
 const HOLDS = [
-  { key: 'melt', t: kelvinToReduced(345), rising: true, done: (phase) => phase !== 'solid' && phase !== 'melting' },
-  { key: 'boil', t: kelvinToReduced(700), rising: true, done: (phase) => phase === 'gas' },
-  { key: 'condense', t: kelvinToReduced(580), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
+  { key: 'melt', t: kelvinToReduced(MELT_K), rising: true, done: (phase) => phase !== 'solid' && phase !== 'melting' },
+  { key: 'boil', t: kelvinToReduced(BOIL_HOLD_K), rising: true, done: (phase) => phase === 'gas' },
+  { key: 'condense', t: kelvinToReduced(CONDENSE_HOLD_K), rising: false, done: (phase) => phase !== 'gas' && phase !== 'boiling' }
 ];
-const HOLD_TIMEOUT = 150;
+const HOLD_TIMEOUT = 250;
+const HOLD_LABEL_MARGIN_K = 15;
 const CURVE_INTERVAL = 0.5; // time units between points on the heating curve
 const CURVE_MIN_SPAN = 60;
 const CURVE_MAX_POINTS = 1200;
@@ -131,13 +142,16 @@ const state = {
 function updateThermostat(dt) {
   let goal = state.rampTarget;
   const anneal = state.anneal;
-  if (anneal && anneal.stage === 'condense') {
-    goal = Math.max(goal, CONDENSE_T);
-    const m = state.metrics;
-    anneal.holding = sim.targetT === goal;
-    if (anneal.holding && m.isolated < 0.08 && m.largest >= MERGED_FRACTION) {
-      anneal.settled += dt;
-      if (anneal.settled >= SETTLE_TIME) anneal.stage = 'hold';
+  let rate = RAMP_RATE;
+  if (anneal && anneal.stage === 'merge') {
+    goal = Math.max(goal, ANNEAL_T);
+    if (isMerged() || sim.targetT <= ANNEAL_T) {
+      anneal.stage = 'hold';
+      anneal.holding = false;
+    } else {
+      // Slow only once the gas has condensed; the gas itself cools as usual.
+      anneal.holding = state.phaseKey !== 'gas' && state.phaseKey !== 'boiling';
+      if (anneal.holding) rate = MERGE_RAMP_RATE;
     }
   }
   if (anneal && anneal.stage === 'hold') {
@@ -172,9 +186,14 @@ function updateThermostat(dt) {
     state.hold = null;
   }
 
-  const step = RAMP_RATE * dt;
+  const step = rate * dt;
   sim.targetT = sim.targetT < goal ? Math.min(goal, sim.targetT + step) : Math.max(goal, sim.targetT - step);
   if (anneal && anneal.stage === 'done' && sim.targetT === state.rampTarget) state.anneal = null;
+}
+
+function isMerged() {
+  const m = state.metrics;
+  return m.isolated < 0.08 && m.largest >= MERGED_FRACTION;
 }
 
 function applyPreset(preset) {
@@ -189,8 +208,7 @@ function applyPreset(preset) {
     // the sample is already a cold, well-ordered crystal.
     const alreadyCrystal = state.smoothT < ANNEAL_T && Physics.isWellOrdered(sim, state.smoothT);
     if (!alreadyCrystal) {
-      const needsCondensing = state.metrics.isolated > 0.08 || state.smoothT > CONDENSE_T;
-      state.anneal = { stage: needsCondensing ? 'condense' : 'hold', held: 0, settled: 0, holding: false };
+      state.anneal = { stage: isMerged() ? 'hold' : 'merge', held: 0, holding: false };
     }
   }
   updatePresetButtons();
@@ -236,9 +254,10 @@ function describePhase() {
   const key = state.phaseKey;
   const heating = state.direction >= 0;
   // While the thermostat waits at a change of state, name the change, once the
-  // sample itself has reached the melting or boiling point.
+  // sample itself has reached the melting or boiling point (the smoothed
+  // reading creeps up to the melting hold, so allow a margin there).
   const kelvin = reducedToKelvin(state.smoothT);
-  if (state.hold === 'melt' && kelvin >= MELT_K) return PHASE_TEXT.melting;
+  if (state.hold === 'melt' && kelvin >= MELT_K - HOLD_LABEL_MARGIN_K) return PHASE_TEXT.melting;
   if (state.hold === 'boil' && kelvin >= BOIL_K) return PHASE_TEXT.boiling;
   if (state.hold === 'condense' && kelvin <= BOIL_K) return PHASE_TEXT.condensing;
   if (state.anneal && state.anneal.stage === 'hold' && state.anneal.holding && key !== 'gas' && key !== 'boiling') {
