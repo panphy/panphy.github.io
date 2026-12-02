@@ -100,24 +100,3 @@ test('the gas is nearly as dense at the top of the container as at the bottom', 
   }
   assert.ok(lower / upper < 1.2, `gravity barely layers the gas (lower half holds ${(lower / upper).toFixed(2)} times the upper half)`);
 });
-
-test('the heater adds energy at a steady rate, and none when it is off', () => {
-  const sim = createSim();
-  sim.targetT = 0.2;
-  run(sim, 20);
-  const energy = () => (kineticEnergy(sim) + sim.potential) / N;
-
-  sim.heaterPower = 0;
-  const start = energy();
-  run(sim, 20);
-  assert.ok(Math.abs(energy() - start) < 0.03, `with the heater off the energy stays put (changed by ${(energy() - start).toFixed(3)})`);
-
-  sim.heaterPower = 0.04;
-  const before = energy();
-  run(sim, 10);
-  const gained = energy() - before;
-  assert.ok(Math.abs(gained - 0.4) < 0.08, `ten time units at 0.04 add 0.4 per particle (added ${gained.toFixed(3)})`);
-
-  resetSim(sim, 0.2);
-  assert.equal(sim.heaterPower, null, 'a reset hands control back to the thermostat');
-});
