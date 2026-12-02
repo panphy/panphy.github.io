@@ -23,7 +23,7 @@
 
     function reset() {
       token += 1;
-      frame.querySelector('iframe')?.remove();
+      frame.querySelectorAll('iframe').forEach(node => node.remove());
       offline.hidden = true;
       play.hidden = false;
     }
@@ -40,14 +40,15 @@
       frame.appendChild(iframe);
       reachable().then(ok => {
         if (ok || mine !== token) return;
-        iframe.remove();
+        frame.querySelectorAll('iframe').forEach(node => node.remove());
         offline.hidden = false;
       });
     });
 
     if (slide) {
-      new MutationObserver(() => { if (!slide.classList.contains('active')) reset(); })
-        .observe(slide, { attributes: true, attributeFilter: ['class'] });
+      // Any change to the slide's class means it was left or reached (steps don't touch it), so the
+      // video resets even when the slide is left and reached again before the observer runs.
+      new MutationObserver(reset).observe(slide, { attributes: true, attributeFilter: ['class'] });
     }
   }
 
