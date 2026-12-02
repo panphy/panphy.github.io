@@ -226,24 +226,6 @@ a:hover {
   white-space: nowrap;
 }
 
-/* Phase badge on the simulation */
-.phase-badge {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--nav-bg);
-  border: 1px solid var(--nav-border);
-  font-weight: 800;
-  font-size: 0.9rem;
-  pointer-events: none;
-  z-index: 5;
-}
-
 .phase-dot {
   width: 12px;
   height: 12px;
@@ -253,10 +235,160 @@ a:hover {
   transition: background-color 0.3s ease;
 }
 
-.ff-badge {
+/* Readouts on the simulation */
+.sim-side {
   position: absolute;
-  top: 54px;
+  top: 14px;
   left: 14px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 196px;
+  max-height: calc(100% - 28px);
+  pointer-events: none;
+}
+
+.sim-info {
+  width: 100%;
+  padding: 0.55rem 0.75rem 0.4rem;
+  border: 1px solid var(--nav-border);
+  border-radius: 14px;
+  background: var(--nav-bg);
+  pointer-events: auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.readouts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.readouts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+}
+
+.readouts dt {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.readouts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.readouts .phase-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-body);
+  font-weight: 800;
+}
+
+.readouts .phase-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.readouts .readout-total {
+  margin: 0.1rem -0.4rem 0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--brand-soft), rgba(13, 148, 136, 0.12));
+}
+
+.readouts-heading {
+  margin: 0.45rem 0 0.15rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--text-main);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.readouts-heading .energy-units {
+  font-family: var(--font-mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.explain {
+  margin-top: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+
+.explain summary {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+  list-style: none;
+}
+
+.explain summary::-webkit-details-marker {
+  display: none;
+}
+
+.explain summary::before {
+  content: "";
+  width: 0;
+  height: 0;
+  margin-right: 0.4rem;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s ease;
+}
+
+.explain[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.explain summary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.explain-body {
+  padding-bottom: 0.35rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.explain-body p {
+  margin: 0;
+}
+
+.explain-body p + p {
+  margin-top: 0.4rem;
+  color: var(--text-secondary);
+}
+
+.ff-badge {
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--brand-soft);
@@ -442,25 +574,6 @@ a:hover {
   gap: 0.9rem;
 }
 
-.info-copy {
-  margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.5;
-  color: var(--text-main);
-}
-
-.info-copy--muted {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-}
-
-.control-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .card-title,
 .field-label {
   margin: 0;
@@ -473,54 +586,6 @@ a:hover {
 
 .field-label {
   font-size: 0.74rem;
-}
-
-/* Status */
-.status-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.status-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.55rem 0.4rem;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  min-width: 0;
-}
-
-.status-label {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.status-item strong {
-  font-family: var(--font-mono);
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: var(--text-main);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-}
-
-.status-item .phase-value {
-  font-family: var(--font-body);
-  font-weight: 800;
-}
-
-.status-item .phase-dot {
-  width: 10px;
-  height: 10px;
 }
 
 /* Heating: thermostat or heater */
@@ -628,10 +693,6 @@ a:hover {
 .temp-entry input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
-}
-
-.segmented--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* Heating curve */
@@ -763,51 +824,6 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* Energy */
-.energy-units {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.energy-readout {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.energy-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.55rem 0.4rem;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.energy-item span {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.energy-item strong {
-  font-family: var(--font-mono);
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: var(--text-main);
-}
-
-.energy-item--total {
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--brand-soft), rgba(13, 148, 136, 0.12));
-}
-
 /* Color mode */
 .segmented {
   display: grid;
@@ -817,6 +833,10 @@ a:hover {
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
+}
+
+.segmented--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .segmented button {
@@ -1036,11 +1056,9 @@ kbd {
     transform-origin: right center;
   }
 
-  .phase-badge {
+  .sim-side {
     top: 10px;
     left: 10px;
-    font-size: 0.8rem;
-    padding: 4px 10px;
   }
 
   #controlsPanel {

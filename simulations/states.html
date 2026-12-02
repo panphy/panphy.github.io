@@ -91,10 +91,29 @@
       <div id="simPanel" class="panel">
         <canvas id="simCanvas" tabindex="0" aria-label="3D view of the particles in a container with a piston lid. Drag or use the arrow keys to turn it; scroll, pinch or use the plus and minus keys to zoom."></canvas>
         <p id="loadStatus" class="load-status" hidden></p>
-        <div id="phaseBadge" class="phase-badge" data-phase="solid" aria-hidden="true">
-          <span class="phase-dot"></span><span id="phaseBadgeText">Solid</span>
+        <div class="sim-side">
+          <div class="sim-info">
+            <dl class="readouts">
+              <div><dt>Temperature</dt><dd id="tempVal">100 K</dd></div>
+              <div><dt>Phase</dt><dd id="phaseVal" class="phase-value" data-phase="solid"><span class="phase-dot" aria-hidden="true"></span><span id="phaseText">Solid</span></dd></div>
+              <div><dt>Volume</dt><dd id="volumeVal">1.0×</dd></div>
+            </dl>
+            <p class="readouts-heading">Energy per particle <span class="energy-units">/ ε</span></p>
+            <dl class="readouts">
+              <div><dt>Kinetic</dt><dd id="keVal">0.00</dd></div>
+              <div><dt>Potential</dt><dd id="peVal">0.00</dd></div>
+              <div class="readout-total"><dt>Total</dt><dd id="teVal">0.00</dd></div>
+            </dl>
+            <details id="explainNote" class="explain">
+              <summary>Explanation</summary>
+              <div class="explain-body">
+                <p id="phaseDetail">Particles are locked in a regular pattern and vibrate about fixed positions.</p>
+                <p>Kinetic energy sets the temperature. Potential energy comes from the forces between particles: it is most negative when they are held tightly together and rises as they are pulled apart during melting and boiling.</p>
+              </div>
+            </details>
+          </div>
+          <div id="fastForwardBadge" class="ff-badge" hidden>Fast-forward ×4</div>
         </div>
-        <div id="fastForwardBadge" class="ff-badge" hidden>Fast-forward ×4</div>
         <div class="sim-thermometer-overlay" aria-hidden="true">
           <div id="thermoWrap" class="thermo-wrap">
             <div class="thermometer">
@@ -120,28 +139,12 @@
           <h2>Controls</h2>
         </div>
 
-        <div class="control-card">
-          <div class="status-grid">
-            <div class="status-item">
-              <span class="status-label">Temperature</span>
-              <strong id="tempVal">100 K</strong>
-            </div>
-            <div class="status-item">
-              <span class="status-label">Phase</span>
-              <strong id="phaseVal" class="phase-value" data-phase="solid"><span class="phase-dot" aria-hidden="true"></span><span id="phaseText">Solid</span></strong>
-            </div>
-            <div class="status-item">
-              <span class="status-label">Volume</span>
-              <strong id="volumeVal">1.0×</strong>
-            </div>
-          </div>
-          <p id="phaseDetail" class="info-copy" aria-live="polite">Particles are locked in a regular pattern and vibrate about fixed positions.</p>
-        </div>
+        <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
 
         <section class="control-card" aria-labelledby="heatingHeading">
           <h3 id="heatingHeading" class="card-title">Heating</h3>
           <div class="segmented segmented--two" role="radiogroup" aria-labelledby="heatingHeading">
-            <button type="button" role="radio" aria-checked="true" data-heat-mode="thermostat" title="Set the temperature">Thermostat</button>
+            <button type="button" role="radio" aria-checked="true" data-heat-mode="thermostat" title="Holds the sample at a set temperature, like a large bath around it">Heat reservoir</button>
             <button type="button" role="radio" aria-checked="false" data-heat-mode="heater" tabindex="-1" title="Add or remove energy at a steady rate">Heater</button>
           </div>
 
@@ -181,30 +184,7 @@
             </div>
           </div>
 
-          <canvas id="curveCanvas" class="curve" role="img" aria-label="Graph of temperature against time"></canvas>
         </section>
-
-        <div class="control-card">
-          <div class="control-header">
-            <h3 class="card-title">Energy per particle</h3>
-            <span class="energy-units">units of ε</span>
-          </div>
-          <div class="energy-readout">
-            <div class="energy-item">
-              <span>Kinetic</span>
-              <strong id="keVal">0.00</strong>
-            </div>
-            <div class="energy-item">
-              <span>Potential</span>
-              <strong id="peVal">0.00</strong>
-            </div>
-            <div class="energy-item energy-item--total">
-              <span>Total</span>
-              <strong id="teVal">0.00</strong>
-            </div>
-          </div>
-          <p class="info-copy info-copy--muted">Kinetic energy sets the temperature. Potential energy comes from the forces between particles: it is most negative when they are held tightly together and rises as they are pulled apart during melting and boiling.</p>
-        </div>
 
         <div class="control-card">
           <h3 id="colorModeLabel" class="card-title">Color particles by</h3>
@@ -232,7 +212,7 @@
             <p>The 256 particles move by Newton&rsquo;s laws, worked out in small time steps. Two particles attract when they are a short distance apart and repel when they are pushed closer together, as simple atoms such as argon do. Nothing tells them to be a solid, a liquid or a gas: melting, boiling and freezing come from these forces and the temperature.</p>
             <p>A constant outside pressure pushes the lid down, as the air does on a real sample. The lid rests on a solid or liquid and rises when the sample boils.</p>
             <p>The substance is imaginary. The temperatures are scaled so that it melts near 300 K and boils near 625 K at this outside pressure. Energies are in units of &epsilon;, the energy needed to pull apart two particles that are the best distance from each other.</p>
-            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, many are at the surface, so melting and boiling are less sharp than in a real sample, and readings fluctuate. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The thermostat and the heater both work by adjusting every particle&rsquo;s speed, where a real sample is heated or cooled through its container. On its way to a new temperature the thermostat waits at each change of state until the sample has caught up. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
+            <p><strong>What the model leaves out.</strong> A real sample has vastly more particles. With only 256, many are at the surface, so melting and boiling are less sharp than in a real sample, and readings fluctuate. Particles more than a few diameters apart exert no force on each other, and gravity is adjusted just to keep the solid or liquid on the floor. The heat reservoir and the heater both work by adjusting every particle&rsquo;s speed, where a real sample is heated or cooled through its container. On its way to a new temperature the heat reservoir waits at each change of state until the sample has caught up. The volume is the room the solid or liquid lump takes up and, once the sample boils, all the room under the lid; the outside pressure is so high that the gas takes about thirty times the liquid&rsquo;s room, where a real gas at everyday pressure takes hundreds of times. The lines between particles mark close neighbors; they are not rods or chemical bonds. The motion is slowed down enormously.</p>
           </div>
         </details>
       </span>

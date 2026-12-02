@@ -78,8 +78,7 @@ const thermoTargetLine = document.querySelector('.thermometer-target-line');
 const meltMarker = $('meltMarker');
 const boilMarker = $('boilMarker');
 const thermoReadout = $('thermoReadout');
-const phaseBadge = $('phaseBadge');
-const phaseBadgeText = $('phaseBadgeText');
+const simInfo = document.querySelector('.sim-info');
 const phaseVal = $('phaseVal');
 const phaseText = $('phaseText');
 const phaseDetail = $('phaseDetail');
@@ -137,7 +136,7 @@ const state = {
   userZoom: 1,
   userInteracting: false,
   lastInteraction: 0,
-  viewReserve: 0,
+  viewReserve: 0, // width of the panel hidden behind the readouts and thermometer
   accumulator: 0
 };
 
@@ -318,9 +317,7 @@ function renderPhase() {
   const signature = info.label + '|' + info.detail;
   if (signature === shownPhase) return;
   shownPhase = signature;
-  phaseBadge.dataset.phase = info.data;
   phaseVal.dataset.phase = info.data;
-  phaseBadgeText.textContent = info.label;
   phaseText.textContent = info.label;
   phaseDetail.textContent = info.detail;
 }
@@ -569,12 +566,14 @@ function resize() {
   if (!width || !height) return;
   const panelRect = simPanel.getBoundingClientRect();
   const leftEdge = Math.min(thermoOverlay.getBoundingClientRect().left, meltMarker.getBoundingClientRect().left, boilMarker.getBoundingClientRect().left);
-  // Shift the view left so the container is centered in the space beside the
-  // thermometer instead of disappearing behind it.
-  state.viewReserve = clamp(panelRect.right - leftEdge + 8, 0, width * 0.45);
-  const reserve = state.viewReserve;
-  camera.aspect = (width + reserve) / height;
-  camera.setViewOffset(width + reserve, height, reserve, 0, width, height);
+  // Center the container in the space between the readouts and the
+  // thermometer instead of letting it disappear behind them.
+  const right = clamp(panelRect.right - leftEdge + 8, 0, width * 0.35);
+  const left = clamp(simInfo.getBoundingClientRect().right - panelRect.left + 8, 0, width * 0.35);
+  state.viewReserve = left + right;
+  const shift = Math.abs(right - left);
+  camera.aspect = (width + shift) / height;
+  camera.setViewOffset(width + shift, height, right > left ? shift : 0, 0, width, height);
   camera.updateProjectionMatrix();
   renderer.setSize(width, height, false);
 }
