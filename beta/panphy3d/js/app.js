@@ -1,0 +1,1706 @@
+/* PanPhy3D: the app. Holds the model (solid bodies and flat drawings), its undo history and the
+   selection; turns pointer gestures into geometry operations run by the kernel worker; and builds
+   the inspector. Lengths are millimeters.
+
+   The model is immutable: every change makes a new document that shares the unchanged bodies, so
+   undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
+   operation from the document it started on. */
+import * as THREE from 'three';
+import { createView } from './view.js';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js';
+import { createKernelClient } from './kernel.js';
+import { PRIM_DEFAULTS } from './kernel-core.js';
+import * as G from './geom.js';
+import { stlBinary, threeMf, download, autosave } from './files.js';
+import { icon, shapeArt } from './icons.js';
+
+const $ = (id) => document.getElementById(id);
+const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+// Body colors. None is close to the orange that marks what is selected.
+const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
+const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism']];
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon']];
+const PRIM_FIELDS = {
+  box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
+  cylinder: [['dia', 'Diameter'], ['h', 'Height']],
+  sphere: [['dia', 'Diameter']],
+  cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
+  torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
+  prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']]
+};
+const SNAPS = [0, 0.1, 0.5, 1, 5];
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const HANDLE_COLOR = '#F76808'; // matches --p3-select
+const HISTORY_LIMIT = 80;
+const NONE = { type: 'none' };
+const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
+const MESSAGES = {
+  FAILED: 'That did not work on this shape.',
+  ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
+};
+
+const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 } });
+
+const state = {
+  doc: emptyDoc(),
+  history: [],
+  at: 0,
+  sel: NONE,
+  tool: 'select', // select | rect | circle | poly | pick-merge | pick-subtract | pick-intersect
+  xmode: 'move', // what the handles of a selected object do: move | rotate
+  multi: false,
+  snap: 1,
+  live: null, // the pull, rounding or extrusion being adjusted
+  poly: null, // the polygon being drawn
+  previewM: null, // the transform shown while objects are dragged
+  busy: false, // a command has kept the kernel working for a moment
+  ready: false
+};
+state.history = [state.doc];
+
+const canvas = $('scene-canvas');
+const view = createView(canvas);
+const handles = createHandles(view);
+const kernel = createKernelClient();
+const payloads = new Map(); // shape key -> display mesh
+const fresh = new Set(); // keys made by the command in progress
+
+let nextId = 1;
+const newId = () => nextId++;
+const nameCount = {};
+function nextName(base) {
+  nameCount[base] = (nameCount[base] || 0) + 1;
+  return `${base} ${nameCount[base]}`;
+}
+let colorCount = 0;
+const nextColor = () => PALETTE[colorCount++ % PALETTE.length];
+
+// ---------- Small helpers ----------
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (name === 'html') el.innerHTML = value;
+    else el.setAttribute(name, value === true ? '' : value);
+  }
+  for (const child of children.flat()) if (child != null) el.append(child);
+  return el;
+}
+
+const bodyIn = (doc, id) => doc.bodies.find((b) => b.id === id);
+const body = (id) => bodyIn(state.doc, id);
+const meshOf = (b) => payloads.get(b.key);
+const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
+const kindName = (b) => (b.prim ? SOLIDS.find(([kind]) => kind === b.prim.kind)[1] : 'Solid');
+
+let toastTimer = 0;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+function report(error) {
+  toast(MESSAGES[error && error.message] || MESSAGES.FAILED);
+}
+
+// A rigid transform as kernel steps: a turn about the origin, then a move.
+function stepsFromMatrix(matrix) {
+  const t = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  matrix.decompose(t, q, new THREE.Vector3());
+  const steps = [];
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+  if (angle > 1e-9) {
+    const k = Math.sin(angle / 2) * (q.w < 0 ? -1 : 1);
+    steps.push({ r: { angle: (angle * 180) / Math.PI, axis: [q.x / k, q.y / k, q.z / k], center: [0, 0, 0] } });
+  }
+  if (t.lengthSq() > 1e-18) steps.push({ t: t.toArray() });
+  return steps;
+}
+
+const translation = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+function turnAbout(center, axis, degrees) {
+  return translation(center.x, center.y, center.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(axis, (degrees * Math.PI) / 180))
+    .multiply(translation(-center.x, -center.y, -center.z));
+}
+
+function boxOf(ids) {
+  return G.unionBox(ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox));
+}
+
+function centerOf(ids) {
+  const box = boxOf(ids);
+  return new THREE.Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
+}
+
+// ---------- Kernel calls and shape lifetime ----------
+
+async function op(name, args) {
+  const mesh = await kernel.call(name, args);
+  payloads.set(mesh.key, mesh);
+  fresh.add(mesh.key);
+  return mesh;
+}
+
+// Frees every shape that no document in the history still shows.
+function collect() {
+  const used = new Set(fresh);
+  const docs = [...state.history, state.doc];
+  if (state.live) docs.push(state.live.base);
+  for (const doc of docs) for (const b of doc.bodies) used.add(b.key);
+  const gone = [...payloads.keys()].filter((key) => !used.has(key));
+  if (!gone.length) return;
+  for (const key of gone) payloads.delete(key);
+  kernel.call('free', { keys: gone }).catch(() => {});
+}
+
+// Commands run one after another, so two kernel operations never interleave.
+let chain = Promise.resolve();
+function run(task) {
+  chain = chain.then(async () => {
+    // Say so when the kernel takes a moment, as the first operation after loading does.
+    const slow = setTimeout(() => {
+      state.busy = true;
+      updateChrome();
+    }, 350);
+    try {
+      await task();
+    } catch (error) {
+      report(error);
+      refresh();
+    } finally {
+      clearTimeout(slow);
+      if (state.busy) {
+        state.busy = false;
+        updateChrome();
+      }
+      fresh.clear();
+      collect();
+    }
+  });
+  return chain;
+}
+
+// ---------- Document and history ----------
+
+function setDoc(doc, record = true) {
+  state.doc = doc;
+  if (record) {
+    state.history.length = state.at + 1;
+    state.history.push(doc);
+    if (state.history.length > HISTORY_LIMIT) state.history.shift();
+    state.at = state.history.length - 1;
+    scheduleSave();
+  }
+  refresh();
+}
+
+function fixSelection() {
+  if (state.live) return;
+  const s = state.sel;
+  if (s.type === 'bodies') {
+    const ids = s.ids.filter(body);
+    state.sel = ids.length ? { type: 'bodies', ids } : NONE;
+  } else if (s.type === 'face' || s.type === 'edges') {
+    const b = body(s.bodyId);
+    if (!b) state.sel = NONE;
+    else if (b.key !== s.key) state.sel = { type: 'bodies', ids: [b.id] };
+  } else if (s.type === 'sketch' && !state.doc.sketches.some((k) => k.id === s.id)) {
+    state.sel = NONE;
+  }
+}
+
+let shownBed = null;
+function refresh() {
+  fixSelection();
+  if (shownBed !== state.doc.bed) {
+    shownBed = state.doc.bed;
+    view.setBed(shownBed);
+  }
+  view.setBodies(state.doc.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
+  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
+  showSelection();
+}
+
+function showSelection() {
+  const s = state.sel;
+  const changed = state.live && state.live.value !== 0;
+  if (s.type === 'bodies') view.setSelection({ bodies: s.ids });
+  else if (s.type === 'face') view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face } });
+  else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
+  else view.setSelection(null);
+  updateHandles();
+  renderInspector();
+  updateChrome();
+}
+
+function select(sel) {
+  endLive();
+  state.sel = sel;
+  refresh();
+}
+
+// ---------- Handles ----------
+
+// The drawing being pulled: still in the document, or held by the live extrusion.
+function activeSketch() {
+  if (state.sel.type !== 'sketch') return null;
+  if (state.live && state.live.kind === 'extrude') return state.live.sketch;
+  return state.doc.sketches.find((k) => k.id === state.sel.id) || null;
+}
+
+function opHandle(base, dir) {
+  const value = state.live ? state.live.value : 0;
+  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true };
+}
+
+function updateHandles() {
+  const s = state.sel;
+  const list = [];
+  if (state.ready && state.tool === 'select') {
+    if (s.type === 'bodies') {
+      const center = centerOf(s.ids);
+      if (state.previewM) center.applyMatrix4(state.previewM);
+      const move = state.xmode === 'move';
+      for (const axis of ['x', 'y', 'z']) list.push({ id: (move ? 'm' : 'r') + axis, kind: move ? 'arrow' : 'ring', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
+    } else if (s.type === 'face' && s.planar) {
+      list.push(opHandle(V(s.point), V(s.n)));
+    } else if (s.type === 'edges') {
+      list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
+    } else if (s.type === 'sketch') {
+      const sketch = activeSketch();
+      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
+    }
+  }
+  handles.set(list);
+}
+
+// The number shown beside what is being dragged.
+const label = { text: null, where: null, error: false };
+function setLabel(text, where, error = false) {
+  label.text = text;
+  label.where = where || null;
+  label.error = error;
+  view.invalidate();
+}
+view.onBeforeRender(() => {
+  const el = $('value-label');
+  let spot = null;
+  if (label.text) {
+    if (label.where) spot = label.where();
+    else {
+      const item = handles.items().find((it) => it.id === 'op') || handles.items()[0];
+      if (item) spot = handles.tip(item);
+    }
+  }
+  el.hidden = !spot;
+  if (!spot) return;
+  el.textContent = label.text;
+  el.classList.toggle('is-error', label.error);
+  el.style.transform = `translate(calc(${spot.x}px - 50%), calc(${spot.y}px - 50%))`;
+});
+
+// ---------- Live operations: pull a face, round edges, pull a drawing ----------
+
+function beginLive() {
+  if (state.live) return state.live;
+  const s = state.sel;
+  let live;
+  if (s.type === 'face' && s.planar) live = { kind: 'pull', bodyId: s.bodyId };
+  else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
+  else if (s.type === 'sketch') {
+    const sketch = state.doc.sketches.find((k) => k.id === s.id);
+    if (!sketch) return null;
+    const hosted = sketch.host != null && body(sketch.host);
+    live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
+  } else return null;
+  state.live = { ...live, base: state.doc, value: 0, want: null, busy: false, at: null, waiters: [] };
+  return state.live;
+}
+
+function liveCall(live, value) {
+  const s = state.sel;
+  if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
+  if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
+  const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
+  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host }];
+}
+
+function liveDoc(live, mesh) {
+  const base = live.base;
+  if (!mesh) return base;
+  if (live.kind !== 'extrude') return withBody(base, live.bodyId, { key: mesh.key, prim: null });
+  const sketches = base.sketches.filter((k) => k.id !== live.sketch.id);
+  if (!live.isNew) return { ...withBody(base, live.bodyId, { key: mesh.key, prim: null }), sketches };
+  if (!live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
+  return { ...base, sketches, bodies: [...base.bodies, { id: live.bodyId, name: live.name, color: live.color, key: mesh.key, prim: null }] };
+}
+
+function liveLabel(live, value) {
+  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
+}
+
+// Asks for the operation at a new value. Only the newest request is worth running.
+function liveSet(value) {
+  const live = beginLive();
+  if (!live) return;
+  live.want = value;
+  if (!live.busy) pump(live);
+}
+
+async function pump(live) {
+  live.busy = true;
+  while (live.want !== null && state.live === live) {
+    const value = live.want;
+    live.want = null;
+    try {
+      let mesh = null;
+      if (value !== 0) {
+        mesh = await kernel.call(...liveCall(live, value));
+        if (state.live !== live) {
+          kernel.call('free', { keys: [mesh.key] }).catch(() => {});
+          break;
+        }
+        payloads.set(mesh.key, mesh);
+      }
+      live.value = value;
+      state.doc = liveDoc(live, mesh);
+      refresh();
+      collect();
+      if (label.text) setLabel(liveLabel(live, value));
+    } catch (error) {
+      if (state.live !== live) break;
+      const why = live.kind === 'fillet' ? 'Too large for this edge' : error.message === 'EMPTY' ? 'Nothing would be left' : 'Not possible here';
+      if (label.text) setLabel(why, null, true);
+      else toast(`${why}.`);
+      renderInspector();
+    }
+  }
+  live.busy = false;
+  for (const done of live.waiters.splice(0)) done();
+}
+
+// Writes the live result into the history: one undo step, however often it is adjusted.
+function settle(live) {
+  if (live.value === 0) {
+    if (live.at !== null) {
+      state.history.splice(live.at, 1);
+      state.at = live.at - 1;
+      live.at = null;
+    }
+  } else if (live.at === null) {
+    state.history.length = state.at + 1;
+    state.history.push(state.doc);
+    if (state.history.length > HISTORY_LIMIT) state.history.shift();
+    state.at = state.history.length - 1;
+    live.at = state.at;
+  } else {
+    state.history[live.at] = state.doc;
+  }
+  scheduleSave();
+}
+
+async function liveCommit() {
+  const live = state.live;
+  if (!live) return;
+  if (live.busy) await new Promise((resolve) => live.waiters.push(resolve));
+  if (state.live !== live) return;
+  settle(live);
+  updateChrome();
+}
+
+function endLive() {
+  const live = state.live;
+  if (!live) return;
+  live.want = null;
+  settle(live);
+  state.live = null;
+  if (live.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
+  collect();
+}
+
+// ---------- Commands ----------
+
+// Where a new solid lands: on the bed under the middle of the view, clear of what is there.
+function landingSpot() {
+  const bed = state.doc.bed;
+  let x = Math.max(-bed.w / 2, Math.min(bed.w / 2, G.snapTo(view.cam.target.x, 5)));
+  const y = Math.max(-bed.d / 2, Math.min(bed.d / 2, G.snapTo(view.cam.target.y, 5)));
+  const taken = (px) => state.doc.bodies.some((b) => {
+    const box = meshOf(b).bbox;
+    return Math.abs((box[0] + box[3]) / 2 - px) < 2 && Math.abs((box[1] + box[4]) / 2 - y) < 2;
+  });
+  for (let i = 0; i < 12 && taken(x); i++) x += 30;
+  return [x, y];
+}
+
+function addSolid(kind) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    const p = { ...PRIM_DEFAULTS[kind] };
+    const [x, y] = landingSpot();
+    const m = translation(x, y, 0);
+    const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
+    const made = { id: newId(), name: nextName(SOLIDS.find(([k]) => k === kind)[1]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
+    state.sel = { type: 'bodies', ids: [made.id] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+  });
+}
+
+function addSketch(plane, profile, host) {
+  return run(async () => {
+    endLive();
+    const sketch = { id: newId(), plane, profile, host };
+    state.sel = { type: 'sketch', id: sketch.id };
+    setTool('select', false);
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// Applies a rigid transform to each body; matrixFor(body) may return null to leave one alone.
+function transformEach(ids, matrixFor) {
+  return run(async () => {
+    endLive();
+    let doc = state.doc;
+    for (const id of ids) {
+      const b = bodyIn(doc, id);
+      const matrix = b && matrixFor(b);
+      const steps = matrix ? stepsFromMatrix(matrix) : [];
+      if (!steps.length) continue;
+      const mesh = await op('xform', { key: b.key, steps });
+      const prim = b.prim ? { ...b.prim, m: matrix.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).toArray() } : null;
+      doc = withBody(doc, id, { key: mesh.key, prim });
+    }
+    if (doc !== state.doc) setDoc(doc);
+  }).finally(() => {
+    state.previewM = null;
+    view.previewTransform([], null);
+    updateHandles();
+  });
+}
+
+const transformBodies = (ids, matrix) => transformEach(ids, () => matrix);
+
+function dropToBed() {
+  return transformEach(selectedIds(), (b) => translation(0, 0, -meshOf(b).bbox[2]));
+}
+
+function setPrim(id, name, value) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b || !b.prim) return;
+    const p = { ...b.prim.p, [name]: value };
+    if (b.prim.kind === 'torus' && p.tube >= p.dia) {
+      toast('The tube must be thinner than the ring.');
+      return renderInspector();
+    }
+    const mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
+    setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }));
+  });
+}
+
+// A changed solid has no dimensions of its own left, so it scales as a whole.
+function scaleBody(id, k) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b || !(k > 0)) return;
+    const box = meshOf(b).bbox;
+    const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center: [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]] } }] });
+    setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
+  });
+}
+
+function duplicate() {
+  return run(async () => {
+    endLive();
+    const ids = selectedIds();
+    if (!ids.length) return;
+    const shift = translation(10, 10, 0);
+    const made = [];
+    for (const id of ids) {
+      const b = body(id);
+      const mesh = await op('xform', { key: b.key, steps: stepsFromMatrix(shift) });
+      const prim = b.prim ? { ...b.prim, m: shift.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).toArray() } : null;
+      made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+  });
+}
+
+function remove() {
+  return run(async () => {
+    endLive();
+    const s = state.sel;
+    if (s.type === 'bodies') {
+      const gone = new Set(s.ids);
+      state.sel = NONE;
+      setDoc({ ...state.doc, bodies: state.doc.bodies.filter((b) => !gone.has(b.id)) });
+    } else if (s.type === 'sketch') {
+      state.sel = NONE;
+      setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== s.id) });
+    }
+  });
+}
+
+// Merge, subtract or intersect: the first body is kept and takes the result.
+function combine(kind, ids) {
+  return run(async () => {
+    endLive();
+    const list = ids.map(body).filter(Boolean);
+    if (list.length < 2) return;
+    let mesh;
+    try {
+      mesh = await op('bool', { op: BOOL_OPS[kind], keys: list.map((b) => b.key) });
+    } catch (error) {
+      if (error.message !== 'EMPTY') throw error;
+      return toast(kind === 'intersect' ? 'These objects do not overlap.' : 'Nothing would be left.');
+    }
+    const [first, ...rest] = list;
+    const gone = new Set(rest.map((b) => b.id));
+    state.sel = { type: 'bodies', ids: [first.id] };
+    const doc = withBody(state.doc, first.id, { key: mesh.key, prim: null });
+    setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)) });
+  });
+}
+
+function boolButton(kind) {
+  const ids = selectedIds();
+  if (ids.length >= 2) combine(kind, ids);
+  else if (ids.length === 1) setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
+}
+
+function setColor(id, color) {
+  return run(async () => setDoc(withBody(state.doc, id, { color })));
+}
+
+function setBed(patch) {
+  return run(async () => setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } }));
+}
+
+function step(by) {
+  return run(async () => {
+    endLive();
+    const at = state.at + by;
+    if (at < 0 || at >= state.history.length) return;
+    state.at = at;
+    state.doc = state.history[at];
+    scheduleSave();
+    refresh();
+  });
+}
+
+function nudge(dx, dy, dz) {
+  const ids = selectedIds();
+  if (!ids.length) return;
+  const d = state.snap || 1;
+  transformBodies(ids, translation(dx * d, dy * d, dz * d));
+}
+
+// ---------- Tools ----------
+
+function setTool(tool, redraw = true) {
+  state.tool = tool;
+  state.poly = null;
+  view.setDraft(null);
+  view.setHover(null);
+  hoverKey = '';
+  if (redraw) {
+    updateHandles();
+    updateChrome();
+  }
+}
+
+function setMode(mode) {
+  state.xmode = mode;
+  updateHandles();
+  updateChrome();
+}
+
+// What a tap at (x, y) would select. With one object in focus its faces and edges come first.
+function targetAt(x, y, touch, additive) {
+  const s = state.sel;
+  const hit = view.pick(x, y);
+  const sketch = view.pickSketch(x, y);
+  const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
+  if (focus != null) {
+    const edge = view.pickEdge(x, y, focus, touch ? 16 : 9);
+    if (edge) return { type: 'edge', id: focus, edge: edge.edge };
+    if (hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
+  }
+  if (sketch && !(hit && hit.distance < sketch.distance - 0.1)) return { type: 'sketch', id: sketch.id };
+  if (hit) return { type: 'body', id: hit.id };
+  return NONE;
+}
+
+function tap(pos, touch, shift) {
+  if (state.tool === 'poly') return polyTap(pos, touch);
+  if (state.tool.startsWith('pick-')) {
+    const kind = state.tool.slice(5);
+    const ids = selectedIds();
+    const hit = view.pick(pos.x, pos.y);
+    setTool('select');
+    if (hit && ids.length && !ids.includes(hit.id)) combine(kind, [...ids, hit.id]);
+    return undefined;
+  }
+  if (state.tool !== 'select') return undefined;
+  const additive = shift || state.multi;
+  const target = targetAt(pos.x, pos.y, touch, additive);
+  endLive();
+  const s = state.sel;
+  if (target.type === 'edge') {
+    const b = body(target.id);
+    const had = s.type === 'edges' && s.bodyId === b.id ? s.edges : [];
+    const edges = had.includes(target.edge) ? had.filter((e) => e !== target.edge) : [...had, target.edge];
+    state.sel = edges.length
+      ? { type: 'edges', bodyId: b.id, key: b.key, edges, chamfer: s.type === 'edges' && s.chamfer, frame: G.edgeFrame(meshOf(b), edges[edges.length - 1]) }
+      : { type: 'bodies', ids: [b.id] };
+  } else if (target.type === 'face') {
+    const b = body(target.id);
+    const same = s.type === 'face' && s.bodyId === b.id && s.face === target.hit.face;
+    state.sel = same
+      ? { type: 'bodies', ids: [b.id] }
+      : { type: 'face', bodyId: b.id, key: b.key, face: target.hit.face, planar: target.hit.planar, point: target.hit.point.toArray(), n: G.planeFrom(target.hit.point.toArray(), target.hit.normal.toArray()).n };
+  } else if (target.type === 'body') {
+    if (additive) {
+      const ids = selectedIds();
+      const next = ids.includes(target.id) ? ids.filter((id) => id !== target.id) : [...ids, target.id];
+      state.sel = next.length ? { type: 'bodies', ids: next } : NONE;
+    } else state.sel = { type: 'bodies', ids: [target.id] };
+  } else if (target.type === 'sketch') {
+    state.sel = { type: 'sketch', id: target.id };
+  } else if (!additive) {
+    state.sel = NONE;
+  }
+  refresh();
+  return undefined;
+}
+
+// ---------- Drawing flat shapes ----------
+
+// The plane a drawing starts on: the flat face under the pointer, or the bed.
+function drawSurface(pos) {
+  const hit = view.pick(pos.x, pos.y);
+  if (hit) {
+    if (!hit.planar) {
+      toast('Draw on a flat face or on the bed.');
+      return null;
+    }
+    return { plane: G.planeFrom(hit.point.toArray(), hit.normal.toArray()), host: hit.id };
+  }
+  return view.planePoint(pos.x, pos.y, new THREE.Vector3(), AXES.z) ? { plane: G.GROUND, host: null } : null;
+}
+
+function planeUV(plane, pos) {
+  const point = view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n));
+  if (!point) return null;
+  const [u, v] = G.toPlane(plane, point.toArray());
+  return [G.snapTo(u, state.snap), G.snapTo(v, state.snap)];
+}
+
+function drawGesture(start) {
+  const surface = drawSurface(start);
+  const a = surface && planeUV(surface.plane, start);
+  if (!a) return idleGesture();
+  const { plane, host } = surface;
+  let profile = null;
+  let at = start;
+  return {
+    type: 'draw',
+    move(pos) {
+      const b = planeUV(plane, pos);
+      if (!b) return;
+      at = pos;
+      if (state.tool === 'rect') {
+        const w = Math.abs(b[0] - a[0]);
+        const height = Math.abs(b[1] - a[1]);
+        profile = w > 0 && height > 0 ? { kind: 'rect', cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w, h: height } : null;
+      } else {
+        const r = G.snapTo(Math.hypot(b[0] - a[0], b[1] - a[1]), state.snap);
+        profile = r > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r } : null;
+      }
+      view.setDraft(profile ? { plane, profile } : null);
+      setLabel(profile ? G.profileLabel(profile) : null, () => ({ x: at.x, y: at.y - 34 }));
+    },
+    end() {
+      this.cancel();
+      if (profile) addSketch(plane, profile, host);
+    },
+    cancel() {
+      view.setDraft(null);
+      setLabel(null);
+    }
+  };
+}
+
+function polyDraft(hover) {
+  const poly = state.poly;
+  if (!poly) return;
+  const pts = hover ? [...poly.pts, hover] : poly.pts;
+  const first = V(G.fromPlane(poly.plane, ...poly.pts[0]));
+  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 } });
+}
+
+function polyTap(pos, touch) {
+  if (!state.poly) {
+    const surface = drawSurface(pos);
+    if (!surface) return;
+    state.poly = { ...surface, pts: [] };
+  }
+  const poly = state.poly;
+  const uv = planeUV(poly.plane, pos);
+  if (!uv) return;
+  if (poly.pts.length >= 3) {
+    const first = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[0])));
+    if (Math.hypot(first.x - pos.x, first.y - pos.y) < (touch ? 22 : 12)) {
+      polyClose();
+      return;
+    }
+  }
+  const last = poly.pts[poly.pts.length - 1];
+  if (!last || last[0] !== uv[0] || last[1] !== uv[1]) poly.pts.push(uv);
+  polyDraft(null);
+  updateChrome();
+}
+
+function polyClose() {
+  const poly = state.poly;
+  if (!poly) return;
+  const area = poly.pts.length >= 3 ? G.polygonArea(poly.pts) : 0;
+  if (Math.abs(area) < 1e-6) return toast('A shape needs at least three corners.');
+  if (G.crossesItself(poly.pts)) return toast('The outline crosses itself.');
+  addSketch(poly.plane, { kind: 'poly', pts: area > 0 ? poly.pts : poly.pts.slice().reverse() }, poly.host);
+  return undefined;
+}
+
+// ---------- Pointer gestures ----------
+
+const pointers = new Map();
+let gesture = null;
+
+const local = (event) => {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+};
+const idleGesture = () => ({ type: 'idle', move() {}, end() {}, cancel() {} });
+const cursor = (name) => { canvas.dataset.cursor = name; };
+
+function orbitGesture(start, pan) {
+  let last = start;
+  return {
+    type: 'look',
+    move(pos) {
+      if (pan) view.pan(pos.x - last.x, pos.y - last.y);
+      else view.orbit(pos.x - last.x, pos.y - last.y);
+      last = pos;
+    },
+    end() {},
+    cancel() {}
+  };
+}
+
+function pinchGesture() {
+  const read = () => {
+    const [a, b] = [...pointers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  let last = read();
+  return {
+    type: 'pinch',
+    move() {
+      if (pointers.size < 2) return;
+      const now = read();
+      view.pan(now.x - last.x, now.y - last.y);
+      if (last.d > 0 && now.d > 0) view.zoomAt(last.d / now.d, now.x, now.y);
+      last = now;
+    },
+    end() {},
+    cancel() {}
+  };
+}
+
+// Dragging a selected object slides it over the bed.
+function bodyDragGesture(hit) {
+  const ids = selectedIds().slice();
+  const from = hit.point.clone();
+  let dx = 0;
+  let dy = 0;
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = view.planePoint(pos.x, pos.y, from, AXES.z);
+      if (!to || to.distanceTo(view.camera.position) > view.cam.dist * 25) return;
+      at = pos;
+      dx = G.snapTo(to.x - from.x, state.snap);
+      dy = G.snapTo(to.y - from.y, state.snap);
+      state.previewM = translation(dx, dy, 0);
+      view.previewTransform(ids, state.previewM);
+      updateHandles();
+      setLabel(`${G.fmt(dx)}, ${G.fmt(dy)} mm`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      transformBodies(ids, translation(dx, dy, 0));
+    },
+    cancel() {
+      stop();
+      state.previewM = null;
+      view.previewTransform([], null);
+      updateHandles();
+    }
+  };
+}
+
+function moveGesture(handle, start) {
+  const ids = selectedIds().slice();
+  const origin = handle.origin.clone();
+  const dir = handle.dir;
+  const from = axisParam(view.ray(start.x, start.y), origin, dir);
+  let d = 0;
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, dir);
+      if (now == null) return;
+      d = G.snapTo(now - from, state.snap);
+      state.previewM = translation(dir.x * d, dir.y * d, dir.z * d);
+      view.previewTransform(ids, state.previewM);
+      updateHandles();
+      setLabel(`${G.fmt(d)} mm`);
+    },
+    end() {
+      stop();
+      transformBodies(ids, translation(dir.x * d, dir.y * d, dir.z * d));
+    },
+    cancel() {
+      stop();
+      state.previewM = null;
+      view.previewTransform([], null);
+      updateHandles();
+    }
+  };
+}
+
+function rotateGesture(handle, start) {
+  const ids = selectedIds().slice();
+  const center = handle.origin.clone();
+  const axis = handle.dir;
+  const middle = view.toScreen(center);
+  // A turn about an axis pointing at the viewer looks counterclockwise on screen.
+  const facing = new THREE.Vector3().subVectors(view.camera.position, center).dot(axis) >= 0 ? 1 : -1;
+  let previous = Math.atan2(middle.y - start.y, start.x - middle.x);
+  let swept = 0;
+  let angle = 0;
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = Math.atan2(middle.y - pos.y, pos.x - middle.x);
+      swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
+      previous = now;
+      angle = G.snapTo((swept * facing * 180) / Math.PI, state.snap ? 5 : 1);
+      state.previewM = turnAbout(center, axis, angle);
+      view.previewTransform(ids, state.previewM);
+      setLabel(`${G.fmt(angle)}°`);
+    },
+    end() {
+      stop();
+      transformBodies(ids, turnAbout(center, axis, angle));
+    },
+    cancel() {
+      stop();
+      state.previewM = null;
+      view.previewTransform([], null);
+    }
+  };
+}
+
+// The orange arrow: pull a face or a drawing, or round the selected edges.
+function opGesture(handle, start) {
+  const before = state.live ? state.live.value : 0;
+  const rounding = state.sel.type === 'edges';
+  const stepSize = rounding && state.snap ? Math.min(state.snap, 0.5) : state.snap;
+  const from = axisParam(view.ray(start.x, start.y), handle.base, handle.dir);
+  let value = before;
+  handles.setActive('op');
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), handle.base, handle.dir);
+      if (now == null) return;
+      let next = G.snapTo(before + now - from, stepSize);
+      if (rounding) next = Math.max(0, next);
+      if (next === value) return;
+      value = next;
+      setLabel(liveLabel(beginLive(), value));
+      liveSet(value);
+    },
+    end() {
+      handles.setActive(null);
+      liveCommit().then(() => setLabel(null));
+    },
+    cancel() {
+      handles.setActive(null);
+      setLabel(null);
+      liveSet(before);
+      liveCommit();
+    }
+  };
+}
+
+// A press becomes a drag only once it moves, so a tap on a handle still reaches the face or edge
+// under it.
+function startGesture(pos, event) {
+  const touch = event.pointerType === 'touch';
+  view.setHover(null);
+  hoverKey = '';
+  if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos);
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
+}
+
+// A press that has started to move: drag the handle under it, slide the selected object, or look
+// around.
+function promote(pending) {
+  const handle = pending.handle;
+  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'ring' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
+  if (state.tool === 'select' && state.xmode === 'move' && !pending.shift && state.sel.type === 'bodies') {
+    const hit = view.pick(pending.start.x, pending.start.y);
+    if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
+  }
+  return orbitGesture(pending.start, pending.shift);
+}
+
+function cancelGesture() {
+  if (gesture && gesture.cancel) gesture.cancel();
+  gesture = null;
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  canvas.dataset.pointerFocus = '';
+  if (!state.ready) return;
+  // Capture keeps a drag alive outside the canvas. It can be refused (a pointer that is already
+  // gone), and the drag then simply ends at the canvas edge.
+  try { canvas.setPointerCapture(event.pointerId); } catch { /* not captured */ }
+  const pos = local(event);
+  pointers.set(event.pointerId, pos);
+  if (pointers.size === 2) {
+    cancelGesture();
+    gesture = pinchGesture();
+  } else if (pointers.size === 1) {
+    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true) : startGesture(pos, event);
+  }
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!pointers.has(event.pointerId)) {
+    if (event.pointerType === 'mouse') hover(local(event));
+    return;
+  }
+  const pos = local(event);
+  pointers.set(event.pointerId, pos);
+  if (!gesture) return;
+  if (gesture.type === 'pinch') return void gesture.move();
+  if (pointers.size > 1) return;
+  if (gesture.type === 'pending') {
+    if (Math.hypot(pos.x - gesture.start.x, pos.y - gesture.start.y) < (gesture.touch ? 9 : 5)) return;
+    gesture = promote(gesture);
+  }
+  gesture.move(pos);
+});
+
+function release(event, cancelled) {
+  if (!pointers.delete(event.pointerId)) return;
+  if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  if (!gesture) return;
+  if (gesture.type === 'pinch' || cancelled) {
+    cancelGesture();
+    // A finger still down after a pinch must not start dragging things.
+    if (pointers.size) gesture = idleGesture();
+    return;
+  }
+  if (pointers.size) return;
+  const done = gesture;
+  gesture = null;
+  if (done.type === 'pending') tap(done.start, done.touch, done.shift);
+  else done.end();
+}
+canvas.addEventListener('pointerup', (event) => release(event, false));
+canvas.addEventListener('pointercancel', (event) => release(event, true));
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+canvas.addEventListener('blur', () => delete canvas.dataset.pointerFocus);
+canvas.addEventListener('dblclick', () => { if (state.tool === 'poly') polyClose(); });
+
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  if (!state.ready) return;
+  const pos = local(event);
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+  view.zoomAt(Math.exp(delta * (event.ctrlKey ? 0.01 : 0.0015)), pos.x, pos.y);
+}, { passive: false });
+
+// Trackpad pinch in Safari.
+let pinchScale = 1;
+canvas.addEventListener('gesturestart', (event) => { event.preventDefault(); pinchScale = event.scale || 1; });
+canvas.addEventListener('gesturechange', (event) => {
+  event.preventDefault();
+  if (pointers.size || !event.scale) return;
+  view.zoomAt(pinchScale / event.scale, view.size.w / 2, view.size.h / 2);
+  pinchScale = event.scale;
+});
+
+// Mouse only: show what a click would select.
+let hoverKey = '';
+let hoverPos = null;
+let hoverFrame = 0;
+function hover(pos) {
+  hoverPos = pos;
+  if (!hoverFrame) hoverFrame = requestAnimationFrame(showHover);
+}
+function showHover() {
+  hoverFrame = 0;
+  if (!state.ready || gesture) return;
+  const { x, y } = hoverPos;
+  let key = '';
+  let mark = null;
+  let shape = '';
+  if (state.tool === 'select') {
+    if (handles.pick(x, y, false)) shape = 'grab';
+    else {
+      const target = targetAt(x, y, false, state.multi);
+      if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
+      else if (target.type === 'face') { key = `f${target.id}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
+      else if (target.type === 'edge') { key = `e${target.id}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
+      if (target.type !== 'none') shape = 'pointer';
+    }
+  } else if (state.tool === 'poly' && state.poly) {
+    polyDraft(planeUV(state.poly.plane, hoverPos));
+    shape = 'draw';
+  } else if (state.tool.startsWith('pick-')) {
+    const hit = view.pick(x, y);
+    if (hit && !selectedIds().includes(hit.id)) { key = `b${hit.id}`; mark = { body: hit.id }; shape = 'pointer'; }
+  } else shape = 'draw';
+  cursor(shape);
+  if (key !== hoverKey) {
+    hoverKey = key;
+    view.setHover(mark);
+  }
+}
+
+// ---------- Inspector ----------
+
+let inspectorKey = null;
+let syncs = [];
+let fieldCount = 0;
+
+function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole }) {
+  const id = `field-${++fieldCount}`;
+  const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  let waiting = false;
+  const sync = () => {
+    waiting = false;
+    if (document.activeElement === input) return;
+    input.value = G.fmt(get(), digits);
+    input.removeAttribute('aria-invalid');
+  };
+  input.addEventListener('change', () => {
+    const value = parseFloat(input.value.replace(',', '.'));
+    if (!Number.isFinite(value) || value < min || value > max) return input.setAttribute('aria-invalid', 'true');
+    input.removeAttribute('aria-invalid');
+    waiting = true;
+    return set(whole ? Math.round(value) : value);
+  });
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') input.blur();
+  });
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('blur', () => { if (!waiting && !input.hasAttribute('aria-invalid')) sync(); });
+  syncs.push(sync);
+  sync();
+  return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title }, text),
+    h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
+}
+
+function segmented(options, get, set, extra = '') {
+  const el = h('div', { class: `seg ${extra}`, style: `--n:${options.length}`, role: 'group' });
+  for (const [value, text, title] of options) {
+    const button = h('button', { type: 'button', title }, text);
+    button.addEventListener('click', () => set(value));
+    const sync = () => button.setAttribute('aria-pressed', String(get() === value));
+    syncs.push(sync);
+    sync();
+    el.append(button);
+  }
+  return el;
+}
+
+function card(title, ...children) {
+  return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
+}
+
+function readings(rows) {
+  const list = h('dl', { class: 'readings' });
+  for (const [name, get] of rows) {
+    const value = h('dd', { class: 'ds-readout' });
+    const sync = () => { value.textContent = get(); };
+    syncs.push(sync);
+    sync();
+    list.append(h('div', { class: 'reading' }, h('dt', {}, name), value));
+  }
+  return list;
+}
+
+function action(name, text, onClick, extra = '') {
+  const button = h('button', { type: 'button', class: `mini-tool ${extra}`, html: `${icon(name)}<span>${text}</span>` });
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+const sizeText = (box) => `${G.fmt(box[3] - box[0])} × ${G.fmt(box[4] - box[1])} × ${G.fmt(box[5] - box[2])} mm`;
+
+function bodyCards(id) {
+  const get = () => body(id);
+  const box = () => meshOf(get()).bbox;
+  const b = get();
+  const swatch = h('span', { class: 'insp-swatch' });
+  const title = h('p', { class: 'insp-title' });
+  syncs.push(() => {
+    swatch.style.setProperty('--c', get().color);
+    title.textContent = get().name;
+  });
+  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
+  PALETTE.forEach((color, index) => {
+    const button = h('button', { type: 'button', class: 'swatch', style: `--c:${color}`, 'aria-label': `Color ${index + 1}` });
+    button.addEventListener('click', () => setColor(id, color));
+    syncs.push(() => button.setAttribute('aria-pressed', String(get().color === color)));
+    swatches.append(button);
+  });
+
+  let size;
+  if (b.prim) {
+    size = card('Size', PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
+      label: text,
+      unit: name === 'sides' ? '' : 'mm',
+      whole: name === 'sides',
+      digits: name === 'sides' ? 0 : 2,
+      min: name === 'sides' ? 3 : name === 'top' ? 0 : 0.1,
+      max: name === 'sides' ? 48 : 2000,
+      get: () => get().prim.p[name],
+      set: (value) => setPrim(id, name, value)
+    })));
+  } else {
+    const note = 'A reshaped solid keeps its proportions: changing one size scales the whole object.';
+    size = card('Size', [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
+      label: text, title: note, min: 0.1, max: 2000,
+      get: () => box()[axis + 3] - box()[axis],
+      set: (value) => scaleBody(id, value / (box()[axis + 3] - box()[axis]))
+    })));
+  }
+
+  const moveTo = (axis, value) => {
+    const k = box();
+    const now = axis === 2 ? k[2] : (k[axis] + k[axis + 3]) / 2;
+    const d = [0, 0, 0];
+    d[axis] = value - now;
+    transformBodies([id], translation(...d));
+  };
+  const onBed = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('drop')}<span>Place on the bed</span>` });
+  onBed.addEventListener('click', dropToBed);
+  const position = card('Position',
+    numField({ label: 'X', title: 'Center, left to right', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
+    numField({ label: 'Y', title: 'Center, front to back', get: () => (box()[1] + box()[4]) / 2, set: (v) => moveTo(1, v) }),
+    numField({ label: 'Z', title: 'Height of the underside above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
+    onBed);
+
+  const turns = h('div', { class: 'turn-row' });
+  for (const axis of ['x', 'y', 'z']) {
+    const button = h('button', { type: 'button', class: 'btn-secondary', title: `Turn 90° about the ${axis.toUpperCase()} axis`, html: `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span><span>90°</span>` });
+    button.addEventListener('click', () => transformBodies([id], turnAbout(centerOf([id]), AXES[axis], 90)));
+    turns.append(button);
+  }
+
+  const head = h('section', { class: 'icard icard-top' },
+    h('div', { class: 'insp-head' }, swatch, h('div', {}, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
+  return [
+    head,
+    size,
+    position,
+    card('Turn', turns),
+    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => `${G.fmt(meshOf(get()).volume / 1000)} cm³`]]),
+      h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
+  ];
+}
+
+function groupCards(ids) {
+  const list = h('ol', { class: 'multi-list' });
+  for (const id of ids) {
+    const b = body(id);
+    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name));
+  }
+  return [
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list,
+      h('div', { class: 'mini-actions is-split' },
+        action('merge', 'Merge', () => combine('merge', selectedIds())),
+        action('subtract', 'Subtract', () => combine('subtract', selectedIds())),
+        action('intersect', 'Intersect', () => combine('intersect', selectedIds())))),
+    card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]),
+      h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
+  ];
+}
+
+const liveValue = () => (state.live ? state.live.value : 0);
+function liveField(text, min, title) {
+  return numField({ label: text, title, min, max: 2000, get: liveValue, set: (value) => { liveSet(value); liveCommit(); } });
+}
+
+function inspectorCards() {
+  const s = state.sel;
+  if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
+  if (s.type === 'face') {
+    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed or pulled.'))];
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'))];
+  }
+  if (s.type === 'edges') {
+    const setStyle = (chamfer) => {
+      state.sel = { ...state.sel, chamfer };
+      for (const sync of syncs) sync();
+      if (state.live && state.live.value) { liveSet(state.live.value); liveCommit(); }
+    };
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`),
+      segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
+      liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];
+  }
+  if (s.type === 'sketch') {
+    const sketch = activeSketch();
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Drawing'),
+      readings([['Size', () => G.profileLabel(sketch.profile)]]),
+      liveField('Height', -2000, sketch.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
+      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
+  }
+  const all = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
+  return [
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Print bed'),
+      numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
+      numField({ label: 'Depth', min: 20, max: 1000, get: () => state.doc.bed.d, set: (d) => setBed({ d }) })),
+    card('Snap (<span class="nocase">mm</span>)', segmented(SNAPS.map((value) => [value, value ? G.fmt(value) : 'Off']), () => state.snap, (value) => {
+      state.snap = value;
+      for (const sync of syncs) sync();
+    }, 'seg-mono')),
+    card('Model', readings([
+      ['Objects', () => String(state.doc.bodies.length)],
+      ['Overall size', () => (all() ? sizeText(all()) : '–')]
+    ]))
+  ];
+}
+
+function renderInspector() {
+  const s = state.sel;
+  let key = s.type;
+  if (s.type === 'bodies') key += `:${s.ids.join(',')}:${s.ids.length === 1 && body(s.ids[0]).prim ? body(s.ids[0]).prim.kind : ''}`;
+  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
+  else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
+  else if (s.type === 'sketch') key += `:${s.id}`;
+  if (key === inspectorKey) {
+    for (const sync of syncs) sync();
+    return;
+  }
+  inspectorKey = key;
+  syncs = [];
+  $('inspector-body').replaceChildren(...inspectorCards());
+  for (const sync of syncs) sync();
+}
+
+// ---------- Toolbar, shapes rail and status ----------
+
+function hintText() {
+  if (!state.ready) return '';
+  if (state.busy) return 'Working…';
+  const s = state.sel;
+  switch (state.tool) {
+    case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
+    case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
+    case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first corner to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
+    case 'pick-merge': return 'Tap the object to merge with.';
+    case 'pick-subtract': return 'Tap the object to cut away.';
+    case 'pick-intersect': return 'Tap the object to intersect with.';
+    default:
+  }
+  if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
+  if (s.type === 'bodies') return `${s.ids.length} objects selected`;
+  if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
+  if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
+  if (s.type === 'sketch') return 'Drawing: drag the arrow to pull it into a solid.';
+  return '';
+}
+
+function updateChrome() {
+  const ids = selectedIds();
+  const many = state.doc.bodies.length >= 2;
+  $('btn-undo').disabled = !state.ready || state.at <= 0;
+  $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
+  $('btn-move').setAttribute('aria-pressed', String(state.xmode === 'move'));
+  $('btn-rotate').setAttribute('aria-pressed', String(state.xmode === 'rotate'));
+  $('btn-multi').setAttribute('aria-pressed', String(state.multi));
+  for (const kind of Object.keys(BOOL_OPS)) {
+    const button = $(`btn-${kind}`);
+    button.disabled = !(ids.length >= 1 && many);
+    button.setAttribute('aria-pressed', String(state.tool === `pick-${kind}`));
+  }
+  $('btn-duplicate').disabled = !ids.length;
+  $('btn-drop').disabled = !ids.length;
+  $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
+  for (const tile of document.querySelectorAll('.part')) {
+    tile.disabled = !state.ready;
+    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String(state.tool === tile.dataset.draw));
+  }
+  for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
+  $('hint').textContent = hintText();
+  $('empty-state').hidden = !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
+  if (state.tool !== 'select') cursor(state.tool.startsWith('pick-') ? 'pointer' : 'draw');
+  else if (canvas.dataset.cursor === 'draw') cursor('');
+}
+
+function buildShapes() {
+  const groups = [['Solids', SOLIDS, false], ['Draw', DRAWS, true]];
+  $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
+    const grid = h('div', { class: 'shape-grid' });
+    for (const [kind, text] of items) {
+      const tile = h('button', { type: 'button', class: `part${draws ? ' part-draw' : ''}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
+      if (draws) {
+        tile.dataset.draw = kind;
+        tile.setAttribute('aria-pressed', 'false');
+        tile.addEventListener('click', () => {
+          endLive();
+          state.sel = NONE;
+          setTool(state.tool === kind ? 'select' : kind, false);
+          refresh();
+        });
+      } else tile.addEventListener('click', () => addSolid(kind));
+      grid.append(tile);
+    }
+    return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);
+  }));
+}
+
+function fitView() {
+  view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)));
+}
+
+// View cube: a small cube that turns with the camera; its faces are view buttons.
+function buildCube() {
+  const size = 46;
+  const faces = [
+    ['top', [0, 0, 1], [1, 0, 0], [0, -1, 0]],
+    ['bottom', [0, 0, -1], [1, 0, 0], [0, 1, 0]],
+    ['front', [0, -1, 0], [1, 0, 0], [0, 0, -1]],
+    ['back', [0, 1, 0], [-1, 0, 0], [0, 0, -1]],
+    ['right', [1, 0, 0], [0, 1, 0], [0, 0, -1]],
+    ['left', [-1, 0, 0], [0, -1, 0], [0, 0, -1]]
+  ];
+  const cube = $('cube');
+  for (const [name, n, x, y] of faces) {
+    // Each face is placed by where its right, down and outward directions point on the cube.
+    const corner = [0, 1, 2].map((i) => (n[i] - x[i] - y[i]) * (size / 2));
+    const face = h('button', { type: 'button', class: 'cube-face', style: `transform: matrix3d(${[...x, 0, ...y, 0, ...n, 0, ...corner, 1].join(',')})` }, name);
+    face.addEventListener('click', () => view.setView(name));
+    cube.append(face);
+  }
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const back = new THREE.Vector3();
+  view.onBeforeRender(() => {
+    view.camera.matrixWorld.extractBasis(right, up, back);
+    const m = [right.x, -up.x, back.x, 0, right.y, -up.y, back.y, 0, right.z, -up.z, back.z, 0, 42, 42, 0, 1];
+    cube.style.transform = `matrix3d(${m.map((value) => value.toFixed(5)).join(',')})`;
+  });
+  $('btn-home').addEventListener('click', () => view.setView('home', G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox))));
+}
+
+// ---------- Files ----------
+
+async function modelData() {
+  const doc = state.doc;
+  const breps = doc.bodies.length ? await kernel.call('brep', { keys: doc.bodies.map((b) => b.key) }) : [];
+  return {
+    format: 'panphy3d',
+    version: 1,
+    units: 'mm',
+    bed: doc.bed,
+    snap: state.snap,
+    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host) }))
+  };
+}
+
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const isPoint = (value, n) => Array.isArray(value) && value.length === n && value.every(isNumber);
+
+// Checks a saved model before any of it is used: files can come from anywhere.
+function cleanModel(data) {
+  if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > 500) throw new Error('BAD_FILE');
+  const size = (value) => (isNumber(value) ? Math.max(20, Math.min(1000, value)) : 180);
+  const bodies = data.bodies.map((b) => {
+    if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
+    let prim = null;
+    const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
+    if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
+      prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
+    }
+    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
+  });
+  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).filter((k) => {
+    const f = k && k.profile;
+    if (!f || !k.plane || !isPoint(k.plane.o, 3) || !isPoint(k.plane.x, 3) || !isPoint(k.plane.n, 3)) return false;
+    if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0;
+    if (f.kind === 'circle') return [f.cx, f.cy, f.r].every(isNumber) && f.r > 0;
+    return f.kind === 'poly' && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
+  }).map((k) => ({ plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: k.profile, host: Number.isInteger(k.host) ? k.host : -1 }));
+  return { bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, bodies, sketches };
+}
+
+async function loadModel(data, record) {
+  const model = cleanModel(data);
+  const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
+  const bodies = model.bodies.map((b, i) => {
+    payloads.set(meshes[i].key, meshes[i]);
+    fresh.add(meshes[i].key);
+    return { id: newId(), name: b.name, color: b.color, key: meshes[i].key, prim: b.prim };
+  });
+  const sketches = model.sketches.map((k) => ({ id: newId(), plane: k.plane, profile: k.profile, host: bodies[k.host] ? bodies[k.host].id : null }));
+  for (const b of bodies) {
+    const [, base, n] = b.name.match(/^(.*) (\d+)$/) || [];
+    if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
+  }
+  colorCount = Math.max(colorCount, bodies.length);
+  state.snap = model.snap;
+  state.sel = NONE;
+  inspectorKey = null;
+  setDoc({ bodies, sketches, bed: model.bed }, record);
+}
+
+let saveTimer = 0;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await autosave.save(await modelData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
+  }, 900);
+}
+
+function saveFile() {
+  return run(async () => {
+    endLive();
+    refresh();
+    download('panphy3d-model.pp3d', new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
+  });
+}
+
+function openFile(file) {
+  return run(async () => {
+    endLive();
+    try {
+      await loadModel(JSON.parse(await file.text()), true);
+      fitView();
+    } catch {
+      toast('That file could not be opened as a PanPhy3D model.');
+    }
+  });
+}
+
+function newModel() {
+  return run(async () => {
+    endLive();
+    state.sel = NONE;
+    setDoc({ ...emptyDoc(), bed: state.doc.bed });
+    view.setView('home');
+  });
+}
+
+function exportModel(kind) {
+  return run(async () => {
+    endLive();
+    refresh();
+    const bodies = state.doc.bodies;
+    if (!bodies.length) return;
+    const keys = bodies.map((b) => b.key);
+    if (kind === 'step') {
+      download('panphy3d-model.step', new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
+      return;
+    }
+    const parts = await kernel.call('fine', { keys });
+    if (kind === 'stl') download('panphy3d-model.stl', stlBinary(parts));
+    else download('panphy3d-model.3mf', await threeMf(parts, bodies.map((b) => b.name)));
+  });
+}
+
+// ---------- Wiring ----------
+
+function wireMenus() {
+  const menus = [['btn-file', 'menu-file'], ['btn-export', 'menu-export']];
+  const close = () => {
+    for (const [button, menu] of menus) {
+      $(menu).hidden = true;
+      $(button).setAttribute('aria-expanded', 'false');
+    }
+  };
+  for (const [button, menu] of menus) {
+    $(button).addEventListener('click', () => {
+      const open = $(menu).hidden;
+      close();
+      $(menu).hidden = !open;
+      $(button).setAttribute('aria-expanded', String(open));
+    });
+  }
+  document.addEventListener('pointerdown', (event) => { if (!(event.target instanceof Element && event.target.closest('.menu-wrap'))) close(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+  $('menu-file').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-file]');
+    if (!item) return;
+    close();
+    if (item.dataset.file === 'new') newModel();
+    else if (item.dataset.file === 'save') saveFile();
+    else $('file-input').click();
+  });
+  $('menu-export').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-export]');
+    if (!item) return;
+    close();
+    exportModel(item.dataset.export);
+  });
+  $('file-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) openFile(file);
+  });
+}
+
+function wireToolbar() {
+  $('btn-undo').addEventListener('click', () => step(-1));
+  $('btn-redo').addEventListener('click', () => step(1));
+  $('btn-move').addEventListener('click', () => setMode('move'));
+  $('btn-rotate').addEventListener('click', () => setMode('rotate'));
+  $('btn-multi').addEventListener('click', () => {
+    state.multi = !state.multi;
+    updateChrome();
+  });
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
+  $('btn-duplicate').addEventListener('click', duplicate);
+  $('btn-drop').addEventListener('click', dropToBed);
+  $('btn-delete').addEventListener('click', remove);
+  $('btn-fit').addEventListener('click', fitView);
+
+  // The inspector is a column on wide screens and slides over the model on narrow ones.
+  const narrow = matchMedia('(max-width: 900px)');
+  const toggle = $('btn-show-inspector');
+  const shown = () => (narrow.matches ? document.body.classList.contains('show-inspector') : !document.body.classList.contains('hide-inspector'));
+  const sync = () => {
+    toggle.setAttribute('aria-expanded', String(shown()));
+    toggle.setAttribute('aria-label', shown() ? 'Hide inspector' : 'Show inspector');
+    toggle.title = shown() ? 'Hide inspector' : 'Show inspector';
+  };
+  toggle.addEventListener('click', () => {
+    document.body.classList.toggle(narrow.matches ? 'show-inspector' : 'hide-inspector');
+    sync();
+  });
+  $('btn-close-inspector').addEventListener('click', () => {
+    document.body.classList.remove('show-inspector');
+    sync();
+  });
+  narrow.addEventListener('change', sync);
+  sync();
+}
+
+function wireKeys() {
+  window.addEventListener('keydown', (event) => {
+    const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"]');
+    if (!state.ready || typing) return;
+    const command = event.ctrlKey || event.metaKey;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    let used = true;
+    if (command && key === 'z') step(event.shiftKey ? 1 : -1);
+    else if (command && key === 'y') step(1);
+    else if (command && key === 'd') duplicate();
+    else if (command) used = false;
+    else if (key === 'Escape') {
+      if (state.tool !== 'select') setTool('select');
+      else select(NONE);
+    } else if (key === 'Enter' && state.tool === 'poly') polyClose();
+    else if (key === 'Delete' || key === 'Backspace') {
+      if (state.tool === 'poly' && state.poly) {
+        state.poly.pts.pop();
+        if (state.poly.pts.length) polyDraft(null);
+        else setTool('poly');
+        updateChrome();
+      } else remove();
+    } else if (key === 'm') setMode('move');
+    else if (key === 'r') setMode('rotate');
+    else if (key === 'f') fitView();
+    else if (key === 'ArrowLeft') nudge(-1, 0, 0);
+    else if (key === 'ArrowRight') nudge(1, 0, 0);
+    else if (key === 'ArrowUp') nudge(0, 1, 0);
+    else if (key === 'ArrowDown') nudge(0, -1, 0);
+    else if (key === 'PageUp') nudge(0, 0, 1);
+    else if (key === 'PageDown') nudge(0, 0, -1);
+    else used = false;
+    if (used) event.preventDefault();
+  });
+}
+
+async function start() {
+  for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+  buildShapes();
+  buildCube();
+  wireMenus();
+  wireToolbar();
+  wireKeys();
+  window.addEventListener('panphy:theme-change', () => view.applyTheme());
+  refresh();
+  view.fit(null, false);
+  try {
+    await kernel.call('ping');
+  } catch {
+    $('loader').classList.add('is-error');
+    $('loader-text').textContent = 'The 3D engine could not be loaded. Check the internet connection and reload the page.';
+    return;
+  }
+  state.ready = true;
+  $('loader').hidden = true;
+  const saved = await autosave.load();
+  if (saved) {
+    await run(async () => {
+      try {
+        await loadModel(saved, false);
+        state.history = [state.doc];
+        state.at = 0;
+        if (state.doc.bodies.length) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), false);
+      } catch { /* an unreadable autosave is dropped */ }
+    });
+  }
+  refresh();
+}
+
+start();

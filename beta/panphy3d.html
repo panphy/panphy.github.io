@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F6FA">
+  <script src="/assets/theme.js"></script>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/assets/standalone-top.css">
+  <title>PanPhy3D: 3D Modeling for Printing — PanPhy Labs</title>
+  <meta name="description" content="Draw 3D objects for a 3D printer: add solids or sketch a shape and pull it up, push and pull faces, round edges by dragging, merge and subtract, then export STL, 3MF or STEP in millimeters.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/design.css">
+  <link rel="stylesheet" href="/assets/theme-toggle.css">
+  <link rel="stylesheet" href="/assets/fullscreen-button.css">
+  <link rel="stylesheet" href="/assets/footer.css">
+  <link rel="stylesheet" href="panphy3d/css/app.css">
+  <script src="/assets/theme-toggle.js"></script>
+  <script src="/assets/fullscreen-button.js"></script>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+
+<body>
+  <div id="app" class="app">
+    <header class="appbar">
+      <div class="brand">
+        <a href="/" aria-label="PanPhy Labs home" title="PanPhy Labs home"><img src="/assets/panphy.png" alt="PanPhy logo" width="30" height="30"></a>
+        <h1 class="wordmark">PanPhy3D</h1>
+      </div>
+      <div class="appbar-actions">
+        <div class="appbar-group" role="group" aria-label="Files">
+          <div class="menu-wrap">
+            <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="New, open and save"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <div id="menu-file" class="menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-file="new">New model</button>
+              <button type="button" role="menuitem" data-file="open">Open file…</button>
+              <button type="button" role="menuitem" data-file="save">Save as file (.pp3d)</button>
+            </div>
+          </div>
+          <div class="menu-wrap">
+            <button type="button" id="btn-export" class="atool" data-icon="export" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export" title="Export a file for a 3D printer"><span>Export</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <div id="menu-export" class="menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-export="stl"><strong>STL</strong><span>Works with every slicer</span></button>
+              <button type="button" role="menuitem" data-export="3mf"><strong>3MF</strong><span>Keeps the objects separate</span></button>
+              <button type="button" role="menuitem" data-export="step"><strong>STEP</strong><span>Exact curves, also for CAD programs</span></button>
+            </div>
+          </div>
+        </div>
+        <button id="theme-button" type="button" data-panphy-theme-toggle="auto" aria-label="Toggle light/dark theme" title="Toggle light/dark theme"></button>
+        <button type="button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
+      </div>
+    </header>
+
+    <main class="main">
+      <aside id="shapes" class="pane shapes" aria-labelledby="shapes-title">
+        <h2 id="shapes-title" class="sr-only">Shapes</h2>
+        <div id="shape-list" class="shape-list"></div>
+      </aside>
+
+      <section class="pane stage" aria-labelledby="stage-title">
+        <h2 id="stage-title" class="sr-only">Model</h2>
+        <div class="toolbar" role="toolbar" aria-label="Tools">
+          <div class="tool-group">
+            <button type="button" id="btn-undo" class="tool" data-icon="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"></button>
+            <button type="button" id="btn-redo" class="tool" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
+          </div>
+          <div class="tool-group">
+            <button type="button" id="btn-move" class="tool" data-icon="move" aria-pressed="true" aria-label="Move (M)" title="Move: drag an object or its arrows (M)"></button>
+            <button type="button" id="btn-rotate" class="tool" data-icon="rotate" aria-pressed="false" aria-label="Rotate (R)" title="Rotate: drag a ring to turn the object (R)"></button>
+            <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (or Shift-click)" title="Select several: tap objects to add them (or Shift-click)"></button>
+          </div>
+          <div class="tool-group">
+            <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge: join objects into one"></button>
+            <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut other objects out of the first one"></button>
+            <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the objects overlap"></button>
+          </div>
+          <div class="tool-group">
+            <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>
+            <button type="button" id="btn-drop" class="tool" data-icon="drop" aria-label="Place on the bed" title="Place on the bed: lower the object until it rests on the print bed"></button>
+            <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
+          </div>
+          <div class="toolbar-end">
+            <button type="button" id="btn-fit" class="tool" data-icon="fit" aria-label="Fit the model in view (F)" title="Fit the model in view (F)"></button>
+            <button type="button" id="btn-show-inspector" class="tool tool-panel" data-icon="panelRight" aria-label="Show inspector" title="Show inspector" aria-controls="inspector" aria-expanded="false"></button>
+          </div>
+        </div>
+        <div id="workspace" class="workspace">
+          <canvas id="scene-canvas" class="scene-canvas" tabindex="0" role="application" aria-label="3D model. Drag to look around; arrow keys move the selected object."></canvas>
+          <div id="viewcube" class="viewcube" role="group" aria-label="View">
+            <div class="cube-stage"><div id="cube" class="cube"></div></div>
+            <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view"></button>
+          </div>
+          <output id="value-label" class="value-label ds-readout" hidden></output>
+          <div id="empty-state" class="empty-state" hidden>
+            <h2 class="ds-title">Make something to print</h2>
+            <ol>
+              <li><strong>Start a shape.</strong> Tap a solid on the left, or draw a flat shape and pull it up.</li>
+              <li><strong>Shape it.</strong> Tap the object, then tap a face to push or pull it, or an edge to round it.</li>
+              <li><strong>Combine and export.</strong> Merge or subtract objects, then export a file for your printer.</li>
+            </ol>
+          </div>
+          <div id="loader" class="loader" role="status">
+            <p id="loader-text">Loading the 3D engine…</p>
+            <div class="loader-bar"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside id="inspector" class="inspector" aria-label="Inspector">
+        <div class="panel-top">
+          <h2 class="pane-heading">Inspector</h2>
+          <button type="button" class="icon-btn" id="btn-close-inspector" data-icon="close" aria-label="Close inspector"></button>
+        </div>
+        <div id="inspector-body" class="inspector-body"></div>
+      </aside>
+    </main>
+
+    <footer class="statusbar panphy-footer">
+      <div class="statusbar-status">
+        <span id="hint" class="hint" role="status"></span>
+      </div>
+      <span class="panphy-footer-legal">&copy; PanPhy Labs. All rights reserved. &middot;
+        <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <input type="file" id="file-input" accept=".pp3d,.json,application/json" hidden>
+
+  <script type="module" src="panphy3d/js/app.js"></script>
+</body>
+
+</html>
