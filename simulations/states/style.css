@@ -246,7 +246,8 @@ a:hover {
   align-items: flex-start;
   gap: 0.5rem;
   width: 196px;
-  max-height: calc(100% - 28px);
+  /* Stops above the play and reset buttons. */
+  max-height: calc(100% - 90px);
   pointer-events: none;
 }
 
@@ -410,6 +411,80 @@ a:hover {
 [data-phase="gas"] { --phase-color: var(--phase-gas); }
 [data-phase="melting"] { --phase-color: linear-gradient(90deg, var(--phase-solid) 50%, var(--phase-liquid) 50%); }
 [data-phase="boiling"] { --phase-color: linear-gradient(90deg, var(--phase-liquid) 50%, var(--phase-gas) 50%); }
+
+/* Play/pause and reset on the simulation */
+.sim-transport {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.transport-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--nav-border);
+  border-radius: 50%;
+  background: var(--nav-bg);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.transport-btn:hover {
+  border-color: var(--brand-line);
+}
+
+.transport-btn:active {
+  transform: scale(0.96);
+}
+
+.transport-btn:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.transport-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.transport-btn .icon-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.transport-btn--play {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.transport-btn--play:hover {
+  border-color: transparent;
+  background: var(--accent-hover);
+}
+
+.transport-btn--play[data-playing="true"] .icon-play,
+.transport-btn--play[data-playing="false"] .icon-pause {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .transport-btn {
+    width: 48px;
+    height: 48px;
+  }
+}
 
 /* Thermometer overlay on the simulation */
 .sim-thermometer-overlay {
@@ -826,15 +901,6 @@ a:hover {
   background: var(--surface);
   color: var(--text-main);
   border-color: var(--border);
-}
-
-.sim-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.sim-actions .btn {
-  flex: 1;
 }
 
 .keyboard-hint {
