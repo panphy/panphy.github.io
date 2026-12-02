@@ -1226,8 +1226,45 @@
       const r = judge();
       if (cleaned !== before && r.q.defects <= qualityBefore.defects && r.q.score <= qualityBefore.score + 0.5 && untidyNow() <= untidyBefore) fallback = cleaned;
     }
+    // Turning and mirroring parts where they stand is the gentlest repair, and
+    // is kept apart from the position search: that search estimates wires
+    // separately and can bundle a good turn with moves that create conflicts
+    // in the complete drawing, losing both on rejection.
+    let turned;
+    const turnInPlace = () => {
+      if (turned !== undefined) return turned;
+      load(fallback);
+      let current = judge();
+      for (const c of doc.components) {
+        if (Date.now() >= deadline) break;
+        const pl = doc.layouts[view].comps[c.id];
+        if (!pl || c.type === 'junction') continue;
+        let chosen = { r: pl.r, f: pl.f };
+        for (const r of keepsUpright(doc, view, c.id) ? [0] : [0, 1, 2, 3]) {
+          for (const f of [false, true]) {
+            if (Date.now() >= deadline) break;
+            Object.assign(pl, { r, f });
+            const candidate = judge();
+            if (acceptable(candidate, false) && better(candidate, current)) {
+              chosen = { r, f };
+              current = candidate;
+            }
+          }
+        }
+        Object.assign(pl, chosen);
+      }
+      turned = save() !== fallback ? { json: save(), r: current } : null;
+      return turned;
+    };
+    // A drawing with only a slip or two, which turning parts puts right, is
+    // the user's own arrangement: keep it instead of redrawing the circuit.
+    if (schematic && qualityBefore.defects <= 2 && readableBefore) {
+      const repair = turnInPlace();
+      if (repair && isReadableSchematic(doc, repair.r.q)) { load(repair.json); return true; }
+      load(fallback);
+    }
     for (const c of doc.components) {
-      const pl = lay.comps[c.id];
+      const pl = doc.layouts[view].comps[c.id];
       if (pl) { pl.x = snap(pl.x); pl.y = snap(pl.y); }
       if (pl && keepsUpright(doc, view, c.id)) pl.r = 0;
     }
@@ -1245,7 +1282,20 @@
       // On the bench the estimate must be clean; in the diagram, the drawing.
       if (schematic || r.bad === 0) offer(save(), r, true);
     }
-    if (!best || best.r.bad > 0) {
+    // Logic circuits are drawn with the signals running left to right. Some
+    // cannot be drawn that way without wires crossing (a latch, a half adder),
+    // and the crossings are worth it: the search could only avoid them by
+    // giving up the direction, so it is not run.
+    let settled = false;
+    if (!sp) {
+      load(start);
+      if (layoutLogic(doc, view)) {
+        const r = judge();
+        if (schematic || r.bad === 0) offer(save(), r, true);
+        settled = !!best && (!schematic || r.q.defects === r.q.crossings);
+      }
+    }
+    if (!settled && (!best || best.r.bad > 0)) {
       load(start);
       let cur = judge(), curJson = start;
       for (let round = 0; round < 4 && Date.now() < deadline; round++) {
@@ -1257,31 +1307,8 @@
       if (curJson !== start) offer(curJson, cur, false);
     }
     if (schematic && !best) {
-      // Keep useful turns independently of the position search. That search
-      // estimates wires separately and can bundle a good turn with moves that
-      // create conflicts in the complete drawing, losing both on rejection.
-      load(fallback);
-      let current = judge();
-      for (const c of doc.components) {
-        if (Date.now() >= deadline) break;
-        const pl = doc.layouts[view].comps[c.id];
-        if (!pl || c.type === 'junction') continue;
-        const original = { r: pl.r, f: pl.f };
-        let chosen = original;
-        for (const r of keepsUpright(doc, view, c.id) ? [0] : [0, 1, 2, 3]) {
-          for (const f of [false, true]) {
-            if (Date.now() >= deadline) break;
-            Object.assign(pl, { r, f });
-            const candidate = judge();
-            if (acceptable(candidate, false) && better(candidate, current)) {
-              chosen = { r, f };
-              current = candidate;
-            }
-          }
-        }
-        Object.assign(pl, chosen);
-      }
-      if (save() !== fallback) offer(save(), current, false);
+      const repair = turnInPlace();
+      if (repair) { load(repair.json); offer(repair.json, repair.r, false); }
     }
     if (best) { load(best.json); return best.json !== before; }
     load(fallback);
@@ -1334,7 +1361,134 @@
   function reverseTree(t) {
     if (t.kind === 'leaf') return Object.assign({}, t, { from: t.to, to: t.from });
     if (t.kind === 'series') return { kind: 'series', parts: t.parts.slice().reverse().map(reverseTree) };
+    // A bridge keeps its link; each row's two arms change places.
+    if (t.kind === 'bridge') return { kind: 'bridge', parts: [t.parts[1], t.parts[0], t.parts[3], t.parts[2]].map(reverseTree).concat([t.parts[4]]) };
     return { kind: 'parallel', parts: t.parts.map(reverseTree) };
+  }
+
+  // Parts with a third terminal, and the terminal the other two reach through
+  // the part (the hub): a potentiometer's wiper, a transistor's base, a two-way
+  // switch's common contact. For the layout each is two halves that meet at
+  // the hub, so a potential divider, a transistor switch and a changeover
+  // circuit are series-parallel too.
+  const HUB_TERMINAL = { potentiometer: 'w', npn: 'b', pnp: 'b', switch2: 'c' };
+
+  // Decides how each hub part of a loop is drawn, and marks the tree for it.
+  // - A potentiometer or transistor lies along a line (a "tap"): its two halves
+  //   are neighbors in a series, with nothing between them, and whatever else
+  //   joins the hub hangs from the tap as the other lines of a parallel group.
+  // - A two-way switch used to bypass something is a part in the row whose
+  //   spare contact is wired round the bypassed group on a line of its own.
+  // - A two-way switch choosing between two branches stands where their rail
+  //   would be, one contact to each branch.
+  // Returns false if a hub part fits none of these (the search is used).
+  function planHubs(loop) {
+    const halves = new Map();
+    (function collect(t) {
+      if (t.kind !== 'leaf') { t.parts.forEach(collect); return; }
+      if (!t.hub) return;
+      if (!halves.has(t.c.id)) halves.set(t.c.id, []);
+      halves.get(t.c.id).push(t);
+    })(loop.tree);
+    const contains = (t, leaf) => t === leaf || (t.kind !== 'leaf' && t.parts.some((p) => contains(p, leaf)));
+    const pathTo = (leaf) => {
+      const walk = (t, path) => {
+        if (t === leaf) return path;
+        if (t.kind === 'leaf') return null;
+        for (let i = 0; i < t.parts.length; i++) { const found = walk(t.parts[i], path.concat([[t, i]])); if (found) return found; }
+        return null;
+      };
+      return walk(loop.tree, []);
+    };
+    // Is `leaf` at one end of the first line of `t`? Every parallel group on
+    // the way is then built onto the hub part at that end.
+    const atEnd = (t, side, leaf, todo) => {
+      if (t === leaf) return true;
+      if (t.kind === 'leaf') return false;
+      if (t.kind === 'series') return atEnd(t.parts[side === 'L' ? 0 : t.parts.length - 1], side, leaf, todo);
+      if (t.kind !== 'parallel') return false;
+      const branch = t.parts.find((p) => contains(p, leaf));
+      const other = t['hub' + (side === 'L' ? 'R' : 'L')];
+      if (t.selL || t.selR || t.portL || t.portR || t['hub' + side] || (other && other !== branch) || !atEnd(branch, side, leaf, todo)) return false;
+      todo.push(() => { t['hub' + side] = branch; t['hub' + side + 'Key'] = leaf.c.id + ':' + leaf.hub; });
+      return true;
+    };
+    // Is `leaf` the spare contact at the start (or end) of a branch of group `g`?
+    const asPort = (g, side, leaf, todo) => {
+      if (g.kind !== 'parallel' || g.selL || g.selR || g['port' + side]) return false;
+      const branch = g.parts.find((p) => contains(p, leaf));
+      if (branch !== leaf && !(branch.kind === 'series' && branch.parts[side === 'L' ? 0 : branch.parts.length - 1] === leaf)) return false;
+      if (branch === g.hubL || branch === g.hubR || g.parts.length < 2) return false;
+      todo.push(() => { g['port' + side] = branch; g['port' + side + 'Key'] = leaf.c.id + ':' + (side === 'L' ? leaf.to : leaf.from); });
+      return true;
+    };
+    for (const pair of halves.values()) {
+      if (pair.length !== 2) return false;
+      const p1 = pathTo(pair[0]), p2 = pathTo(pair[1]);
+      let d = 0;
+      while (p1[d][1] === p2[d][1]) d++;
+      const lca = p1[d][0], i1 = p1[d][1], i2 = p2[d][1];
+      const [first, second] = i1 < i2 ? pair : [pair[1], pair[0]];
+      const info = { c: first.c, hub: first.hub, first, second };
+      first.info = second.info = info;
+      const fork = first.c.type === 'switch2';
+      const todo = [];
+      if (lca.kind === 'series') {
+        const i = Math.min(i1, i2), E1 = lca.parts[i], E2 = lca.parts[i + 1];
+        if (Math.abs(i1 - i2) !== 1 || first.to !== info.hub || second.from !== info.hub) return false;
+        if (!fork) {
+          info.kind = 'tap';
+          if (!atEnd(E1, 'R', first, todo) || !atEnd(E2, 'L', second, todo)) return false;
+        } else {
+          info.kind = 'bypass';
+          if (E2 !== second && atEnd(E1, 'R', first, todo) && asPort(E2, 'L', second, todo)) { info.through = first; info.portGroup = E2; }
+          else {
+            todo.length = 0;
+            if (E1 === first || !atEnd(E2, 'L', second, todo) || !asPort(E1, 'R', first, todo)) return false;
+            info.through = second; info.portGroup = E1;
+          }
+        }
+        (lca.joints = lca.joints || new Set()).add(i);
+      } else {
+        if (!fork || lca.kind !== 'parallel') return false;
+        const side = first.from === info.hub && second.from === info.hub ? 'L' : first.to === info.hub && second.to === info.hub ? 'R' : null;
+        if (!side) return false;
+        const b1 = lca.parts[Math.min(i1, i2)], b2 = lca.parts[Math.max(i1, i2)];
+        const ends = (b, leaf) => b === leaf || (b.kind === 'series' && b.parts[side === 'L' ? 0 : b.parts.length - 1] === leaf);
+        if (!ends(b1, first) || !ends(b2, second)) return false;
+        // The switch takes the place of the rail of its two branches only.
+        let group = lca;
+        if (lca.parts.length > 2) {
+          if (lca.hubL === b1 || lca.hubR === b1 || lca.hubL === b2 || lca.hubR === b2 || lca.portL === b1 || lca.portR === b1 || lca.portL === b2 || lca.portR === b2) return false;
+          group = { kind: 'parallel', parts: [b1, b2] };
+          lca.parts = lca.parts.filter((b) => b !== b1 && b !== b2).concat([group]);
+        } else if (lca.hubL || lca.hubR || lca.portL || lca.portR) return false;
+        if (group['sel' + side]) return false;
+        info.kind = 'select'; info.side = side; info.group = group;
+        group['sel' + side] = info;
+      }
+      todo.forEach((run) => run());
+    }
+    // A tap sits on a line with the other lines to one side of it, and a spare
+    // contact's wire goes round the other side, so one group cannot have both.
+    const sound = (t) => t.kind === 'leaf' || ((t.kind !== 'parallel' || !((t.hubL || t.hubR) && (t.portL || t.portR))) && t.parts.every(sound));
+    if (!sound(loop.tree)) return false;
+    // Parts of a series joined by a hub part touch: no wire between them.
+    (function tighten(t) {
+      if (t.kind === 'leaf') return;
+      t.parts.forEach(tighten);
+      if (t.kind !== 'series' || !t.joints) return;
+      const out = [];
+      for (let i = 0; i < t.parts.length; i++) {
+        const run = [t.parts[i]];
+        while (t.joints.has(i) && i < t.parts.length - 1) run.push(t.parts[++i]);
+        out.push(run.length === 1 ? run[0] : { kind: 'series', parts: run, tight: true });
+      }
+      delete t.joints;
+      if (out.length === 1) t.tight = true;
+      else t.parts = out;
+    })(loop.tree);
+    return true;
   }
 
   function seriesParallel(doc, view) {
@@ -1343,14 +1497,29 @@
     const { netOf } = circuit.buildNets(doc);
     const edges = [];
     for (const c of comps) {
-      // A scope used as a single-channel probe is a two-terminal measurement
-      // branch. Its unused channel is still reserved by the wire router.
-      const ids = Object.keys(terminalsLocal(view, c)).filter(t => c.type !== 'scope' ||
-        doc.wires.some(w => (w.a.c === c.id && w.a.t === t) || (w.b.c === c.id && w.b.t === t)));
-      if (ids.length !== 2 || !doc.layouts[view].comps[c.id]) return null;
-      const a = netOf.get(c.id + ':' + ids[0]), b = netOf.get(c.id + ':' + ids[1]);
-      if (a === undefined || b === undefined || a === b) return null;
-      edges.push({ c, ids, nodes: [a, b] });
+      if (!doc.layouts[view].comps[c.id]) return null;
+      // A part with three or more terminals counts only the wired ones: a scope
+      // used as a single-channel probe is a two-terminal measurement branch
+      // (its unused channel is still reserved by the wire router).
+      const all = Object.keys(terminalsLocal(view, c));
+      const ids = all.length > 2 ? all.filter((t) => doc.wires.some((w) => (w.a.c === c.id && w.a.t === t) || (w.b.c === c.id && w.b.t === t))) : all;
+      const nodes = ids.map((t) => netOf.get(c.id + ':' + t));
+      if (nodes.some((nd) => nd === undefined) || new Set(nodes).size !== nodes.length) return null;
+      if (c.type === 'transformer' && ids.length === 4) {
+        // Two coils, each a part of its own loop (see the loops below).
+        edges.push({ c, ids: ['p1', 'p2'], nodes: [nodes[ids.indexOf('p1')], nodes[ids.indexOf('p2')]], coil: true },
+          { c, ids: ['s1', 's2'], nodes: [nodes[ids.indexOf('s1')], nodes[ids.indexOf('s2')]], coil: true });
+        continue;
+      }
+      const hub = HUB_TERMINAL[c.type];
+      if (ids.length === 3 && hub) {
+        // Two halves that meet at the hub; planHubs works out how they are drawn.
+        const h = ids.indexOf(hub), [i, j] = [0, 1, 2].filter((k) => k !== h);
+        edges.push({ c, ids: [ids[i], hub], nodes: [nodes[i], nodes[h]], hub }, { c, ids: [hub, ids[j]], nodes: [nodes[h], nodes[j]], hub });
+        continue;
+      }
+      if (ids.length !== 2) return null;
+      edges.push({ c, ids, nodes });
     }
     const degree = new Map();
     for (const e of edges) for (const nd of e.nodes) degree.set(nd, (degree.get(nd) || 0) + 1);
@@ -1370,12 +1539,26 @@
       }
       groups.push(group);
     }
+    // A transformer joins two loops: one coil is a part in the row of a loop
+    // drawn earlier, and the other is the source of the next loop, which is
+    // drawn on the far side of that row. So loops with a source of their own
+    // come first, then each loop fed by a coil that is already drawn.
     const loops = [];
-    for (const group of groups) {
-      const src = group.find((e) => SOURCE_TYPES.includes(e.c.type)) || group[0];
-      const pi = src.ids.indexOf('p') >= 0 ? src.ids.indexOf('p') : 0;
+    const drawnCoil = new Map();
+    const hasSource = (g) => g.some((e) => SOURCE_TYPES.includes(e.c.type));
+    const fedBy = (g) => g.find((e) => e.coil && drawnCoil.has(e.c.id));
+    for (const pending = groups.slice(); pending.length;) {
+      let gi = pending.findIndex(hasSource);
+      if (gi < 0) gi = pending.findIndex(fedBy);
+      const group = pending.splice(Math.max(gi, 0), 1)[0];
+      const src = group.find((e) => SOURCE_TYPES.includes(e.c.type)) || fedBy(group) || group.find((e) => !e.hub && !e.coil) || group.find((e) => !e.hub);
+      if (!src || group.some((e) => e !== src && e.c === src.c)) return null;
+      const link = !!src.coil && drawnCoil.has(src.c.id);
+      // A coil used as a source starts at the end beside the start of the drawn coil.
+      const pi = link ? src.ids.findIndex((t) => t[1] === drawnCoil.get(src.c.id).from[1]) : src.ids.indexOf('p') >= 0 ? src.ids.indexOf('p') : 0;
       const sNode = src.nodes[pi], tNode = src.nodes[1 - pi];
-      let items = group.filter((e) => e !== src).map((e) => ({ u: e.nodes[0], v: e.nodes[1], t: { kind: 'leaf', c: e.c, from: e.ids[0], to: e.ids[1] } }));
+      const leafOf = (e) => Object.assign({ kind: 'leaf', c: e.c, from: e.ids[0], to: e.ids[1] }, e.hub ? { hub: e.hub } : null, e.coil ? { coil: true } : null);
+      let items = group.filter((e) => e !== src).map((e) => ({ u: e.nodes[0], v: e.nodes[1], t: leafOf(e) }));
       if (!items.length) return null;
       const orient = (it, u) => (it.u === u ? it.t : reverseTree(it.t));
       const flat = (t, kind) => (t.kind === kind ? t.parts : [t]);
@@ -1405,14 +1588,45 @@
           merged = true;
           break;
         }
+        if (merged) continue;
+        // A bridge: two rows of two arms between the same ends, and a link
+        // from the middle of one row to the middle of the other.
+        for (const link of items) {
+          const a = link.u, b = link.v;
+          if (count.get(a) !== 3 || count.get(b) !== 3 || [a, b].some((nd) => nd === sNode || nd === tNode)) continue;
+          const arms = (nd) => items.filter((it) => it !== link && (it.u === nd || it.v === nd));
+          const far = (it, nd) => (it.u === nd ? it.v : it.u);
+          const [a1, a2] = arms(a), [b1, b2] = arms(b);
+          const u = far(a1, a), v = far(a2, a);
+          if (u === v || [u, v].some((nd) => nd === a || nd === b)) continue;
+          const bu = [b1, b2].find((it) => far(it, b) === u), bv = [b1, b2].find((it) => far(it, b) === v);
+          if (!bu || !bv || bu === bv) continue;
+          const t = { kind: 'bridge', parts: [orient(a1, u), orient(a2, a), orient(bu, u), orient(bv, b), orient(link, a)] };
+          items = items.filter((it) => ![link, a1, a2, bu, bv].includes(it)).concat([{ u, v, t }]);
+          merged = true;
+          break;
+        }
         if (!merged) break;
       }
       if (items.length !== 1) return null;
       const it = items[0];
       if (!((it.u === sNode && it.v === tNode) || (it.u === tNode && it.v === sNode))) return null;
-      loops.push({ src: { kind: 'leaf', c: src.c, from: src.ids[pi], to: src.ids[1 - pi] }, tree: orient(it, sNode) });
+      const loop = { src: { kind: 'leaf', c: src.c, from: src.ids[pi], to: src.ids[1 - pi], link }, tree: orient(it, sNode) };
+      if (!planHubs(loop)) return null;
+      // Only one coil of a transformer can be a part in a row.
+      const coils = [];
+      (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.coil) coils.push(t); })(loop.tree);
+      if (coils.some((leaf) => drawnCoil.has(leaf.c.id))) return null;
+      coils.forEach((leaf) => drawnCoil.set(leaf.c.id, leaf));
+      loops.push(loop);
     }
-    return { netOf, loops };
+    // Every drawn coil must feed a loop (two loops with a source each cannot share a transformer).
+    for (const id of drawnCoil.keys()) if (!loops.some((l) => l.src.link && l.src.c.id === id)) return null;
+    // Transistors stand upright with the base on the left, and a transformer
+    // has its coils to the left and right, so a circuit with either is drawn
+    // in columns: the same drawing with x and y exchanged.
+    const columns = drawnCoil.size > 0 || (view === 'schematic' && edges.some((e) => e.hub && (e.c.type === 'npn' || e.c.type === 'pnp')));
+    return { netOf, loops, columns };
   }
 
   // Places every part of a series-parallel circuit and gives each wire bends at
@@ -1420,6 +1634,13 @@
   // wires run round the loop instead of across parts). Returns false if a part
   // cannot be lined up.
   function layoutSeriesParallel(doc, view, sp) {
+    if (sp.columns && layoutLoops(doc, view, sp, true)) return true;
+    return layoutLoops(doc, view, sp, false);
+  }
+
+  // With `columns` the drawing is made as usual and then x and y are exchanged:
+  // the source stands on the left and each row becomes a column.
+  function layoutLoops(doc, view, sp, columns) {
     const cfg = SP_SIZES[view] || SP_SIZES.schematic;
     const lay = doc.layouts[view];
     const net = (c, t) => sp.netOf.get(c.id + ':' + t);
@@ -1430,110 +1651,375 @@
       if (!segs.has(nt)) segs.set(nt, []);
       segs.get(nt).push([p, q]);
     };
-    // Orientation that puts terminal `from` left of (or above) terminal `to`.
-    // `outward` (−1 left, +1 right) turns a side part so its underside, where
-    // a meter shows its reading, faces out of the rectangle.
-    function orientLeaf(leaf, vertical, outward = 0) {
-      const local = terminalsLocal(view, leaf.c);
-      const along = vertical ? 'y' : 'x', cross = vertical ? 'x' : 'y';
-      let best = null;
-      for (const r of keepsUpright(doc, view, leaf.c.id) ? [0] : [0, 1, 2, 3]) {
+    const addPath = (nt, pts) => { for (let i = 0; i < pts.length - 1; i++) addSeg(nt, pts[i], pts[i + 1]); };
+    // Room for the step in a wire that joins a terminal off its line, and the
+    // length of the wires a part hangs from (in the diagram, where wires meet
+    // terminals head on; bench wires curve into a terminal on the line).
+    const JOG = 30, STEM = view === 'schematic' ? 20 : 0;
+    // A tap points to the side its group's other lines are on: below, or
+    // above so that it faces the source once the drawing is in columns.
+    const tapDir = columns ? -1 : 1;
+    const hooks = [];
+    // Every way a part may be turned: its terminals and box about its origin.
+    function turns(c) {
+      const local = terminalsLocal(view, c);
+      const [bx, by, bw, bh] = localBounds(view, c);
+      const out = [];
+      for (const r of keepsUpright(doc, view, c.id) ? [columns ? 3 : 0] : [0, 1, 2, 3]) {
         for (const f of [false, true]) {
           const pl = { x: 0, y: 0, r, f };
-          const ta = local[leaf.from], tb = local[leaf.to];
-          const A = xform(pl, ta[0], ta[1]), B = xform(pl, tb[0], tb[1]);
-          if (Math.abs(A[cross] - B[cross]) > 0.5 || B[along] - A[along] < 1) continue;
-          const dA = xdir(pl, ta[2], ta[3]), dB = xdir(pl, tb[2], tb[3]);
-          let score = (dA[along] < -0.5 ? 0 : 4) + (dB[along] > 0.5 ? 0 : 4) + (f ? 0.5 : 0);
-          score += vertical ? (r % 2 === 1 ? 0 : 2) : (r === 0 ? 0 : r === 2 ? 1 : 2);
-          if (outward && xdir(pl, 0, 1).x * outward < 0) score += 3;
-          if (!best || score < best.score) best = { r, f, A, B, score };
+          const at = {};
+          for (const id of Object.keys(local)) {
+            const p = xform(pl, local[id][0], local[id][1]), d = xdir(pl, local[id][2], local[id][3]);
+            at[id] = { x: p.x, y: p.y, dx: d.x, dy: d.y };
+          }
+          const corners = [xform(pl, bx, by), xform(pl, bx + bw, by), xform(pl, bx, by + bh), xform(pl, bx + bw, by + bh)];
+          out.push({
+            r, f, at, plain: (f !== columns ? 0.5 : 0) + (r === 0 ? 0 : r === 2 ? 1 : 2),
+            minX: Math.min(...corners.map((p) => p.x)), maxX: Math.max(...corners.map((p) => p.x)),
+            minY: Math.min(...corners.map((p) => p.y)), maxY: Math.max(...corners.map((p) => p.y))
+          });
         }
       }
-      if (!best) return null;
-      const [bx, by, bw, bh] = localBounds(view, leaf.c);
-      const pl = { x: 0, y: 0, r: best.r, f: best.f };
-      const corners = [xform(pl, bx, by), xform(pl, bx + bw, by), xform(pl, bx, by + bh), xform(pl, bx + bw, by + bh)];
-      best.minX = Math.min(...corners.map((p) => p.x)); best.maxX = Math.max(...corners.map((p) => p.x));
-      best.minY = Math.min(...corners.map((p) => p.y)); best.maxY = Math.max(...corners.map((p) => p.y));
+      return out;
+    }
+    // Orientation that puts terminal `from` left of (or above) terminal `to`.
+    // `outward` (−1 left, +1 right) turns a side part so its underside, where
+    // a meter shows its reading, faces out of the rectangle. In a row, a part
+    // whose ends are not in line is given a step in the wire at its far end.
+    function orientLeaf(leaf, vertical, outward = 0) {
+      const along = vertical ? 'y' : 'x', cross = vertical ? 'x' : 'y', dAlong = vertical ? 'dy' : 'dx';
+      let best = null;
+      for (const o of turns(leaf.c)) {
+        const A = o.at[leaf.from], B = o.at[leaf.to];
+        if (B[along] - A[along] < 1) continue;
+        const jog = Math.abs(B[cross] - A[cross]) > 0.5 ? B[cross] - A[cross] : 0;
+        if (jog && (vertical || A[dAlong] > -0.5 || B[dAlong] < 0.5)) continue;
+        // A part with both ends on one face hangs from the row by two short
+        // wires. A transformer's coil faces into its loop, so that its other
+        // coil faces out of the row.
+        const facesIn = !vertical && !jog && A.dy < -0.5 && B.dy < -0.5, hang = facesIn ? STEM : 0;
+        if (leaf.coil && !facesIn) continue;
+        let score = (hang ? 2 : (A[dAlong] < -0.5 ? 0 : 4) + (B[dAlong] > 0.5 ? 0 : 4)) + (o.f !== columns ? 0.5 : 0) + (jog ? 20 : 0);
+        score += vertical ? (o.r % 2 === 1 ? 0 : 2) : (o.r === 0 ? 0 : o.r === 2 ? 1 : 2);
+        if (outward && xdir(o, 0, 1).x * outward < 0) score += 3;
+        if (!best || score < best.score) best = Object.assign({}, o, { A, B, jog, hang, facesIn, score });
+      }
       return best;
     }
+    // How a hub part is turned for its place in the drawing (see planHubs).
+    const geoms = new Map();
+    function geom(info) {
+      if (geoms.has(info.c.id)) return geoms.get(info.c.id);
+      let best = null;
+      const e1 = info.first.from === info.hub ? info.first.to : info.first.from;
+      const e2 = info.second.from === info.hub ? info.second.to : info.second.from;
+      for (const o of turns(info.c)) {
+        const H = o.at[info.hub], A = o.at[e1], B = o.at[e2];
+        let score = o.plain;
+        if (info.kind === 'tap') {
+          // Ends in line, left to right; the tap between them, pointing to its side.
+          if (Math.abs(A.y - B.y) > 0.5 || H.x - A.x < 1 || B.x - H.x < 1) continue;
+          if ((H.y - A.y) * tapDir < -0.5 || H.dy * tapDir < 0.5) continue;
+          score += (A.dx < -0.5 ? 0 : 4) + (B.dx > 0.5 ? 0 : 4);
+        } else if (info.kind === 'bypass') {
+          // Hub on the line, facing on; the spare contact above, the other below.
+          const first = info.through === info.first, T = first ? A : B, P = first ? B : A;
+          if ((first ? H.x - T.x : T.x - H.x) < 1 || P.y - H.y > -0.5 || T.y - H.y < -0.5) continue;
+        } else {
+          // Hub at the rail; the first branch's contact above, the second's below.
+          const U = info.group.parts.indexOf(info.group.parts.find((b) => b === info.first || (b.kind !== 'leaf' && b.parts.includes(info.first)))) === 0 ? A : B, L = U === A ? B : A;
+          if ((info.side === 'L' ? U.x - H.x : H.x - U.x) < 1 || U.y - H.y > -0.5 || L.y - H.y < 0.5) continue;
+        }
+        if (!best || score < best.score) best = Object.assign({}, o, { score, H, A, B });
+      }
+      geoms.set(info.c.id, best);
+      return best;
+    }
+    function measureHalf(t) {
+      const info = t.info, g = geom(info);
+      if (!g) return false;
+      const E = t === info.first ? g.A : g.B;
+      t.ext = 0;
+      if (info.kind === 'tap') {
+        t.w = Math.abs(E.x - g.H.x);
+        t.up = g.A.y - g.minY + cfg.labelUp; t.down = g.maxY - g.A.y;
+        t.ext = t === info.first ? Math.max(0, g.A.x - g.minX) : Math.max(0, g.maxX - g.B.x);
+      } else if (info.kind === 'bypass') {
+        // The spare contact takes no room: its wire is drawn by the group.
+        if (t !== info.through) { t.w = 0; t.up = 0; t.down = 0; return true; }
+        t.w = Math.abs(E.x - g.H.x) + JOG;
+        t.up = g.H.y - g.minY + cfg.labelUp; t.down = g.maxY - g.H.y;
+      } else {
+        const upper = E.y < g.H.y, line = E.y + (upper ? -1 : 1) * (info.jog || 0);
+        t.w = Math.abs(E.x - g.H.x) + (info.jog ? 20 : 0);
+        t.up = upper ? Math.max(0, line - g.minY) + cfg.labelUp : 0;
+        t.down = upper ? 0 : Math.max(0, g.maxY - line);
+      }
+      return true;
+    }
+    function putHalf(t, X, Y) {
+      const info = t.info, g = geom(info), first = t === info.first;
+      const E = first ? g.A : g.B, endNet = net(t.c, first ? t.from : t.to);
+      let ox, oy;
+      if (info.kind === 'tap') {
+        ox = X - (first ? g.A.x : g.H.x); oy = Y - g.A.y;
+      } else if (info.kind === 'bypass') {
+        if (t !== info.through) return;
+        oy = Y - g.H.y;
+        const ey = oy + E.y;
+        // At an end of the bottom row the corner of the rectangle meets the
+        // contact (info.corner); elsewhere the wire steps across to it.
+        if (first) {
+          ox = X + JOG - E.x;
+          if (info.corner) addSeg(endNet, { x: info.corner.x, y: ey }, { x: X + JOG, y: ey });
+          else addPath(endNet, [{ x: X, y: Y }, { x: X + JOG - 20, y: Y }, { x: X + JOG - 20, y: ey }, { x: X + JOG, y: ey }]);
+        } else {
+          ox = X - g.H.x;
+          const ex = ox + E.x;
+          if (info.corner) addSeg(endNet, { x: ex, y: ey }, { x: info.corner.x, y: ey });
+          else addPath(endNet, [{ x: ex, y: ey }, { x: ex + 20, y: ey }, { x: ex + 20, y: Y }, { x: ex + JOG, y: Y }]);
+        }
+      } else {
+        // On its own line of the group, the hub on the group's center line.
+        const e = info.jog || 0, upper = E.y < g.H.y;
+        oy = Y + (upper ? e : -e) - E.y;
+        const ey = oy + E.y;
+        if (info.side === 'L') {
+          ox = X - g.H.x;
+          const ex = ox + E.x;
+          if (e) addPath(endNet, [{ x: ex, y: ey }, { x: ex + 10, y: ey }, { x: ex + 10, y: Y }, { x: ex + 20, y: Y }]);
+        } else {
+          ox = X + t.w - g.H.x;
+          const ex = ox + E.x;
+          if (e) addPath(endNet, [{ x: X, y: Y }, { x: X + 10, y: Y }, { x: X + 10, y: ey }, { x: ex, y: ey }]);
+        }
+      }
+      lay.comps[t.c.id] = { x: ox, y: oy, r: g.r, f: g.f };
+      for (const id of [info.hub, info.first.from === info.hub ? info.first.to : info.first.from, info.second.from === info.hub ? info.second.to : info.second.from]) {
+        termAt.set(t.c.id + ':' + id, { x: ox + g.at[id].x, y: oy + g.at[id].y });
+      }
+    }
     const leftNet = (t) => (t.kind === 'leaf' ? net(t.c, t.from) : leftNet(t.parts[0]));
-    const rightNet = (t) => (t.kind === 'leaf' ? net(t.c, t.to) : t.kind === 'series' ? rightNet(t.parts[t.parts.length - 1]) : rightNet(t.parts[0]));
+    const rightNet = (t) => (t.kind === 'leaf' ? net(t.c, t.to) : t.kind === 'series' ? rightNet(t.parts[t.parts.length - 1]) : t.kind === 'bridge' ? rightNet(t.parts[1]) : rightNet(t.parts[0]));
+    // A part can stand upright if turning it reads well: any symbol, but on
+    // the bench only parts with a lead at each end (not meters or supplies).
+    const canStand = (t) => {
+      if (t.kind !== 'leaf' || t.hub || !orientLeaf(t, true)) return false;
+      if (view === 'schematic') return true;
+      const local = terminalsLocal(view, t.c);
+      return local[t.from][2] * local[t.to][2] < 0;
+    };
+    // A bridge is two rows of two arms between its rails. A link that can
+    // stand joins the middles of the rows; any other lies between the rows,
+    // joined to the upper row at its left end and the lower at its right.
+    function measureBridge(t) {
+      const [p1, p2, p3, p4, link] = t.parts;
+      const arms = [p1, p2, p3, p4];
+      if (!arms.every(measure)) return false;
+      const room = (p) => p.w + 2 * p.ext + 2 * cfg.rail;
+      const below = Math.max(p1.down, p2.down), above = Math.max(p3.up, p4.up);
+      t.stand = canStand(link) ? orientLeaf(link, true) : null;
+      if (t.stand) {
+        const len = t.stand.B.y - t.stand.A.y;
+        t.xa = t.xb = Math.max(room(p1), room(p3));
+        t.w = t.xa + Math.max(room(p2), room(p4));
+        t.mid = 0;
+        t.drop = Math.max(len + 2 * cfg.gap, below + len + above + 20);
+      } else {
+        if (!measure(link)) return false;
+        const span = link.w + 2 * cfg.rail;
+        t.xa = Math.max(room(p1), room(p3) - span);
+        t.xb = t.xa + span;
+        t.w = t.xb + Math.max(room(p4), room(p2) - span);
+        t.mid = below + cfg.branch + link.up;
+        t.drop = t.mid + link.down + cfg.branch + above;
+      }
+      t.up = Math.max(p1.up, p2.up); t.down = t.drop + Math.max(p3.down, p4.down);
+      t.ext = 0;
+      return true;
+    }
+    function putBridge(t, X, Y) {
+      const [p1, p2, p3, p4, link] = t.parts;
+      const xr = X + t.w, xa = X + t.xa, xb = X + t.xb, yb = Y + t.drop;
+      const nu = leftNet(p1), nv = rightNet(p2), na = rightNet(p1), nb = rightNet(p3);
+      const arm = (p, x0, x1, y, n0, n1) => {
+        const x = x0 + (x1 - x0 - p.w) / 2;
+        put(p, x, y);
+        addSeg(n0, { x: x0, y }, { x, y }); addSeg(n1, { x: x + p.w, y }, { x: x1, y });
+      };
+      addSeg(nu, { x: X, y: Y }, { x: X, y: yb }); addSeg(nv, { x: xr, y: Y }, { x: xr, y: yb });
+      arm(p1, X, xa, Y, nu, na); arm(p2, xa, xr, Y, na, nv);
+      arm(p3, X, xb, yb, nu, nb); arm(p4, xb, xr, yb, nb, nv);
+      if (t.stand) {
+        const o = t.stand, len = o.B.y - o.A.y, y0 = Y + (t.drop - len) / 2;
+        lay.comps[link.c.id] = { x: xa - o.A.x, y: y0 - o.A.y, r: o.r, f: o.f };
+        termAt.set(link.c.id + ':' + link.from, { x: xa, y: y0 }); termAt.set(link.c.id + ':' + link.to, { x: xa, y: y0 + len });
+        addSeg(na, { x: xa, y: Y }, { x: xa, y: y0 }); addSeg(nb, { x: xa, y: y0 + len }, { x: xa, y: yb });
+      } else {
+        const ym = Y + t.mid;
+        put(link, xa + cfg.rail, ym);
+        addPath(na, [{ x: xa, y: Y }, { x: xa, y: ym }, { x: xa + cfg.rail, y: ym }]);
+        addPath(nb, [{ x: xb - cfg.rail, y: ym }, { x: xb, y: ym }, { x: xb, y: yb }]);
+      }
+    }
     // Size of a tree laid along a horizontal line: width between its end
     // terminals, and room above and below the line (labels included).
     function measure(t) {
       if (t.kind === 'leaf') {
+        if (t.hub) return measureHalf(t);
         const o = orientLeaf(t, false);
         if (!o) return false;
-        t.o = o; t.w = o.B.x - o.A.x;
-        t.up = o.A.y - o.minY + cfg.labelUp; t.down = o.maxY - o.A.y;
-        t.ext = Math.max(0, o.A.x - o.minX, o.maxX - o.B.x);
+        t.o = o; t.w = o.B.x - o.A.x + (o.jog ? JOG : 0);
+        // A bench wire curves round into a terminal that faces the row: leave room for the curve.
+        t.up = Math.max(0, o.A.y - o.hang - o.minY) + cfg.labelUp + (o.facesIn && !o.hang ? 40 : 0); t.down = o.maxY - o.A.y + o.hang;
+        t.ext = Math.max(0, o.A.x - o.minX, o.jog ? 0 : o.maxX - o.B.x);
         return true;
       }
+      if (t.kind === 'parallel' && (t.selL || t.selR)) {
+        // Two branches from a two-way switch: one line each side of its hub,
+        // moved apart (with a step in each wire) if the branches need room.
+        const forks = [t.selL, t.selR].filter(Boolean);
+        forks.forEach((info) => { info.jog = 0; });
+        if (!t.parts.every(measure)) return false;
+        const room = t.parts[0].down + cfg.branch + t.parts[1].up;
+        const e = room > 40 ? Math.ceil((room - 40) / 20) * 10 : 0;
+        if (e) {
+          forks.forEach((info) => { info.jog = e; });
+          if (!t.parts.every(measure)) return false;
+        }
+        t.lines = [-20 - e, 20 + e];
+        t.w = Math.max(...t.parts.map((p) => p.w)) + (t.selL ? 0 : cfg.rail) + (t.selR ? 0 : cfg.rail);
+        t.up = 20 + e + t.parts[0].up; t.down = 20 + e + t.parts[1].down;
+        t.ext = 0;
+        // Both ends fixed: a shorter branch is stretched, so it needs a gap to stretch.
+        return !(t.selL && t.selR) || t.parts.every((p) => t.w - p.w < 0.5 || (p.kind === 'series' && !p.tight));
+      }
+      if (t.kind === 'bridge') return measureBridge(t);
       if (!t.parts.every(measure)) return false;
-      // Meters connected across something hang below it, as in textbooks.
-      if (t.kind === 'parallel' && !t.ordered) t.parts.sort((p, q) => isMeterLeaf(p) - isMeterLeaf(q));
       if (t.kind === 'series') {
-        t.w = t.parts.reduce((a, p) => a + p.w, 0) + cfg.gap * (t.parts.length - 1);
+        // Two groups hung from one tap, one each side of it: their lines are
+        // put level, so that what joins the tap from both sides is one row.
+        for (let i = 0; t.tight && i < t.parts.length - 1; i++) {
+          const p = t.parts[i], q = t.parts[i + 1];
+          if (p.kind !== 'parallel' || q.kind !== 'parallel' || !p.hubR || !q.hubL || p.hubRKey !== q.hubLKey) continue;
+          for (let k = 1; k < Math.min(p.lines.length, q.lines.length); k++) {
+            const far = tapDir > 0 ? Math.max(p.lines[k], q.lines[k]) : Math.min(p.lines[k], q.lines[k]);
+            for (const g of [p, q]) {
+              const move = far - g.lines[k];
+              for (let j = k; j < g.lines.length; j++) g.lines[j] += move;
+              g.up = Math.max(...g.parts.map((b, j) => b.up - g.lines[j])); g.down = Math.max(...g.parts.map((b, j) => b.down + g.lines[j]));
+            }
+          }
+        }
+        t.w = t.parts.reduce((a, p) => a + p.w, 0) + (t.tight ? 0 : cfg.gap * (t.parts.length - 1));
         t.up = Math.max(...t.parts.map((p) => p.up)); t.down = Math.max(...t.parts.map((p) => p.down));
       } else {
-        t.w = Math.max(...t.parts.map((p) => p.w + 2 * p.ext)) + 2 * cfg.rail;
-        t.up = t.parts[0].up;
-        let y = 0;
-        t.lines = [0];
-        for (let i = 1; i < t.parts.length; i++) { y += t.parts[i - 1].down + cfg.branch + t.parts[i].up; t.lines.push(y); }
-        t.down = y + t.parts[t.parts.length - 1].down;
+        // A branch built onto a hub part is the first line; the wire of a
+        // spare contact goes round the far side. Meters connected across
+        // something hang below it, as in textbooks.
+        const hub = t.hubL || t.hubR, ports = [t.portL, t.portR].filter(Boolean);
+        const rest = t.parts.filter((p) => p !== hub && !ports.includes(p));
+        if (!t.ordered) rest.sort((p, q) => isMeterLeaf(p) - isMeterLeaf(q));
+        // A transformer coil is the last line, so its other coil faces out of the group.
+        const main = (hub ? [hub] : []).concat(rest.filter((p) => !p.coil), rest.filter((p) => p.coil));
+        if (!main.length) return false;
+        const dir = hub ? tapDir : 1;
+        const at = new Map([[main[0], 0]]);
+        const stack = (list, sign) => {
+          let y = 0;
+          for (let i = 1; i < list.length; i++) {
+            y += sign > 0 ? list[i - 1].down + cfg.branch + list[i].up : -(list[i - 1].up + cfg.branch + list[i].down);
+            at.set(list[i], y);
+          }
+        };
+        stack(main, dir);
+        stack([main[0]].concat(ports), -dir);
+        t.parts = main.concat(ports);
+        t.lines = t.parts.map((p) => at.get(p));
+        t.w = Math.max(...t.parts.map((p) => p.w + (p === hub ? (t.hubL && t.hubR ? 0 : cfg.rail) : 2 * p.ext + 2 * cfg.rail)));
+        if (t.hubL && t.hubR && t.w - hub.w > 0.5 && !(hub.kind === 'series' && !hub.tight)) return false;
+        t.up = Math.max(...t.parts.map((p, i) => p.up - t.lines[i])); t.down = Math.max(...t.parts.map((p, i) => p.down + t.lines[i]));
       }
       t.ext = 0;
       return true;
     }
     function putLeaf(t, o, X, Y) {
-      lay.comps[t.c.id] = { x: X - o.A.x, y: Y - o.A.y, r: o.r, f: o.f };
-      termAt.set(t.c.id + ':' + t.from, { x: X, y: Y });
-      termAt.set(t.c.id + ':' + t.to, { x: X + o.B.x - o.A.x, y: Y + o.B.y - o.A.y });
+      const hang = o.hang || 0;
+      lay.comps[t.c.id] = { x: X - o.A.x, y: Y + hang - o.A.y, r: o.r, f: o.f };
+      const A = { x: X, y: Y + hang }, B = { x: X + o.B.x - o.A.x, y: Y + hang + o.B.y - o.A.y };
+      termAt.set(t.c.id + ':' + t.from, A);
+      termAt.set(t.c.id + ':' + t.to, B);
+      if (hang) { addSeg(net(t.c, t.from), { x: X, y: Y }, A); addSeg(net(t.c, t.to), B, { x: B.x, y: Y }); }
+      if (o.jog) addPath(net(t.c, t.to), [B, { x: B.x + JOG - 10, y: B.y }, { x: B.x + JOG - 10, y: Y }, { x: B.x + JOG, y: Y }]);
     }
-    // Lay a tree out from its left terminal at (X, Y).
-    function put(t, X, Y) {
-      if (t.kind === 'leaf') { putLeaf(t, t.o, X, Y); return; }
+    // Lay a tree out from its left terminal at (X, Y); `width` stretches a series to fit.
+    function put(t, X, Y, width) {
+      if (t.kind === 'leaf') {
+        if (t.hub) putHalf(t, X, Y); else putLeaf(t, t.o, X, Y);
+        return;
+      }
+      if (t.kind === 'bridge') { putBridge(t, X, Y); return; }
       if (t.kind === 'series') {
+        const n = t.parts.length;
+        const gap = t.tight ? 0 : cfg.gap + (width ? (width - t.w) / (n - 1) : 0);
         let x = X;
         t.parts.forEach((p, i) => {
           put(p, x, Y);
-          if (i < t.parts.length - 1) addSeg(rightNet(p), { x: x + p.w, y: Y }, { x: x + p.w + cfg.gap, y: Y });
-          x += p.w + cfg.gap;
+          if (i < n - 1) addSeg(rightNet(p), { x: x + p.w, y: Y }, { x: x + p.w + gap, y: Y });
+          x += p.w + gap;
         });
         return;
       }
       const xl = X, xr = X + t.w, nl = leftNet(t), nr = rightNet(t);
       t.parts.forEach((p, i) => {
-        const y = Y + t.lines[i], off = (t.w - p.w) / 2;
-        put(p, X + off, y);
-        addSeg(nl, { x: xl, y: Y }, { x: xl, y }); addSeg(nl, { x: xl, y }, { x: X + off, y });
-        addSeg(nr, { x: xr, y: Y }, { x: xr, y }); addSeg(nr, { x: X + off + p.w, y }, { x: xr, y });
+        const y = Y + t.lines[i];
+        const flushL = !!t.selL || p === t.hubL, flushR = !!t.selR || p === t.hubR;
+        const both = flushL && flushR && t.w - p.w > 0.5;
+        const off = flushL ? 0 : flushR ? t.w - p.w : (t.w - p.w) / 2;
+        put(p, X + off, y, both ? t.w : 0);
+        const end = both ? xr : X + off + p.w;
+        // The rails start at the hub part's own terminal, if there is one.
+        const fromL = t.hubL ? termAt.get(t.hubLKey) : { x: xl, y: Y }, fromR = t.hubR ? termAt.get(t.hubRKey) : { x: xr, y: Y };
+        if (p === t.portL) hooks.push({ key: t.portLKey, left: true, to: { x: X + off, y } });
+        else if (!flushL) { addSeg(nl, fromL, { x: xl, y }); addSeg(nl, { x: xl, y }, { x: X + off, y }); }
+        if (p === t.portR) hooks.push({ key: t.portRKey, left: false, to: { x: end, y } });
+        else if (!flushR) { addSeg(nr, fromR, { x: xr, y }); addSeg(nr, { x: end, y }, { x: xr, y }); }
       });
     }
 
     let originX = 0;
+    // What hangs below the row of a loop with a transformer coil in it, so
+    // the loop fed by the other coil is only drawn there if it is clear.
+    const below = new Map();
     for (const loop of sp.loops) {
-      const so = orientLeaf(loop.src, false);
-      if (!so) return false;
-      // A part can stand on a side if turning it reads well: any symbol, but on
-      // the bench only parts with a lead at each end (not meters or supplies).
-      const canStand = (t) => {
-        if (t.kind !== 'leaf') return false;
-        if (view === 'schematic') return true;
-        const local = terminalsLocal(view, t.c);
-        return local[t.from][2] * local[t.to][2] < 0;
-      };
+      // A source that is a coil is already placed: the loop is built onto it.
+      let so = null, onto = null;
+      if (loop.src.link) {
+        const pl = lay.comps[loop.src.c.id];
+        if (!below.has(loop.src.c.id)) return false;
+        const o = turns(loop.src.c).find((t) => t.r === pl.r && t.f === pl.f);
+        if (!o) return false;
+        const A = o.at[loop.src.from], B = o.at[loop.src.to];
+        if (Math.abs(A.y - B.y) > 0.5 || B.x - A.x < 1 || A.dy < 0.5) return false;
+        so = Object.assign({}, o, { A, B, jog: 0, hang: 0 });
+        onto = { x: pl.x + A.x, y: pl.y + A.y + STEM };
+      } else so = orientLeaf(loop.src, false);
+      if (!so || so.jog) return false;
       let bottom = loop.tree, sideL = null, sideR = null;
-      if (bottom.kind === 'series' && bottom.parts.length >= 3 && canStand(bottom.parts[0]) && canStand(bottom.parts[bottom.parts.length - 1])) {
+      if (bottom.kind === 'series' && !bottom.tight && bottom.parts.length >= 3 && canStand(bottom.parts[0]) && canStand(bottom.parts[bottom.parts.length - 1])) {
         sideL = bottom.parts[0]; sideR = bottom.parts[bottom.parts.length - 1];
         const mid = bottom.parts.slice(1, -1);
         bottom = mid.length === 1 ? mid[0] : { kind: 'series', parts: mid };
       }
-      const row = bottom.kind === 'series' ? bottom.parts : [bottom];
+      const row = bottom.kind === 'series' && !bottom.tight ? bottom.parts : [bottom];
       if (!row.every(measure)) return false;
+      // A coil is drawn in the row itself, or as the last line of a group in
+      // the row, so the next loop has room beyond it.
+      const coils = [];
+      (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.coil) coils.push(t); })(loop.tree);
+      const holds = (p, leaf) => p === leaf || (p.kind === 'parallel' && !p.selL && !p.selR && p.parts.includes(leaf));
+      if (coils.some((leaf) => !row.some((p) => holds(p, leaf)))) return false;
       const oL = sideL && orientLeaf(sideL, true, -1);
       const oR = sideR && orientLeaf(reverseTree(sideR), true, 1);
       if ((sideL && !oL) || (sideR && !oR)) return false;
@@ -1543,40 +2029,72 @@
       for (let i = 0; i < row.length - 1; i++) need = Math.max(need, row[i].ext + row[i + 1].ext + 20);
       const W = Math.max(cfg.minW, (so.B.x - so.A.x) + 2 * cfg.gap + sideW, row.reduce((a, p) => a + p.w, 0) + need * (row.length + 1) + sideW);
       const lenL = oL ? oL.B.y - oL.A.y : 0, lenR = oR ? oR.B.y - oR.A.y : 0;
-      const H = Math.max(cfg.minH, (so.maxY - so.A.y) + Math.max(...row.map((p) => p.up)) + cfg.gap, Math.max(lenL, lenR) + 2 * cfg.gap + cfg.labelUp);
-      const XL = originX, XR = originX + W;
+      // The source's ends reach the top of the loop by two short wires if
+      // they face into it: a coil's, and a bench supply's sockets, which face
+      // down from inside its box (their wires drop clear of the box first).
+      const lead = onto ? STEM : view !== 'schematic' && so.A.dy > 0.5 && so.B.dy > 0.5 ? so.maxY - so.A.y + 16 : 0;
+      const H = Math.max(cfg.minH, Math.max(0, so.maxY - so.A.y - lead) + Math.max(...row.map((p) => p.up)) + cfg.gap, Math.max(lenL, lenR) + 2 * cfg.gap + cfg.labelUp);
       // Source, centered along the top.
+      const XL = onto ? onto.x - (W - (so.B.x - so.A.x)) / 2 : originX, XR = XL + W;
+      const Y0 = onto ? onto.y : 0, YB = Y0 + H;
       const xs = XL + (W - (so.B.x - so.A.x)) / 2;
-      putLeaf(loop.src, so, xs, 0);
+      const srcA = { x: xs, y: Y0 - lead }, srcB = { x: xs + so.B.x - so.A.x, y: Y0 - lead };
+      if (onto) {
+        for (const part of below.get(loop.src.c.id)) if (part.y > Y0 - 20 && part.x2 > XL - 20 && part.x < XR + 20) return false;
+        termAt.set(loop.src.c.id + ':' + loop.src.from, srcA); termAt.set(loop.src.c.id + ':' + loop.src.to, srcB);
+      } else putLeaf(loop.src, so, xs, Y0 - lead);
+      addSeg(net(loop.src.c, loop.src.from), srcA, { x: srcA.x, y: Y0 }); addSeg(net(loop.src.c, loop.src.to), srcB, { x: srcB.x, y: Y0 });
+      // A two-way switch at an end of the row has its contact off the line:
+      // that corner of the rectangle moves to the contact.
+      const endLeaf = (t, last) => (t.kind === 'leaf' ? t : t.kind === 'series' ? endLeaf(t.parts[last ? t.parts.length - 1 : 0], last) : null);
+      const cornerDrop = (leaf, last, x) => {
+        const info = leaf && leaf.info;
+        if (!info || info.kind !== 'bypass' || info.through !== leaf || (info.first === leaf) === last) return 0;
+        const g = geom(info);
+        info.corner = { x };
+        return (last ? g.B.y : g.A.y) - g.H.y;
+      };
+      (function clear(t) { if (t.kind !== 'leaf') t.parts.forEach(clear); else if (t.info) t.info.corner = null; })(loop.tree);
+      const dropL = cornerDrop(endLeaf(row[0], false), false, XL), dropR = cornerDrop(endLeaf(row[row.length - 1], true), true, XR);
       const sN = net(loop.src.c, loop.src.from), tN = net(loop.src.c, loop.src.to);
-      addSeg(sN, { x: XL, y: 0 }, { x: xs, y: 0 });
-      addSeg(tN, { x: xs + so.B.x - so.A.x, y: 0 }, { x: XR, y: 0 });
+      addSeg(sN, { x: XL, y: Y0 }, { x: xs, y: Y0 });
+      addSeg(tN, { x: xs + so.B.x - so.A.x, y: Y0 }, { x: XR, y: Y0 });
       // Sides: a single part centered, or a plain wire.
       const lNet = leftNet(bottom), rNet = rightNet(bottom);
       if (oL) {
-        const y0 = (H - lenL) / 2;
+        const y0 = Y0 + (H - lenL) / 2;
         lay.comps[sideL.c.id] = { x: XL - oL.A.x, y: y0 - oL.A.y, r: oL.r, f: oL.f };
         termAt.set(sideL.c.id + ':' + sideL.from, { x: XL, y: y0 }); termAt.set(sideL.c.id + ':' + sideL.to, { x: XL, y: y0 + lenL });
-        addSeg(sN, { x: XL, y: 0 }, { x: XL, y: y0 }); addSeg(lNet, { x: XL, y: y0 + lenL }, { x: XL, y: H });
-      } else addSeg(sN, { x: XL, y: 0 }, { x: XL, y: H });
+        addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: y0 }); addSeg(lNet, { x: XL, y: y0 + lenL }, { x: XL, y: YB + dropL });
+      } else addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
       if (oR) {
-        const y0 = (H - lenR) / 2;
+        const y0 = Y0 + (H - lenR) / 2;
         lay.comps[sideR.c.id] = { x: XR - oR.A.x, y: y0 - oR.A.y, r: oR.r, f: oR.f };
         termAt.set(sideR.c.id + ':' + sideR.to, { x: XR, y: y0 }); termAt.set(sideR.c.id + ':' + sideR.from, { x: XR, y: y0 + lenR });
-        addSeg(tN, { x: XR, y: 0 }, { x: XR, y: y0 }); addSeg(rNet, { x: XR, y: y0 + lenR }, { x: XR, y: H });
-      } else addSeg(tN, { x: XR, y: 0 }, { x: XR, y: H });
+        addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: y0 }); addSeg(rNet, { x: XR, y: y0 + lenR }, { x: XR, y: YB + dropR });
+      } else addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
       // The rest along the bottom, with equal gaps from corner to corner.
       // Equal lengths of wire between corners and parts (W leaves room for
       // bodies that reach past their terminals).
       const gap = (W - row.reduce((a, p) => a + p.w, 0)) / (row.length + 1);
       let x = XL;
+      const spans = [];
       row.forEach((p, i) => {
-        addSeg(i === 0 ? lNet : leftNet(p), { x, y: H }, { x: x + gap, y: H });
-        put(p, x + gap, H);
+        if (i || !dropL) addSeg(i === 0 ? lNet : leftNet(p), { x, y: YB }, { x: x + gap, y: YB });
+        put(p, x + gap, YB);
+        spans.push({ p, x: x + gap - p.ext, x2: x + gap + p.w + p.ext, y: YB + p.down });
         x += gap + p.w;
       });
-      addSeg(rNet, { x, y: H }, { x: XR, y: H });
-      originX = XR + cfg.apart + sideW;
+      if (!dropR) addSeg(rNet, { x, y: YB }, { x: XR, y: YB });
+      for (const leaf of coils) below.set(leaf.c.id, spans.filter((sp) => !holds(sp.p, leaf)));
+      originX = Math.max(originX, XR + cfg.apart + sideW);
+    }
+    // A spare contact's wire: out of the switch, then round to its own line.
+    for (const h of hooks) {
+      const T = termAt.get(h.key);
+      if (!T) return false;
+      const x = T.x + (h.left ? -10 : 10);
+      addPath(sp.netOf.get(h.key), [T, { x, y: T.y }, { x, y: h.to.y }, h.to]);
     }
     for (const pl of Object.values(lay.comps)) { pl.x = Math.round(pl.x * 100) / 100; pl.y = Math.round(pl.y * 100) / 100; }
 
@@ -1672,6 +2190,13 @@
       }
       lay.wires[w.id] = { pts: corners };
     }
+    if (columns) {
+      for (const c of doc.components) {
+        const pl = lay.comps[c.id];
+        if (pl) lay.comps[c.id] = c.type === 'junction' ? { x: pl.y, y: pl.x, r: 0, f: false } : { x: pl.y, y: pl.x, r: normRot(3 - pl.r), f: !pl.f };
+      }
+      for (const w of doc.wires) lay.wires[w.id] = { pts: lay.wires[w.id].pts.map(([x, y]) => [y, x]) };
+    }
     lay.ready = true;
     return true;
   }
@@ -1753,6 +2278,188 @@
     }
     const kept = JSON.parse(bestLay);
     lay.comps = kept.comps; lay.wires = kept.wires; lay.ready = true;
+    return true;
+  }
+
+  // ---------- Logic layout ----------
+  // A circuit of logic parts is drawn as a logic diagram: inputs in a column
+  // on the left, each gate one column right of the last part feeding it
+  // (gates that feed each other, as in a latch, share a column), outputs in a
+  // column on the right. Two-terminal parts on the way from an output (an
+  // indicator LED and its resistor, say) follow in columns of their own, and
+  // a supply rail stands beside what it is wired to. Within a column parts
+  // keep the order of what they connect to, each as nearly level with it as
+  // spacing allows, so wires run straight or with one step. Returns false for
+  // any other circuit.
+  const LOGIC_SIZES = { schematic: { col: 160, gap: 30, rail: 40 }, realistic: { col: 200, gap: 30, rail: 60 } };
+  function layoutLogic(doc, view) {
+    const lay = doc.layouts[view];
+    const cfg = LOGIC_SIZES[view] || LOGIC_SIZES.schematic;
+    const parts = doc.components.filter((c) => c.type !== 'junction');
+    const isGate = (c) => c.type.startsWith('gate_');
+    const isRail = (c) => c.type === 'rail_0v' || c.type === 'rail_5v';
+    const isLogic = (c) => isGate(c) || isRail(c) || c.type === 'logic_in' || c.type === 'logic_out';
+    if (!parts.some(isGate) || !parts.every((c) => lay.comps[c.id])) return false;
+    // Terminals joined by wires. (Supply rails of one kind are one electrical
+    // net wherever they stand; here each rail belongs with what it is wired to.)
+    const netOf = new Map();
+    for (const w of doc.wires) {
+      const a = w.a.c + ':' + w.a.t, b = w.b.c + ':' + w.b.t;
+      const na = netOf.get(a), nb = netOf.get(b);
+      if (na === undefined && nb === undefined) { netOf.set(a, a); netOf.set(b, a); }
+      else if (na === undefined) netOf.set(a, nb);
+      else if (nb === undefined) netOf.set(b, na);
+      else if (na !== nb) for (const [k, v] of netOf) if (v === nb) netOf.set(k, na);
+    }
+    // Which terminal of each part sends the signal on. For a gate or an
+    // input it is fixed. Any other part must have two terminals: the signal
+    // goes in at the end wired (through such parts) to an output, and a rail
+    // reached that way is where it ends. Any other rail is a source, 5 V
+    // rails first, so a pull-up's switch leads on to its 0 V rail.
+    const outOf = new Map(), driven = new Set();
+    const drive = (c, t) => { outOf.set(c.id, t); const nt = netOf.get(c.id + ':' + t); if (nt !== undefined) driven.add(nt); };
+    for (const c of parts) if (isGate(c) || c.type === 'logic_in') drive(c, 'q');
+    const others = parts.filter((c) => !isLogic(c));
+    if (others.some((c) => SOURCE_TYPES.includes(c.type) || Object.keys(terminalsLocal(view, c)).length !== 2)) return false;
+    const spread = () => {
+      for (let again = true; again;) {
+        again = false;
+        for (const c of others) {
+          if (outOf.has(c.id)) continue;
+          const [t1, t2] = Object.keys(terminalsLocal(view, c));
+          const into = [t1, t2].find((t) => driven.has(netOf.get(c.id + ':' + t)));
+          if (into) { drive(c, into === t1 ? t2 : t1); again = true; }
+        }
+      }
+    };
+    spread();
+    for (const type of ['rail_5v', 'rail_0v']) {
+      for (const c of parts) if (c.type === type && !driven.has(netOf.get(c.id + ':t'))) drive(c, 't');
+      spread();
+    }
+    if (others.some((c) => !outOf.has(c.id))) return false;
+    const isOutput = (c, t) => outOf.get(c.id) === t;
+    // Each part as it will stand: upright, except that a two-terminal part
+    // is turned to take the signal in on the left. A rail is wired from a
+    // little above or below, the way its terminal points.
+    const turn = new Map(), terms = new Map();
+    for (const c of parts) {
+      const local = terminalsLocal(view, c);
+      let best = null;
+      for (const r of isLogic(c) || keepsUpright(doc, view, c.id) ? [0] : [0, 2]) for (const f of isLogic(c) ? [false] : [false, true]) {
+        const pl = { x: 0, y: 0, r, f }, at = {};
+        for (const t of Object.keys(local)) at[t] = [xform(pl, local[t][0], local[t][1]).x, xform(pl, local[t][0], local[t][1]).y + (isRail(c) ? xdir(pl, local[t][2], local[t][3]).y * cfg.rail : 0)];
+        const [i, o] = [Object.keys(local).find((t) => t !== outOf.get(c.id)), outOf.get(c.id)];
+        if (!isLogic(c) && (at[o][0] - at[i][0] < 1 || Math.abs(at[o][1] - at[i][1]) > 0.5)) continue;
+        if (!best) best = { r, f, at };
+      }
+      if (!best) return false;
+      turn.set(c.id, best); terms.set(c.id, best.at);
+    }
+    const drivers = new Map();
+    for (const c of parts) for (const t of Object.keys(terms.get(c.id))) {
+      const nt = netOf.get(c.id + ':' + t);
+      if (!isOutput(c, t) || nt === undefined) continue;
+      if (!drivers.has(nt)) drivers.set(nt, []);
+      drivers.get(nt).push({ c, t });
+    }
+    // feeds: what drives each part; loads: what each part drives.
+    const feeds = new Map(parts.map((c) => [c.id, []])), loads = new Map(parts.map((c) => [c.id, []]));
+    for (const c of parts) for (const t of Object.keys(terms.get(c.id))) {
+      if (isOutput(c, t)) continue;
+      for (const d of drivers.get(netOf.get(c.id + ':' + t)) || []) {
+        if (d.c === c) continue;
+        feeds.get(c.id).push({ c: d.c, out: d.t, t });
+        loads.get(d.c.id).push({ c, out: d.t, t });
+      }
+    }
+    // Parts that feed each other (through any number of gates) form a group.
+    const index = new Map(), low = new Map(), stack = [], groups = [];
+    let counter = 0;
+    const visit = (c) => {
+      index.set(c.id, counter); low.set(c.id, counter); counter++;
+      stack.push(c);
+      for (const l of loads.get(c.id)) {
+        if (!index.has(l.c.id)) { visit(l.c); low.set(c.id, Math.min(low.get(c.id), low.get(l.c.id))); }
+        else if (stack.includes(l.c)) low.set(c.id, Math.min(low.get(c.id), index.get(l.c.id)));
+      }
+      if (low.get(c.id) !== index.get(c.id)) return;
+      const group = [];
+      for (let x = null; x !== c;) { x = stack.pop(); group.push(x); }
+      groups.push(group);
+    };
+    for (const c of parts) if (!index.has(c.id)) visit(c);
+    // Groups come out last-fed first; number the columns from the inputs.
+    const column = new Map();
+    for (const group of groups.reverse()) {
+      let k = group.some(isGate) ? 1 : 0;
+      for (const c of group) for (const f of feeds.get(c.id)) if (!group.includes(f.c)) k = Math.max(k, column.get(f.c.id) + 1);
+      for (const c of group) column.set(c.id, k);
+    }
+    const last = Math.max(...parts.filter(isGate).map((c) => column.get(c.id))) + 1;
+    for (const c of parts) {
+      if (c.type === 'logic_out') column.set(c.id, last);
+      // A supply rail stands just before what it feeds.
+      if (isRail(c) && loads.get(c.id).length) column.set(c.id, Math.max(0, Math.min(...loads.get(c.id).map((l) => column.get(l.c.id))) - 1));
+    }
+    const cols = [];
+    for (const c of parts) (cols[column.get(c.id)] = cols[column.get(c.id)] || []).push(c);
+    // Least distance between the origins of two parts, one above the other.
+    const reach = new Map(parts.map((c) => {
+      const [, by, , bh] = localBounds(view, c);
+      return [c.id, turn.get(c.id).r === 2 ? { up: by + bh, down: -by } : { up: -by, down: by + bh }];
+    }));
+    const apart = (above, under) => reach.get(above.id).down + cfg.gap + reach.get(under.id).up;
+    const y = new Map();
+    for (const col of cols) {
+      if (!col) continue;
+      col.sort((p, q) => lay.comps[p.id].y - lay.comps[q.id].y || lay.comps[p.id].x - lay.comps[q.id].x);
+      let at = 0;
+      col.forEach((c, i) => { if (i) at += apart(col[i - 1], c); y.set(c.id, at); });
+      col.forEach((c) => y.set(c.id, y.get(c.id) - at / 2));
+    }
+    // Level each part with what it connects to, a column at a time, forward
+    // from the inputs and then back, keeping parts in a column apart.
+    const level = (col, links, sign) => {
+      if (!col) return;
+      const want = new Map();
+      for (const c of col) {
+        // sign +1: l.c drives c. sign −1: c drives l.c. Gates in one column
+        // that feed each other count too: it puts each inside the other's
+        // spare input, so the wires between them need not go round.
+        const ys = links.get(c.id).map((l) => (sign > 0 ? y.get(l.c.id) + terms.get(l.c.id)[l.out][1] - terms.get(c.id)[l.t][1] : y.get(l.c.id) + terms.get(l.c.id)[l.t][1] - terms.get(c.id)[l.out][1]));
+        want.set(c.id, ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : y.get(c.id));
+      }
+      const before = col.slice();
+      col.sort((p, q) => want.get(p.id) - want.get(q.id) || before.indexOf(p) - before.indexOf(q));
+      let shift = 0;
+      col.forEach((c, i) => {
+        const least = i ? y.get(col[i - 1].id) + apart(col[i - 1], c) : -Infinity;
+        y.set(c.id, Math.max(want.get(c.id), least));
+        shift += y.get(c.id) - want.get(c.id);
+      });
+      col.forEach((c) => y.set(c.id, y.get(c.id) - shift / col.length));
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      for (let k = 1; k < cols.length; k++) level(cols[k], feeds, 1);
+      for (let k = cols.length - 2; k >= 0; k--) level(cols[k], loads, -1);
+    }
+    // Measured from the topmost part, so the same drawing comes out wherever it started.
+    const top = Math.min(...parts.map((c) => y.get(c.id)));
+    for (const c of parts) lay.comps[c.id] = { x: column.get(c.id) * cfg.col, y: snap(y.get(c.id) - top), r: turn.get(c.id).r, f: turn.get(c.id).f };
+    // A junction goes on the wire leaving the output it is joined to.
+    const used = new Map();
+    for (const c of doc.components) {
+      if (c.type !== 'junction' || !lay.comps[c.id]) continue;
+      const nt = netOf.get(c.id + ':j'), d = (drivers.get(nt) || [])[0];
+      if (!d) continue;
+      const T = termWorld(doc, view, { c: d.c.id, t: d.t });
+      const n = used.get(nt) || 0;
+      used.set(nt, n + 1);
+      lay.comps[c.id] = { x: snap(T.x + 30 + 20 * n), y: T.y, r: 0, f: false };
+    }
+    for (const w of doc.wires) lay.wires[w.id] = { pts: [] };
+    lay.ready = true;
     return true;
   }
 
@@ -1934,7 +2641,7 @@
   const api = {
     GRID, VIEWS, artFor, snap, xform, toLocal, xdir, mirror, terminalSwap, placementForSwap, sliderFraction, clearSpot, normRot, quarterTurn, placement, termWorld, terminalsLocal, localBounds, compBounds, svgTransform,
     wireRoute, routeAll, branchPoints, canMove, wirePoints, orthoRoute, nearestOnPoly, pointAtFraction, splitWire, generateLayout, placeInOtherViews,
-    resolveOverlaps, viewBounds, overlaps, tidy, tidyCost, schematicQuality, distributeRuns, seriesParallel, layoutSeriesParallel
+    resolveOverlaps, viewBounds, overlaps, tidy, tidyCost, schematicQuality, distributeRuns, seriesParallel, layoutSeriesParallel, layoutLogic
   };
   PPC.layout = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
