@@ -4480,13 +4480,41 @@ const picture = {
     sampleCtx: null
 };
 
+// Brightness, contrast and the auto switches are remembered between visits.
+const PICTURE_STORAGE_KEY = 'panphy-collision-picture';
+
+function savePictureSettings() {
+    try {
+        localStorage.setItem(PICTURE_STORAGE_KEY, JSON.stringify({
+            brightness: picture.brightness,
+            contrast: picture.contrast,
+            autoBrightness: picture.autoBrightness,
+            autoContrast: picture.autoContrast
+        }));
+    } catch (error) {
+        // Ignore storage access issues (e.g. private mode restrictions).
+    }
+}
+
+function loadPictureSettings() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(PICTURE_STORAGE_KEY) || 'null');
+        if (saved && typeof saved === 'object') return saved;
+    } catch (error) {
+        // Ignore storage access issues and bad data.
+    }
+    return {};
+}
+
 function clampPicture(value) {
     return Math.max(PICTURE_MIN, Math.min(PICTURE_MAX, Math.round(Number(value) || 100)));
 }
 
-function setPicture(brightness, contrast) {
+// Auto ticks pass save = false; the value is saved when auto is turned off.
+function setPicture(brightness, contrast, save = true) {
     picture.brightness = clampPicture(brightness);
     picture.contrast = clampPicture(contrast);
+    if (save) savePictureSettings();
     ui.brightnessRange.value = String(picture.brightness);
     ui.contrastRange.value = String(picture.contrast);
     ui.brightnessValue.textContent = `${picture.brightness}%`;
@@ -4557,7 +4585,7 @@ function autoPictureTick() {
     const nextB = picture.autoBrightness ? picture.autoB : picture.brightness;
     const nextC = picture.autoContrast ? picture.autoC : picture.contrast;
     if (Math.round(nextB) !== picture.brightness || Math.round(nextC) !== picture.contrast) {
-        setPicture(nextB, nextC);
+        setPicture(nextB, nextC, false);
     }
 }
 
@@ -4578,6 +4606,7 @@ function setAutoPicture(autoBrightness, autoContrast) {
     picture.autoContrast = autoContrast;
     picture.autoB = picture.brightness;
     picture.autoC = picture.contrast;
+    savePictureSettings();
     updateAutoPictureUI();
     const running = autoBrightness || autoContrast;
     if (running && !picture.timer) {
@@ -4587,6 +4616,12 @@ function setAutoPicture(autoBrightness, autoContrast) {
         clearInterval(picture.timer);
         picture.timer = null;
     }
+}
+
+{
+    const saved = loadPictureSettings();
+    setPicture(saved.brightness ?? 100, saved.contrast ?? 100, false);
+    setAutoPicture(saved.autoBrightness === true, saved.autoContrast === true);
 }
 
 ui.brightnessRange.addEventListener('input', () => setPicture(ui.brightnessRange.value, picture.contrast));
