@@ -622,8 +622,11 @@
   // Wires of one net that are drawn along each other are one conductor. Cuts
   // every route of such a net where another of its wires starts, ends or
   // turns, and lists the wires on each piece: `sign` is +1 where the wire
-  // runs the way the piece's key is written (from its lesser end).
+  // runs the way the piece's key is written (from its lesser end). Worked out
+  // once per set of routes, which are made anew whenever the circuit changes.
+  const piecesOf = new WeakMap();
   function sharedPieces(doc, routes) {
+    if (piecesOf.has(routes)) return piecesOf.get(routes);
     const nets = wireNets(doc), groups = new Map();
     for (const w of doc.wires) {
       const r = routes.get(w.id);
@@ -655,7 +658,8 @@
         cut.set(w.id, fine);
       }
     }
-    return { cover, cut };
+    piecesOf.set(routes, { cover, cut });
+    return piecesOf.get(routes);
   }
 
   // What the current animation draws in the circuit diagram: a whole wire, or,
@@ -687,7 +691,9 @@
     return out;
   }
 
-  // Dots describe actual terminal connections, never incidental wire contact.
+  // Dots describe actual connections, never incidental wire contact: a
+  // terminal with three or more ways out of it (a part's own lead is one),
+  // and a point where wires of one net that run together part.
   function branchPoints(doc, routes) {
     const ends = new Map();
     const add = (end, terminal, neighbor) => {
@@ -705,30 +711,15 @@
       add(w.b, r.b, r.poly[r.poly.length - 2]);
     }
     const dots = [...ends.values()].filter((e) => e.dirs.size >= 3).map((e) => ({ x: e.p.x, y: e.p.y }));
-    // Wires from one terminal that run together and then split meet in a T.
-    const routed = doc.wires.filter((w) => routes.get(w.id) && routes.get(w.id).poly.length >= 2);
-    for (let i = 0; i < routed.length; i++) for (let j = i + 1; j < routed.length; j++) {
-      const v = routed[i], w = routed[j], pv = routes.get(v.id).poly, pw = routes.get(w.id).poly;
-      for (const [e, T, path] of [[v.a, pv[0], pv], [v.b, pv[pv.length - 1], pv.slice().reverse()]]) {
-        if (!sameEnd(e, w.a) && !sameEnd(e, w.b)) continue;
-        const pre = sharedPrefix(pw, { T, path });
-        const P = pre && pre[pre.length - 1];
-        if (!P || samePoint(P, T) || [pv[0], pv[pv.length - 1], pw[0], pw[pw.length - 1]].some((q) => samePoint(P, q))) continue;
-        if (!dots.some((d) => samePoint(d, P))) dots.push({ x: P.x, y: P.y });
-      }
-    }
-    // Wires of one net drawn along each other (see wireRoute) branch wherever
-    // one of them leaves the rest: three or more ways out of a point.
-    const { cover } = sharedPieces(doc, routes);
+    // Wires of one net drawn along each other (from a shared terminal, or
+    // with saved bends: see wireRoute) branch wherever one leaves the rest.
     const ways = new Map();
-    for (const key of cover.keys()) {
-      const [a, b] = key.split('|').map((t) => { const [x, y] = t.split(',').map(Number); return { x: x / 100, y: y / 100 }; });
-      for (const [p, q, at] of [[a, b, key.split('|')[0]], [b, a, key.split('|')[1]]]) {
-        if (!ways.has(at)) ways.set(at, { p, dirs: new Set() });
-        ways.get(at).dirs.add(`${Math.round(Math.atan2(q.y - p.y, q.x - p.x) * 1e4)}`);
-      }
+    for (const fine of sharedPieces(doc, routes).cut.values()) for (const f of fine) for (const [p, q] of [[f.a, f.b], [f.b, f.a]]) {
+      const key = `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`;
+      if (!ways.has(key)) ways.set(key, { p, dirs: new Set() });
+      ways.get(key).dirs.add(Math.round(Math.atan2(q.y - p.y, q.x - p.x) * 1e4));
     }
-    for (const { p, dirs } of ways.values()) if (dirs.size >= 3 && !dots.some((d) => samePoint(d, p))) dots.push({ x: p.x, y: p.y });
+    for (const { p, dirs } of ways.values()) if (dirs.size >= 3 && !dots.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 0.01)) dots.push({ x: p.x, y: p.y });
     return dots;
   }
 
@@ -1096,7 +1087,7 @@
     const lay = doc.layouts[view];
     let cost = 0;
     const rep = report || {};
-    rep.overlaps = 0; rep.crossings = 0; rep.overParts = 0; rep.backwards = 0;
+    rep.overlaps = 0; rep.crossings = 0; rep.sameNet = 0; rep.overParts = 0; rep.backwards = 0;
     rep.bends = 0; rep.maxBends = 0; rep.straight = 0; rep.wireLength = 0; rep.detour = 0;
     const solid = [];
     for (const c of doc.components) {
@@ -1168,18 +1159,20 @@
       }
     }
     const same = (e, f) => e.c === f.c && e.t === f.t;
-    // Bench leads of one net lie along each other where they share a rail, and
-    // part where they leave it: that is a bundle, not a crossing.
-    const nets = view === 'schematic' ? null : wireNets(doc);
+    // `sameNet` is how many of the crossings are between bench leads of one
+    // net. In a textbook layout those leads share a rail and part where they
+    // leave it, a bundle by design, so Tidy judges that layout without them.
+    // They still cost as much as any crossing, so the search keeps leads apart.
+    const nets = report && view !== 'schematic' ? wireNets(doc) : null;
     for (let i = 0; i < routes.length; i++) for (let j = i + 1; j < routes.length; j++) {
       const p = routes[i], q = routes[j];
       if (!overlaps(p.box, q.box, 0)) continue;
       if (same(p.w.a, q.w.a) || same(p.w.a, q.w.b) || same(p.w.b, q.w.a) || same(p.w.b, q.w.b)) continue;
-      if (nets && nets.get(p.w.id) === nets.get(q.w.id)) continue;
       let n = 0;
       for (let a = 0; a < p.poly.length - 1; a++) for (let b = 0; b < q.poly.length - 1; b++) if (segsCross(p.poly[a], p.poly[a + 1], q.poly[b], q.poly[b + 1])) n++;
       cost += 350 * n;
       rep.crossings += n;
+      if (n && nets && nets.get(p.w.id) === nets.get(q.w.id)) rep.sameNet += n;
     }
     return cost;
   }
@@ -1255,9 +1248,8 @@
   // Judge the paths visitors actually see, including wire-to-wire avoidance.
   // Candidate searches use the cheaper independent routes, but may only replace
   // a drawing after this complete routing pass confirms it is no less readable.
-  function schematicQuality(doc) {
+  function schematicQuality(doc, routes = routeAll(doc, 'schematic', true)) {
     const report = {};
-    const routes = routeAll(doc, 'schematic', true);
     tidyCost(doc, 'schematic', null, null, report, routes);
     // Wires drawn along or touching unrelated wires look like false junctions.
     report.wireConflicts = 0;
@@ -1304,14 +1296,15 @@
     const qualityBefore = schematic ? schematicQuality(doc) : null;
     if (qualityBefore && isReadableSchematic(doc, qualityBefore)) return false;
     const readableBefore = hasReadableSize(doc, view);
-    const untidyNow = () => { const r = {}; tidyCost(doc, view, null, null, r); return r.overlaps + r.crossings + r.overParts; };
+    // `bundles` leaves out bench leads of one net crossing each other (see tidyCost).
+    const untidyNow = (bundles) => { const r = {}; tidyCost(doc, view, null, null, r); return r.overlaps + r.crossings + r.overParts - (bundles ? r.sameNet : 0); };
     const untidyBefore = untidyNow();
     const save = () => JSON.stringify(doc.layouts[view]);
     const load = (json) => { doc.layouts[view] = JSON.parse(json); return doc.layouts[view]; };
     // Lower is better: defects first, then the overall score.
-    const judge = () => {
+    const judge = (bundles) => {
       if (schematic) { const q = schematicQuality(doc); return { q, bad: q.defects, score: q.score }; }
-      return { bad: untidyNow(), score: tidyCost(doc, view) };
+      return { bad: untidyNow(bundles), score: tidyCost(doc, view) };
     };
     const better = (a, b) => a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
     // Never worse than the original; a search result must also score no
@@ -1339,10 +1332,8 @@
     // is kept apart from the position search: that search estimates wires
     // separately and can bundle a good turn with moves that create conflicts
     // in the complete drawing, losing both on rejection.
-    let turned;
-    const turnInPlace = () => {
-      if (turned !== undefined) return turned;
-      load(fallback);
+    const turnFrom = (from) => {
+      load(from);
       let current = judge();
       for (const c of doc.components) {
         if (Date.now() >= deadline) break;
@@ -1362,9 +1353,10 @@
         }
         Object.assign(pl, chosen);
       }
-      turned = save() !== fallback ? { json: save(), r: current } : null;
-      return turned;
+      return save() !== from ? { json: save(), r: current } : null;
     };
+    let turned;
+    const turnInPlace = () => (turned !== undefined ? turned : (turned = turnFrom(fallback)));
     // A drawing with only a slip or two, which turning parts puts right, is
     // the user's own arrangement: keep it instead of redrawing the circuit.
     if (schematic && qualityBefore.defects <= 2 && readableBefore) {
@@ -1387,8 +1379,9 @@
     // Circuits made of series and parallel parts get the textbook layout.
     const sp = seriesParallel(doc, view);
     if (sp && layoutBestSeriesParallel(doc, view, sp, Math.min(deadline, Date.now() + 1200))) {
-      const r = judge();
-      // On the bench the estimate must be clean; in the diagram, the drawing.
+      // On the bench the estimate must be clean, apart from leads that share
+      // a rail; in the diagram, the drawing.
+      const r = judge(true);
       if (schematic || r.bad === 0) offer(save(), r, true);
     }
     // Logic circuits are drawn with the signals running left to right. Some
@@ -1407,11 +1400,18 @@
     if (!settled && (!best || best.r.bad > 0)) {
       load(start);
       let cur = judge(), curJson = start;
-      for (let round = 0; round < 4 && Date.now() < deadline; round++) {
+      // Moving parts and turning them where they stand each clear what the
+      // other cannot, so the two alternate until neither helps: a second
+      // click then finds nothing more to do.
+      for (let round = 0; round < 8 && Date.now() < deadline; round++) {
         searchPass(doc, view, tol, deadline);
-        const r = judge();
-        if (!better(r, cur)) { load(curJson); break; }
-        cur = r; curJson = save();
+        let r = judge(), json = save();
+        if (!better(r, cur)) { r = cur; json = curJson; }
+        const turn = schematic ? turnFrom(json) : null;
+        if (turn && better(turn.r, r)) { r = turn.r; json = turn.json; }
+        load(json);
+        if (json === curJson) break;
+        cur = r; curJson = json;
       }
       if (curJson !== start) offer(curJson, cur, false);
     }
@@ -1930,12 +1930,11 @@
       const local = terminalsLocal(view, t.c);
       return local[t.from][2] * local[t.to][2] < 0;
     };
-    // A part whose ends both face down from its row, as a bench meter's do.
-    const facesDown = (o) => !!o && !o.jog && o.A.dy > 0.5 && o.B.dy > 0.5;
-    // A parallel group that can be stretched across its loop: plain rails,
-    // and at least two lines that are not meters connected across the rest.
-    const isLadder = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR &&
-      !t.parts.some((p) => p.coil) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
+    // A parallel group with plain rails: no part built into them, no coil.
+    const isPlain = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR && !t.parts.some((p) => p.coil);
+    // One that can be stretched across its loop: at least two of its lines
+    // are not meters connected across the rest.
+    const isLadder = (t) => isPlain(t) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
     // A bridge is two rows of two arms between its rails. A link that can
     // stand joins the middles of the rows; any other lies between the rows,
     // joined to the upper row at its left end and the lower at its right.
@@ -1989,14 +1988,14 @@
         addPath(nb, [{ x: xb - cfg.rail, y: ym }, { x: xb, y: ym }, { x: xb, y: yb }]);
       }
     }
-    // Parts spread along a line with equal lengths of wire between them and
-    // to both ends: the least gap that clears the bodies either side of it,
-    // and the width the line then needs.
+    // The width a line needs for its parts to have equal lengths of wire
+    // between them and to both ends, each long enough to clear the bodies
+    // either side of it.
     const lineOf = (p) => (p.kind === 'series' && !p.tight ? p.parts : [p]);
-    function spread(items) {
-      let need = Math.max(cfg.gap, items[0].ext + 20, items[items.length - 1].ext + 20);
-      for (let i = 0; i < items.length - 1; i++) need = Math.max(need, items[i].ext + items[i + 1].ext + 20);
-      return { need, width: items.reduce((a, p) => a + p.w, 0) + need * (items.length + 1) };
+    function lineWidth(items) {
+      let gap = Math.max(cfg.gap, items[0].ext + 20, items[items.length - 1].ext + 20);
+      for (let i = 0; i < items.length - 1; i++) gap = Math.max(gap, items[i].ext + items[i + 1].ext + 20);
+      return items.reduce((a, p) => a + p.w, 0) + gap * (items.length + 1);
     }
     // Size of a tree laid along a horizontal line: width between its end
     // terminals, and room above and below the line (labels included).
@@ -2007,7 +2006,7 @@
         if (!o) return false;
         t.o = o; t.w = o.B.x - o.A.x + (o.jog ? JOG : 0);
         // A bench wire curves round into a terminal that faces the row: leave room for the curve.
-        t.up = Math.max(0, o.A.y - o.hang - o.minY) + cfg.labelUp + (o.facesIn && !o.hang ? 40 : 0); t.down = o.maxY - o.A.y + o.hang;
+        t.up = Math.max(0, o.A.y - o.hang - o.minY) + cfg.labelUp + (o.facesIn && !o.hang ? 40 : 0); t.down = Math.max(0, o.maxY - o.A.y + o.hang);
         t.ext = Math.max(0, o.A.x - o.minX, o.jog ? 0 : o.maxX - o.B.x);
         return true;
       }
@@ -2072,13 +2071,12 @@
         stack([main[0]].concat(ports), -dir);
         // A plain group is a ladder: its lines are equally spaced, and it
         // can be stretched across its loop with its rails as the loop's sides.
-        const plain = !hub && !ports.length && !main.some((p) => p.coil);
-        if (plain && main.length > 2) {
+        if (isPlain(t) && main.length > 2) {
           let pitch = 0;
           for (let i = 1; i < main.length; i++) pitch = Math.max(pitch, at.get(main[i]) - at.get(main[i - 1]));
           main.forEach((p, i) => at.set(p, i * pitch));
         }
-        t.fillW = plain && main.filter((p) => !isMeterLeaf(p)).length >= 2 ? Math.max(...main.map((p) => spread(lineOf(p)).width)) : 0;
+        t.fillW = isLadder(t) ? Math.max(...main.map((p) => lineWidth(lineOf(p)))) : 0;
         t.parts = main.concat(ports);
         t.lines = t.parts.map((p) => at.get(p));
         t.w = Math.max(...t.parts.map((p) => p.w + (p === hub ? (t.hubL && t.hubR ? 0 : cfg.rail) : 2 * p.ext + 2 * cfg.rail)));
@@ -2163,7 +2161,10 @@
         onto = { x: pl.x + A.x, y: pl.y + A.y + STEM };
       } else so = orientLeaf(loop.src, false);
       if (!so || so.jog) return false;
-      let bottom = loop.tree, sideL = null, sideR = null, topL = null, topR = null;
+      let bottom = loop.tree, sideL = null, sideR = null;
+      // A part beside the source, left and right: its leaf (reversed, since
+      // the loop runs from right to left along the top) and how it is turned.
+      const tops = [null, null];
       if (bottom.kind === 'series' && !bottom.tight) {
         const parts = bottom.parts, n = parts.length;
         const at = n === 3 && isLadder(parts[1]) ? 1 : n === 2 ? parts.findIndex(isLadder) : -1;
@@ -2174,10 +2175,17 @@
           // stands on the side next to it, or, if it cannot be turned (a
           // bench meter), sits beside the source with its sockets to the loop.
           const first = parts[at - 1], last = parts[at + 1];
-          const canTop = (t) => !onto && view !== 'schematic' && t.kind === 'leaf' && !t.hub && !t.coil && facesDown(orientLeaf(reverseTree(t), false));
-          if ([first, last].every((t) => !t || canStand(t) || canTop(t))) {
-            if (first && canStand(first)) sideL = first; else topL = first || null;
-            if (last && canStand(last)) sideR = last; else topR = last || null;
+          // Both ends must face down from the row, as a bench meter's do.
+          const beside = (t) => {
+            if (onto || view === 'schematic' || t.kind !== 'leaf' || t.hub || t.coil) return null;
+            const leaf = reverseTree(t), o = orientLeaf(leaf, false);
+            return o && !o.jog && o.A.dy > 0.5 && o.B.dy > 0.5 ? { leaf, o } : null;
+          };
+          const top = [first, last].map((t) => (t && !canStand(t) ? beside(t) : null));
+          if ([first, last].every((t, i) => !t || canStand(t) || top[i])) {
+            if (first && !top[0]) sideL = first;
+            if (last && !top[1]) sideR = last;
+            tops[0] = top[0]; tops[1] = top[1];
             mid = [parts[at]];
           }
         }
@@ -2197,26 +2205,23 @@
       const oR = sideR && orientLeaf(reverseTree(sideR), true, 1);
       if ((sideL && !oL) || (sideR && !oR)) return false;
       const sideW = Math.max(oL ? oL.maxX - oL.minX : 0, oR ? oR.maxX - oR.minX : 0);
-      // Along the top the loop runs from right to left, so these are reversed.
-      const tops = [topL, topR].map((t) => (t ? reverseTree(t) : null));
-      const oT = tops.map((t) => t && orientLeaf(t, false));
-      // Each sits midway between the source and its corner.
-      const topW = Math.max(0, ...oT.map((o) => (o ? o.B.x - o.A.x + 2 * (Math.max(o.A.x - o.minX, o.maxX - o.B.x) + 40) : 0)));
-      // Every gap (all equal) must clear the bodies on both sides of it.
-      let W = Math.max(cfg.minW, (so.B.x - so.A.x) + 2 * Math.max(cfg.gap, topW) + sideW, fill ? fill.fillW : spread(row).width + sideW);
+      // A part beside the source sits midway between the source's body (a
+      // supply box reaches well past its sockets) and the corner.
+      const over = Math.max(0, so.A.x - so.minX, so.maxX - so.B.x);
+      const topW = Math.max(0, ...tops.map((t) => (t ? t.o.B.x - t.o.A.x + 2 * (Math.max(t.o.A.x - t.o.minX, t.o.maxX - t.o.B.x) + 40) : 0)));
+      let W = Math.max(cfg.minW, (so.B.x - so.A.x) + 2 * Math.max(cfg.gap, topW && over + topW) + sideW, fill ? fill.fillW : lineWidth(row) + sideW);
       const lenL = oL ? oL.B.y - oL.A.y : 0, lenR = oR ? oR.B.y - oR.A.y : 0;
       // The source's ends reach the top of the loop by two short wires if
       // they face into it: a coil's, and a bench supply's sockets, which face
       // down from inside its box (their wires drop clear of the box first).
       const lead = onto ? STEM : view !== 'schematic' && so.A.dy > 0.5 && so.B.dy > 0.5 ? so.maxY - so.A.y + 16 : 0;
-      const room = Math.max(0, so.maxY - so.A.y - lead, ...oT.map((o) => (o ? o.maxY - o.A.y : 0))) + Math.max(...row.map((p) => p.up)) + cfg.gap;
+      const room = Math.max(0, so.maxY - so.A.y - lead, ...tops.map((t) => (t ? t.o.maxY - t.o.A.y : 0))) + Math.max(...row.map((p) => p.up)) + cfg.gap;
       let H = Math.max(cfg.minH, room, Math.max(lenL, lenR) + 2 * cfg.gap + cfg.labelUp);
       if (fill && !oL && !oR && !onto) {
         // Nothing on the sides: the source and the lines are equally spaced rows.
         const n = fill.lines.length;
         H = Math.max(room, fill.lines[1] - fill.lines[0], Math.ceil(cfg.minH / n / 10) * 10);
         fill.lines = fill.lines.map((_, i) => i * H);
-        fill.down = fill.lines[n - 1] + fill.parts[n - 1].down;
       }
       // A tall ladder is widened, so the drawing is not a narrow column.
       if (fill) W = Math.max(W, Math.ceil(0.8 * (H + fill.lines[fill.lines.length - 1]) / 20) * 20);
@@ -2246,14 +2251,14 @@
       // Sides: a single part centered, or a plain wire.
       const lNet = leftNet(bottom), rNet = rightNet(bottom);
       const xe = xs + so.B.x - so.A.x;
-      if (oT[0]) {
-        const w = oT[0].B.x - oT[0].A.x, x = XL + (xs - XL - w) / 2;
-        putLeaf(tops[0], oT[0], x, Y0);
+      if (tops[0]) {
+        const { leaf, o } = tops[0], w = o.B.x - o.A.x, x = XL + (xs - over - XL - w) / 2;
+        putLeaf(leaf, o, x, Y0);
         addSeg(lNet, { x: XL, y: Y0 }, { x, y: Y0 }); addSeg(sN, { x: x + w, y: Y0 }, { x: xs, y: Y0 });
       } else addSeg(sN, { x: XL, y: Y0 }, { x: xs, y: Y0 });
-      if (oT[1]) {
-        const w = oT[1].B.x - oT[1].A.x, x = xe + (XR - xe - w) / 2;
-        putLeaf(tops[1], oT[1], x, Y0);
+      if (tops[1]) {
+        const { leaf, o } = tops[1], w = o.B.x - o.A.x, x = xe + over + (XR - xe - over - w) / 2;
+        putLeaf(leaf, o, x, Y0);
         addSeg(tN, { x: xe, y: Y0 }, { x, y: Y0 }); addSeg(rNet, { x: x + w, y: Y0 }, { x: XR, y: Y0 });
       } else addSeg(tN, { x: xe, y: Y0 }, { x: XR, y: Y0 });
       if (oL) {
@@ -2261,13 +2266,13 @@
         lay.comps[sideL.c.id] = { x: XL - oL.A.x, y: y0 - oL.A.y, r: oL.r, f: oL.f };
         termAt.set(sideL.c.id + ':' + sideL.from, { x: XL, y: y0 }); termAt.set(sideL.c.id + ':' + sideL.to, { x: XL, y: y0 + lenL });
         addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: y0 }); addSeg(lNet, { x: XL, y: y0 + lenL }, { x: XL, y: YB + dropL });
-      } else addSeg(oT[0] ? lNet : sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
+      } else addSeg(tops[0] ? lNet : sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
       if (oR) {
         const y0 = Y0 + (H - lenR) / 2;
         lay.comps[sideR.c.id] = { x: XR - oR.A.x, y: y0 - oR.A.y, r: oR.r, f: oR.f };
         termAt.set(sideR.c.id + ':' + sideR.to, { x: XR, y: y0 }); termAt.set(sideR.c.id + ':' + sideR.from, { x: XR, y: y0 + lenR });
         addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: y0 }); addSeg(rNet, { x: XR, y: y0 + lenR }, { x: XR, y: YB + dropR });
-      } else addSeg(oT[1] ? rNet : tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
+      } else addSeg(tops[1] ? rNet : tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
       // The rest along the bottom, with equal gaps from corner to corner.
       // Equal lengths of wire between corners and parts (W leaves room for
       // bodies that reach past their terminals).
@@ -2407,7 +2412,7 @@
         const set = wires.filter(ready).map((wire) => ({ wire, path: pathFor(wire) }));
         for (let i = 0; i < set.length; i++) {
           const a = set[i];
-          if (!a.path.list.length || a.path.list.length < 2) { conflicts++; continue; }
+          if (a.path.list.length < 2) { conflicts++; continue; }
           length += a.path.length;
           for (let j = 0; j < i; j++) {
             const b = set[j];
@@ -2423,12 +2428,12 @@
         let best = null, bestPlace = null;
         if (Math.pow(spots.length, mine.length) <= 4000) {
           // Every arrangement, dropping a partial one as soon as it is no better.
-          (function fill(j) {
+          (function arrange(j) {
             if (j === mine.length) { const c = cost(); if (!best || less(c, best)) { best = c; bestPlace = place.slice(); } return; }
             for (const i of spots) {
               if (place.includes(i)) continue;
               place[j] = i;
-              if (!best || less(cost(), best)) fill(j + 1);
+              if (!best || less(cost(), best)) arrange(j + 1);
               place[j] = -1;
             }
           })(0);
@@ -2497,10 +2502,10 @@
   // Wires of the circuit diagram that are not drawn as laid out: saved bends
   // that the renderer rejected, and wires between two ends in line that it
   // could not draw straight. Either way it drew a way round.
-  function strayWires(doc) {
+  function strayWires(doc, routes = routeAll(doc, 'schematic')) {
     let n = 0;
     const lay = doc.layouts.schematic;
-    for (const [id, route] of routeAll(doc, 'schematic')) {
+    for (const [id, route] of routes) {
       const saved = (lay.wires[id] && lay.wires[id].pts) || [];
       if (saved.length ? !route.pts.length : route.poly.length > 2 && (Math.abs(route.a.x - route.b.x) < 1e-6 || Math.abs(route.a.y - route.b.y) < 1e-6)) n++;
     }
@@ -2595,7 +2600,10 @@
     search(planned, fewer, planned());
     if (view !== 'schematic') return true;
     // By the drawing: defects, and wires the renderer had to draw off the plan.
-    const drawn = () => { const q = schematicQuality(doc); return { bad: q.defects + strayWires(doc), score: q.score + 300 * meterPenalty() }; };
+    const drawn = () => {
+      const routes = routeAll(doc, 'schematic', true), q = schematicQuality(doc, routes);
+      return { bad: q.defects + strayWires(doc, routes), score: q.score + 300 * meterPenalty() };
+    };
     search(drawn, fewer, drawn());
     return true;
   }
@@ -2958,9 +2966,9 @@
   }
 
   const api = {
-    GRID, VIEWS, artFor, snap, xform, toLocal, xdir, mirror, terminalSwap, placementForSwap, sliderFraction, clearSpot, normRot, quarterTurn, placement, termWorld, terminalsLocal, localBounds, compBounds, svgTransform,
+    GRID, VIEWS, artFor, snap, xform, toLocal, mirror, terminalSwap, placementForSwap, sliderFraction, clearSpot, normRot, quarterTurn, termWorld, compBounds, svgTransform,
     wireRoute, routeAll, branchPoints, canMove, wirePoints, orthoRoute, nearestOnPoly, pointAtFraction, splitWire, generateLayout, placeInOtherViews,
-    resolveOverlaps, viewBounds, overlaps, tidy, tidyCost, schematicQuality, strayWires, flowPieces, distributeRuns, seriesParallel, layoutSeriesParallel, layoutLogic
+    viewBounds, overlaps, tidy, tidyCost, schematicQuality, strayWires, flowPieces, seriesParallel, layoutSeriesParallel, layoutLogic
   };
   PPC.layout = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
