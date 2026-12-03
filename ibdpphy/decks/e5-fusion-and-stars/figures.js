@@ -127,6 +127,21 @@ window.DeckFigures.add(P => {
       return svg('20 20 840 480', s, 'Cars plotted by power against mass, with heavy cars on the left. They are not spread everywhere: normal cars lie along a diagonal band from heavy and powerful to light and less powerful, racing cars sit in a group that is light and very powerful, and economy cars in a group that is heavy and less powerful');
     },
     // The parallax triangle on its own: Sun, Earth and star, with the right angle at the Sun.
+    // The inverse square law, as in B.1: the same power spread over a sphere of radius d, then 2d,
+    // with the outer patch split by gaps rather than B.1's low-contrast ticks.
+    // B.1's brightness.js puts its Three.js model over this figure.
+    'e5-inverse-square': () => {
+      let s = `<circle cx="150" cy="260" r="34" style="fill:var(--sand);stroke:var(--brand-accent);stroke-width:4"/>` + text(150, 330, 'source,', 'lbl') + text(150, 362, 'luminosity L', 'lbl');
+      const ray = y => `<line x1="150" y1="260" x2="760" y2="${y}" class="guide"/>`;
+      s += [80, 200, 320, 440].map(ray).join('');
+      const arc = (r, deg) => { const a = deg * Math.PI / 180; return `<path d="M${f(150 + r * Math.cos(a))},${f(260 - r * Math.sin(a))} A${r},${r} 0 0 1 ${f(150 + r * Math.cos(a))},${f(260 + r * Math.sin(a))}" class="guide accent"/>`; };
+      s += arc(270, 62) + arc(540, 26);
+      const patch = (x, n) => { const h = (x - 150) * 360 / 610, y = 260 - h / 2; let g = `<rect x="${x - 5}" y="${f(y)}" width="10" height="${f(h)}" style="fill:var(--brand-primary);opacity:.85"/>`; for (let i = 1; i < n; i++) g += `<line x1="${x - 5}" y1="${f(y + h * i / n)}" x2="${x + 5}" y2="${f(y + h * i / n)}" style="stroke:var(--card-bg);stroke-width:4"/>`; return g; };
+      s += patch(420, 1) + patch(690, 2) + both(150, 470, 420, 470) + text(230, 506, 'd', 'lbl display') + both(150, 540, 690, 540) + text(420, 576, '2d', 'lbl display');
+      s += text(445, 150, 'area A', 'lbl strong halo') + text(710, 60, 'area 4A', 'lbl strong halo') + text(420, 620, 'at 2d: a quarter of the brightness', 'lbl');
+      return svg('60 20 760 620', s, 'Light spreading out from a source. The power that passes through an area A at a distance d is spread over an area 4A at a distance 2d, so the apparent brightness there is a quarter as great');
+    },
+
     'e5-parallax-triangle': () => {
       const sun = [130, 420], earthAt = [130, 110], star = [820, 420], r = 200;
       const toEarth = Math.atan2(earthAt[1] - star[1], earthAt[0] - star[0]);
