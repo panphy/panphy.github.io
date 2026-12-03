@@ -78,6 +78,37 @@
           </div>
           <div class="tool-group">
             <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>
+            <div class="menu-wrap tool-wide-2">
+              <button type="button" id="btn-mirror" class="tool" data-icon="mirror" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mirror" aria-label="Mirror" title="Mirror: a flipped copy beside the selection"></button>
+              <div id="menu-mirror" class="menu menu-left" role="menu" hidden>
+                <button type="button" role="menuitem" data-mirror="x"><strong><span class="axis axis-x">X</span> Mirror left to right</strong><span>The copy goes beside the right side</span></button>
+                <button type="button" role="menuitem" data-mirror="y"><strong><span class="axis axis-y">Y</span> Mirror front to back</strong><span>The copy goes beside the back</span></button>
+                <button type="button" role="menuitem" data-mirror="z"><strong><span class="axis axis-z">Z</span> Mirror top to bottom</strong><span>The copy goes on top</span></button>
+              </div>
+            </div>
+            <div class="menu-wrap tool-wide">
+              <button type="button" id="btn-repeat" class="tool" data-icon="repeat" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-repeat" aria-label="Repeat" title="Repeat: copies in a row or a ring"></button>
+              <div id="menu-repeat" class="menu menu-left menu-panel" role="dialog" aria-label="Repeat" hidden></div>
+            </div>
+            <div class="menu-wrap tool-wide">
+              <button type="button" id="btn-align" class="tool" data-icon="align" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-align" aria-label="Align" title="Align: line up the selected objects"></button>
+              <div id="menu-align" class="menu menu-left menu-panel" role="dialog" aria-label="Align" hidden></div>
+            </div>
+            <div class="menu-wrap tool-wide">
+              <button type="button" id="btn-turn" class="tool" data-icon="turn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-turn" aria-label="Turn 90°" title="Turn 90° about an axis"></button>
+              <div id="menu-turn" class="menu menu-left" role="menu" hidden>
+                <button type="button" role="menuitem" data-turn="x"><strong><span class="axis axis-x">X</span> Turn 90° about X</strong></button>
+                <button type="button" role="menuitem" data-turn="y"><strong><span class="axis axis-y">Y</span> Turn 90° about Y</strong></button>
+                <button type="button" role="menuitem" data-turn="z"><strong><span class="axis axis-z">Z</span> Turn 90° about Z</strong></button>
+              </div>
+            </div>
+            <div class="menu-wrap tool-more">
+              <button type="button" id="btn-more" class="tool" data-icon="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-more" aria-label="More tools" title="More tools"></button>
+              <div id="menu-more" class="menu menu-left" role="menu" hidden></div>
+            </div>
+          </div>
+          <div class="tool-group">
+            <button type="button" id="btn-hollow" class="tool" data-icon="hollow" aria-pressed="false" aria-label="Hollow" title="Hollow: tap the face to leave open"></button>
             <button type="button" id="btn-drop" class="tool" data-icon="drop" aria-label="Place on the bed" title="Place on the bed: lower the object until it rests on the print bed"></button>
             <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
           </div>

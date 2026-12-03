@@ -56,6 +56,8 @@ Entry point: `beta/panphy3d.html`.
 - A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
+- Actions live on the toolbar and the inspector only describes the selection. When the toolbar
+  would wrap, Repeat, Align and Turn fold into its More menu, then Mirror too (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.
