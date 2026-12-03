@@ -61,6 +61,7 @@ const state = {
   spin: null, // the Spin tool's axis and drawing plane, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
+  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
   ready: false
 };
 state.history = [state.doc];
@@ -161,6 +162,7 @@ function collect() {
   const docs = [...state.history, state.doc];
   if (state.live) docs.push(state.live.base);
   for (const doc of docs) for (const b of doc.bodies) used.add(b.key);
+  if (state.clipboard) for (const b of state.clipboard) used.add(b.key);
   const gone = [...payloads.keys()].filter((key) => !used.has(key));
   if (!gone.length) return;
   for (const key of gone) payloads.delete(key);
@@ -418,6 +420,8 @@ function placeBusy() {
   if (boxes.length) {
     const box = G.unionBox(boxes);
     at = V([(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2]);
+    // Objects being moved are drawn where they were dropped.
+    if (state.previewM) at.applyMatrix4(state.previewM);
   }
   const p = at ? view.toScreen(at) : { x: view.size.w / 2, y: view.size.h / 2 };
   const x = Math.max(8, Math.min(view.size.w - label.offsetWidth - 8, p.x - label.offsetWidth / 2));
@@ -644,6 +648,7 @@ function transformEach(ids, matrixFor) {
     state.previewM = null;
     view.previewTransform([], null);
     updateHandles();
+    if (hoverPos) hover(hoverPos);
   });
 }
 
@@ -744,20 +749,19 @@ function scaleBody(id, k) {
   });
 }
 
-function duplicate() {
+// Copies of bodies, kept in their arrangement, landing together beside where they are (or were),
+// clear of everything.
+function placeCopies(list) {
   return run(async () => {
     endLive();
-    const ids = selectedIds();
-    if (!ids.length) return;
-    // The copies keep their arrangement and land together beside the originals, clear of everything.
-    const box = G.unionBox(ids.map((id) => meshOf(body(id)).bbox));
+    if (!list.length) return;
+    const box = G.unionBox(list.map((b) => meshOf(b).bbox));
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from, false);
     const shift = translation(to[0] - from[0], to[1] - from[1], 0);
     busyAt = [to[0], to[1], (box[2] + box[5]) / 2];
     const made = [];
-    for (const id of ids) {
-      const b = body(id);
+    for (const b of list) {
       const mesh = await op('xform', { key: b.key, steps: stepsFromMatrix(shift) });
       const prim = b.prim ? { ...b.prim, m: shift.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).toArray() } : null;
       made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim });
@@ -766,6 +770,17 @@ function duplicate() {
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
   });
 }
+
+const duplicate = () => placeCopies(selectedIds().map(body));
+
+// Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
+// originals are changed or deleted.
+function copySelection() {
+  const list = selectedIds().map(body);
+  if (list.length) state.clipboard = list.map(({ key, prim, color }) => ({ key, prim, color }));
+}
+
+const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
 
 function remove() {
   return run(async () => {
@@ -1443,6 +1458,13 @@ function hover(pos) {
 function showHover() {
   hoverFrame = 0;
   if (!state.ready || gesture) return;
+  // A moved object is still drawn where it was dropped until the kernel has moved it, but its faces
+  // and edges are still where they were: a mark would show a ghost of it there.
+  if (state.previewM) {
+    if (hoverKey) view.setHover(null);
+    hoverKey = '';
+    return;
+  }
   const { x, y } = hoverPos;
   let key = '';
   let mark = null;
@@ -2031,6 +2053,8 @@ function wireKeys() {
     if (command && key === 'z') step(event.shiftKey ? 1 : -1);
     else if (command && key === 'y') step(1);
     else if (command && key === 'd') duplicate();
+    else if (command && key === 'c' && selectedIds().length && !String(window.getSelection())) copySelection();
+    else if (command && key === 'v' && state.clipboard) paste();
     else if (command) used = false;
     else if (key === 'Escape') {
       if (state.tool !== 'select') setTool('select');
