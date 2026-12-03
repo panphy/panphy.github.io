@@ -11,7 +11,7 @@ import { createHandles, axisParam, AXIS_COLORS } from './handles.js';
 import { createKernelClient } from './kernel.js';
 import { PRIM_DEFAULTS } from './kernel-core.js';
 import * as G from './geom.js';
-import { stlBinary, threeMf, download, autosave } from './files.js';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
 import { icon, shapeArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 
@@ -20,7 +20,10 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism']];
+const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism'], ['text', 'Text']];
+const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
+const FONT_LIMIT = 10 * 1024 * 1024; // bytes
+const TEXT_MAX = 40;
 const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
@@ -29,8 +32,12 @@ const PRIM_FIELDS = {
   cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
-  revolve: [['angle', 'Angle']]
+  revolve: [['angle', 'Angle']],
+  text: [['size', 'Letter size'], ['h', 'Height']]
 };
+// Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
+// sizes (a partial revolve is not, nor is text).
+const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism'];
 const SNAPS = [0, 0.1, 0.5, 1, 5];
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
@@ -614,6 +621,7 @@ function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
 }
 
 function addSolid(kind) {
+  if (kind === 'text') return addText();
   return run(async () => {
     endLive();
     setTool('select', false);
@@ -625,6 +633,30 @@ function addSolid(kind) {
     const made = { id: newId(), name: nextName(SOLIDS.find(([k]) => k === kind)[1]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+  });
+}
+
+// Text is made first, since its footprint depends on the words, then moved to a clear spot.
+function addText() {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    const p = { ...TEXT_DEFAULT, font: lastFont };
+    let mesh;
+    try {
+      mesh = await op('prim', { kind: 'text', p, steps: [] });
+    } catch (error) {
+      if (error.message === 'BAD_TEXT') return toast('Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.');
+      return toast('The lettering could not be loaded. Check the connection and try again.');
+    }
+    const box = mesh.bbox;
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2);
+    const m = translation(x, y, 0);
+    mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(m) });
+    const made = { id: newId(), name: nextName('Text'), color: nextColor(), key: mesh.key, prim: { kind: 'text', p, m: m.toArray() } };
+    state.sel = { type: 'bodies', ids: [made.id] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+    return undefined;
   });
 }
 
@@ -649,8 +681,7 @@ function transformEach(ids, matrixFor) {
       const steps = matrix ? stepsFromMatrix(matrix) : [];
       if (!steps.length) continue;
       const mesh = await op('xform', { key: b.key, steps });
-      const prim = b.prim ? { ...b.prim, m: matrix.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).toArray() } : null;
-      doc = withBody(doc, id, { key: mesh.key, prim });
+      doc = withBody(doc, id, { key: mesh.key, prim: movedPrim(b, matrix) });
     }
     if (doc !== state.doc) setDoc(doc);
   }).finally(() => {
@@ -681,8 +712,11 @@ function setPrim(id, name, value) {
     try {
       mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
     } catch (error) {
-      if (b.prim.kind !== 'revolve') throw error;
-      toast('That angle cannot be made from this outline.');
+      if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
+      const missing = b.prim.kind === 'text' && p.font && !fonts.includes(p.font);
+      toast(missing ? `Add the font ${p.font} to change this text.`
+        : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
+          : 'That angle cannot be made from this outline.');
       return renderInspector();
     }
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }));
@@ -783,12 +817,7 @@ function placeCopies(list) {
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from, false);
     const shift = translation(to[0] - from[0], to[1] - from[1], 0);
     busyAt = [to[0], to[1], (box[2] + box[5]) / 2];
-    const made = [];
-    for (const b of list) {
-      const mesh = await op('xform', { key: b.key, steps: stepsFromMatrix(shift) });
-      const prim = b.prim ? { ...b.prim, m: shift.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).toArray() } : null;
-      made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim });
-    }
+    const made = await copiesOf(list, () => shift);
     state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
   });
@@ -849,6 +878,144 @@ function boolButton(kind) {
 
 function setColor(id, color) {
   return run(async () => setDoc(withBody(state.doc, id, { color })));
+}
+
+function setName(id, name) {
+  const clean = name.trim().slice(0, 40);
+  if (!clean || !body(id) || body(id).name === clean) return renderInspector();
+  return run(async () => setDoc(withBody(state.doc, id, { name: clean })));
+}
+
+// A body's own sizes after a rigid transform, or null if the transform mirrors it and its shape
+// is not symmetric.
+function movedPrim(b, matrix) {
+  if (!b.prim) return null;
+  let m = matrix.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m));
+  if (matrix.determinant() < 0) {
+    const symmetric = MIRROR_KEEPS.includes(b.prim.kind) || (b.prim.kind === 'revolve' && b.prim.p.angle >= 360);
+    if (!symmetric) return null;
+    m = m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+  }
+  return { ...b.prim, m: m.toArray() };
+}
+
+// New bodies made from others, each by its own rigid transform (a matrix, or steps when it
+// mirrors). Returns the new bodies.
+async function copiesOf(list, matrixFor, stepsFor = (b, matrix) => stepsFromMatrix(matrix)) {
+  const made = [];
+  for (const [index, b] of list.entries()) {
+    const matrix = matrixFor(b, index);
+    const mesh = await op('xform', { key: b.key, steps: stepsFor(b, matrix) });
+    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix) });
+  }
+  return made;
+}
+
+// Mirrored copies of the selection, beside it across its right, back or top side, so a half can be
+// made whole and merged.
+function mirrorCopies(ids, axis) {
+  return run(async () => {
+    endLive();
+    const list = ids.map(body).filter(Boolean);
+    if (!list.length) return;
+    const box = boxOf(ids);
+    const i = 'xyz'.indexOf(axis);
+    const origin = [0, 0, 0];
+    origin[i] = box[i + 3];
+    const normal = [0, 0, 0];
+    normal[i] = 1;
+    const flip = [1, 1, 1];
+    flip[i] = -1;
+    const matrix = translation(...origin).multiply(new THREE.Matrix4().makeScale(...flip)).multiply(translation(...origin.map((v) => -v)));
+    busyAt = [(box[0] + box[3]) / 2 + (i === 0 ? box[3] - box[0] : 0), (box[1] + box[4]) / 2 + (i === 1 ? box[4] - box[1] : 0), (box[2] + box[5]) / 2];
+    const made = await copiesOf(list, () => matrix, () => [{ m: { normal, origin } }]);
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+  });
+}
+
+// Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
+// sides (1), within the box around them all.
+function alignBodies(ids, axis, at) {
+  const box = boxOf(ids);
+  const i = 'xyz'.indexOf(axis);
+  const target = box[i] + at * (box[i + 3] - box[i]);
+  return transformEach(ids, (b) => {
+    const own = meshOf(b).bbox;
+    const d = [0, 0, 0];
+    d[i] = target - (own[i] + at * (own[i + 3] - own[i]));
+    return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
+  });
+}
+
+function hollowBody(id, face, wall) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return undefined;
+    let mesh;
+    try {
+      mesh = await op('hollow', { key: b.key, face, wall });
+    } catch {
+      return toast('This object cannot be hollowed with walls that thick.');
+    }
+    state.sel = { type: 'bodies', ids: [id] };
+    setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
+    return undefined;
+  });
+}
+
+// Copies of an object in a row (each step its size plus the gap along X or Y) or in a ring about a
+// center on the bed. The count includes the object itself.
+const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0 };
+let hollowWall = 2; // millimeters
+function repeatCopies(id) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return;
+    const box = meshOf(b).bbox;
+    const n = repeat.count;
+    const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
+    let matrices;
+    if (repeat.mode === 'row') {
+      const i = repeat.along === 'x' ? 0 : 1;
+      const step = box[i + 3] - box[i] + repeat.gap;
+      matrices = steps.map((k) => translation(i === 0 ? k * step : 0, i === 1 ? k * step : 0, 0));
+    } else {
+      const center = new THREE.Vector3(repeat.cx, repeat.cy, 0);
+      matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
+    }
+    busyAt = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+    const made = await copiesOf(matrices.map(() => b), (_, index) => matrices[index]);
+    state.sel = { type: 'bodies', ids: [id, ...made.map((c) => c.id)] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+  });
+}
+
+// What would go wrong when printing each object: off the bed, below it, or floating with nothing
+// under it. An object counts as supported when it rests on the bed or touches one that is.
+function printIssues() {
+  const bed = state.doc.bed;
+  const tol = 0.01;
+  const items = state.doc.bodies.map((b) => ({ b, box: meshOf(b).bbox }));
+  const touch = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + tol && c[i] <= a[i + 3] + tol);
+  const held = new Set(items.filter((it) => it.box[2] <= tol).map((it) => it.b.id));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const it of items) {
+      if (held.has(it.b.id) || !items.some((o) => held.has(o.b.id) && touch(it.box, o.box))) continue;
+      held.add(it.b.id);
+      grew = true;
+    }
+  }
+  const issues = new Map();
+  for (const { b, box } of items) {
+    if (box[0] < -bed.w / 2 - tol || box[3] > bed.w / 2 + tol || box[1] < -bed.d / 2 - tol || box[4] > bed.d / 2 + tol) issues.set(b.id, 'Off the bed');
+    else if (box[2] < -tol) issues.set(b.id, 'Below the bed');
+    else if (!held.has(b.id)) issues.set(b.id, `Floating ${G.fmt(box[2])} mm up`);
+  }
+  return issues;
 }
 
 function setBed(patch) {
@@ -932,6 +1099,10 @@ function tap(pos, touch, shift) {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
     setTool('select');
+    if (kind === 'hollow') {
+      if (hit && ids.length === 1 && hit.id === ids[0]) hollowBody(hit.id, hit.face, hollowWall);
+      return undefined;
+    }
     if (hit && ids.length && !ids.includes(hit.id)) combine(kind, [...ids, hit.id]);
     return undefined;
   }
@@ -1504,6 +1675,9 @@ function showHover() {
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
+  } else if (state.tool === 'pick-hollow') {
+    const hit = view.pick(x, y);
+    if (hit && selectedIds().includes(hit.id)) { key = `f${hit.id}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
   } else if (state.tool.startsWith('pick-')) {
     const hit = view.pick(x, y);
     if (hit && !selectedIds().includes(hit.id)) { key = `b${hit.id}`; mark = { body: hit.id }; shape = 'pointer'; }
@@ -1549,6 +1723,106 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
   sync();
   return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title }, text),
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
+}
+
+function textField({ label: text, get, set, max = TEXT_MAX, title }) {
+  const id = `field-${++fieldCount}`;
+  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const sync = () => { if (document.activeElement !== input) input.value = get(); };
+  input.addEventListener('change', () => {
+    const value = input.value.trim();
+    if (!value) return sync();
+    return set(value);
+  });
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') input.blur();
+  });
+  syncs.push(sync);
+  sync();
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title }, text), input);
+}
+
+// Fonts for text: the built-in one, those added, and a way to add another.
+const fonts = []; // names of the fonts added, in the order they were added
+let lastFont = ''; // the font new text is made in
+function fontPicker(id) {
+  const fid = `field-${++fieldCount}`;
+  const current = () => (body(id) && body(id).prim && body(id).prim.p.font) || '';
+  const select = h('select', { id: fid, class: 'bed-select' },
+    h('option', { value: '' }, 'Figtree (built in)'),
+    ...fonts.map((name) => h('option', { value: name }, name)),
+    h('option', { value: '+' }, 'Add a font…'));
+  const sync = () => {
+    const name = current();
+    // A font that is not here (a model from another device) still shows by name.
+    if (name && !fonts.includes(name) && ![...select.options].some((o) => o.value === name)) select.insertBefore(h('option', { value: name }, `${name} (not added)`), select.lastChild);
+    select.value = name;
+  };
+  select.addEventListener('change', () => {
+    if (select.value === '+') {
+      sync();
+      fontTarget = id;
+      $('font-input').click();
+      return;
+    }
+    lastFont = select.value;
+    setPrim(id, 'font', select.value);
+  });
+  syncs.push(sync);
+  sync();
+  return h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label' }, 'Font'), select);
+}
+
+// Adds a font to the kernel under a name not yet taken; returns the name, or null if it cannot be read.
+async function addFont(name, data) {
+  try {
+    await kernel.call('font', { name, data });
+  } catch {
+    return null;
+  }
+  if (!fonts.includes(name)) fonts.push(name);
+  return name;
+}
+
+let fontTarget = null; // the text object a font being added is for
+async function fontChosen(file) {
+  const id = fontTarget;
+  fontTarget = null;
+  if (!file) return;
+  if (file.size > FONT_LIMIT) return void toast('That font file is too large (the limit is 10 MB).');
+  const data = await file.arrayBuffer();
+  let name = file.name.replace(/\.(ttf|otf|woff)$/i, '').trim().slice(0, 40) || 'Font';
+  if (fonts.includes(name)) name = `${name} ${fonts.length + 1}`;
+  const added = await addFont(name, data.slice(0));
+  if (!added) return void toast('That file is not a font this app can read. Use a TTF, OTF or WOFF file.');
+  const stored = await fontStore.load();
+  await fontStore.save([...stored.filter((f) => f.name !== name), { name, data }]);
+  lastFont = name;
+  inspectorKey = null;
+  if (id != null && body(id) && body(id).prim && body(id).prim.kind === 'text') setPrim(id, 'font', name);
+  else renderInspector();
+}
+
+// A row of buttons on one axis, each with its label: [[text, onClick, title], ...].
+function axisRow(axis, buttons) {
+  return [h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
+    ...buttons.map(([text, onClick, title]) => {
+      const button = h('button', { type: 'button', class: 'btn-secondary', title }, text);
+      button.addEventListener('click', onClick);
+      return button;
+    })];
+}
+
+function mirrorCard(ids) {
+  const sides = { x: 'right', y: 'back', z: 'top' };
+  const row = h('div', { class: 'turn-row' });
+  for (const axis of ['x', 'y', 'z']) {
+    const button = h('button', { type: 'button', class: 'btn-secondary', title: `A mirrored copy beside the ${sides[axis]} side`, html: `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span>` });
+    button.addEventListener('click', () => mirrorCopies(ids(), axis));
+    row.append(button);
+  }
+  return card('Mirror', row);
 }
 
 // A menu of common beds; a size typed in that matches none shows as Custom.
@@ -1614,10 +1888,16 @@ function bodyCards(id) {
   const box = () => meshOf(get()).bbox;
   const b = get();
   const swatch = h('span', { class: 'insp-swatch' });
-  const title = h('p', { class: 'insp-title' });
+  const title = h('input', { type: 'text', class: 'insp-title', maxlength: '40', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Name' });
+  title.addEventListener('change', () => setName(id, title.value));
+  title.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') title.blur();
+    if (event.key === 'Escape') { title.value = get().name; title.blur(); }
+  });
   syncs.push(() => {
     swatch.style.setProperty('--c', get().color);
-    title.textContent = get().name;
+    if (document.activeElement !== title) title.value = get().name;
   });
   const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
   PALETTE.forEach((color, index) => {
@@ -1644,7 +1924,9 @@ function bodyCards(id) {
       set: (value) => setPrim(id, 'angle', value)
     }), ...scaleFields()]);
   } else if (b.prim) {
-    size = card('Size', PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
+    const lettering = b.prim.kind === 'text';
+    const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
+    size = card(lettering ? 'Text' : 'Size', words || null, b.prim.kind === 'text' ? fontPicker(id) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
       label: text,
       unit: name === 'sides' ? '' : 'mm',
       whole: name === 'sides',
@@ -1667,7 +1949,13 @@ function bodyCards(id) {
   };
   const onBed = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('drop')}<span>Place on the bed</span>` });
   onBed.addEventListener('click', dropToBed);
-  const position = card('Position',
+  const issue = h('p', { class: 'print-issue', role: 'status' });
+  syncs.push(() => {
+    const text = printIssues().get(id) || '';
+    issue.textContent = text;
+    issue.hidden = !text;
+  });
+  const position = card('Position', issue,
     numField({ label: 'X', title: 'Center, left to right', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
     numField({ label: 'Y', title: 'Center, front to back', get: () => (box()[1] + box()[4]) / 2, set: (v) => moveTo(1, v) }),
     numField({ label: 'Z', title: 'Height of the underside above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
@@ -1681,12 +1969,44 @@ function bodyCards(id) {
   }
 
   const head = h('section', { class: 'icard icard-top' },
-    h('div', { class: 'insp-head' }, swatch, h('div', {}, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
+    h('div', { class: 'insp-head' }, swatch, h('div', { class: 'insp-names' }, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
+
+  const pickFace = h('button', { type: 'button', class: 'btn-secondary' }, 'Choose the open face');
+  pickFace.addEventListener('click', () => {
+    setTool(state.tool === 'pick-hollow' ? 'select' : 'pick-hollow');
+    for (const sync of syncs) sync();
+  });
+  syncs.push(() => pickFace.setAttribute('aria-pressed', String(state.tool === 'pick-hollow')));
+  const hollow = card('Hollow', numField({ label: 'Wall', min: 0.4, max: 100, title: 'Thickness of the walls left', get: () => hollowWall, set: (value) => { hollowWall = value; } }), pickFace);
+
+  const repeatFields = h('div');
+  const drawRepeat = () => {
+    const ring = repeat.mode === 'ring';
+    repeatFields.replaceChildren(
+      numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } }),
+      ...(ring ? [
+        numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
+        numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
+      ] : [
+        numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
+        segmented([['x', 'Along X'], ['y', 'Along Y']], () => repeat.along, (value) => { repeat.along = value; for (const sync of syncs) sync(); })
+      ]));
+  };
+  drawRepeat();
+  const repeatGo = h('button', { type: 'button', class: 'btn-secondary' }, 'Repeat');
+  repeatGo.addEventListener('click', () => repeatCopies(id));
+  const repeatCard = card('Repeat',
+    segmented([['row', 'Row'], ['ring', 'Ring']], () => repeat.mode, (value) => { repeat.mode = value; drawRepeat(); for (const sync of syncs) sync(); }),
+    repeatFields, repeatGo);
+
   return [
     head,
     size,
     position,
     card('Turn', turns),
+    mirrorCard(() => [id]),
+    hollow,
+    repeatCard,
     card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => `${G.fmt(meshOf(get()).volume / 1000)} cm³`]]),
       h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
   ];
@@ -1704,6 +2024,11 @@ function groupCards(ids) {
         action('merge', 'Merge', () => combine('merge', selectedIds())),
         action('subtract', 'Subtract', () => combine('subtract', selectedIds())),
         action('intersect', 'Intersect', () => combine('intersect', selectedIds())))),
+    card('Align', h('div', { class: 'align-grid' },
+      ...axisRow('x', [['Left', () => alignBodies(selectedIds(), 'x', 0)], ['Center', () => alignBodies(selectedIds(), 'x', 0.5)], ['Right', () => alignBodies(selectedIds(), 'x', 1)]]),
+      ...axisRow('y', [['Front', () => alignBodies(selectedIds(), 'y', 0)], ['Center', () => alignBodies(selectedIds(), 'y', 0.5)], ['Back', () => alignBodies(selectedIds(), 'y', 1)]]),
+      ...axisRow('z', [['Bottom', () => alignBodies(selectedIds(), 'z', 0)], ['Middle', () => alignBodies(selectedIds(), 'z', 0.5)], ['Top', () => alignBodies(selectedIds(), 'z', 1)]]))),
+    mirrorCard(selectedIds),
     card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]),
       h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
   ];
@@ -1762,8 +2087,28 @@ function inspectorCards() {
     card('Model', readings([
       ['Objects', () => String(state.doc.bodies.length)],
       ['Overall size', () => (all() ? sizeText(all()) : '–')]
-    ]))
+    ])),
+    printCheckCard()
   ];
+}
+
+// Objects that would not print as placed, each a button that selects it. Hidden when all is well.
+function printCheckCard() {
+  const list = h('ul', { class: 'issue-list' });
+  const section = card('Print check', list);
+  const sync = () => {
+    const issues = printIssues();
+    section.hidden = !issues.size;
+    list.replaceChildren(...[...issues].map(([id, text]) => {
+      const b = body(id);
+      const button = h('button', { type: 'button', class: 'issue' }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), h('span', { class: 'issue-text' }, text));
+      button.addEventListener('click', () => select({ type: 'bodies', ids: [id] }));
+      return h('li', {}, button);
+    }));
+  };
+  syncs.push(sync);
+  sync();
+  return section;
 }
 
 function renderInspector() {
@@ -1800,6 +2145,7 @@ function hintText() {
     case 'pick-merge': return 'Tap the object to merge with.';
     case 'pick-subtract': return 'Tap the object to cut away.';
     case 'pick-intersect': return 'Tap the object to intersect with.';
+    case 'pick-hollow': return 'Tap the face to leave open.';
     default:
   }
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
@@ -1926,6 +2272,12 @@ function cleanModel(data) {
     if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
       && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
       prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
+    }
+    const t = b.prim && b.prim.kind === 'text' && b.prim.p;
+    if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
+      && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
+      const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
+      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
     }
     const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
@@ -2055,6 +2407,11 @@ function wireMenus() {
     close();
     exportModel(item.dataset.export);
   });
+  $('font-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    fontChosen(file);
+  });
   $('file-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
@@ -2159,6 +2516,7 @@ async function start() {
   }
   state.ready = true;
   $('loader').hidden = true;
+  for (const { name, data } of await fontStore.load()) await addFont(name, data);
   const saved = await autosave.load();
   if (saved) {
     await run(async () => {
