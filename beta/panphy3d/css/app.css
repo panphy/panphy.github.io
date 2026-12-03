@@ -194,6 +194,12 @@ button, input, select { font: inherit; color: inherit; }
 }
 .empty-state h2 { margin: 0 0 12px; font-size: 1.15rem; }
 .empty-state ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; color: var(--ink-2); font-size: 0.92rem; line-height: 1.4; }
+/* The card lets taps through to the model; only its button takes them. */
+.empty-dismiss {
+  display: block; min-height: 44px; margin: 8px -10px -10px auto; padding: 6px 12px; border: 0; border-radius: 9px; background: none;
+  color: var(--ink-2); font-size: 0.84rem; font-weight: 600; cursor: pointer; pointer-events: auto;
+}
+.empty-dismiss:hover { background: var(--surface-3); color: var(--ink); }
 
 .loader {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(300px, calc(100% - 32px)); padding: 16px 20px 18px; text-align: center;
@@ -310,6 +316,10 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
   body.show-inspector .inspector { transform: none; visibility: visible; }
   .panel-top { display: flex; }
   .tool-panel { display: inline-grid; }
+  /* A tool's hint does not fit beside the legal line here, so it gets a line of its own. */
+  .app { --statusbar-h: 52px; }
+  footer.panphy-footer.statusbar { flex-direction: column; align-items: stretch; gap: 2px; }
+  .statusbar-status { flex: none; width: 100%; min-height: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
