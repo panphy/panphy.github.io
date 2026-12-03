@@ -9,7 +9,6 @@ import { vec } from './geom.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
-const SPLINE = { tolerance: 0.01, degMax: 3 }; // how closely an open freehand curve keeps to its points
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 
@@ -82,9 +81,12 @@ export function createKernel(r) {
     return pen.close();
   }
 
-  // A smooth closed curve through evenly spaced points, as one edge. It is a periodic spline: with
-  // no corner where it closes, the solids made from it can still be rounded.
-  function closedCurve(points) {
+  // A smooth curve through evenly spaced points, as one edge. A closed one is a periodic spline:
+  // with no corner where it closes, the solids made from it can still be rounded. Passing through
+  // the points, rather than fitting a curve to within a hair of them, keeps the curve as calm as
+  // the points: a close fit follows every wobble of a hand-drawn stroke, and a solid spun from it
+  // can take many seconds and hundreds of thousands of triangles to display.
+  function smoothCurve(points, closed = true) {
     const oc = r.getOC();
     const list = new oc.NCollection_Array1_gp_Pnt(1, points.length);
     points.forEach((point, i) => {
@@ -93,7 +95,7 @@ export function createKernel(r) {
       pnt.delete();
     });
     const held = new oc.NCollection_HArray1_gp_Pnt(list);
-    const fit = new oc.GeomAPI_Interpolate(held, true, 1e-6);
+    const fit = new oc.GeomAPI_Interpolate(held, closed, 1e-6);
     try {
       fit.Perform();
       if (!fit.IsDone()) throw new Error('FAILED');
@@ -109,7 +111,7 @@ export function createKernel(r) {
     if (profile.kind !== 'free') return drawing(profile).sketchOnPlane(new r.Plane(plane.o, plane.x, plane.n)).extrude(dist);
     const y = cross(plane.n, plane.x);
     const place = ([u, v]) => add(plane.o, add(mul(plane.x, u), mul(y, v)));
-    return r.basicFaceExtrusion(r.makeFace(r.assembleWire([closedCurve(profile.pts.map(place))])), new r.Vector(mul(plane.n, dist)));
+    return r.basicFaceExtrusion(r.makeFace(r.assembleWire([smoothCurve(profile.pts.map(place))])), new r.Vector(mul(plane.n, dist)));
   }
 
   // The kernel's volume is exact for flat and round faces but can be several percent out on
@@ -347,7 +349,7 @@ export function createKernel(r) {
       };
       const first = pts[0];
       const last = pts[pts.length - 1];
-      if (smooth) edges.push(closed ? closedCurve(pts.map(place)) : r.makeBSplineApproximation(pts.map(place), SPLINE));
+      if (smooth) edges.push(smoothCurve(pts.map(place), closed));
       else for (let i = 0; i + 1 < pts.length; i++) line(pts[i], pts[i + 1]);
       if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
         if (!(closed && smooth)) line(last, first);

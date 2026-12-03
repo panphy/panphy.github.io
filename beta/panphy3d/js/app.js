@@ -169,12 +169,16 @@ function collect() {
 
 // Commands run one after another, so two kernel operations never interleave.
 let chain = Promise.resolve();
+let busyAt = null; // where in the model a command is working, if it says so; else the selection
 function run(task) {
   chain = chain.then(async () => {
-    // Say so when the kernel takes a moment, as the first operation after loading does.
+    busyAt = null;
+    // Say so when the kernel takes a moment, as the first operation after loading does: in the
+    // status bar, and beside what is being worked on, so the app is not taken to have hung.
     const slow = setTimeout(() => {
       state.busy = true;
       updateChrome();
+      placeBusy();
     }, 350);
     try {
       await task();
@@ -186,6 +190,7 @@ function run(task) {
       if (state.busy) {
         state.busy = false;
         updateChrome();
+        placeBusy();
       }
       fresh.clear();
       collect();
@@ -381,6 +386,7 @@ function besideHandle(item, el) {
 
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
 function placeValues() {
+  placeBusy();
   // The button that spins an outline placed corner by corner sits by its last corner.
   const go = $('btn-spin');
   const poly = state.poly;
@@ -400,6 +406,24 @@ function placeValues() {
   if (numpad.isOpen()) besideHandle(item, $('numpad'));
 }
 view.onBeforeRender(placeValues);
+
+// The working label sits over what is being worked on, or in the middle of the view.
+function placeBusy() {
+  const label = $('busy-label');
+  label.hidden = !state.busy;
+  if (label.hidden) return;
+  let at = busyAt && V(busyAt);
+  const ids = at ? [] : state.sel.type === 'bodies' ? state.sel.ids : state.sel.bodyId != null ? [state.sel.bodyId] : [];
+  const boxes = ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox);
+  if (boxes.length) {
+    const box = G.unionBox(boxes);
+    at = V([(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2]);
+  }
+  const p = at ? view.toScreen(at) : { x: view.size.w / 2, y: view.size.h / 2 };
+  const x = Math.max(8, Math.min(view.size.w - label.offsetWidth - 8, p.x - label.offsetWidth / 2));
+  const y = Math.max(8, Math.min(view.size.h - label.offsetHeight - 8, p.y - label.offsetHeight / 2));
+  label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -528,25 +552,51 @@ function endLive() {
 
 // ---------- Commands ----------
 
-// Where a new solid lands: on the bed under the middle of the view, clear of what is there.
-function landingSpot() {
+const LANDING_GAP = 5; // millimeters kept between a new solid and what is already on the bed
+
+// Half the width and depth of a primitive's footprint.
+function primHalf(kind, p) {
+  if (kind === 'box') return [p.w / 2, p.d / 2];
+  const r = kind === 'torus' ? (p.dia + p.tube) / 2 : p.dia / 2;
+  return [r, r];
+}
+
+// Where a new solid of footprint ±hw by ±hd lands: at near (by default under the middle of the
+// view) if that is clear of everything and on the bed, or else at the nearest clear spot on a
+// 5 mm grid that is on the bed. Where none is, near stays if it is clear, or the nearest clear
+// spot off the bed is used.
+function landingSpot(hw = 10, hd = 10, near = null) {
   const bed = state.doc.bed;
+  const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
+  const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
+    || y + hd + LANDING_GAP <= box[1] || y - hd - LANDING_GAP >= box[4]);
+  const fits = (x, y) => Math.abs(x) + hw <= bed.w / 2 + 1e-6 && Math.abs(y) + hd <= bed.d / 2 + 1e-6;
+  if (near && clear(near[0], near[1]) && fits(near[0], near[1])) return near;
   const onBed = (value, half) => Math.max(-half, Math.min(half, G.snapTo(value, 5)));
-  const start = onBed(view.cam.target.x, bed.w / 2);
-  let x = start;
-  let y = onBed(view.cam.target.y, bed.d / 2);
-  const taken = () => state.doc.bodies.some((b) => {
-    const box = meshOf(b).bbox;
-    return Math.abs((box[0] + box[3]) / 2 - x) < 2 && Math.abs((box[1] + box[4]) / 2 - y) < 2;
-  });
-  // Taken spots are passed to the right; at the edge of the bed the next row starts, toward the front.
-  for (let i = 0; i < 60 && taken(); i++) {
-    x += 30;
-    if (x <= bed.w / 2) continue;
-    x = start;
-    y = y - 30 < -bed.d / 2 ? bed.d / 2 : y - 30;
+  const cx = onBed(near ? near[0] : view.cam.target.x, bed.w / 2);
+  const cy = onBed(near ? near[1] : view.cam.target.y, bed.d / 2);
+  // Rings of grid points spread out from the start; the nearest clear point of the first ring
+  // that has one wins. A spot off the bed is kept only in case nothing on it is clear.
+  let off = null;
+  const rings = Math.ceil((bed.w + bed.d + 2 * (hw + hd)) / 5);
+  for (let ring = 0; ring <= rings; ring++) {
+    let best = null;
+    for (let i = -ring; i <= ring; i++) {
+      for (let j = -ring; j <= ring; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        const x = cx + 5 * i;
+        const y = cy + 5 * j;
+        if (!clear(x, y)) continue;
+        const spot = { x, y, d: Math.hypot(i, j) };
+        if (fits(x, y)) {
+          if (!best || spot.d < best.d) best = spot;
+        } else if (!off || spot.d < off.d - 1e-9) off = spot;
+      }
+    }
+    if (best) return [best.x, best.y];
   }
-  return [x, y];
+  if (near && clear(near[0], near[1])) return near;
+  return off ? [off.x, off.y] : [cx, cy];
 }
 
 function addSolid(kind) {
@@ -554,7 +604,8 @@ function addSolid(kind) {
     endLive();
     setTool('select', false);
     const p = { ...PRIM_DEFAULTS[kind] };
-    const [x, y] = landingSpot();
+    const [x, y] = landingSpot(...primHalf(kind, p));
+    busyAt = [x, y, 10];
     const m = translation(x, y, 0);
     const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
     const made = { id: newId(), name: nextName(SOLIDS.find(([k]) => k === kind)[1]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
@@ -654,14 +705,21 @@ function setEdgeSize(value) {
 function addSpin(pts, closed, smooth) {
   // The tool can be left while the kernel works, so its axis and view are read now.
   const spin = state.spin;
+  const heights = pts.map((p) => p[1]);
   return run(async () => {
     endLive();
+    busyAt = [spin.at[0], spin.at[1], (Math.min(...heights) + Math.max(...heights)) / 2];
     let mesh;
     try {
       mesh = await op('spin', { pts, closed, smooth, at: spin.at });
     } catch {
       return toast('That outline cannot be spun into a solid.');
     }
+    // The axis stands in front of everything, but a wide solid can still reach what is behind it.
+    const box = mesh.bbox;
+    const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
+    const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from);
+    if (to !== from) mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(translation(to[0] - from[0], to[1] - from[1], 0)) });
     const made = { id: newId(), name: nextName('Solid'), color: nextColor(), key: mesh.key, prim: null };
     state.sel = { type: 'bodies', ids: [made.id] };
     const here = state.spin === spin;

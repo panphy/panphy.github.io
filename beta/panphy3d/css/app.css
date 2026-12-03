@@ -150,6 +150,14 @@ button, input, select { font: inherit; color: inherit; }
 }
 .dim:hover { border-color: var(--accent); }
 .dim-go { position: absolute; left: 0; top: 0; z-index: 5; padding: 8px 18px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.86rem; font-weight: 650; }
+.busy-label {
+  position: absolute; left: 0; top: 0; z-index: 6; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+  pointer-events: none; white-space: nowrap; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2);
+  font-size: 0.9rem; font-weight: 650;
+}
+.busy-label[hidden] { display: none; }
+.busy-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: busy-spin 0.8s linear infinite; }
+@keyframes busy-spin { to { transform: rotate(360deg); } }
 .dim-name { font-weight: 650; color: var(--ink-2); }
 .dim-value { font-family: var(--font-mono); font-size: 0.92rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .dim-unit { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-3); }
@@ -325,4 +333,5 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .inspector { transition: none; }
   .loader-bar::after { animation: none; width: 100%; }
+  .busy-spinner { animation-duration: 2.4s; }
 }
