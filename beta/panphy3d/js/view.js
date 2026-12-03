@@ -136,7 +136,7 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The upright drawing board of the Spin tool: { at: [x, y], half, height } puts a sheet with a
+  // The upright drawing board of the Revolve tool: { at: [x, y], half, height } puts a sheet with a
   // 10 mm grid across the axis that stands at `at`; null takes it away.
   function setBoard(board) {
     clearGroup(boardRoot);

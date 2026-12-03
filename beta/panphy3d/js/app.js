@@ -21,14 +21,15 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
 const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism']];
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['spin', 'Spin']];
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
   cylinder: [['dia', 'Diameter'], ['h', 'Height']],
   sphere: [['dia', 'Diameter']],
   cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
-  prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']]
+  prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
+  revolve: [['angle', 'Angle']]
 };
 const SNAPS = [0, 0.1, 0.5, 1, 5];
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
@@ -61,12 +62,12 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | free | spin | pick-merge | pick-subtract | pick-intersect
+  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect
   multi: false,
   snap: 1,
   live: null, // the pull, rounding or extrusion being adjusted
-  poly: null, // the corners placed so far: a polygon, or an outline beside the Spin axis
-  spin: null, // the Spin tool's axis and drawing plane, and the view to go back to
+  poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
+  revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
   clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
@@ -109,7 +110,7 @@ const body = (id) => bodyIn(state.doc, id);
 const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const kindName = (b) => (b.prim ? SOLIDS.find(([kind]) => kind === b.prim.kind)[1] : 'Solid');
+const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
 
 let toastTimer = 0;
 function toast(text) {
@@ -244,7 +245,7 @@ function refresh() {
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
     view.setBed(shownBed);
-    if (state.spin) showBoard();
+    if (state.revolve) showBoard();
   }
   view.setBodies(state.doc.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
@@ -397,10 +398,10 @@ function besideHandle(item, el) {
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
 function placeValues() {
   placeBusy();
-  // The button that spins an outline placed corner by corner sits by its last corner.
-  const go = $('btn-spin');
+  // The button that revolves an outline placed corner by corner sits by its last corner.
+  const go = $('btn-revolve');
   const poly = state.poly;
-  go.hidden = !(poly && poly.spin && poly.pts.length >= 2);
+  go.hidden = !(poly && poly.revolve && poly.pts.length >= 2);
   if (!go.hidden) {
     const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
     const x = Math.max(8, Math.min(view.size.w - go.offsetWidth - 8, last.x + 22));
@@ -676,7 +677,14 @@ function setPrim(id, name, value) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
-    const mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
+    let mesh;
+    try {
+      mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
+    } catch (error) {
+      if (b.prim.kind !== 'revolve') throw error;
+      toast('That angle cannot be made from this outline.');
+      return renderInspector();
+    }
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }));
   });
 }
@@ -715,32 +723,39 @@ function setEdgeSize(value) {
   });
 }
 
-// Spin: an outline beside the axis becomes a solid of revolution standing where the axis is.
-function addSpin(pts, closed, smooth) {
+// Revolve: an outline beside the axis becomes a solid of revolution standing where the axis is. It
+// keeps its outline, so its angle can be changed until it is reshaped.
+function addRevolve(pts, closed, smooth) {
   // The tool can be left while the kernel works, so its axis and view are read now.
-  const spin = state.spin;
+  const revolve = state.revolve;
   const heights = pts.map((p) => p[1]);
   return run(async () => {
     endLive();
-    busyAt = [spin.at[0], spin.at[1], (Math.min(...heights) + Math.max(...heights)) / 2];
+    busyAt = [revolve.at[0], revolve.at[1], (Math.min(...heights) + Math.max(...heights)) / 2];
+    const p = { pts, closed, smooth, angle: 360 };
+    let m = translation(revolve.at[0], revolve.at[1], 0);
     let mesh;
     try {
-      mesh = await op('spin', { pts, closed, smooth, at: spin.at });
+      mesh = await op('prim', { kind: 'revolve', p, steps: stepsFromMatrix(m) });
     } catch {
-      return toast('That outline cannot be spun into a solid.');
+      return toast('That outline cannot be revolved into a solid.');
     }
     // The axis stands in front of everything, but a wide solid can still reach what is behind it.
     const box = mesh.bbox;
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from);
-    if (to !== from) mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(translation(to[0] - from[0], to[1] - from[1], 0)) });
-    const made = { id: newId(), name: nextName('Solid'), color: nextColor(), key: mesh.key, prim: null };
+    if (to !== from) {
+      const shift = translation(to[0] - from[0], to[1] - from[1], 0);
+      mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(shift) });
+      m = shift.multiply(m);
+    }
+    const made = { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
-    const here = state.spin === spin;
+    const here = state.revolve === revolve;
     if (here) setTool('select', false);
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
     // Back to the angle the model was seen from, with the new solid in view.
-    if (here) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw: spin.back.yaw, pitch: spin.back.pitch });
+    if (here) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw: revolve.back.yaw, pitch: revolve.back.pitch });
     return undefined;
   });
 }
@@ -862,17 +877,17 @@ function nudge(dx, dy, dz) {
 // ---------- Tools ----------
 
 function setTool(tool, redraw = true) {
-  if (state.spin && tool !== 'spin') {
+  if (state.revolve && tool !== 'revolve') {
     view.setBoard(null);
-    view.look(state.spin.back);
-    state.spin = null;
-  } else if (tool === 'spin' && !state.spin) {
+    view.look(state.revolve.back);
+    state.revolve = null;
+  } else if (tool === 'revolve' && !state.revolve) {
     // The axis stands where a new solid would land, but in front of everything on the bed, so
     // nothing hides the board; and the view turns to face it.
     const [x, y] = landingSpot();
     const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
     const at = [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
-    state.spin = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back: view.pose() };
+    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back: view.pose() };
     view.faceOn(showBoard());
   }
   state.tool = tool;
@@ -886,9 +901,9 @@ function setTool(tool, redraw = true) {
   }
 }
 
-// The Spin tool's drawing board, as wide as the bed and across the axis. Returns the box it fills.
+// The Revolve tool's drawing board, as wide as the bed and across the axis. Returns the box it fills.
 function showBoard() {
-  const [x, y] = state.spin.at;
+  const [x, y] = state.revolve.at;
   const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
   view.setBoard({ at: [x, y], half, height: half * 1.5 });
   return [x - half, y, 0, x + half, y, half * 1.5];
@@ -911,7 +926,7 @@ function targetAt(x, y, touch, additive) {
 }
 
 function tap(pos, touch, shift) {
-  if (state.tool === 'poly' || state.tool === 'spin') return polyTap(pos, touch);
+  if (state.tool === 'poly' || state.tool === 'revolve') return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
     const kind = state.tool.slice(5);
     const ids = selectedIds();
@@ -1014,11 +1029,11 @@ function drawGesture(start) {
   };
 }
 
-// A freehand stroke. On the bed or a flat face it is a closed outline to pull up; beside the Spin
+// A freehand stroke. On the bed or a flat face it is a closed outline to pull up; beside the Revolve
 // axis it is half the outline of a solid.
 function strokeGesture(start, touch) {
-  const spin = state.spin;
-  const surface = spin ? { plane: spin.plane, host: null } : drawSurface(start);
+  const revolve = state.revolve;
+  const surface = revolve ? { plane: revolve.plane, host: null } : drawSurface(start);
   const first = surface && planeRaw(surface.plane, start);
   if (!first) return idleGesture();
   const { plane, host } = surface;
@@ -1033,14 +1048,14 @@ function strokeGesture(start, touch) {
       if (!point) return;
       last = pos;
       raw.push(point);
-      view.setDraft({ plane, profile: { kind: 'path', pts: raw, dot: px * 5 }, mirror: Boolean(spin) });
+      view.setDraft({ plane, profile: { kind: 'path', pts: raw, dot: px * 5 }, mirror: Boolean(revolve) });
     },
     end() {
       view.setDraft(null);
-      if (!spin) freeStroke(plane, host, raw, px);
+      if (!revolve) freeStroke(plane, host, raw, px);
       // A tap that slipped still places a corner.
       else if (G.pathLength(raw) < 24 * px) polyTap(start, touch);
-      else spinStroke(raw, px);
+      else revolveStroke(raw, px);
     },
     cancel() {
       view.setDraft(null);
@@ -1076,23 +1091,23 @@ function besideAxis(pts) {
   return stretch.length > best.length ? stretch : best;
 }
 
-// A stroke beside the Spin axis, as [distance from the axis, height] points: a loop clear of the
+// A stroke beside the Revolve axis, as [distance from the axis, height] points: a loop clear of the
 // axis makes a ring; anything else is joined to the axis at both ends.
-function spinStroke(raw, px) {
+function revolveStroke(raw, px) {
   const side = raw.reduce((sum, p) => sum + p[0], 0) < 0 ? -1 : 1;
   const pts = raw.map(([u, v]) => [side * u, Math.max(0, v)]);
   const step = STROKE_STEP * px;
   const loop = G.trimLoop(pts, 1.5 * step);
-  if (loop && loop.every((p) => p[0] > 0)) return spinOutline(G.tidyStroke(loop, true, step), true, true, px);
+  if (loop && loop.every((p) => p[0] > 0)) return revolveOutline(G.tidyStroke(loop, true, step), true, true, px);
   const stretch = besideAxis(pts);
   const open = stretch.length > 1 ? G.tidyStroke(stretch, false, step) : null;
   // An end drawn close to the axis is meant to touch it.
   if (open) for (const end of [open[0], open[open.length - 1]]) if (end[0] < 10 * px) end[0] = 0;
-  return spinOutline(open, false, true, px);
+  return revolveOutline(open, false, true, px);
 }
 
-// Checks an outline beside the axis and spins it. Returns whether it was good to spin.
-function spinOutline(pts, closed, smooth, px) {
+// Checks an outline beside the axis and revolves it. Returns whether it was good to revolve.
+function revolveOutline(pts, closed, smooth, px) {
   const level = pts && Math.abs(pts[0][1] - pts[pts.length - 1][1]) < 1e-6;
   const outline = !pts || closed || level ? pts : [...pts, [0, pts[pts.length - 1][1]], [0, pts[0][1]]];
   if (!outline || outline.length < 3 || Math.abs(G.polygonArea(outline)) < Math.max(1e-6, (12 * px) ** 2)) {
@@ -1103,15 +1118,15 @@ function spinOutline(pts, closed, smooth, px) {
     toast('The outline crosses itself.');
     return false;
   }
-  addSpin(pts, closed, smooth);
+  addRevolve(pts, closed, smooth);
   return true;
 }
 
-// Corners placed by taps: a polygon on the bed or a face, or an outline beside the Spin axis,
+// Corners placed by taps: a polygon on the bed or a face, or an outline beside the Revolve axis,
 // which is kept as [distance from the axis, height].
 function polyPoint(poly, pos, snapped = true) {
   const at = snapped ? planeUV(poly.plane, pos) : planeRaw(poly.plane, pos);
-  return at && poly.spin ? [Math.abs(at[0]), Math.max(0, at[1])] : at;
+  return at && poly.revolve ? [Math.abs(at[0]), Math.max(0, at[1])] : at;
 }
 
 function polyDraft(hover) {
@@ -1119,14 +1134,14 @@ function polyDraft(hover) {
   if (!poly) return;
   const pts = hover ? [...poly.pts, hover] : poly.pts;
   const first = V(G.fromPlane(poly.plane, ...poly.pts[0]));
-  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 }, mirror: poly.spin });
+  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 }, mirror: poly.revolve });
 }
 
 function polyTap(pos, touch) {
   if (!state.poly) {
-    const surface = state.spin ? { plane: state.spin.plane, host: null } : drawSurface(pos);
+    const surface = state.revolve ? { plane: state.revolve.plane, host: null } : drawSurface(pos);
     if (!surface) return;
-    state.poly = { ...surface, pts: [], spin: Boolean(state.spin) };
+    state.poly = { ...surface, pts: [], revolve: Boolean(state.revolve) };
   }
   const poly = state.poly;
   const uv = polyPoint(poly, pos);
@@ -1142,13 +1157,13 @@ function polyTap(pos, touch) {
   updateChrome();
 }
 
-// ring: a spun outline closed on itself, clear of the axis.
+// ring: a revolved outline closed on itself, clear of the axis.
 function polyClose(ring = false) {
   const poly = state.poly;
   if (!poly) return undefined;
-  if (poly.spin) {
-    // The corners go at once, so a second tap or key cannot spin the outline twice.
-    if (poly.pts.length >= 2 && spinOutline(poly.pts, ring, false, 0)) {
+  if (poly.revolve) {
+    // The corners go at once, so a second tap or key cannot revolve the outline twice.
+    if (poly.pts.length >= 2 && revolveOutline(poly.pts, ring, false, 0)) {
       state.poly = null;
       view.setDraft(null);
       updateChrome();
@@ -1368,8 +1383,8 @@ function startGesture(pos, event) {
 function promote(pending) {
   const handle = pending.handle;
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
-  // Beside the Spin axis a drag draws the outline, unless corners are being placed by taps.
-  if (state.tool === 'spin' && !state.poly && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  // Beside the Revolve axis a drag draws the outline, unless corners are being placed by taps.
+  if (state.tool === 'revolve' && !state.poly && !pending.shift) return strokeGesture(pending.start, pending.touch);
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
     const hit = view.pick(pending.start.x, pending.start.y);
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
@@ -1612,7 +1627,22 @@ function bodyCards(id) {
   });
 
   let size;
-  if (b.prim) {
+  const scaleFields = () => {
+    const note = 'A reshaped solid keeps its proportions: changing one size scales the whole object.';
+    return [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
+      label: text, title: note, min: 0.1, max: 2000,
+      get: () => box()[axis + 3] - box()[axis],
+      set: (value) => scaleBody(id, value / (box()[axis + 3] - box()[axis]))
+    }));
+  };
+  if (b.prim && b.prim.kind === 'revolve') {
+    // The angle is kept until the solid is reshaped, which scaling it does too.
+    size = card('Size', [numField({
+      label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
+      get: () => get().prim.p.angle,
+      set: (value) => setPrim(id, 'angle', value)
+    }), ...scaleFields()]);
+  } else if (b.prim) {
     size = card('Size', PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
       label: text,
       unit: name === 'sides' ? '' : 'mm',
@@ -1624,12 +1654,7 @@ function bodyCards(id) {
       set: (value) => setPrim(id, name, value)
     })));
   } else {
-    const note = 'A reshaped solid keeps its proportions: changing one size scales the whole object.';
-    size = card('Size', [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
-      label: text, title: note, min: 0.1, max: 2000,
-      get: () => box()[axis + 3] - box()[axis],
-      set: (value) => scaleBody(id, value / (box()[axis + 3] - box()[axis]))
-    })));
+    size = card('Size', scaleFields());
   }
 
   const moveTo = (axis, value) => {
@@ -1704,7 +1729,8 @@ function inspectorCards() {
     };
     const size = edgeSize();
     // A solid with its own dimensions grows about its middle, as its Size fields do.
-    const moves = body(s.bodyId).prim ? undefined : 'Moves the flat face at one end of the edge';
+    const prim = body(s.bodyId).prim;
+    const moves = size && prim && primSize(prim, size) ? undefined : 'Moves the flat face at one end of the edge';
     const length = size && numField({
       label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
       title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : moves,
@@ -1767,8 +1793,8 @@ function hintText() {
     case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
     case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first corner to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
     case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face.';
-    case 'spin':
-      if (state.poly && state.poly.pts.length >= 2) return 'Tap Spin to finish the outline, or the first corner for a ring.';
+    case 'revolve':
+      if (state.poly && state.poly.pts.length >= 2) return 'Tap Revolve to finish the outline, or the first corner for a ring.';
       return state.poly ? 'Tap to place the next corner.' : 'Beside the axis, drag to draw half the outline or tap corners.';
     case 'pick-merge': return 'Tap the object to merge with.';
     case 'pick-subtract': return 'Tap the object to cut away.';
@@ -1895,6 +1921,11 @@ function cleanModel(data) {
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
     let prim = null;
+    const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
+    if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
+      && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
+      prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
+    }
     const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
       prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
@@ -2048,7 +2079,7 @@ function wireToolbar() {
   $('btn-drop').addEventListener('click', dropToBed);
   $('btn-delete').addEventListener('click', remove);
   $('btn-fit').addEventListener('click', fitView);
-  $('btn-spin').addEventListener('click', () => polyClose(false));
+  $('btn-revolve').addEventListener('click', () => polyClose(false));
 
   // The inspector is a column on wide screens and slides over the model on narrow ones.
   const narrow = matchMedia('(max-width: 900px)');

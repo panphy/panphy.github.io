@@ -57,8 +57,36 @@ export function createKernel(r) {
       case 'torus':
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
+      case 'revolve': return revolved(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // An outline beside the z axis, revolved about it by angle degrees, starting on the +x side and
+  // turning counterclockwise seen from above. pts are [distance from the axis, height]. An open
+  // outline is joined to the axis at both ends; a closed one makes a ring. smooth: the points are
+  // a freehand curve, not corners.
+  function revolved({ pts, closed, smooth, angle }) {
+    const place = ([radius, z]) => [radius, 0, z];
+    const edges = [];
+    const line = (a, b) => {
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(r.makeLine(place(a), place(b)));
+    };
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    if (smooth) edges.push(smoothCurve(pts.map(place), closed));
+    else for (let i = 0; i + 1 < pts.length; i++) line(pts[i], pts[i + 1]);
+    if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
+      if (!(closed && smooth)) line(last, first);
+    } else {
+      line(last, [0, last[1]]);
+      line([0, last[1]], [0, first[1]]);
+      line([0, first[1]], first);
+    }
+    const solid = r.revolution(r.makeFace(r.assembleWire(edges)), [0, 0, 0], [0, 0, 1], Math.max(0.1, Math.min(360, angle)));
+    // A curve fitted through points on the bed can dip a hair below it.
+    const dip = boundsOf(solid)[0][2];
+    return dip < 0 ? solid.translateZ(-dip) : solid;
   }
 
   // Steps: { t: [x, y, z] } moves, { r: { angle, axis, center } } turns, { s: { k, center } } scales.
@@ -336,32 +364,6 @@ export function createKernel(r) {
       if (kind === 'LINE') return emit(resizeLine(base, target, value));
       if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
       throw new Error('NO_RESIZE');
-    },
-
-    // An outline beside an upright axis, spun into a solid. pts are [distance from the axis,
-    // height]; at is where the axis stands. An open outline is joined to the axis at both ends; a
-    // closed one makes a ring. smooth: the points are a freehand curve, not corners.
-    spin({ pts, closed, smooth, at }) {
-      const place = ([radius, z]) => [at[0] + radius, at[1], z];
-      const edges = [];
-      const line = (a, b) => {
-        if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(r.makeLine(place(a), place(b)));
-      };
-      const first = pts[0];
-      const last = pts[pts.length - 1];
-      if (smooth) edges.push(smoothCurve(pts.map(place), closed));
-      else for (let i = 0; i + 1 < pts.length; i++) line(pts[i], pts[i + 1]);
-      if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
-        if (!(closed && smooth)) line(last, first);
-      } else {
-        line(last, [0, last[1]]);
-        line([0, last[1]], [0, first[1]]);
-        line([0, first[1]], first);
-      }
-      const solid = r.revolution(r.makeFace(r.assembleWire(edges)), [at[0], at[1], 0], [0, 0, 1], 360);
-      // A curve fitted through points on the bed can dip a hair below it.
-      const dip = boundsOf(solid)[0][2];
-      return emit(dip < 0 ? solid.translateZ(-dip) : solid);
     },
 
     // fuse: all together. cut: the first minus the rest. intersect: what they all share.
