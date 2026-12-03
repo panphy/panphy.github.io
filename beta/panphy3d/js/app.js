@@ -1918,8 +1918,8 @@ function drawAlignPanel(root = $('menu-align')) {
     ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)]])));
 }
 
-// The More menu, when the toolbar is too narrow for Repeat, Align and Turn: a list, and then the
-// chosen one's panel in the same place.
+// The More menu, when the toolbar is too narrow for all its buttons: a list of what is folded into
+// it, and then the chosen one's panel in the same place.
 function drawMoreMenu() {
   const root = $('menu-more');
   root.classList.remove('menu-panel');
@@ -1941,22 +1941,29 @@ function drawMoreMenu() {
       return button;
     }));
   };
-  const folded = document.querySelector('.toolbar').classList.contains('is-compact-2');
+  const folded = (level) => document.querySelector('.toolbar').classList.contains(`is-compact-${level}`);
+  const act = (fn) => () => { closeMenus(); fn(); };
   root.replaceChildren(
-    ...(folded ? [item('Mirror…', n >= 1, mirrors)] : []),
+    ...(folded(2) ? [item('Mirror…', n >= 1, mirrors)] : []),
     item('Repeat…', n === 1, () => { root.classList.add('menu-panel'); drawRepeatPanel(root); }),
     item('Align…', n >= 2, () => drawAlignPanel(root)),
     item('Turn…', n >= 1, () => drawTurnPanel(root)),
-    item('Round edges…', n >= 1, () => drawRoundPanel(root)));
+    item('Round edges…', n >= 1, () => drawRoundPanel(root)),
+    ...(folded(3) ? [item('Hollow', n === 1 || state.sel.type === 'face', act(hollowButton))] : []),
+    ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []));
 }
 
-// Folds Repeat, Align and Turn into More whenever the toolbar would otherwise wrap.
+// Folds buttons into More, a level at a time, whenever the toolbar would otherwise wrap: Repeat,
+// Align, Turn and Round edges first, then Mirror, then Hollow, then Place on the bed.
+const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4'];
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
-  bar.classList.remove('is-compact', 'is-compact-2');
-  if (tops() > 1) bar.classList.add('is-compact');
-  if (tops() > 1) bar.classList.add('is-compact-2');
+  bar.classList.remove(...FOLDS);
+  for (const level of FOLDS) {
+    if (tops() <= 1) break;
+    bar.classList.add(level);
+  }
 }
 
 // Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
@@ -2357,6 +2364,7 @@ function updateChrome() {
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
+  $('btn-clear').disabled = !(state.doc.bodies.length || state.doc.sketches.length);
   for (const tile of document.querySelectorAll('.part')) {
     tile.disabled = !state.ready;
     if (tile.dataset.draw) tile.setAttribute('aria-pressed', String(state.tool === tile.dataset.draw));
@@ -2525,6 +2533,18 @@ function openFile(file) {
   });
 }
 
+// Removes every object and drawing in one step that Undo brings back; the bed and view stay.
+function clearAll() {
+  if (!state.doc.bodies.length && !state.doc.sketches.length) return undefined;
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    state.sel = NONE;
+    setDoc({ ...state.doc, bodies: [], sketches: [] });
+    toast('Cleared. Undo brings it all back.');
+  });
+}
+
 function newModel() {
   return run(async () => {
     endLive();
@@ -2630,10 +2650,17 @@ function wireToolbar() {
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
   $('btn-duplicate').addEventListener('click', duplicate);
   $('btn-hollow').addEventListener('click', hollowButton);
-  new ResizeObserver(fitToolbar).observe(document.querySelector('.stage'));
-  fitToolbar();
+  // Checked again a frame later too: the inspector column can still be settling when the size changes.
+  const refit = () => {
+    fitToolbar();
+    requestAnimationFrame(fitToolbar);
+  };
+  new ResizeObserver(refit).observe(document.querySelector('.stage'));
+  document.fonts.ready.then(refit);
+  refit();
   $('btn-drop').addEventListener('click', dropToBed);
   $('btn-delete').addEventListener('click', remove);
+  $('btn-clear').addEventListener('click', clearAll);
   $('btn-fit').addEventListener('click', fitView);
   $('btn-revolve').addEventListener('click', () => polyClose(false));
 
