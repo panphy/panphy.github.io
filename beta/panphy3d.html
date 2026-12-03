@@ -95,12 +95,12 @@
               <div id="menu-align" class="menu menu-left menu-panel" role="dialog" aria-label="Align" hidden></div>
             </div>
             <div class="menu-wrap tool-wide">
-              <button type="button" id="btn-turn" class="tool" data-icon="turn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-turn" aria-label="Turn 90°" title="Turn 90° about an axis"></button>
-              <div id="menu-turn" class="menu menu-left" role="menu" hidden>
-                <button type="button" role="menuitem" data-turn="x"><strong><span class="axis axis-x">X</span> Turn 90° about X</strong></button>
-                <button type="button" role="menuitem" data-turn="y"><strong><span class="axis axis-y">Y</span> Turn 90° about Y</strong></button>
-                <button type="button" role="menuitem" data-turn="z"><strong><span class="axis axis-z">Z</span> Turn 90° about Z</strong></button>
-              </div>
+              <button type="button" id="btn-turn" class="tool" data-icon="turn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-turn" aria-label="Turn" title="Turn by an angle about an axis"></button>
+              <div id="menu-turn" class="menu menu-left menu-panel" role="dialog" aria-label="Turn" hidden></div>
+            </div>
+            <div class="menu-wrap tool-wide">
+              <button type="button" id="btn-round" class="tool" data-icon="round" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-round" aria-label="Round edges" title="Round or chamfer every edge of the selection"></button>
+              <div id="menu-round" class="menu menu-left menu-panel" role="dialog" aria-label="Round edges" hidden></div>
             </div>
             <div class="menu-wrap tool-more">
               <button type="button" id="btn-more" class="tool" data-icon="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-more" aria-label="More tools" title="More tools"></button>
@@ -126,6 +126,11 @@
           <output id="value-label" class="value-label ds-readout" hidden></output>
           <div id="dims" class="dims" hidden></div>
           <button type="button" id="btn-revolve" class="dim dim-go" hidden>Revolve</button>
+          <div id="draw-on" class="seg draw-on" style="--n:3" role="group" aria-label="Draw on" hidden>
+            <button type="button" data-on="bed" title="Draw on the bed or on a flat face">Bed</button>
+            <button type="button" data-on="front" title="Draw on an upright board facing the front, through the middle of the model">Front</button>
+            <button type="button" data-on="side" title="Draw on an upright board facing the right side, through the middle of the model">Side</button>
+          </div>
           <div id="busy-label" class="busy-label" role="status" hidden><span class="busy-spinner" aria-hidden="true"></span>Working…</div>
           <div id="numpad" class="numpad" role="dialog" aria-label="Type a value" tabindex="-1" hidden></div>
           <div id="empty-state" class="empty-state" hidden>
