@@ -298,7 +298,6 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .issue-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .issue-text { flex: none; color: var(--danger); font-weight: 600; }
 .icard[hidden] { display: none; }
-.btn-secondary[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--surface-3)); }
 
 .field { padding: 7px 0; }
 .field + .field { border-top: 1px solid var(--line); }
