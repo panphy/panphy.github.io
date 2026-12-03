@@ -34,6 +34,7 @@ Entry point: `beta/panphy3d.html`.
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows and turning arcs |
 | `js/numpad.js` | The number pad |
+| `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |

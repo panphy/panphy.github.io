@@ -342,6 +342,18 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .multi-list li { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 0.86rem; font-weight: 600; }
 .multi-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid color-mix(in srgb, var(--c) 70%, #000); }
 
+/* ---------- Touch tooltips ---------- */
+
+/* What a long press on a titled control shows (tips.js). */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 210; max-width: min(300px, calc(100vw - 16px)); padding: 7px 12px; border-radius: 10px; pointer-events: none;
+  background: var(--ink); color: var(--bg); box-shadow: var(--shadow-2); font-size: 0.84rem; font-weight: 500; line-height: 1.35;
+}
+/* A long press shows the tooltip, not the system's menu or a text selection. A disabled button
+   lets the press through on a touch screen, so that it is still heard and its tooltip can be shown. */
+button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (hover: none) { button:disabled { pointer-events: none; } }
+
 /* ---------- Toast ---------- */
 
 .toast { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 24px));

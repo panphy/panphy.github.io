@@ -14,6 +14,7 @@ import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
 import { icon, shapeArt } from './icons.js';
 import { createNumpad } from './numpad.js';
+import { createTips } from './tips.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -2767,6 +2768,7 @@ async function start() {
   wireMenus();
   wireToolbar();
   wireKeys();
+  createTips();
   window.addEventListener('panphy:theme-change', () => view.applyTheme());
   refresh();
   view.fit(null, false);
