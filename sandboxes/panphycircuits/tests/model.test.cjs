@@ -400,9 +400,10 @@ function tidiesCleanly(doc, view, label, crossings = 0) {
     assert.deepEqual([q.overlaps, q.overParts, q.wireConflicts, q.crossings], [0, 0, 0, crossings], `${label}: ${JSON.stringify(q)}`);
     assert.equal(layout.strayWires(doc), 0, `${label}: every wire is drawn where Tidy put it`);
   } else {
+    // Bench leads of one net may part where they leave a shared rail (sameNet); no others may cross.
     const report = {};
     layout.tidyCost(doc, view, null, null, report);
-    assert.deepEqual([report.overlaps, report.crossings, report.overParts], [0, 0, 0], `${label}: ${JSON.stringify(report)}`);
+    assert.deepEqual([report.overlaps, report.crossings - report.sameNet, report.overParts], [0, 0, 0], `${label}: ${JSON.stringify(report)}`);
   }
   const once = JSON.stringify(doc.layouts[view]);
   assert.equal(layout.tidy(doc, view), false, `${label}: a second click changes nothing`);
@@ -1304,6 +1305,114 @@ test('saved bends may run along a wire of the same net, with a dot where they pa
   const stray = circuit.addWire(doc, { c: other.id, t: 'b' }, { c: far.id, t: 'j' }).wire;
   doc.layouts.schematic.wires[stray.id] = { pts: [[60, 200], [60, 0], [100, 0]] };
   assert.equal(layout.routeAll(doc, 'schematic').get(stray.id).pts.length, 0, 'an unrelated wire along it is rerouted');
+});
+
+test('a circuit outside the textbook layouts is tidied by the search, which settles in one click', () => {
+  // A Darlington pair. A generous budget keeps a slow machine from cutting the search short.
+  const darlington = [{ B: 'battery', T1: 'npn', T2: 'npn', R: 'resistor', L: 'lamp' }, ['B.p R.a', 'R.b T1.b', 'B.p L.a', 'L.b T2.c', 'L.b T1.c', 'T1.e T2.b', 'T2.e B.n']];
+  for (const seed of [5, 7, 11]) {
+    const { doc } = sketch(...darlington, seed);
+    assert.equal(layout.seriesParallel(doc, 'schematic'), null, 'not a textbook circuit');
+    const wires = JSON.stringify(doc.wires), before = layout.schematicQuality(doc);
+    assert.ok(before.defects >= 5, 'starts tangled');
+    assert.equal(layout.tidy(doc, 'schematic', { budget: 20000 }), true);
+    assert.equal(JSON.stringify(doc.wires), wires, 'connections unchanged');
+    // Moving parts and turning them alternate, so one click does all it can.
+    assert.equal(layout.schematicQuality(doc).defects, 0, `seed ${seed}: nothing crossing, overlapping or drawn over a part`);
+    const once = JSON.stringify(doc.layouts.schematic);
+    assert.equal(layout.tidy(doc, 'schematic', { budget: 20000 }), false, `seed ${seed}: a second click changes nothing`);
+    assert.equal(JSON.stringify(doc.layouts.schematic), once);
+  }
+  for (const seed of [5, 7]) {
+    const { doc } = sketch(...darlington, seed);
+    const wires = JSON.stringify(doc.wires), before = {}, after = {};
+    layout.tidyCost(doc, 'realistic', null, null, before);
+    layout.tidy(doc, 'realistic', { budget: 20000 });
+    layout.tidyCost(doc, 'realistic', null, null, after);
+    assert.equal(JSON.stringify(doc.wires), wires, 'connections unchanged');
+    assert.deepEqual([after.overlaps, after.overParts], [0, 0], `bench, seed ${seed}`);
+    assert.ok(after.crossings <= before.crossings, `bench, seed ${seed}: no more crossings than before`);
+    const once = JSON.stringify(doc.layouts.realistic);
+    assert.equal(layout.tidy(doc, 'realistic', { budget: 20000 }), false, `bench, seed ${seed}: a second click changes nothing`);
+    assert.equal(JSON.stringify(doc.layouts.realistic), once);
+  }
+});
+
+test('bench leads of one net that cross are counted, and reported apart for the textbook layout', () => {
+  const make = (joined) => {
+    // Two straight leads that cross away from the points their curves are sampled at.
+    const doc = circuit.createDoc(), j = [[0, 0], [200, 200], [200, 0], [0, 130]].map(([x, y]) => {
+      const c = circuit.addComponent(doc, 'junction');
+      place(doc, c, 'realistic', x, y);
+      return c;
+    });
+    const wire = (a, b) => circuit.addWire(doc, { c: j[a].id, t: 'j' }, { c: j[b].id, t: 'j' });
+    wire(0, 1); wire(2, 3);
+    if (joined) wire(1, 2);
+    doc.layouts.realistic.ready = true;
+    const report = {};
+    layout.tidyCost(doc, 'realistic', null, null, report);
+    return report;
+  };
+  assert.deepEqual([make(true).crossings, make(true).sameNet], [1, 1], 'two leads of one net');
+  assert.deepEqual([make(false).crossings, make(false).sameNet], [1, 0], 'two leads of different nets');
+});
+
+test('Tidy places a rail\'s junctions at its branches when there are too many to try every arrangement', () => {
+  const parts = { B: 'battery', R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', R5: 'resistor', J1: 'junction', J2: 'junction', J3: 'junction', J4: 'junction', K1: 'junction', K2: 'junction', K3: 'junction', K4: 'junction' };
+  const wires = ['B.p J1.j', 'J1.j R1.a', 'J1.j J2.j', 'J2.j R2.a', 'J2.j J3.j', 'J3.j R3.a', 'J3.j J4.j', 'J4.j R4.a', 'J4.j R5.a',
+    'B.n K1.j', 'K1.j R1.b', 'K1.j K2.j', 'K2.j R2.b', 'K2.j K3.j', 'K3.j R3.b', 'K3.j K4.j', 'K4.j R4.b', 'K4.j R5.b'];
+  for (const view of layout.VIEWS) {
+    const { doc, ids } = sketch(parts, wires);
+    tidiesCleanly(doc, view, `five branches, ${view}`);
+    const at = (name) => doc.layouts[view].comps[ids[name]];
+    const rows = ['R1', 'R2', 'R3', 'R4', 'R5'].map((n) => at(n).y);
+    assert.ok(rows.every((y, i) => i === 0 || Math.abs(y - rows[i - 1] - (rows[1] - rows[0])) < 0.01) && rows[1] > rows[0], `${view}: equally spaced lines, in order`);
+    for (const rail of ['J', 'K']) {
+      assert.deepEqual([1, 2, 3, 4].map((i) => at(rail + i).y), rows.slice(0, 4), `${view}: rail ${rail} has a junction at each of its upper branches`);
+      assert.ok([2, 3, 4].every((i) => at(rail + i).x === at(rail + 1).x), `${view}: rail ${rail} is straight`);
+    }
+  }
+});
+
+test('Tidy draws a two-way switch before or after the group it bypasses, at an end of the row or inside it, and as a selector', () => {
+  const circuits = {
+    // Charging and discharging a capacitor: the switch, then R and C with the spare contact wired round them.
+    'bypass, switch first': [{ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor' }, ['B.p S.a', 'S.c R.a', 'R.b C.p', 'C.n B.n', 'S.b C.n']],
+    'bypass, switch first, inside the row': [{ B: 'battery', L1: 'lamp', L2: 'lamp', S: 'switch2', R: 'resistor', C: 'capacitor', L3: 'lamp' }, ['B.p L1.a', 'L1.b L2.a', 'L2.b S.a', 'S.c R.a', 'R.b C.p', 'C.n L3.a', 'S.b C.n', 'L3.b B.n']],
+    // The supply the other way round puts the group first and the switch after it.
+    'bypass, switch last': [{ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor' }, ['B.n S.a', 'S.c R.a', 'R.b C.p', 'C.n B.p', 'S.b C.n']],
+    'bypass, switch last, inside the row': [{ B: 'battery', L1: 'lamp', L2: 'lamp', S: 'switch2', R: 'resistor', C: 'capacitor', L3: 'lamp' }, ['B.n L1.a', 'L1.b L2.a', 'L2.b S.a', 'S.c R.a', 'R.b C.p', 'C.n L3.a', 'S.b C.n', 'L3.b B.p']],
+    // A switch choosing between a branch and a plain wire, and between two of three branches.
+    'selector, a branch or a wire': [{ B: 'battery', R: 'resistor', C: 'capacitor', S: 'switch2' }, ['B.p R.a', 'R.b C.p', 'C.n S.a', 'R.b S.b', 'S.c B.n']],
+    'selector with a voltmeter across': [{ B: 'battery', S: 'switch2', L1: 'lamp', L2: 'lamp', V: 'voltmeter' }, ['B.p S.c', 'S.a L1.a', 'S.b L2.a', 'L1.b B.n', 'L2.b B.n', 'V.p B.p', 'V.n B.n']],
+    'selector with a lamp across': [{ B: 'battery', S: 'switch2', L1: 'lamp', L2: 'lamp', L3: 'lamp', R: 'resistor' }, ['B.p R.a', 'R.b S.c', 'S.a L1.a', 'S.b L2.a', 'L1.b B.n', 'L2.b B.n', 'L3.a R.b', 'L3.b B.n']]
+  };
+  for (const [label, [parts, wires]] of Object.entries(circuits)) for (const view of layout.VIEWS) {
+    const { doc } = sketch(parts, wires);
+    assert.ok(layout.seriesParallel(doc, view), `${label}: a textbook circuit`);
+    tidiesCleanly(doc, view, `${label}, ${view}`);
+  }
+});
+
+test('on the bench a meter beside an AC or DC supply clears the supply\'s box', () => {
+  const circuits = {
+    'meter, ladder, meter': [{ A1: 'ammeter', L1: 'lamp', L2: 'lamp', A2: 'ammeter' }, ['B.p A1.p', 'A1.n L1.a', 'L1.a L2.a', 'L1.b A2.p', 'L2.b A2.p', 'A2.n B.n']],
+    'meter, ladder': [{ A1: 'ammeter', L1: 'lamp', L2: 'lamp' }, ['B.p A1.p', 'A1.n L1.a', 'L1.a L2.a', 'B.n L1.b', 'L1.b L2.b']],
+    'ladder, meter': [{ A2: 'ammeter', L1: 'lamp', L2: 'lamp' }, ['B.p L1.a', 'L1.a L2.a', 'L1.b A2.p', 'L2.b A2.p', 'A2.n B.n']]
+  };
+  for (const source of ['dcsupply', 'acsupply', 'battery', 'cell']) for (const [label, [parts, wires]] of Object.entries(circuits)) {
+    const { doc, ids } = sketch(Object.assign({ B: source }, parts), wires);
+    tidiesCleanly(doc, 'realistic', `${source}: ${label}`);
+    const at = (name) => doc.layouts.realistic.comps[ids[name]], box = (name) => layout.compBounds(doc, 'realistic', ids[name]);
+    // The textbook layout was kept: lamps in a column under the supply, each meter level with it.
+    assert.ok(at('L1').x === at('L2').x && Math.abs(at('L1').x - at('B').x) < 0.01 && at('L1').y > at('B').y, `${source}: ${label}: ladder under the supply`);
+    for (const meter of ['A1', 'A2'].filter((name) => ids[name])) {
+      assert.ok(!layout.overlaps(box(meter), box('B'), 20), `${source}: ${label}: ${meter} is clear of the supply`);
+      assert.ok(meter === 'A1' ? at(meter).x < at('B').x : at(meter).x > at('B').x, `${source}: ${label}: ${meter} on its side of the supply`);
+      assert.ok(box(meter).y2 < box('L1').y, `${source}: ${label}: ${meter} above the ladder`);
+    }
+  }
 });
 
 test('display settings missing from a file match a new circuit; saved ones are kept', () => {
