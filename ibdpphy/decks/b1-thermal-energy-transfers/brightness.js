@@ -1,4 +1,5 @@
-// The inverse square law in three dimensions, over the flat b1-inverse-square figure of slide 38:
+// The inverse square law in three dimensions, over the flat b1-inverse-square figure of slide 38
+// (and E.5's copy, e5-inverse-square, on its slide 37):
 // the power of a source spreads over the whole of every sphere around it, of area 4πr². Built,
 // turned and zoomed by ../assets/model3d.js.
 import { model3d } from '../assets/model3d.js?v=20261118';

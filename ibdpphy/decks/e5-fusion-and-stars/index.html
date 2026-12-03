@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Teaching slides for IB Diploma Programme Physics topic E.5 Fusion and stars, standard and higher level: nuclear fusion and the conditions it needs, the balance inside a star, how mass decides a star’s life, the Chandrasekhar and Oppenheimer–Volkoff limits, the Hertzsprung–Russell diagram, stellar parallax and stellar radii.">
+  <meta name="description" content="Teaching slides for IB Diploma Programme Physics topic E.5 Fusion and stars, standard and higher level: nuclear fusion and the conditions it needs, the balance inside a star, how mass decides a star’s life, the Chandrasekhar and Oppenheimer–Volkoff limits, the Hertzsprung–Russell diagram, stellar parallax, luminosity and apparent brightness, and stellar radii.">
   <meta name="theme-color" content="#FBFBF9">
   <script src="/assets/theme.js" data-theme-scope="ibdpphy"></script>
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -85,7 +85,7 @@
             <div class="fig" data-fig="e5-parallax" data-still style="height: 220px;"></div>
             <p class="eyebrow">Part 04</p>
             <h3>Measuring stars</h3>
-            <p>Distance by parallax, and radius from luminosity and temperature</p>
+            <p>Distance by parallax, luminosity from brightness, and radius</p>
           </div>
         </div>
         <div class="slide-foot"><span>E.5 FUSION AND STARS, SL + HL</span><span data-page></span></div>
@@ -956,6 +956,65 @@
         </aside>
       </section>
 
+      <section class="slide" data-title="Luminosity and apparent brightness">
+        <p class="eyebrow">Recap from B.1</p>
+        <h2>Luminosity and apparent brightness<span>.</span></h2>
+        <div class="split">
+          <div class="stack">
+            <div class="q"><p>Two stars look equally bright. Same luminosity?</p><div class="ans step">Not necessarily: distance matters too</div></div>
+            <ul class="points small">
+              <li class="step">\(L\): power the star emits</li>
+              <li class="step">\(b\): power received <b>per unit area</b></li>
+            </ul>
+            <div class="equation small step"><span>\(b = \dfrac{L}{4 \pi d^{2}}\)</span></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>THE SAME POWER, A LARGER SPHERE</span></div>
+            <div class="fig" data-fig="e5-inverse-square" data-brightness></div>
+          </div>
+        </div>
+        <div class="slide-foot"><span>E.5 FUSION AND STARS, SL + HL</span><span data-page></span></div>
+        <aside class="revision-note" hidden>
+          <div class="rn-main">
+            <h3 class="rn-head">Two different quantities</h3>
+            <p>Luminosity belongs to the star: the power it gives out, the same wherever you stand. Apparent brightness belongs to the observer: how much of that power lands on each square meter where you are. A faint-looking star may be a feeble one nearby or a brilliant one far away, and only the distance tells you which.</p>
+            <h3 class="rn-head">Where the sphere comes from</h3>
+            <p>The star radiates equally in all directions and nothing is absorbed on the way. At a distance \(d\) all of its power is crossing an imaginary sphere of radius \(d\), of area \(4 \pi d^{2}\). Twice as far, the same power is spread over four times the area, so the brightness is a quarter.</p>
+            <h3 class="rn-head">Why this matters here</h3>
+            <p>Brightness is what a telescope measures and parallax gives the distance, so \(L = 4 \pi d^{2} b\) turns a point of light into a luminosity. With the temperature from the spectrum, the Stefan–Boltzmann law then gives the star’s size.</p>
+          </div>
+          <div class="rn-side">
+            <p class="trap">Confusing \(4 \pi R^{2}\), the surface of the star in \(L = 4 \pi R^{2} \sigma T^{4}\), with \(4 \pi d^{2}\), a sphere reaching out to the observer.</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="slide" data-title="From a point of light">
+        <p class="eyebrow">Putting it together</p>
+        <h2>Everything from a point of light<span>.</span></h2>
+        <div class="cards fill" style="grid-template-columns: repeat(4, 1fr); align-content: center;">
+          <div class="card"><p class="eyebrow">Step 1, Parallax</p><h3>Distance</h3><p>\(d = \frac{1}{p}\)</p></div>
+          <div class="card step"><p class="eyebrow">Step 2, Brightness</p><h3>Luminosity</h3><p>\(L = 4 \pi d^{2} b\)<br>from B.1</p></div>
+          <div class="card step"><p class="eyebrow">Step 3, Spectrum</p><h3>Temperature and composition</h3><p>Wien’s law for the peak; the lines for the elements</p></div>
+          <div class="card step"><p class="eyebrow">Step 4, Stefan–Boltzmann</p><h3>Radius</h3><p>\(R = \sqrt{\frac{L}{4 \pi \sigma T^{4}}}\)</p></div>
+        </div>
+        <div class="idea step" style="margin-top: 22px;">With \(L\) and \(T\) the star has a place on the HR diagram, and from that its stage of life.</div>
+        <div class="slide-foot"><span>E.5 FUSION AND STARS, SL + HL</span><span data-page></span></div>
+        <aside class="revision-note" hidden>
+          <div class="rn-main">
+            <h3 class="rn-head">What is actually measured</h3>
+            <p>A star is too far away to show a disk in most telescopes. All that arrives is light. From it astronomers measure three things: the direction it comes from, which over a year gives the parallax; how much power arrives per square meter, the apparent brightness; and how that power is spread across the wavelengths, the spectrum. Everything on the slide follows from those three.</p>
+            <h3 class="rn-head">Temperature and composition from the spectrum</h3>
+            <p>The wavelength at which the spectrum peaks gives the surface temperature by Wien’s law, <span class="equation-inline">\(\lambda_\mathrm{max} T = 2.9 \times 10^{-3}\) m K</span>. The dark lines crossing it are the fingerprints of the elements in the star’s outer layers (E.1): this is what Cecilia Payne read.</p>
+            <h3 class="rn-head">A chain is as strong as its first link</h3>
+            <p>An error in the distance is squared in the luminosity and carries through to the radius. This is why precise parallaxes matter so much.</p>
+          </div>
+          <div class="rn-side">
+            <p class="tip">A typical long question walks down this chain. Recognize which step each part is asking for.</p>
+          </div>
+        </aside>
+      </section>
+
       <section class="slide" data-title="The radius of a star">
         <p class="eyebrow">Worked example</p>
         <h2>The radius of a star<span>.</span></h2>
@@ -985,32 +1044,6 @@
           </div>
           <div class="rn-side">
             <p class="trap">Raising the temperature to the fourth power but forgetting that the radius is squared, so a square root is needed at the end.</p>
-          </div>
-        </aside>
-      </section>
-
-      <section class="slide" data-title="From a point of light">
-        <p class="eyebrow">Putting it together</p>
-        <h2>Everything from a point of light<span>.</span></h2>
-        <div class="cards fill" style="grid-template-columns: repeat(4, 1fr); align-content: center;">
-          <div class="card"><p class="eyebrow">Step 1, Parallax</p><h3>Distance</h3><p>\(d = \frac{1}{p}\)</p></div>
-          <div class="card step"><p class="eyebrow">Step 2, Brightness</p><h3>Luminosity</h3><p>\(L = 4 \pi d^{2} b\)<br>from B.1</p></div>
-          <div class="card step"><p class="eyebrow">Step 3, Spectrum</p><h3>Temperature and composition</h3><p>Wien’s law for the peak; the lines for the elements</p></div>
-          <div class="card step"><p class="eyebrow">Step 4, Stefan–Boltzmann</p><h3>Radius</h3><p>\(R = \sqrt{\frac{L}{4 \pi \sigma T^{4}}}\)</p></div>
-        </div>
-        <div class="idea step" style="margin-top: 22px;">With \(L\) and \(T\) the star has a place on the HR diagram, and from that its stage of life.</div>
-        <div class="slide-foot"><span>E.5 FUSION AND STARS, SL + HL</span><span data-page></span></div>
-        <aside class="revision-note" hidden>
-          <div class="rn-main">
-            <h3 class="rn-head">What is actually measured</h3>
-            <p>A star is too far away to show a disk in most telescopes. All that arrives is light. From it astronomers measure three things: the direction it comes from, which over a year gives the parallax; how much power arrives per square meter, the apparent brightness; and how that power is spread across the wavelengths, the spectrum. Everything on the slide follows from those three.</p>
-            <h3 class="rn-head">Temperature and composition from the spectrum</h3>
-            <p>The wavelength at which the spectrum peaks gives the surface temperature by Wien’s law, <span class="equation-inline">\(\lambda_\mathrm{max} T = 2.9 \times 10^{-3}\) m K</span>. The dark lines crossing it are the fingerprints of the elements in the star’s outer layers (E.1): this is what Cecilia Payne read.</p>
-            <h3 class="rn-head">A chain is as strong as its first link</h3>
-            <p>An error in the distance is squared in the luminosity and carries through to the radius. This is why precise parallaxes matter so much.</p>
-          </div>
-          <div class="rn-side">
-            <p class="tip">A typical long question walks down this chain. Recognize which step each part is asking for.</p>
           </div>
         </aside>
       </section>
@@ -1097,11 +1130,12 @@
   <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
 
   <script src="../assets/figures.js?v=20261122d"></script>
-  <script src="figures.js?v=20261122"></script>
+  <script src="figures.js?v=20261203"></script>
   <script src="../assets/deck-math.js?v=20261122e"></script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
   <script src="../assets/deck-notes.js"></script>
   <script src="../assets/deck.js?v=20261123"></script>
   <script type="module" src="parallax.js?v=20261118"></script>
+  <script type="module" src="../b1-thermal-energy-transfers/brightness.js?v=20261118"></script>
 </body>
 </html>
