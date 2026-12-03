@@ -373,8 +373,95 @@ function dimList() {
     if (value === 0) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(bodyId, face, wall); } });
     return list;
   }
-  if (s.type === 'sketch' && activeSketch()) return [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+  const sketch = s.type === 'sketch' && activeSketch();
+  if (sketch) {
+    const list = [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+    // A drawing on a face can cut right through its object, a millimeter past its far side.
+    const depth = value === 0 ? throughDepth(sketch) : 0;
+    if (depth > 0) list.push({ name: 'Through', action: () => setLive(-(depth + 1)) });
+    return list;
+  }
   return [];
+}
+
+// How deep the object under a drawing on one of its faces goes, behind the drawing's plane.
+function throughDepth(sketch) {
+  const b = sketch.host != null && body(sketch.host);
+  if (!b) return 0;
+  const { positions } = meshOf(b);
+  let depth = 0;
+  for (let i = 0; i < positions.length; i += 3) depth = Math.max(depth, G.vec.dot(G.vec.sub(sketch.plane.o, [positions[i], positions[i + 1], positions[i + 2]]), sketch.plane.n));
+  return depth > 1e-6 ? depth : 0;
+}
+
+// How far a selected drawing on a face is from the face's edges: from its two nearest straight
+// edges that are not parallel, so that both distances place it. A circle is measured from its
+// center, as holes are; any other shape from its nearest point. Typing a distance moves it.
+let dists = []; // [{ name, value, min, max, apply, from, to }], from and to in the world
+function distList() {
+  const s = state.sel;
+  if (!state.ready || state.tool !== 'select' || s.type !== 'sketch' || liveValue() !== 0) return [];
+  const sketch = activeSketch();
+  const host = sketch && sketch.host != null && body(sketch.host);
+  if (!host) return [];
+  const { plane, profile } = sketch;
+  const c = G.profileCenter(profile);
+  const face = G.faceAt(meshOf(host), plane, c);
+  if (face < 0) return [];
+  const border = G.faceBorder(meshOf(host), plane, face);
+  const outline = profile.kind === 'circle' ? [] : G.outline2d(profile);
+  const found = [];
+  for (const { a, b } of border.lines) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 1e-6) continue;
+    const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    const t = (c[0] - a[0]) * dir[0] + (c[1] - a[1]) * dir[1];
+    if (t < -1e-6 || t > length + 1e-6) continue; // the drawing is not beside this edge
+    const foot = [a[0] + dir[0] * t, a[1] + dir[1] * t];
+    // The way from the edge to the drawing; for a drawing on the edge, the way into the face.
+    const across = (p) => (p[0] - foot[0]) * -dir[1] + (p[1] - foot[1]) * dir[0];
+    const way = (Math.abs(across(c)) > 1e-6 ? across(c) : across(border.middle)) < 0 ? -1 : 1;
+    const out = [-dir[1] * way, dir[0] * way];
+    const reach = Math.max(0, ...outline.map((p) => (c[0] - p[0]) * out[0] + (c[1] - p[1]) * out[1]));
+    found.push({ dir, foot, out, reach, value: across(c) * way - reach });
+  }
+  found.sort((p, q) => p.value - q.value);
+  const first = found[0];
+  const second = first && found.find((o) => Math.abs(o.dir[0] * first.dir[1] - o.dir[1] * first.dir[0]) > 0.3);
+  return [first, second].filter(Boolean).map((o) => ({
+    name: 'From edge', value: o.value, min: 0, max: 2000,
+    from: G.fromPlane(plane, c[0] - o.out[0] * o.reach, c[1] - o.out[1] * o.reach),
+    to: G.fromPlane(plane, ...o.foot),
+    apply: (wanted) => moveSketch(sketch.id, [o.out[0] * (wanted - o.value), o.out[1] * (wanted - o.value)])
+  }));
+}
+
+function moveSketch(id, [du, dv]) {
+  return run(async () => {
+    endLive();
+    const sketch = state.doc.sketches.find((k) => k.id === id);
+    if (!sketch) return;
+    const f = sketch.profile;
+    const profile = f.pts ? { ...f, pts: f.pts.map(([u, v]) => [u + du, v + dv]) } : { ...f, cx: f.cx + du, cy: f.cy + dv };
+    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? { ...k, profile } : k)) });
+  });
+}
+
+function renderDists() {
+  dists = distList();
+  const root = $('dists');
+  if (root.children.length !== dists.length) {
+    root.replaceChildren(...dists.map((_, i) => {
+      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+      chip.addEventListener('click', () => {
+        const now = dists[i];
+        if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+      });
+      return chip;
+    }));
+  }
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dists[i].value); });
+  view.setGuides(dists.flatMap((d) => [...d.from, ...d.to]));
 }
 
 function renderDims() {
@@ -383,17 +470,20 @@ function renderDims() {
   if (root.children.length !== dims.length || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
     root.replaceChildren(...dims.map((dim, i) => {
       // The spaces are for the chip's spoken name; its layout does not show them.
-      const chip = h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
-        h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+      const chip = dim.action ? h('button', { type: 'button', class: 'dim dim-act', 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
+        : h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
+          h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
       chip.addEventListener('click', () => {
         const now = dims[i];
-        if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        if (now && now.action) now.action();
+        else if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
-  if (numpad.isOpen() && !dims.some((dim) => dim.name === numpad.name())) numpad.close();
+  [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
+  renderDists();
+  if (numpad.isOpen() && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
   view.invalidate();
 }
 
@@ -431,9 +521,35 @@ function placeValues() {
   const chips = $('dims');
   if (!item && numpad.isOpen()) numpad.close();
   chips.hidden = !item || !dims.length || Boolean(label.text) || numpad.isOpen();
-  if (!item) return;
-  if (!chips.hidden) besideHandle(item, chips);
-  if (numpad.isOpen()) besideHandle(item, $('numpad'));
+  if (item && !chips.hidden) besideHandle(item, chips);
+  if (item && numpad.isOpen()) besideHandle(item, $('numpad'));
+  // Each distance sits just past the edge it is measured from, and further out where it would
+  // cover the chips beside the handle.
+  const far = $('dists');
+  far.hidden = !dists.length || Boolean(label.text) || numpad.isOpen();
+  if (far.hidden) return;
+  const taken = chips.hidden ? null : chips.getBoundingClientRect();
+  const origin = canvas.getBoundingClientRect();
+  dists.forEach((d, i) => {
+    const chip = far.children[i];
+    const w = chip.offsetWidth;
+    const height = chip.offsetHeight;
+    const from = view.toScreen(V(d.from));
+    const to = view.toScreen(V(d.to));
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const [dx, dy] = length < 2 ? [0, 1] : [(to.x - from.x) / length, (to.y - from.y) / length];
+    let reach = 12 + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
+    let x;
+    let y;
+    for (let tries = 0; tries < 40; tries++, reach += 8) {
+      x = to.x + dx * reach - w / 2;
+      y = to.y + dy * reach - height / 2;
+      if (!taken || x + origin.left > taken.right + 4 || x + origin.left + w < taken.left - 4 || y + origin.top > taken.bottom + 4 || y + origin.top + height < taken.top - 4) break;
+    }
+    x = Math.max(8, Math.min(view.size.w - w - 8, x));
+    y = Math.max(8, Math.min(view.size.h - height - 8, y));
+    chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  });
 }
 view.onBeforeRender(placeValues);
 
@@ -1225,7 +1341,7 @@ function drawSurface(pos) {
       toast('Draw on a flat face or on the bed.');
       return null;
     }
-    return { plane: G.planeFrom(hit.point.toArray(), hit.normal.toArray()), host: hit.id };
+    return { plane: G.planeFrom(hit.point.toArray(), hit.normal.toArray()), host: hit.id, face: hit.face };
   }
   return view.planePoint(pos.x, pos.y, new THREE.Vector3(), AXES.z) ? { plane: G.GROUND, host: null } : null;
 }
@@ -1241,11 +1357,34 @@ function planeUV(plane, pos) {
   return at && [G.snapTo(at[0], state.snap), G.snapTo(at[1], state.snap)];
 }
 
-function drawGesture(start) {
+// Where a circle drawn on a face is likely meant to be centered: the middle of the face, and the
+// centers of the round edges and other circles on it. In the plane's coordinates.
+function faceCenters({ plane, host, face }) {
+  const border = G.faceBorder(meshOf(body(host)), plane, face);
+  const others = state.doc.sketches
+    .filter((k) => k.host === host && k.profile.kind === 'circle' && G.vec.dot(k.plane.n, plane.n) > 0.999)
+    .map((k) => G.fromPlane(k.plane, k.profile.cx, k.profile.cy))
+    .filter((p) => Math.abs(G.vec.dot(G.vec.sub(p, plane.o), plane.n)) < 1e-3)
+    .map((p) => G.toPlane(plane, p));
+  return [border.middle, ...border.circles.map((circle) => circle.center), ...others];
+}
+
+function drawGesture(start, touch) {
   const surface = drawSurface(start);
-  const a = surface && planeUV(surface.plane, start);
+  let a = surface && planeUV(surface.plane, start);
   if (!a) return idleGesture();
   const { plane, host } = surface;
+  // A circle started close to a center on the face starts on it, whatever the snap.
+  let centered = false;
+  if (state.tool === 'circle' && host != null) {
+    const raw = planeRaw(plane, start);
+    const reach = (touch ? 16 : 10) * view.wpp(V(G.fromPlane(plane, ...raw)));
+    const near = faceCenters(surface).map((p) => ({ p, d: Math.hypot(p[0] - raw[0], p[1] - raw[1]) })).filter((o) => o.d <= reach).sort((p, q) => p.d - q.d)[0];
+    if (near) {
+      a = near.p;
+      centered = true;
+    }
+  }
   let profile = null;
   let at = start;
   return {
@@ -1263,7 +1402,7 @@ function drawGesture(start) {
         profile = r > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r } : null;
       }
       view.setDraft(profile ? { plane, profile } : null);
-      setLabel(profile ? G.profileLabel(profile) : null, () => ({ x: at.x, y: at.y - 34 }));
+      setLabel(profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null, () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       this.cancel();
@@ -1620,7 +1759,7 @@ function startGesture(pos, event) {
   const touch = event.pointerType === 'touch';
   view.setHover(null);
   hoverKey = '';
-  if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos);
+  if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos, touch);
   if (state.tool === 'free') return strokeGesture(pos, touch);
   return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
 }
@@ -2639,7 +2778,7 @@ function wireMenus() {
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
     if (!inside('.menu-wrap')) close();
-    if (!inside('#numpad, #dims')) numpad.close();
+    if (!inside('#numpad, #dims, #dists')) numpad.close();
   });
   $('menu-file').addEventListener('click', (event) => {
     const item = event.target.closest('[data-file]');
