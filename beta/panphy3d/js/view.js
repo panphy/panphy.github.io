@@ -138,19 +138,23 @@ export function createView(canvas) {
 
   // The upright drawing board of the Revolve tool: { at: [x, y], half, height } puts a sheet with a
   // 10 mm grid across the axis that stands at `at`; null takes it away.
+  // An upright drawing board standing at (x, y): across the view from the front, or with side:
+  // true across it from the right. axis: true draws the Revolve axis up its middle.
   function setBoard(board) {
     clearGroup(boardRoot);
     if (board) {
-      const { at: [x, y], half, height } = board;
+      const { at: [x, y], half, height, side = false, axis = true } = board;
+      // A point on the board: u along it from its middle, z up.
+      const at = (u, z) => (side ? [x, y + u, z] : [x + u, y, z]);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, height), mat.board);
-      sheet.rotation.x = Math.PI / 2;
+      sheet.rotation.set(Math.PI / 2, side ? Math.PI / 2 : 0, 0, 'ZXY');
       sheet.position.set(x, y, height / 2);
       const points = [];
-      for (let u = 10; u <= half + 1e-6; u += 10) for (const side of [u, -u]) points.push(x + side, y, 0, x + side, y, height);
-      for (let z = 10; z <= height + 1e-6; z += 10) points.push(x - half, y, z, x + half, y, z);
+      for (let u = 10; u <= half + 1e-6; u += 10) for (const s of [u, -u]) points.push(...at(s, 0), ...at(s, height));
+      for (let z = 10; z <= height + 1e-6; z += 10) points.push(...at(-half, z), ...at(half, z));
       const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), mat.boardGrid);
-      const axis = new LineSegments2(new LineSegmentsGeometry().setPositions([x, y, 0, x, y, height]), mat.sketchSelected);
-      boardRoot.add(sheet, grid, axis);
+      boardRoot.add(sheet, grid);
+      if (axis) boardRoot.add(new LineSegments2(new LineSegmentsGeometry().setPositions([x, y, 0, x, y, height]), mat.sketchSelected));
     }
     invalidate();
   }

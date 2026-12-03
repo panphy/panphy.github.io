@@ -75,6 +75,8 @@ const state = {
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
   revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
+  drawOn: 'bed', // bed | front | side: where the drawing tools draw
+  upright: null, // the upright board being drawn on, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
   clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
@@ -1067,6 +1069,7 @@ function setTool(tool, redraw = true) {
     view.faceOn(showBoard());
   }
   state.tool = tool;
+  showUpright();
   state.poly = null;
   view.setDraft(null);
   view.setHover(null);
@@ -1154,7 +1157,46 @@ function tap(pos, touch, shift) {
 // ---------- Drawing flat shapes ----------
 
 // The plane a drawing starts on: the flat face under the pointer, or the bed.
+// Drawing on an upright board: through the middle of the model, facing the front or the right
+// side, with the view turned to face it while a drawing tool is in use.
+const DRAW_TOOLS = ['rect', 'circle', 'poly', 'free'];
+function showUpright() {
+  const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
+  const had = state.upright;
+  if (had && had.on === want) return;
+  if (!want) {
+    if (had) {
+      view.setBoard(null);
+      view.look(had.back);
+      state.upright = null;
+    }
+    return;
+  }
+  const box = state.doc.bodies.length ? G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)) : null;
+  const side = want === 'side';
+  const cx = box ? G.snapTo((box[0] + box[3]) / 2, state.snap || 1) : 0;
+  const cy = box ? G.snapTo((box[1] + box[4]) / 2, state.snap || 1) : 0;
+  const plane = side ? G.planeFrom([cx, 0, 0], [1, 0, 0]) : G.planeFrom([0, cy, 0], [0, -1, 0]);
+  const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
+  const height = Math.max(half * 1.5, box ? box[5] + 20 : 0);
+  view.setBoard({ at: side ? [cx, 0] : [0, cy], half, height, side, axis: false });
+  state.upright = { on: want, plane, back: had ? had.back : view.pose() };
+  view.setView(side ? 'right' : 'front');
+}
+
+function setDrawOn(where) {
+  state.drawOn = where;
+  state.poly = null;
+  view.setDraft(null);
+  showUpright();
+  updateChrome();
+}
+
 function drawSurface(pos) {
+  if (state.upright) {
+    const { plane } = state.upright;
+    return view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n)) ? { plane, host: null } : null;
+  }
   const hit = view.pick(pos.x, pos.y);
   if (hit) {
     if (!hit.planar) {
@@ -1888,17 +1930,7 @@ function drawMoreMenu() {
     button.addEventListener('click', open);
     return button;
   };
-  const turns = () => {
-    root.replaceChildren(...['x', 'y', 'z'].map((axis) => {
-      const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()), ` Turn 90° about ${axis.toUpperCase()}`));
-      button.addEventListener('click', () => {
-        closeMenus();
-        const ids = selectedIds();
-        if (ids.length) transformBodies(ids, turnAbout(centerOf(ids), AXES[axis], 90));
-      });
-      return button;
-    }));
-  };
+
   const mirrors = () => {
     root.replaceChildren(...[...$('menu-mirror').children].map((source) => {
       const button = source.cloneNode(true);
@@ -1914,7 +1946,8 @@ function drawMoreMenu() {
     ...(folded ? [item('Mirror…', n >= 1, mirrors)] : []),
     item('Repeat…', n === 1, () => { root.classList.add('menu-panel'); drawRepeatPanel(root); }),
     item('Align…', n >= 2, () => drawAlignPanel(root)),
-    item('Turn 90°…', n >= 1, turns));
+    item('Turn…', n >= 1, () => drawTurnPanel(root)),
+    item('Round edges…', n >= 1, () => drawRoundPanel(root)));
 }
 
 // Folds Repeat, Align and Turn into More whenever the toolbar would otherwise wrap.
@@ -1924,6 +1957,72 @@ function fitToolbar() {
   bar.classList.remove('is-compact', 'is-compact-2');
   if (tops() > 1) bar.classList.add('is-compact');
   if (tops() > 1) bar.classList.add('is-compact-2');
+}
+
+// Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
+let turnAngle = 90; // degrees
+function drawTurnPanel(root = $('menu-turn')) {
+  root.classList.add('menu-panel');
+  const { children, sync } = panel(() => {
+    const axes = h('div', { class: 'turn-axes' });
+    for (const axis of ['x', 'y', 'z']) {
+      const button = h('button', { type: 'button', class: 'btn-secondary', title: `Turn about the ${axis.toUpperCase()} axis` },
+        h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()));
+      button.addEventListener('click', () => {
+        const ids = selectedIds();
+        if (ids.length && turnAngle) transformBodies(ids, turnAbout(centerOf(ids), AXES[axis], turnAngle));
+      });
+      axes.append(button);
+    }
+    return [numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, title: 'Counterclockwise looking down the axis; negative turns the other way', get: () => turnAngle, set: (value) => { turnAngle = value; } }), axes];
+  });
+  root.replaceChildren(...children);
+  sync();
+}
+
+// Rounds or chamfers every edge of each selected object.
+const edgeAll = { chamfer: false, size: 1 };
+function drawRoundPanel(root = $('menu-round')) {
+  root.classList.add('menu-panel');
+  const draw = () => {
+    const { children, sync } = panel(() => {
+      const go = h('button', { type: 'button', class: 'btn-primary' }, 'Apply');
+      go.addEventListener('click', () => {
+        closeMenus();
+        roundAll(selectedIds());
+      });
+      return [
+        segmented([[false, 'Round'], [true, 'Chamfer']], () => edgeAll.chamfer, (value) => { edgeAll.chamfer = value; draw(); }),
+        numField({ label: 'Size', min: 0.1, max: 100, title: 'The radius of the rounding, or the width cut from each edge', get: () => edgeAll.size, set: (value) => { edgeAll.size = value; } }),
+        h('div', {}, go)
+      ];
+    });
+    root.replaceChildren(...children);
+    sync();
+  };
+  draw();
+}
+
+function roundAll(ids) {
+  return run(async () => {
+    endLive();
+    let doc = state.doc;
+    for (const id of ids) {
+      const b = bodyIn(doc, id);
+      if (!b) continue;
+      const payload = meshOf(b);
+      const edges = Array.from({ length: payload.edgeGroups.length / 2 }, (_, e) => e).filter((e) => !G.isSeam(payload, e));
+      let mesh;
+      try {
+        mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer });
+      } catch {
+        toast(`The edges of ${b.name} cannot be ${edgeAll.chamfer ? 'chamfered' : 'rounded'} that much. Try a smaller size.`);
+        continue;
+      }
+      doc = withBody(doc, id, { key: mesh.key, prim: null });
+    }
+    if (doc !== state.doc) setDoc(doc);
+  });
 }
 
 // Hollow from the toolbar: with a face selected, the number pad opens for the wall at once;
@@ -2200,6 +2299,12 @@ function renderInspector() {
 function hintText() {
   if (!state.ready) return '';
   if (state.busy) return 'Working…';
+  // On an upright board the drawing tools draw on the board alone.
+  if (state.upright && !state.poly) return toolHint().replace('on the bed or on a flat face', 'on the board');
+  return toolHint();
+}
+
+function toolHint() {
   const s = state.sel;
   switch (state.tool) {
     case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
@@ -2246,6 +2351,9 @@ function updateChrome() {
   $('btn-align').disabled = ids.length < 2;
   $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
   $('btn-more').disabled = !ids.length;
+  $('btn-round').disabled = !ids.length;
+  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
+  for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
@@ -2446,7 +2554,7 @@ function exportModel(kind) {
 // ---------- Wiring ----------
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
-  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-more', 'menu-more']];
+  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more']];
 function closeMenus() {
   for (const [button, menu] of MENUS) {
     $(menu).hidden = true;
@@ -2456,7 +2564,7 @@ function closeMenus() {
 
 function wireMenus() {
   const close = closeMenus;
-  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-more': drawMoreMenu };
+  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
@@ -2473,13 +2581,7 @@ function wireMenus() {
     close();
     mirrorCopies(selectedIds(), item.dataset.mirror);
   });
-  $('menu-turn').addEventListener('click', (event) => {
-    const item = event.target.closest('[data-turn]');
-    if (!item) return;
-    close();
-    const ids = selectedIds();
-    if (ids.length) transformBodies(ids, turnAbout(centerOf(ids), AXES[item.dataset.turn], 90));
-  });
+  for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
     if (!inside('.menu-wrap')) close();

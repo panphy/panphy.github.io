@@ -56,6 +56,9 @@ Entry point: `beta/panphy3d.html`.
 - A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
+- The drawing tools draw on the bed or a flat face, or on an upright board (Front or Side)
+  through the middle of the model (`showUpright`); Turn takes any angle, and Round edges rounds
+  or chamfers every edge of the selection except the seams of round faces.
 - Actions live on the toolbar and the inspector only describes the selection. When the toolbar
   would wrap, Repeat, Align and Turn fold into its More menu, then Mirror too (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
