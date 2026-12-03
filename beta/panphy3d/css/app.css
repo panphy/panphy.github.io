@@ -263,11 +263,11 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .num .unit { position: absolute; right: 10px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-3); pointer-events: none; }
 .field:has(input:disabled) { opacity: 0.45; }
 
-.readings { margin: 0; display: grid; }
+.readings { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .reading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.84rem; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .reading:last-child { border-bottom: 0; }
-.reading dt { color: var(--ink-2); }
-.reading dd { margin: 0; text-align: right; font-size: 0.88rem; white-space: nowrap; }
+.reading dt { flex: none; color: var(--ink-2); }
+.reading dd { min-width: 0; margin: 0; text-align: right; font-size: 0.88rem; }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; }
 .insp-head + .swatches { margin-top: 14px; }
