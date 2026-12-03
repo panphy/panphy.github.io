@@ -59,14 +59,23 @@ export function createHandles(view) {
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }]
   function set(list) {
-    for (const item of items) {
-      root.remove(item.object);
-      item.object.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
+    const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot);
+    // A drag sets the same handles again on every pointer event: they are kept and only moved.
+    const kept = list.length === items.length && items.every((item, i) => same(item, list[i]));
+    if (!kept) {
+      for (const item of items) {
+        root.remove(item.object);
+        item.object.traverse((child) => {
+          if (!child.geometry) return;
+          child.geometry.dispose();
+          child.material.dispose();
+        });
+      }
     }
-    items = list.map((item) => {
-      const object = item.kind === 'turn' ? turnObject(item.color) : arrowObject(item.color, item.dot);
+    items = list.map((item, i) => {
+      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : arrowObject(item.color, item.dot);
       if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
-      root.add(object);
+      if (!kept) root.add(object);
       return { ...item, object };
     });
     view.invalidate();

@@ -25,7 +25,7 @@ export function icon(name) {
 }
 
 // Shape tiles, drawn in a 48 × 36 box. The .s-fill parts take the tile's tint.
-export const SHAPE_ART = {
+const SHAPE_ART = {
   box: '<path class="s-fill" d="M24 4l15 7v15l-15 7-15-7V11z"/><path d="M24 4l15 7v15l-15 7-15-7V11z"/><path d="M9 11l15 7 15-7M24 18v15"/>',
   cylinder: '<path class="s-fill" d="M10 9c0-6.5 28-6.5 28 0v18c0 6.5-28 6.5-28 0z"/><ellipse cx="24" cy="9" rx="14" ry="5"/><path d="M10 9v18c0 6.5 28 6.5 28 0V9"/>',
   sphere: '<circle class="s-fill" cx="24" cy="18" r="14.5"/><circle cx="24" cy="18" r="14.5"/><path d="M9.5 18c0 5 29 5 29 0"/>',

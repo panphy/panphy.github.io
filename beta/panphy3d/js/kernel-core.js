@@ -5,18 +5,15 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
+import { vec } from './geom.js';
+
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const SPLINE = { tolerance: 0.01, degMax: 3 }; // how closely an open freehand curve keeps to its points
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const { sub, add, mul, dot, cross, len } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
 
 export const PRIM_DEFAULTS = {
@@ -210,6 +207,13 @@ export function createKernel(r) {
     return post === bigger ? base.fuse(tool) : base.cut(tool);
   }
 
+  // A shape's box as [[min x, y, z], [max x, y, z]], to the nearest millionth of a millimeter. The
+  // kernel draws the box of a freehand or ring shape 1e-7 too wide, which would put a solid that
+  // stands on the bed a hair below it.
+  function boundsOf(shape) {
+    return shape.boundingBox.bounds.map((corner) => corner.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+  }
+
   // ---------- Display mesh ----------
 
   function meshOf(key) {
@@ -261,7 +265,7 @@ export function createKernel(r) {
       }
     });
 
-    const bounds = shape.boundingBox.bounds;
+    const bounds = boundsOf(shape);
     const mesh = {
       key,
       positions: new Float32Array(tri.vertices),
@@ -354,7 +358,7 @@ export function createKernel(r) {
       }
       const solid = r.revolution(r.makeFace(r.assembleWire(edges)), [at[0], at[1], 0], [0, 0, 1], 360);
       // A curve fitted through points on the bed can dip a hair below it.
-      const dip = solid.boundingBox.bounds[0][2];
+      const dip = boundsOf(solid)[0][2];
       return emit(dip < 0 ? solid.translateZ(-dip) : solid);
     },
 
@@ -370,10 +374,6 @@ export function createKernel(r) {
 
     xform({ key, steps }) {
       return emit(transformed(get(key), steps));
-    },
-
-    mesh({ key }) {
-      return meshOf(key);
     },
 
     free({ keys }) {
@@ -434,5 +434,5 @@ export function createKernel(r) {
     }
   }
 
-  return { run, size: () => shapes.size };
+  return { run };
 }
