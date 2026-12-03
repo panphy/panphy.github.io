@@ -1394,10 +1394,10 @@ function planeUV(plane, pos) {
 
 // Where a circle drawn on a face is likely meant to be centered: the middle of the face, and the
 // centers of the round edges and other circles on it. In the plane's coordinates.
-function faceCenters({ plane, host, face }) {
+function faceCenters({ plane, host, face }, skip = null) {
   const border = G.faceBorder(meshOf(body(host)), plane, face);
   const others = state.doc.sketches
-    .filter((k) => k.host === host && k.profile.kind === 'circle' && G.vec.dot(k.plane.n, plane.n) > 0.999)
+    .filter((k) => k.id !== skip && k.host === host && k.profile.kind === 'circle' && G.vec.dot(k.plane.n, plane.n) > 0.999)
     .map((k) => G.fromPlane(k.plane, k.profile.cx, k.profile.cy))
     .filter((p) => Math.abs(G.vec.dot(G.vec.sub(p, plane.o), plane.n)) < 1e-3)
     .map((p) => G.toPlane(plane, p));
@@ -1645,12 +1645,25 @@ function pinchGesture() {
 }
 
 // Dragging the selected drawing slides it across its own plane: over its face, or over the bed.
-// It stays on its object, so it still goes with the object when that moves.
-function sketchDragGesture(start) {
+// It stays on its object, so it still goes with the object when that moves. Its center snaps,
+// one direction at a time, to the lines through the middle of its face (or of the bed) and
+// through the centers of round edges and circles there; otherwise it moves in Snap steps.
+function sketchDragGesture(start, touch) {
   const sketch = activeSketch();
   const from = sketch && planeRaw(sketch.plane, start);
   if (!from) return orbitGesture(start, false);
+  const c0 = G.profileCenter(sketch.profile);
+  const host = sketch.host != null && body(sketch.host);
+  let centers = [];
+  if (host) {
+    const face = G.faceAt(meshOf(host), sketch.plane, c0);
+    if (face >= 0) centers = faceCenters({ plane: sketch.plane, host: host.id, face }, sketch.id);
+  } else if (Math.abs(sketch.plane.n[2]) > 0.999 && Math.abs(sketch.plane.o[2]) < 1e-6) {
+    centers = [G.toPlane(sketch.plane, [0, 0, 0])]; // the middle of the bed
+  }
+  const reach = (touch ? 16 : 10) * view.wpp(V(G.fromPlane(sketch.plane, ...c0)));
   let offset = [0, 0];
+  let locked = [false, false];
   let at = null;
   cursor('dragging');
   const stop = () => {
@@ -1663,9 +1676,20 @@ function sketchDragGesture(start) {
       const to = planeRaw(sketch.plane, pos);
       if (!to) return;
       at = pos;
-      offset = [G.snapTo(to[0] - from[0], state.snap), G.snapTo(to[1] - from[1], state.snap)];
+      const raw = [to[0] - from[0], to[1] - from[1]];
+      locked = [false, false];
+      offset = [0, 1].map((i) => {
+        const want = c0[i] + raw[i];
+        const near = centers.map((p) => p[i]).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+        if (near != null && Math.abs(near - want) <= reach) {
+          locked[i] = true;
+          return near - c0[i];
+        }
+        return G.snapTo(raw[i], state.snap);
+      });
       view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), sketch.id);
-      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm`, () => ({ x: at.x, y: at.y - 40 }));
+      const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
+      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm${note}`, () => ({ x: at.x, y: at.y - 40 }));
     },
     end() {
       stop();
@@ -1847,7 +1871,7 @@ function promote(pending) {
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
     const hit = view.pickSketch(pending.start.x, pending.start.y);
-    if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start);
+    if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);
 }
