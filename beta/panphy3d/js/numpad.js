@@ -1,0 +1,132 @@
+/* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
+   model. open() fills it; it answers through the apply(value) it was opened with. */
+import { fmt } from './geom.js';
+import { icon } from './icons.js';
+
+const KEYS = [
+  ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
+  ['4'], ['5'], ['6'], ['sign', 'Positive or negative', '±'],
+  ['1'], ['2'], ['3'], ['ok', 'Apply', icon('check')],
+  ['0'], ['.', 'Decimal point']
+];
+const MAX_DIGITS = 8;
+const MAX_DECIMALS = 3;
+
+function make(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+// root is the pad's (hidden) container; changed() is called whenever the pad opens or closes.
+export function createNumpad(root, changed) {
+  let entry = null; // { name, text, fresh, min, max, apply }
+
+  const name = make('span', 'numpad-name');
+  const value = make('output', 'numpad-value');
+  const unit = make('span', 'numpad-unit');
+  const shut = make('button', 'numpad-close');
+  shut.type = 'button';
+  shut.setAttribute('aria-label', 'Close');
+  shut.innerHTML = icon('close');
+  shut.addEventListener('click', () => close());
+  const display = make('div', 'numpad-display');
+  display.append(name, value, unit, shut);
+
+  const keys = make('div', 'numpad-keys');
+  const buttons = {};
+  for (const [key, label, face] of KEYS) {
+    const button = make('button', '');
+    button.type = 'button';
+    button.dataset.key = key;
+    if (label) button.setAttribute('aria-label', label);
+    if (face && face.startsWith('<')) button.innerHTML = face;
+    else button.textContent = face || key;
+    button.addEventListener('click', () => press(key));
+    buttons[key] = button;
+    keys.append(button);
+  }
+  root.append(display, keys);
+
+  function show() {
+    value.textContent = entry.text === '' ? ' ' : entry.text;
+    value.classList.toggle('is-fresh', entry.fresh);
+    root.classList.remove('is-invalid');
+  }
+
+  function submit() {
+    const number = parseFloat(entry.text);
+    if (!Number.isFinite(number) || number < entry.min || number > entry.max) {
+      root.classList.add('is-invalid');
+      return;
+    }
+    const { apply } = entry;
+    close();
+    apply(number);
+  }
+
+  // A fresh pad shows the present value, which the first digit replaces.
+  function press(key) {
+    if (!entry) return;
+    if (key === 'ok') return void submit();
+    let text = entry.text;
+    if (key === 'back') text = entry.fresh ? '' : text.slice(0, -1);
+    else if (key === 'sign') {
+      if (entry.min >= 0) return;
+      text = text.startsWith('-') ? text.slice(1) : `-${text}`;
+    } else {
+      if (entry.fresh) text = '';
+      const digits = text.replace('-', '');
+      if (key === '.') {
+        if (digits.includes('.')) return;
+        text += digits === '' ? '0.' : '.';
+      } else {
+        const [whole, decimals] = digits.split('.');
+        if (decimals === undefined ? whole.length >= MAX_DIGITS : decimals.length >= MAX_DECIMALS) return;
+        text = digits === '0' ? text.slice(0, -1) + key : text + key;
+      }
+    }
+    entry.text = text;
+    entry.fresh = false;
+    show();
+  }
+
+  function open({ name: title, unit: unitText = 'mm', value: now, min, max, apply }) {
+    entry = { name: title, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
+    name.textContent = title;
+    unit.textContent = unitText;
+    buttons.sign.disabled = min >= 0;
+    root.setAttribute('aria-label', `${title} in ${unitText}`);
+    show();
+    root.hidden = false;
+    root.focus({ preventScroll: true });
+    changed();
+  }
+
+  function close() {
+    if (!entry) return;
+    entry = null;
+    root.hidden = true;
+    changed();
+  }
+
+  // Keys typed on a real keyboard while the pad is open. Returns whether the key was the pad's.
+  function keydown(event) {
+    if (!entry || event.ctrlKey || event.metaKey || event.altKey) return false;
+    const key = event.key;
+    if (key >= '0' && key <= '9') press(key);
+    else if (key === '.' || key === ',') press('.');
+    else if (key === 'Backspace' || key === 'Delete') press('back');
+    else if (key === '-') press('sign');
+    else if (key === 'Enter') {
+      // A focused key or the close button handles Enter itself.
+      if (event.target instanceof HTMLButtonElement && root.contains(event.target)) return false;
+      press('ok');
+    } else if (key === 'Escape') close();
+    else return false;
+    return true;
+  }
+
+  return { open, close, keydown, isOpen: () => entry !== null, name: () => (entry ? entry.name : null) };
+}

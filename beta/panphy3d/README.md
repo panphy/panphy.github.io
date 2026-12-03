@@ -1,8 +1,9 @@
 # PanPhy3D
 
-A beginner's 3D modeling app for 3D printing, in millimeters: add solids or draw a flat shape and
-pull it up, push and pull faces, round or chamfer edges by dragging, merge, subtract and intersect,
-then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
+A beginner's 3D modeling app for 3D printing, in millimeters: add solids, draw a flat shape
+(freehand too) and pull it up, or spin an outline about an upright axis; push and pull faces, round
+or chamfer edges by dragging, type exact sizes on a number pad beside the model, merge, subtract
+and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 
 ## How it is built
 
@@ -15,8 +16,13 @@ then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
   display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
   `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
   document still shows are freed (`collect`).
-- **Selection drills down.** A tap selects an object; a tap on a face or edge of the selected
-  object selects that part and shows the orange arrow that pulls or rounds it.
+- **Selection drills down.** A tap selects an object, which shows arrows to move it and curved
+  arrows to turn it; a tap on a face or edge of the selected object selects that part and shows
+  the orange arrow that pulls or rounds it, with its sizes beside it. Tapping a size opens the
+  number pad (`js/numpad.js`), so a tablet's keyboard never covers the model.
+- **Freehand strokes** are tidied on the main thread (`tidyStroke` in `js/geom.js`) into evenly
+  spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
+  side face.
 - **Files.** `.pp3d` is JSON holding each body's BREP text; the same data is autosaved to
   IndexedDB. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
 
@@ -24,7 +30,8 @@ then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 | --- | --- |
 | `js/app.js` | Model, history, selection, gestures, inspector, file commands |
 | `js/view.js` | Three.js scene, camera, picking |
-| `js/handles.js` | Drag arrows and rings |
+| `js/handles.js` | Move arrows and turning arcs |
+| `js/numpad.js` | The number pad |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/files.js` | STL, 3MF, download, autosave |
@@ -34,5 +41,9 @@ then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
-  reshaped; after that it scales as a whole.
+  reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
+  that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
+- Freehand curves are second-class in the kernel: rounding one can fail or come back broken
+  (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
+  out, so `meshOf` measures it from the display mesh.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

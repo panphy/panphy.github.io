@@ -39,10 +39,11 @@ export function createView(canvas) {
   camera.add(sun, sun.target);
 
   const bedRoot = new THREE.Group();
+  const boardRoot = new THREE.Group();
   const bodyRoot = new THREE.Group();
   const sketchRoot = new THREE.Group();
   const markRoot = new THREE.Group();
-  scene.add(bedRoot, bodyRoot, sketchRoot, markRoot);
+  scene.add(bedRoot, boardRoot, bodyRoot, sketchRoot, markRoot);
 
   const size = { w: 1, h: 1 };
   const cam = { target: new THREE.Vector3(0, 0, 8), yaw: HOME.yaw, pitch: HOME.pitch, dist: 420 };
@@ -71,7 +72,9 @@ export function createView(canvas) {
     pickFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
+    boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false })
   };
 
   function applyTheme() {
@@ -80,7 +83,7 @@ export function createView(canvas) {
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
-    for (const key of ['sketch', 'sketchSelected', 'sketchFill', 'sketchFillSelected']) mat[key].color.set(colors.sketch);
+    for (const key of ['sketch', 'sketchSelected', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
   }
@@ -130,6 +133,25 @@ export function createView(canvas) {
   function setBed(next) {
     bed = { ...next };
     buildBed();
+    invalidate();
+  }
+
+  // The upright drawing board of the Spin tool: { at: [x, y], half, height } puts a sheet with a
+  // 10 mm grid across the axis that stands at `at`; null takes it away.
+  function setBoard(board) {
+    clearGroup(boardRoot);
+    if (board) {
+      const { at: [x, y], half, height } = board;
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, height), mat.board);
+      sheet.rotation.x = Math.PI / 2;
+      sheet.position.set(x, y, height / 2);
+      const points = [];
+      for (let u = 10; u <= half + 1e-6; u += 10) for (const side of [u, -u]) points.push(x + side, y, 0, x + side, y, height);
+      for (let z = 10; z <= height + 1e-6; z += 10) points.push(x - half, y, z, x + half, y, z);
+      const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), mat.boardGrid);
+      const axis = new LineSegments2(new LineSegmentsGeometry().setPositions([x, y, 0, x, y, height]), mat.sketchSelected);
+      boardRoot.add(sheet, grid, axis);
+    }
     invalidate();
   }
 
@@ -307,7 +329,7 @@ export function createView(canvas) {
   // ---------- Sketches ----------
 
   const sketches = new Map(); // id -> { group, fill }
-  let draftGroup = null;
+  let draftGroups = [];
 
   function planeMatrix(plane, lift) {
     const x = new THREE.Vector3(...plane.x);
@@ -366,13 +388,18 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The shape being drawn: { plane, profile } or null.
+  // The shape being drawn: { plane, profile, mirror } or null. mirror also shows it reflected
+  // across the plane's y axis, as the far side of a spun outline.
   function setDraft(draft) {
-    if (draftGroup) disposeGroup(draftGroup);
-    draftGroup = null;
+    for (const group of draftGroups) disposeGroup(group);
+    draftGroups = [];
     if (draft) {
-      draftGroup = sketchGroup({ id: null, ...draft }, true).group;
-      sketchRoot.add(draftGroup);
+      draftGroups.push(sketchGroup({ id: null, ...draft }, true).group);
+      if (draft.mirror) {
+        const pts = draft.profile.pts.map(([u, v]) => [-u, v]);
+        draftGroups.push(sketchGroup({ id: null, plane: draft.plane, profile: { ...draft.profile, pts } }, false).group);
+      }
+      sketchRoot.add(...draftGroups);
     }
     invalidate();
   }
@@ -466,14 +493,25 @@ export function createView(canvas) {
     return [-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0];
   }
 
-  // Frames the given box with room to work around it, or the whole bed.
-  function fit(box, animate = true) {
-    moveTo(box ? framing(box, 1.9) : framing(bedBox(), 1.12), animate);
+  // Frames the given box with room to work around it, or the whole bed. facing: { yaw, pitch } to
+  // turn to as well.
+  function fit(box, animate = true, facing = {}) {
+    moveTo({ ...facing, ...(box ? framing(box, 1.9) : framing(bedBox(), 1.12)) }, animate);
   }
 
   function setView(name, box) {
     if (name === 'home') moveTo({ ...HOME, ...(box ? framing(box, 1.9) : framing(bedBox(), 1.12)) });
     else if (VIEWS[name]) moveTo(VIEWS[name]);
+  }
+
+  // Where the camera is, to come back to with look().
+  function pose() {
+    return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target: cam.target.clone() };
+  }
+
+  // Faces a box from the front, slightly from above so the bed still reads as a surface.
+  function faceOn(box) {
+    moveTo({ yaw: VIEWS.front.yaw, pitch: 6 * RAD, ...framing(box, 1.1) });
   }
 
   // ---------- Picking ----------
@@ -609,8 +647,8 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft,
-    orbit, pan, zoomAt, fit, setView, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, lineMaterial,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft,
+    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, lineMaterial,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
 }

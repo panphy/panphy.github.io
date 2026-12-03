@@ -13,6 +13,7 @@ import { PRIM_DEFAULTS } from './kernel-core.js';
 import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave } from './files.js';
 import { icon, shapeArt } from './icons.js';
+import { createNumpad } from './numpad.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -20,7 +21,7 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
 const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism']];
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon']];
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['spin', 'Spin']];
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
   cylinder: [['dia', 'Diameter'], ['h', 'Height']],
@@ -31,12 +32,16 @@ const PRIM_FIELDS = {
 };
 const SNAPS = [0, 0.1, 0.5, 1, 5];
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
+const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
 const HANDLE_COLOR = '#F76808'; // matches --p3-select
 const HISTORY_LIMIT = 80;
 const NONE = { type: 'none' };
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 const MESSAGES = {
   FAILED: 'That did not work on this shape.',
+  EMPTY: 'Nothing would be left.',
+  NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
 };
 
@@ -47,12 +52,12 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | pick-merge | pick-subtract | pick-intersect
-  xmode: 'move', // what the handles of a selected object do: move | rotate
+  tool: 'select', // select | rect | circle | poly | free | spin | pick-merge | pick-subtract | pick-intersect
   multi: false,
   snap: 1,
   live: null, // the pull, rounding or extrusion being adjusted
-  poly: null, // the polygon being drawn
+  poly: null, // the corners placed so far: a polygon, or an outline beside the Spin axis
+  spin: null, // the Spin tool's axis and drawing plane, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
   ready: false
@@ -237,6 +242,7 @@ function showSelection() {
   else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
   else view.setSelection(null);
   updateHandles();
+  renderDims();
   renderInspector();
   updateChrome();
 }
@@ -268,8 +274,8 @@ function updateHandles() {
     if (s.type === 'bodies') {
       const center = centerOf(s.ids);
       if (state.previewM) center.applyMatrix4(state.previewM);
-      const move = state.xmode === 'move';
-      for (const axis of ['x', 'y', 'z']) list.push({ id: (move ? 'm' : 'r') + axis, kind: move ? 'arrow' : 'ring', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
+      for (const axis of ['x', 'y', 'z']) list.push({ id: `m${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
+      for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
     } else if (s.type === 'face' && s.planar) {
       list.push(opHandle(V(s.point), V(s.n)));
     } else if (s.type === 'edges') {
@@ -305,6 +311,93 @@ view.onBeforeRender(() => {
   el.textContent = label.text;
   el.classList.toggle('is-error', label.error);
   el.style.transform = `translate(calc(${spot.x}px - 50%), calc(${spot.y}px - 50%))`;
+});
+
+// ---------- Values on the canvas ----------
+
+// The sizes of what is selected sit beside its handle. Tapping one opens the number pad, so an
+// exact value can be typed without a keyboard covering the model.
+const numpad = createNumpad($('numpad'), () => view.invalidate());
+let dims = []; // [{ name, value, min, max, apply }]
+
+// What the one selected edge measures: a length, a radius, or null for any other curve.
+function edgeSize() {
+  const s = state.sel;
+  return s.type === 'edges' && s.edges.length === 1 ? G.edgeMeasure(payloads.get(s.key), s.edges[0]) : null;
+}
+
+function dimList() {
+  const s = state.sel;
+  if (!state.ready || state.tool !== 'select') return [];
+  const value = liveValue();
+  const setLive = (next) => {
+    liveSet(next);
+    liveCommit();
+  };
+  if (s.type === 'edges') {
+    // A rounded edge is no longer the edge that was measured.
+    const size = value === 0 ? edgeSize() : null;
+    return [
+      ...(size ? [{ name: size.kind === 'circle' ? 'Radius' : 'Length', value: size.value, min: 0.1, max: 2000, apply: setEdgeSize }] : []),
+      { name: s.chamfer ? 'Chamfer' : 'Round', value, min: 0, max: 2000, apply: setLive }
+    ];
+  }
+  if (s.type === 'face' && s.planar) return [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }];
+  if (s.type === 'sketch' && activeSketch()) return [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+  return [];
+}
+
+function renderDims() {
+  dims = dimList();
+  const root = $('dims');
+  if (root.children.length !== dims.length || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
+    root.replaceChildren(...dims.map((dim, i) => {
+      const chip = h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
+        h('span', { class: 'dim-name' }, dim.name), h('span', { class: 'dim-value' }), h('span', { class: 'dim-unit' }, 'mm'));
+      chip.addEventListener('click', () => {
+        const now = dims[i];
+        if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+      });
+      return chip;
+    }));
+  }
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
+  if (numpad.isOpen() && !dims.some((dim) => dim.name === numpad.name())) numpad.close();
+  view.invalidate();
+}
+
+// Puts an element beside the orange handle, on the side away from its arrow, inside the workspace.
+function besideHandle(item, el) {
+  const at = view.toScreen(item.origin);
+  const tip = view.toScreen(item.origin.clone().addScaledVector(item.dir, 60 * view.wpp(item.origin)));
+  const length = Math.hypot(tip.x - at.x, tip.y - at.y);
+  const [dx, dy] = length < 6 ? [0, 1] : [(tip.x - at.x) / length, (tip.y - at.y) / length];
+  const w = el.offsetWidth;
+  const height = el.offsetHeight;
+  const reach = 30 + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
+  const x = Math.max(8, Math.min(view.size.w - w - 8, at.x - dx * reach - w / 2));
+  const y = Math.max(8, Math.min(view.size.h - height - 8, at.y - dy * reach - height / 2));
+  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+view.onBeforeRender(() => {
+  // The button that spins an outline placed corner by corner sits by its last corner.
+  const go = $('btn-spin');
+  const poly = state.poly;
+  go.hidden = !(poly && poly.spin && poly.pts.length >= 2);
+  if (!go.hidden) {
+    const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
+    const x = Math.max(8, Math.min(view.size.w - go.offsetWidth - 8, last.x + 22));
+    const y = Math.max(8, Math.min(view.size.h - go.offsetHeight - 8, last.y - go.offsetHeight - 14));
+    go.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  const item = handles.items().find((it) => it.id === 'op');
+  const chips = $('dims');
+  if (!item && numpad.isOpen()) numpad.close();
+  chips.hidden = !item || !dims.length || Boolean(label.text) || numpad.isOpen();
+  if (!item) return;
+  if (!chips.hidden) besideHandle(item, chips);
+  if (numpad.isOpen()) besideHandle(item, $('numpad'));
 });
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
@@ -508,6 +601,61 @@ function setPrim(id, name, value) {
   });
 }
 
+// The dimension of a primitive that one of its edges measures: its name, and its value for a
+// wanted edge size.
+function primSize(prim, size) {
+  const { kind, p } = prim;
+  const same = (value) => value;
+  if (size.kind === 'circle') {
+    if (kind === 'cylinder') return ['dia', (radius) => radius * 2];
+    if (kind === 'cone') return [p.top > 0 && Math.abs(size.value - p.top / 2) < Math.abs(size.value - p.dia / 2) ? 'top' : 'dia', (radius) => radius * 2];
+    return null;
+  }
+  const along = V(size.dir).transformDirection(new THREE.Matrix4().fromArray(prim.m).invert());
+  const upright = Math.abs(along.z) > 0.999;
+  if (kind === 'box') return upright ? ['h', same] : Math.abs(along.x) > 0.999 ? ['w', same] : Math.abs(along.y) > 0.999 ? ['d', same] : null;
+  if (kind === 'prism') return upright ? ['h', same] : ['dia', (side) => side / Math.sin(Math.PI / p.sides)];
+  return null;
+}
+
+// The exact length of the selected straight edge, or the radius of the selected round one. A
+// solid that still has its own dimensions keeps them; on any other, the flat face that ends the
+// edge moves, or the round post or hole is remade.
+function setEdgeSize(value) {
+  const s = state.sel;
+  const size = liveValue() === 0 ? edgeSize() : null;
+  const b = size && body(s.bodyId);
+  if (!b || Math.abs(value - size.value) < 1e-6) return undefined;
+  const own = b.prim && primSize(b.prim, size);
+  if (own) return setPrim(b.id, own[0], own[1](value));
+  return run(async () => {
+    endLive();
+    const mesh = await op('resizeEdge', { key: b.key, edge: s.edges[0], value });
+    setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
+  });
+}
+
+// Spin: an outline beside the axis becomes a solid of revolution standing where the axis is.
+function addSpin(pts, closed, smooth) {
+  const at = state.spin.at;
+  return run(async () => {
+    endLive();
+    let mesh;
+    try {
+      mesh = await op('spin', { pts, closed, smooth, at });
+    } catch {
+      return toast('That outline cannot be spun into a solid.');
+    }
+    const made = { id: newId(), name: nextName('Solid'), color: nextColor(), key: mesh.key, prim: null };
+    const { yaw, pitch } = state.spin.back;
+    state.sel = { type: 'bodies', ids: [made.id] };
+    setTool('select', false);
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+    // Back to the angle the model was seen from, with the new solid in view.
+    return view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw, pitch });
+  });
+}
+
 // A changed solid has no dimensions of its own left, so it scales as a whole.
 function scaleBody(id, k) {
   return run(async () => {
@@ -610,6 +758,21 @@ function nudge(dx, dy, dz) {
 // ---------- Tools ----------
 
 function setTool(tool, redraw = true) {
+  if (state.spin && tool !== 'spin') {
+    view.setBoard(null);
+    view.look(state.spin.back);
+    state.spin = null;
+  } else if (tool === 'spin' && !state.spin) {
+    // The axis stands where a new solid would land, but in front of everything on the bed, so
+    // nothing hides the board; and the view turns to face it.
+    const [x, y] = landingSpot();
+    const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
+    const at = [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
+    const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
+    state.spin = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back: view.pose() };
+    view.setBoard({ at, half, height: half * 1.5 });
+    view.faceOn([at[0] - half, at[1], 0, at[0] + half, at[1], half * 1.5]);
+  }
   state.tool = tool;
   state.poly = null;
   view.setDraft(null);
@@ -619,12 +782,6 @@ function setTool(tool, redraw = true) {
     updateHandles();
     updateChrome();
   }
-}
-
-function setMode(mode) {
-  state.xmode = mode;
-  updateHandles();
-  updateChrome();
 }
 
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
@@ -644,7 +801,7 @@ function targetAt(x, y, touch, additive) {
 }
 
 function tap(pos, touch, shift) {
-  if (state.tool === 'poly') return polyTap(pos, touch);
+  if (state.tool === 'poly' || state.tool === 'spin') return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
     const kind = state.tool.slice(5);
     const ids = selectedIds();
@@ -701,11 +858,15 @@ function drawSurface(pos) {
   return view.planePoint(pos.x, pos.y, new THREE.Vector3(), AXES.z) ? { plane: G.GROUND, host: null } : null;
 }
 
-function planeUV(plane, pos) {
+// Where the pointer is on a plane, in the plane's own coordinates: as it is, and snapped.
+function planeRaw(plane, pos) {
   const point = view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n));
-  if (!point) return null;
-  const [u, v] = G.toPlane(plane, point.toArray());
-  return [G.snapTo(u, state.snap), G.snapTo(v, state.snap)];
+  return point && point.distanceTo(view.camera.position) < view.cam.dist * 25 ? G.toPlane(plane, point.toArray()) : null;
+}
+
+function planeUV(plane, pos) {
+  const at = planeRaw(plane, pos);
+  return at && [G.snapTo(at[0], state.snap), G.snapTo(at[1], state.snap)];
 }
 
 function drawGesture(start) {
@@ -743,39 +904,146 @@ function drawGesture(start) {
   };
 }
 
+// A freehand stroke. On the bed or a flat face it is a closed outline to pull up; beside the Spin
+// axis it is half the outline of a solid.
+function strokeGesture(start, touch) {
+  const spin = state.spin;
+  const surface = spin ? { plane: spin.plane, host: null } : drawSurface(start);
+  const first = surface && planeRaw(surface.plane, start);
+  if (!first) return idleGesture();
+  const { plane, host } = surface;
+  const raw = [first];
+  const px = view.wpp(V(G.fromPlane(plane, ...first))); // millimeters to a pixel, where the stroke is
+  let last = start;
+  return {
+    type: 'draw',
+    move(pos) {
+      if (Math.hypot(pos.x - last.x, pos.y - last.y) < 2) return;
+      const point = planeRaw(plane, pos);
+      if (!point) return;
+      last = pos;
+      raw.push(point);
+      view.setDraft({ plane, profile: { kind: 'path', pts: raw, dot: px * 5 }, mirror: Boolean(spin) });
+    },
+    end() {
+      view.setDraft(null);
+      if (!spin) freeStroke(plane, host, raw, px);
+      // A tap that slipped still places a corner.
+      else if (G.pathLength(raw) < 24 * px) polyTap(start, touch);
+      else spinStroke(raw, px);
+    },
+    cancel() {
+      view.setDraft(null);
+    }
+  };
+}
+
+function freeStroke(plane, host, raw, px) {
+  const pts = G.tidyStroke(G.trimLoop(raw, 1.5 * STROKE_STEP * px) || raw, true, STROKE_STEP * px);
+  const area = pts ? G.polygonArea(pts) : 0;
+  if (Math.abs(area) < (20 * px) ** 2) return toast('Draw a closed outline in one stroke.');
+  if (G.crossesItself(pts)) return toast('The outline crosses itself.');
+  return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
+}
+
+// The longest stretch of an outline on the drawing side of the axis. Where the stroke runs across
+// the axis, the stretch ends on it.
+function besideAxis(pts) {
+  const onAxis = (a, b) => [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
+  let best = [];
+  let stretch = [];
+  pts.forEach((p, i) => {
+    const before = pts[i - 1];
+    if (p[0] > 0) {
+      if (before && before[0] <= 0) stretch.push(onAxis(before, p));
+      stretch.push(p);
+      return;
+    }
+    if (before && before[0] > 0) stretch.push(onAxis(before, p));
+    if (stretch.length > best.length) best = stretch;
+    stretch = [];
+  });
+  return stretch.length > best.length ? stretch : best;
+}
+
+// A stroke beside the Spin axis, as [distance from the axis, height] points: a loop clear of the
+// axis makes a ring; anything else is joined to the axis at both ends.
+function spinStroke(raw, px) {
+  const side = raw.reduce((sum, p) => sum + p[0], 0) < 0 ? -1 : 1;
+  const pts = raw.map(([u, v]) => [side * u, Math.max(0, v)]);
+  const step = STROKE_STEP * px;
+  const loop = G.trimLoop(pts, 1.5 * step);
+  if (loop && loop.every((p) => p[0] > 0)) return spinOutline(G.tidyStroke(loop, true, step), true, true, px);
+  const stretch = besideAxis(pts);
+  const open = stretch.length > 1 ? G.tidyStroke(stretch, false, step) : null;
+  // An end drawn close to the axis is meant to touch it.
+  if (open) for (const end of [open[0], open[open.length - 1]]) if (end[0] < 10 * px) end[0] = 0;
+  return spinOutline(open, false, true, px);
+}
+
+// Checks an outline beside the axis and spins it. Returns whether it was good to spin.
+function spinOutline(pts, closed, smooth, px) {
+  const level = pts && Math.abs(pts[0][1] - pts[pts.length - 1][1]) < 1e-6;
+  const outline = !pts || closed || level ? pts : [...pts, [0, pts[pts.length - 1][1]], [0, pts[0][1]]];
+  if (!outline || outline.length < 3 || Math.abs(G.polygonArea(outline)) < Math.max(1e-6, (12 * px) ** 2)) {
+    toast('Draw half the outline of the solid beside the axis.');
+    return false;
+  }
+  if (G.crossesItself(outline)) {
+    toast('The outline crosses itself.');
+    return false;
+  }
+  addSpin(pts, closed, smooth);
+  return true;
+}
+
+// Corners placed by taps: a polygon on the bed or a face, or an outline beside the Spin axis,
+// which is kept as [distance from the axis, height].
+function polyPoint(poly, pos, snapped = true) {
+  const at = snapped ? planeUV(poly.plane, pos) : planeRaw(poly.plane, pos);
+  return at && poly.spin ? [Math.abs(at[0]), Math.max(0, at[1])] : at;
+}
+
 function polyDraft(hover) {
   const poly = state.poly;
   if (!poly) return;
   const pts = hover ? [...poly.pts, hover] : poly.pts;
   const first = V(G.fromPlane(poly.plane, ...poly.pts[0]));
-  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 } });
+  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 }, mirror: poly.spin });
 }
 
 function polyTap(pos, touch) {
   if (!state.poly) {
-    const surface = drawSurface(pos);
+    const surface = state.spin ? { plane: state.spin.plane, host: null } : drawSurface(pos);
     if (!surface) return;
-    state.poly = { ...surface, pts: [] };
+    state.poly = { ...surface, pts: [], spin: Boolean(state.spin) };
   }
   const poly = state.poly;
-  const uv = planeUV(poly.plane, pos);
-  if (!uv) return;
-  if (poly.pts.length >= 3) {
-    const first = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[0])));
-    if (Math.hypot(first.x - pos.x, first.y - pos.y) < (touch ? 22 : 12)) {
-      polyClose();
-      return;
-    }
-  }
-  const last = poly.pts[poly.pts.length - 1];
+  const uv = polyPoint(poly, pos);
+  const at = polyPoint(poly, pos, false);
+  if (!uv || !at) return;
+  // Tapping the first corner closes the shape.
+  const reach = (touch ? 22 : 12) * view.wpp(V(G.fromPlane(poly.plane, ...at)));
+  const count = poly.pts.length;
+  if (count >= 3 && Math.hypot(poly.pts[0][0] - at[0], poly.pts[0][1] - at[1]) < reach) return void polyClose(true);
+  const last = poly.pts[count - 1];
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) poly.pts.push(uv);
   polyDraft(null);
   updateChrome();
 }
 
-function polyClose() {
+// ring: a spun outline closed on itself, clear of the axis.
+function polyClose(ring = false) {
   const poly = state.poly;
-  if (!poly) return;
+  if (!poly) return undefined;
+  if (poly.spin) {
+    // The corners go at once, so a second tap or key cannot spin the outline twice.
+    if (poly.pts.length >= 2 && spinOutline(poly.pts, ring, false, 0)) {
+      state.poly = null;
+      view.setDraft(null);
+    }
+    return undefined;
+  }
   const area = poly.pts.length >= 3 ? G.polygonArea(poly.pts) : 0;
   if (Math.abs(area) < 1e-6) return toast('A shape needs at least three corners.');
   if (G.crossesItself(poly.pts)) return toast('The outline crosses itself.');
@@ -980,6 +1248,7 @@ function startGesture(pos, event) {
   view.setHover(null);
   hoverKey = '';
   if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos);
+  if (state.tool === 'free') return strokeGesture(pos, touch);
   return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
 }
 
@@ -987,8 +1256,10 @@ function startGesture(pos, event) {
 // around.
 function promote(pending) {
   const handle = pending.handle;
-  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'ring' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
-  if (state.tool === 'select' && state.xmode === 'move' && !pending.shift && state.sel.type === 'bodies') {
+  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
+  // Beside the Spin axis a drag draws the outline, unless corners are being placed by taps.
+  if (state.tool === 'spin' && !state.poly && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
     const hit = view.pick(pending.start.x, pending.start.y);
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
   }
@@ -1053,7 +1324,7 @@ canvas.addEventListener('pointerup', (event) => release(event, false));
 canvas.addEventListener('pointercancel', (event) => release(event, true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('blur', () => delete canvas.dataset.pointerFocus);
-canvas.addEventListener('dblclick', () => { if (state.tool === 'poly') polyClose(); });
+canvas.addEventListener('dblclick', () => polyClose());
 
 canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -1097,8 +1368,8 @@ function showHover() {
       else if (target.type === 'edge') { key = `e${target.id}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
       if (target.type !== 'none') shape = 'pointer';
     }
-  } else if (state.tool === 'poly' && state.poly) {
-    polyDraft(planeUV(state.poly.plane, hoverPos));
+  } else if (state.poly) {
+    polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
   } else if (state.tool.startsWith('pick-')) {
     const hit = view.pick(x, y);
@@ -1117,12 +1388,13 @@ let inspectorKey = null;
 let syncs = [];
 let fieldCount = 0;
 
-function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole }) {
+function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
   const id = `field-${++fieldCount}`;
   const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   let waiting = false;
   const sync = () => {
     waiting = false;
+    if (disabled) input.disabled = disabled();
     if (document.activeElement === input) return;
     input.value = G.fmt(get(), digits);
     input.removeAttribute('aria-invalid');
@@ -1291,7 +1563,14 @@ function inspectorCards() {
       for (const sync of syncs) sync();
       if (state.live && state.live.value) { liveSet(state.live.value); liveCommit(); }
     };
+    const size = edgeSize();
+    const length = size && numField({
+      label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
+      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : 'Moves the flat face at one end of the edge',
+      get: () => (edgeSize() || size).value, set: setEdgeSize, disabled: () => liveValue() !== 0
+    });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`),
+      length,
       segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
       liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];
   }
@@ -1345,6 +1624,10 @@ function hintText() {
     case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
     case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
     case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first corner to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
+    case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face.';
+    case 'spin':
+      if (state.poly && state.poly.pts.length >= 2) return 'Tap Spin to finish the outline, or the first corner for a ring.';
+      return state.poly ? 'Tap to place the next corner.' : 'Beside the axis, drag to draw half the outline or tap corners.';
     case 'pick-merge': return 'Tap the object to merge with.';
     case 'pick-subtract': return 'Tap the object to cut away.';
     case 'pick-intersect': return 'Tap the object to intersect with.';
@@ -1363,8 +1646,6 @@ function updateChrome() {
   const many = state.doc.bodies.length >= 2;
   $('btn-undo').disabled = !state.ready || state.at <= 0;
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
-  $('btn-move').setAttribute('aria-pressed', String(state.xmode === 'move'));
-  $('btn-rotate').setAttribute('aria-pressed', String(state.xmode === 'rotate'));
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   for (const kind of Object.keys(BOOL_OPS)) {
     const button = $(`btn-${kind}`);
@@ -1478,7 +1759,7 @@ function cleanModel(data) {
     if (!f || !k.plane || !isPoint(k.plane.o, 3) || !isPoint(k.plane.x, 3) || !isPoint(k.plane.n, 3)) return false;
     if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0;
     if (f.kind === 'circle') return [f.cx, f.cy, f.r].every(isNumber) && f.r > 0;
-    return f.kind === 'poly' && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
+    return (f.kind === 'poly' || f.kind === 'free') && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
   }).map((k) => ({ plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: k.profile, host: Number.isInteger(k.host) ? k.host : -1 }));
   return { bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, bodies, sketches };
 }
@@ -1575,7 +1856,11 @@ function wireMenus() {
       $(button).setAttribute('aria-expanded', String(open));
     });
   }
-  document.addEventListener('pointerdown', (event) => { if (!(event.target instanceof Element && event.target.closest('.menu-wrap'))) close(); });
+  document.addEventListener('pointerdown', (event) => {
+    const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
+    if (!inside('.menu-wrap')) close();
+    if (!inside('#numpad, #dims')) numpad.close();
+  });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
   $('menu-file').addEventListener('click', (event) => {
     const item = event.target.closest('[data-file]');
@@ -1601,8 +1886,6 @@ function wireMenus() {
 function wireToolbar() {
   $('btn-undo').addEventListener('click', () => step(-1));
   $('btn-redo').addEventListener('click', () => step(1));
-  $('btn-move').addEventListener('click', () => setMode('move'));
-  $('btn-rotate').addEventListener('click', () => setMode('rotate'));
   $('btn-multi').addEventListener('click', () => {
     state.multi = !state.multi;
     updateChrome();
@@ -1612,6 +1895,7 @@ function wireToolbar() {
   $('btn-drop').addEventListener('click', dropToBed);
   $('btn-delete').addEventListener('click', remove);
   $('btn-fit').addEventListener('click', fitView);
+  $('btn-spin').addEventListener('click', () => polyClose(false));
 
   // The inspector is a column on wide screens and slides over the model on narrow ones.
   const narrow = matchMedia('(max-width: 900px)');
@@ -1636,6 +1920,7 @@ function wireToolbar() {
 
 function wireKeys() {
   window.addEventListener('keydown', (event) => {
+    if (numpad.keydown(event)) return void event.preventDefault();
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"]');
     if (!state.ready || typing) return;
     const command = event.ctrlKey || event.metaKey;
@@ -1648,17 +1933,15 @@ function wireKeys() {
     else if (key === 'Escape') {
       if (state.tool !== 'select') setTool('select');
       else select(NONE);
-    } else if (key === 'Enter' && state.tool === 'poly') polyClose();
+    } else if (key === 'Enter' && state.poly) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
-      if (state.tool === 'poly' && state.poly) {
+      if (state.poly) {
         state.poly.pts.pop();
         if (state.poly.pts.length) polyDraft(null);
-        else setTool('poly');
+        else setTool(state.tool);
         updateChrome();
       } else remove();
-    } else if (key === 'm') setMode('move');
-    else if (key === 'r') setMode('rotate');
-    else if (key === 'f') fitView();
+    } else if (key === 'f') fitView();
     else if (key === 'ArrowLeft') nudge(-1, 0, 0);
     else if (key === 'ArrowRight') nudge(1, 0, 0);
     else if (key === 'ArrowUp') nudge(0, 1, 0);

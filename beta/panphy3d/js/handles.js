@@ -1,16 +1,18 @@
-/* PanPhy3D drag handles: arrows and rings drawn over the scene at a constant screen size.
+/* PanPhy3D drag handles: arrows and turning arcs drawn over the scene at a constant screen size.
    Lengths below are CSS pixels; each handle is scaled every frame to keep them. */
 import * as THREE from 'three';
 
 const ARROW = { gap: 14, shaft: 46, head: 20, shaftRadius: 2.4, headRadius: 8.5, dot: 5 };
-const RING = { radius: 74, tube: 2.6 };
+// A turning handle is a curved double arrow with a knob, outside the tips of two of the arrows.
+// While it is dragged it shows as the whole ring.
+const TURN = { radius: 88, tube: 2.4, from: 24, to: 66, knob: 6.5, head: 12, headRadius: 5.5 };
+const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
-const OUT = new THREE.Vector3(0, 0, 1);
 
 export const AXIS_COLORS = { x: '#E5484D', y: '#2FA36B', z: '#3B82F6' };
 
 function material(color) {
-  return new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true });
+  return new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide });
 }
 
 function arrowObject(color, withDot) {
@@ -25,8 +27,27 @@ function arrowObject(color, withDot) {
   return group;
 }
 
-function ringObject(color) {
-  return new THREE.Mesh(new THREE.TorusGeometry(RING.radius, RING.tube, 8, 96), material(color));
+// Drawn in its own xy plane: the arc runs from its x axis toward its y axis.
+function turnObject(color) {
+  const paint = material(color);
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(TURN.radius, TURN.tube, 8, 24, (TURN.to - TURN.from) * RAD), paint);
+  arc.rotation.z = TURN.from * RAD;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(TURN.knob, 16, 12), paint);
+  knob.position.set(TURN.radius * Math.SQRT1_2, TURN.radius * Math.SQRT1_2, 0);
+  // An arrowhead at each end of the arc, pointing on round the circle.
+  const heads = [[TURN.from, -1], [TURN.to, 1]].map(([angle, way]) => {
+    const head = new THREE.Mesh(new THREE.ConeGeometry(TURN.headRadius, TURN.head, 16), paint);
+    const tip = (angle + (way * (TURN.head / 2) * 180) / (Math.PI * TURN.radius)) * RAD;
+    head.position.set(TURN.radius * Math.cos(tip), TURN.radius * Math.sin(tip), 0);
+    head.rotation.z = tip + (way > 0 ? 0 : Math.PI);
+    return head;
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(TURN.radius, TURN.tube, 8, 96), paint);
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  group.add(arc, knob, ...heads, ring);
+  group.userData = { idle: [arc, knob, ...heads], ring };
+  return group;
 }
 
 export function createHandles(view) {
@@ -35,15 +56,16 @@ export function createHandles(view) {
   let items = [];
   let activeId = null;
 
-  // items: [{ id, kind: 'arrow' | 'ring', origin: Vector3, dir: Vector3, color, dot }]
+  // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
+  //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }]
   function set(list) {
     for (const item of items) {
       root.remove(item.object);
       item.object.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
     }
     items = list.map((item) => {
-      const object = item.kind === 'ring' ? ringObject(item.color) : arrowObject(item.color, item.dot);
-      object.quaternion.setFromUnitVectors(item.kind === 'ring' ? OUT : UP, item.dir);
+      const object = item.kind === 'turn' ? turnObject(item.color) : arrowObject(item.color, item.dot);
+      if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
       root.add(object);
       return { ...item, object };
     });
@@ -56,11 +78,27 @@ export function createHandles(view) {
     view.invalidate();
   }
 
+  // The quarter a turning arc sits in: the one facing the viewer, so it is never behind the object.
+  function quarter(item) {
+    const toEye = new THREE.Vector3().subVectors(view.camera.position, item.origin);
+    return [item.u, item.v].map((side) => side.clone().multiplyScalar(toEye.dot(side) < 0 ? -1 : 1));
+  }
+
   view.onBeforeRender(() => {
     for (const item of items) {
-      item.object.visible = activeId == null || activeId === item.id;
-      item.object.position.copy(item.origin);
-      item.object.scale.setScalar(view.wpp(item.origin));
+      const active = activeId === item.id;
+      const scale = view.wpp(item.origin);
+      item.object.visible = activeId == null || active;
+      if (item.kind === 'turn') {
+        const [u, v] = quarter(item);
+        item.object.matrix.makeBasis(u, v, item.dir).scale(new THREE.Vector3(scale, scale, scale)).setPosition(item.origin);
+        item.object.matrixWorldNeedsUpdate = true;
+        for (const part of item.object.userData.idle) part.visible = !active;
+        item.object.userData.ring.visible = active;
+      } else {
+        item.object.position.copy(item.origin);
+        item.object.scale.setScalar(scale);
+      }
     }
   });
 
@@ -86,21 +124,18 @@ export function createHandles(view) {
       const scale = view.wpp(item.origin);
       let distance;
       let reach;
-      if (item.kind === 'ring') {
-        const side = Math.abs(item.dir.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-        const u = new THREE.Vector3().crossVectors(item.dir, side).normalize();
-        const v = new THREE.Vector3().crossVectors(item.dir, u);
+      if (item.kind === 'turn') {
+        const [u, v] = quarter(item);
         const points = [];
-        for (let i = 0; i <= 48; i++) {
-          const angle = (i / 48) * 2 * Math.PI;
-          points.push(view.toScreen(item.origin.clone().addScaledVector(u, Math.cos(angle) * RING.radius * scale).addScaledVector(v, Math.sin(angle) * RING.radius * scale)));
+        for (let angle = TURN.from; angle <= TURN.to; angle += 4.6) {
+          points.push(view.toScreen(item.origin.clone().addScaledVector(u, Math.cos(angle * RAD) * TURN.radius * scale).addScaledVector(v, Math.sin(angle * RAD) * TURN.radius * scale)));
         }
         distance = distanceToPath(x, y, points);
-        reach = touch ? 20 : 9;
+        reach = touch ? 22 : 10;
       } else {
         const from = view.toScreen(item.origin.clone().addScaledVector(item.dir, ARROW.gap * scale));
         const to = view.toScreen(item.origin.clone().addScaledVector(item.dir, (ARROW.gap + ARROW.shaft + ARROW.head) * scale));
-        distance = distanceToPath(x, y, [from, to]) - 3; // arrows win a tie with a ring
+        distance = distanceToPath(x, y, [from, to]) - 3; // arrows win a tie with an arc
         reach = touch ? 24 : 12;
       }
       if (distance <= reach && (!best || distance < best.distance)) best = { item, distance };
@@ -110,8 +145,9 @@ export function createHandles(view) {
 
   // The screen position of a handle's tip, for its value label.
   function tip(item) {
-    const reach = item.kind === 'ring' ? RING.radius : ARROW.gap + ARROW.shaft + ARROW.head + 10;
-    const along = item.kind === 'ring' ? new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 1) : item.dir;
+    const turn = item.kind === 'turn';
+    const reach = turn ? TURN.radius + 18 : ARROW.gap + ARROW.shaft + ARROW.head + 10;
+    const along = turn ? new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 1) : item.dir;
     return view.toScreen(item.origin.clone().addScaledVector(along, reach * view.wpp(item.origin)));
   }
 
