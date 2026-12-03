@@ -62,6 +62,7 @@ const BEDS = [
   [256, 256, 'Bambu Lab A1, P1S, X1C'],
   [300, 300, 'Creality CR-10']
 ];
+const MODEL_NAME = 'PanPhy3D model';
 const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 } });
 
 const state = {
@@ -80,7 +81,8 @@ const state = {
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
   clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
-  ready: false
+  ready: false,
+  name: MODEL_NAME // names the files that are saved and exported
 };
 state.history = [state.doc];
 
@@ -130,8 +132,9 @@ function toast(text) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
+// Says why a command failed: what the kernel named, or else what the command says of itself.
 function report(error) {
-  toast(MESSAGES[error && error.message] || MESSAGES.FAILED);
+  toast(MESSAGES[error && error.message] || failText || MESSAGES.FAILED);
 }
 
 // A rigid transform as kernel steps: a turn about the origin, then a move.
@@ -190,9 +193,11 @@ function collect() {
 // Commands run one after another, so two kernel operations never interleave.
 let chain = Promise.resolve();
 let busyAt = null; // where in the model a command is working, if it says so; else the selection
+let failText = null; // what to say if the command in progress fails, if it says so
 function run(task) {
   chain = chain.then(async () => {
     busyAt = null;
+    failText = null;
     // Say so when the kernel takes a moment, as the first operation after loading does: in the
     // status bar, and beside what is being worked on, so the app is not taken to have hung.
     const slow = setTimeout(() => {
@@ -221,7 +226,19 @@ function run(task) {
 
 // ---------- Document and history ----------
 
+// Said once, ever, when a solid first loses its own sizes: its Size fields change their meaning.
+const RESHAPED_KEY = 'panphy3d-reshaped-told';
+function tellReshaped(before, after) {
+  if (!after.bodies.some((b) => !b.prim && (bodyIn(before, b.id) || {}).prim)) return;
+  try {
+    if (localStorage.getItem(RESHAPED_KEY) === '1') return;
+    localStorage.setItem(RESHAPED_KEY, '1');
+  } catch { return; }
+  toast('Once a solid is reshaped, its width, depth and height change together.');
+}
+
 function setDoc(doc, record = true) {
+  if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
   if (record) {
     state.history.length = state.at + 1;
@@ -638,6 +655,7 @@ async function pump(live) {
       }
       live.value = value;
       state.doc = liveDoc(live, mesh);
+      tellReshaped(live.base, state.doc);
       refresh();
       collect();
       if (label.text) setLabel(liveLabel(live, value));
@@ -802,6 +820,7 @@ function addSketch(plane, profile, host) {
 function transformEach(ids, matrixFor) {
   return run(async () => {
     endLive();
+    failText = 'That move did not work on this shape.';
     let doc = state.doc;
     for (const id of ids) {
       const b = bodyIn(doc, id);
@@ -839,6 +858,7 @@ function setPrim(id, name, value) {
     const b = body(id);
     if (!b || !b.prim) return;
     const p = { ...b.prim.p, [name]: value };
+    failText = 'A solid cannot be made with those sizes.';
     if (b.prim.kind === 'torus' && p.tube >= p.dia) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
@@ -887,6 +907,7 @@ function setEdgeSize(value) {
   if (own) return setPrim(b.id, own[0], own[1](value));
   return run(async () => {
     endLive();
+    failText = MESSAGES.NO_RESIZE;
     const mesh = await op('resizeEdge', { key: b.key, edge: s.edges[0], value });
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
   });
@@ -913,8 +934,9 @@ function addRevolve(pts, closed, smooth) {
     const box = mesh.bbox;
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from);
-    if (to !== from) {
-      const shift = translation(to[0] - from[0], to[1] - from[1], 0);
+    // An outline drawn above the bed is lowered onto it, where it can be printed.
+    if (to !== from || box[2] > 0) {
+      const shift = translation(to[0] - from[0], to[1] - from[1], -box[2]);
       mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(shift) });
       m = shift.multiply(m);
     }
@@ -935,6 +957,7 @@ function scaleBody(id, k) {
     endLive();
     const b = body(id);
     if (!b || !(k > 0)) return;
+    failText = 'This object cannot be made that size.';
     const box = meshOf(b).bbox;
     const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center: [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]] } }] });
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
@@ -947,6 +970,7 @@ function placeCopies(list) {
   return run(async () => {
     endLive();
     if (!list.length) return;
+    failText = 'The copy could not be made.';
     const box = G.unionBox(list.map((b) => meshOf(b).bbox));
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from, false);
@@ -991,6 +1015,7 @@ function combine(kind, ids) {
     endLive();
     const list = ids.map(body).filter(Boolean);
     if (list.length < 2) return;
+    failText = `These objects could not be ${{ merge: 'merged', subtract: 'subtracted', intersect: 'intersected' }[kind]}. Faces that only just touch can cause this: overlap the objects a little more.`;
     let mesh;
     try {
       mesh = await op('bool', { op: BOOL_OPS[kind], keys: list.map((b) => b.key) });
@@ -1055,6 +1080,7 @@ function mirrorCopies(ids, axis) {
     endLive();
     const list = ids.map(body).filter(Boolean);
     if (!list.length) return;
+    failText = 'The mirrored copy could not be made.';
     const box = boxOf(ids);
     const i = 'xyz'.indexOf(axis);
     const origin = [0, 0, 0];
@@ -1111,6 +1137,7 @@ function repeatCopies(id) {
     endLive();
     const b = body(id);
     if (!b) return;
+    failText = 'The copies could not be made.';
     const box = meshOf(b).bbox;
     const n = repeat.count;
     const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
@@ -1923,7 +1950,10 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
   };
   input.addEventListener('change', () => {
     const value = parseFloat(input.value.replace(',', '.'));
-    if (!Number.isFinite(value) || value < min || value > max) return input.setAttribute('aria-invalid', 'true');
+    if (!Number.isFinite(value) || value < min || value > max) {
+      toast(Number.isFinite(value) ? `${text} goes from ${G.fmt(min)} to ${G.fmt(max)}${unit ? ` ${unit}` : ''}.` : `${text} needs a number.`);
+      return input.setAttribute('aria-invalid', 'true');
+    }
     input.removeAttribute('aria-invalid');
     waiting = true;
     return set(whole ? Math.round(value) : value);
@@ -2418,24 +2448,25 @@ function inspectorCards() {
       state.snap = value;
       for (const sync of syncs) sync();
     }, 'seg-mono')),
-    card('Model', readings([
-      ['Objects', () => String(state.doc.bodies.length)],
-      ['Overall size', () => (all() ? sizeText(all()) : '–')]
-    ])),
-    printCheckCard()
+    card('Model',
+      textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
+      readings([['Overall size', () => (all() ? sizeText(all()) : '–')]])),
+    objectsCard()
   ];
 }
 
-// Objects that would not print as placed, each a button that selects it. Hidden when all is well.
-function printCheckCard() {
+// Every object, each a button that selects it (one inside another cannot be tapped), with what
+// would stop it printing as placed. Hidden on an empty bed.
+function objectsCard() {
   const list = h('ul', { class: 'issue-list' });
-  const section = card('Print check', list);
+  const section = card('Objects', list);
   const sync = () => {
     const issues = printIssues();
-    section.hidden = !issues.size;
-    list.replaceChildren(...[...issues].map(([id, text]) => {
-      const b = body(id);
-      const button = h('button', { type: 'button', class: 'issue' }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), h('span', { class: 'issue-text' }, text));
+    section.hidden = !state.doc.bodies.length;
+    list.replaceChildren(...state.doc.bodies.map((b) => {
+      const { id } = b;
+      const text = issues.get(id);
+      const button = h('button', { type: 'button', class: 'issue' }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
       button.addEventListener('click', () => select({ type: 'bodies', ids: [id] }));
       return h('li', {}, button);
     }));
@@ -2610,6 +2641,7 @@ async function modelData() {
     format: 'panphy3d',
     version: 1,
     units: 'mm',
+    name: state.name,
     bed: doc.bed,
     snap: state.snap,
     bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
@@ -2651,10 +2683,11 @@ function cleanModel(data) {
     if (f.kind === 'circle') return [f.cx, f.cy, f.r].every(isNumber) && f.r > 0;
     return (f.kind === 'poly' || f.kind === 'free') && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
   }).map((k) => ({ plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: k.profile, host: Number.isInteger(k.host) ? k.host : -1 }));
-  return { bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, bodies, sketches };
+  const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
+  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, bodies, sketches };
 }
 
-async function loadModel(data, record) {
+async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
   const bodies = model.bodies.map((b, i) => {
@@ -2669,6 +2702,7 @@ async function loadModel(data, record) {
   }
   colorCount = Math.max(colorCount, bodies.length);
   state.snap = model.snap;
+  state.name = model.name || fallbackName;
   state.sel = NONE;
   inspectorKey = null;
   setDoc({ bodies, sketches, bed: model.bed }, record);
@@ -2682,11 +2716,14 @@ function scheduleSave() {
   }, 900);
 }
 
+// The model's name as a file name: without the characters file systems refuse.
+const fileName = () => state.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
+
 function saveFile() {
   return run(async () => {
     endLive();
     refresh();
-    download('panphy3d-model.pp3d', new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
+    download(`${fileName()}.pp3d`, new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
   });
 }
 
@@ -2694,7 +2731,7 @@ function openFile(file) {
   return run(async () => {
     endLive();
     try {
-      await loadModel(JSON.parse(await file.text()), true);
+      await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
       fitView();
     } catch {
       toast('That file could not be opened as a PanPhy3D model.');
@@ -2718,6 +2755,7 @@ function newModel() {
   return run(async () => {
     endLive();
     state.sel = NONE;
+    state.name = MODEL_NAME;
     setDoc({ ...emptyDoc(), bed: state.doc.bed });
     view.setView('home');
   });
@@ -2729,14 +2767,15 @@ function exportModel(kind) {
     refresh();
     const bodies = state.doc.bodies;
     if (!bodies.length) return;
+    failText = 'The file could not be made from this model.';
     const keys = bodies.map((b) => b.key);
     if (kind === 'step') {
-      download('panphy3d-model.step', new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
+      download(`${fileName()}.step`, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
       return;
     }
     const parts = await kernel.call('fine', { keys });
-    if (kind === 'stl') download('panphy3d-model.stl', stlBinary(parts));
-    else download('panphy3d-model.3mf', await threeMf(parts, bodies.map((b) => b.name)));
+    if (kind === 'stl') download(`${fileName()}.stl`, stlBinary(parts));
+    else download(`${fileName()}.3mf`, await threeMf(parts, bodies.map((b) => b.name)));
   });
 }
 

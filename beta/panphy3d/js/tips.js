@@ -28,7 +28,8 @@ export function createTips(root = document.body) {
   }
 
   function show(el) {
-    bubble.textContent = el.title;
+    // A keyboard shortcut is no use to a finger.
+    bubble.textContent = el.title.replace(/\s*\((?:Ctrl\+[^)]*|Del|F|or Shift-click)\)$/, '');
     bubble.hidden = false;
     const r = el.getBoundingClientRect();
     const w = bubble.offsetWidth;
