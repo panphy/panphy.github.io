@@ -90,10 +90,12 @@ export function createView(canvas) {
 
   // ---------- Print bed ----------
 
-  function clearGroup(group) {
+  // ownMaterials: the group's materials are its own (the bed's), not shared ones from `mat`.
+  function clearGroup(group, ownMaterials = false) {
     for (const child of [...group.children]) {
       group.remove(child);
       if (child.geometry) child.geometry.dispose();
+      if (ownMaterials && child.material) child.material.dispose();
     }
   }
 
@@ -113,7 +115,7 @@ export function createView(canvas) {
   }
 
   function buildBed() {
-    clearGroup(bedRoot);
+    clearGroup(bedRoot, true);
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(bed.w, bed.d),
       new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false }));
     plate.position.z = -0.02;
@@ -136,10 +138,9 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The upright drawing board of the Revolve tool: { at: [x, y], half, height } puts a sheet with a
-  // 10 mm grid across the axis that stands at `at`; null takes it away.
-  // An upright drawing board standing at (x, y): across the view from the front, or with side:
-  // true across it from the right. axis: true draws the Revolve axis up its middle.
+  // An upright drawing board, a sheet with a 10 mm grid: { at: [x, y], half, height } stands it at
+  // (x, y), across the view from the front, or with side: true across it from the right. axis: true
+  // draws the Revolve axis up its middle. null takes the board away.
   function setBoard(board) {
     clearGroup(boardRoot);
     if (board) {
@@ -161,7 +162,7 @@ export function createView(canvas) {
 
   // ---------- Bodies ----------
 
-  const bodies = new Map(); // id -> { group, mesh, lines, payload, color }
+  const bodies = new Map(); // id -> { group, mesh, lines, bounds, payload, color }
 
   // Edge segments without the seams of round faces, which are not real edges.
   function visibleEdgeLines(payload) {

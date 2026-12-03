@@ -32,7 +32,6 @@ const PRIM_FIELDS = {
   cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
-  revolve: [['angle', 'Angle']],
   text: [['size', 'Letter size'], ['h', 'Height']]
 };
 // Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
@@ -255,6 +254,7 @@ function refresh() {
     shownBed = state.doc.bed;
     view.setBed(shownBed);
     if (state.revolve) showBoard();
+    if (state.upright) showUprightBoard();
   }
   view.setBodies(state.doc.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
@@ -693,6 +693,8 @@ function transformEach(ids, matrixFor) {
       if (!steps.length) continue;
       const mesh = await op('xform', { key: b.key, steps });
       doc = withBody(doc, id, { key: mesh.key, prim: movedPrim(b, matrix) });
+      // A drawing on one of the object's faces goes with it.
+      doc = { ...doc, sketches: doc.sketches.map((k) => (k.host === id ? { ...k, plane: movedPlane(k.plane, matrix) } : k)) };
     }
     if (doc !== state.doc) setDoc(doc);
   }).finally(() => {
@@ -701,6 +703,11 @@ function transformEach(ids, matrixFor) {
     updateHandles();
     if (hoverPos) hover(hoverPos);
   });
+}
+
+function movedPlane(plane, matrix) {
+  const turned = (dir) => V(dir).transformDirection(matrix).toArray().map((value) => Math.round(value * 1e9) / 1e9);
+  return { o: V(plane.o).applyMatrix4(matrix).toArray(), x: turned(plane.x), n: turned(plane.n) };
 }
 
 const transformBodies = (ids, matrix) => transformEach(ids, () => matrix);
@@ -852,7 +859,8 @@ function remove() {
     if (s.type === 'bodies') {
       const gone = new Set(s.ids);
       state.sel = NONE;
-      setDoc({ ...state.doc, bodies: state.doc.bodies.filter((b) => !gone.has(b.id)) });
+      // The drawings on a deleted object's faces go with it.
+      setDoc({ ...state.doc, bodies: state.doc.bodies.filter((b) => !gone.has(b.id)), sketches: state.doc.sketches.filter((k) => !gone.has(k.host)) });
     } else if (s.type === 'sketch') {
       state.sel = NONE;
       setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== s.id) });
@@ -877,7 +885,8 @@ function combine(kind, ids) {
     const gone = new Set(rest.map((b) => b.id));
     state.sel = { type: 'bodies', ids: [first.id] };
     const doc = withBody(state.doc, first.id, { key: mesh.key, prim: null });
-    setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)) });
+    // Drawings on the objects that were taken in now belong to the one that is kept.
+    setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)), sketches: doc.sketches.map((k) => (gone.has(k.host) ? { ...k, host: first.id } : k)) });
   });
 }
 
@@ -1055,21 +1064,26 @@ function nudge(dx, dy, dz) {
 // ---------- Tools ----------
 
 function setTool(tool, redraw = true) {
+  // A tool that draws on an upright board turns the view to face it. Leaving the board goes back
+  // to the view the model was seen from before; going from one board to another keeps that view.
+  const had = state.revolve || state.upright;
+  const back = had ? had.back : view.pose();
   if (state.revolve && tool !== 'revolve') {
     view.setBoard(null);
-    view.look(state.revolve.back);
     state.revolve = null;
-  } else if (tool === 'revolve' && !state.revolve) {
+  }
+  state.tool = tool;
+  showUpright(back);
+  if (tool === 'revolve' && !state.revolve) {
     // The axis stands where a new solid would land, but in front of everything on the bed, so
-    // nothing hides the board; and the view turns to face it.
+    // nothing hides the board.
     const [x, y] = landingSpot();
     const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
     const at = [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
-    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back: view.pose() };
+    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back };
     view.faceOn(showBoard());
   }
-  state.tool = tool;
-  showUpright();
+  if (had && !state.revolve && !state.upright) view.look(back);
   state.poly = null;
   view.setDraft(null);
   view.setHover(null);
@@ -1156,20 +1170,17 @@ function tap(pos, touch, shift) {
 
 // ---------- Drawing flat shapes ----------
 
-// The plane a drawing starts on: the flat face under the pointer, or the bed.
 // Drawing on an upright board: through the middle of the model, facing the front or the right
-// side, with the view turned to face it while a drawing tool is in use.
+// side, with the view turned to face it while a drawing tool is in use. back: the view to return
+// to when the board is put away, which is the caller's to do.
 const DRAW_TOOLS = ['rect', 'circle', 'poly', 'free'];
-function showUpright() {
+function showUpright(back) {
   const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
   const had = state.upright;
   if (had && had.on === want) return;
   if (!want) {
-    if (had) {
-      view.setBoard(null);
-      view.look(had.back);
-      state.upright = null;
-    }
+    if (had) view.setBoard(null);
+    state.upright = null;
     return;
   }
   const box = state.doc.bodies.length ? G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)) : null;
@@ -1177,20 +1188,30 @@ function showUpright() {
   const cx = box ? G.snapTo((box[0] + box[3]) / 2, state.snap || 1) : 0;
   const cy = box ? G.snapTo((box[1] + box[4]) / 2, state.snap || 1) : 0;
   const plane = side ? G.planeFrom([cx, 0, 0], [1, 0, 0]) : G.planeFrom([0, cy, 0], [0, -1, 0]);
-  const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
-  const height = Math.max(half * 1.5, box ? box[5] + 20 : 0);
-  view.setBoard({ at: side ? [cx, 0] : [0, cy], half, height, side, axis: false });
-  state.upright = { on: want, plane, back: had ? had.back : view.pose() };
+  state.upright = { on: want, plane, back, at: side ? [cx, 0] : [0, cy], side, top: box ? box[5] + 20 : 0 };
+  showUprightBoard();
   view.setView(side ? 'right' : 'front');
 }
 
+// The board is as wide as the bed, and taller than the model.
+function showUprightBoard() {
+  const { at, side, top } = state.upright;
+  const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
+  view.setBoard({ at, half, height: Math.max(half * 1.5, top), side, axis: false });
+}
+
 function setDrawOn(where) {
+  const had = state.upright;
+  const back = had ? had.back : view.pose();
   state.drawOn = where;
   state.poly = null;
   view.setDraft(null);
-  showUpright();
+  showUpright(back);
+  if (had && !state.upright) view.look(back);
   updateChrome();
 }
+
+// The plane a drawing starts on: the upright board, the flat face under the pointer, or the bed.
 
 function drawSurface(pos) {
   if (state.upright) {
@@ -1696,7 +1717,7 @@ canvas.addEventListener('gesturechange', (event) => {
 });
 
 // Mouse only: show what a click would select.
-let hoverKey = '';
+let hoverKey = ''; // what the mark shows; a face or edge by its shape's key, which changes with the shape
 let hoverPos = null;
 let hoverFrame = 0;
 function hover(pos) {
@@ -1722,8 +1743,8 @@ function showHover() {
     else {
       const target = targetAt(x, y, false, state.multi);
       if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
-      else if (target.type === 'face') { key = `f${target.id}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
-      else if (target.type === 'edge') { key = `e${target.id}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
+      else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
+      else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
       if (target.type !== 'none') shape = 'pointer';
     }
   } else if (state.poly) {
@@ -1731,7 +1752,7 @@ function showHover() {
     shape = 'draw';
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
-    if (hit && selectedIds().includes(hit.id)) { key = `f${hit.id}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
+    if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
   } else if (state.tool.startsWith('pick-')) {
     const hit = view.pick(x, y);
     if (hit && !selectedIds().includes(hit.id)) { key = `b${hit.id}`; mark = { body: hit.id }; shape = 'pointer'; }
@@ -2396,6 +2417,14 @@ function buildShapes() {
     }
     return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);
   }));
+  // The rail has no scrollbar: its edge fades where there are more shapes to scroll to.
+  const rail = $('shape-list');
+  const fade = () => {
+    rail.classList.toggle('more-above', rail.scrollTop > 2);
+    rail.classList.toggle('more-below', rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2);
+  };
+  rail.addEventListener('scroll', fade, { passive: true });
+  new ResizeObserver(fade).observe(rail);
 }
 
 function fitView() {
@@ -2575,11 +2604,15 @@ function exportModel(kind) {
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more']];
+// Returns whether a menu was open.
 function closeMenus() {
+  let was = false;
   for (const [button, menu] of MENUS) {
+    was ||= !$(menu).hidden;
     $(menu).hidden = true;
     $(button).setAttribute('aria-expanded', 'false');
   }
+  return was;
 }
 
 function wireMenus() {
@@ -2607,7 +2640,6 @@ function wireMenus() {
     if (!inside('.menu-wrap')) close();
     if (!inside('#numpad, #dims')) numpad.close();
   });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
   $('menu-file').addEventListener('click', (event) => {
     const item = event.target.closest('[data-file]');
     if (!item) return;
@@ -2688,6 +2720,8 @@ function wireToolbar() {
 function wireKeys() {
   window.addEventListener('keydown', (event) => {
     if (numpad.keydown(event)) return void event.preventDefault();
+    // Escape closes an open menu and nothing more.
+    if (event.key === 'Escape' && closeMenus()) return void event.preventDefault();
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"]');
     if (!state.ready || typing) return;
     const command = event.ctrlKey || event.metaKey;
@@ -2700,7 +2734,11 @@ function wireKeys() {
     else if (command && key === 'v' && state.clipboard) paste();
     else if (command) used = false;
     else if (key === 'Escape') {
-      if (state.tool !== 'select') setTool('select');
+      // A drag in progress is called off; the pointer that is still down then does nothing.
+      if (gesture && !['pending', 'idle', 'look', 'pinch'].includes(gesture.type)) {
+        cancelGesture();
+        gesture = idleGesture();
+      } else if (state.tool !== 'select') setTool('select');
       else select(NONE);
     } else if (key === 'Enter' && state.poly) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
@@ -2739,8 +2777,7 @@ async function start() {
     $('loader-text').textContent = 'The 3D engine could not be loaded. Check the internet connection and reload the page.';
     return;
   }
-  state.ready = true;
-  $('loader').hidden = true;
+  // The loader stays until the saved model is back, so nothing can be added under it.
   for (const { name, data } of await fontStore.load()) await addFont(name, data);
   const saved = await autosave.load();
   if (saved) {
@@ -2753,6 +2790,8 @@ async function start() {
       } catch { /* an unreadable autosave is dropped */ }
     });
   }
+  state.ready = true;
+  $('loader').hidden = true;
   refresh();
 }
 

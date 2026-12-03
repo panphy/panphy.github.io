@@ -59,6 +59,8 @@ Entry point: `beta/panphy3d.html`.
 - The drawing tools draw on the bed or a flat face, or on an upright board (Front or Side)
   through the middle of the model (`showUpright`); Turn takes any angle, and Round edges rounds
   or chamfers every edge of the selection except the seams of round faces.
+- A drawing on a face belongs to that object (`host`): it moves and turns with it (`movedPlane`), is
+  deleted with it, and passes to the object that takes it in when objects are combined.
 - Actions live on the toolbar and the inspector only describes the selection. When the toolbar
   would wrap, Repeat, Align, Turn and Round edges fold into its More menu, then Mirror, Hollow
   and Place on the bed in turn (`fitToolbar`).
