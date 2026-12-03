@@ -254,6 +254,12 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .num input { width: 100%; min-height: 40px; padding: 6px 40px 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .num input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .num input[aria-invalid="true"] { border-color: var(--danger); }
+.field-stack-label { display: block; margin-bottom: 6px; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+.bed-select {
+  width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2);
+  font-size: 0.86rem; text-overflow: ellipsis; cursor: pointer;
+}
+.bed-select:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .num .unit { position: absolute; right: 10px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-3); pointer-events: none; }
 .field:has(input:disabled) { opacity: 0.45; }
 
