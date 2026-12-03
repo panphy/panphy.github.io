@@ -36,6 +36,7 @@ const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis 
 const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
 const HANDLE_COLOR = '#F76808'; // matches --p3-select
 const HISTORY_LIMIT = 80;
+const INTRO_KEY = 'panphy3d-intro-hidden';
 const NONE = { type: 'none' };
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 const MESSAGES = {
@@ -1667,6 +1668,11 @@ function hintText() {
   return '';
 }
 
+// The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
+// (a private window), it stays away until the page is reloaded.
+let introHidden = false;
+try { introHidden = localStorage.getItem(INTRO_KEY) === '1'; } catch { /* shown */ }
+
 function updateChrome() {
   const ids = selectedIds();
   const many = state.doc.bodies.length >= 2;
@@ -1687,7 +1693,7 @@ function updateChrome() {
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
   $('hint').textContent = hintText();
-  $('empty-state').hidden = !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
+  $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
   if (state.tool !== 'select') cursor(state.tool.startsWith('pick-') ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
@@ -1910,6 +1916,12 @@ function wireMenus() {
 }
 
 function wireToolbar() {
+  $('btn-hide-intro').addEventListener('click', () => {
+    introHidden = true;
+    try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* hidden until the page is reloaded */ }
+    updateChrome();
+    canvas.focus({ preventScroll: true });
+  });
   $('btn-undo').addEventListener('click', () => step(-1));
   $('btn-redo').addEventListener('click', () => step(1));
   $('btn-multi').addEventListener('click', () => {
