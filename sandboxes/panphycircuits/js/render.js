@@ -186,6 +186,7 @@
       const v = view();
       const doc = app.doc;
       routes = layout.routeAll(doc, v);
+      flowPlan = null;
       const hops = v === 'schematic' ? computeHops(doc) : null;
       const colorInDiagram = doc.settings.wireColorsInDiagram;
       // Resolve neutral schematic colors now so standalone exports keep the same contrast.
@@ -534,8 +535,11 @@
     // ---------- Current flow animation ----------
     // Conventional current along wires. Wire currents come from the solver's
     // terminal currents (KCL over each net's wire tree); speed is illustrative.
+    // In the circuit diagram, wires of one net drawn along each other are one
+    // line, which shows the current they carry together.
     const flowAnimation = createFlowAnimation(app);
     const flowOffsets = new Map();
+    let flowPlan = null;
     function updateFlow(dtReal) {
       updateRotors(dtReal);
       const doc = app.doc;
@@ -543,19 +547,23 @@
       const note = document.getElementById('flow-note');
       if (note) note.hidden = !flowAnimation.slowed;
       if (!doc.settings.currentFlow || !app.sim.result) { if (L.flow.innerHTML) L.flow.innerHTML = ''; return; }
+      if (!flowPlan) {
+        flowPlan = view() === 'schematic' ? layout.flowPieces(doc, routes)
+          : doc.wires.filter((w) => routes.get(w.id)).map((w) => ({ key: w.id, d: routes.get(w.id).d, terms: [{ id: w.id, sign: 1 }] }));
+      }
       const parts = [];
-      for (const w of doc.wires) {
-        const r = routes.get(w.id);
-        const I = currents.get(w.id);
-        if (!r || !Number.isFinite(I) || Math.abs(I) < 1e-6) continue;
+      for (const piece of flowPlan) {
+        let I = 0;
+        for (const t of piece.terms) I += t.sign * currents.get(t.id);
+        if (!Number.isFinite(I) || Math.abs(I) < 1e-6) continue;
         const speed = Math.min(160, 30 + 26 * Math.log10(1 + Math.abs(I) * 1e3));
         // Integrate displacement so reversals and changes in current stay smooth.
-        const off = ((flowOffsets.get(w.id) || 0) - Math.sign(I) * speed * dtReal) % 24;
-        flowOffsets.set(w.id, off);
-        parts.push(`<path d="${r.d}" class="flow" style="stroke-dashoffset:${off.toFixed(1)}"/>`);
+        const off = ((flowOffsets.get(piece.key) || 0) - Math.sign(I) * speed * dtReal) % 24;
+        flowOffsets.set(piece.key, off);
+        parts.push(`<path d="${piece.d}" class="flow" style="stroke-dashoffset:${off.toFixed(1)}"/>`);
       }
-      const wireIds = new Set(doc.wires.map((w) => w.id));
-      for (const id of flowOffsets.keys()) if (!wireIds.has(id)) flowOffsets.delete(id);
+      const keys = new Set(flowPlan.map((piece) => piece.key));
+      for (const key of flowOffsets.keys()) if (!keys.has(key)) flowOffsets.delete(key);
       L.flow.innerHTML = parts.join('');
     }
 

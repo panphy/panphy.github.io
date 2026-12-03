@@ -293,7 +293,7 @@
       // earlier wire must not occupy a later wire's unavoidable endpoint.
       for (const t of Object.keys(terminalsLocal(view, c))) {
         const p = termWorld(doc, view, { c: c.id, t });
-        out.push({ terminal: p, x: p.x - 4, y: p.y - 4, x2: p.x + 4, y2: p.y + 4 });
+        out.push({ terminal: p, junction: c.type === 'junction' ? c.id : null, x: p.x - 4, y: p.y - 4, x2: p.x + 4, y2: p.y + 4 });
       }
     }
     return out;
@@ -575,6 +575,14 @@
     const obstacles = view === 'schematic' ? obstacleRects(doc, view) : null;
     const avoid = [];
     const done = [];
+    const nets = view === 'schematic' ? wireNets(doc) : null;
+    // The junctions of each net: a wire's saved bends may pass through its own.
+    const joins = new Map();
+    if (nets) for (const w of doc.wires) for (const e of [w.a, w.b]) {
+      if (e.t !== 'j') continue;
+      if (!joins.has(nets.get(w.id))) joins.set(nets.get(w.id), new Set());
+      joins.get(nets.get(w.id)).add(e.c);
+    }
     for (const w of doc.wires) {
       // Earlier wires sharing a terminal with this one are trunks it may follow.
       const trunks = new Map();
@@ -585,11 +593,11 @@
         if (sameEnd(u.w.b, w.a) || sameEnd(u.w.b, w.b)) list.push({ T: p[p.length - 1], path: p.slice().reverse() });
         if (list.length) trunks.set(u.w.id, list);
       }
-      const wireAvoid = avoid.map((s) => ({ ...s, trunks: trunks.get(s.wire), shared: [
+      const wireAvoid = avoid.map((s) => ({ ...s, sameNet: nets.get(s.wire) === nets.get(w.id), trunks: trunks.get(s.wire), shared: [
         sameEnd(s.start, w.a) || sameEnd(s.start, w.b) ? s.a : null,
         sameEnd(s.end, w.a) || sameEnd(s.end, w.b) ? s.b : null
       ].filter(Boolean) }));
-      const r = wireRoute(doc, view, w, null, { obstacles, avoid: wireAvoid, measure });
+      const r = wireRoute(doc, view, w, null, { obstacles, avoid: wireAvoid, measure, own: nets && joins.get(nets.get(w.id)) });
       if (!r) continue;
       out.set(w.id, r);
       if (view === 'schematic') {
@@ -600,6 +608,84 @@
     return out;
   }
   function sameEnd(a, b) { return !!a && !!b && a.c === b.c && a.t === b.t; }
+
+  // The net of each wire: wires joined end to end, at terminals or junctions.
+  function wireNets(doc) {
+    const parent = new Map();
+    const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
+    const key = (e) => e.c + ':' + e.t;
+    for (const w of doc.wires) for (const e of [w.a, w.b]) if (!parent.has(key(e))) parent.set(key(e), key(e));
+    for (const w of doc.wires) parent.set(find(key(w.a)), find(key(w.b)));
+    return new Map(doc.wires.map((w) => [w.id, find(key(w.a))]));
+  }
+
+  // Wires of one net that are drawn along each other are one conductor. Cuts
+  // every route of such a net where another of its wires starts, ends or
+  // turns, and lists the wires on each piece: `sign` is +1 where the wire
+  // runs the way the piece's key is written (from its lesser end).
+  function sharedPieces(doc, routes) {
+    const nets = wireNets(doc), groups = new Map();
+    for (const w of doc.wires) {
+      const r = routes.get(w.id);
+      if (!r || r.poly.length < 2) continue;
+      if (!groups.has(nets.get(w.id))) groups.set(nets.get(w.id), []);
+      groups.get(nets.get(w.id)).push({ w, poly: r.poly });
+    }
+    const k = (p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`;
+    const cover = new Map(), cut = new Map();
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const pts = group.flatMap((g) => g.poly);
+      for (const { w, poly } of group) {
+        const fine = [];
+        for (let i = 0; i < poly.length - 1; i++) {
+          const a = poly[i], b = poly[i + 1];
+          const inner = pts.filter((p) => !samePoint(p, a) && !samePoint(p, b) && onSegment(p, a, b))
+            .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+          const chain = [a].concat(inner, [b]);
+          for (let j = 0; j < chain.length - 1; j++) {
+            const p = chain[j], q = chain[j + 1];
+            if (samePoint(p, q)) continue;
+            const forward = k(p) < k(q), key = forward ? k(p) + '|' + k(q) : k(q) + '|' + k(p);
+            fine.push({ a: p, b: q, key, sign: forward ? 1 : -1 });
+            if (!cover.has(key)) cover.set(key, []);
+            if (!cover.get(key).some((c) => c.id === w.id)) cover.get(key).push({ id: w.id, sign: forward ? 1 : -1 });
+          }
+        }
+        cut.set(w.id, fine);
+      }
+    }
+    return { cover, cut };
+  }
+
+  // What the current animation draws in the circuit diagram: a whole wire, or,
+  // where wires of one net run together, one piece carrying their combined
+  // current. `terms` lists the wires and whether each runs along the path (+1)
+  // or against it (-1); a wire's own current is positive from its end a to b.
+  function flowPieces(doc, routes) {
+    const { cover, cut } = sharedPieces(doc, routes);
+    const index = new Map(doc.wires.map((w, i) => [w.id, i]));
+    const out = [];
+    for (const w of doc.wires) {
+      const r = routes.get(w.id);
+      if (!r) continue;
+      const fine = cut.get(w.id);
+      if (!fine || fine.every((f) => cover.get(f.key).length === 1)) { out.push({ key: w.id, d: r.d, terms: [{ id: w.id, sign: 1 }] }); continue; }
+      const mark = (f) => cover.get(f.key).map((c) => c.id).sort().join(' ');
+      for (let i = 0, n = 0; i < fine.length; n++) {
+        let j = i;
+        while (j + 1 < fine.length && mark(fine[j + 1]) === mark(fine[i])) j++;
+        const on = cover.get(fine[i].key);
+        // The first of the wires on a piece draws it for them all.
+        if (on.every((c) => index.get(c.id) >= index.get(w.id))) {
+          const run = simplify([fine[i].a].concat(fine.slice(i, j + 1).map((f) => f.b)));
+          out.push({ key: w.id + ':' + n, d: 'M ' + run.map((p) => `${r2(p.x)} ${r2(p.y)}`).join(' L '), terms: on.map((c) => ({ id: c.id, sign: c.sign * fine[i].sign })) });
+        }
+        i = j + 1;
+      }
+    }
+    return out;
+  }
 
   // Dots describe actual terminal connections, never incidental wire contact.
   function branchPoints(doc, routes) {
@@ -631,6 +717,18 @@
         if (!dots.some((d) => samePoint(d, P))) dots.push({ x: P.x, y: P.y });
       }
     }
+    // Wires of one net drawn along each other (see wireRoute) branch wherever
+    // one of them leaves the rest: three or more ways out of a point.
+    const { cover } = sharedPieces(doc, routes);
+    const ways = new Map();
+    for (const key of cover.keys()) {
+      const [a, b] = key.split('|').map((t) => { const [x, y] = t.split(',').map(Number); return { x: x / 100, y: y / 100 }; });
+      for (const [p, q, at] of [[a, b, key.split('|')[0]], [b, a, key.split('|')[1]]]) {
+        if (!ways.has(at)) ways.set(at, { p, dirs: new Set() });
+        ways.get(at).dirs.add(`${Math.round(Math.atan2(q.y - p.y, q.x - p.x) * 1e4)}`);
+      }
+    }
+    for (const { p, dirs } of ways.values()) if (dirs.size >= 3 && !dots.some((d) => samePoint(d, p))) dots.push({ x: p.x, y: p.y });
     return dots;
   }
 
@@ -645,15 +743,22 @@
       const obstacles = obstaclesForEnds((ctx && ctx.obstacles) || obstacleRects(doc, view), A, B);
       const avoid = (ctx && ctx.avoid) || [];
       let poly = orthoRoute(A, d0, pts, B, d1);
-      if (!override && (!pts.length || routeConflicts(poly, d0, d1, obstacles, avoid))) {
+      // Saved bends (placed by hand or by Tidy) may run along, or end on, a
+      // wire of the same net, and pass through a junction of that net: the
+      // lines read as one conductor with a branch, which is what they are.
+      // Automatic routes keep clear of every wire and junction.
+      let clear = avoid.filter((s) => !s.sameNet);
+      let solid = ctx && ctx.own ? obstacles.filter((r) => !r.junction || !ctx.own.has(r.junction)) : obstacles;
+      if (!override && (!pts.length || routeConflicts(poly, d0, d1, solid, clear))) {
         poly = autoOrtho(A, d0, B, d1, obstacles, avoid);
         // Expose the effective route to hit-testing, splitting and bend handles.
         // Keep saved bends intact so moving back (or Undo) restores their shape.
         pts = [];
+        clear = avoid; solid = obstacles;
       }
       const route = { poly, d: 'M ' + poly.map((p) => `${r2(p.x)} ${r2(p.y)}`).join(' L '), a: A, b: B, pts };
       // Wires that still merge with or touch others, for judging a drawing.
-      if (ctx && ctx.measure) route.conflicts = routeConflicts(poly, d0, d1, obstacles, avoid);
+      if (ctx && ctx.measure) route.conflicts = routeConflicts(poly, d0, d1, solid, clear);
       return route;
     }
     const segs = smoothRoute(A, d0, pts, B, d1);
@@ -1063,10 +1168,14 @@
       }
     }
     const same = (e, f) => e.c === f.c && e.t === f.t;
+    // Bench leads of one net lie along each other where they share a rail, and
+    // part where they leave it: that is a bundle, not a crossing.
+    const nets = view === 'schematic' ? null : wireNets(doc);
     for (let i = 0; i < routes.length; i++) for (let j = i + 1; j < routes.length; j++) {
       const p = routes[i], q = routes[j];
       if (!overlaps(p.box, q.box, 0)) continue;
       if (same(p.w.a, q.w.a) || same(p.w.a, q.w.b) || same(p.w.b, q.w.a) || same(p.w.b, q.w.b)) continue;
+      if (nets && nets.get(p.w.id) === nets.get(q.w.id)) continue;
       let n = 0;
       for (let a = 0; a < p.poly.length - 1; a++) for (let b = 0; b < q.poly.length - 1; b++) if (segsCross(p.poly[a], p.poly[a + 1], q.poly[b], q.poly[b + 1])) n++;
       cost += 350 * n;
@@ -1612,6 +1721,15 @@
       const it = items[0];
       if (!((it.u === sNode && it.v === tNode) || (it.u === tNode && it.v === sNode))) return null;
       const loop = { src: { kind: 'leaf', c: src.c, from: src.ids[pi], to: src.ids[1 - pi], link }, tree: orient(it, sNode) };
+      // Branches are stacked in the order their parts were added to the
+      // circuit, unless the wiring asks for another (layoutBestSeriesParallel).
+      const added = new Map(doc.components.map((c, i) => [c.id, i]));
+      const first = (t) => (t.kind === 'leaf' ? added.get(t.c.id) : Math.min(...t.parts.map(first)));
+      (function sort(t) {
+        if (t.kind === 'leaf') return;
+        t.parts.forEach(sort);
+        if (t.kind === 'parallel') t.parts.sort((a, b) => first(a) - first(b));
+      })(loop.tree);
       if (!planHubs(loop)) return null;
       // Only one coil of a transformer can be a part in a row.
       const coils = [];
@@ -1698,9 +1816,11 @@
         // A part with both ends on one face hangs from the row by two short
         // wires. A transformer's coil faces into its loop, so that its other
         // coil faces out of the row.
-        const facesIn = !vertical && !jog && A.dy < -0.5 && B.dy < -0.5, hang = facesIn ? STEM : 0;
+        // One with both ends on its underside (a scope) stands on the row the same way.
+        const facesIn = !vertical && !jog && A.dy < -0.5 && B.dy < -0.5;
+        const hang = facesIn ? STEM : !vertical && !jog && A.dy > 0.5 && B.dy > 0.5 ? -STEM : 0;
         if (leaf.coil && !facesIn) continue;
-        let score = (hang ? 2 : (A[dAlong] < -0.5 ? 0 : 4) + (B[dAlong] > 0.5 ? 0 : 4)) + (o.f !== columns ? 0.5 : 0) + (jog ? 20 : 0);
+        let score = (hang > 0 ? 2 : hang < 0 ? 4 : (A[dAlong] < -0.5 ? 0 : 4) + (B[dAlong] > 0.5 ? 0 : 4)) + (o.f !== columns ? 0.5 : 0) + (jog ? 20 : 0);
         score += vertical ? (o.r % 2 === 1 ? 0 : 2) : (o.r === 0 ? 0 : o.r === 2 ? 1 : 2);
         if (outward && xdir(o, 0, 1).x * outward < 0) score += 3;
         if (!best || score < best.score) best = Object.assign({}, o, { A, B, jog, hang, facesIn, score });
@@ -1810,6 +1930,12 @@
       const local = terminalsLocal(view, t.c);
       return local[t.from][2] * local[t.to][2] < 0;
     };
+    // A part whose ends both face down from its row, as a bench meter's do.
+    const facesDown = (o) => !!o && !o.jog && o.A.dy > 0.5 && o.B.dy > 0.5;
+    // A parallel group that can be stretched across its loop: plain rails,
+    // and at least two lines that are not meters connected across the rest.
+    const isLadder = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR &&
+      !t.parts.some((p) => p.coil) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
     // A bridge is two rows of two arms between its rails. A link that can
     // stand joins the middles of the rows; any other lies between the rows,
     // joined to the upper row at its left end and the lower at its right.
@@ -1862,6 +1988,15 @@
         addPath(na, [{ x: xa, y: Y }, { x: xa, y: ym }, { x: xa + cfg.rail, y: ym }]);
         addPath(nb, [{ x: xb - cfg.rail, y: ym }, { x: xb, y: ym }, { x: xb, y: yb }]);
       }
+    }
+    // Parts spread along a line with equal lengths of wire between them and
+    // to both ends: the least gap that clears the bodies either side of it,
+    // and the width the line then needs.
+    const lineOf = (p) => (p.kind === 'series' && !p.tight ? p.parts : [p]);
+    function spread(items) {
+      let need = Math.max(cfg.gap, items[0].ext + 20, items[items.length - 1].ext + 20);
+      for (let i = 0; i < items.length - 1; i++) need = Math.max(need, items[i].ext + items[i + 1].ext + 20);
+      return { need, width: items.reduce((a, p) => a + p.w, 0) + need * (items.length + 1) };
     }
     // Size of a tree laid along a horizontal line: width between its end
     // terminals, and room above and below the line (labels included).
@@ -1935,6 +2070,15 @@
         };
         stack(main, dir);
         stack([main[0]].concat(ports), -dir);
+        // A plain group is a ladder: its lines are equally spaced, and it
+        // can be stretched across its loop with its rails as the loop's sides.
+        const plain = !hub && !ports.length && !main.some((p) => p.coil);
+        if (plain && main.length > 2) {
+          let pitch = 0;
+          for (let i = 1; i < main.length; i++) pitch = Math.max(pitch, at.get(main[i]) - at.get(main[i - 1]));
+          main.forEach((p, i) => at.set(p, i * pitch));
+        }
+        t.fillW = plain && main.filter((p) => !isMeterLeaf(p)).length >= 2 ? Math.max(...main.map((p) => spread(lineOf(p)).width)) : 0;
         t.parts = main.concat(ports);
         t.lines = t.parts.map((p) => at.get(p));
         t.w = Math.max(...t.parts.map((p) => p.w + (p === hub ? (t.hubL && t.hubR ? 0 : cfg.rail) : 2 * p.ext + 2 * cfg.rail)));
@@ -1971,9 +2115,22 @@
         });
         return;
       }
-      const xl = X, xr = X + t.w, nl = leftNet(t), nr = rightNet(t);
+      const xl = X, xr = X + (width || t.w), nl = leftNet(t), nr = rightNet(t);
       t.parts.forEach((p, i) => {
         const y = Y + t.lines[i];
+        if (width) {
+          // Stretched across the loop: every line runs from rail to rail.
+          const items = lineOf(p), gap = (width - items.reduce((a, q) => a + q.w, 0)) / (items.length + 1);
+          addSeg(nl, { x: xl, y: Y }, { x: xl, y }); addSeg(nr, { x: xr, y: Y }, { x: xr, y });
+          let x = xl;
+          items.forEach((q, k) => {
+            addSeg(k ? leftNet(q) : nl, { x, y }, { x: x + gap, y });
+            put(q, x + gap, y);
+            x += gap + q.w;
+          });
+          addSeg(nr, { x, y }, { x: xr, y });
+          return;
+        }
         const flushL = !!t.selL || p === t.hubL, flushR = !!t.selR || p === t.hubR;
         const both = flushL && flushR && t.w - p.w > 0.5;
         const off = flushL ? 0 : flushR ? t.w - p.w : (t.w - p.w) / 2;
@@ -2006,14 +2163,30 @@
         onto = { x: pl.x + A.x, y: pl.y + A.y + STEM };
       } else so = orientLeaf(loop.src, false);
       if (!so || so.jog) return false;
-      let bottom = loop.tree, sideL = null, sideR = null;
-      if (bottom.kind === 'series' && !bottom.tight && bottom.parts.length >= 3 && canStand(bottom.parts[0]) && canStand(bottom.parts[bottom.parts.length - 1])) {
-        sideL = bottom.parts[0]; sideR = bottom.parts[bottom.parts.length - 1];
-        const mid = bottom.parts.slice(1, -1);
-        bottom = mid.length === 1 ? mid[0] : { kind: 'series', parts: mid };
+      let bottom = loop.tree, sideL = null, sideR = null, topL = null, topR = null;
+      if (bottom.kind === 'series' && !bottom.tight) {
+        const parts = bottom.parts, n = parts.length;
+        const at = n === 3 && isLadder(parts[1]) ? 1 : n === 2 ? parts.findIndex(isLadder) : -1;
+        let mid = null;
+        if (n >= 3 && canStand(parts[0]) && canStand(parts[n - 1])) { sideL = parts[0]; sideR = parts[n - 1]; mid = parts.slice(1, -1); }
+        else if (at >= 0) {
+          // A ladder has the bottom to itself: a part in series with it
+          // stands on the side next to it, or, if it cannot be turned (a
+          // bench meter), sits beside the source with its sockets to the loop.
+          const first = parts[at - 1], last = parts[at + 1];
+          const canTop = (t) => !onto && view !== 'schematic' && t.kind === 'leaf' && !t.hub && !t.coil && facesDown(orientLeaf(reverseTree(t), false));
+          if ([first, last].every((t) => !t || canStand(t) || canTop(t))) {
+            if (first && canStand(first)) sideL = first; else topL = first || null;
+            if (last && canStand(last)) sideR = last; else topR = last || null;
+            mid = [parts[at]];
+          }
+        }
+        if (mid) bottom = mid.length === 1 ? mid[0] : { kind: 'series', parts: mid };
       }
       const row = bottom.kind === 'series' && !bottom.tight ? bottom.parts : [bottom];
       if (!row.every(measure)) return false;
+      // A ladder alone on the bottom is stretched from side to side.
+      const fill = row.length === 1 && row[0].fillW ? row[0] : null;
       // A coil is drawn in the row itself, or as the last line of a group in
       // the row, so the next loop has room beyond it.
       const coils = [];
@@ -2024,16 +2197,29 @@
       const oR = sideR && orientLeaf(reverseTree(sideR), true, 1);
       if ((sideL && !oL) || (sideR && !oR)) return false;
       const sideW = Math.max(oL ? oL.maxX - oL.minX : 0, oR ? oR.maxX - oR.minX : 0);
+      // Along the top the loop runs from right to left, so these are reversed.
+      const tops = [topL, topR].map((t) => (t ? reverseTree(t) : null));
+      const oT = tops.map((t) => t && orientLeaf(t, false));
+      // Each sits midway between the source and its corner.
+      const topW = Math.max(0, ...oT.map((o) => (o ? o.B.x - o.A.x + 2 * (Math.max(o.A.x - o.minX, o.maxX - o.B.x) + 40) : 0)));
       // Every gap (all equal) must clear the bodies on both sides of it.
-      let need = Math.max(cfg.gap, row[0].ext + 20, row[row.length - 1].ext + 20);
-      for (let i = 0; i < row.length - 1; i++) need = Math.max(need, row[i].ext + row[i + 1].ext + 20);
-      const W = Math.max(cfg.minW, (so.B.x - so.A.x) + 2 * cfg.gap + sideW, row.reduce((a, p) => a + p.w, 0) + need * (row.length + 1) + sideW);
+      let W = Math.max(cfg.minW, (so.B.x - so.A.x) + 2 * Math.max(cfg.gap, topW) + sideW, fill ? fill.fillW : spread(row).width + sideW);
       const lenL = oL ? oL.B.y - oL.A.y : 0, lenR = oR ? oR.B.y - oR.A.y : 0;
       // The source's ends reach the top of the loop by two short wires if
       // they face into it: a coil's, and a bench supply's sockets, which face
       // down from inside its box (their wires drop clear of the box first).
       const lead = onto ? STEM : view !== 'schematic' && so.A.dy > 0.5 && so.B.dy > 0.5 ? so.maxY - so.A.y + 16 : 0;
-      const H = Math.max(cfg.minH, Math.max(0, so.maxY - so.A.y - lead) + Math.max(...row.map((p) => p.up)) + cfg.gap, Math.max(lenL, lenR) + 2 * cfg.gap + cfg.labelUp);
+      const room = Math.max(0, so.maxY - so.A.y - lead, ...oT.map((o) => (o ? o.maxY - o.A.y : 0))) + Math.max(...row.map((p) => p.up)) + cfg.gap;
+      let H = Math.max(cfg.minH, room, Math.max(lenL, lenR) + 2 * cfg.gap + cfg.labelUp);
+      if (fill && !oL && !oR && !onto) {
+        // Nothing on the sides: the source and the lines are equally spaced rows.
+        const n = fill.lines.length;
+        H = Math.max(room, fill.lines[1] - fill.lines[0], Math.ceil(cfg.minH / n / 10) * 10);
+        fill.lines = fill.lines.map((_, i) => i * H);
+        fill.down = fill.lines[n - 1] + fill.parts[n - 1].down;
+      }
+      // A tall ladder is widened, so the drawing is not a narrow column.
+      if (fill) W = Math.max(W, Math.ceil(0.8 * (H + fill.lines[fill.lines.length - 1]) / 20) * 20);
       // Source, centered along the top.
       const XL = onto ? onto.x - (W - (so.B.x - so.A.x)) / 2 : originX, XR = XL + W;
       const Y0 = onto ? onto.y : 0, YB = Y0 + H;
@@ -2057,33 +2243,42 @@
       (function clear(t) { if (t.kind !== 'leaf') t.parts.forEach(clear); else if (t.info) t.info.corner = null; })(loop.tree);
       const dropL = cornerDrop(endLeaf(row[0], false), false, XL), dropR = cornerDrop(endLeaf(row[row.length - 1], true), true, XR);
       const sN = net(loop.src.c, loop.src.from), tN = net(loop.src.c, loop.src.to);
-      addSeg(sN, { x: XL, y: Y0 }, { x: xs, y: Y0 });
-      addSeg(tN, { x: xs + so.B.x - so.A.x, y: Y0 }, { x: XR, y: Y0 });
       // Sides: a single part centered, or a plain wire.
       const lNet = leftNet(bottom), rNet = rightNet(bottom);
+      const xe = xs + so.B.x - so.A.x;
+      if (oT[0]) {
+        const w = oT[0].B.x - oT[0].A.x, x = XL + (xs - XL - w) / 2;
+        putLeaf(tops[0], oT[0], x, Y0);
+        addSeg(lNet, { x: XL, y: Y0 }, { x, y: Y0 }); addSeg(sN, { x: x + w, y: Y0 }, { x: xs, y: Y0 });
+      } else addSeg(sN, { x: XL, y: Y0 }, { x: xs, y: Y0 });
+      if (oT[1]) {
+        const w = oT[1].B.x - oT[1].A.x, x = xe + (XR - xe - w) / 2;
+        putLeaf(tops[1], oT[1], x, Y0);
+        addSeg(tN, { x: xe, y: Y0 }, { x, y: Y0 }); addSeg(rNet, { x: x + w, y: Y0 }, { x: XR, y: Y0 });
+      } else addSeg(tN, { x: xe, y: Y0 }, { x: XR, y: Y0 });
       if (oL) {
         const y0 = Y0 + (H - lenL) / 2;
         lay.comps[sideL.c.id] = { x: XL - oL.A.x, y: y0 - oL.A.y, r: oL.r, f: oL.f };
         termAt.set(sideL.c.id + ':' + sideL.from, { x: XL, y: y0 }); termAt.set(sideL.c.id + ':' + sideL.to, { x: XL, y: y0 + lenL });
         addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: y0 }); addSeg(lNet, { x: XL, y: y0 + lenL }, { x: XL, y: YB + dropL });
-      } else addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
+      } else addSeg(oT[0] ? lNet : sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
       if (oR) {
         const y0 = Y0 + (H - lenR) / 2;
         lay.comps[sideR.c.id] = { x: XR - oR.A.x, y: y0 - oR.A.y, r: oR.r, f: oR.f };
         termAt.set(sideR.c.id + ':' + sideR.to, { x: XR, y: y0 }); termAt.set(sideR.c.id + ':' + sideR.from, { x: XR, y: y0 + lenR });
         addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: y0 }); addSeg(rNet, { x: XR, y: y0 + lenR }, { x: XR, y: YB + dropR });
-      } else addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
+      } else addSeg(oT[1] ? rNet : tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
       // The rest along the bottom, with equal gaps from corner to corner.
       // Equal lengths of wire between corners and parts (W leaves room for
       // bodies that reach past their terminals).
-      const gap = (W - row.reduce((a, p) => a + p.w, 0)) / (row.length + 1);
+      const gap = fill ? 0 : (W - row.reduce((a, p) => a + p.w, 0)) / (row.length + 1);
       let x = XL;
       const spans = [];
       row.forEach((p, i) => {
         if (i || !dropL) addSeg(i === 0 ? lNet : leftNet(p), { x, y: YB }, { x: x + gap, y: YB });
-        put(p, x + gap, YB);
+        put(p, x + gap, YB, fill ? W : 0);
         spans.push({ p, x: x + gap - p.ext, x2: x + gap + p.w + p.ext, y: YB + p.down });
-        x += gap + p.w;
+        x += gap + (fill ? W : p.w);
       });
       if (!dropR) addSeg(rNet, { x, y: YB }, { x: XR, y: YB });
       for (const leaf of coils) below.set(leaf.c.id, spans.filter((sp) => !holds(sp.p, leaf)));
@@ -2118,47 +2313,153 @@
       }
       graphs.set(nt, g);
     }
-    // Each junction goes where its wires are shortest: the point of its net
-    // nearest the ends it is wired to, never on a terminal or another junction.
+    // Each wire runs along its net's lines from one end to the other, so the
+    // drawing is the same however the net was wired, and wires that share a
+    // stretch are drawn as one line there. The junctions of each net go where
+    // its wires are shortest, at a branch or a corner if they can be: a
+    // rail's junctions end up at its branches, in the order the wires join
+    // them. `plan.conflicts` counts the pairs of wires that share a point
+    // without sharing an end (none, if the branches are stacked in the order
+    // they are wired), so that the caller can try other orders.
     const juncs = doc.components.filter((c) => c.type === 'junction');
-    const linked = (id) => doc.wires.flatMap((w) => w.a.c === id ? [w.b] : w.b.c === id ? [w.a] : []).map((e) => e.c + ':' + e.t);
-    const distFrom = new Map();
-    const distances = (g, k) => {
-      const key = k;
-      if (distFrom.has(key)) return distFrom.get(key);
-      const d = new Map([[k, 0]]), todo = [k];
-      while (todo.length) {
-        todo.sort((a, b) => d.get(b) - d.get(a));
-        const u = todo.pop(), n = g.get(u);
-        for (const v of n.nb) {
-          const nd = d.get(u) + Math.abs(g.get(v).p.x - n.p.x) + Math.abs(g.get(v).p.y - n.p.y);
-          if (!d.has(v) || nd < d.get(v) - 1e-9) { if (!d.has(v)) todo.push(v); d.set(v, nd); }
-        }
-      }
-      distFrom.set(key, d);
-      return d;
-    };
     const terminalKeys = new Set([...termAt.values()].map(keyOf));
+    const plan = { conflicts: 0, length: 0 };
+    const paths = new Map(), merged = new Set();
+    const juncNets = new Map();
     for (const c of juncs) {
-      const g = graphs.get(sp.netOf.get(c.id + ':j'));
-      if (!g || !g.size) return false;
-      let best = null;
-      for (const n of g.values()) if (!best || n.nb.size > best.nb.size) best = n;
-      termAt.set(c.id + ':j', best.p);
+      const nt = sp.netOf.get(c.id + ':j');
+      if (!graphs.has(nt) || !graphs.get(nt).size) return false;
+      if (!juncNets.has(nt)) juncNets.set(nt, []);
+      juncNets.get(nt).push(c);
     }
-    for (let round = 0; round < 3; round++) {
-      for (const c of juncs) {
-        const g = graphs.get(sp.netOf.get(c.id + ':j'));
-        const taken = new Set(juncs.filter((o) => o !== c).map((o) => keyOf(termAt.get(o.id + ':j'))));
-        const ends = linked(c.id).map((k) => termAt.get(k)).filter(Boolean).map(keyOf).filter((k) => g.has(k));
-        let best = null, bestCost = Infinity;
-        for (const [k, n] of g) {
-          if (taken.has(k) || terminalKeys.has(k)) continue;
-          let cost = -n.nb.size;
-          for (const e of ends) { const d = distances(g, e).get(k); cost += d === undefined ? 1e6 : d * 10; }
-          if (cost < bestCost - 1e-9) { bestCost = cost; best = n.p; }
+    // A long stretch can also take a junction at its middle.
+    for (const nt of juncNets.keys()) {
+      const g = graphs.get(nt);
+      for (const [k, n] of [...g]) for (const k2 of [...n.nb]) {
+        if (k >= k2) continue;
+        const q = g.get(k2).p, len = Math.abs(q.x - n.p.x) + Math.abs(q.y - n.p.y);
+        if (len < 40) continue;
+        const d = snap(len / 2), m = { x: n.p.x + Math.sign(q.x - n.p.x) * d, y: n.p.y + Math.sign(q.y - n.p.y) * d }, km = keyOf(m);
+        if (g.has(km)) continue;
+        g.set(km, { p: m, nb: new Set([k, k2]), mid: true });
+        n.nb.delete(k2); n.nb.add(km); g.get(k2).nb.delete(k); g.get(k2).nb.add(km);
+      }
+    }
+    for (const nt of new Set(doc.wires.map((w) => sp.netOf.get(w.a.c + ':' + w.a.t)))) {
+      const g = graphs.get(nt);
+      if (!g) continue;
+      const keys = [...g.keys()], index = new Map(keys.map((k, i) => [k, i])), N = keys.length;
+      const nodes = keys.map((k) => g.get(k));
+      // Paths along the lines, from every point the wires can start from.
+      const from = new Map();
+      const walk = (i) => {
+        if (from.has(i)) return from.get(i);
+        const prev = new Int16Array(N).fill(-2), queue = [i];
+        prev[i] = -1;
+        for (let h = 0; h < queue.length; h++) for (const nb of nodes[queue[h]].nb) { const j = index.get(nb); if (prev[j] === -2) { prev[j] = queue[h]; queue.push(j); } }
+        from.set(i, prev);
+        return prev;
+      };
+      const cache = new Map();
+      const pathOf = (i, j) => {
+        const key = i * N + j;
+        if (cache.has(key)) return cache.get(key);
+        const prev = walk(i), list = [], on = new Uint8Array(N);
+        let length = 0;
+        if (prev[j] !== -2) for (let k = j; k !== -1; k = prev[k]) {
+          if (list.length) length += Math.abs(nodes[k].p.x - nodes[list[list.length - 1]].p.x) + Math.abs(nodes[k].p.y - nodes[list[list.length - 1]].p.y);
+          list.push(k); on[k] = 1;
         }
-        if (best) termAt.set(c.id + ':j', best);
+        const path = { list: list.reverse(), on, length };
+        cache.set(key, path);
+        return path;
+      };
+      const mine = juncNets.get(nt) || [];
+      const slot = new Map(mine.map((c, i) => [c.id + ':j', i]));
+      // Wires of this net whose ends are both on its lines.
+      const wires = [];
+      for (const w of doc.wires) {
+        if (sp.netOf.get(w.a.c + ':' + w.a.t) !== nt) continue;
+        const ends = [w.a, w.b].map((e) => {
+          const key = e.c + ':' + e.t;
+          if (slot.has(key)) return { key, j: slot.get(key) };
+          const at = termAt.get(key);
+          return at && index.has(keyOf(at)) ? { key, at: index.get(keyOf(at)) } : null;
+        });
+        if (ends[0] && ends[1]) wires.push({ w, ends });
+      }
+      const spots = keys.map((k, i) => i).filter((i) => !terminalKeys.has(keys[i]));
+      // A junction reads best at a branch, then at a corner, then mid-wire.
+      const odd = nodes.map((n) => {
+        if (n.nb.size >= 3) return 0;
+        const [a, b] = [...n.nb].map((k) => g.get(k).p);
+        return n.mid || !b || Math.abs(a.x - b.x) < 1e-6 || Math.abs(a.y - b.y) < 1e-6 ? 12 : 4;
+      });
+      const place = new Array(mine.length).fill(-1);
+      const nodeOf = (end) => (end.at !== undefined ? end.at : place[end.j]);
+      const ready = (wire) => nodeOf(wire.ends[0]) >= 0 && nodeOf(wire.ends[1]) >= 0;
+      const shareEnd = (u, v) => u.ends.some((e) => v.ends.some((f) => e.key === f.key));
+      const pathFor = (wire) => pathOf(nodeOf(wire.ends[0]), nodeOf(wire.ends[1]));
+      // Cost of the wires whose ends are all placed: their length, then how
+      // many pairs with no end in common share a point of the drawing.
+      const cost = () => {
+        let conflicts = 0, length = 0;
+        const set = wires.filter(ready).map((wire) => ({ wire, path: pathFor(wire) }));
+        for (let i = 0; i < set.length; i++) {
+          const a = set[i];
+          if (!a.path.list.length || a.path.list.length < 2) { conflicts++; continue; }
+          length += a.path.length;
+          for (let j = 0; j < i; j++) {
+            const b = set[j];
+            if (!shareEnd(a.wire, b.wire) && a.path.list.some((k) => b.path.on[k])) conflicts++;
+          }
+        }
+        for (const i of place) if (i >= 0) length += odd[i];
+        return { conflicts, length };
+      };
+      const less = (a, b) => a.length < b.length - 1e-6 || (a.length < b.length + 1e-6 && a.conflicts < b.conflicts);
+      if (mine.length) {
+        if (spots.length < mine.length) return false;
+        let best = null, bestPlace = null;
+        if (Math.pow(spots.length, mine.length) <= 4000) {
+          // Every arrangement, dropping a partial one as soon as it is no better.
+          (function fill(j) {
+            if (j === mine.length) { const c = cost(); if (!best || less(c, best)) { best = c; bestPlace = place.slice(); } return; }
+            for (const i of spots) {
+              if (place.includes(i)) continue;
+              place[j] = i;
+              if (!best || less(cost(), best)) fill(j + 1);
+              place[j] = -1;
+            }
+          })(0);
+        } else {
+          // Too many to try them all: move one junction at a time while it helps.
+          mine.forEach((c, j) => { place[j] = spots.filter((i) => !place.includes(i)).sort((a, b) => nodes[b].nb.size - nodes[a].nb.size)[0]; });
+          best = cost();
+          for (let round = 0, moved = true; moved && round < 6; round++) {
+            moved = false;
+            for (let j = 0; j < mine.length; j++) {
+              const keep = place[j];
+              let at = keep;
+              for (const i of spots) {
+                if (place.includes(i)) continue;
+                place[j] = i;
+                const c = cost();
+                if (less(c, best)) { best = c; at = i; moved = true; }
+              }
+              place[j] = at;
+            }
+          }
+          bestPlace = place.slice();
+        }
+        bestPlace.forEach((i, j) => { place[j] = i; termAt.set(mine[j].id + ':j', nodes[i].p); });
+      }
+      const total = cost();
+      plan.conflicts += total.conflicts; plan.length += total.length;
+      const drawn = wires.map((wire) => ({ wire, path: pathFor(wire) }));
+      for (const a of drawn) {
+        paths.set(a.wire.w.id, a.path.list.map((i) => nodes[i].p));
+        if (drawn.some((b) => b !== a && !shareEnd(a.wire, b.wire) && a.path.list.some((i) => b.path.on[i]))) merged.add(a.wire.w.id);
       }
     }
     for (const c of juncs) {
@@ -2166,21 +2467,7 @@
       lay.comps[c.id] = { x: p.x, y: p.y, r: 0, f: false };
     }
     for (const w of doc.wires) {
-      lay.wires[w.id] = { pts: [] };
-      const P = termAt.get(w.a.c + ':' + w.a.t), Q = termAt.get(w.b.c + ':' + w.b.t);
-      const g = graphs.get(sp.netOf.get(w.a.c + ':' + w.a.t));
-      if (!P || !Q || !g) continue;
-      const start = keyOf(P), goal = keyOf(Q);
-      if (!g.has(start) || !g.has(goal)) continue;
-      const prev = new Map([[start, null]]);
-      const queue = [start];
-      while (queue.length && !prev.has(goal)) {
-        const k = queue.shift();
-        for (const nb of g.get(k).nb) if (!prev.has(nb)) { prev.set(nb, k); queue.push(nb); }
-      }
-      if (!prev.has(goal)) continue;
-      const path = [];
-      for (let k = goal; k; k = prev.get(k)) path.unshift(g.get(k).p);
+      const path = paths.get(w.id) || [];
       // Keep only the corners between the two ends.
       const corners = [];
       for (let i = 1; i < path.length - 1; i++) {
@@ -2188,8 +2475,14 @@
         const straight = (Math.abs(a.x - b.x) < 1e-6 && Math.abs(b.x - c.x) < 1e-6) || (Math.abs(a.y - b.y) < 1e-6 && Math.abs(b.y - c.y) < 1e-6);
         if (!straight) corners.push([b.x, b.y]);
       }
+      // A straight wire that runs along another needs a saved point to keep its line.
+      if (!corners.length && merged.has(w.id)) {
+        const a = path[0], b = path[path.length - 1];
+        corners.push([(a.x + b.x) / 2, (a.y + b.y) / 2]);
+      }
       lay.wires[w.id] = { pts: corners };
     }
+    sp.plan = plan;
     if (columns) {
       for (const c of doc.components) {
         const pl = lay.comps[c.id];
@@ -2201,10 +2494,24 @@
     return true;
   }
 
-  // Parallel branches can be stacked in any order, but wires joined straight
-  // onto a terminal (not through a junction) only draw cleanly when that order
-  // matches how they are joined: one wire must not run along another's rail.
-  // In the circuit diagram, try orders and keep the best actual drawing.
+  // Wires of the circuit diagram that are not drawn as laid out: saved bends
+  // that the renderer rejected, and wires between two ends in line that it
+  // could not draw straight. Either way it drew a way round.
+  function strayWires(doc) {
+    let n = 0;
+    const lay = doc.layouts.schematic;
+    for (const [id, route] of routeAll(doc, 'schematic')) {
+      const saved = (lay.wires[id] && lay.wires[id].pts) || [];
+      if (saved.length ? !route.pts.length : route.poly.length > 2 && (Math.abs(route.a.x - route.b.x) < 1e-6 || Math.abs(route.a.y - route.b.y) < 1e-6)) n++;
+    }
+    return n;
+  }
+
+  // Parallel branches can be stacked in any order, but the wires only follow
+  // the drawing when that order matches how they are joined: a rail's
+  // junctions, and wires joined straight onto a terminal, must meet the
+  // branches in turn. Try orders, first by the plan (which wires get a run of
+  // their own), then, in the circuit diagram, by the actual drawing.
   const isMeterLeaf = (p) => p.kind === 'leaf' && (p.c.type === 'voltmeter' || p.c.type === 'ohmmeter' || p.c.type === 'scope');
   function layoutBestSeriesParallel(doc, view, sp, deadline = Date.now() + 1200) {
     if (!layoutSeriesParallel(doc, view, sp)) return false;
@@ -2212,14 +2519,9 @@
     const groups = [];
     const walk = (t) => { if (t.kind === 'leaf') return; if (t.kind === 'parallel') groups.push(t); t.parts.forEach(walk); };
     for (const loop of sp.loops) walk(loop.tree);
-    if (view !== 'schematic' || !groups.length) return true;
+    if (!groups.length) return true;
     // Meters below the other branches read best, all else being equal.
     const meterPenalty = () => groups.reduce((n, g) => n + g.parts.reduce((m, p, i) => m + (isMeterLeaf(p) ? g.parts.slice(i + 1).filter((q) => !isMeterLeaf(q)).length : 0), 0), 0);
-    const judge = () => { const q = schematicQuality(doc); return { bad: q.defects, score: q.score + 300 * meterPenalty() }; };
-    const better = (a, b) => a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
-    let best = judge();
-    if (!best.bad) return true;
-    let bestLay = JSON.stringify({ comps: lay.comps, wires: lay.wires });
     const sig = (t) => t.kind === 'leaf' ? t.c.id : t.kind + '(' + t.parts.map(sig).join(',') + ')';
     const permutations = (list) => list.length <= 1 ? [list] : list.flatMap((x, i) => permutations(list.filter((_, k) => k !== i)).map((rest) => [x].concat(rest)));
     // The order in which the wires on each rail reach the branches, walking
@@ -2256,28 +2558,45 @@
       }
       return out;
     }
-    for (let pass = 0; pass < 2 && best.bad; pass++) {
-      for (const g of groups) {
-        const keep = g.parts.slice(), seen = new Set();
-        const orders = wiringOrders(g).concat(g.parts.length <= 4 ? permutations(keep) : [keep, keep.slice().reverse()].concat(keep.map((_, i) => keep.slice(i).concat(keep.slice(0, i)))));
-        let bestOrder = keep;
-        g.ordered = true;
-        for (const order of orders) {
-          if (Date.now() > deadline) break;
-          g.parts = order.slice();
-          if (!layoutSeriesParallel(doc, view, sp)) continue;
-          // Meters are re-sorted below their branch, so orders can repeat.
-          const key = g.parts.map(sig).join('|');
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const q = judge();
-          if (better(q, best)) { best = q; bestOrder = g.parts.slice(); bestLay = JSON.stringify({ comps: lay.comps, wires: lay.wires }); }
+    const snapshot = () => JSON.stringify({ comps: lay.comps, wires: lay.wires });
+    // Tries the orders of each group in turn, keeping an order only if `judge`
+    // (after a layout that worked) says it is better. Returns the best judged.
+    const search = (judge, better, best) => {
+      let bestLay = snapshot();
+      for (let pass = 0; pass < 2 && best.bad; pass++) {
+        for (const g of groups) {
+          const keep = g.parts.slice(), seen = new Set();
+          const orders = wiringOrders(g).concat(g.parts.length <= 4 ? permutations(keep) : [keep, keep.slice().reverse()].concat(keep.map((_, i) => keep.slice(i).concat(keep.slice(0, i)))));
+          let bestOrder = keep;
+          const wasOrdered = g.ordered;
+          g.ordered = true;
+          for (const order of orders) {
+            if (Date.now() > deadline || !best.bad) break;
+            g.parts = order.slice();
+            if (!layoutSeriesParallel(doc, view, sp)) continue;
+            // Meters are re-sorted below their branch, so orders can repeat.
+            const key = g.parts.map(sig).join('|');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const q = judge();
+            if (better(q, best)) { best = q; bestOrder = g.parts.slice(); bestLay = snapshot(); }
+          }
+          g.parts = bestOrder;
+          if (bestOrder === keep) g.ordered = wasOrdered;
         }
-        g.parts = bestOrder;
       }
-    }
-    const kept = JSON.parse(bestLay);
-    lay.comps = kept.comps; lay.wires = kept.wires; lay.ready = true;
+      const kept = JSON.parse(bestLay);
+      lay.comps = kept.comps; lay.wires = kept.wires; lay.ready = true;
+      return best;
+    };
+    // By the plan: wires with no run of their own, then meters out of place.
+    const planned = () => ({ bad: sp.plan.conflicts, score: 1000 * meterPenalty() + sp.plan.length / 100 });
+    const fewer = (a, b) => a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
+    search(planned, fewer, planned());
+    if (view !== 'schematic') return true;
+    // By the drawing: defects, and wires the renderer had to draw off the plan.
+    const drawn = () => { const q = schematicQuality(doc); return { bad: q.defects + strayWires(doc), score: q.score + 300 * meterPenalty() }; };
+    search(drawn, fewer, drawn());
     return true;
   }
 
@@ -2641,7 +2960,7 @@
   const api = {
     GRID, VIEWS, artFor, snap, xform, toLocal, xdir, mirror, terminalSwap, placementForSwap, sliderFraction, clearSpot, normRot, quarterTurn, placement, termWorld, terminalsLocal, localBounds, compBounds, svgTransform,
     wireRoute, routeAll, branchPoints, canMove, wirePoints, orthoRoute, nearestOnPoly, pointAtFraction, splitWire, generateLayout, placeInOtherViews,
-    resolveOverlaps, viewBounds, overlaps, tidy, tidyCost, schematicQuality, distributeRuns, seriesParallel, layoutSeriesParallel, layoutLogic
+    resolveOverlaps, viewBounds, overlaps, tidy, tidyCost, schematicQuality, strayWires, flowPieces, distributeRuns, seriesParallel, layoutSeriesParallel, layoutLogic
   };
   PPC.layout = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
