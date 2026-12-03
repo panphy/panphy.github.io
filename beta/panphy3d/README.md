@@ -40,9 +40,12 @@ Entry point: `beta/panphy3d.html`.
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
 | `fonts/` | The built-in text font (Figtree ExtraBold, OFL) |
+| `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
 ## Not obvious
 
+- The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`).
+  Keep the manual in step with the interface: its steps name tiles, tools and fields.
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is

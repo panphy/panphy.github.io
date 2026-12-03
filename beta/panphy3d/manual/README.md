@@ -1,0 +1,14 @@
+# PanPhy3D manual screenshots
+
+Nine light/dark WebP pairs illustrate `../manual.html`: five for the name tag walkthrough (`box`, `hole`, `round`, `text`, `export`), three for the Tip: revolve a pot section (`pot-outline`, `pot-solid`, `pot-hollow`) and one in the reference (`pot-pad`, the number pad). The local CSS and script follow the PanPhyMech manual: Spectrum surfaces, Contents, expandable reference topics and theme-aware screenshot zoom with focus restoration.
+
+Retake all of them whenever the app’s interface changes (a new tile, tool or panel) with `capture.mjs`, which drives the real app in headless Chrome at 1440 × 960 with the pointer and keyboard, and writes the WebP files here (quality 90). It needs Chrome and `cwebp`; serve the repository root first, then run it from there:
+
+```
+python3 -m http.server 8000
+node beta/panphy3d/manual/capture.mjs
+```
+
+Pass `tag` or `pot` to retake one group, `BASE=http://localhost:PORT` for another server and `CHROME=…` for another browser. Where jsDelivr cannot be reached, `CDN_DIR=…/node_modules` serves three, replicad and replicad-opencascadejs from npm packages of the pinned versions. The script uses a throwaway profile and software WebGL, and captures each pair from the same state, without notifications or the pointer over the model. It follows the manual’s own steps and numbers, and places its pointer by the 1440 × 960 layout, so a change to the layout or to the fit of the view needs its coordinates checked. Check every image against its caption and alt text, and update the HTML if the dimensions change.
+
+Verify step links, Contents, direct links to closed topics, keyboard closing and focus return, Actual size zoom and both themes at desktop and tablet widths. As a beta page, the manual is not cached and needs no `sw.js` entry.

@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="panphy3d/css/app.css">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
+  <link rel="stylesheet" href="/assets/manual-overlay.css">
+  <script src="/assets/manual-overlay.js" defer></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 
@@ -50,6 +52,7 @@
             </div>
           </div>
         </div>
+        <a href="panphy3d/manual.html" class="atool atool-quiet" data-icon="guide" title="Open the PanPhy3D manual" data-manual-overlay="PanPhy3D"><span>Manual</span></a>
         <button id="theme-button" type="button" data-panphy-theme-toggle="auto" aria-label="Toggle light/dark theme" title="Toggle light/dark theme"></button>
         <button type="button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
       </div>

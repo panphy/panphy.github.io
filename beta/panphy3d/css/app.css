@@ -71,6 +71,8 @@ button, input, select { font: inherit; color: inherit; }
 }
 .atool:hover, .atool[aria-expanded="true"] { background: var(--surface-3); }
 .atool .icon { width: 18px; height: 18px; color: var(--accent); }
+.atool-quiet { color: var(--ink-2); }
+.atool-quiet .icon { color: inherit; }
 .atool .icon-chevron { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-3); }
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 50; }
