@@ -1,8 +1,8 @@
 # PanPhy3D
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids, draw a flat shape
-(freehand too) and pull it up, or spin an outline about an upright axis; push and pull faces, round
-or chamfer edges by dragging, type exact sizes on a number pad beside the model, merge, subtract
+(freehand too) and pull it up, or revolve an outline about an upright axis, all the way round or
+part way; push and pull faces, round or chamfer edges by dragging, type exact sizes on a number pad beside the model, merge, subtract
 and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 
 ## How it is built
@@ -43,6 +43,8 @@ and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
+- A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
+  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled.
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.
