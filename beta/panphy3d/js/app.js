@@ -309,7 +309,9 @@ function activeSketch() {
 
 function opHandle(base, dir) {
   const value = state.live ? state.live.value : 0;
-  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true };
+  // Only its upper half and head grab it: a press at its foot reaches what it stands on, so a
+  // drawing can be dragged from its middle.
+  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true, grip: 0.5 };
 }
 
 function updateHandles() {
