@@ -32,7 +32,7 @@ export function planeFrom(point, normal) {
   return { o: mul(n, Math.round(dot(n, point) * 1e5) / 1e5), x: level, n };
 }
 
-export function planeY(plane) {
+function planeY(plane) {
   return cross(plane.n, plane.x);
 }
 

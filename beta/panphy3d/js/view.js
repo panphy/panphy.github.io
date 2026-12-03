@@ -648,7 +648,7 @@ export function createView(canvas) {
   return {
     camera, overlay, size, cam,
     invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft,
-    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, lineMaterial,
+    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
 }

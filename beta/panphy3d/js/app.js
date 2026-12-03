@@ -228,6 +228,7 @@ function refresh() {
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
     view.setBed(shownBed);
+    if (state.spin) showBoard();
   }
   view.setBodies(state.doc.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
@@ -317,7 +318,7 @@ view.onBeforeRender(() => {
 
 // The sizes of what is selected sit beside its handle. Tapping one opens the number pad, so an
 // exact value can be typed without a keyboard covering the model.
-const numpad = createNumpad($('numpad'), () => view.invalidate());
+const numpad = createNumpad($('numpad'), placeValues);
 let dims = []; // [{ name, value, min, max, apply }]
 
 // What the one selected edge measures: a length, a radius, or null for any other curve.
@@ -330,10 +331,6 @@ function dimList() {
   const s = state.sel;
   if (!state.ready || state.tool !== 'select') return [];
   const value = liveValue();
-  const setLive = (next) => {
-    liveSet(next);
-    liveCommit();
-  };
   if (s.type === 'edges') {
     // A rounded edge is no longer the edge that was measured.
     const size = value === 0 ? edgeSize() : null;
@@ -352,8 +349,9 @@ function renderDims() {
   const root = $('dims');
   if (root.children.length !== dims.length || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
     root.replaceChildren(...dims.map((dim, i) => {
+      // The spaces are for the chip's spoken name; its layout does not show them.
       const chip = h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
-        h('span', { class: 'dim-name' }, dim.name), h('span', { class: 'dim-value' }), h('span', { class: 'dim-unit' }, 'mm'));
+        h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
       chip.addEventListener('click', () => {
         const now = dims[i];
         if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
@@ -380,7 +378,8 @@ function besideHandle(item, el) {
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
 }
 
-view.onBeforeRender(() => {
+// Places what floats over the model: before every frame, and as the number pad opens or closes.
+function placeValues() {
   // The button that spins an outline placed corner by corner sits by its last corner.
   const go = $('btn-spin');
   const poly = state.poly;
@@ -398,7 +397,8 @@ view.onBeforeRender(() => {
   if (!item) return;
   if (!chips.hidden) besideHandle(item, chips);
   if (numpad.isOpen()) besideHandle(item, $('numpad'));
-});
+}
+view.onBeforeRender(placeValues);
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -500,6 +500,12 @@ function settle(live) {
   scheduleSave();
 }
 
+// A typed value: set and written into the history.
+function setLive(value) {
+  liveSet(value);
+  liveCommit();
+}
+
 async function liveCommit() {
   const live = state.live;
   if (!live) return;
@@ -524,13 +530,21 @@ function endLive() {
 // Where a new solid lands: on the bed under the middle of the view, clear of what is there.
 function landingSpot() {
   const bed = state.doc.bed;
-  let x = Math.max(-bed.w / 2, Math.min(bed.w / 2, G.snapTo(view.cam.target.x, 5)));
-  const y = Math.max(-bed.d / 2, Math.min(bed.d / 2, G.snapTo(view.cam.target.y, 5)));
-  const taken = (px) => state.doc.bodies.some((b) => {
+  const onBed = (value, half) => Math.max(-half, Math.min(half, G.snapTo(value, 5)));
+  const start = onBed(view.cam.target.x, bed.w / 2);
+  let x = start;
+  let y = onBed(view.cam.target.y, bed.d / 2);
+  const taken = () => state.doc.bodies.some((b) => {
     const box = meshOf(b).bbox;
-    return Math.abs((box[0] + box[3]) / 2 - px) < 2 && Math.abs((box[1] + box[4]) / 2 - y) < 2;
+    return Math.abs((box[0] + box[3]) / 2 - x) < 2 && Math.abs((box[1] + box[4]) / 2 - y) < 2;
   });
-  for (let i = 0; i < 12 && taken(x); i++) x += 30;
+  // Taken spots are passed to the right; at the edge of the bed the next row starts, toward the front.
+  for (let i = 0; i < 60 && taken(); i++) {
+    x += 30;
+    if (x <= bed.w / 2) continue;
+    x = start;
+    y = y - 30 < -bed.d / 2 ? bed.d / 2 : y - 30;
+  }
   return [x, y];
 }
 
@@ -637,22 +651,24 @@ function setEdgeSize(value) {
 
 // Spin: an outline beside the axis becomes a solid of revolution standing where the axis is.
 function addSpin(pts, closed, smooth) {
-  const at = state.spin.at;
+  // The tool can be left while the kernel works, so its axis and view are read now.
+  const spin = state.spin;
   return run(async () => {
     endLive();
     let mesh;
     try {
-      mesh = await op('spin', { pts, closed, smooth, at });
+      mesh = await op('spin', { pts, closed, smooth, at: spin.at });
     } catch {
       return toast('That outline cannot be spun into a solid.');
     }
     const made = { id: newId(), name: nextName('Solid'), color: nextColor(), key: mesh.key, prim: null };
-    const { yaw, pitch } = state.spin.back;
     state.sel = { type: 'bodies', ids: [made.id] };
-    setTool('select', false);
+    const here = state.spin === spin;
+    if (here) setTool('select', false);
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
     // Back to the angle the model was seen from, with the new solid in view.
-    return view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw, pitch });
+    if (here) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw: spin.back.yaw, pitch: spin.back.pitch });
+    return undefined;
   });
 }
 
@@ -768,10 +784,8 @@ function setTool(tool, redraw = true) {
     const [x, y] = landingSpot();
     const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
     const at = [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
-    const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
     state.spin = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back: view.pose() };
-    view.setBoard({ at, half, height: half * 1.5 });
-    view.faceOn([at[0] - half, at[1], 0, at[0] + half, at[1], half * 1.5]);
+    view.faceOn(showBoard());
   }
   state.tool = tool;
   state.poly = null;
@@ -782,6 +796,14 @@ function setTool(tool, redraw = true) {
     updateHandles();
     updateChrome();
   }
+}
+
+// The Spin tool's drawing board, as wide as the bed and across the axis. Returns the box it fills.
+function showBoard() {
+  const [x, y] = state.spin.at;
+  const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
+  view.setBoard({ at: [x, y], half, height: half * 1.5 });
+  return [x - half, y, 0, x + half, y, half * 1.5];
 }
 
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
@@ -1041,6 +1063,7 @@ function polyClose(ring = false) {
     if (poly.pts.length >= 2 && spinOutline(poly.pts, ring, false, 0)) {
       state.poly = null;
       view.setDraft(null);
+      updateChrome();
     }
     return undefined;
   }
@@ -1547,7 +1570,7 @@ function groupCards(ids) {
 
 const liveValue = () => (state.live ? state.live.value : 0);
 function liveField(text, min, title) {
-  return numField({ label: text, title, min, max: 2000, get: liveValue, set: (value) => { liveSet(value); liveCommit(); } });
+  return numField({ label: text, title, min, max: 2000, get: liveValue, set: setLive });
 }
 
 function inspectorCards() {
@@ -1561,12 +1584,15 @@ function inspectorCards() {
     const setStyle = (chamfer) => {
       state.sel = { ...state.sel, chamfer };
       for (const sync of syncs) sync();
-      if (state.live && state.live.value) { liveSet(state.live.value); liveCommit(); }
+      renderDims();
+      if (state.live && state.live.value) setLive(state.live.value);
     };
     const size = edgeSize();
+    // A solid with its own dimensions grows about its middle, as its Size fields do.
+    const moves = body(s.bodyId).prim ? undefined : 'Moves the flat face at one end of the edge';
     const length = size && numField({
       label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
-      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : 'Moves the flat face at one end of the edge',
+      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : moves,
       get: () => (edgeSize() || size).value, set: setEdgeSize, disabled: () => liveValue() !== 0
     });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`),
