@@ -788,6 +788,7 @@ function addText() {
     endLive();
     setTool('select', false);
     const p = { ...TEXT_DEFAULT, font: lastFont };
+    if (!(await fontReady(p.font))) p.font = '';
     let mesh;
     try {
       mesh = await op('prim', { kind: 'text', p, steps: [] });
@@ -863,12 +864,16 @@ function setPrim(id, name, value) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
+    if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
+      toast(`The font ${p.font} could not be loaded. Check the connection and try again.`);
+      return renderInspector();
+    }
     let mesh;
     try {
       mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
     } catch (error) {
       if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
-      const missing = b.prim.kind === 'text' && p.font && !fonts.includes(p.font);
+      const missing = b.prim.kind === 'text' && !fontKnown(p.font);
       toast(missing ? `Add the font ${p.font} to change this text.`
         : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
           : 'That angle cannot be made from this outline.');
@@ -1997,20 +2002,51 @@ function textField({ label: text, get, set, max = TEXT_MAX, title }) {
   return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title }, text), input);
 }
 
-// Fonts for text: the built-in one, those added, and a way to add another.
+// Fonts for text: the built-in ones, those added, and a way to add another. Figtree is the
+// kernel's own; the other built-in fonts are fetched the first time they are used. All are the
+// site's OFL fonts as static TTFs with overlapping outlines removed (see fonts/).
+const BUILT_IN_FONTS = [
+  ['', 'Figtree', null],
+  ['DM Serif Display', 'DM Serif Display', 'dm-serif-display-400-latin.ttf'],
+  ['IBM Plex Mono', 'IBM Plex Mono', 'ibm-plex-mono-600-latin.ttf'],
+  ['Manrope', 'Manrope', 'manrope-800-latin.ttf'],
+  ['Unbounded', 'Unbounded', 'unbounded-700-latin.ttf']
+];
 const fonts = []; // names of the fonts added, in the order they were added
+const builtInLoads = new Map(); // name -> promise of whether the kernel has it
 let lastFont = ''; // the font new text is made in
+const builtInFont = (name) => BUILT_IN_FONTS.find(([value]) => value === name);
+const fontKnown = (name) => !name || fonts.includes(name) || Boolean(builtInFont(name));
+
+// Makes sure the kernel has a font before text is made in it. Returns false if it cannot be had:
+// a built-in one that would not download, or an added one that is not on this device.
+function fontReady(name) {
+  const built = builtInFont(name);
+  if (!name || !built || !built[2]) return Promise.resolve(!name || fonts.includes(name) || Boolean(built));
+  if (!builtInLoads.has(name)) {
+    builtInLoads.set(name, fetch(new URL(`../fonts/${built[2]}`, import.meta.url))
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('FONT_FETCH'))))
+      .then((data) => kernel.call('font', { name, data }))
+      .then(() => true, () => {
+        builtInLoads.delete(name);
+        return false;
+      }));
+  }
+  return builtInLoads.get(name);
+}
+
 function fontPicker(id) {
   const fid = `field-${++fieldCount}`;
   const current = () => (body(id) && body(id).prim && body(id).prim.p.font) || '';
+  const added = h('optgroup', { label: 'Added' }, ...fonts.map((name) => h('option', { value: name }, name)));
   const select = h('select', { id: fid, class: 'bed-select' },
-    h('option', { value: '' }, 'Figtree (built in)'),
-    ...fonts.map((name) => h('option', { value: name }, name)),
+    h('optgroup', { label: 'Built in' }, ...BUILT_IN_FONTS.map(([value, label]) => h('option', { value }, label))),
+    fonts.length ? added : null,
     h('option', { value: '+' }, 'Add a font…'));
   const sync = () => {
     const name = current();
     // A font that is not here (a model from another device) still shows by name.
-    if (name && !fonts.includes(name) && ![...select.options].some((o) => o.value === name)) select.insertBefore(h('option', { value: name }, `${name} (not added)`), select.lastChild);
+    if (!fontKnown(name) && ![...select.options].some((o) => o.value === name)) select.insertBefore(h('option', { value: name }, `${name} (not added)`), select.lastChild);
     select.value = name;
   };
   select.addEventListener('change', () => {
@@ -2047,7 +2083,7 @@ async function fontChosen(file) {
   if (file.size > FONT_LIMIT) return void toast('That font file is too large (the limit is 10 MB).');
   const data = await file.arrayBuffer();
   let name = file.name.replace(/\.(ttf|otf|woff)$/i, '').trim().slice(0, 40) || 'Font';
-  if (fonts.includes(name)) name = `${name} ${fonts.length + 1}`;
+  if (fonts.includes(name) || builtInFont(name)) name = `${name} ${fonts.length + 2}`;
   const added = await addFont(name, data.slice(0));
   if (!added) return void toast('That file is not a font this app can read. Use a TTF, OTF or WOFF file.');
   const stored = await fontStore.load();
