@@ -60,7 +60,8 @@ Entry point: `beta/panphy3d.html`.
   through the middle of the model (`showUpright`); Turn takes any angle, and Round edges rounds
   or chamfers every edge of the selection except the seams of round faces.
 - Actions live on the toolbar and the inspector only describes the selection. When the toolbar
-  would wrap, Repeat, Align and Turn fold into its More menu, then Mirror too (`fitToolbar`).
+  would wrap, Repeat, Align, Turn and Round edges fold into its More menu, then Mirror, Hollow
+  and Place on the bed in turn (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

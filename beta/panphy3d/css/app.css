@@ -82,7 +82,8 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button strong .axis { display: inline-block; width: 1.2em; margin: 0; font-family: var(--font-mono); font-size: inherit; font-weight: 700; }
 .menu[hidden] { display: none; }
 /* When the toolbar would wrap, Repeat, Align and Turn fold into the More menu. */
-.tool-more, .toolbar.is-compact .tool-wide, .toolbar.is-compact-2 .tool-wide-2 { display: none; }
+.tool-more, .toolbar.is-compact .tool-wide, .toolbar.is-compact-2 .tool-wide-2, .toolbar.is-compact-3 .tool-wide-3,
+.toolbar.is-compact-4 .tool-wide-4 { display: none; }
 .toolbar.is-compact .tool-more { display: block; }
 .menu-left { left: 0; right: auto; }
 .draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
