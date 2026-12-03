@@ -1,9 +1,11 @@
 # PanPhy3D
 
-A beginner's 3D modeling app for 3D printing, in millimeters: add solids, draw a flat shape
-(freehand too) and pull it up, or revolve an outline about an upright axis, all the way round or
-part way; push and pull faces, round or chamfer edges by dragging, type exact sizes on a number pad beside the model, merge, subtract
-and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
+A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
+people add too), draw a flat shape (freehand too) and pull it up, or revolve an outline about an
+upright axis, all the way round or part way; push and pull faces, round or chamfer edges by
+dragging, type exact sizes on a number pad beside the model, hollow, mirror, align and repeat
+objects, merge, subtract and intersect, check what would not print, then export STL, 3MF or STEP.
+Entry point: `beta/panphy3d.html`.
 
 ## How it is built
 
@@ -24,7 +26,7 @@ and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
 - **Files.** `.pp3d` is JSON holding each body's BREP text; the same data is autosaved to
-  IndexedDB. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
+  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
 
 | File | Holds |
 | --- | --- |
@@ -34,7 +36,8 @@ and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
 | `js/numpad.js` | The number pad |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
-| `js/files.js` | STL, 3MF, download, autosave |
+| `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `fonts/` | The built-in text font (Figtree ExtraBold, OFL) |
 
 ## Not obvious
 
@@ -45,6 +48,14 @@ and intersect, then export STL, 3MF or STEP. Entry point: `beta/panphy3d.html`.
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
 - A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
   at the origin of its matrix, so its angle can be changed until it is reshaped or scaled.
+- Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
+  outline that overlaps or crosses itself, which variable fonts often have (screens fill them
+  anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in font is a static
+  instance of the site's Figtree at weight 800 with its overlaps removed: fontTools'
+  `instantiateVariableFont(..., overlap=OverlapMode.REMOVE)`, which needs skia-pathops.
+- A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
+  (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
+  turn and move.
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

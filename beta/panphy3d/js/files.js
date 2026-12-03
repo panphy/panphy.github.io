@@ -201,6 +201,16 @@ async function transact(mode, work) {
   }
 }
 
+// Fonts the person added for text, as [{ name, data }], kept beside the model.
+export const fontStore = {
+  async load() {
+    try { return (await transact('readonly', (store) => store.get('fonts'))) || []; } catch { return []; }
+  },
+  async save(list) {
+    try { await transact('readwrite', (store) => store.put(list, 'fonts')); } catch { /* not remembered */ }
+  }
+};
+
 // Storage can be unavailable (private windows): the app then simply does not remember the model.
 export const autosave = {
   async load() {

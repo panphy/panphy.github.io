@@ -9,7 +9,7 @@ const WASM_URL = 'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist
 
 const kernel = opencascade({ locateFile: () => WASM_URL, print() {}, printErr() {} }).then((oc) => {
   replicad.setOC(oc);
-  return createKernel(replicad);
+  return createKernel(replicad, { font: new URL('../fonts/figtree-800-latin.ttf', import.meta.url).href });
 });
 
 self.onmessage = async ({ data }) => {

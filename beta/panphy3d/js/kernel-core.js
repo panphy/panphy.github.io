@@ -24,7 +24,8 @@ export const PRIM_DEFAULTS = {
   prism: { sides: 6, dia: 20, h: 10 }
 };
 
-export function createKernel(r) {
+// font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
+export function createKernel(r, { font } = {}) {
   const shapes = new Map();
   let nextKey = 1;
 
@@ -58,8 +59,36 @@ export function createKernel(r) {
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
       case 'revolve': return revolved(p);
+      case 'text': return lettering(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
+  // height of a capital letter in millimeters, h the height of the letters.
+  // font: the name of a font added with the font operation; the built-in one by default.
+  function lettering({ text, size, h, font: family }) {
+    const f = r.getFont(family ? `user:${family}` : 'default');
+    if (!f) throw new Error('NO_FONT');
+    const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
+    const solid = r.textBlueprints(text, { fontSize: size / cap, fontFamily: family ? `user:${family}` : 'default' }).sketchOnPlane('XY').extrude(h);
+    // A letter drawn as outlines that overlap or cross themselves (common in variable fonts, where
+    // screens fill them anyway) cannot be a solid. The built-in font has its overlaps removed.
+    const check = new (r.getOC().BRepCheck_Analyzer)(solid.wrapped, true, false);
+    const valid = check.IsValid();
+    check.delete();
+    if (!valid) throw new Error('BAD_TEXT');
+    const [[x0, y0], [x1, y1]] = boundsOf(solid);
+    return solid.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, 0]);
+  }
+  let fontLoad = null;
+  function loadFont() {
+    if (!font) throw new Error('NO_FONT');
+    fontLoad ||= r.loadFont(font).catch((error) => {
+      fontLoad = null;
+      throw error;
+    });
+    return fontLoad;
   }
 
   // An outline beside the z axis, revolved about it by angle degrees, starting on the +x side and
@@ -89,7 +118,8 @@ export function createKernel(r) {
     return dip < 0 ? solid.translateZ(-dip) : solid;
   }
 
-  // Steps: { t: [x, y, z] } moves, { r: { angle, axis, center } } turns, { s: { k, center } } scales.
+  // Steps: { t: [x, y, z] } moves, { r: { angle, axis, center } } turns, { s: { k, center } } scales,
+  // { m: { normal, origin } } mirrors across a plane.
   // replicad's transforms delete their source, so they always work on a clone.
   function transformed(shape, steps) {
     let out = shape.clone();
@@ -97,6 +127,7 @@ export function createKernel(r) {
       if (step.t) out = out.translate(step.t);
       else if (step.r) out = out.rotate(step.r.angle, step.r.center, step.r.axis);
       else if (step.s) out = out.scale(step.s.k, step.s.center);
+      else if (step.m) out = out.mirror(step.m.normal, step.m.origin);
     }
     return out;
   }
@@ -376,6 +407,22 @@ export function createKernel(r) {
       return emit(out);
     },
 
+    // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
+    hollow({ key, face, wall }) {
+      const base = get(key);
+      if (!base.faces[face]) throw new Error('NO_FACE');
+      return emit(base.clone().shell({ thickness: wall, filter: { find: (shape) => [shape.faces[face]] } }));
+    },
+
+    // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,
+    // so that it stays the default.
+    async font({ name, data }) {
+      await loadFont();
+      const added = await r.loadFont(data, `user:${name}`, true);
+      if (!added || !added.glyphs || !added.glyphs.length) throw new Error('BAD_FONT');
+      return { result: name };
+    },
+
     xform({ key, steps }) {
       return emit(transformed(get(key), steps));
     },
@@ -431,6 +478,7 @@ export function createKernel(r) {
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     try {
+      if (op === 'prim' && args && args.kind === 'text') await loadFont();
       return await ops[op](args || {});
     } catch (error) {
       if (error instanceof Error) throw error;

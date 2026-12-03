@@ -244,7 +244,28 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .insp-head { display: flex; align-items: center; gap: 12px; }
 .insp-swatch { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 10px; background: var(--c, var(--surface-2)); border: 1px solid var(--line); }
 .insp-kind { margin: 0 0 1px; }
-.insp-title { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 1rem; letter-spacing: -0.02em; }
+.insp-names { flex: 1; min-width: 0; }
+.insp-title {
+  display: block; width: 100%; min-height: 32px; margin: 0 0 0 -6px; padding: 2px 6px; border: 1px solid transparent; border-radius: 8px; background: none;
+  font-family: var(--font-display); font-weight: 500; font-size: 1rem; letter-spacing: -0.02em; text-overflow: ellipsis;
+}
+.insp-title:hover { border-color: var(--line-strong); }
+.insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
+.text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
+.text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
+.align-grid { display: grid; grid-template-columns: 18px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
+.align-grid .btn-secondary { padding: 0 4px; font-size: 0.78rem; }
+.print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
+.print-issue[hidden] { display: none; }
+.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.issue { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
+.issue:hover { background: var(--surface-3); }
+.issue-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.issue-text { flex: none; color: var(--danger); font-weight: 600; }
+.icard[hidden] { display: none; }
+.btn-secondary[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--surface-3)); }
+.seg + div, .icard > div + .btn-secondary { margin-top: 8px; }
 
 .field { padding: 7px 0; }
 .field + .field { border-top: 1px solid var(--line); }
