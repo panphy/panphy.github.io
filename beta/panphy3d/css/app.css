@@ -74,11 +74,21 @@ button, input, select { font: inherit; color: inherit; }
 .atool .icon-chevron { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-3); }
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 50; }
-.menu button { display: block; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 0.9rem; }
-.menu button:hover, .menu button:focus-visible { background: var(--accent-soft); }
-.menu button:disabled { opacity: 0.4; cursor: default; background: transparent; }
-.menu button strong { display: block; font-weight: 650; }
-.menu button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
+.menu > button { display: block; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 0.9rem; }
+.menu > button:hover, .menu > button:focus-visible { background: var(--accent-soft); }
+.menu > button:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.menu > button strong { display: block; font-weight: 650; }
+.menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
+.menu > button strong .axis { display: inline-block; width: 1.2em; margin: 0; font-family: var(--font-mono); font-size: inherit; font-weight: 700; }
+.menu[hidden] { display: none; }
+/* When the toolbar would wrap, Repeat, Align and Turn fold into the More menu. */
+.tool-more, .toolbar.is-compact .tool-wide, .toolbar.is-compact-2 .tool-wide-2 { display: none; }
+.toolbar.is-compact .tool-more { display: block; }
+.menu-left { left: 0; right: auto; }
+.menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
+.menu-panel .seg { margin: 4px 0; }
+.btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.88rem; cursor: pointer; }
+.btn-primary:hover { filter: brightness(1.06); }
 #menu-export { min-width: 250px; }
 
 /* ---------- Panes ---------- */
@@ -265,7 +275,6 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .issue-text { flex: none; color: var(--danger); font-weight: 600; }
 .icard[hidden] { display: none; }
 .btn-secondary[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--surface-3)); }
-.seg + div, .icard > div + .btn-secondary { margin-top: 8px; }
 
 .field { padding: 7px 0; }
 .field + .field { border-top: 1px solid var(--line); }
@@ -312,7 +321,6 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .mini-tool:disabled { opacity: 0.4; cursor: default; }
 .mini-tool.danger, .mini-tool.danger .icon { color: var(--danger); }
 .mini-tool.danger:hover { background: var(--danger-soft); }
-.turn-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 42px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: 0.84rem; cursor: pointer; }
 .btn-secondary:hover { border-color: var(--accent); background: var(--surface-3); }
 .btn-secondary .axis { font-family: var(--font-mono); font-weight: 700; }

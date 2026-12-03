@@ -1109,7 +1109,10 @@ function tap(pos, touch, shift) {
     const hit = view.pick(pos.x, pos.y);
     setTool('select');
     if (kind === 'hollow') {
-      if (hit && ids.length === 1 && hit.id === ids[0]) hollowBody(hit.id, hit.face, hollowWall);
+      const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+      if (!b) return undefined;
+      select({ type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point: hit.point.toArray(), n: G.planeFrom(hit.point.toArray(), hit.normal.toArray()).n });
+      openHollowPad();
       return undefined;
     }
     if (hit && ids.length && !ids.includes(hit.id)) combine(kind, [...ids, hit.id]);
@@ -1823,15 +1826,120 @@ function axisRow(axis, buttons) {
     })];
 }
 
-function mirrorCard(ids) {
-  const sides = { x: 'right', y: 'back', z: 'top' };
-  const row = h('div', { class: 'turn-row' });
-  for (const axis of ['x', 'y', 'z']) {
-    const button = h('button', { type: 'button', class: 'btn-secondary', title: `A mirrored copy beside the ${sides[axis]} side`, html: `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span>` });
-    button.addEventListener('click', () => mirrorCopies(ids(), axis));
-    row.append(button);
-  }
-  return card('Mirror', row);
+// The Repeat and Align panels under their toolbar buttons, built each time one opens. Their fields
+// keep their own syncs, apart from the inspector's.
+function panel(build) {
+  const saved = syncs;
+  syncs = [];
+  const children = build();
+  const own = syncs;
+  syncs = saved;
+  return { children, sync: () => { for (const sync of own) sync(); } };
+}
+
+function drawRepeatPanel(root = $('menu-repeat')) {
+  const draw = () => {
+    const { children, sync } = panel(() => {
+      const ring = repeat.mode === 'ring';
+      const go = h('button', { type: 'button', class: 'btn-primary' }, 'Repeat');
+      go.addEventListener('click', () => {
+        closeMenus();
+        const [id] = selectedIds();
+        if (id != null) repeatCopies(id);
+      });
+      return [
+        segmented([['row', 'Row'], ['ring', 'Ring']], () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
+        numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } }),
+        ...(ring ? [
+          numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
+          numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
+        ] : [
+          numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
+          segmented([['x', 'Along X'], ['y', 'Along Y']], () => repeat.along, (value) => { repeat.along = value; draw(); })
+        ]),
+        h('div', {}, go)
+      ];
+    });
+    root.replaceChildren(...children);
+    sync();
+  };
+  draw();
+}
+
+function drawAlignPanel(root = $('menu-align')) {
+  const ids = () => selectedIds();
+  const go = (axis, at) => () => alignBodies(ids(), axis, at);
+  root.classList.add('menu-panel');
+  root.replaceChildren(h('div', { class: 'align-grid' },
+    ...axisRow('x', [['Left', go('x', 0)], ['Center', go('x', 0.5)], ['Right', go('x', 1)]]),
+    ...axisRow('y', [['Front', go('y', 0)], ['Center', go('y', 0.5)], ['Back', go('y', 1)]]),
+    ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)]])));
+}
+
+// The More menu, when the toolbar is too narrow for Repeat, Align and Turn: a list, and then the
+// chosen one's panel in the same place.
+function drawMoreMenu() {
+  const root = $('menu-more');
+  root.classList.remove('menu-panel');
+  const n = selectedIds().length;
+  const item = (text, enabled, open) => {
+    const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, text));
+    button.disabled = !enabled;
+    button.addEventListener('click', open);
+    return button;
+  };
+  const turns = () => {
+    root.replaceChildren(...['x', 'y', 'z'].map((axis) => {
+      const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()), ` Turn 90° about ${axis.toUpperCase()}`));
+      button.addEventListener('click', () => {
+        closeMenus();
+        const ids = selectedIds();
+        if (ids.length) transformBodies(ids, turnAbout(centerOf(ids), AXES[axis], 90));
+      });
+      return button;
+    }));
+  };
+  const mirrors = () => {
+    root.replaceChildren(...[...$('menu-mirror').children].map((source) => {
+      const button = source.cloneNode(true);
+      button.addEventListener('click', () => {
+        closeMenus();
+        mirrorCopies(selectedIds(), button.dataset.mirror);
+      });
+      return button;
+    }));
+  };
+  const folded = document.querySelector('.toolbar').classList.contains('is-compact-2');
+  root.replaceChildren(
+    ...(folded ? [item('Mirror…', n >= 1, mirrors)] : []),
+    item('Repeat…', n === 1, () => { root.classList.add('menu-panel'); drawRepeatPanel(root); }),
+    item('Align…', n >= 2, () => drawAlignPanel(root)),
+    item('Turn 90°…', n >= 1, turns));
+}
+
+// Folds Repeat, Align and Turn into More whenever the toolbar would otherwise wrap.
+function fitToolbar() {
+  const bar = document.querySelector('.toolbar');
+  const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
+  bar.classList.remove('is-compact', 'is-compact-2');
+  if (tops() > 1) bar.classList.add('is-compact');
+  if (tops() > 1) bar.classList.add('is-compact-2');
+}
+
+// Hollow from the toolbar: with a face selected, the number pad opens for the wall at once;
+// with one object selected, the next tap chooses the face to leave open.
+function hollowButton() {
+  const s = state.sel;
+  if (s.type === 'face') return openHollowPad();
+  if (selectedIds().length !== 1) return undefined;
+  setTool(state.tool === 'pick-hollow' ? 'select' : 'pick-hollow');
+  return undefined;
+}
+
+function openHollowPad() {
+  renderDims();
+  const dim = dims.find((d) => d.name === 'Hollow');
+  if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });
 }
 
 // A menu of common beds; a size typed in that matches none shows as Custom.
@@ -1970,54 +2078,14 @@ function bodyCards(id) {
     numField({ label: 'Z', title: 'Height of the underside above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
     onBed);
 
-  const turns = h('div', { class: 'turn-row' });
-  for (const axis of ['x', 'y', 'z']) {
-    const button = h('button', { type: 'button', class: 'btn-secondary', title: `Turn 90° about the ${axis.toUpperCase()} axis`, html: `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span><span>90°</span>` });
-    button.addEventListener('click', () => transformBodies([id], turnAbout(centerOf([id]), AXES[axis], 90)));
-    turns.append(button);
-  }
-
   const head = h('section', { class: 'icard icard-top' },
     h('div', { class: 'insp-head' }, swatch, h('div', { class: 'insp-names' }, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
-
-  const pickFace = h('button', { type: 'button', class: 'btn-secondary' }, 'Choose the open face');
-  pickFace.addEventListener('click', () => {
-    setTool(state.tool === 'pick-hollow' ? 'select' : 'pick-hollow');
-    for (const sync of syncs) sync();
-  });
-  syncs.push(() => pickFace.setAttribute('aria-pressed', String(state.tool === 'pick-hollow')));
-  const hollow = card('Hollow', numField({ label: 'Wall', min: 0.4, max: 100, title: 'Thickness of the walls left', get: () => hollowWall, set: (value) => { hollowWall = value; } }), pickFace);
-
-  const repeatFields = h('div');
-  const drawRepeat = () => {
-    const ring = repeat.mode === 'ring';
-    repeatFields.replaceChildren(
-      numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } }),
-      ...(ring ? [
-        numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
-        numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
-      ] : [
-        numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
-        segmented([['x', 'Along X'], ['y', 'Along Y']], () => repeat.along, (value) => { repeat.along = value; for (const sync of syncs) sync(); })
-      ]));
-  };
-  drawRepeat();
-  const repeatGo = h('button', { type: 'button', class: 'btn-secondary' }, 'Repeat');
-  repeatGo.addEventListener('click', () => repeatCopies(id));
-  const repeatCard = card('Repeat',
-    segmented([['row', 'Row'], ['ring', 'Ring']], () => repeat.mode, (value) => { repeat.mode = value; drawRepeat(); for (const sync of syncs) sync(); }),
-    repeatFields, repeatGo);
 
   return [
     head,
     size,
     position,
-    card('Turn', turns),
-    mirrorCard(() => [id]),
-    hollow,
-    repeatCard,
-    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => `${G.fmt(meshOf(get()).volume / 1000)} cm³`]]),
-      h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
+    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => `${G.fmt(meshOf(get()).volume / 1000)} cm³`]]))
   ];
 }
 
@@ -2028,18 +2096,8 @@ function groupCards(ids) {
     list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name));
   }
   return [
-    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list,
-      h('div', { class: 'mini-actions is-split' },
-        action('merge', 'Merge', () => combine('merge', selectedIds())),
-        action('subtract', 'Subtract', () => combine('subtract', selectedIds())),
-        action('intersect', 'Intersect', () => combine('intersect', selectedIds())))),
-    card('Align', h('div', { class: 'align-grid' },
-      ...axisRow('x', [['Left', () => alignBodies(selectedIds(), 'x', 0)], ['Center', () => alignBodies(selectedIds(), 'x', 0.5)], ['Right', () => alignBodies(selectedIds(), 'x', 1)]]),
-      ...axisRow('y', [['Front', () => alignBodies(selectedIds(), 'y', 0)], ['Center', () => alignBodies(selectedIds(), 'y', 0.5)], ['Back', () => alignBodies(selectedIds(), 'y', 1)]]),
-      ...axisRow('z', [['Bottom', () => alignBodies(selectedIds(), 'z', 0)], ['Middle', () => alignBodies(selectedIds(), 'z', 0.5)], ['Top', () => alignBodies(selectedIds(), 'z', 1)]]))),
-    mirrorCard(selectedIds),
-    card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]),
-      h('div', { class: 'mini-actions is-split' }, action('duplicate', 'Duplicate', duplicate), action('trash', 'Delete', remove, 'danger')))
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list),
+    card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]))
   ];
 }
 
@@ -2182,6 +2240,13 @@ function updateChrome() {
     button.setAttribute('aria-pressed', String(state.tool === `pick-${kind}`));
   }
   $('btn-duplicate').disabled = !ids.length;
+  $('btn-mirror').disabled = !ids.length;
+  $('btn-turn').disabled = !ids.length;
+  $('btn-repeat').disabled = ids.length !== 1;
+  $('btn-align').disabled = ids.length < 2;
+  $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
+  $('btn-more').disabled = !ids.length;
+  $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
   for (const tile of document.querySelectorAll('.part')) {
@@ -2380,22 +2445,41 @@ function exportModel(kind) {
 
 // ---------- Wiring ----------
 
+const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
+  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-more', 'menu-more']];
+function closeMenus() {
+  for (const [button, menu] of MENUS) {
+    $(menu).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+}
+
 function wireMenus() {
-  const menus = [['btn-file', 'menu-file'], ['btn-export', 'menu-export']];
-  const close = () => {
-    for (const [button, menu] of menus) {
-      $(menu).hidden = true;
-      $(button).setAttribute('aria-expanded', 'false');
-    }
-  };
-  for (const [button, menu] of menus) {
+  const close = closeMenus;
+  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-more': drawMoreMenu };
+  for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
       close();
+      if (open && fill[menu]) fill[menu]();
       $(menu).hidden = !open;
       $(button).setAttribute('aria-expanded', String(open));
     });
   }
+  for (const el of document.querySelectorAll('.axis[class*="axis-"]')) el.style.color = AXIS_COLORS[el.className.match(/axis-([xyz])/)[1]];
+  $('menu-mirror').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-mirror]');
+    if (!item) return;
+    close();
+    mirrorCopies(selectedIds(), item.dataset.mirror);
+  });
+  $('menu-turn').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-turn]');
+    if (!item) return;
+    close();
+    const ids = selectedIds();
+    if (ids.length) transformBodies(ids, turnAbout(centerOf(ids), AXES[item.dataset.turn], 90));
+  });
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
     if (!inside('.menu-wrap')) close();
@@ -2443,6 +2527,9 @@ function wireToolbar() {
   });
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
   $('btn-duplicate').addEventListener('click', duplicate);
+  $('btn-hollow').addEventListener('click', hollowButton);
+  new ResizeObserver(fitToolbar).observe(document.querySelector('.stage'));
+  fitToolbar();
   $('btn-drop').addEventListener('click', dropToBed);
   $('btn-delete').addEventListener('click', remove);
   $('btn-fit').addEventListener('click', fitView);
