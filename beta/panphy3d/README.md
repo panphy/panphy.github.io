@@ -25,7 +25,8 @@ Entry point: `beta/panphy3d.html`.
 - **Freehand strokes** are tidied on the main thread (`tidyStroke` in `js/geom.js`) into evenly
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
-- **Files.** `.pp3d` is JSON holding each body's BREP text; the same data is autosaved to
+- **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
+  body's BREP text; the same data is autosaved to
   IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
 
 | File | Holds |
