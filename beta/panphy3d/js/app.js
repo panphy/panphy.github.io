@@ -46,6 +46,14 @@ const MESSAGES = {
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
 };
 
+// Common print beds, width by depth in millimeters, with printers that have them.
+const BEDS = [
+  [180, 180, 'Bambu Lab A1 mini, Prusa MINI+'],
+  [220, 220, 'Creality Ender-3'],
+  [250, 210, 'Prusa MK4'],
+  [256, 256, 'Bambu Lab A1, P1S, X1C'],
+  [300, 300, 'Creality CR-10']
+];
 const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 } });
 
 const state = {
@@ -1528,6 +1536,26 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
 }
 
+// A menu of common beds; a size typed in that matches none shows as Custom.
+function bedPicker() {
+  const id = `field-${++fieldCount}`;
+  const select = h('select', { id, class: 'bed-select' },
+    h('option', { value: '' }, 'Custom'),
+    ...BEDS.map(([w, d, names], i) => h('option', { value: String(i) }, `${w} × ${d} mm: ${names}`)));
+  const sync = () => {
+    const { w, d } = state.doc.bed;
+    const i = BEDS.findIndex((bed) => bed[0] === w && bed[1] === d);
+    select.value = i < 0 ? '' : String(i);
+  };
+  select.addEventListener('change', () => {
+    const bed = BEDS[Number(select.value)];
+    if (select.value !== '' && bed) setBed({ w: bed[0], d: bed[1] });
+  });
+  syncs.push(sync);
+  sync();
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label' }, 'Printer'), select);
+}
+
 function segmented(options, get, set, extra = '') {
   const el = h('div', { class: `seg ${extra}`, style: `--n:${options.length}`, role: 'group' });
   for (const [value, text, title] of options) {
@@ -1697,6 +1725,7 @@ function inspectorCards() {
   const all = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Print bed'),
+      bedPicker(),
       numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
       numField({ label: 'Depth', min: 20, max: 1000, get: () => state.doc.bed.d, set: (d) => setBed({ d }) })),
     card('Snap (<span class="nocase">mm</span>)', segmented(SNAPS.map((value) => [value, value ? G.fmt(value) : 'Off']), () => state.snap, (value) => {
