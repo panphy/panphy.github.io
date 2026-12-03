@@ -152,8 +152,8 @@ Current: ampere (A)
 Time: second (s)"
 92,Electricity,"Current, resistance and potential difference",Combined,7,Core fact,Describe the current at different points in a single closed loop.,It is the same at every point.
 93,Electricity,"Current, resistance and potential difference",Combined,9,,Name the two variables that the current through a component depends on.,The potential difference across it and its resistance
-94,Electricity,"Current, resistance and potential difference",Combined,9,,The potential difference across a fixed resistor is increased. Describe the effect on the current.,The current increases.
-95,Electricity,"Current, resistance and potential difference",Combined,9,,The resistance of a component is increased at a constant potential difference. Describe the effect on the current.,The current decreases.
+94,Electricity,"Current, resistance and potential difference",Combined,9,,The potential difference across a fixed resistor is increased. Describe the effect on the current.,The current increases: it is directly proportional to the potential difference.
+95,Electricity,"Current, resistance and potential difference",Combined,9,,The resistance of a component is increased at a constant potential difference. Describe the effect on the current.,The current decreases: it is inversely proportional to the resistance.
 96,Electricity,"Current, resistance and potential difference",Combined,7,Standard unit,State the standard units of potential difference and resistance.,"Potential difference: volt (V)
 Resistance: ohm (Ω)"
 97,Electricity,"Current, resistance and potential difference",Combined,9,,Name the type of component whose resistance stays constant as the current changes.,An ohmic conductor (at constant temperature)
@@ -327,7 +327,7 @@ Specific latent heat: energy to change the state of 1 kg."
 213,Particle model of matter,Particle motion in gases,Combined,9,,A gas is heated at constant volume. State what happens to its pressure.,The pressure increases.
 709,Particle model of matter,Particle motion in gases,Combined,7,Asked in the 2020–23 papers,Describe the motion of the molecules in a gas.,They are in constant random motion.
 710,Particle model of matter,Particle motion in gases,Combined,7,Asked in the 2020–23 papers,"Explain, using particles, why heating a gas at constant volume increases its pressure.","The particles move faster, so they hit the walls more often and with more force."
-214,Particle model of matter,(S) Pressure in gases,Separate,9,,The pressure on a gas is increased at constant temperature. State what happens to its volume.,The volume decreases.
+214,Particle model of matter,(S) Pressure in gases,Separate,9,,The pressure on a gas is increased at constant temperature. State what happens to its volume.,The volume decreases: it is inversely proportional to the pressure.
 215,Particle model of matter,(S) Pressure in gases,Separate,7,Core fact,A gas is compressed at constant temperature. State what happens to its pressure.,The pressure increases.
 216,Particle model of matter,(S) Pressure in gases,Separate,7,Asked in the 2020–23 papers,Explain why increasing the volume of a gas decreases its pressure.,"The particles are more spread out, so they hit the walls less often."
 217,Particle model of matter,(S) Pressure in gases,Separate,7,Standard unit,State the standard unit of pressure.,Pascal (Pa)
@@ -479,7 +479,7 @@ Weapon: uncontrolled, causing an explosion."
 326,Forces,Gravity,Combined,9,,State the standard unit of mass.,Kilogram (kg)
 327,Forces,Gravity,Combined,7,Standard unit,State the standard unit of gravitational field strength.,Newton per kilogram (N/kg)
 328,Forces,Gravity,Combined,9,,State the mathematical relationship between weight and mass.,Weight is directly proportional to mass (W ∝ m).
-330,Forces,Gravity,Combined,9,,Describe how the weight of an object depends on its mass.,Doubling the mass doubles the weight (direct proportion).
+330,Forces,Gravity,Combined,9,,Describe how the weight of an object depends on its mass.,"Weight is directly proportional to mass, so doubling the mass doubles the weight."
 331,Forces,Gravity,Combined,7,Asked in the 2020–23 papers,What is the centre of mass of an object?,The single point where the weight of the object can be considered to act.
 744,Forces,Gravity,Combined,9,On the equations sheet,"State the equation linking weight, mass and gravitational field strength.","weight = mass × gravitational field strength
 (W = m g)"
@@ -506,7 +506,7 @@ Weapon: uncontrolled, causing an explosion."
 345,Forces,Forces and elasticity,Combined,7,Asked in the 2020–23 papers,What is elastic deformation?,The object returns to its original shape when the forces are removed.
 346,Forces,Forces and elasticity,Combined,7,Asked in the 2020–23 papers,What is inelastic deformation?,The object does not return to its original shape when the forces are removed.
 347,Forces,Forces and elasticity,Combined,7,Asked in the 2020–23 papers,"State how the extension of a spring depends on the force applied, below the limit of proportionality.",The extension is directly proportional to the force.
-348,Forces,Forces and elasticity,Combined,9,,Describe the relationship between the force on an elastic object and its extension.,"As the force increases, the extension increases."
+348,Forces,Forces and elasticity,Combined,9,,Describe the relationship between the force on an elastic object and its extension.,"The extension is directly proportional to the force, up to the limit of proportionality."
 349,Forces,Forces and elasticity,Combined,7,Definition that mark schemes ask for,What is the limit of proportionality of an elastic object?,The point beyond which extension is no longer directly proportional to force.
 350,Forces,Forces and elasticity,Combined,9,,Which letter shows the limit of proportionality on this force–extension graph?,C
 351,Forces,Forces and elasticity,Combined,9,,State the standard unit of force.,Newton (N)
@@ -547,8 +547,8 @@ Non-linear: a curve."
 378,Forces,(S) Pressure in fluids and in the atmosphere,Separate,9,On the equations sheet,"State the equation linking pressure, area and force.","pressure = force ÷ area
 (p = F ÷ A)"
 379,Forces,(S) Pressure in fluids and in the atmosphere,Separate,7,Standard unit,State the standard unit of pressure.,Pascal (Pa)
-380,Forces,(S) Pressure in fluids and in the atmosphere,Separate,7,What a quantity depends on,Describe how the pressure in a liquid depends on the height of the liquid column.,"The taller the column, the greater the pressure."
-381,Forces,(S) Pressure in fluids and in the atmosphere,Separate,9,,Describe how the pressure in a liquid depends on its density.,"The denser the liquid, the greater the pressure."
+380,Forces,(S) Pressure in fluids and in the atmosphere,Separate,7,What a quantity depends on,Describe how the pressure in a liquid depends on the height of the liquid column.,The pressure is directly proportional to the height of the column.
+381,Forces,(S) Pressure in fluids and in the atmosphere,Separate,9,,Describe how the pressure in a liquid depends on its density.,The pressure is directly proportional to the density of the liquid.
 382,Forces,(S) Pressure in fluids and in the atmosphere,Separate,7,Asked in the 2020–23 papers,Explain what causes upthrust.,"Pressure increases with depth, so the pressure on the bottom of a submerged object is greater than on the top."
 383,Forces,(S) Pressure in fluids and in the atmosphere,Separate,9,,Describe the Earth's atmosphere.,A thin layer of air around the Earth.
 384,Forces,(S) Pressure in fluids and in the atmosphere,Separate,9,,Describe how the density of the atmosphere changes with height.,It decreases as height increases.
@@ -623,7 +623,7 @@ Aeroplane: about 250 m/s"
 424,Forces,Stopping distance,Combined,7,Core fact,Give four factors that affect reaction time.,"Tiredness, drugs, alcohol and distractions"
 425,Forces,Stopping distance,Combined,7,Asked in the 2020–23 papers,Give four factors that affect braking distance.,"Speed, wet or icy roads, worn tyres and worn brakes"
 426,Forces,Stopping distance,Combined,7,Asked in the 2020–23 papers,Describe the energy transfer when a vehicle brakes.,Energy is transferred from the kinetic store of the vehicle to the thermal store of the brakes.
-427,Forces,Stopping distance,Combined,9,,Describe how the braking force needed to stop in a given distance depends on speed.,"The greater the speed, the greater the braking force needed."
+427,Forces,Stopping distance,Combined,9,,Describe how the braking force needed to stop in a given distance depends on speed.,"The greater the speed, the greater the braking force needed: doubling the speed needs four times the force."
 428,Forces,Stopping distance,Combined,7,Asked in the 2020–23 papers,Give two dangers of a very large deceleration.,The brakes may overheat and the driver may lose control.
 780,Forces,Stopping distance,Combined,9,,Describe a simple method to measure a person's reaction time.,"Drop a ruler between their fingers. The further it falls before they catch it, the longer the reaction time."
 781,Forces,Stopping distance,Combined,9,,Explain why braking distance increases with speed.,"The vehicle has more kinetic energy, so the brakes must do more work to stop it."
