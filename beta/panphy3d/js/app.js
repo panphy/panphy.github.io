@@ -1863,6 +1863,15 @@ canvas.addEventListener('pointerup', (event) => release(event, false));
 canvas.addEventListener('pointercancel', (event) => release(event, true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('blur', () => delete canvas.dataset.pointerFocus);
+// The mark under the pointer goes when the pointer leaves the model for a panel, and a change to
+// the model must not bring it back where the pointer last was.
+canvas.addEventListener('pointerleave', () => {
+  if (hoverFrame) cancelAnimationFrame(hoverFrame);
+  hoverFrame = 0;
+  hoverPos = null;
+  if (hoverKey) view.setHover(null);
+  hoverKey = '';
+});
 canvas.addEventListener('dblclick', () => polyClose());
 
 canvas.addEventListener('wheel', (event) => {
@@ -1893,7 +1902,7 @@ function hover(pos) {
 }
 function showHover() {
   hoverFrame = 0;
-  if (!state.ready || gesture) return;
+  if (!state.ready || gesture || !hoverPos) return;
   // A moved object is still drawn where it was dropped until the kernel has moved it, but its faces
   // and edges are still where they were: a mark would show a ghost of it there.
   if (state.previewM) {
@@ -2901,7 +2910,8 @@ function wireKeys() {
     if (numpad.keydown(event)) return void event.preventDefault();
     // Escape closes an open menu and nothing more.
     if (event.key === 'Escape' && closeMenus()) return void event.preventDefault();
-    const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"]');
+    // Keys typed into a field, a menu or the manual's dialog are not shortcuts.
+    const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"], dialog');
     if (!state.ready || typing) return;
     const command = event.ctrlKey || event.metaKey;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

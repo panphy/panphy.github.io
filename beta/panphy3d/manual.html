@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+	<meta name="theme-color" content="#F5F6FA">
+	<script src="/assets/theme.js"></script>
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="default">
+	<link rel="stylesheet" href="/assets/standalone-top.css">
+	<title>PanPhy3D Manual: 3D Modeling Guide — PanPhy Labs</title>
+	<meta name="description" content="Learn to model and print with PanPhy3D: a name tag walkthrough, a tip for revolving and hollowing a pot, and a reference for drawing, shaping, combining and exporting.">
+	<meta name="robots" content="noindex">
+	<link rel="icon" type="image/png" href="/assets/favicon.png">
+	<link rel="stylesheet" href="/assets/theme-toggle.css">
+	<script src="/assets/theme-toggle.js"></script>
+	<link rel="stylesheet" href="/beta/panphy3d/manual/manual.css">
+	<script src="/beta/panphy3d/manual/manual.js" defer></script>
+	<link rel="stylesheet" href="/assets/footer.css">
+</head>
+
+<body>
+	<div class="top">
+		<div class="manual-brand"><a href="/beta/panphy3d.html" class="back-link" aria-label="Back to PanPhy3D"><img src="/assets/panphy.png" alt="" width="30" height="30"><span>PanPhy3D</span></a><span class="manual-badge">Manual</span>
+</div>
+		<div class="top-actions">
+			<button type="button" id="contents-button" aria-haspopup="dialog" aria-controls="contents-dialog">Contents</button>
+			<div class="theme-toggle"><button id="theme-button" data-panphy-theme-toggle aria-label="Toggle Light/Dark Theme" title="Toggle between light and dark themes">☀️</button>
+</div>
+		</div>
+	</div>
+
+<main>
+<header class="manual-intro">
+<p class="eyebrow">PanPhy3D · User guide</p>
+<h1>Model something, then print it</h1>
+<p class="lead">Make a name tag from a box, a hole and some letters, then revolve a pot and look up the rest as you need it.</p>
+<div class="intro-actions"><a class="primary-link" href="#step-box">Start the walkthrough</a><a href="#tip">Revolve a pot</a><a href="#reference">Browse the reference</a>
+</div>
+</header>
+<section aria-labelledby="walkthrough">
+<h2 id="walkthrough" tabindex="-1">Your first print: a name tag</h2>
+<p class="section-intro">Follow these five steps in order. Screenshots match your theme; select one to enlarge it.</p>
+<nav class="step-index" aria-label="Walkthrough steps">
+<a href="#step-box"><span>1</span>Add a box and set its size</a>
+<a href="#step-hole"><span>2</span>Cut a hole for the ring</a>
+<a href="#step-round"><span>3</span>Round the edges</a>
+<a href="#step-text"><span>4</span>Add the name</a>
+<a href="#step-export"><span>5</span>Check it and export</a>
+</nav>
+<section class="walkthrough-step" aria-labelledby="step-box">
+<p class="eyebrow">Step 1 of 5</p>
+<h3 id="step-box" tabindex="-1">Add a box and set its size</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li><a href="/beta/panphy3d.html" target="_blank" rel="noopener">Open PanPhy3D in a new tab</a>. The first visit downloads the 3D engine, so it needs an internet connection. Put away the first-steps card, or leave it: it goes when you add a shape.</li>
+<li>Tap <strong>Box</strong> under Solids on the left. A 20 mm cube lands on the print bed, already selected.</li>
+<li>In the Inspector on the right, type the tag’s size: <strong>Width</strong> 60, <strong>Depth</strong> 25, <strong>Height</strong> 3. Press <kbd>Enter</kbd> after each. Every length is in millimeters.</li>
+<li>Drag empty space to look around, and scroll or pinch to come closer. The <strong>Fit</strong> button at the right of the toolbar brings the model back into view.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>A flat blue plate on the grid, outlined in orange because it is selected, with arrows to move it and curved arrows to turn it. The status bar reads Box 1 · 60 × 25 × 3 mm.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/box-light.webp" target="_blank" rel="noopener" aria-label="Enlarge add a box and set its size screenshot"><img src="manual/box-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 60 by 25 by 3 mm box selected on the print bed, with its sizes in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/box-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge add a box and set its size screenshot"><img src="manual/box-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 60 by 25 by 3 mm box selected on the print bed, with its sizes in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>The plate.</strong> A box with its three sizes typed in the Inspector.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Walkthrough step 1 navigation"><a href="#walkthrough">← All steps</a><a href="#step-hole">Next: Cut a hole for the ring →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="step-hole">
+<p class="eyebrow">Step 2 of 5</p>
+<h3 id="step-hole" tabindex="-1">Cut a hole for the ring</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Tap <strong>Top</strong> on the view cube in the corner of the model, to look straight down at the tag.</li>
+<li>Tap <strong>Circle</strong> under Draw. Near the left end of the tag, drag outward from where the middle of the hole should be until the label reads ⌀ 6 mm.</li>
+<li>The drawing shows its distance from the two nearest edges. Tap a distance to type it on the number pad: 7 from the end, 12.5 from the side, which is halfway across.</li>
+<li>Tap <strong>Through</strong>. The circle is cut right through the tag.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>Before Through: a circle on the tag with two distances, a Height value and a Through button beside it. After: a round hole, and the drawing is gone.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/hole-light.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/hole-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A drawing on a face.</strong> The circle’s distances from the edges, with Height and Through beside it.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Walkthrough step 2 navigation"><a href="#step-box">← Previous</a><a href="#step-round">Next: Round the edges →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="step-round">
+<p class="eyebrow">Step 3 of 5</p>
+<h3 id="step-round" tabindex="-1">Round the edges</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Tap the <strong>Home</strong> button under the view cube, then tap the tag to select it.</li>
+<li>Tap <strong>Round edges</strong> on the toolbar. On a narrow screen it is under <strong>More tools</strong>.</li>
+<li>Leave <strong>Round</strong> chosen, type 1 for <strong>Size</strong> and tap <strong>Apply</strong>.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>Every edge of the tag, the rim of the hole included, is now rounded by 1 mm. If something looks wrong, Undo takes one step back.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/round-light.webp" target="_blank" rel="noopener" aria-label="Enlarge round the edges screenshot"><img src="manual/round-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The tag selected, with the Round edges panel open showing Round, Chamfer, a size of 1 mm and Apply."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/round-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge round the edges screenshot"><img src="manual/round-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The tag selected, with the Round edges panel open showing Round, Chamfer, a size of 1 mm and Apply."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Round edges.</strong> The panel rounds or chamfers every edge of the selected object by one size.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Walkthrough step 3 navigation"><a href="#step-hole">← Previous</a><a href="#step-text">Next: Add the name →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="step-text">
+<p class="eyebrow">Step 4 of 5</p>
+<h3 id="step-text" tabindex="-1">Add the name</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Tap <strong>Text</strong> under Solids. In the Inspector, type the name in <strong>Words</strong>, then set <strong>Letter size</strong> to 9 and <strong>Height</strong> to 1.</li>
+<li>Under Position, set <strong>X</strong> to 6 and <strong>Y</strong> to 0 to center the name beside the hole, and <strong>Z</strong> to 3, the height of the tag’s top. A long name needs a smaller letter size.</li>
+<li>With the text still selected, tap <strong>Merge</strong> on the toolbar, then tap the tag. The two become one object.</li>
+<li>Type a name for the object over Text 1 at the top of the Inspector if you like.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>Raised letters on the tag. After Merge, one tap selects the tag and its letters together.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/text-light.webp" target="_blank" rel="noopener" aria-label="Enlarge add the name screenshot"><img src="manual/text-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The word Angelo as raised letters on the tag, selected, with Words, Font, Letter size, Height and Position in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/text-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge add the name screenshot"><img src="manual/text-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The word Angelo as raised letters on the tag, selected, with Words, Font, Letter size, Height and Position in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Raised letters.</strong> Text is a solid like any other: its words, font and sizes stay editable until it is merged.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Walkthrough step 4 navigation"><a href="#step-round">← Previous</a><a href="#step-export">Next: Check it and export →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="step-export">
+<p class="eyebrow">Step 5 of 5</p>
+<h3 id="step-export" tabindex="-1">Check it and export</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Tap empty space so nothing is selected. The Inspector then shows the print bed, the model and a list of its objects.</li>
+<li>Choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth. An object that would not print as placed says why in the <strong>Objects</strong> list: off the bed, below it, or floating above it.</li>
+<li>Type a <strong>Name</strong> for the model. Saved and exported files take this name.</li>
+<li>Tap <strong>Export</strong> and choose <strong>3MF</strong> or <strong>STL</strong>, then open the file in your printer’s slicer. <strong>File → Save as file</strong> keeps a copy you can open again here.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>The Objects list shows the tag with nothing written beside it, so it rests on the bed and fits. A file named after the model downloads.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/export-light.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the model named Name tag in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/export-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the model named Name tag in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Ready to print.</strong> Nothing selected: the model’s name and objects in the Inspector, and the three export formats.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Walkthrough step 5 navigation"><a href="#step-text">← Previous</a><a href="#tip">Tip: revolve a pot →</a>
+</nav>
+</section>
+</section>
+<section aria-labelledby="tip">
+<h2 id="tip" tabindex="-1">Tip: revolve a pot</h2>
+<p class="section-intro">Round things, such as pots, knobs, wheels and vases, are quickest to make by drawing half their outline and sweeping it round an axis.</p>
+<nav class="step-index" aria-label="Tip steps">
+<a href="#tip-outline"><span>1</span>Draw half the outline</a>
+<a href="#tip-revolve"><span>2</span>Revolve it</a>
+<a href="#tip-hollow"><span>3</span>Hollow it</a>
+</nav>
+<section class="walkthrough-step" aria-labelledby="tip-outline">
+<p class="eyebrow">Step 1 of 3</p>
+<h3 id="tip-outline" tabindex="-1">Draw half the outline</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Start with <strong>File → New model</strong>, or leave the tag where it is: the new solid is made beside it.</li>
+<li>Tap <strong>Revolve</strong> under Draw. An upright board appears with a tall line through it, the axis.</li>
+<li>Tap corners for half the pot’s outline, to the right of the axis: on the axis at the bed, 25 mm out along the bed, up and out to 35 mm at a height of 50 mm, then back on the axis. The fine grid lines are 10 mm apart. <kbd>Backspace</kbd> removes the last corner.</li>
+<li>You can also draw the outline in one stroke: drag instead of tapping.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>The outline with its mirror image on the other side of the axis, and a Revolve button beside it.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/pot-outline-light.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image and a Revolve button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/pot-outline-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image and a Revolve button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Half an outline.</strong> Four corners beside the axis; the mirror image shows the solid’s shape.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Tip step 1 navigation"><a href="#tip">← All steps</a><a href="#tip-revolve">Next: Revolve it →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="tip-revolve">
+<p class="eyebrow">Step 2 of 3</p>
+<h3 id="tip-revolve" tabindex="-1">Revolve it</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>Tap <strong>Revolve</strong>. The outline is swept all the way round the axis into a solid, standing on the bed.</li>
+<li>The Inspector’s <strong>Angle</strong> is how far round the outline goes: 360 is all the way, 180 makes half a pot.</li>
+<li>Tapping the first corner again, instead of Revolve, closes an outline that stays away from the axis, which makes a ring.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>A solid cone-shaped block about 70 mm across and 50 mm tall, selected.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/pot-solid-light.webp" target="_blank" rel="noopener" aria-label="Enlarge revolve it screenshot"><img src="manual/pot-solid-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A solid tapered pot shape selected on the bed, with Angle 360 and its sizes in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/pot-solid-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge revolve it screenshot"><img src="manual/pot-solid-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A solid tapered pot shape selected on the bed, with Angle 360 and its sizes in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A revolved solid.</strong> Its angle stays editable in the Inspector until the solid is reshaped.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Tip step 2 navigation"><a href="#tip-outline">← Previous</a><a href="#tip-hollow">Next: Hollow it →</a>
+</nav>
+</section>
+<section class="walkthrough-step" aria-labelledby="tip-hollow">
+<p class="eyebrow">Step 3 of 3</p>
+<h3 id="tip-hollow" tabindex="-1">Hollow it</h3>
+<div class="step-layout">
+<div class="step-instructions">
+<ol class="actions">
+<li>With the solid selected, tap <strong>Hollow</strong> on the toolbar, then tap the top face: the face to leave open.</li>
+<li>The number pad opens for the wall thickness. Type 2 and confirm with the blue button or <kbd>Enter</kbd>.</li>
+<li>Check and export it as in <a href="#step-export">step 5</a>.</li>
+</ol>
+<div class="checkpoint"><strong>What you should see</strong>
+<p>A pot with 2 mm walls and floor, open at the top.</p>
+</div>
+</div>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/pot-hollow-light.webp" target="_blank" rel="noopener" aria-label="Enlarge hollow it screenshot"><img src="manual/pot-hollow-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The pot hollowed out with thin walls and an open top, with nothing selected."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/pot-hollow-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge hollow it screenshot"><img src="manual/pot-hollow-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The pot hollowed out with thin walls and an open top, with nothing selected."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Hollowed.</strong> The top face was left open; every other wall is 2 mm thick.</figcaption>
+</figure>
+</div>
+<nav class="step-nav" aria-label="Tip step 3 navigation"><a href="#tip-revolve">← Previous</a><a href="#reference">Browse the reference →</a>
+</nav>
+</section>
+</section>
+<section class="reference" aria-labelledby="reference">
+<h2 id="reference" tabindex="-1">Reference</h2>
+<p class="section-intro">Every tool, by what you want to do.</p>
+<details class="reference-item" id="look" open>
+<summary>Look around</summary>
+<div class="reference-body">
+<ul>
+<li>Drag empty space to turn the view. Scroll, or pinch with two fingers, to zoom; two fingers also slide the view, as does a right-drag or a Shift-drag with a mouse.</li>
+<li>Tap a face of the view cube to look from the top, front or a side. The <strong>Home</strong> button under it returns to the starting view, and <strong>Fit</strong> on the toolbar frames the whole model.</li>
+<li>The button at the far right of the toolbar hides or shows the Inspector. The full-screen button in the top bar gives the app the whole screen.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="select">
+<summary>Select, move and turn</summary>
+<div class="reference-body">
+<ul>
+<li>Tap an object to select it. Tap empty space, or press <kbd>Esc</kbd>, to select nothing. With nothing selected, the Inspector’s <strong>Objects</strong> list selects any object by name, which is the way to reach one hidden inside another.</li>
+<li>To select several, turn on <strong>Select several</strong> and tap each object, or Shift-click with a mouse.</li>
+<li>Drag a selected object to slide it over the bed. Drag a straight arrow to move it along one direction, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step, which is set in the Inspector when nothing is selected: off, 0.1, 0.5, 1 or 5 mm.</li>
+<li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, and Z is the height of its underside above the bed. <strong>Place on the bed</strong> lowers it until it rests there.</li>
+<li><strong>Turn</strong> turns the selection by a typed angle about X, Y or Z. <strong>Align</strong> lines up several selected objects by their left, center, right, front, back, bottom, middle or top.</li>
+<li>The top of the Inspector names the object and sets its color. Colors only tell objects apart on screen.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="sizes">
+<summary>Sizes and the number pad</summary>
+<div class="reference-body">
+<ul>
+<li>A solid from the Solids list keeps its own sizes in the Inspector: a cylinder its diameter and height, a prism its number of sides, a cone its top diameter, and so on.</li>
+<li>Once a solid is reshaped (a face pulled, an edge rounded, something merged or cut), it becomes a plain solid. Its Width, Depth and Height then change together: typing one scales the whole object.</li>
+<li>Sizes shown beside the model, such as a pull, a height or a distance, are buttons. Tap one to type it on the number pad, which opens beside the model so that a tablet’s keyboard never covers it. The blue button confirms; a value out of range shows the range allowed.</li>
+</ul>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/pot-pad-light.webp" target="_blank" rel="noopener" aria-label="Enlarge number pad screenshot"><img src="manual/pot-pad-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The number pad open beside the model, asking for a Hollow value in millimeters."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/pot-pad-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge number pad screenshot"><img src="manual/pot-pad-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The number pad open beside the model, asking for a Hollow value in millimeters."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>The number pad.</strong> Here it asks for the wall thickness of a hollow.</figcaption>
+</figure>
+</div>
+</details>
+<details class="reference-item" id="draw">
+<summary>Draw a shape and pull it up</summary>
+<div class="reference-body">
+<ul>
+<li><strong>Rectangle</strong> and <strong>Circle</strong> are dragged out. <strong>Polygon</strong> takes a tap for each corner and closes when you tap the first corner again. <strong>Freehand</strong> takes one closed stroke and smooths it.</li>
+<li>A drawing goes on the bed or on any flat face you start it on. A circle started near the middle of a face, or near the center of a round edge, starts exactly on that center.</li>
+<li>While a drawing tool is chosen, <strong>Bed / Front / Side</strong> at the bottom of the model chooses where to draw. Front and Side put up an upright board through the middle of the model, for shapes that stand up.</li>
+<li>Drag the drawing’s orange arrow, or tap <strong>Height</strong>, to pull it into a solid. On a face, a positive height adds to the object and a negative one cuts into it; <strong>Through</strong> cuts all the way.</li>
+<li>A drawing on a face shows its distances from the two nearest straight edges. Tap one to type it. The drawing belongs to its object: it moves, turns and is deleted with it.</li>
+<li><strong>Revolve</strong> sweeps an outline round an upright axis, as in the <a href="#tip">pot tip</a>.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="shape">
+<summary>Push, pull, round and hollow</summary>
+<div class="reference-body">
+<ul>
+<li>Tap a selected object’s flat face, then drag the orange arrow to push it in or pull it out, or tap <strong>Pull</strong> to type the distance.</li>
+<li>Tap an edge, then drag the arrow to round it. The Inspector switches between <strong>Round</strong> and <strong>Chamfer</strong> (a flat cut) and takes an exact <strong>Size</strong>. With Select several on, or Shift-click, the same size goes on several edges at once.</li>
+<li>An edge’s <strong>Length</strong> can be typed when a flat face ends it squarely, and the <strong>Radius</strong> of a plain round post or hole can be typed too.</li>
+<li><strong>Round edges</strong> on the toolbar rounds or chamfers every edge of the selection. If the size is too large for the shape, a message says so and nothing changes.</li>
+<li><strong>Hollow</strong> empties an object, leaving walls of the thickness you type and the face you tap open.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="combine">
+<summary>Combine and copy</summary>
+<div class="reference-body">
+<ul>
+<li><strong>Merge</strong> joins objects into one. <strong>Subtract</strong> cuts the other objects out of the one selected first, and they are used up. <strong>Intersect</strong> keeps only where the objects overlap.</li>
+<li>With one object selected, tap the tool and then the other object. With several selected, the tool acts at once.</li>
+<li><strong>Duplicate</strong> makes a copy in a clear spot nearby. <strong>Mirror</strong> makes a flipped copy left to right, front to back or top to bottom.</li>
+<li><strong>Repeat</strong> makes a row of copies with a gap between neighbors, or a ring of copies about a center.</li>
+<li><strong>Delete</strong> removes the selection, and <strong>Clear</strong> removes everything. Undo brings both back.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="print">
+<summary>Printing</summary>
+<div class="reference-body">
+<ul>
+<li>Set the bed to your printer’s under <strong>Print bed</strong> with nothing selected. The grid is the bed.</li>
+<li>An object prints only if it rests on the bed, or on something that does, and lies within the bed. The <strong>Objects</strong> list, and each object’s Position card, say when one is off the bed, below it or floating.</li>
+<li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, so the slicer can treat each differently. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
+<li>The app does not check wall thickness or overhangs. Preview the layers in your slicer before printing.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="storage">
+<summary>Files and browser storage</summary>
+<div class="reference-body">
+<ul>
+<li>The model is saved in this browser as you work and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
+<li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device. <strong>New model</strong> starts again; Undo brings the old model back.</li>
+<li>Text uses the built-in font or one you add with <strong>Add a font…</strong> in the Font list (TTF, OTF or WOFF). Added fonts stay in this browser and are not saved inside model files. On another device, add the same font to change that text.</li>
+<li>The 3D engine is downloaded when the page opens, so the app needs an internet connection to start.</li>
+</ul>
+</div>
+</details>
+<details class="reference-item" id="keyboard">
+<summary>Touch and keyboard</summary>
+<div class="reference-body">
+<p>On a touch screen, press and hold any button to see what it does.</p>
+<div class="reference-table" tabindex="0" role="region" aria-label="Keyboard shortcuts">
+<table>
+<thead>
+<tr><th>Keys</th><th>Action</th></tr>
+</thead>
+<tbody>
+<tr><td><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd></td><td>Undo / redo; Ctrl+Y also redoes (Command also works on Mac)</td></tr>
+<tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selection</td></tr>
+<tr><td><kbd>Ctrl+C / Ctrl+V</kbd></td><td>Copy / paste the selection</td></tr>
+<tr><td><kbd>Del / Backspace</kbd></td><td>Delete the selection; while placing corners, remove the last one</td></tr>
+<tr><td><kbd>Arrow keys</kbd></td><td>Move the selection one snap step left, right, back or forward</td></tr>
+<tr><td><kbd>Page Up / Page Down</kbd></td><td>Move the selection one snap step up or down</td></tr>
+<tr><td><kbd>F</kbd></td><td>Fit the model in view</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Close the polygon being drawn; confirm the number pad</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Close a menu or the number pad, call off a drag, put a tool away, then clear the selection</td></tr>
+<tr><td><kbd>Shift+click</kbd></td><td>Add an object to the selection, or take it out</td></tr>
+<tr><td><kbd>Shift+drag / right-drag</kbd></td><td>Slide the view</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+</section>
+</main>
+	<footer class="panphy-footer">
+		<span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
+			<a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
+	</footer>
+
+<dialog id="contents-dialog" class="contents-dialog" aria-labelledby="contents-title">
+<div class="dialog-head">
+<h2 id="contents-title">Contents</h2><button type="button" data-close-dialog="contents-dialog" aria-label="Close contents">Close</button>
+</div>
+<nav aria-label="Manual contents">
+<h3>Walkthrough</h3>
+<ol>
+<li><a href="#step-box">Add a box and set its size</a></li>
+<li><a href="#step-hole">Cut a hole for the ring</a></li>
+<li><a href="#step-round">Round the edges</a></li>
+<li><a href="#step-text">Add the name</a></li>
+<li><a href="#step-export">Check it and export</a></li>
+</ol>
+<h3>Tip: revolve a pot</h3>
+<ol>
+<li><a href="#tip-outline">Draw half the outline</a></li>
+<li><a href="#tip-revolve">Revolve it</a></li>
+<li><a href="#tip-hollow">Hollow it</a></li>
+</ol>
+<h3>Reference</h3>
+<ul>
+<li><a href="#look">Look around</a></li>
+<li><a href="#select">Select, move and turn</a></li>
+<li><a href="#sizes">Sizes and the number pad</a></li>
+<li><a href="#draw">Draw a shape and pull it up</a></li>
+<li><a href="#shape">Push, pull, round and hollow</a></li>
+<li><a href="#combine">Combine and copy</a></li>
+<li><a href="#print">Printing</a></li>
+<li><a href="#storage">Files and browser storage</a></li>
+<li><a href="#keyboard">Touch and keyboard</a></li>
+</ul>
+</nav></dialog>
+	<dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">
+		<div class="dialog-head">
+			<h2 id="image-title">Screenshot</h2>
+			<button type="button" data-close-dialog="image-dialog" aria-label="Close screenshot">Close</button>
+		</div>
+		<div class="zoom-controls" role="group" aria-label="Screenshot zoom"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level" aria-label="Zoom level">100%</output><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-fit">Fit to screen</button><button type="button" id="zoom-actual">Actual size</button>
+</div>
+		<p class="zoom-hint">Scroll or swipe to inspect the image. Use Actual size to read small labels.</p>
+		<div id="image-scroll" class="image-scroll" tabindex="0" role="region" aria-label="Enlarged screenshot. Use arrow keys to scroll."><img id="image-full" alt="">
+</div>
+	</dialog>
+</body>
+</html>

@@ -1,0 +1,292 @@
+// Retakes the PanPhy3D manual screenshots in headless Chrome, driving the real app over the
+// DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
+// cwebp and a local server at the repository root:
+//   python3 -m http.server 8000
+//   node beta/panphy3d/manual/capture.mjs [tag|pot]
+// Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
+// reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
+// at the versions the app pins.
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { join, dirname, extname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const OUT = dirname(fileURLToPath(import.meta.url));
+const BASE = process.env.BASE || 'http://localhost:8000';
+const CDN_DIR = process.env.CDN_DIR || '';
+const W = 1440, H = 960, PORT = 9334;
+const TMP = mkdtempSync(join(tmpdir(), 'pp3d-capture-'));
+const PROFILE = join(TMP, 'profile');
+
+// Software WebGL, so the pictures do not depend on the machine's graphics card.
+const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+  '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`,
+  '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+  '--hide-scrollbars', `--window-size=${W},${H}`, '--no-first-run', '--no-default-browser-check', 'about:blank'
+], { stdio: 'ignore' });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ws, nextId = 1;
+const pending = new Map();
+function send(method, params = {}) {
+  const id = nextId++;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject, method }));
+}
+async function evaluate(expr) {
+  const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error('JS error: ' + JSON.stringify(r.exceptionDetails).slice(0, 800));
+  return r.result.value;
+}
+
+// Serve a paused jsDelivr request from CDN_DIR.
+const TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
+function serveLocal({ requestId, request }) {
+  const m = request.url.match(/\/npm\/((?:@[^/]+\/)?[^@/]+)@[^/]+\/(.*)$/);
+  const file = m && join(CDN_DIR, m[1], m[2]);
+  if (!file || !existsSync(file)) return send('Fetch.fulfillRequest', { requestId, responseCode: 404 });
+  return send('Fetch.fulfillRequest', {
+    requestId, responseCode: 200,
+    responseHeaders: [{ name: 'content-type', value: TYPES[extname(file)] || 'text/plain' }, { name: 'access-control-allow-origin', value: '*' }],
+    body: readFileSync(file).toString('base64')
+  });
+}
+
+async function connect() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const page = list.find((t) => t.type === 'page');
+      if (page) {
+        ws = new WebSocket(page.webSocketDebuggerUrl);
+        await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+        ws.onmessage = (m) => {
+          const msg = JSON.parse(m.data);
+          if (msg.method === 'Fetch.requestPaused') return void serveLocal(msg.params);
+          if (msg.id && pending.has(msg.id)) {
+            const p = pending.get(msg.id); pending.delete(msg.id);
+            if (msg.error) p.reject(new Error(p.method + ': ' + msg.error.message)); else p.resolve(msg.result);
+          }
+        };
+        return;
+      }
+    } catch (e) { /* not up yet */ }
+    await sleep(200);
+  }
+  throw new Error('Chrome did not start');
+}
+
+const frames = (n = 3) => evaluate(`new Promise((r) => { let i = 0; const f = () => (++i >= ${n} ? r(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
+
+// Wait for the geometry engine to finish and the camera to stop moving.
+async function idle(ms = 700) {
+  await sleep(350);
+  for (let i = 0; i < 300; i++) {
+    if (await evaluate(`document.getElementById('busy-label').hidden`)) break;
+    await sleep(100);
+  }
+  await sleep(ms);
+  await frames(3);
+}
+
+async function open() {
+  await send('Page.navigate', { url: BASE + '/beta/panphy3d.html' });
+  for (let i = 0; i < 300; i++) {
+    await sleep(200);
+    const ok = await evaluate(`document.readyState === 'complete' && document.getElementById('loader').hidden`).catch(() => false);
+    if (ok) break;
+    if (i === 299) throw new Error('app did not load');
+  }
+  await evaluate('document.fonts.ready.then(() => true)');
+  await evaluate(`PanPhyTheme.set('light'); true`);
+  await idle();
+}
+
+const hideToast = () => evaluate(`(() => { document.getElementById('toast').hidden = true; return true; })()`);
+
+async function capture(name) {
+  // Park the pointer on the status bar, so nothing in the picture is hovered.
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: W / 2, y: H - 4 });
+  for (const theme of ['light', 'dark']) {
+    await evaluate(`PanPhyTheme.set('${theme}'); true`);
+    await hideToast();
+    await frames(4);
+    await sleep(300);
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    const png = join(TMP, `${name}-${theme}.png`);
+    writeFileSync(png, Buffer.from(data, 'base64'));
+    execFileSync('cwebp', ['-quiet', '-q', '90', png, '-o', join(OUT, `${name}-${theme}.webp`)]);
+    console.log('captured', name, theme);
+  }
+  await evaluate(`PanPhyTheme.set('light'); true`);
+  await frames(2);
+}
+
+// The middle of an element on the page: by selector, or by selector and its exact text.
+async function spot(selector, text) {
+  const at = await evaluate(`(() => {
+    const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length && (${JSON.stringify(text ?? null)} === null || e.textContent.trim() === ${JSON.stringify(text ?? '')}));
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  if (!at) throw new Error(`nothing to press: ${selector} ${text ?? ''}`);
+  return at;
+}
+const mouse = (type, x, y, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+async function clickAt(x, y, modifiers = 0) {
+  await mouse('mouseMoved', x, y, { buttons: 0, modifiers });
+  await mouse('mousePressed', x, y, { modifiers });
+  await mouse('mouseReleased', x, y, { modifiers });
+  await idle(250);
+}
+async function press(selector, text) {
+  const at = await spot(selector, text);
+  await clickAt(at.x, at.y);
+}
+async function drag(x0, y0, x1, y1, steps = 12) {
+  await mouse('mouseMoved', x0, y0, { buttons: 0 });
+  await mouse('mousePressed', x0, y0);
+  for (let i = 1; i <= steps; i++) await mouse('mouseMoved', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+  await mouse('mouseReleased', x1, y1);
+  await idle(250);
+}
+async function key(name, code, modifiers = 0) {
+  const params = { key: name, code: code || name, modifiers, windowsVirtualKeyCode: { Enter: 13, Escape: 27 }[name] || 0 };
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
+}
+// Type into the number pad, or into the focused field, and confirm.
+async function enter(text) {
+  for (const ch of String(text)) {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+  }
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await idle(250);
+}
+// Replace what a field holds. Fields are found by their label, in the inspector or an open panel.
+async function field(label, value) {
+  const at = await evaluate(`(() => {
+    const row = [...document.querySelectorAll('.field')].find((e) => e.getClientRects().length && e.querySelector('input') && e.textContent.trim().startsWith(${JSON.stringify(label)}));
+    if (!row) return null;
+    const input = row.querySelector('input');
+    input.focus(); input.select();
+    return true;
+  })()`);
+  if (!at) throw new Error(`no field: ${label}`);
+  await enter(value);
+}
+// A point on the canvas, as fractions of its width and height.
+async function canvasPoint(fx, fy) {
+  const r = await evaluate(`(() => { const r = document.getElementById('scene-canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  return { x: r.x + r.w * fx, y: r.y + r.h * fy };
+}
+const cube = (face) => press('.cube-face', face);
+// Scroll over the middle of the canvas: negative comes closer.
+async function zoom(deltaY) {
+  const c = await canvasPoint(0.5, 0.5);
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY });
+  await idle(250);
+}
+
+// The walkthrough: a 60 × 25 × 3 mm name tag with a 6 mm hole, rounded edges and raised letters.
+async function tag() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Box');
+  await field('Width', 60);
+  await field('Depth', 25);
+  await field('Height', 3);
+  await press('#btn-fit');
+  await idle();
+  await zoom(-300);
+  await capture('box');
+
+  // From above, the tag is 610 px wide about the middle of the canvas: 7 mm in from its left end,
+  // drag out a 3 mm radius.
+  await cube('top');
+  await idle();
+  await press('#btn-fit');
+  await idle();
+  await zoom(-300);
+  await press('.part', 'Circle');
+  const c = await canvasPoint(0.5, 0.5);
+  await drag(c.x - 234, c.y, c.x - 203.5, c.y);
+  await capture('hole');
+  await press('#dims .dim', 'Through');
+
+  await press('#btn-home');
+  await idle();
+  await key('Escape');
+  await idle(200);
+  await press('.issue');
+  await press('#btn-fit');
+  await idle();
+  await zoom(-300);
+  await press('#btn-round');
+  await field('Size', 1);
+  await capture('round');
+  await press('#menu-round .btn-primary');
+
+  await press('.part', 'Text');
+  await field('Words', 'Angelo');
+  await field('Letter size', 9);
+  await field('Height', 1);
+  await field('X', 6);
+  await field('Y', 0);
+  await field('Z', 3);
+  await capture('text');
+
+  // Merge the letters into the tag: a tap on the tag's top, clear of the letters.
+  await press('#btn-merge');
+  await clickAt(c.x + 180, c.y + 70);
+  await evaluate(`(() => { const t = document.querySelector('.insp-title'); t.focus(); t.select(); return true; })()`);
+  await enter('Tag');
+  await key('Escape');
+  await idle(200);
+  await field('Name', 'Name tag');
+  await press('#btn-export');
+  await capture('export');
+}
+
+// The tip: a pot 70 mm across and 50 mm tall, revolved from four corners and hollowed.
+async function pot() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Revolve');
+  await idle();
+  // On the board the axis is at x = 626 and the bed at y = 728, at about 3.2 px to a millimeter.
+  for (const [x, y] of [[626, 728], [706, 728], [737, 571], [626, 571]]) await clickAt(x, y);
+  await capture('pot-outline');
+  await press('#btn-revolve');
+  await idle();
+  await capture('pot-solid');
+  await press('#btn-hollow');
+  await clickAt(626, 435);
+  await capture('pot-pad');
+  await enter(2);
+  await key('Escape');
+  await idle(200);
+  await capture('pot-hollow');
+}
+
+try {
+  await connect();
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  if (CDN_DIR) await send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/*' }] });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { indexedDB.deleteDatabase('panphy3d'); localStorage.removeItem('panphy3d-intro-hidden'); localStorage.setItem('panphy3d-reshaped-told', '1'); localStorage.setItem('panphy-theme', 'light'); } catch (e) {}` });
+  const only = process.argv[2];
+  if (!only || only === 'tag') await tag();
+  if (!only || only === 'pot') await pot();
+} finally {
+  try { ws && ws.close(); } catch (e) {}
+  chrome.kill();
+  await sleep(500);
+  rmSync(TMP, { recursive: true, force: true });
+}
