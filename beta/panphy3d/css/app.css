@@ -149,6 +149,11 @@ button, input, select { font: inherit; color: inherit; }
 .tool-panel { display: none; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 #btn-delete:not(:disabled) { color: var(--danger); }
+/* A tool with its name beside the icon: for Clear, which removes everything. */
+.tool-text { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 12px 0 10px; font-size: 0.84rem; font-weight: 650; }
+.tool-danger:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); }
+.tool-danger:hover:not(:disabled) { color: var(--danger); background: color-mix(in srgb, var(--danger) 22%, transparent); border-color: var(--danger); }
+.toolbar-end .tool-text { margin-right: 6px; }
 #btn-delete:hover:not(:disabled) { background: var(--danger-soft); }
 
 .workspace { position: relative; flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; background: var(--p3-stage); }
