@@ -307,15 +307,11 @@ function activeSketch() {
   return state.doc.sketches.find((k) => k.id === state.sel.id) || null;
 }
 
-// Where a drawing's arrow stands: the point of its outline furthest along the plane's x.
-function arrowFoot(profile) {
-  if (profile.kind === 'circle') return [profile.cx + profile.r, profile.cy];
-  return G.outline2d(profile).reduce((best, p) => (p[0] > best[0] + 1e-9 ? p : best));
-}
-
 function opHandle(base, dir) {
   const value = state.live ? state.live.value : 0;
-  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true };
+  // Only its upper half and head grab it: a press at its foot reaches what it stands on, so a
+  // drawing can be dragged from its middle.
+  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true, grip: 0.5 };
 }
 
 function updateHandles() {
@@ -333,8 +329,7 @@ function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       const sketch = activeSketch();
-      // The arrow stands on the drawing's outline, so its inside is free to drag the drawing by.
-      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...arrowFoot(sketch.profile))), V(sketch.plane.n)));
+      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
     }
   }
   handles.set(list);

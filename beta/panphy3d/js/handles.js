@@ -142,7 +142,8 @@ export function createHandles(view) {
         distance = distanceToPath(x, y, points);
         reach = touch ? 22 : 10;
       } else {
-        const from = view.toScreen(item.origin.clone().addScaledVector(item.dir, ARROW.gap * scale));
+        // grip: the fraction of the shaft, from its foot, that does not grab the arrow.
+        const from = view.toScreen(item.origin.clone().addScaledVector(item.dir, (ARROW.gap + (item.grip || 0) * ARROW.shaft) * scale));
         const to = view.toScreen(item.origin.clone().addScaledVector(item.dir, (ARROW.gap + ARROW.shaft + ARROW.head) * scale));
         distance = distanceToPath(x, y, [from, to]) - 3; // arrows win a tie with an arc
         reach = touch ? 24 : 12;
