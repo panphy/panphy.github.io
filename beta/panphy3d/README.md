@@ -39,7 +39,7 @@ Entry point: `beta/panphy3d.html`.
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
-| `fonts/` | The built-in text font (Figtree ExtraBold, OFL) |
+| `fonts/` | The built-in text fonts (OFL): Figtree 800, DM Serif Display, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
 ## Not obvious
@@ -55,9 +55,11 @@ Entry point: `beta/panphy3d.html`.
   at the origin of its matrix, so its angle can be changed until it is reshaped or scaled.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
-  anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in font is a static
-  instance of the site's Figtree at weight 800 with its overlaps removed: fontTools'
-  `instantiateVariableFont(..., overlap=OverlapMode.REMOVE)`, which needs skia-pathops.
+  anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin
+  subsets of the site's own OFL fonts as static TTFs with their overlaps removed: fontTools'
+  `instantiateVariableFont(..., overlap=OverlapMode.REMOVE)` for variable ones, `removeOverlaps`
+  for static ones (both need skia-pathops). Figtree is the kernel's own; the others are fetched
+  the first time they are used (`fontReady`).
 - A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
