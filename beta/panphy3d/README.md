@@ -62,6 +62,10 @@ Entry point: `beta/panphy3d.html`.
   or chamfers every edge of the selection except the seams of round faces.
 - A drawing on a face belongs to that object (`host`): it moves and turns with it (`movedPlane`), is
   deleted with it, and passes to the object that takes it in when objects are combined.
+- A selected drawing on a face shows its distances from the face's two nearest straight edges that
+  are not parallel (`distList`; a circle from its center, other shapes from their nearest point), and
+  a Through chip that cuts a millimeter past the object's far side. A circle started near the
+  middle of a face, or the center of a round edge or another circle on it, starts on that center.
 - Actions live on the toolbar and the inspector only describes the selection. When the toolbar
   would wrap, Repeat, Align, Turn and Round edges fold into its More menu, then Mirror, Hollow
   and Place on the bed in turn (`fitToolbar`).

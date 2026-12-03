@@ -171,6 +171,10 @@ button, input, select { font: inherit; color: inherit; }
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); font-size: 0.8rem;
 }
 .dim:hover { border-color: var(--accent); }
+/* How far a drawing on a face is from the face's edges: one chip at the end of each measuring line. */
+.dists { position: absolute; left: 0; top: 0; z-index: 5; }
+.dists .dim { position: absolute; left: 0; top: 0; border-color: var(--p3-sketch); }
+.dim-act .dim-name { color: var(--accent); }
 .dim-go { position: absolute; left: 0; top: 0; z-index: 5; padding: 8px 18px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.86rem; font-weight: 650; }
 .busy-label {
   position: absolute; left: 0; top: 0; z-index: 6; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;

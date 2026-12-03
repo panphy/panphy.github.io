@@ -69,6 +69,7 @@ export function createView(canvas) {
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     sketch: lineMaterial({ linewidth: 2.2 }),
     sketchSelected: lineMaterial({ linewidth: 3.2 }),
+    guide: lineMaterial({ linewidth: 1.6, depthTest: false, transparent: true, opacity: 0.85 }),
     pickFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -83,7 +84,7 @@ export function createView(canvas) {
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
-    for (const key of ['sketch', 'sketchSelected', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
+    for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
   }
@@ -409,6 +410,20 @@ export function createView(canvas) {
     invalidate();
   }
 
+  // Thin lines over the model that show what a distance is measured between: [x, y, z, x, y, z, ...]
+  // for each line's two ends.
+  const guideRoot = new THREE.Group();
+  scene.add(guideRoot);
+  function setGuides(positions) {
+    clearGroup(guideRoot);
+    if (positions.length >= 6) {
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.guide);
+      lines.renderOrder = 4;
+      guideRoot.add(lines);
+    }
+    invalidate();
+  }
+
   // ---------- Camera ----------
 
   function applyCamera() {
@@ -652,7 +667,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

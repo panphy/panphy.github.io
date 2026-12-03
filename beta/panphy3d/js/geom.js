@@ -274,7 +274,7 @@ export function edgeFrame(mesh, edge) {
 }
 
 // What a single edge measures: { kind: 'line', value: length, dir } or { kind: 'circle', value:
-// radius }, or null for any other curve. Read from the display mesh, so good to about a micron.
+// radius, center }, or null for any other curve. Read from the display mesh, so good to about a micron.
 export function edgeMeasure(mesh, edge) {
   const start = mesh.edgeGroups[edge * 2];
   const count = mesh.edgeGroups[edge * 2 + 1];
@@ -298,7 +298,49 @@ export function edgeMeasure(mesh, edge) {
   const radius = len(sub(first, center));
   const axis = unit(n);
   const round = pts.every((p) => Math.abs(len(sub(p, center)) - radius) < slack && Math.abs(dot(sub(p, center), axis)) < slack);
-  return round ? { kind: 'circle', value: radius } : null;
+  return round ? { kind: 'circle', value: radius, center } : null;
+}
+
+// The flat face of a mesh that lies in a plane and holds the plane's point uv, or -1.
+export function faceAt(mesh, plane, uv) {
+  const side = (p, q) => (q[0] - p[0]) * (uv[1] - p[1]) - (q[1] - p[1]) * (uv[0] - p[0]);
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    const start = mesh.faceGroups[f * 2];
+    const end = start + mesh.faceGroups[f * 2 + 1];
+    if (!mesh.facePlanar[f] || end === start) continue;
+    const first = mesh.indices[start];
+    if (Math.abs(dot(sub(at(mesh.positions, first), plane.o), plane.n)) > 1e-3 || dot(at(mesh.normals, first), plane.n) < 0.999) continue;
+    for (let i = start; i < end; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => toPlane(plane, at(mesh.positions, mesh.indices[i + k])));
+      const turns = [side(a, b), side(b, c), side(c, a)];
+      if (turns.every((t) => t >= -1e-9) || turns.every((t) => t <= 1e-9)) return f;
+    }
+  }
+  return -1;
+}
+
+// The border of a flat face in its plane's coordinates: its straight edges as { a, b }, its full
+// circles as { center, radius }, and the middle of the box around it.
+export function faceBorder(mesh, plane, face) {
+  const lines = [];
+  const circles = [];
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+    if (isSeam(mesh, e) || (mesh.edgeFaces[e * 2] !== face && mesh.edgeFaces[e * 2 + 1] !== face)) continue;
+    const start = mesh.edgeGroups[e * 2];
+    const end = start + mesh.edgeGroups[e * 2 + 1];
+    for (let i = start; i < end; i++) {
+      const [u, v] = toPlane(plane, at(mesh.edgeLines, i));
+      box[0] = Math.min(box[0], u);
+      box[1] = Math.min(box[1], v);
+      box[2] = Math.max(box[2], u);
+      box[3] = Math.max(box[3], v);
+    }
+    const size = edgeMeasure(mesh, e);
+    if (size && size.kind === 'line') lines.push({ a: toPlane(plane, at(mesh.edgeLines, start)), b: toPlane(plane, at(mesh.edgeLines, end - 1)) });
+    else if (size) circles.push({ center: toPlane(plane, size.center), radius: size.value });
+  }
+  return { lines, circles, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
 }
 
 export function unionBox(boxes) {
