@@ -81,7 +81,7 @@
 <ol class="actions">
 <li>Tap <strong>Top</strong> on the view cube in the corner of the model, to look straight down at the tag.</li>
 <li>Tap <strong>Circle</strong> under Draw. Near the left end of the tag, drag outward from where the middle of the hole should be until the label reads ⌀ 6 mm.</li>
-<li>The drawing shows its distance from the two nearest edges. Tap a distance to type it on the number pad: 7 from the end, 12.5 from the side, which is halfway across.</li>
+<li>The drawing shows its distance from the two nearest edges. Drag the circle to move it, then tap a distance to type it exactly on the number pad: 7 from the end, 12.5 from the side, which is halfway across.</li>
 <li>Tap <strong>Through</strong>. The circle is cut right through the tag.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
@@ -126,7 +126,7 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li>Tap <strong>Text</strong> under Solids. In the Inspector, type the name in <strong>Words</strong>, then set <strong>Letter size</strong> to 9 and <strong>Height</strong> to 1.</li>
+<li>Tap <strong>Text</strong> under Solids. In the Inspector, type the name in <strong>Words</strong>, pick a <strong>Font</strong> if you like, then set <strong>Letter size</strong> to 9 and <strong>Height</strong> to 1.</li>
 <li>Under Position, set <strong>X</strong> to 6 and <strong>Y</strong> to 0 to center the name beside the hole, and <strong>Z</strong> to 3, the height of the tag’s top. A long name needs a smaller letter size.</li>
 <li>With the text still selected, tap <strong>Merge</strong> on the toolbar, then tap the tag. The two become one object.</li>
 <li>Type a name for the object over Text 1 at the top of the Inspector if you like.</li>
@@ -297,7 +297,8 @@
 <li>A drawing goes on the bed or on any flat face you start it on. A circle started near the middle of a face, or near the center of a round edge, starts exactly on that center.</li>
 <li>While a drawing tool is chosen, <strong>Bed / Front / Side</strong> at the bottom of the model chooses where to draw. Front and Side put up an upright board through the middle of the model, for shapes that stand up.</li>
 <li>Drag the drawing’s orange arrow, or tap <strong>Height</strong>, to pull it into a solid. On a face, a positive height adds to the object and a negative one cuts into it; <strong>Through</strong> cuts all the way.</li>
-<li>A drawing on a face shows its distances from the two nearest straight edges. Tap one to type it. The drawing belongs to its object: it moves, turns and is deleted with it.</li>
+<li>Drag a selected drawing to slide it across its face or the bed; Snap sets the steps. A drawing on a face also shows its distances from the two nearest straight edges: tap one to type it.</li>
+<li>A drawing on a face belongs to its object: it moves, turns and is deleted with it. Once pulled into a solid or cut in, it becomes part of the object and is no longer a drawing.</li>
 <li><strong>Revolve</strong> sweeps an outline round an upright axis, as in the <a href="#tip">pot tip</a>.</li>
 </ul>
 </div>
@@ -343,7 +344,8 @@
 <ul>
 <li>The model is saved in this browser as you work and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
 <li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device. <strong>New model</strong> starts again; Undo brings the old model back.</li>
-<li>Text uses the built-in font or one you add with <strong>Add a font…</strong> in the Font list (TTF, OTF or WOFF). Added fonts stay in this browser and are not saved inside model files. On another device, add the same font to change that text.</li>
+<li>Text can use five built-in fonts: Figtree, DM Serif Display, IBM Plex Mono, Manrope and Unbounded. Each is downloaded the first time it is used. <strong>Add a font…</strong> in the Font list adds your own (TTF, OTF or WOFF); added fonts stay in this browser and are not saved inside model files, so on another device add the same font to change that text.</li>
+<li>A font whose letters are drawn as outlines that overlap or cross themselves, as many variable fonts are, cannot be made into a solid; the app says so. A static version of the font, such as its Bold file, usually works.</li>
 <li>The 3D engine is downloaded when the page opens, so the app needs an internet connection to start.</li>
 </ul>
 </div>

@@ -453,14 +453,17 @@ function distList() {
   }));
 }
 
-function moveSketch(id, [du, dv]) {
+// A drawing slid across its own plane by (du, dv).
+function shiftedSketch(sketch, [du, dv]) {
+  const f = sketch.profile;
+  return { ...sketch, profile: f.pts ? { ...f, pts: f.pts.map(([u, v]) => [u + du, v + dv]) } : { ...f, cx: f.cx + du, cy: f.cy + dv } };
+}
+
+function moveSketch(id, offset) {
   return run(async () => {
     endLive();
-    const sketch = state.doc.sketches.find((k) => k.id === id);
-    if (!sketch) return;
-    const f = sketch.profile;
-    const profile = f.pts ? { ...f, pts: f.pts.map(([u, v]) => [u + du, v + dv]) } : { ...f, cx: f.cx + du, cy: f.cy + dv };
-    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? { ...k, profile } : k)) });
+    if (!state.doc.sketches.some((k) => k.id === id)) return;
+    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? shiftedSketch(k, offset) : k)) });
   });
 }
 
@@ -1641,6 +1644,41 @@ function pinchGesture() {
   };
 }
 
+// Dragging the selected drawing slides it across its own plane: over its face, or over the bed.
+// It stays on its object, so it still goes with the object when that moves.
+function sketchDragGesture(start) {
+  const sketch = activeSketch();
+  const from = sketch && planeRaw(sketch.plane, start);
+  if (!from) return orbitGesture(start, false);
+  let offset = [0, 0];
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      offset = [G.snapTo(to[0] - from[0], state.snap), G.snapTo(to[1] - from[1], state.snap)];
+      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), sketch.id);
+      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      if (offset[0] || offset[1]) moveSketch(sketch.id, offset);
+      else refresh();
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  };
+}
+
 // Dragging a selected object slides it over the bed.
 function bodyDragGesture(hit) {
   const ids = selectedIds().slice();
@@ -1807,6 +1845,10 @@ function promote(pending) {
     const hit = view.pick(pending.start.x, pending.start.y);
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
   }
+  if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
+    const hit = view.pickSketch(pending.start.x, pending.start.y);
+    if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start);
+  }
   return orbitGesture(pending.start, pending.shift);
 }
 
@@ -1927,6 +1969,8 @@ function showHover() {
       else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
       else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
       if (target.type !== 'none') shape = 'pointer';
+      // The selected drawing can be dragged across its plane.
+      if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
     }
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
