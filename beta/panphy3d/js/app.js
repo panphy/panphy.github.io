@@ -363,7 +363,13 @@ function dimList() {
       { name: s.chamfer ? 'Chamfer' : 'Round', value, min: 0, max: 2000, apply: setLive }
     ];
   }
-  if (s.type === 'face' && s.planar) return [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }];
+  if (s.type === 'face') {
+    const list = s.planar ? [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
+    // Hollowing leaves the selected face open; it waits while a pull is being adjusted.
+    const { bodyId, face } = s;
+    if (value === 0) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(bodyId, face, wall); } });
+    return list;
+  }
   if (s.type === 'sketch' && activeSketch()) return [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
   return [];
 }
@@ -415,7 +421,10 @@ function placeValues() {
     const y = Math.max(8, Math.min(view.size.h - go.offsetHeight - 8, last.y - go.offsetHeight - 14));
     go.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
-  const item = handles.items().find((it) => it.id === 'op');
+  const s = state.sel;
+  // A curved face has no arrow: its chips sit beside the point that was tapped.
+  const item = handles.items().find((it) => it.id === 'op')
+    || (s.type === 'face' && !s.planar && dims.length ? { origin: V(s.point), dir: V(s.n) } : null);
   const chips = $('dims');
   if (!item && numpad.isOpen()) numpad.close();
   chips.hidden = !item || !dims.length || Boolean(label.text) || numpad.isOpen();
