@@ -398,6 +398,7 @@ function tidiesCleanly(doc, view, label, crossings = 0) {
   if (view === 'schematic') {
     const q = layout.schematicQuality(doc);
     assert.deepEqual([q.overlaps, q.overParts, q.wireConflicts, q.crossings], [0, 0, 0, crossings], `${label}: ${JSON.stringify(q)}`);
+    assert.equal(layout.strayWires(doc), 0, `${label}: every wire is drawn where Tidy put it`);
   } else {
     const report = {};
     layout.tidyCost(doc, view, null, null, report);
@@ -1179,6 +1180,130 @@ test('Tidy hangs a loudspeaker from the loop and steps the wire to a part whose 
   const rheostat = sketch({ B: 'battery', R: 'rheostat', L: 'lamp', A: 'ammeter' }, ['B.p R.a', 'R.b L.a', 'L.b A.p', 'A.n B.n']);
   assert.ok(layout.layoutSeriesParallel(rheostat.doc, 'realistic', layout.seriesParallel(rheostat.doc, 'realistic')), 'the bench rheostat, whose ends are at different heights');
   tidiesCleanly(rheostat.doc, 'realistic', 'bench rheostat');
+});
+
+// Three lamps in parallel, an ammeter in each branch and one each side of the
+// battery. The left rail always has its two junctions in a chain; `right` is
+// how the ammeters' far ends are joined.
+const LADDER_PARTS = { B: 'battery', Am: 'ammeter', L1: 'lamp', L2: 'lamp', L3: 'lamp', A1: 'ammeter', A2: 'ammeter', A3: 'ammeter', At: 'ammeter', J1: 'junction', J2: 'junction' };
+const LADDER_LEFT = ['B.p Am.p', 'Am.n J1.j', 'J1.j L1.a', 'J1.j J2.j', 'J2.j L2.a', 'J2.j L3.a', 'L1.b A1.p', 'L2.b A2.p', 'L3.b A3.p'];
+const LADDER_RIGHT = {
+  'wires stacked on the first ammeter': ['At.p A1.n', 'A1.n A2.n', 'A1.n A3.n'],
+  'wires stacked on the middle ammeter': ['At.p A2.n', 'A2.n A1.n', 'A2.n A3.n'],
+  'a chain from the first ammeter': ['At.p A1.n', 'A1.n A2.n', 'A2.n A3.n'],
+  'a chain from the last ammeter': ['At.p A3.n', 'A3.n A2.n', 'A2.n A1.n'],
+  'every ammeter wired to the return': ['At.p A1.n', 'At.p A2.n', 'At.p A3.n']
+};
+const ladder = (right, seed) => sketch(LADDER_PARTS, LADDER_LEFT.concat(LADDER_RIGHT[right], ['At.n B.n']), seed);
+
+test('Tidy draws parallel branches as a ladder across the loop, the same however they are wired', () => {
+  let shape = null;
+  for (const right of Object.keys(LADDER_RIGHT)) {
+    const { doc, ids, T } = ladder(right);
+    tidiesCleanly(doc, 'schematic', right);
+    const at = (name) => doc.layouts.schematic.comps[ids[name]];
+    const xl = at('Am').x, xr = at('At').x;
+    // Symmetry: source over the middle, a meter standing on each side, rails under the sides.
+    assert.ok(Math.abs(at('B').x - (xl + xr) / 2) < 0.01 && at('Am').y === at('At').y, `${right}: battery centered, side meters level`);
+    for (const n of ['L1', 'L2', 'L3']) assert.ok(Math.abs((T('schematic', n + '.a').x - xl) - (xr - T('schematic', 'A' + n[1] + '.n').x)) < 0.02, `${right}: ${n} is as far from one rail as its ammeter from the other`);
+    assert.ok(at('L1').x === at('L2').x && at('L2').x === at('L3').x && at('A1').x === at('A2').x && at('A2').x === at('A3').x, `${right}: lamps in a column, ammeters in a column`);
+    const rows = ['L1', 'L2', 'L3'].map((n) => at(n).y).sort((a, b) => a - b);
+    assert.ok(rows[1] - rows[0] === rows[2] - rows[1] && rows[0] > at('Am').y, `${right}: equally spaced lines below the side meters`);
+    for (const n of ['1', '2', '3']) assert.equal(at('L' + n).y, at('A' + n).y, `${right}: each ammeter on its lamp's line`);
+    // One dot where each of the upper two lines leaves each rail, and nowhere else.
+    const dots = layout.branchPoints(doc, layout.routeAll(doc, 'schematic')).map((d) => `${d.x},${d.y}`).sort();
+    assert.deepEqual(dots, [xl, xr].flatMap((x) => rows.slice(0, 2).map((y) => `${x},${y}`)).sort(), `${right}: dots`);
+    // The left rail's junctions sit at its branches, in the order the wires join them.
+    assert.deepEqual([at('J1').x, at('J1').y, at('J2').x, at('J2').y], [xl, at('L1').y, xl, [at('L2').y, at('L3').y].sort((a, b) => a - b)[0]], `${right}: junctions`);
+    const drawn = JSON.stringify({ w: xr - xl, rows: rows.map((y) => y - at('B').y), lamp: at('L1').x - xl, meter: at('A1').x - xl });
+    if (shape) assert.equal(drawn, shape, `${right}: the same drawing`);
+    shape = drawn;
+  }
+});
+
+test('where wires share a line of the ladder, the current animation shows what the line carries', () => {
+  require('../js/render.js');
+  const { wireCurrents } = globalThis.PPC.render;
+  for (const right of ['wires stacked on the middle ammeter', 'a chain from the last ammeter']) {
+    const { doc, ids, T } = ladder(right);
+    layout.tidy(doc, 'schematic');
+    const sim = solver.createSim();
+    sim.setDoc(doc); sim.setRunning(true);
+    sim.advance(1, Infinity, () => 0, () => {});
+    const currents = wireCurrents({ doc, sim });
+    const xr = doc.layouts.schematic.comps[ids.At].x;
+    const rows = ['L1', 'L2', 'L3'].map((n) => doc.layouts.schematic.comps[ids[n]].y).sort((a, b) => a - b);
+    const one = Math.abs(currents.get(doc.wires.find((w) => w.a.c === ids.L1 && w.b.c === ids.A1).id));
+    assert.ok(one > 0.01, 'the lamps are lit');
+    const pieces = layout.flowPieces(doc, layout.routeAll(doc, 'schematic'));
+    const carried = (piece) => Math.abs(piece.terms.reduce((sum, t) => sum + t.sign * currents.get(t.id), 0));
+    const starts = (piece, x, y) => piece.d.startsWith(`M ${x} ${y} `) || piece.d.endsWith(` L ${x} ${y}`);
+    // The right rail: one lamp's current below the middle line, two between the upper lines, three above.
+    const between = (y0, y1) => pieces.filter((p) => starts(p, xr, y0) && starts(p, xr, y1));
+    assert.deepEqual(between(rows[0], rows[1]).map((p) => Math.round(carried(p) / one)), [2], `${right}: two lamps' current between the upper lines`);
+    const top = T('schematic', 'At.p');
+    assert.deepEqual(pieces.filter((p) => starts(p, top.x, top.y)).map((p) => Math.round(carried(p) / one)), [3], `${right}: all three into the return ammeter`);
+    for (const p of pieces) assert.ok(Math.round(carried(p) / one) >= 1 && Math.abs(carried(p) / one - Math.round(carried(p) / one)) < 0.01, `${right}: every line carries a whole number of lamp currents`);
+  }
+});
+
+test('on the bench the ladder also spans the loop, with series meters either side of the supply', () => {
+  for (const right of ['wires stacked on the first ammeter', 'a chain from the last ammeter']) {
+    const { doc, ids, T } = ladder(right);
+    tidiesCleanly(doc, 'realistic', right);
+    const at = (name) => doc.layouts.realistic.comps[ids[name]];
+    assert.ok(at('Am').x < at('B').x && at('B').x < at('At').x && Math.abs((at('B').x - at('Am').x) - (at('At').x - at('B').x)) < 0.01, `${right}: a meter each side of the battery`);
+    assert.ok([at('Am'), at('At'), at('A1'), at('A2'), at('A3')].every((pl) => pl.r === 0), `${right}: meters upright`);
+    assert.ok(at('L1').x === at('L2').x && at('L2').x === at('L3').x && at('A1').x === at('A2').x && at('A2').x === at('A3').x, `${right}: lamps in a column, ammeters in a column`);
+    const rows = ['L1', 'L2', 'L3'].map((n) => at(n).y).sort((a, b) => a - b);
+    assert.ok(rows[1] - rows[0] === rows[2] - rows[1] && rows[0] > at('B').y, `${right}: equally spaced lines below the supply`);
+    assert.ok(T('realistic', 'L1.a').x - at('J1').x > 40 && at('J1').x === at('J2').x, `${right}: the junctions on the left rail`);
+  }
+});
+
+test('one part in series with a ladder stands on the side next to it; a voltmeter across one part stays tucked under it', () => {
+  const one = sketch({ B: 'cell', A: 'ammeter', L1: 'lamp', L2: 'lamp', J1: 'junction', J2: 'junction' }, ['B.p A.p', 'A.n J1.j', 'J1.j L1.a', 'J1.j L2.a', 'L1.b J2.j', 'L2.b J2.j', 'J2.j B.n']);
+  tidiesCleanly(one.doc, 'schematic', 'ammeter and two lamps');
+  const at = (name) => one.doc.layouts.schematic.comps[one.ids[name]];
+  assert.ok(at('A').r % 2 === 1 && at('A').y > at('B').y && at('A').y < at('L1').y, 'the ammeter stands on a side');
+  assert.equal(at('J1').x, at('A').x, 'the rail is that side');
+  assert.ok(Math.abs((at('L1').x - at('A').x) - (at('J2').x - at('L1').x)) < 0.01 && at('L1').x === at('L2').x, 'lamps midway between the rails');
+  assert.ok(Math.abs(at('B').x - at('L1').x) < 0.01, 'the cell over the middle');
+  const meter = sketch({ B: 'battery', L: 'lamp', V: 'voltmeter' }, ['B.p L.a', 'L.a V.p', 'B.n L.b', 'L.b V.n']);
+  tidiesCleanly(meter.doc, 'schematic', 'lamp and voltmeter');
+  const lamp = meter.doc.layouts.schematic.comps[meter.ids.L], volt = meter.doc.layouts.schematic.comps[meter.ids.V];
+  assert.ok(volt.y > lamp.y && volt.x === lamp.x, 'the voltmeter below the lamp');
+  const routes = layout.routeAll(meter.doc, 'schematic');
+  const reach = Math.max(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p.x))) - Math.min(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p.x)));
+  const rail = Math.abs(meter.T('schematic', 'V.p').x - routes.get(meter.doc.wires[1].id).poly.find((p) => p.y === volt.y && p.x !== meter.T('schematic', 'V.p').x).x);
+  assert.ok(rail < reach / 4, 'its rails hug the lamp instead of the sides of the loop');
+});
+
+test('saved bends may run along a wire of the same net, with a dot where they part', () => {
+  const doc = circuit.createDoc();
+  const r = circuit.addComponent(doc, 'resistor'), o = circuit.addComponent(doc, 'resistor');
+  const P = circuit.addComponent(doc, 'junction'), Q = circuit.addComponent(doc, 'junction');
+  place(doc, r, 'schematic', 0, 0); place(doc, o, 'schematic', 200, -100, 0, true);
+  place(doc, P, 'schematic', 100, -100); place(doc, Q, 'schematic', 100, 100);
+  const up = circuit.addWire(doc, { c: r.id, t: 'b' }, { c: P.id, t: 'j' }).wire;
+  circuit.addWire(doc, { c: P.id, t: 'j' }, { c: o.id, t: 'b' });
+  const down = circuit.addWire(doc, { c: o.id, t: 'b' }, { c: Q.id, t: 'j' }).wire;
+  doc.layouts.schematic.wires[up.id] = { pts: [[100, 0]] };
+  // Back along the wire to P, through P, and down the line the first wire came up.
+  doc.layouts.schematic.wires[down.id] = { pts: [[100, -100]] };
+  assert.equal(layout.termWorld(doc, 'schematic', { c: o.id, t: 'b' }).x, 160, 'the second resistor faces the junction');
+  const routes = layout.routeAll(doc, 'schematic');
+  assert.deepEqual(routes.get(down.id).pts, [[100, -100]], 'the bend is kept');
+  assert.equal(layout.schematicQuality(doc).wireConflicts, 0);
+  assert.deepEqual(layout.branchPoints(doc, routes), [{ x: 100, y: 0 }], 'a dot where the first wire leaves the line');
+  const pieces = layout.flowPieces(doc, routes);
+  assert.ok(pieces.some((piece) => piece.terms.length === 2 && piece.d === 'M 100 0 L 100 -100'), 'the shared stretch is one piece for both wires');
+  // The same bends on a wire of another net are still rejected.
+  const other = circuit.addComponent(doc, 'resistor'), far = circuit.addComponent(doc, 'junction');
+  place(doc, other, 'schematic', 0, 200); place(doc, far, 'schematic', 100, -200);
+  const stray = circuit.addWire(doc, { c: other.id, t: 'b' }, { c: far.id, t: 'j' }).wire;
+  doc.layouts.schematic.wires[stray.id] = { pts: [[60, 200], [60, 0], [100, 0]] };
+  assert.equal(layout.routeAll(doc, 'schematic').get(stray.id).pts.length, 0, 'an unrelated wire along it is rerouted');
 });
 
 test('display settings missing from a file match a new circuit; saved ones are kept', () => {
