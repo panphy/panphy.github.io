@@ -52,12 +52,15 @@ export function createNumpad(root, changed) {
   function show() {
     value.textContent = entry.text === '' ? ' ' : entry.text;
     value.classList.toggle('is-fresh', entry.fresh);
+    name.textContent = entry.name;
     root.classList.remove('is-invalid');
   }
 
   function submit() {
     const number = parseFloat(entry.text);
     if (!Number.isFinite(number) || number < entry.min || number > entry.max) {
+      // The name gives way to the range that is allowed, until the next key.
+      name.textContent = `${fmt(entry.min)} to ${fmt(entry.max)}`;
       root.classList.add('is-invalid');
       return;
     }
@@ -94,7 +97,6 @@ export function createNumpad(root, changed) {
 
   function open({ name: title, unit: unitText = 'mm', value: now, min, max, apply }) {
     entry = { name: title, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
-    name.textContent = title;
     unit.textContent = unitText;
     buttons.sign.disabled = min >= 0;
     root.setAttribute('aria-label', `${title} in ${unitText}`);
