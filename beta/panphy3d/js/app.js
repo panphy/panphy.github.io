@@ -1606,7 +1606,8 @@ function action(name, text, onClick, extra = '') {
   return button;
 }
 
-const sizeText = (box) => `${G.fmt(box[3] - box[0])} × ${G.fmt(box[4] - box[1])} × ${G.fmt(box[5] - box[2])} mm`;
+// Each number keeps its × or unit, so a long size wraps only after a ×.
+const sizeText = (box) => `${G.fmt(box[3] - box[0])}\u00a0× ${G.fmt(box[4] - box[1])}\u00a0× ${G.fmt(box[5] - box[2])}\u00a0mm`;
 
 function bodyCards(id) {
   const get = () => body(id);
