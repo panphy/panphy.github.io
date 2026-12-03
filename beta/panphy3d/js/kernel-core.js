@@ -7,6 +7,17 @@
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
+const SPLINE = { tolerance: 0.01, degMax: 3 }; // how closely an open freehand curve keeps to its points
+const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
+const TIGHT = 1e-6;
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const tuple = (v) => [v.x, v.y, v.z];
 
 export const PRIM_DEFAULTS = {
   box: { w: 20, d: 20, h: 20 },
@@ -74,6 +85,131 @@ export function createKernel(r) {
     return pen.close();
   }
 
+  // A smooth closed curve through evenly spaced points, as one edge. It is a periodic spline: with
+  // no corner where it closes, the solids made from it can still be rounded.
+  function closedCurve(points) {
+    const oc = r.getOC();
+    const list = new oc.NCollection_Array1_gp_Pnt(1, points.length);
+    points.forEach((point, i) => {
+      const pnt = new oc.gp_Pnt(point[0], point[1], point[2]);
+      list.SetValue(i + 1, pnt);
+      pnt.delete();
+    });
+    const held = new oc.NCollection_HArray1_gp_Pnt(list);
+    const fit = new oc.GeomAPI_Interpolate(held, true, 1e-6);
+    try {
+      fit.Perform();
+      if (!fit.IsDone()) throw new Error('FAILED');
+      return new r.Edge(new oc.BRepBuilderAPI_MakeEdge(fit.Curve()).Edge());
+    } finally {
+      for (const temp of [fit, held, list]) temp.delete();
+    }
+  }
+
+  // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
+  // gets one side face and not a facet for every point.
+  function pulled(profile, plane, dist) {
+    if (profile.kind !== 'free') return drawing(profile).sketchOnPlane(new r.Plane(plane.o, plane.x, plane.n)).extrude(dist);
+    const y = cross(plane.n, plane.x);
+    const place = ([u, v]) => add(plane.o, add(mul(plane.x, u), mul(y, v)));
+    return r.basicFaceExtrusion(r.makeFace(r.assembleWire([closedCurve(profile.pts.map(place))])), new r.Vector(mul(plane.n, dist)));
+  }
+
+  // The kernel's volume is exact for flat and round faces but can be several percent out on
+  // freehand ones, where the volume enclosed by the display mesh is closer.
+  function volumeOf(shape, faces, tri) {
+    if (faces.every((face) => EXACT_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
+    const v = tri.vertices;
+    let six = 0;
+    for (let i = 0; i < tri.triangles.length; i += 3) {
+      const a = tri.triangles[i] * 3;
+      const b = tri.triangles[i + 1] * 3;
+      const c = tri.triangles[i + 2] * 3;
+      six += v[a] * (v[b + 1] * v[c + 2] - v[b + 2] * v[c + 1]) - v[a + 1] * (v[b] * v[c + 2] - v[b + 2] * v[c]) + v[a + 2] * (v[b] * v[c + 1] - v[b + 1] * v[c]);
+    }
+    return Math.abs(six) / 6;
+  }
+
+  // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
+  function sound(shape) {
+    const oc = r.getOC();
+    const check = new oc.BRepCheck_Analyzer(shape.wrapped, true);
+    try {
+      if (!check.IsValid()) throw new Error('FAILED');
+      return shape;
+    } finally {
+      check.delete();
+    }
+  }
+
+  // The circle through three points: its center, the unit normal of its plane, and its radius.
+  function circleThrough(p0, p1, p2) {
+    const a = sub(p1, p0);
+    const b = sub(p2, p0);
+    const n = cross(a, b);
+    const n2 = dot(n, n);
+    if (n2 < 1e-18) return null;
+    const center = add(p0, mul(cross(sub(mul(b, dot(a, a)), mul(a, dot(b, b))), n), 1 / (2 * n2)));
+    return { center, axis: mul(n, 1 / Math.sqrt(n2)), radius: len(sub(p0, center)) };
+  }
+
+  // A straight edge gets its length by moving the flat face that ends it squarely.
+  function resizeLine(base, target, value) {
+    const a = tuple(target.startPoint);
+    const b = tuple(target.endPoint);
+    const length = len(sub(b, a));
+    const d = mul(sub(b, a), 1 / length);
+    let best = null;
+    for (const face of base.faces) {
+      if (String(face.geomType) !== 'PLANE') continue;
+      const n = tuple(face.normalAt());
+      const along = dot(n, d);
+      if (Math.abs(Math.abs(along) - 1) > TIGHT) continue;
+      const corners = face.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+      const atEnd = corners.some((p) => len(sub(p, b)) < TIGHT);
+      if (!atEnd && !corners.some((p) => len(sub(p, a)) < TIGHT)) continue;
+      // With a face at each end, the one further up (then right, then back) moves.
+      const out = atEnd ? d : mul(d, -1);
+      const score = out[2] * 4 + out[0] * 2 + out[1];
+      if (!best || score > best.score) best = { face, n, score, dist: ((value - length) * (atEnd ? 1 : -1)) / along };
+    }
+    if (!best) throw new Error('NO_RESIZE');
+    const tool = r.basicFaceExtrusion(best.face, new r.Vector(mul(best.n, best.dist)));
+    return best.dist > 0 ? base.fuse(tool) : base.cut(tool);
+  }
+
+  // A round edge gets its radius when it is the rim of a plain round post or hole: a full
+  // cylinder between two flat faces.
+  function resizeCircle(base, target, value) {
+    const circle = circleThrough(tuple(target.pointAt(0)), tuple(target.pointAt(1 / 3)), tuple(target.pointAt(2 / 3)));
+    const faces = base.faces;
+    const sides = (edge) => faces.filter((face) => face.edges.some((other) => other.isSame(edge)));
+    const wall = sides(target).find((face) => String(face.geomType) === 'CYLINDRE');
+    if (!circle || !wall) throw new Error('NO_RESIZE');
+    const { center, axis, radius } = circle;
+    let low = 0;
+    let high = 0;
+    for (const edge of wall.edges) {
+      const kind = String(edge.geomType);
+      if (kind === 'LINE') continue; // the seam
+      const start = tuple(edge.startPoint);
+      const flat = sides(edge).filter((face) => String(face.geomType) === 'PLANE');
+      if (kind !== 'CIRCLE' || len(sub(start, tuple(edge.endPoint))) > TIGHT || flat.length !== 1) throw new Error('NO_RESIZE');
+      const level = dot(sub(start, center), axis);
+      low = Math.min(low, level);
+      high = Math.max(high, level);
+    }
+    if (high - low < TIGHT) throw new Error('NO_RESIZE');
+    // A post has its material inside the wall; a hole has it outside.
+    const spot = tuple(wall.pointOnSurface(0.5, 0.5));
+    const out = sub(sub(spot, center), mul(axis, dot(sub(spot, center), axis)));
+    const post = dot(tuple(wall.normalAt(spot)), out) > 0;
+    const rod = (size) => r.makeCylinder(size, high - low, add(center, mul(axis, low)), axis);
+    const bigger = value > radius;
+    const tool = bigger ? rod(value) : rod(radius).cut(rod(value));
+    return post === bigger ? base.fuse(tool) : base.cut(tool);
+  }
+
   // ---------- Display mesh ----------
 
   function meshOf(key) {
@@ -137,7 +273,7 @@ export function createKernel(r) {
       edgeGroups,
       edgeFaces,
       bbox: [...bounds[0], ...bounds[1]],
-      volume: r.measureVolume(shape)
+      volume: volumeOf(shape, faces, tri)
     };
     return {
       result: mesh,
@@ -165,7 +301,7 @@ export function createKernel(r) {
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
     extrude({ profile, plane, dist, host }) {
-      const tool = drawing(profile).sketchOnPlane(new r.Plane(plane.o, plane.x, plane.n)).extrude(dist);
+      const tool = pulled(profile, plane, dist);
       if (host == null) return emit(tool);
       return emit(dist > 0 ? get(host).fuse(tool) : get(host).cut(tool));
     },
@@ -183,7 +319,43 @@ export function createKernel(r) {
       const all = base.edges;
       const picked = edges.map((i) => all[i]);
       const size = (edge) => (picked.some((p) => p.isSame(edge)) ? radius : null);
-      return emit(chamfer ? base.chamfer(size) : base.fillet(size));
+      return emit(sound(chamfer ? base.chamfer(size) : base.fillet(size)));
+    },
+
+    // The exact length of a straight edge, or the radius of a round one.
+    resizeEdge({ key, edge, value }) {
+      const base = get(key);
+      const target = base.edges[edge];
+      const kind = String(target.geomType);
+      if (kind === 'LINE') return emit(resizeLine(base, target, value));
+      if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
+      throw new Error('NO_RESIZE');
+    },
+
+    // An outline beside an upright axis, spun into a solid. pts are [distance from the axis,
+    // height]; at is where the axis stands. An open outline is joined to the axis at both ends; a
+    // closed one makes a ring. smooth: the points are a freehand curve, not corners.
+    spin({ pts, closed, smooth, at }) {
+      const place = ([radius, z]) => [at[0] + radius, at[1], z];
+      const edges = [];
+      const line = (a, b) => {
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(r.makeLine(place(a), place(b)));
+      };
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      if (smooth) edges.push(closed ? closedCurve(pts.map(place)) : r.makeBSplineApproximation(pts.map(place), SPLINE));
+      else for (let i = 0; i + 1 < pts.length; i++) line(pts[i], pts[i + 1]);
+      if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
+        if (!(closed && smooth)) line(last, first);
+      } else {
+        line(last, [0, last[1]]);
+        line([0, last[1]], [0, first[1]]);
+        line([0, first[1]], first);
+      }
+      const solid = r.revolution(r.makeFace(r.assembleWire(edges)), [at[0], at[1], 0], [0, 0, 1], 360);
+      // A curve fitted through points on the bed can dip a hair below it.
+      const dip = solid.boundingBox.bounds[0][2];
+      return emit(dip < 0 ? solid.translateZ(-dip) : solid);
     },
 
     // fuse: all together. cut: the first minus the rest. intersect: what they all share.

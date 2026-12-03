@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/standalone-top.css">
   <title>PanPhy3D: 3D Modeling for Printing — PanPhy Labs</title>
-  <meta name="description" content="Draw 3D objects for a 3D printer: add solids or sketch a shape and pull it up, push and pull faces, round edges by dragging, merge and subtract, then export STL, 3MF or STEP in millimeters.">
+  <meta name="description" content="Draw 3D objects for a 3D printer: add solids, sketch a shape and pull it up or spin an outline about an axis, push and pull faces, round edges by dragging, merge and subtract, then export STL, 3MF or STEP in millimeters.">
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
@@ -69,8 +69,6 @@
             <button type="button" id="btn-redo" class="tool" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
           </div>
           <div class="tool-group">
-            <button type="button" id="btn-move" class="tool" data-icon="move" aria-pressed="true" aria-label="Move (M)" title="Move: drag an object or its arrows (M)"></button>
-            <button type="button" id="btn-rotate" class="tool" data-icon="rotate" aria-pressed="false" aria-label="Rotate (R)" title="Rotate: drag a ring to turn the object (R)"></button>
             <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (or Shift-click)" title="Select several: tap objects to add them (or Shift-click)"></button>
           </div>
           <div class="tool-group">
@@ -95,6 +93,9 @@
             <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view"></button>
           </div>
           <output id="value-label" class="value-label ds-readout" hidden></output>
+          <div id="dims" class="dims" hidden></div>
+          <button type="button" id="btn-spin" class="dim dim-go" hidden>Spin</button>
+          <div id="numpad" class="numpad" role="dialog" aria-label="Type a value" tabindex="-1" hidden></div>
           <div id="empty-state" class="empty-state" hidden>
             <h2 class="ds-title">Make something to print</h2>
             <ol>

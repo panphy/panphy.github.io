@@ -47,6 +47,21 @@ export function fromPlane(plane, u, v) {
 
 // ---------- Flat outlines ----------
 
+// Points along the smooth closed curve through pts, four to a span. It is drawn in place of the
+// spline the kernel fits through the same points, which it follows closely.
+function smoothLoop(pts) {
+  const n = pts.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const [p0, p1, p2, p3] = [pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 4;
+      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
+    }
+  }
+  return out;
+}
+
 // The corner points of a profile. A circle becomes a many-sided polygon; a path is left open.
 export function outline2d(profile) {
   if (profile.kind === 'rect') {
@@ -59,11 +74,11 @@ export function outline2d(profile) {
     for (let i = 0; i < 72; i++) points.push([profile.cx + profile.r * Math.cos((i / 72) * 2 * Math.PI), profile.cy + profile.r * Math.sin((i / 72) * 2 * Math.PI)]);
     return points;
   }
-  return profile.pts;
+  return profile.kind === 'free' ? smoothLoop(profile.pts) : profile.pts;
 }
 
 export function profileCenter(profile) {
-  if (profile.kind !== 'poly') return [profile.cx, profile.cy];
+  if (profile.kind === 'rect' || profile.kind === 'circle') return [profile.cx, profile.cy];
   let area = 0;
   let cx = 0;
   let cy = 0;
@@ -109,7 +124,89 @@ export function crossesItself(pts) {
 export function profileLabel(profile) {
   if (profile.kind === 'rect') return `${fmt(profile.w)} × ${fmt(profile.h)} mm`;
   if (profile.kind === 'circle') return `⌀ ${fmt(profile.r * 2)} mm`;
-  return `${profile.pts.length} corners`;
+  if (profile.kind === 'poly') return `${profile.pts.length} corners`;
+  const xs = profile.pts.map((p) => p[0]);
+  const ys = profile.pts.map((p) => p[1]);
+  return `${fmt(Math.max(...xs) - Math.min(...xs), 1)} × ${fmt(Math.max(...ys) - Math.min(...ys), 1)} mm`;
+}
+
+// ---------- Freehand strokes ----------
+
+export function pathLength(pts, closed) {
+  let total = 0;
+  for (let i = 0; i + 1 < pts.length || (closed && i < pts.length); i++) {
+    const next = pts[(i + 1) % pts.length];
+    total += Math.hypot(next[0] - pts[i][0], next[1] - pts[i][1]);
+  }
+  return total;
+}
+
+// n points evenly spaced along a path; a closed path is walked all the way round to its start.
+function evenly(pts, n, closed) {
+  const path = closed ? [...pts, pts[0]] : pts;
+  const at = [0];
+  for (let i = 1; i < path.length; i++) at.push(at[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  const total = at[at.length - 1];
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const s = (k / (closed ? n : n - 1)) * total;
+    while (j < path.length - 2 && at[j + 1] < s) j++;
+    const span = at[j + 1] - at[j];
+    const t = span > 0 ? Math.min(1, (s - at[j]) / span) : 0;
+    out.push([path[j][0] + (path[j + 1][0] - path[j][0]) * t, path[j][1] + (path[j + 1][1] - path[j][1]) * t]);
+  }
+  return out;
+}
+
+// A stroke drawn by hand as a smooth outline: its jitter is rounded off and its points are spaced
+// about `step` apart, which is what the kernel's curves want. An open stroke keeps its two ends.
+export function tidyStroke(raw, closed, step) {
+  const total = pathLength(raw, closed);
+  if (!(total > step * 2)) return null;
+  let pts = evenly(raw, Math.max(24, Math.min(600, Math.round((total / step) * 3))), closed);
+  // Pulling each point toward its neighbors alone would shrink the outline, so every pull is
+  // followed by a slightly larger push back, which keeps its size.
+  for (let pass = 0; pass < 8; pass++) {
+    const pull = pass % 2 ? -0.53 : 0.5;
+    pts = pts.map((p, i) => {
+      if (!closed && (i === 0 || i === pts.length - 1)) return p;
+      const a = pts[(i - 1 + pts.length) % pts.length];
+      const b = pts[(i + 1) % pts.length];
+      return [p[0] + pull * ((a[0] + b[0]) / 2 - p[0]), p[1] + pull * ((a[1] + b[1]) / 2 - p[1])];
+    });
+  }
+  const count = Math.round(pathLength(pts, closed) / step);
+  return evenly(pts, closed ? Math.max(12, Math.min(64, count)) : Math.max(6, Math.min(48, count + 1)), closed)
+    .map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
+}
+
+// A loop drawn in one stroke rarely ends where it began: it stops short, or runs on past. Where
+// its end runs across its beginning the loop is cut there; failing that, it ends where it comes
+// back within `reach` of its start. Returns the loop, or null for a stroke that is not one.
+export function trimLoop(raw, reach) {
+  const pts = raw.length > 240 ? evenly(raw, 240, false) : raw;
+  const n = pts.length;
+  if (n < 8) return null;
+  const third = Math.floor(n / 3);
+  for (let j = n - 1 - third; j + 1 < n; j++) {
+    for (let i = 0; i < third; i++) {
+      if (!segmentsCross(pts[i], pts[i + 1], pts[j], pts[j + 1])) continue;
+      const [a, b, c, d] = [pts[i], pts[i + 1], pts[j], pts[j + 1]];
+      const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / ((b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]));
+      return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...pts.slice(i + 1, j + 1)];
+    }
+  }
+  const fromStart = (p) => Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]);
+  if (!pts.some((p) => fromStart(p) > reach * 3)) return null;
+  let end = -1;
+  let nearest = reach;
+  for (let j = n - third; j < n; j++) {
+    if (fromStart(pts[j]) >= nearest) continue;
+    nearest = fromStart(pts[j]);
+    end = j;
+  }
+  return end < 0 ? null : pts.slice(0, end + 1);
 }
 
 // ---------- Reading a display mesh ----------
@@ -174,6 +271,34 @@ export function edgeFrame(mesh, edge) {
   let lean = dot(sub(one.middle, mid), two.normal);
   if (Math.abs(lean) < 1e-9) lean = dot(sub(two.middle, mid), one.normal);
   return { mid, dir: lean <= 0 ? mul(out, -1) : out, length: total };
+}
+
+// What a single edge measures: { kind: 'line', value: length, dir } or { kind: 'circle', value:
+// radius }, or null for any other curve. Read from the display mesh, so good to about a micron.
+export function edgeMeasure(mesh, edge) {
+  const start = mesh.edgeGroups[edge * 2];
+  const count = mesh.edgeGroups[edge * 2 + 1];
+  if (count < 2) return null;
+  const pts = [at(mesh.edgeLines, start)];
+  for (let i = start + 1; i < start + count; i += 2) pts.push(at(mesh.edgeLines, i));
+  const first = pts[0];
+  const chord = sub(pts[pts.length - 1], first);
+  const reach = Math.max(...pts.map((p) => len(sub(p, first))));
+  const slack = 1e-3 + reach * 1e-4;
+  if (len(chord) > slack) {
+    const dir = unit(chord);
+    return pts.every((p) => len(cross(sub(p, first), dir)) < slack) ? { kind: 'line', value: len(chord), dir } : null;
+  }
+  if (pts.length < 9) return null;
+  const a = sub(pts[Math.floor(pts.length / 3)], first);
+  const b = sub(pts[Math.floor((pts.length * 2) / 3)], first);
+  const n = cross(a, b);
+  if (dot(n, n) < 1e-12) return null;
+  const center = add(first, mul(cross(sub(mul(b, dot(a, a)), mul(a, dot(b, b))), n), 1 / (2 * dot(n, n))));
+  const radius = len(sub(first, center));
+  const axis = unit(n);
+  const round = pts.every((p) => Math.abs(len(sub(p, center)) - radius) < slack && Math.abs(dot(sub(p, center), axis)) < slack);
+  return round ? { kind: 'circle', value: radius } : null;
 }
 
 export function unionBox(boxes) {

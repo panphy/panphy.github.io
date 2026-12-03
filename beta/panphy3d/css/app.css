@@ -142,6 +142,39 @@ button, input, select { font: inherit; color: inherit; }
 }
 .value-label.is-error { background: var(--danger); color: #fff; }
 
+/* The sizes of what is selected, beside its handle: tap one to type it on the number pad. */
+.dims { position: absolute; left: 0; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.dim {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); font-size: 0.8rem;
+}
+.dim:hover { border-color: var(--accent); }
+.dim-go { position: absolute; left: 0; top: 0; z-index: 5; padding: 8px 18px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.86rem; font-weight: 650; }
+.dim-name { font-weight: 650; color: var(--ink-2); }
+.dim-value { font-family: var(--font-mono); font-size: 0.92rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dim-unit { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-3); }
+
+.numpad { position: absolute; left: 0; top: 0; z-index: 7; width: 232px; padding: 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); outline: none; }
+.numpad-display { display: flex; align-items: center; gap: 6px; min-height: 48px; margin-bottom: 8px; padding: 2px 2px 2px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); }
+.numpad.is-invalid .numpad-display { border-color: var(--danger); background: var(--danger-soft); }
+.numpad-name { margin-right: auto; font-size: 0.78rem; font-weight: 650; color: var(--ink-2); }
+.numpad-value { min-width: 1ch; padding: 1px 4px; border-radius: 5px; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: pre; }
+/* The value as it was, which the first digit replaces: marked like selected text. */
+.numpad-value.is-fresh { background: var(--accent-soft); }
+.numpad-unit { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-3); }
+.numpad-close { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.numpad-close:hover { background: var(--surface-3); color: var(--ink); }
+.numpad-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.numpad-keys button {
+  display: grid; place-items: center; min-height: 48px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font-family: var(--font-mono); font-size: 1.1rem; cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.numpad-keys button:hover:not(:disabled) { border-color: var(--line-strong); }
+.numpad-keys button:active:not(:disabled) { background: var(--surface-3); }
+.numpad-keys button:disabled { opacity: 0.35; cursor: default; }
+.numpad-keys [data-key="0"] { grid-column: span 2; }
+.numpad-keys [data-key="ok"] { grid-row: span 2; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
 /* View cube: tap a face to look at the model from that side. */
 .viewcube { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .cube-stage { position: relative; width: 84px; height: 84px; }
@@ -228,7 +261,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 /* The chosen option: a spectrum outline on a solid fill, as in PanPhyMech. */
 .seg button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box; box-shadow: var(--shadow-1); }
 .seg-mono button { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 500; }
-.seg + .field { margin-top: 8px; }
+.seg + .field, .field + .seg { margin-top: 8px; }
 
 .mini-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; }
 .mini-actions.is-split { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
