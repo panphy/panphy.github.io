@@ -564,8 +564,9 @@ function primHalf(kind, p) {
 // Where a new solid of footprint ±hw by ±hd lands: at near (by default under the middle of the
 // view) if that is clear of everything and on the bed, or else at the nearest clear spot on a
 // 5 mm grid that is on the bed. Where none is, near stays if it is clear, or the nearest clear
-// spot off the bed is used.
-function landingSpot(hw = 10, hd = 10, near = null) {
+// spot off the bed is used. grid false: the spots are whole 5 mm steps away from near instead,
+// so a copy keeps the alignment of what it copies.
+function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
   const bed = state.doc.bed;
   const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
   const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
@@ -573,8 +574,8 @@ function landingSpot(hw = 10, hd = 10, near = null) {
   const fits = (x, y) => Math.abs(x) + hw <= bed.w / 2 + 1e-6 && Math.abs(y) + hd <= bed.d / 2 + 1e-6;
   if (near && clear(near[0], near[1]) && fits(near[0], near[1])) return near;
   const onBed = (value, half) => Math.max(-half, Math.min(half, G.snapTo(value, 5)));
-  const cx = onBed(near ? near[0] : view.cam.target.x, bed.w / 2);
-  const cy = onBed(near ? near[1] : view.cam.target.y, bed.d / 2);
+  const cx = near && !grid ? near[0] : onBed(near ? near[0] : view.cam.target.x, bed.w / 2);
+  const cy = near && !grid ? near[1] : onBed(near ? near[1] : view.cam.target.y, bed.d / 2);
   // Rings of grid points spread out from the start; the nearest clear point of the first ring
   // that has one wins. A spot off the bed is kept only in case nothing on it is clear.
   let off = null;
@@ -748,7 +749,12 @@ function duplicate() {
     endLive();
     const ids = selectedIds();
     if (!ids.length) return;
-    const shift = translation(10, 10, 0);
+    // The copies keep their arrangement and land together beside the originals, clear of everything.
+    const box = G.unionBox(ids.map((id) => meshOf(body(id)).bbox));
+    const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
+    const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from, false);
+    const shift = translation(to[0] - from[0], to[1] - from[1], 0);
+    busyAt = [to[0], to[1], (box[2] + box[5]) / 2];
     const made = [];
     for (const id of ids) {
       const b = body(id);
