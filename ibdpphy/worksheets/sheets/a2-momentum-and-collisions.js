@@ -1,10 +1,10 @@
 // A.2 deck slides 31–46: momentum, impulse, F = Δp/Δt, collisions and explosions (no 2D collisions). About 30 minutes.
 Worksheet({
-  header: 'Year 12 / DP Physics',
+  header: 'DP Physics',
   kind: 'Classwork',
   title: 'Momentum and collisions',
-  file: 'Y12 - A.2 - Momentum and Collisions',
-  footer: 'Momentum and Collisions, Year 12: Classwork',
+  file: 'A.2 - Momentum and Collisions',
+  footer: 'Momentum and Collisions, DP Physics: Classwork',
   endLabel: 'End of classwork',
   minutes: 30,
   instructions: [

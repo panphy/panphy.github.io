@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="IB Diploma Programme Physics resources from PanPhy Labs (first assessment 2025, updated for exams from 2028): teaching decks by syllabus topic, with the additional higher level content clearly marked.">
+  <meta name="description" content="IB Diploma Programme Physics resources from PanPhy Labs (first assessment 2025, updated for exams from 2028): teaching decks by syllabus topic and worksheets for each part, with the additional higher level content clearly marked.">
   <meta name="theme-color" content="#2c4654">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>IB DP Physics - PanPhy Labs</title>
@@ -144,6 +144,17 @@
     .level { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1.5px solid var(--teal-deep); color: var(--teal-deep); font-weight: 600; }
     .level.hl { border-color: var(--hl-deep); background: var(--hl-deep); color: #fff; }
 
+    /* A deck that has worksheets: its card, then a pill to the deck's worksheet page. */
+    .unit { display: flex; flex-direction: column; gap: 16px; }
+    .unit > .card { flex: 1; }
+    .sheets-link {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 18px;
+      border: 2px solid var(--ink); border-radius: 999px; background: var(--sand); color: #1f3340;
+      font: 800 .95rem/1.2 var(--body); box-shadow: 4px 4px 0 var(--teal);
+      transition: transform .12s ease, box-shadow .12s ease;
+    }
+    .sheets-link:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--teal); }
+
     /* ---------- Footer ---------- */
     footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 22px var(--gutter) calc(28px + env(safe-area-inset-bottom, 0px)); font: 500 .74rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
     footer a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; color: var(--ink); font-weight: 600; }
@@ -152,7 +163,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .card, .jump a, .go { transition: none; }
+      .card, .jump a, .go, .sheets-link { transition: none; }
     }
 
     /* ---------- Narrow screens ---------- */
@@ -208,18 +219,24 @@
         <h2 id="theme-a-title" aria-label="Theme A">A</h2>
       </div>
       <div class="cards">
-        <a class="card t-deck" href="decks/a1-kinematics/">
-          <span class="kind">A.1, Slide deck</span>
-          <strong class="title">Kinematics</strong>
-          <span class="desc">Displacement, velocity and acceleration, motion graphs, the four equations of motion, projectiles, and the effects of fluid resistance.</span>
-          <span class="foot"><span class="meta"><span class="level">SL + HL</span> 47 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
-        </a>
-        <a class="card t-deck" href="decks/a2-forces-and-momentum/">
-          <span class="kind">A.2, Slide deck</span>
-          <strong class="title">Forces and momentum</strong>
-          <span class="desc">Newton’s laws and free-body diagrams, the contact and field forces, momentum and impulse, collisions and explosions, and circular motion. HL adds calculations on collisions in two dimensions.</span>
-          <span class="foot"><span class="meta"><span class="level">SL + HL</span> 65 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
-        </a>
+        <div class="unit">
+          <a class="card t-deck" href="decks/a1-kinematics/">
+            <span class="kind">A.1, Slide deck</span>
+            <strong class="title">Kinematics</strong>
+            <span class="desc">Displacement, velocity and acceleration, motion graphs, the four equations of motion, projectiles, and the effects of fluid resistance.</span>
+            <span class="foot"><span class="meta"><span class="level">SL + HL</span> 47 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
+          </a>
+          <a class="sheets-link" href="worksheets/a1-kinematics/" aria-label="Kinematics worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+        <div class="unit">
+          <a class="card t-deck" href="decks/a2-forces-and-momentum/">
+            <span class="kind">A.2, Slide deck</span>
+            <strong class="title">Forces and momentum</strong>
+            <span class="desc">Newton’s laws and free-body diagrams, the contact and field forces, momentum and impulse, collisions and explosions, and circular motion. HL adds calculations on collisions in two dimensions.</span>
+            <span class="foot"><span class="meta"><span class="level">SL + HL</span> 65 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
+          </a>
+          <a class="sheets-link" href="worksheets/a2-forces-and-momentum/" aria-label="Forces and momentum worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
         <a class="card t-deck" href="decks/a3-work-energy-and-power/">
           <span class="kind">A.3, Slide deck</span>
           <strong class="title">Work, energy and power</strong>

@@ -1,6 +1,6 @@
 // Prints worksheets to PDF with headless Chrome: the worksheet with its answers on the last page, and a
 // 2-up copy (two A4 pages per landscape A4 sheet). No server or packages needed.
-//   node build.mjs y12-a2-momentum-and-collisions   (one sheet, named after its file in sheets/)
+//   node build.mjs a2-momentum-and-collisions       (one sheet, named after its file in sheets/)
 //   node build.mjs                                  (every sheet in sheets/)
 // PDFs go to pdf/. A sheet with an overflowing page, or an odd number of question pages (the answers
 // would share a 2-up sheet with questions), is not printed; ALLOW_OVERFLOW=1 prints it to inspect.
