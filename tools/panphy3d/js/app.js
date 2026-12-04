@@ -736,16 +736,16 @@ function liveLabel(live, value) {
 }
 
 // Asks for the operation at a new value. Only the newest request is worth running.
-// A push into a face stops where the wall behind it would become too thin to print.
-// Returns whether it was stopped.
+// A push into a face stops where the wall behind it would become too thin to print, unless it
+// goes right through (pullStop). Returns whether it was stopped.
 function liveSet(value) {
   const live = beginLive();
   if (!live) return false;
-  const floor = pullFloor(live);
-  live.thin = value < floor;
-  const target = live.thin ? floor : value;
-  // Held against the stop, a drag asks again and again for the same push.
-  if (live.thin && target === live.value && live.want === null && !live.busy) return true;
+  const { target, thin, through } = pullStop(live, value);
+  live.thin = thin;
+  live.through = through;
+  // Held against a stop, a drag asks again and again for the same push.
+  if ((thin || through) && target === live.value && live.want === null && !live.busy) return true;
   live.want = target;
   if (!live.busy) pump(live);
   return live.thin;
@@ -758,7 +758,20 @@ function pullFloor(live) {
   return -Math.max(0, Math.floor((live.wall - thinnest()) * 1000 + 1e-6) / 1000);
 }
 
+// A push as deep as the wall behind, or deeper, goes through it: it opens a hole the face's shape,
+// cut a little past the far side and no further. Deeper than the floor but short of that, it
+// stops at the floor. Where going through fails (nothing would be left), only the floor is offered.
+const THROUGH_PAST = 0.1; // millimeters
+function pullStop(live, value) {
+  const floor = pullFloor(live);
+  if (value >= floor) return { target: value, thin: false, through: false };
+  if (!live.noThrough && value <= -live.wall + 1e-6) return { target: -(live.wall + THROUGH_PAST), thin: false, through: true };
+  return { target: floor, thin: true, through: false };
+}
+
 const TOO_THIN = 'Too thin to print';
+const THROUGH = 'Through';
+const pullText = (live, value) => (live.thin ? TOO_THIN : live.through ? THROUGH : liveLabel(live, value));
 
 async function pump(live) {
   live.busy = true;
@@ -781,9 +794,15 @@ async function pump(live) {
       tellReshaped(live.base, state.doc);
       refresh();
       collect();
-      if (label.text) setLabel(live.thin ? TOO_THIN : liveLabel(live, value), null, live.thin);
+      if (label.text) setLabel(pullText(live, value), null, live.thin);
     } catch (error) {
       if (state.live !== live) break;
+      if (live.through) {
+        Object.assign(live, { noThrough: true, through: false, thin: true, want: pullFloor(live) });
+        if (label.text) setLabel(TOO_THIN, null, true);
+        else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
+        continue;
+      }
       live.failed = true;
       const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick' }[error.message] || 'Not possible here';
       if (label.text) setLabel(why, null, true);
@@ -2285,8 +2304,8 @@ function opGesture(handle, start) {
       if (next === value) return;
       value = next;
       const live = beginLive();
-      const thin = live && next < pullFloor(live);
-      setLabel(thin ? TOO_THIN : liveLabel(live, value), null, thin);
+      const { thin, through } = live ? pullStop(live, next) : {};
+      setLabel(thin ? TOO_THIN : through ? THROUGH : liveLabel(live, value), null, thin);
       liveSet(value);
     },
     end() {
