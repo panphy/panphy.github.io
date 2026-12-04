@@ -62,7 +62,73 @@ function smoothLoop(pts) {
   return out;
 }
 
-// The corner points of a profile. A circle becomes a many-sided polygon; a path is left open.
+// Points along the smooth open curve through pts, from its first point to its last.
+function smoothPath(pts) {
+  const n = pts.length;
+  const out = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(n - 1, i + 2)]];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 4;
+      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
+    }
+  }
+  out.push(pts[n - 1]);
+  return out;
+}
+
+// The arc from a to b that bulges by `bulge` millimeters at its middle, to the right of the way
+// from a to b: its center, its radius, and the angles it runs between, or null for a straight side.
+export function arcOf(a, b, bulge) {
+  const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!bulge || chord < 1e-9) return null;
+  const radius = (chord * chord) / (8 * Math.abs(bulge)) + Math.abs(bulge) / 2;
+  const way = Math.sign(bulge);
+  const right = [(b[1] - a[1]) / chord, -(b[0] - a[0]) / chord];
+  const reach = (Math.abs(bulge) - radius) * way; // from the chord's middle to the center, along right
+  const center = [(a[0] + b[0]) / 2 + right[0] * reach, (a[1] + b[1]) / 2 + right[1] * reach];
+  const from = Math.atan2(a[1] - center[1], a[0] - center[0]);
+  let sweep = Math.atan2(b[1] - center[1], b[0] - center[0]) - from;
+  // An arc that bulges to the right of its way turns counterclockwise about its center.
+  if (way > 0 && sweep < 0) sweep += 2 * Math.PI;
+  if (way < 0 && sweep > 0) sweep -= 2 * Math.PI;
+  return { center, radius, from, sweep };
+}
+
+// The points of a side from a to b, without b: a alone when it is straight.
+export function sidePoints(a, b, bulge) {
+  const arc = arcOf(a, b, bulge);
+  if (!arc) return [a];
+  const steps = Math.max(4, Math.ceil(Math.abs(arc.sweep) / (Math.PI / 36)));
+  return Array.from({ length: steps }, (_, k) => {
+    const angle = arc.from + (arc.sweep * k) / steps;
+    return k ? [arc.center[0] + arc.radius * Math.cos(angle), arc.center[1] + arc.radius * Math.sin(angle)] : a;
+  });
+}
+
+// One loop of an imported shape as points: its sides are ends [x, y], or curves [x1, y1, x2, y2,
+// x, y] with two control points before the end.
+function loopPoints([start, ...sides]) {
+  const out = [start];
+  let at = start;
+  for (const s of sides) {
+    if (s.length === 2) out.push(s);
+    else {
+      for (let k = 1; k <= 10; k++) {
+        const t = k / 10;
+        const m = 1 - t;
+        out.push([0, 1].map((c) => m * m * m * at[c] + 3 * m * m * t * s[c] + 3 * m * t * t * s[2 + c] + t * t * t * s[4 + c]));
+      }
+    }
+    at = s.slice(-2);
+  }
+  const last = out[out.length - 1];
+  if (out.length > 1 && Math.hypot(last[0] - start[0], last[1] - start[1]) < 1e-9) out.pop();
+  return out;
+}
+
+// The points of a profile's outline. A circle becomes a many-sided polygon and arcs become short
+// sides; a line or a path is left open. Text and imported shapes have areas instead: see partsOf.
 export function outline2d(profile) {
   if (profile.kind === 'rect') {
     const hw = profile.w / 2;
@@ -71,14 +137,61 @@ export function outline2d(profile) {
   }
   if (profile.kind === 'circle') {
     const points = [];
-    for (let i = 0; i < 72; i++) points.push([profile.cx + profile.r * Math.cos((i / 72) * 2 * Math.PI), profile.cy + profile.r * Math.sin((i / 72) * 2 * Math.PI)]);
+    const ry = profile.ry || profile.r;
+    for (let i = 0; i < 72; i++) points.push([profile.cx + profile.r * Math.cos((i / 72) * 2 * Math.PI), profile.cy + ry * Math.sin((i / 72) * 2 * Math.PI)]);
     return points;
   }
-  return profile.kind === 'free' ? smoothLoop(profile.pts) : profile.pts;
+  if (profile.kind === 'text' || profile.kind === 'shape') return [];
+  const { pts } = profile;
+  if (profile.kind === 'line') {
+    if (profile.smooth) return smoothPath(pts);
+    return [...sidePoints(pts[0], pts[1], profile.bend), pts[1]];
+  }
+  if (profile.kind === 'poly' && profile.bulges) return pts.flatMap((p, i) => sidePoints(p, pts[(i + 1) % pts.length], profile.bulges[i]));
+  return profile.kind === 'free' ? smoothLoop(pts) : pts;
+}
+
+// The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The
+// kernel works them out for a drawing with a wall and for text (kept as the drawing's `shown`).
+// A line with no width has none.
+export function partsOf(sketch) {
+  if (sketch.shown) return sketch.shown;
+  const f = sketch.profile;
+  if (f.kind === 'shape') return f.parts.map((part) => ({ outer: loopPoints(part.outer), holes: part.holes.map(loopPoints) }));
+  if (f.kind === 'line' || f.kind === 'path' || f.kind === 'text') return [];
+  return [{ outer: outline2d(f), holes: [] }];
+}
+
+// Every point on the outside of a drawing: the outlines of its areas, or the line itself.
+export function rimOf(sketch) {
+  const parts = partsOf(sketch);
+  return parts.length ? parts.flatMap((part) => part.outer) : outline2d(sketch.profile);
+}
+
+// The box around points: [min x, min y, max x, max y].
+export function box2d(pts) {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+// A profile slid by (du, dv), and scaled by k about the origin first.
+export function movedProfile(f, [du, dv], k = 1) {
+  const at = ([u, v]) => [u * k + du, v * k + dv];
+  if (f.kind === 'shape') {
+    const loop = (sides) => sides.map((s) => (s.length === 2 ? at(s) : [...at(s), ...at(s.slice(2)), ...at(s.slice(4))]));
+    return { ...f, parts: f.parts.map((part) => ({ outer: loop(part.outer), holes: part.holes.map(loop) })) };
+  }
+  if (f.pts) return { ...f, pts: f.pts.map(at) };
+  return { ...f, cx: f.cx * k + du, cy: f.cy * k + dv };
 }
 
 export function profileCenter(profile) {
-  if (profile.kind === 'rect' || profile.kind === 'circle') return [profile.cx, profile.cy];
+  if (profile.kind === 'rect' || profile.kind === 'circle' || profile.kind === 'text') return [profile.cx, profile.cy];
+  if (profile.kind === 'shape' || profile.kind === 'line') {
+    const box = box2d(profile.kind === 'line' ? outline2d(profile) : profile.parts.flatMap((part) => loopPoints(part.outer)));
+    return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  }
   let area = 0;
   let cx = 0;
   let cy = 0;
@@ -123,11 +236,12 @@ export function crossesItself(pts) {
 
 export function profileLabel(profile) {
   if (profile.kind === 'rect') return `${fmt(profile.w)} × ${fmt(profile.h)} mm`;
-  if (profile.kind === 'circle') return `⌀ ${fmt(profile.r * 2)} mm`;
+  if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${fmt(profile.r * 2)} × ${fmt(profile.ry * 2)} mm` : `⌀ ${fmt(profile.r * 2)} mm`;
   if (profile.kind === 'poly') return `${profile.pts.length} corners`;
-  const xs = profile.pts.map((p) => p[0]);
-  const ys = profile.pts.map((p) => p[1]);
-  return `${fmt(Math.max(...xs) - Math.min(...xs), 1)} × ${fmt(Math.max(...ys) - Math.min(...ys), 1)} mm`;
+  if (profile.kind === 'line') return `${fmt(pathLength(outline2d(profile)))} mm`;
+  if (profile.kind === 'text') return profile.text;
+  const box = box2d(profile.kind === 'shape' ? profile.parts.flatMap((part) => loopPoints(part.outer)) : profile.pts);
+  return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
 }
 
 // ---------- Freehand strokes ----------
@@ -340,7 +454,7 @@ export function faceBorder(mesh, plane, face) {
     if (size && size.kind === 'line') lines.push({ a: toPlane(plane, at(mesh.edgeLines, start)), b: toPlane(plane, at(mesh.edgeLines, end - 1)) });
     else if (size) circles.push({ center: toPlane(plane, size.center), radius: size.value });
   }
-  return { lines, circles, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
+  return { lines, circles, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
 }
 
 // How much material lies behind a flat face: the shortest distance from the face, straight in
@@ -508,6 +622,49 @@ export function stretchAt(mesh, axis, by) {
   }
   return best;
 }
+
+// ---------- Print checks ----------
+
+// A face that leans more than 45° past upright, facing down, cannot be printed without support
+// under it. The limit sits a little beyond 45° so that a 45° chamfer does not count.
+const OVERHANG = -0.72;
+
+// The parts of a display mesh that overhang: for each face that has any, their area, the box
+// around them, whether they are level, and where its triangles are (first, count) among all the
+// overhanging triangles, which are listed as corner indices.
+const overhangs = new WeakMap();
+export function overhangsOf(mesh) {
+  let found = overhangs.get(mesh);
+  if (found) return found;
+  const { positions: p, indices, faceGroups } = mesh;
+  const faces = [];
+  const triangles = [];
+  for (let f = 0; f < faceGroups.length / 2; f++) {
+    const start = faceGroups[f * 2];
+    const first = triangles.length;
+    let area = 0;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = start; i < start + faceGroups[f * 2 + 1]; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(p, indices[i + k]));
+      const n = cross(sub(b, a), sub(c, a));
+      const size = len(n);
+      if (size < 1e-12 || n[2] / size > OVERHANG) continue;
+      area += size / 2;
+      triangles.push(indices[i], indices[i + 1], indices[i + 2]);
+      for (const corner of [a, b, c]) {
+        for (let k = 0; k < 3; k++) {
+          box[k] = Math.min(box[k], corner[k]);
+          box[k + 3] = Math.max(box[k + 3], corner[k]);
+        }
+      }
+    }
+    if (area > 0) faces.push({ area, box, level: box[5] - box[2] < 1e-3, first, count: triangles.length - first });
+  }
+  found = { faces, triangles: new Uint32Array(triangles) };
+  overhangs.set(mesh, found);
+  return found;
+}
+
 
 export function unionBox(boxes) {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

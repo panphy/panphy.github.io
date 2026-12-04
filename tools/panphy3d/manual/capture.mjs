@@ -124,13 +124,16 @@ async function capture(name) {
   await frames(2);
 }
 
-// The middle of an element on the page: by selector, or by selector and its exact text.
+// The middle of an element on the page: by selector, or by selector and its exact text. A tile
+// further down the shapes rail is scrolled into view first.
 async function spot(selector, text) {
   const at = await evaluate(`(() => {
     const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length && (${JSON.stringify(text ?? null)} === null || e.textContent.trim() === ${JSON.stringify(text ?? '')}));
     if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const middle = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const under = document.elementFromPoint(middle().x, middle().y);
+    if (!under || !(el.contains(under) || under.contains(el))) el.scrollIntoView({ block: 'center' });
+    return middle();
   })()`);
   if (!at) throw new Error(`nothing to press: ${selector} ${text ?? ''}`);
   return at;

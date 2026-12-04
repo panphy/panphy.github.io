@@ -127,7 +127,7 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li>Tap <strong>Text</strong> under Solids. In the Inspector, type the name in <strong>Words</strong>, pick a <strong>Font</strong> if you like, then set <strong>Letter size</strong> to 9 and <strong>Height</strong> to 1.</li>
+<li>Tap <strong>Text</strong>, the last tile under Solids. In the Inspector, type the name in <strong>Words</strong>, pick a <strong>Font</strong> if you like, then set <strong>Letter size</strong> to 9 and <strong>Height</strong> to 1.</li>
 <li>Under Position, set <strong>X</strong> to 6 and <strong>Y</strong> to 0 to center the name beside the hole, and <strong>Z</strong> to 3, the height of the tag’s top. A long name needs a smaller letter size.</li>
 <li>With the text still selected, tap <strong>Merge</strong> on the toolbar, then tap the tag. The two become one object.</li>
 <li>Type a name for the object over Text 1 at the top of the Inspector if you like.</li>
@@ -259,6 +259,7 @@
 <ul>
 <li>Drag empty space to turn the view. Scroll, or pinch with two fingers, to zoom; two fingers also slide the view, as does a right-drag or a Shift-drag with a mouse.</li>
 <li>Tap a face of the view cube to look from the top, front or a side. The <strong>Home</strong> button under it returns to the starting view, and <strong>Fit</strong> on the toolbar frames the whole model.</li>
+<li><strong>Section view</strong>, under the view cube, cuts the view open across X, Y or Z so that you can look inside. Drag the slider or type <strong>At</strong> to move the cut, and <strong>Show the other side</strong> swaps the half you see. Only the view is cut: the model is not changed.</li>
 <li>The button at the far right of the toolbar hides or shows the Inspector. The full-screen button in the top bar gives the app the whole screen.</li>
 </ul>
 </div>
@@ -297,17 +298,22 @@
 <div class="reference-body">
 <ul>
 <li><strong>Rectangle</strong> and <strong>Circle</strong> are dragged out. <strong>Polygon</strong> takes a tap for each corner and closes when you tap the first or last corner again, double-click or right-click. <strong>Freehand</strong> takes one closed stroke and smooths it.</li>
+<li>While you place a polygon’s corners, drag a side to bend it into an arc. Once the shape is closed, the Inspector lists each <strong>Arc</strong>, where its radius can be typed.</li>
+<li>A selected drawing shows its sizes in the Inspector, where they can be typed until it is pulled. A circle can become an <strong>Ellipse</strong> with its own Width and Depth. <strong>Wall</strong> keeps only a wall of that thickness along the outline, <strong>Inside</strong> or <strong>Outside</strong> it, in place of the whole area.</li>
+<li><strong>Line</strong> is dragged from one end to the other; choose <strong>Curve</strong> at the top of the model to draw it freehand instead. A line is not a shape to fill. Use it to revolve or sweep a drawing, or to cut an object along, or give it a <strong>Width</strong> and pull it up as a wall. <strong>Bend</strong> bows a straight line into an arc.</li>
 <li>A drawing goes on the bed or on any flat face you start it on. A circle started near the middle of a face, or near the center of a round edge, starts exactly on that center.</li>
 <li>While a drawing tool is chosen, <strong>Bed / Front / Side</strong> at the top of the model chooses where to draw. Front and Side put up an upright board through the middle of the model, for shapes that stand up.</li>
 <li>Drag the drawing’s orange arrow by its upper half or tip, or tap <strong>Height</strong>, to pull it into a solid. On a face, a positive height adds to the object and a negative one cuts into it; <strong>Through</strong> cuts all the way.</li>
+<li><strong>Taper</strong>, under Height, leans the sides in as they rise by that many degrees; a negative taper leans them out.</li>
+<li><strong>Revolve</strong> in the Inspector turns the drawing about a straight line drawn beside it on the same surface, making a ring, or part of one once you type a smaller <strong>Angle</strong>. <strong>Sweep</strong> carries the drawing along a line that leaves its surface: for a drawing on the bed, draw the line on the Front or Side board. Where there are several lines, tap the one to use.</li>
 <li>Drag a selected drawing anywhere inside it to slide it across its face or the bed; Snap sets the steps, and its center locks onto the lines through the middle of the face and through the centers of round edges and circles there. A drawing on a face also shows its distances from the two nearest straight edges: tap one to type it.</li>
 <li>A drawing on a face belongs to its object: it moves, turns and is deleted with it. Once pulled into a solid or cut in, it becomes part of the object and is no longer a drawing.</li>
-<li><strong>Revolve</strong> sweeps an outline round an upright axis, as in the <a href="#tip">pot tip</a>.</li>
+<li>The <strong>Revolve</strong> tile under Draw turns an outline round an upright axis, as in the <a href="#tip">pot tip</a>.</li>
 </ul>
 </div>
 </details>
 <details class="reference-item" id="shape">
-<summary>Push, pull, round and hollow</summary>
+<summary>Push, pull, round, hollow and cut</summary>
 <div class="reference-body">
 <ul>
 <li>Tap a selected object’s flat face, then drag the orange arrow to push it in or pull it out, or tap <strong>Pull</strong> to type the distance. A push stops when the wall behind the face is twice the nozzle width thick, which is as thin as it prints well.</li>
@@ -315,6 +321,9 @@
 <li>An edge’s <strong>Length</strong> can be typed when a flat face ends it squarely, and the <strong>Radius</strong> of a plain round post or hole can be typed too.</li>
 <li><strong>Round edges</strong> on the toolbar rounds or chamfers every edge of the selection. If the size is too large for the shape, a message says so and nothing changes.</li>
 <li><strong>Hollow</strong> empties an object, leaving walls of the thickness you type and the face you tap open.</li>
+<li>With a flat face selected, <strong>Text</strong>, in the Inspector or under Solids, puts words on that face as a drawing. Pull it out for raised letters, or push it in to engrave them.</li>
+<li>A circle drawn on a face offers a <strong>Screw hole</strong>. Choose the screw, from M2 to M8, and <strong>Make the hole</strong> cuts its clearance hole right through the object; <strong>Countersunk</strong> widens it at the face for a flat-headed screw.</li>
+<li><strong>Cut in two</strong> on the toolbar splits the selected object across X, Y or Z at the place you type, which is outlined on the model, or along a straight line you have drawn. Both parts stay.</li>
 </ul>
 </div>
 </details>
@@ -337,8 +346,9 @@
 <li>Set the bed to your printer’s under <strong>Print bed</strong> in <strong>Settings</strong>, the gear on the toolbar. The grid is the bed.</li>
 <li>Set your printer’s nozzle there too: 0.4 mm unless you have changed it. Pushing a face in leaves a wall at least twice the nozzle thick.</li>
 <li>An object prints only if it rests on the bed, or on something that does, and lies within the bed. The <strong>Objects</strong> list, and each object’s Position card, say when one is off the bed, below it or floating.</li>
+<li>A face that leans more than 45° with nothing under it needs support when printed. <strong>Show overhangs</strong>, under the view cube, marks such faces in red, and the Objects list says so for an object that has them. Short overhangs that print as they are, such as a small round on a bottom edge, are not marked.</li>
 <li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, so the slicer can treat each differently. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
-<li>Apart from that limit on pushes, the app does not check wall thickness or overhangs. Preview the layers in your slicer before printing.</li>
+<li>Apart from these checks, the app does not check wall thickness. Preview the layers in your slicer before printing.</li>
 </ul>
 </div>
 </details>
@@ -348,6 +358,7 @@
 <ul>
 <li>The model is saved in this browser as you work and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
 <li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device. <strong>New model</strong> starts again; Undo brings the old model back.</li>
+<li><strong>File → Import STEP or SVG…</strong> brings in the solids of a STEP file from another CAD program, or the outlines of an SVG drawing as one drawing on the bed, ready to pull up. From an SVG, filled shapes and closed paths are read, not strokes or text; one larger than the bed is made smaller to fit, and its <strong>Width</strong> in the Inspector sets its size.</li>
 <li>Text can use five built-in fonts: Figtree, DM Serif Display, IBM Plex Mono, Manrope and Unbounded. Each is downloaded the first time it is used. <strong>Add a font…</strong> in the Font list adds your own (TTF, OTF or WOFF); added fonts stay in this browser and are not saved inside model files, so on another device add the same font to change that text.</li>
 <li>A font whose letters are drawn as outlines that overlap or cross themselves, as many variable fonts are, cannot be made into a solid; the app says so. A static version of the font, such as its Bold file, usually works.</li>
 <li>The 3D engine is downloaded the first time the app opens, so that visit needs an internet connection; after that the app also works offline.</li>
@@ -413,7 +424,7 @@
 <li><a href="#select">Select, move and turn</a></li>
 <li><a href="#sizes">Sizes and the number pad</a></li>
 <li><a href="#draw">Draw a shape and pull it up</a></li>
-<li><a href="#shape">Push, pull, round and hollow</a></li>
+<li><a href="#shape">Push, pull, round, hollow and cut</a></li>
 <li><a href="#combine">Combine and copy</a></li>
 <li><a href="#print">Printing</a></li>
 <li><a href="#storage">Files and browser storage</a></li>
