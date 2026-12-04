@@ -45,7 +45,7 @@
     const base = 'pdf/' + encodeURIComponent('Y11 - Unit 01 - Atoms and Nuclear Radiation ');
     const file = (name, answers) => `${base}${encodeURIComponent(`(${name})` + (answers ? ' (Ans)' : ''))}.pdf`;
     const card = (label, title, text, name, review) => `<article class="card${review ? ' review' : ''}"><strong><a href="${file(name)}">${title}</a></strong><span class="meta">${label}</span><span>${text}</span>
-      <small><a href="${file(name)}">Workbook PDF</a>${review ? `<a href="${base}${encodeURIComponent(`(${name}) (2-up)`)}.pdf">2-up PDF</a>` : `<a href="${file(name, true)}">Answers PDF</a>`}</small></article>`;
+      <small><a href="${file(name)}">Workbook PDF</a>${review ? '' : `<a href="${file(name, true)}">Answers PDF</a>`}</small></article>`;
     document.getElementById('cards').innerHTML = BOOKLETS.map(([name, title, label, pages, text]) =>
       card(`${label}, ${pages} pages`, title, text, name)).join('') +
       card('After Lesson 10, 17 pages', 'Unit review', 'Six sections, each a page to read and learn and a page of exam-style questions (42 marks), then background radiation, medical uses, fission and fusion (Triple only, 10 marks), with the mark scheme on the last page.', 'Unit Review', true);

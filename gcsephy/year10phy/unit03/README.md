@@ -12,8 +12,8 @@ The student hub uses `/gcsephy/assets/workbook-hub.css`, shared by all six workb
 
 | File | Use |
 |---|---|
-| `index.html` | Student page linking the five booklets, the parts' answer editions, the Unit review's 2-up copy and the five Preps (not their answers) |
-| `pdf/` | `Y10 - Unit 03 - Atoms and Nuclear Radiation (Part 1).pdf` to `(Part 4)`: the workbook in four parts (Lessons 1–2, 3–4, 5–7 and 8–10), an `(Ans)` edition of each part with the same page numbers, and a Unit review (42 marks, plus 10 Triple only, with its mark scheme on the last page) with a `(2-up)` copy |
+| `index.html` | Student page linking the five booklets, the parts' answer editions and the five Preps (not their answers) |
+| `pdf/` | `Y10 - Unit 03 - Atoms and Nuclear Radiation (Part 1).pdf` to `(Part 4)`: the workbook in four parts (Lessons 1–2, 3–4, 5–7 and 8–10), an `(Ans)` edition of each part with the same page numbers, and a Unit review (42 marks, plus 10 Triple only, with its mark scheme on the last page) |
 | `workbook.html` | PDF source: `?part=1`…`4` (`parts` in `assets/book.js`) or `?review`, add `&answers`; `?lesson=N` previews one lesson, and with none it previews the whole unit |
 | `assets/content/helpers.js` | Nuclide notation, nuclear equations, diagrams from the deck's drawing parts |
 | `assets/content/lessons-1-5.js`, `lessons-6-10.js`, `reference.js` | The lessons; toolkit, review, extension pages and glossary (builds `window.UNIT`) |

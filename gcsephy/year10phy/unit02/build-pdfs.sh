@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuild the workbook PDFs (three part booklets for Lessons 1-3 and 5-7, one booklet for each
-# required practical, with their answer editions, and the Unit review with its 2-up copy) from workbook.html with headless Chrome.
+# required practical, with their answer editions, and the Unit review) from workbook.html with headless Chrome.
 # The lesson plans have their own script in lesson-plans/.
 # Serve the repository root first:  python3 -m http.server 8000
 # Then run from this folder:        sh build-pdfs.sh
@@ -64,9 +64,8 @@ part 2
 part 3
 lesson 4
 lesson 8
-# The Unit review has its mark scheme on the last page, so it has no answer edition; it also gets a 2-up copy.
+# The Unit review has its mark scheme on the last page, so it has no answer edition.
 if wanted review; then
   pdf "$OUT/$NAME (Unit Review).pdf" "$BASE/workbook.html?review" "Unit Review"
-  sh "$(dirname "$0")/../../assets/two-up.sh" "$OUT/$NAME (Unit Review).pdf" "$OUT/$NAME (Unit Review) (2-up).pdf"
 fi
 exit 0

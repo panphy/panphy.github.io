@@ -29,8 +29,8 @@ The Scheme of Work lists P3.1 particle model and motion in gases, P3.2 density a
 
 | Path | Use |
 |---|---|
-| `index.html` | Student page linking the six booklets (in teaching order), their answer editions (the Unit review's 2-up copy instead) and the four Preps (not their answers). Its `BOOKLETS` list holds each booklet's page count: update it after a rebuild changes one |
-| `pdf/` | `Y10 - Unit 02 - Particle Model of Matter (Part 1).pdf`: Part 1 (Lessons 1–2), Part 2 (Lessons 3 and 5), Part 3 (Lessons 6–7), one booklet for each required practical (`(Lesson 04)`, `(Lesson 08)`), an `(Ans)` edition of each with the same page numbers, and the `(Unit Review)` with its `(2-up)` copy |
+| `index.html` | Student page linking the six booklets (in teaching order), their answer editions (none for the Unit review) and the four Preps (not their answers). Its `BOOKLETS` list holds each booklet's page count: update it after a rebuild changes one |
+| `pdf/` | `Y10 - Unit 02 - Particle Model of Matter (Part 1).pdf`: Part 1 (Lessons 1–2), Part 2 (Lessons 3 and 5), Part 3 (Lessons 6–7), one booklet for each required practical (`(Lesson 04)`, `(Lesson 08)`), an `(Ans)` edition of each with the same page numbers, and the `(Unit Review)` |
 | `workbook.html` | PDF source: `?part=1`…`3` (`parts` in `assets/book.js`), `?lesson=4` or `8`, or `?review`, add `&answers`; with none it previews the whole unit. `?lesson=N` still previews any single lesson |
 | `lesson-plans/` | One lesson plan per lesson (`pdf/… - Lesson Plan 01.pdf` to `08`), not linked from any page. `plan.html` renders them from the lesson files, `assets/plans-data.js` and `assets/plans.js` (`?lesson=N` for one plan, with none an overview and every plan); `build-pdfs.sh` there rebuilds them |
 | `assets/lessons-1-4.js`, `lessons-5-8.js` | The lessons: all the words and questions |
