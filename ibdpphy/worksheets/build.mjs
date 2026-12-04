@@ -1,10 +1,10 @@
-// Prints worksheets to PDF with headless Chrome: the worksheet with its answers on the last page, and a
-// 2-up copy (two A4 pages per landscape A4 sheet). No server or packages needed.
+// Prints worksheets to PDF with headless Chrome, answers on the last page, and publishes each 2-up only
+// (two A4 pages per landscape A4 sheet), to save paper. No server or packages needed beyond pdfjam.
 //   node build.mjs a2-momentum-and-collisions       (one sheet, named after its file in sheets/)
 //   node build.mjs                                  (every sheet in sheets/)
 // PDFs go to pdf/. A sheet with an overflowing page, or an odd number of question pages (the answers
 // would share a 2-up sheet with questions), is not printed; ALLOW_OVERFLOW=1 prints it to inspect.
-// The 2-up copy needs pdfjam (TeX Live); Ghostscript, when installed, shrinks both PDFs.
+// The 2-up needs pdfjam (TeX Live); Ghostscript, when installed, shrinks the PDF.
 // Set CHROME if Chrome is elsewhere.
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -62,6 +62,8 @@ async function print(url, dest, expected, attempt = 1) {
   return false;
 }
 
+if (!has('pdfjam')) { console.error('pdfjam (TeX Live) was not found: it lays the pages out 2-up.'); process.exit(1); }
+
 let failed = false;
 for (const slug of slugs) {
   const url = pathToFileURL(join(here, 'worksheet.html')).href + `?sheet=${encodeURIComponent(slug)}`;
@@ -72,14 +74,15 @@ for (const slug of slugs) {
     if (info.pages - info.questionPages > 1) { console.error(`FAILED ${slug}: the answers take ${info.pages - info.questionPages} pages; shorten them to one.`); failed = true; continue; }
     if (info.questionPages % 2) { console.error(`FAILED ${slug}: ${info.questionPages} question pages; make it even so the answers start a 2-up sheet of their own.`); failed = true; continue; }
   }
+  // The A4 pages go to a temporary file; only the 2-up is kept.
+  const work = mkdtempSync(join(tmpdir(), 'worksheet-a4-'));
+  const a4 = join(work, 'a4.pdf');
   const dest = join(out, `${info.title}.pdf`);
-  if (!(await print(url, dest, Number(info.pages)))) { console.error(`FAILED ${slug}: Chrome did not print ${info.pages} pages`); failed = true; continue; }
-  console.log(`Wrote pdf/${info.title}.pdf (${info.pages} pages)`);
-  const twoUp = join(out, `${info.title} (2-up).pdf`);
-  if (has('pdfjam')) {
-    execFileSync('pdfjam', ['--nup', '2x1', '--landscape', '--a4paper', '--quiet', dest, '-o', twoUp]);
-    console.log(`Wrote pdf/${info.title} (2-up).pdf`);
-  } else console.log('pdfjam not found: skipped the 2-up copy');
-  execFileSync('sh', [compress, dest, ...(existsSync(twoUp) ? [twoUp] : [])], { stdio: 'inherit' });
+  try {
+    if (!(await print(url, a4, Number(info.pages)))) { console.error(`FAILED ${slug}: Chrome did not print ${info.pages} pages`); failed = true; continue; }
+    execFileSync('pdfjam', ['--nup', '2x1', '--landscape', '--a4paper', '--quiet', a4, '-o', dest]);
+  } finally { rmSync(work, { recursive: true, force: true }); }
+  console.log(`Wrote pdf/${info.title}.pdf (${info.pages} pages, ${Math.ceil(info.pages / 2)} sheets 2-up)`);
+  execFileSync('sh', [compress, dest], { stdio: 'inherit' });
 }
 process.exit(failed ? 1 : 0);

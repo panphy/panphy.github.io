@@ -1,5 +1,5 @@
 // Lists a deck's worksheets on its page (worksheets/<deck>/index.html, <main data-deck="<deck>">) from
-// ../list.js: where each sheet sits in the deck, what it covers, and its PDF and 2-up copy.
+// ../list.js: where each sheet sits in the deck, what it covers, and its PDF (2-up, answers last).
 (function () {
   const main = document.querySelector('main[data-deck]');
   const list = document.getElementById('sheets');
@@ -23,7 +23,6 @@
       </div>
       <div class="get">
         <a class="pdf" href="${pdf(s.file)}" aria-label="${esc(s.title)} worksheet, PDF">${icon} Worksheet</a>
-        <a class="twoup" href="${pdf(`${s.file} (2-up)`)}" aria-label="${esc(s.title)}, two pages per sheet, PDF">2-up</a>
       </div>
     </li>`;
   }).join('');

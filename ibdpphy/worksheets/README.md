@@ -1,16 +1,16 @@
 # DP Physics worksheets
 
-Printed classwork and revision worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers on its last page, and each has a 2-up copy beside it (two A4 pages per landscape A4 sheet). Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
+Printed classwork and revision worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers on its last page and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
 
 | Path | Use |
 |---|---|
 | `sheets/<name>.js` | One worksheet: its questions, answer space and markscheme points together |
-| `pdf/` | Built PDFs, `<file>.pdf` and `<file> (2-up).pdf` |
+| `pdf/` | Built PDFs, `<file>.pdf`, each 2-up |
 | `worksheet.html` | Build source and preview: `worksheet.html?sheet=<name>`, opened straight from the folder (marked `noindex`) |
 | `assets/` | Renderer (`worksheet.js`), A4 styles (`worksheet.css`) and figures (`figures.js`, a copy of the local topic tests' figures) |
 | `<deck>/index.html` | A deck's worksheet page, listing its sheets from `list.js` with `assets/topic.js` and `assets/topic.css` |
 | `list.js` | Every published worksheet by deck: title, PDF name, deck parts and slides, marks, minutes and topics |
-| `build.mjs` | Prints the worksheet and its 2-up copy; needs Node and Chrome, and `pdfjam` (TeX Live) for the 2-up. It shrinks both with Ghostscript when installed |
+| `build.mjs` | Prints the worksheet's A4 pages to a temporary file and keeps only the 2-up; needs Node, Chrome and `pdfjam` (TeX Live). It shrinks the PDF with Ghostscript when installed |
 
 ## Rules
 
@@ -38,9 +38,9 @@ Printed classwork and revision worksheets in the IB style, one for each part of 
 1. Copy a file in `sheets/` to the new name and edit it.
 2. Open `worksheet.html?sheet=<name>` in Chrome to check the pages.
 3. From this folder, run `node build.mjs <name>`. Run it with no name to rebuild every sheet. Build on a Mac, because the PDFs embed Arial.
-4. Look at every page of the PDF.
+4. Look at every page of the PDF (preview the A4 pages at `worksheet.html?sheet=<name>`).
 5. Add the sheet to `list.js`. For a deck's first sheet, copy a deck page folder (such as `a1-kinematics/`), change its deck, code and title, and wrap the deck's card on `ibdpphy/index.html` in a `unit` with a `sheets-link` pill, as A.1's is.
-6. Commit the sheet file, both PDFs and the list.
+6. Commit the sheet file, the PDF and the list.
 
 ## The sheet file
 

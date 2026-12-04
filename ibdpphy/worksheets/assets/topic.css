@@ -90,10 +90,8 @@ h1 { margin: 0; font: 900 clamp(44px, 7vw, 96px)/.85 var(--display); letter-spac
   transition: transform .12s ease, box-shadow .12s ease;
 }
 .get .pdf { background: var(--teal-deep); color: #fff; box-shadow: 3px 3px 0 var(--card-ink); }
-.get .twoup { color: var(--teal-deep); }
 .sheet.hl .get a { border-color: var(--hl-deep); }
 .sheet.hl .get .pdf { background: var(--hl-deep); }
-.sheet.hl .get .twoup { color: var(--hl-deep); }
 .get a:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--card-ink); }
 .empty { margin: 0; color: var(--muted); }
 
