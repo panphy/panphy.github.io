@@ -1,5 +1,6 @@
 /* PanPhy3D: layout and interface, in the PanPhyMech shell. Colors map onto the Spectrum tokens in
-   /assets/design.css. The --p3-* colors are read by the 3D scene (view.js) and carry no data. */
+   /assets/design.css. The --p3-* colors carry no data; the 3D scene (view.js) reads all
+   but --p3-solid, which only colors the Solids tiles. */
 
 :root {
   --p3-stage: #EEF1F6;
@@ -10,6 +11,7 @@
   --p3-ghost: #232A3A;
   --p3-select: #F76808;
   --p3-sketch: #6D3BE0;
+  --p3-solid: #0B8F7A;
   --appbar-h: 56px;
   --rail-w: 96px;
   --insp-w: 284px;
@@ -27,6 +29,7 @@
   --p3-ghost: #C3CBDD;
   --p3-select: #FF8B3D;
   --p3-sketch: #A78BFA;
+  --p3-solid: #2DD4BF;
   --paper-minor: rgba(150, 175, 255, 0.03);
   --paper-major: rgba(150, 175, 255, 0.065);
 }
@@ -144,11 +147,12 @@ button, input, select { font: inherit; color: inherit; }
 .part:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); }
 .part[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .part:disabled { opacity: 0.45; cursor: default; }
-.part svg { width: 40px; height: 30px; overflow: visible; fill: none; stroke: var(--ink-2); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.part .s-fill { fill: var(--accent-soft); stroke: none; }
-.part .s-dot { fill: var(--accent); stroke: none; }
-.part-draw .s-fill { fill: color-mix(in srgb, var(--p3-sketch) 16%, transparent); }
-.part-draw .s-dot { fill: var(--p3-sketch); }
+/* Each group of tiles draws in its own color: violet for Draw (the sketch color), teal for Solids. */
+.part { --group: var(--p3-solid); }
+.part-draw { --group: var(--p3-sketch); }
+.part svg { width: 40px; height: 30px; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--group) 70%, var(--ink-2)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.part .s-fill { fill: color-mix(in srgb, var(--group) 26%, transparent); stroke: none; }
+.part .s-dot { fill: var(--group); stroke: none; }
 .part-name { font-size: 0.7rem; font-weight: 650; text-align: center; line-height: 1.15; color: var(--ink); }
 
 /* ---------- Stage ---------- */
