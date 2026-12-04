@@ -1,0 +1,111 @@
+/* A deck's worksheet page (worksheets/<deck>/index.html), in the look of the ibdpphy hub: cream ink on a
+   slate board, cream deck cards with teal and apricot. Terracotta always means higher level only. */
+:root {
+  color-scheme: dark;
+  --paper: #2c4654;
+  --ink: #f6eedb;
+  --muted: #a9bcc4;
+  --rule: rgba(246, 238, 219, .09);
+  --slate: #2c4654;
+  --teal: #4f9c8f;
+  --teal-deep: #2b7a70;
+  --sand: #e2c678;
+  --apricot: #e8a66c;
+  --hl: #d87759;
+  --hl-deep: #b5492c;
+  --card: #fbf6e9;
+  --card-ink: #1f3340;
+  --card-sub: #4f626b;
+  --display: "Arial Black", "Archivo Black", Arial, sans-serif;
+  --serif: 'DM Serif Display', Georgia, serif;
+  --body: 'Manrope', system-ui, Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --gutter: clamp(16px, 5vw, 72px);
+  --standalone-top-bg: #2c4654;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 58px 58px;
+  color: var(--ink);
+  font: 16px/1.5 var(--body);
+}
+a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a:focus-visible { outline: 3px solid var(--sand); outline-offset: 4px; }
+.icon { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 76px; padding: 0 var(--gutter);
+  background: var(--paper); border-bottom: 2px solid var(--ink);
+}
+.back { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 800; letter-spacing: -.01em; }
+.back:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.spec { font: 600 .72rem/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: right; }
+
+/* ---------- Heading ---------- */
+.hero {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px;
+  padding: clamp(36px, 6vw, 72px) var(--gutter) clamp(30px, 4vw, 48px);
+  border-bottom: 2px solid var(--ink);
+}
+.eyebrow { margin: 0 0 18px; font: 600 .76rem/1.4 var(--mono); letter-spacing: .18em; text-transform: uppercase; }
+.eyebrow span { background: var(--ink); color: var(--paper); padding: 3px 8px; margin-right: 6px; }
+h1 { margin: 0; font: 900 clamp(44px, 7vw, 96px)/.85 var(--display); letter-spacing: -.07em; text-transform: uppercase; }
+.deck-link {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 20px;
+  border: 2px solid var(--ink); background: var(--teal); color: #10262c;
+  font: 800 1rem/1.2 var(--body); box-shadow: 5px 5px 0 var(--sand);
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.deck-link:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--sand); }
+
+/* ---------- Worksheets ---------- */
+.sheets { list-style: none; margin: 0; padding: clamp(32px, 5vw, 60px) var(--gutter); display: grid; gap: 24px; max-width: 1200px; }
+.sheet {
+  display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 8px 28px; align-items: center;
+  padding: 22px 24px; border: 2px solid var(--slate); border-radius: 18px;
+  background-color: var(--card); background-image: radial-gradient(#e6dcc3 1px, transparent 1px); background-size: 22px 22px;
+  color: var(--card-ink); box-shadow: 7px 7px 0 var(--apricot);
+}
+.sheet.hl { box-shadow: 7px 7px 0 var(--hl); }
+.where { display: grid; gap: 4px; align-self: start; padding-top: 4px; font: 600 .74rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--card-sub); }
+.where b { color: var(--teal-deep); font-size: .8rem; }
+.sheet.hl .where b { color: var(--hl-deep); }
+.sheet h2 { margin: 0 0 6px; font: 400 clamp(1.5rem, 2.3vw, 1.9rem)/1.1 var(--serif); }
+.topics { margin: 0 0 12px; color: var(--card-sub); font-size: .95rem; line-height: 1.45; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; font: 500 .72rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--card-sub); }
+.facts li { padding: 2px 8px; border-radius: 999px; border: 1.5px solid #cbbf9f; }
+.facts .level { border-color: var(--teal-deep); color: var(--teal-deep); font-weight: 600; }
+.facts .level.hl { border-color: var(--hl-deep); background: var(--hl-deep); color: #fff; }
+.get { display: flex; flex-direction: column; gap: 10px; }
+.get a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 18px;
+  border: 2px solid var(--teal-deep); border-radius: 999px; font: 700 .95rem/1.2 var(--body); white-space: nowrap;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.get .pdf { background: var(--teal-deep); color: #fff; box-shadow: 3px 3px 0 var(--card-ink); }
+.sheet.hl .get a { border-color: var(--hl-deep); }
+.sheet.hl .get .pdf { background: var(--hl-deep); }
+.get a:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--card-ink); }
+.empty { margin: 0; color: var(--muted); }
+
+/* ---------- Footer ---------- */
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 22px var(--gutter) calc(28px + env(safe-area-inset-bottom, 0px)); border-top: 2px solid var(--ink); font: 500 .74rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+footer a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; color: var(--ink); font-weight: 600; }
+footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-link, .get a { transition: none; }
+}
+
+@media (max-width: 860px) {
+  .sheet { grid-template-columns: minmax(0, 1fr); }
+  .where { grid-auto-flow: column; justify-content: start; gap: 14px; padding-top: 0; }
+  .get { flex-direction: row; flex-wrap: wrap; }
+}

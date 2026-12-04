@@ -1,18 +1,20 @@
 # DP Physics worksheets
 
-Printed classwork and revision worksheets in the IB style, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers on its last page, and each has a 2-up copy beside it (two A4 pages per landscape A4 sheet).
+Printed classwork and revision worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers on its last page and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
 
 | Path | Use |
 |---|---|
 | `sheets/<name>.js` | One worksheet: its questions, answer space and markscheme points together |
-| `pdf/` | Built PDFs, `<file>.pdf` and `<file> (2-up).pdf` |
+| `pdf/` | Built PDFs, `<file>.pdf`, each 2-up |
 | `worksheet.html` | Build source and preview: `worksheet.html?sheet=<name>`, opened straight from the folder (marked `noindex`) |
 | `assets/` | Renderer (`worksheet.js`), A4 styles (`worksheet.css`) and figures (`figures.js`, a copy of the local topic tests' figures) |
-| `build.mjs` | Prints the worksheet and its 2-up copy; needs Node and Chrome, and `pdfjam` (TeX Live) for the 2-up. It shrinks both with Ghostscript when installed |
+| `<deck>/index.html` | A deck's worksheet page, listing its sheets from `list.js` with `assets/topic.js` and `assets/topic.css` |
+| `list.js` | Every published worksheet by deck: title, PDF name, deck parts and slides, marks, minutes and topics |
+| `build.mjs` | Prints the worksheet's A4 pages to a temporary file and keeps only the 2-up; needs Node, Chrome and `pdfjam` (TeX Live). It shrinks the PDF with Ghostscript when installed |
 
 ## Rules
 
-- **Scope.** A worksheet covers a stated range of one deck's slides and nothing beyond it. Name the deck and slides in the comment at the top of the sheet file. Leave out HL-only slides unless the class is HL.
+- **Scope.** A worksheet covers one part of a deck, the slides between two tinted section slides, and nothing beyond it. A part too thin for about 25 marks joins the part next to it. Name the deck, parts and slides in the comment at the top of the sheet file. Leave HL slides out of a sheet for SL + HL parts; an HL-only part gets its own sheet with `level: 'HL'` in `list.js`.
 - **Length.** Allow about 1.2–1.5 minutes per mark: a 30-minute sheet is about 20–25 marks. Set `minutes`.
 - **IB style.** Section A is multiple choice in the Paper 1A style: four options, 1 mark each. Section B is structured questions in the Paper 1B and Paper 2 style. Use IB command terms (state, outline, calculate, determine, show that, explain) and give each part its marks.
 - **Fresh questions.** Don't reuse the deck's worked examples or Quick checks. Use new contexts and numbers, check every answer with a short script, and mark error carried forward in later parts.
@@ -23,20 +25,22 @@ Printed classwork and revision worksheets in the IB style, each built from one f
   - The settled forms: *v*² − *u*² = 2*as*, Δ*U* = *Q* − *W*, terminal velocity.
   - Working in the answers starts from the data booklet equation and leaves the arithmetic until last.
 - **Answers.** Mark each marking point with (1). Keep the points short: the answers must fit on one page.
-- **Pages.** Pages break only where the sheet file says `'break'`. The questions take an even number of pages, so the answers start a 2-up sheet of their own. The build stops on an overflowing page, an odd number of question pages or answers longer than a page; `ALLOW_OVERFLOW=1 node build.mjs <name>` prints anyway to inspect.
+- **Pages.** Four pages of questions and one of answers. Pages break only where the sheet file says `'break'`. The questions take an even number of pages, so the answers start a 2-up sheet of their own. The build stops on an overflowing page, an odd number of question pages or answers longer than a page; `ALLOW_OVERFLOW=1 node build.mjs <name>` prints anyway to inspect.
 - **Footer.** Every page carries the running footer `<footer>, © PanPhy Labs. All rights reserved.` and the page number, as the GCSE workbooks do.
 
 ## Naming
 
-- PDFs: `Y<year> - <topic> - <Title in Title Case>`, the sheet's `file`, such as `Y12 - A.2 - Momentum and Collisions`. Add ` (Part 2)` when a topic has more than one sheet.
-- Sheet files: the same in lowercase with hyphens, such as `y12-a2-momentum-and-collisions.js`.
+- PDFs: `<topic> - <Title in Title Case>`, the sheet's `file`, such as `A.2 - Momentum and Collisions`. No year: a topic can be taught in either year.
+- Sheet files: the same in lowercase with hyphens, such as `a2-momentum-and-collisions.js`.
 
 ## Making a worksheet
 
 1. Copy a file in `sheets/` to the new name and edit it.
 2. Open `worksheet.html?sheet=<name>` in Chrome to check the pages.
 3. From this folder, run `node build.mjs <name>`. Run it with no name to rebuild every sheet. Build on a Mac, because the PDFs embed Arial.
-4. Look at every page of the PDF, then commit the sheet file and both PDFs.
+4. Look at every page of the PDF (preview the A4 pages at `worksheet.html?sheet=<name>`).
+5. Add the sheet to `list.js`. For a deck's first sheet, copy a deck page folder (such as `a1-kinematics/`), change its deck, code and title, and wrap the deck's card on `ibdpphy/index.html` in a `unit` with a `sheets-link` pill, as A.1's is.
+6. Commit the sheet file, the PDF and the list.
 
 ## The sheet file
 
@@ -44,11 +48,11 @@ It calls `Worksheet({ ... })`. Top level:
 
 | Field | Use |
 |---|---|
-| `header` | Running head, such as `Year 12 / DP Physics` |
+| `header` | Running head: `DP Physics` |
 | `kind` | Right of the running head, default "Worksheet" (such as "Classwork" or "Revision") |
 | `title` | Shown on the first page |
 | `file` | PDF name, without `.pdf` |
-| `footer` | Footer text before the copyright, such as `Momentum and Collisions, Year 12: Classwork` |
+| `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Classwork` |
 | `endLabel` | Default "End of worksheet" |
 | `minutes` | Optional |
 | `instructions` | Paragraphs |
@@ -69,7 +73,7 @@ A section has `title`, `items` and optionally `newPage`. `items` holds questions
   - `'break'`.
 
 Text shorthand:
-- `\frac{a}{b}` (write `\\frac` inside a JavaScript string)
+- `\frac{a}{b}` (write `\\frac` inside a JavaScript string); powers and subscripts may sit inside it, but not another fraction. Write a root as `√(…)`
 - `*italic*` and `**bold**`
 - `^{-1}` superscript (hyphens become minus signs) and `_{b}` subscript
 - `~` non-breaking space (`2.7~m~s^{-1}`)

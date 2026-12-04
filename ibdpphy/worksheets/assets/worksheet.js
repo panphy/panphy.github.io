@@ -6,14 +6,14 @@
   const slug = new URLSearchParams(location.search).get('sheet');
   const COPYRIGHT = '© PanPhy Labs. All rights reserved.';
 
-  // Text shorthand: \frac{a}{b}, **bold**, *italic*, ^{sup}, _{sub}, {{A|Z|X}} nuclides, ~ for a
+  // Text shorthand: \frac{a}{b} (after powers and subscripts, so they can sit inside it), **bold**, *italic*, ^{sup}, _{sub}, {{A|Z|X}} nuclides, ~ for a
   // non-breaking space. HTML passes through.
   function fmt(s) {
     return String(s ?? '')
-      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="frac"><span>$1</span><span>$2</span></span>')
       .replace(/\{\{([^|}]*)\|([^|}]*)\|([^}]*)\}\}/g, '<span class="nuc"><span>$1</span><span>$2</span></span>$3')
       .replace(/\^\{([^}]*)\}/g, (_, t) => `<sup>${t.replace(/-/g, '−')}</sup>`)
       .replace(/_\{([^}]*)\}/g, '<sub>$1</sub>')
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="frac"><span>$1</span><span>$2</span></span>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\*([^*]+)\*/g, '<i>$1</i>')
       .replace(/~/g, '&nbsp;');
