@@ -203,20 +203,103 @@ export function createView(canvas) {
     lines.geometry = new LineSegmentsGeometry().setPositions(positions);
   }
 
-  // Faces of two objects in one plane would fight over each pixel and flicker as the view turns,
-  // so each object sits a step further back than the one after it in the list: where faces meet
-  // in a plane, the later object always shows.
-  const DEPTH_STEP = 2;
-  const DEPTH_RANKS = 15;
+  // Flat faces of two objects in one plane would fight over each pixel and flicker as the view
+  // turns. So where a flat face shares its plane with a flat face of a later object, and the two
+  // overlap, it is drawn a step further back, and the later object always shows there. The step
+  // grows with the slant of the face, since at a shallow view the depth of one plane varies most
+  // from pixel to pixel. Every other face keeps the usual small offset, so curved faces that only
+  // touch a flat one, as a cylinder touches the sides of a box it fits, are not pushed apart.
+  const DEPTH_LEVELS = 8;
+  const NEAR = 1e-3; // millimeters
+
+  const boxesMeet = (a, b) => a[0] <= b[3] + NEAR && b[0] <= a[3] + NEAR && a[1] <= b[4] + NEAR
+    && b[1] <= a[4] + NEAR && a[2] <= b[5] + NEAR && b[2] <= a[5] + NEAR;
+
+  // Each flat face's plane (unit normal n and n·p) and box, worked out once per shape.
+  function flatFaces(payload) {
+    if (!payload.flats) {
+      const { positions: pos, indices, faceGroups, facePlanar } = payload;
+      const flats = [];
+      for (let f = 0; f < faceGroups.length / 2; f++) {
+        const start = faceGroups[f * 2];
+        const count = faceGroups[f * 2 + 1];
+        if (!facePlanar[f] || count < 3) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => indices[start + k] * 3);
+        const u = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]];
+        const v = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const len = Math.hypot(...n);
+        if (len < 1e-12) continue;
+        for (let k = 0; k < 3; k++) n[k] /= len;
+        const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+        for (let i = start; i < start + count; i++) {
+          for (let k = 0; k < 3; k++) {
+            const x = pos[indices[i] * 3 + k];
+            if (x < box[k]) box[k] = x;
+            if (x > box[k + 3]) box[k + 3] = x;
+          }
+        }
+        flats.push({ face: f, n, d: n[0] * pos[a] + n[1] * pos[a + 1] + n[2] * pos[a + 2], box });
+      }
+      payload.flats = flats;
+    }
+    return payload.flats;
+  }
+
+  const samePlane = (p, q) => {
+    const dot = p.n[0] * q.n[0] + p.n[1] * q.n[1] + p.n[2] * q.n[2];
+    return Math.abs(dot) > 1 - 1e-6 && Math.abs(p.d - Math.sign(dot) * q.d) < NEAR && boxesMeet(p.box, q.box);
+  };
+
+  // For each object, its level (how many steps back its shared faces go) and those faces. A face
+  // goes a step behind the level of every later object whose face it shares.
+  function sharedFaces(list) {
+    const levels = new Array(list.length).fill(0);
+    const shared = list.map(() => new Set());
+    for (let i = list.length - 2; i >= 0; i--) {
+      const own = list[i].payload;
+      for (let j = i + 1; j < list.length; j++) {
+        const other = list[j].payload;
+        if (!boxesMeet(own.bbox, other.bbox)) continue;
+        for (const p of flatFaces(own)) {
+          if (!flatFaces(other).some((q) => samePlane(p, q))) continue;
+          shared[i].add(p.face);
+          levels[i] = Math.max(levels[i], Math.min(levels[j] + 1, DEPTH_LEVELS));
+        }
+      }
+    }
+    return { levels, shared };
+  }
+
+  // Splits a body's triangles into runs drawn with its usual material (0) or the stepped-back one (1).
+  function setFaceGroups(body, faces) {
+    const { faceGroups } = body.payload;
+    const geometry = body.mesh.geometry;
+    geometry.clearGroups();
+    let run = null;
+    for (let f = 0; f < faceGroups.length / 2; f++) {
+      const start = faceGroups[f * 2];
+      const count = faceGroups[f * 2 + 1];
+      if (!count) continue;
+      const material = faces.has(f) ? 1 : 0;
+      if (run && run.material === material && run.start + run.count === start) run.count += count;
+      else {
+        if (run) geometry.addGroup(run.start, run.count, run.material);
+        run = { start, count, material };
+      }
+    }
+    if (run) geometry.addGroup(run.start, run.count, run.material);
+  }
 
   function setBodies(list) {
     const seen = new Set();
+    const { levels, shared } = sharedFaces(list);
     for (const [index, item] of list.entries()) {
       seen.add(item.id);
       let body = bodies.get(item.id);
       if (!body) {
         const material = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), [material, material.clone()]);
         mesh.userData.id = item.id;
         const lines = new LineSegments2(new LineSegmentsGeometry(), mat.edge);
         const bounds = new LineSegments2(new LineSegmentsGeometry(), mat.bounds);
@@ -242,10 +325,13 @@ export function createView(canvas) {
         body.payload = payload;
       }
       if (body.color !== item.color) {
-        body.mesh.material.color.set(item.color);
+        for (const material of body.mesh.material) material.color.set(item.color);
         body.color = item.color;
       }
-      body.mesh.material.polygonOffsetUnits = 1 + DEPTH_STEP * Math.min(list.length - 1 - index, DEPTH_RANKS);
+      const back = body.mesh.material[1];
+      back.polygonOffsetFactor = 1 + levels[index];
+      back.polygonOffsetUnits = 1 + 2 * levels[index];
+      setFaceGroups(body, shared[index]);
       body.order = index;
       body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
@@ -254,7 +340,7 @@ export function createView(canvas) {
       if (seen.has(id)) continue;
       bodyRoot.remove(body.group);
       body.mesh.geometry.dispose();
-      body.mesh.material.dispose();
+      for (const material of body.mesh.material) material.dispose();
       body.lines.geometry.dispose();
       body.bounds.geometry.dispose();
       bodies.delete(id);
