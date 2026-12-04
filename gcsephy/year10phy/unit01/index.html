@@ -46,7 +46,7 @@
     const base = 'pdf/' + encodeURIComponent('Y10 - Unit 01 - Electric Circuits ');
     const file = (tag, answers) => `${base}${encodeURIComponent(`(${tag})` + (answers ? ' (Ans)' : ''))}.pdf`;
     const card = (label, title, text, tag, review) => `<article class="card${review ? ' review' : ''}"><strong><a href="${file(tag)}">${title}</a></strong><span class="meta">${label}</span><span>${text}</span>
-      <small><a href="${file(tag)}">Workbook PDF</a>${review ? `<a href="${base}${encodeURIComponent(`(${tag}) (2-up)`)}.pdf">2-up PDF</a>` : `<a href="${file(tag, true)}">Answers PDF</a>`}</small></article>`;
+      <small><a href="${file(tag)}">Workbook PDF</a>${review ? '' : `<a href="${file(tag, true)}">Answers PDF</a>`}</small></article>`;
     document.getElementById('cards').innerHTML = BOOKLETS.map(([n, title, label, pages, text]) =>
       card(`${label}, ${pages} pages`, title, text, `Part ${n}`)).join('') +
       card('After Lesson 12, 15 pages', 'Unit review', 'Five sections, each a page to read and learn and a page of exam-style questions (40 marks), then static electricity (Triple only, 9 marks), with the mark scheme on the last page.', 'Unit Review', true);

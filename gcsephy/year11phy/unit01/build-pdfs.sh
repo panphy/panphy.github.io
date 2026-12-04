@@ -57,8 +57,7 @@ part 1
 part 2
 part 3
 part 4
-# The Unit review has its mark scheme on the last page, so it has no answer edition; it also gets a 2-up copy.
+# The Unit review has its mark scheme on the last page, so it has no answer edition.
 if wanted review; then
   pdf "$OUT/Y11 - Unit 01 - Atoms and Nuclear Radiation (Unit Review).pdf" "$BASE/workbook.html?review" "Unit Review"
-  sh "$(dirname "$0")/../../assets/two-up.sh" "$OUT/Y11 - Unit 01 - Atoms and Nuclear Radiation (Unit Review).pdf" "$OUT/Y11 - Unit 01 - Atoms and Nuclear Radiation (Unit Review) (2-up).pdf"
 fi
