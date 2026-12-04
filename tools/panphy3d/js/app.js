@@ -182,6 +182,30 @@ async function op(name, args) {
   return mesh;
 }
 
+// A shape moved by a rigid matrix. The kernel only relocates it; its display mesh is the one it
+// already has, moved here, since meshing a curved solid such as a revolve again is slow.
+async function placed(key, matrix) {
+  const from = payloads.get(key);
+  const steps = stepsFromMatrix(matrix);
+  if (!from || matrix.determinant() < 0) return op('xform', { key, steps });
+  const { key: next, bbox } = await kernel.call('place', { key, steps });
+  const e = matrix.elements;
+  const moved = (list, shift) => {
+    const out = new Float32Array(list.length);
+    for (let i = 0; i < list.length; i += 3) {
+      const [x, y, z] = [list[i], list[i + 1], list[i + 2]];
+      out[i] = e[0] * x + e[4] * y + e[8] * z + (shift ? e[12] : 0);
+      out[i + 1] = e[1] * x + e[5] * y + e[9] * z + (shift ? e[13] : 0);
+      out[i + 2] = e[2] * x + e[6] * y + e[10] * z + (shift ? e[14] : 0);
+    }
+    return out;
+  };
+  const mesh = { ...from, key: next, bbox, positions: moved(from.positions, true), normals: moved(from.normals, false), edgeLines: moved(from.edgeLines, true) };
+  payloads.set(next, mesh);
+  fresh.add(next);
+  return mesh;
+}
+
 // Frees every shape that no document in the history still shows.
 function collect() {
   const used = new Set(fresh);
@@ -826,7 +850,7 @@ function addText() {
     const box = mesh.bbox;
     const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2);
     const m = translation(x, y, 0);
-    mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(m) });
+    mesh = await placed(mesh.key, m);
     const made = { id: newId(), name: nextName('Text'), color: nextColor(), key: mesh.key, prim: { kind: 'text', p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
@@ -853,9 +877,8 @@ function transformEach(ids, matrixFor) {
     for (const id of ids) {
       const b = bodyIn(doc, id);
       const matrix = b && matrixFor(b);
-      const steps = matrix ? stepsFromMatrix(matrix) : [];
-      if (!steps.length) continue;
-      const mesh = await op('xform', { key: b.key, steps });
+      if (!matrix || !stepsFromMatrix(matrix).length) continue;
+      const mesh = await placed(b.key, matrix);
       doc = withBody(doc, id, { key: mesh.key, prim: movedPrim(b, matrix) });
       // A drawing on one of the object's faces goes with it.
       doc = { ...doc, sketches: doc.sketches.map((k) => (k.host === id ? { ...k, plane: movedPlane(k.plane, matrix) } : k)) };
@@ -969,7 +992,7 @@ function addRevolve(pts, closed, smooth) {
     // An outline drawn above the bed is lowered onto it, where it can be printed.
     if (to !== from || box[2] > 0) {
       const shift = translation(to[0] - from[0], to[1] - from[1], -box[2]);
-      mesh = await op('xform', { key: mesh.key, steps: stepsFromMatrix(shift) });
+      mesh = await placed(mesh.key, shift);
       m = shift.multiply(m);
     }
     const made = { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } };
@@ -1125,11 +1148,11 @@ function movedPrim(b, matrix) {
 
 // New bodies made from others, each by its own rigid transform (a matrix, or steps when it
 // mirrors). Returns the new bodies.
-async function copiesOf(list, matrixFor, stepsFor = (b, matrix) => stepsFromMatrix(matrix)) {
+async function copiesOf(list, matrixFor, stepsFor) {
   const made = [];
   for (const [index, b] of list.entries()) {
     const matrix = matrixFor(b, index);
-    const mesh = await op('xform', { key: b.key, steps: stepsFor(b, matrix) });
+    const mesh = stepsFor ? await op('xform', { key: b.key, steps: stepsFor(b, matrix) }) : await placed(b.key, matrix);
     made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix) });
   }
   return made;

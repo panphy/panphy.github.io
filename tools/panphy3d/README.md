@@ -46,6 +46,9 @@ Entry point: `tools/panphy3d.html`.
 
 - The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`).
   Keep the manual in step with the interface: its steps name tiles, tools and fields.
+- Meshing is the slow part of most operations, above all for curved solids such as revolves, so a
+  move or turn does not mesh again: the kernel's `place` only relocates the shape, and the app
+  moves the display mesh it already has (`placed` in `js/app.js`).
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is

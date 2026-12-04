@@ -132,6 +132,27 @@ export function createKernel(r, { font } = {}) {
     return out;
   }
 
+  // A rigid move (turns and moves only) as a new location on the same geometry, rather than a
+  // copy of it.
+  function relocated(shape, steps) {
+    const oc = r.getOC();
+    const total = new oc.gp_Trsf();
+    for (const step of steps) {
+      const one = new r.Transformation();
+      if (step.t) one.translate(step.t);
+      else one.rotate(step.r.angle, step.r.center, step.r.axis);
+      total.PreMultiply(one.wrapped);
+      one.delete();
+    }
+    const where = new oc.TopLoc_Location(total);
+    try {
+      return r.cast(shape.wrapped.Moved(where, false));
+    } finally {
+      where.delete();
+      total.delete();
+    }
+  }
+
   function drawing(profile) {
     if (profile.kind === 'rect') return r.drawRectangle(profile.w, profile.h).translate(profile.cx, profile.cy);
     if (profile.kind === 'circle') return r.drawSingleCircle(profile.r).translate(profile.cx, profile.cy);
@@ -483,6 +504,17 @@ export function createKernel(r, { font } = {}) {
 
     xform({ key, steps }) {
       return emit(transformed(get(key), steps));
+    },
+
+    // A rigid move that returns only the new key and box: the caller moves the display mesh it
+    // already has, since meshing a curved solid again can take a second or more.
+    place({ key, steps }) {
+      if (!steps.every((step) => step.t || step.r)) throw new Error('NOT_RIGID');
+      const next = nextKey++;
+      const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
+      shapes.set(next, shape);
+      const bounds = boundsOf(shape);
+      return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
     },
 
     free({ keys }) {
