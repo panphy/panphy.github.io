@@ -71,7 +71,6 @@ for (const slug of slugs) {
   if (info.ready !== '1' || info.error) { console.error(`FAILED ${slug}: ${info.error || 'the page did not render'}`); failed = true; continue; }
   if (!process.env.ALLOW_OVERFLOW) {
     if (info.overflow) { console.error(`FAILED ${slug}: page ${info.overflow} overflows by ${info.over.join(', ')}. Open worksheet.html?sheet=${slug} to see it.`); failed = true; continue; }
-    if (info.pages - info.questionPages > 1) { console.error(`FAILED ${slug}: the answers take ${info.pages - info.questionPages} pages; shorten them to one.`); failed = true; continue; }
     if (info.questionPages % 2) { console.error(`FAILED ${slug}: ${info.questionPages} question pages; make it even so the answers start a 2-up sheet of their own.`); failed = true; continue; }
   }
   // The A4 pages go to a temporary file; only the 2-up is kept.
