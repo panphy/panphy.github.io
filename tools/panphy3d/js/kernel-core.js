@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { vec, crossesItself } from './geom.js';
+import { vec } from './geom.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -59,7 +59,6 @@ export function createKernel(r, { font } = {}) {
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
       case 'revolve': return revolved(p);
-      case 'spin': return spun(p);
       case 'text': return lettering(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
@@ -241,66 +240,6 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
-  // A line's middle, where it bends: bend millimeters to the right of the way from a to b.
-  function bendPoint([a, b], bend) {
-    const d = [b[0] - a[0], b[1] - a[1]];
-    const length = Math.hypot(d[0], d[1]);
-    return [(a[0] + b[0]) / 2 + (d[1] / length) * bend, (a[1] + b[1]) / 2 - (d[0] / length) * bend];
-  }
-
-  // A drawn line as an edge in space: straight, bent into an arc, or a smooth curve through its
-  // points. flip: from its last point to its first.
-  function lineEdge({ pts, bend, smooth }, plane, flip = false) {
-    const place = placeOn(plane);
-    const along = flip ? pts.slice().reverse() : pts;
-    if (smooth) return smoothCurve(along.map(place), false);
-    const [a, b] = along;
-    return bend ? r.makeThreePointArc(place(a), place(bendPoint(pts, bend)), place(b)) : r.makeLine(place(a), place(b));
-  }
-
-  // A line given a width: the closed outline of a wall that wide along it, with square ends.
-  function ribbon(profile, plane, width) {
-    const half = width / 2;
-    const { pts, bend, smooth } = profile;
-    const place = placeOn(plane);
-    if (smooth) {
-      const spine = lineEdge(profile, plane);
-      const count = Math.min(240, pts.length * 4);
-      const sides = [[], []];
-      for (let k = 0; k <= count; k++) {
-        const at = tuple(spine.pointAt(k / count));
-        const across = unit(cross(plane.n, tuple(spine.tangentAt(k / count))));
-        sides[0].push(add(at, mul(across, half)));
-        sides[1].push(sub(at, mul(across, half)));
-      }
-      const flat = (p) => [dot(sub(p, plane.o), plane.x), dot(sub(p, plane.o), cross(plane.n, plane.x))];
-      // Where the line turns tighter than half the width, the wall would fold over itself.
-      if (crossesItself([...sides[0], ...sides[1].slice().reverse()].map(flat))) throw new Error('NO_WALL');
-      const back = sides[1].slice().reverse();
-      return r.assembleWire([smoothCurve(sides[0], false), r.makeLine(sides[0][count], back[0]), smoothCurve(back, false), r.makeLine(back[count], sides[0][0])]);
-    }
-    const [a, b] = pts;
-    const d = [b[0] - a[0], b[1] - a[1]];
-    const length = Math.hypot(d[0], d[1]);
-    const right = [d[1] / length, -d[0] / length];
-    if (!bend) {
-      const corner = (p, k) => [p[0] + right[0] * half * k, p[1] + right[1] * half * k];
-      return r.draw(corner(a, 1)).lineTo(corner(b, 1)).lineTo(corner(b, -1)).lineTo(corner(a, -1)).close().sketchOnPlane(planeOf(plane)).wire;
-    }
-    // The arc's center lies on the far side of the chord from its bend.
-    const radius = (length * length) / (8 * Math.abs(bend)) + Math.abs(bend) / 2;
-    const way = Math.sign(bend);
-    const middle = bendPoint(pts, bend);
-    const center = [middle[0] - right[0] * radius * way, middle[1] - right[1] * radius * way];
-    if (radius - half < TIGHT) throw new Error('NO_WALL');
-    const at = (p, k) => {
-      const out = [(p[0] - center[0]) / radius, (p[1] - center[1]) / radius];
-      return place([center[0] + out[0] * (radius + k * half), center[1] + out[1] * (radius + k * half)]);
-    };
-    return r.assembleWire([r.makeThreePointArc(at(a, 1), at(middle, 1), at(b, 1)), r.makeLine(at(b, 1), at(b, -1)),
-      r.makeThreePointArc(at(b, -1), at(middle, -1), at(a, -1)), r.makeLine(at(a, -1), at(a, 1))]);
-  }
-
   // A closed outline moved in or out by a distance, keeping its corners sharp where it can. grow:
   // whether the new outline should enclose more. Null where no such outline is left.
   function offsetWire(wire, by, grow) {
@@ -318,13 +257,8 @@ export function createKernel(r, { font } = {}) {
   }
 
   // A drawing as the outlines of its areas, in space: [{ outer, holes }], each a closed wire. A
-  // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside,
-  // and gives a line its width.
+  // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside.
   function areasOf(profile, plane, wall) {
-    if (profile.kind === 'line') {
-      if (!wall) throw new Error('NO_AREA');
-      return [{ outer: ribbon(profile, plane, wall.t), holes: [] }];
-    }
     let areas;
     if (profile.kind === 'free') areas = [{ outer: r.assembleWire([smoothCurve(profile.pts.map(placeOn(plane)))]), holes: [] }];
     else if (profile.kind === 'shape') {
@@ -381,30 +315,6 @@ export function createKernel(r, { font } = {}) {
   function pulled(profile, plane, dist, wall, taper) {
     const solid = together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper)));
     return taper || wall || profile.kind === 'text' || profile.kind === 'shape' ? firm(solid) : solid;
-  }
-
-  // A drawing turned about a line in its own plane, from a to b in space, by angle degrees.
-  function spun({ profile, plane, wall, a, b, angle }) {
-    const axis = unit(sub(b, a));
-    const turn = Math.max(0.1, Math.min(360, angle));
-    return firm(together(areasOf(profile, plane, wall).map((area) => solidFrom(area, (face) => r.revolution(face, a, axis, turn)))));
-  }
-
-  // A drawing carried along a drawn line. It keeps its place and its lean to the line, which is
-  // followed from the end nearer the drawing.
-  function swept({ profile, plane, wall, path, pathPlane, near }) {
-    const place = placeOn(pathPlane);
-    const ends = [path.pts[0], path.pts[path.pts.length - 1]].map((p) => len(sub(place(p), near)));
-    const flip = ends[1] < ends[0];
-    // A line that sets off along the drawing's own plane would carry it edge on, into a sliver.
-    if (Math.abs(dot(plane.n, unit(tuple(lineEdge(path, pathPlane, flip).tangentAt(0))))) < 0.2) throw new Error('ALONG');
-    const spine = () => r.assembleWire([lineEdge(path, pathPlane, flip)]);
-    const along = (wire) => r.genericSweep(wire, spine(), { frenet: false });
-    return firm(together(areasOf(profile, plane, wall).map(({ outer, holes }) => {
-      let solid = along(outer);
-      for (const hole of holes) solid = solid.cut(along(hole));
-      return solid;
-    })));
   }
 
   // The points along a closed wire, in order, in the plane's own coordinates.
@@ -752,10 +662,6 @@ export function createKernel(r, { font } = {}) {
       const flat = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
       const parts = areasOf(profile, flat, wall).map(({ outer, holes }) => ({ outer: loopOf(outer, flat), holes: holes.map((hole) => loopOf(hole, flat)) }));
       return { result: { parts } };
-    },
-
-    sweep(args) {
-      return emit(swept(args));
     },
 
     // Cuts a solid in two along the plane through o with normal n: the part on the normal's side

@@ -26,12 +26,10 @@ const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], 
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['line', 'Line'], ['free', 'Freehand'], ['revolve', 'Revolve']];
-const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', line: 'Line', text: 'Text', shape: 'Imported shape' };
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
+const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape' };
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
-// Tools that wait for a tap on a drawn line, and what each tells the user.
-const LINE_PICKS = { axis: 'Tap the line to revolve the drawing about.', path: 'Tap the line to sweep the drawing along.', cut: 'Tap the line to cut along.' };
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
@@ -66,7 +64,6 @@ const MESSAGES = {
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
-  ALONG: 'The line runs along the drawing. Draw it leaving the drawing: on the Front or Side board for a drawing on the bed.',
   BAD_STEP: 'That file could not be read as a STEP file.',
   TOO_MANY: 'That file has more than 200 parts.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
@@ -88,7 +85,7 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | line | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow | pick-axis | pick-path | pick-cut
+  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -96,7 +93,7 @@ const state = {
   poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
   revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
-  lineCurve: false, // the Line tool draws a freehand curve, not a straight line
+  cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
@@ -143,13 +140,8 @@ const body = (id) => bodyIn(state.doc, id);
 const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const turned = (prim) => prim.kind === 'revolve' || prim.kind === 'spin'; // made by turning an outline, and keeps its angle
-const kindName = (b) => (!b.prim ? 'Solid' : turned(b.prim) ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
+const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
-const isLine = (k) => k.profile.kind === 'line';
-// A drawing with an area can be pulled into a solid: any but a line with no width.
-const hasArea = (k) => !isLine(k) || Boolean(k.wall);
-const straight = (k) => isLine(k) && !k.profile.smooth && !k.profile.bend;
 
 let toastTimer = 0;
 function toast(text) {
@@ -332,6 +324,7 @@ function refresh() {
   view.setOverhangs(state.overhangs ? unsupported().marks : null);
   showSketches();
   syncSection();
+  syncCut();
   showSelection();
 }
 
@@ -354,10 +347,8 @@ function syncSection() {
   if (state.section) sectionSync();
 }
 
-// The lines a tool is waiting for a tap on are shown as the selected drawing is.
 function showSketches() {
-  const kind = state.tool.startsWith('pick-') && state.tool.slice(5);
-  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null, LINE_PICKS[kind] ? lineChoices(kind).map((k) => k.id) : []);
+  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
 }
 
 function showSelection() {
@@ -398,7 +389,10 @@ function opHandle(base, dir) {
 function updateHandles() {
   const s = state.sel;
   const list = [];
-  if (state.ready && state.tool === 'select') {
+  if (state.ready && state.cut) {
+    // While a cut is set up only its line has handles: a knob at each end.
+    if (state.cut.line) cutEnds(state.cut.line).forEach((p, i) => list.push({ id: `cut-${'ab'[i]}`, kind: 'knob', origin: V(p), color: HANDLE_COLOR }));
+  } else if (state.ready && state.tool === 'select') {
     if (s.type === 'bodies') {
       const center = centerOf(s.ids);
       if (state.previewM) center.applyMatrix4(state.previewM);
@@ -410,7 +404,7 @@ function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       const sketch = activeSketch();
-      if (sketch && hasArea(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
+      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
     }
   }
   handles.set(list);
@@ -456,7 +450,7 @@ function edgeSize() {
 
 function dimList() {
   const s = state.sel;
-  if (!state.ready || state.tool !== 'select') return [];
+  if (!state.ready || state.tool !== 'select' || state.cut) return [];
   const value = liveValue();
   if (s.type === 'edges') {
     // A rounded edge is no longer the edge that was measured.
@@ -474,7 +468,7 @@ function dimList() {
     return list;
   }
   const sketch = s.type === 'sketch' && activeSketch();
-  if (sketch && hasArea(sketch)) {
+  if (sketch) {
     const list = [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
     // A drawing on a face can cut right through its object, a millimeter past its far side.
     const depth = value === 0 ? throughDepth(sketch) : 0;
@@ -711,7 +705,7 @@ function beginLive() {
   else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
-    if (!sketch || !hasArea(sketch)) return null;
+    if (!sketch) return null;
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
@@ -999,7 +993,6 @@ function setPrim(id, name, value) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
-    if (b.prim.kind === 'spin' && p.profile.kind === 'text') await fontReady(p.profile.font);
     if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
       toast(`The font ${p.font} could not be loaded. Check the connection and try again.`);
       return renderInspector();
@@ -1008,7 +1001,7 @@ function setPrim(id, name, value) {
     try {
       mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
     } catch (error) {
-      if (!turned(b.prim) && b.prim.kind !== 'text') throw error;
+      if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
       const missing = b.prim.kind === 'text' && !fontKnown(p.font);
       toast(missing ? `Add the font ${p.font} to change this text.`
         : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
@@ -1317,94 +1310,7 @@ function hollowBody(id, face, wall) {
   });
 }
 
-// ---------- A drawing and a line: spin, sweep, cut ----------
-
-const lineEnds = (k) => [k.profile.pts[0], k.profile.pts[k.profile.pts.length - 1]].map((p) => G.fromPlane(k.plane, ...p));
-
-// The lines a tool can use. A drawing is spun about a straight line in its own plane, and swept
-// along any line; an object is cut along any straight line.
-function lineChoices(kind) {
-  const lines = state.doc.sketches.filter(isLine);
-  if (kind === 'cut') return lines.filter(straight);
-  const sketch = state.sel.type === 'sketch' && sketchOf(state.sel.id);
-  if (!sketch) return [];
-  const others = lines.filter((k) => k.id !== sketch.id);
-  if (kind === 'path') return others;
-  return others.filter((k) => straight(k) && lineEnds(k).every((p) => Math.abs(G.vec.dot(G.vec.sub(p, sketch.plane.o), sketch.plane.n)) < 1e-3));
-}
-
-const NO_LINE = {
-  axis: 'Draw a straight line beside the drawing first, on the same surface, to revolve it about.',
-  path: 'Draw a line first, for the drawing to follow.',
-  cut: 'Draw a straight line across the object first.'
-};
-
-// Spin, sweep and cut need a drawn line: the only one there is, or else the one tapped next.
-function pickLine(kind) {
-  const lines = lineChoices(kind);
-  if (!lines.length) return toast(NO_LINE[kind]);
-  if (lines.length === 1) return useLine(kind, lines[0].id);
-  return setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
-}
-
-function useLine(kind, lineId) {
-  if (kind !== 'cut') return (kind === 'axis' ? spinSketch : sweepSketch)(state.sel.id, lineId);
-  // The cut stands square to the surface the line was drawn on.
-  const line = sketchOf(lineId);
-  const [a, b] = lineEnds(line);
-  return cutBody(selectedIds()[0], a, G.vec.unit(G.vec.cross(G.vec.sub(b, a), line.plane.n)));
-}
-
-// A solid made from a drawing on the bed or on a board, if it dips under the bed, is raised onto
-// it, where it can be printed. Gives the solid's mesh and the move that was made.
-async function ontoBed(mesh, sketch) {
-  if (sketch.host != null || mesh.bbox[2] > -1e-6) return { mesh, m: new THREE.Matrix4() };
-  const m = translation(0, 0, -mesh.bbox[2]);
-  return { mesh: await placed(mesh.key, m), m };
-}
-
-// A solid made from a drawing takes the drawing's place and is selected.
-function solidFromSketch(id, made) {
-  state.sel = { type: 'bodies', ids: [made.id] };
-  setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== id), bodies: [...state.doc.bodies, made] });
-}
-
-// Spins a drawing about a line in its plane. The solid keeps its drawing and axis, so its angle
-// can be changed until it is reshaped.
-function spinSketch(id, lineId) {
-  return run(async () => {
-    endLive();
-    const sketch = sketchOf(id);
-    const line = sketchOf(lineId);
-    if (!sketch || !line) return undefined;
-    const [a, b] = lineEnds(line);
-    const [ua, ub] = [a, b].map((p) => G.toPlane(sketch.plane, p));
-    const sides = G.rimOf(sketch).map(([u, v]) => (ub[0] - ua[0]) * (v - ua[1]) - (ub[1] - ua[1]) * (u - ua[0]));
-    if (Math.min(...sides) < -1e-6 && Math.max(...sides) > 1e-6) return toast('The line crosses the drawing. Move one of them, so that the drawing lies on one side of the line.');
-    failText = 'That drawing cannot be revolved about that line.';
-    busyAt = G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile));
-    const p = { profile: sketch.profile, plane: sketch.plane, a, b, angle: 360 };
-    if (sketch.wall) p.wall = sketch.wall;
-    const { mesh, m } = await ontoBed(await op('prim', { kind: 'spin', p, steps: [] }), sketch);
-    solidFromSketch(id, { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'spin', p, m: m.toArray() } });
-    return undefined;
-  });
-}
-
-// Carries a drawing along a line, from the end of the line nearer the drawing.
-function sweepSketch(id, lineId) {
-  return run(async () => {
-    endLive();
-    const sketch = sketchOf(id);
-    const line = sketchOf(lineId);
-    if (!sketch || !line) return;
-    failText = 'That drawing cannot be swept along that line. A bend tighter than the drawing is wide folds it over itself.';
-    const near = G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile));
-    busyAt = near;
-    const { mesh } = await ontoBed(await op('sweep', { profile: sketch.profile, plane: sketch.plane, wall: sketch.wall, path: line.profile, pathPlane: line.plane, near }), sketch);
-    solidFromSketch(id, { id: newId(), name: nextName('Sweep'), color: nextColor(), key: mesh.key, prim: null });
-  });
-}
+// ---------- Cut in two, and screw holes ----------
 
 // Cuts an object in two along the plane through o with normal n. Both parts stay, selected.
 function cutBody(id, o, n) {
@@ -1661,6 +1567,7 @@ function setTool(tool, redraw = true) {
     state.revolve = null;
   }
   state.tool = tool;
+  if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
   showUpright(back);
   if (tool === 'revolve' && !state.revolve) {
     // The axis stands where a new solid would land, but in front of everything on the bed, so
@@ -1677,7 +1584,6 @@ function setTool(tool, redraw = true) {
   view.setHover(null);
   hoverKey = '';
   if (redraw) {
-    showSketches();
     updateHandles();
     updateChrome();
   }
@@ -1717,13 +1623,6 @@ function tap(pos, touch, shift) {
   if (state.tool === 'poly' || state.tool === 'revolve') return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
     const kind = state.tool.slice(5);
-    if (LINE_PICKS[kind]) {
-      const line = view.pickSketch(pos.x, pos.y, touch ? 16 : 9);
-      const wanted = line && lineChoices(kind).some((k) => k.id === line.id);
-      setTool('select');
-      if (wanted) useLine(kind, line.id);
-      return undefined;
-    }
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
     setTool('select');
@@ -1773,7 +1672,7 @@ function tap(pos, touch, shift) {
 // Drawing on an upright board: through the middle of the model, facing the front or the right
 // side, with the view turned to face it while a drawing tool is in use. back: the view to return
 // to when the board is put away, which is the caller's to do.
-const DRAW_TOOLS = ['rect', 'circle', 'poly', 'line', 'free'];
+const DRAW_TOOLS = ['rect', 'circle', 'poly', 'free'];
 function showUpright(back) {
   const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
   const had = state.upright;
@@ -1876,9 +1775,7 @@ function drawGesture(start, touch) {
       const b = planeUV(plane, pos);
       if (!b) return;
       at = pos;
-      if (state.tool === 'line') {
-        profile = b[0] !== a[0] || b[1] !== a[1] ? { kind: 'line', pts: [a, b] } : null;
-      } else if (state.tool === 'rect') {
+      if (state.tool === 'rect') {
         const w = Math.abs(b[0] - a[0]);
         const height = Math.abs(b[1] - a[1]);
         profile = w > 0 && height > 0 ? { kind: 'rect', cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w, h: height } : null;
@@ -1928,7 +1825,7 @@ function strokeGesture(start, touch) {
     end() {
       view.setDraft(null);
       strokeEnded = performance.now();
-      if (!revolve) (state.tool === 'line' ? lineStroke : freeStroke)(plane, host, raw, px);
+      if (!revolve) freeStroke(plane, host, raw, px);
       // A tap that slipped still places a corner.
       else if (G.pathLength(raw) < 24 * px) polyTap(start, touch);
       else revolveStroke(raw, px, touch);
@@ -1946,14 +1843,6 @@ function freeStroke(plane, host, raw, px) {
   if (Math.abs(area) < (20 * px) ** 2) return toast('Draw a closed outline in one stroke.');
   if (G.crossesItself(pts)) return toast('The outline crosses itself.');
   return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
-}
-
-// A curved line: an open stroke, to sweep a drawing along or to pull up as a wall.
-function lineStroke(plane, host, raw, px) {
-  const pts = G.tidyStroke(raw, false, STROKE_STEP * px);
-  if (!pts || pts.length < 2 || G.pathLength(pts) < 20 * px) return toast('Draw the line in one stroke.');
-  if (pts.length > 500) return toast('That line has too many points. Draw a shorter one.');
-  return addSketch(plane, pts.length === 2 ? { kind: 'line', pts } : { kind: 'line', smooth: true, pts }, host);
 }
 
 // The longest stretch of an outline on the drawing side of the axis. Where the stroke runs across
@@ -2419,9 +2308,8 @@ function startGesture(pos, event) {
   const touch = event.pointerType === 'touch';
   view.setHover(null);
   hoverKey = '';
-  const curve = state.tool === 'line' && state.lineCurve;
-  if (state.tool === 'rect' || state.tool === 'circle' || (state.tool === 'line' && !curve)) return drawGesture(pos, touch);
-  if (state.tool === 'free' || curve) return strokeGesture(pos, touch);
+  if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos, touch);
+  if (state.tool === 'free') return strokeGesture(pos, touch);
   return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
 }
 
@@ -2429,7 +2317,10 @@ function startGesture(pos, event) {
 // around.
 function promote(pending) {
   const handle = pending.handle;
+  if (handle && handle.kind === 'knob') return cutEndGesture(handle.id.slice(-1));
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
+  // While a cut is set up, a drag draws or moves its line, or else looks around.
+  if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
   // Beside the Revolve axis a drag draws the outline, or a curve on from its last corner.
   if (state.tool === 'revolve' && !pending.shift) return strokeGesture(pending.start, pending.touch);
   if (state.tool === 'poly' && !pending.shift) {
@@ -2573,13 +2464,13 @@ function showHover() {
       if (target.type !== 'none') shape = 'pointer';
       // The selected drawing can be dragged across its plane.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
+      // A line to cut along is drawn on the selected face.
+      const face = cutFace();
+      if (face && target.type === 'face' && target.id === face.bodyId && target.hit.face === face.face) shape = 'draw';
     }
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
-  } else if (LINE_PICKS[state.tool.slice(5)]) {
-    const line = view.pickSketch(x, y);
-    if (line && lineChoices(state.tool.slice(5)).some((k) => k.id === line.id)) shape = 'pointer';
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
@@ -2845,7 +2736,7 @@ function drawMoreMenu() {
     item('Align…', n >= 2, () => drawAlignPanel(root)),
     item('Turn…', n >= 1, () => drawTurnPanel(root)),
     item('Round edges…', n >= 1, () => drawRoundPanel(root)),
-    item('Cut in two…', n === 1, () => drawCutPanel(root)),
+    item('Cut in two', Boolean(cutTarget()), act(toggleCut)),
     ...(folded(3) ? [item('Hollow', n === 1 || state.sel.type === 'face', act(hollowButton))] : []),
     ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []));
 }
@@ -2884,63 +2775,258 @@ function drawTurnPanel(root = $('menu-turn')) {
   sync();
 }
 
-// Cut in two: across X, Y or Z at a typed place, shown on the model while the panel is open, or
-// along a drawn line.
-const cut = { axis: 2, at: 0 };
+// Cut in two: across X, Y or Z at a typed place, or along a line drawn on a flat face. While its
+// panel is open the cut is outlined on the model, and the line can be moved and turned.
+let cutAxis = 2; // the axis last cut across
 let cutGuide = []; // the outline of the cut, as the ends of lines in the world
-function showCutGuide(on) {
-  const b = on && selectedIds().length === 1 && body(selectedIds()[0]);
-  cutGuide = [];
+let cutShown = ''; // what the panel was last built for
+let cutSync = () => {};
+
+// The object a cut would divide: the one selected, or the one whose face or edge is.
+function cutTarget() {
+  const s = state.sel;
+  const id = s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
+  return id != null ? body(id) : null;
+}
+const cutMiddle = (b, axis) => { const box = meshOf(b).bbox; return (box[axis] + box[axis + 3]) / 2; };
+const cutEnds = (line) => [line.a, line.b].map((p) => G.fromPlane(line.plane, ...p));
+// The selected flat face, which the line is drawn on.
+const cutFace = () => (state.cut && state.cut.axis === 'line' && state.sel.type === 'face' && state.sel.planar ? state.sel : null);
+// The line's angle on its face, from 0° up to 180°.
+function cutAngle({ a, b }) {
+  const angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  return ((Math.round(angle * 10) / 10) % 180 + 180) % 180;
+}
+
+function toggleCut() {
+  const b = !state.cut && cutTarget();
   if (b) {
+    endLive();
+    if (state.tool !== 'select') setTool('select');
+    // With a flat face picked already, the cut is along a line on it.
+    const axis = state.sel.type === 'face' && state.sel.planar ? 'line' : cutAxis;
+    state.cut = { bodyId: b.id, axis, at: axis === 'line' ? 0 : cutMiddle(b, axis), line: null };
+  } else state.cut = null;
+  syncCut();
+  updateHandles();
+  renderDims();
+  updateChrome();
+}
+
+function setCutAxis(axis) {
+  const b = cutTarget();
+  if (!b || state.cut.axis === axis) return;
+  Object.assign(state.cut, { axis, line: null, at: axis === 'line' ? 0 : cutMiddle(b, axis) });
+  if (axis !== 'line') cutAxis = axis;
+  syncCut();
+  updateHandles();
+  updateChrome();
+}
+
+// Keeps the cut with what is selected: it ends when no one object is, starts again on another
+// object, and loses its line when the line's face is no longer the one selected.
+function syncCut() {
+  const c = state.cut;
+  const b = c && state.tool === 'select' ? cutTarget() : null;
+  if (c && !b) state.cut = null;
+  else if (c) {
+    if (c.bodyId !== b.id) Object.assign(c, { bodyId: b.id, line: null, at: c.axis === 'line' ? 0 : cutMiddle(b, c.axis) });
+    const s = state.sel;
+    if (c.line && !(s.type === 'face' && s.face === c.line.face && s.key === c.line.key)) c.line = null;
+  }
+  showCut();
+  const shown = state.cut ? `${state.cut.axis === 'line'}:${Boolean(state.cut.line)}` : '';
+  if (shown !== cutShown) drawCutPanel();
+  else cutSync();
+}
+
+// The cut on the model: its outline around the object and, for a cut along a line, the line.
+function showCut() {
+  const c = state.cut;
+  const b = c && cutTarget();
+  cutGuide = [];
+  let ends = null;
+  if (b && (c.axis !== 'line' || c.line)) {
     const box = meshOf(b).bbox;
-    const [u, v] = [0, 1, 2].filter((i) => i !== cut.axis);
-    const corner = (highU, highV) => {
-      const p = [0, 0, 0];
-      p[cut.axis] = cut.at;
-      p[u] = highU ? box[u + 3] + 4 : box[u] - 4;
-      p[v] = highV ? box[v + 3] + 4 : box[v] - 4;
-      return p;
-    };
-    const ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    let ring;
+    if (c.axis === 'line') {
+      ends = cutEnds(c.line);
+      const along = G.vec.unit(G.vec.sub(ends[1], ends[0]));
+      const { n } = c.line.plane;
+      // As far along the line, and as deep, as the object goes.
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => G.vec.sub([box[k & 1 ? 3 : 0], box[k & 2 ? 4 : 1], box[k & 4 ? 5 : 2]], ends[0]));
+      const span = (dir) => { const at = corners.map((p) => G.vec.dot(p, dir)); return [Math.min(...at) - 4, Math.max(...at) + 4]; };
+      const [u, v] = [span(along), span(n)];
+      ring = [[u[0], v[0]], [u[1], v[0]], [u[1], v[1]], [u[0], v[1]]].map(([du, dv]) => G.vec.add(ends[0], G.vec.add(G.vec.mul(along, du), G.vec.mul(n, dv))));
+    } else {
+      const [u, v] = [0, 1, 2].filter((i) => i !== c.axis);
+      const corner = (highU, highV) => {
+        const p = [0, 0, 0];
+        p[c.axis] = c.at;
+        p[u] = highU ? box[u + 3] + 4 : box[u] - 4;
+        p[v] = highV ? box[v + 3] + 4 : box[v] - 4;
+        return p;
+      };
+      ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    }
     cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
   }
+  view.setCutLine(ends);
   renderDists();
 }
 
-function drawCutPanel(root = $('menu-cut')) {
-  root.classList.add('menu-panel');
-  const [id] = selectedIds();
-  if (id == null) return;
-  const middle = () => { const box = meshOf(body(id)).bbox; return (box[cut.axis] + box[cut.axis + 3]) / 2; };
-  cut.at = middle();
-  const draw = () => {
-    const { children, sync } = panel(() => {
-      const go = h('button', { type: 'button', class: 'btn-primary' }, 'Cut');
-      go.addEventListener('click', () => {
-        closeMenus();
-        const o = [0, 0, 0];
-        const n = [0, 0, 0];
-        o[cut.axis] = cut.at;
-        n[cut.axis] = 1;
-        cutBody(id, o, n);
-      });
-      const along = h('button', { type: 'button', class: 'btn-secondary', title: 'Cut where a straight line is drawn, square to the surface it is drawn on' }, 'Along a drawn line');
-      along.addEventListener('click', () => {
-        closeMenus();
-        pickLine('cut');
-      });
-      return [
-        segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut across the ${name} axis`]), () => cut.axis, (axis) => { cut.axis = axis; cut.at = middle(); draw(); }),
-        numField({ label: 'At', title: 'Where along that axis the cut goes', get: () => cut.at, set: (value) => { cut.at = value; showCutGuide(true); } }),
-        h('div', {}, go),
-        h('div', { class: 'panel-more' }, along)
-      ];
-    });
-    root.replaceChildren(...children);
-    sync();
-    showCutGuide(true);
+// What to do next for a cut along a line.
+function cutPrompt() {
+  if (!cutFace()) return 'Tap a flat face of the object to draw the line on.';
+  return state.cut.line ? 'Drag the line to move it, or an end to turn it.' : 'Drag across the face to draw the line.';
+}
+
+function applyCut() {
+  const c = state.cut;
+  const b = c && cutTarget();
+  if (!b || (c.axis === 'line' && !c.line)) return;
+  const o = [0, 0, 0];
+  let n = [0, 0, 0];
+  if (c.axis === 'line') {
+    // The cut stands square to the face the line is on.
+    const [from, to] = cutEnds(c.line);
+    o.splice(0, 3, ...from);
+    n = G.vec.unit(G.vec.cross(G.vec.sub(to, from), c.line.plane.n));
+  } else {
+    o[c.axis] = c.at;
+    n[c.axis] = 1;
+  }
+  cutBody(b.id, o, n);
+}
+
+function drawCutPanel() {
+  const root = $('cut-panel');
+  const c = state.cut;
+  cutShown = c ? `${c.axis === 'line'}:${Boolean(c.line)}` : '';
+  cutSync = () => {};
+  root.hidden = !c;
+  if (!c) return root.replaceChildren();
+  const { children, sync } = panel(() => {
+    const line = c.axis === 'line';
+    const go = h('button', { type: 'button', class: 'btn-primary' }, 'Cut');
+    go.disabled = line && !c.line;
+    go.addEventListener('click', applyCut);
+    const prompt = line ? h('p', { class: 'panel-prompt', role: 'status' }) : null;
+    if (prompt) syncs.push(() => { prompt.textContent = cutPrompt(); });
+    const turn = (angle) => {
+      const { a, b } = state.cut.line;
+      const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const dir = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+      Object.assign(state.cut.line, { a: [mid[0] - dir[0] * half, mid[1] - dir[1] * half], b: [mid[0] + dir[0] * half, mid[1] + dir[1] * half] });
+      showCut();
+      updateHandles();
+    };
+    return [
+      segmented([...['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut across the ${name} axis`]), ['line', 'Line', 'Cut along a line drawn on a flat face']], () => state.cut.axis, setCutAxis),
+      prompt,
+      line && c.line ? numField({ label: 'Angle', unit: '°', digits: 1, min: 0, max: 180, title: 'Which way the line runs across the face', get: () => cutAngle(state.cut.line), set: turn }) : null,
+      line ? null : numField({ label: 'At', title: 'Where along that axis the cut goes', get: () => state.cut.at, set: (value) => { state.cut.at = value; showCut(); } }),
+      h('div', {}, go)
+    ].filter(Boolean);
+  });
+  root.replaceChildren(...children);
+  cutSync = sync;
+  sync();
+  return undefined;
+}
+
+// Drawing the line to cut along, on the selected face: a drag from one end to the other.
+function cutLabel(at) {
+  const { a, b } = state.cut.line;
+  setLabel(`${G.fmt(Math.hypot(b[0] - a[0], b[1] - a[1]))} mm · ${G.fmt(cutAngle(state.cut.line), 1)}°`, () => ({ x: at.x, y: at.y - 40 }));
+}
+function cutLineGesture(pending) {
+  const face = cutFace();
+  if (!face) return null;
+  const had = state.cut.line;
+  const { start, touch } = pending;
+  // A drag on the line itself slides it across its face.
+  if (had) {
+    const [from, to] = cutEnds(had).map((p) => view.toScreen(V(p)));
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const t = Math.max(0, Math.min(1, ((start.x - from.x) * dx + (start.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (!from.behind && !to.behind && Math.hypot(start.x - (from.x + dx * t), start.y - (from.y + dy * t)) <= (touch ? 18 : 9)) return cutMoveGesture(start);
+  }
+  const hit = view.pick(start.x, start.y);
+  if (!hit || hit.id !== face.bodyId || hit.face !== face.face) return null;
+  const plane = G.planeFrom(face.point, face.n);
+  const a = planeUV(plane, start);
+  if (!a) return null;
+  cursor('draw');
+  return cutDrag((pos) => {
+    const b = planeUV(plane, pos);
+    if (!b) return false;
+    state.cut.line = Math.hypot(b[0] - a[0], b[1] - a[1]) >= 1 ? { face: face.face, key: face.key, plane, a, b } : had;
+    return state.cut.line !== had;
+  }, had);
+}
+
+// One end of the line follows the pointer, which turns the line about its other end.
+function cutEndGesture(end) {
+  const had = state.cut.line;
+  const fixed = end === 'a' ? had.b : had.a;
+  cursor('dragging');
+  return cutDrag((pos) => {
+    const p = planeUV(had.plane, pos);
+    if (!p || Math.hypot(p[0] - fixed[0], p[1] - fixed[1]) < 1) return false;
+    state.cut.line = { ...had, [end]: p };
+    return true;
+  }, had);
+}
+
+function cutMoveGesture(start) {
+  const had = state.cut.line;
+  const from = planeRaw(had.plane, start);
+  if (!from) return null;
+  cursor('dragging');
+  return cutDrag((pos) => {
+    const to = planeRaw(had.plane, pos);
+    if (!to) return false;
+    const by = [G.snapTo(to[0] - from[0], state.snap), G.snapTo(to[1] - from[1], state.snap)];
+    state.cut.line = { ...had, a: [had.a[0] + by[0], had.a[1] + by[1]], b: [had.b[0] + by[0], had.b[1] + by[1]] };
+    return true;
+  }, had);
+}
+
+// A drag that changes the line: place(pos) sets it and says whether to show its size.
+function cutDrag(place, had) {
+  const show = () => {
+    showCut();
+    updateHandles();
+    cutSync();
   };
-  draw();
+  const stop = () => {
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const sized = place(pos);
+      show();
+      if (sized) cutLabel(pos);
+      else setLabel(null);
+    },
+    end() {
+      stop();
+      syncCut();
+      updateHandles();
+      updateChrome();
+    },
+    cancel() {
+      stop();
+      if (!state.cut) return;
+      state.cut.line = had;
+      show();
+    }
+  };
 }
 
 // Section: the view cut open across X, Y or Z, to look inside. The model itself is not changed.
@@ -3187,7 +3273,7 @@ function bodyCards(id) {
     get: () => ownSizes(get())[axis],
     set: (value) => (sizesLinked ? scaleBody(id, value / ownSizes(get())[axis]) : stretchBody(id, axis, value))
   }));
-  if (b.prim && turned(b.prim)) {
+  if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
     size = linkedCard([numField({
       label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
@@ -3356,23 +3442,6 @@ function sketchCards(id) {
     (first.profile.bulges || []).forEach((bulge, i) => {
       if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => setArc(id, i, radius), disabled: still }));
     });
-  } else if (kind === 'line' && first.profile.smooth) {
-    fields.push(readings([['Length', () => G.profileLabel(f())]]));
-  } else if (kind === 'line') {
-    const length = (p) => Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]);
-    fields.push(
-      size('Length', length, (value, p) => {
-        const [a, b] = p.pts;
-        const by = value / length(p);
-        const bend = p.bend ? Math.sign(p.bend) * Math.min(Math.abs(p.bend), value / 2) : undefined;
-        return { pts: [a, [a[0] + (b[0] - a[0]) * by, a[1] + (b[1] - a[1]) * by]], bend };
-      }, { title: 'From one end to the other, straight across' }),
-      numField({ label: 'Bend', min: -1000, max: 1000, title: 'How far the middle bows out, making the line an arc; 0 is straight', get: () => f().bend || 0, disabled: still,
-        set: (value) => edit((p) => {
-          if (Math.abs(value) <= length(p) / 2 + 1e-9) return { bend: value || undefined };
-          toast(`The bend can be at most half the length: ${G.fmt(length(p) / 2)} mm.`);
-          return {};
-        }) }));
   } else if (kind === 'text') {
     fields.push(
       textField({ label: 'Words', get: () => f().text, set: (text) => edit(() => ({ text }), 'Those words cannot be made in this font.'), disabled: still }),
@@ -3390,13 +3459,9 @@ function sketchCards(id) {
       readings([['Size', () => G.profileLabel(f())]]));
   } else fields.push(readings([['Size', () => G.profileLabel(f())]]));
 
-  // A wall along the outline in place of the whole area; a line gets its width the same way.
-  const wallOf = () => (k().wall ? k().wall.t : 0);
-  if (kind === 'line') {
-    fields.push(numField({ label: 'Width', min: 0, max: 500, title: 'A line with a width can be pulled up into a wall; 0 leaves it a line', get: wallOf, disabled: still,
-      set: (t) => changeSketch(id, { wall: t > 0 ? { t } : undefined }, MESSAGES.NO_WALL) }));
-  } else if (['rect', 'circle', 'poly', 'free'].includes(kind)) {
-    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: wallOf, disabled: still,
+  // A wall along the outline in place of the whole area.
+  if (['rect', 'circle', 'poly', 'free'].includes(kind)) {
+    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: () => (k().wall ? k().wall.t : 0), disabled: still,
       set: (t) => changeSketch(id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) }));
     if (first.wall) {
       fields.push(segmented([[false, 'Inside', 'The wall goes inside the outline'], [true, 'Outside', 'The wall goes around the outline']], () => Boolean(k().wall && k().wall.out), (out) => {
@@ -3406,17 +3471,9 @@ function sketchCards(id) {
   }
   const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, kind === 'circle' && first.profile.ry ? 'Ellipse' : DRAW_NAMES[kind]),
     ...fields, h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
-  if (!hasArea(first)) return cards;
-
-  const revolve = action('turn', 'Revolve', () => pickLine('axis'));
-  revolve.title = 'Revolve the drawing about a straight line drawn on the same surface';
-  const sweep = action('sweep', 'Sweep', () => pickLine('path'));
-  sweep.title = 'Carry the drawing along a drawn line';
-  syncs.push(() => { revolve.disabled = sweep.disabled = still(); });
   cards.push(card('Make solid',
     liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
-    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setTaper(id, value) }),
-    h('div', { class: 'mini-actions is-split' }, revolve, sweep)));
+    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setTaper(id, value) })));
 
   // A plain circle on a face can become a hole for a screw, right through the object.
   if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
@@ -3503,10 +3560,6 @@ function toolHint() {
     case 'poly':
       if (!state.poly) return 'Tap to place each corner, on the bed or on a flat face.';
       return state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
-    case 'line': return state.lineCurve ? 'Draw a curved line in one stroke, on the bed or on a flat face.' : 'Drag on the bed or on a flat face to draw a straight line.';
-    case 'pick-axis': return LINE_PICKS.axis;
-    case 'pick-path': return LINE_PICKS.path;
-    case 'pick-cut': return LINE_PICKS.cut;
     case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face.';
     case 'revolve':
       if (state.poly && state.poly.pts.length >= 2) return 'Tap or drag on, or tap the last corner again to finish, the first for a ring.';
@@ -3517,13 +3570,14 @@ function toolHint() {
     case 'pick-hollow': return 'Tap the face to leave open.';
     default:
   }
+  if (state.cut && state.cut.axis === 'line') return cutPrompt();
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
   if (s.type === 'bodies') return `${s.ids.length} objects selected`;
   if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
   if (s.type === 'sketch') {
     const k = activeSketch();
-    return k && !hasArea(k) ? 'Line: revolve or sweep a drawing with it, cut along it, or give it a width to pull it up.' : 'Drawing: drag the arrow to pull it into a solid.';
+    return k ? 'Drawing: drag the arrow to pull it into a solid.' : '';
   }
   return '';
 }
@@ -3550,13 +3604,12 @@ function updateChrome() {
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
   $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
-  $('btn-more').disabled = !ids.length;
+  $('btn-more').disabled = !(ids.length || cutTarget());
   $('btn-round').disabled = !ids.length;
-  $('draw-bar').hidden = !DRAW_TOOLS.includes(state.tool);
+  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
-  $('line-kind').hidden = state.tool !== 'line';
-  for (const button of $('line-kind').querySelectorAll('[data-curve]')) button.setAttribute('aria-pressed', String(state.lineCurve === (button.dataset.curve === '1')));
-  $('btn-cut').disabled = ids.length !== 1;
+  $('btn-cut').disabled = !cutTarget();
+  $('btn-cut').setAttribute('aria-pressed', String(Boolean(state.cut)));
   $('btn-section').setAttribute('aria-pressed', String(Boolean(state.section)));
   $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
@@ -3696,10 +3749,6 @@ function cleanProfile(f) {
     return isPoints(f.pts, bent ? 2 : 3) ? { kind: 'poly', pts: f.pts, ...(bent ? { bulges: f.bulges } : {}) } : null;
   }
   if (f.kind === 'free') return isPoints(f.pts, 3) ? { kind: 'free', pts: f.pts } : null;
-  if (f.kind === 'line') {
-    if (f.smooth === true) return isPoints(f.pts, 3) ? { kind: 'line', smooth: true, pts: f.pts } : null;
-    return isPoints(f.pts, 2) && f.pts.length === 2 ? { kind: 'line', pts: f.pts, ...(isNumber(f.bend) && f.bend ? { bend: f.bend } : {}) } : null;
-  }
   if (f.kind === 'text') {
     if (typeof f.text !== 'string' || !f.text.trim() || f.text.length > TEXT_MAX || ![f.size, f.cx, f.cy].every(isNumber) || f.size <= 0) return null;
     return { kind: 'text', text: f.text, size: f.size, font: typeof f.font === 'string' ? f.font.slice(0, 40) : '', cx: f.cx, cy: f.cy, angle: isNumber(f.angle) ? f.angle : 0 };
@@ -3736,12 +3785,6 @@ function cleanModel(data) {
       && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
       prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
-    }
-    const spin = b.prim && b.prim.kind === 'spin' && b.prim.p;
-    const spun = spin && cleanProfile(spin.profile);
-    if (spun && isPoint(b.prim.m, 16) && isPlane(spin.plane) && isPoint(spin.a, 3) && isPoint(spin.b, 3) && isNumber(spin.angle) && spin.angle > 0 && spin.angle <= 360) {
-      const wall = cleanWall(spin.wall);
-      prim = { kind: 'spin', p: { profile: spun, plane: { o: spin.plane.o, x: spin.plane.x, n: spin.plane.n }, a: spin.a, b: spin.b, angle: spin.angle, ...(wall ? { wall } : {}) }, m: b.prim.m };
     }
     const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
@@ -3865,7 +3908,7 @@ function exportModel(kind) {
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
-  ['btn-settings', 'menu-settings'], ['btn-cut', 'menu-cut']];
+  ['btn-settings', 'menu-settings']];
 // Returns whether a menu was open.
 function closeMenus() {
   let was = false;
@@ -3874,13 +3917,12 @@ function closeMenus() {
     $(menu).hidden = true;
     $(button).setAttribute('aria-expanded', 'false');
   }
-  if (cutGuide.length) showCutGuide(false);
   return was;
 }
 
 function wireMenus() {
   const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
-    'menu-settings': () => drawSettingsPanel(), 'menu-cut': () => drawCutPanel() };
+    'menu-settings': () => drawSettingsPanel() };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
@@ -3898,12 +3940,6 @@ function wireMenus() {
     mirrorCopies(selectedIds(), item.dataset.mirror);
   });
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
-  for (const button of $('line-kind').querySelectorAll('[data-curve]')) {
-    button.addEventListener('click', () => {
-      state.lineCurve = button.dataset.curve === '1';
-      updateChrome();
-    });
-  }
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
     if (!inside('.menu-wrap')) closeMenus();
@@ -3969,6 +4005,7 @@ function wireToolbar() {
   $('btn-clear').addEventListener('click', clearAll);
   $('btn-fit').addEventListener('click', fitView);
   $('btn-revolve').addEventListener('click', () => polyClose(false));
+  $('btn-cut').addEventListener('click', toggleCut);
   $('btn-section').addEventListener('click', () => setSection(state.section ? null : { axis: 1 }));
   $('btn-overhang').addEventListener('click', () => {
     state.overhangs = !state.overhangs;
@@ -4020,6 +4057,7 @@ function wireKeys() {
         cancelGesture();
         gesture = idleGesture();
       } else if (state.tool !== 'select') setTool('select');
+      else if (state.cut) toggleCut(); // a cut being set up is put away
       else select(NONE);
     } else if (key === 'Enter' && state.poly) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {

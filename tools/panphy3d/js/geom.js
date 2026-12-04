@@ -62,21 +62,6 @@ function smoothLoop(pts) {
   return out;
 }
 
-// Points along the smooth open curve through pts, from its first point to its last.
-function smoothPath(pts) {
-  const n = pts.length;
-  const out = [];
-  for (let i = 0; i + 1 < n; i++) {
-    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(n - 1, i + 2)]];
-    for (let k = 0; k < 4; k++) {
-      const t = k / 4;
-      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
-    }
-  }
-  out.push(pts[n - 1]);
-  return out;
-}
-
 // The arc from a to b that bulges by `bulge` millimeters at its middle, to the right of the way
 // from a to b: its center, its radius, and the angles it runs between, or null for a straight side.
 export function arcOf(a, b, bulge) {
@@ -128,7 +113,7 @@ function loopPoints([start, ...sides]) {
 }
 
 // The points of a profile's outline. A circle becomes a many-sided polygon and arcs become short
-// sides; a line or a path is left open. Text and imported shapes have areas instead: see partsOf.
+// sides; a path is left open. Text and imported shapes have areas instead: see partsOf.
 export function outline2d(profile) {
   if (profile.kind === 'rect') {
     const hw = profile.w / 2;
@@ -143,26 +128,21 @@ export function outline2d(profile) {
   }
   if (profile.kind === 'text' || profile.kind === 'shape') return [];
   const { pts } = profile;
-  if (profile.kind === 'line') {
-    if (profile.smooth) return smoothPath(pts);
-    return [...sidePoints(pts[0], pts[1], profile.bend), pts[1]];
-  }
   if (profile.kind === 'poly' && profile.bulges) return pts.flatMap((p, i) => sidePoints(p, pts[(i + 1) % pts.length], profile.bulges[i]));
   return profile.kind === 'free' ? smoothLoop(pts) : pts;
 }
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The
 // kernel works them out for a drawing with a wall and for text (kept as the drawing's `shown`).
-// A line with no width has none.
 export function partsOf(sketch) {
   if (sketch.shown) return sketch.shown;
   const f = sketch.profile;
   if (f.kind === 'shape') return f.parts.map((part) => ({ outer: loopPoints(part.outer), holes: part.holes.map(loopPoints) }));
-  if (f.kind === 'line' || f.kind === 'path' || f.kind === 'text') return [];
+  if (f.kind === 'path' || f.kind === 'text') return [];
   return [{ outer: outline2d(f), holes: [] }];
 }
 
-// Every point on the outside of a drawing: the outlines of its areas, or the line itself.
+// Every point on the outside of a drawing: the outlines of its areas.
 export function rimOf(sketch) {
   const parts = partsOf(sketch);
   return parts.length ? parts.flatMap((part) => part.outer) : outline2d(sketch.profile);
@@ -188,8 +168,8 @@ export function movedProfile(f, [du, dv], k = 1) {
 
 export function profileCenter(profile) {
   if (profile.kind === 'rect' || profile.kind === 'circle' || profile.kind === 'text') return [profile.cx, profile.cy];
-  if (profile.kind === 'shape' || profile.kind === 'line') {
-    const box = box2d(profile.kind === 'line' ? outline2d(profile) : profile.parts.flatMap((part) => loopPoints(part.outer)));
+  if (profile.kind === 'shape') {
+    const box = box2d(profile.parts.flatMap((part) => loopPoints(part.outer)));
     return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
   }
   let area = 0;
@@ -238,7 +218,6 @@ export function profileLabel(profile) {
   if (profile.kind === 'rect') return `${fmt(profile.w)} × ${fmt(profile.h)} mm`;
   if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${fmt(profile.r * 2)} × ${fmt(profile.ry * 2)} mm` : `⌀ ${fmt(profile.r * 2)} mm`;
   if (profile.kind === 'poly') return `${profile.pts.length} corners`;
-  if (profile.kind === 'line') return `${fmt(pathLength(outline2d(profile)))} mm`;
   if (profile.kind === 'text') return profile.text;
   const box = box2d(profile.kind === 'shape' ? profile.parts.flatMap((part) => loopPoints(part.outer)) : profile.pts);
   return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
