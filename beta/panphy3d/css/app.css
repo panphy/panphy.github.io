@@ -287,11 +287,21 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
 .text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
-.align-grid { display: grid; grid-template-columns: 16px repeat(3, 52px) 1px 52px; gap: 5px; align-items: center; justify-content: center; }
+.align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px) 1px 54px; gap: 4px; align-items: center; justify-content: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
 .align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 .align-btn:hover { background: var(--surface-3); }
-.align-btn .icon { width: 26px; height: 26px; stroke-width: 1.5; color: var(--accent); }
+.align-btn .align-art { display: block; width: 44px; height: 44px; }
+.align-art { --a3-edge: rgba(11, 13, 20, 0.55); --a3-g-t: #E9ECF2; --a3-g-f: #C9CED9; --a3-g-s: #A9B0BF; --a3-a-t: #8FB5F2; --a3-a-f: #3A7BE3; --a3-a-s: #1C58BE; }
+[data-theme="dark"] .align-art { --a3-edge: rgba(0, 0, 0, 0.55); --a3-g-t: #8A93A6; --a3-g-f: #5D6578; --a3-g-s: #454C5C; --a3-a-t: #A9C7FF; --a3-a-f: #5B92F5; --a3-a-s: #3A6FD0; }
+.align-art polygon, .align-art path { stroke-linejoin: round; }
+.align-art .a3-g, .align-art .a3-a { stroke: var(--a3-edge); stroke-width: 0.05; }
+.a3-g .t { fill: var(--a3-g-t); } .a3-g .f { fill: var(--a3-g-f); } .a3-g .s { fill: var(--a3-g-s); }
+.a3-a .t { fill: var(--a3-a-t); } .a3-a .f { fill: var(--a3-a-f); } .a3-a .s { fill: var(--a3-a-s); }
+.a3-plane { fill: var(--accent); fill-opacity: 0.2; stroke: var(--accent); stroke-width: 0.08; }
+.a3-ghost { fill: none; stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.14; opacity: 0.8; }
+.a3-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 0.13; stroke-linecap: round; }
+.a3-arrow path { fill: none; }
 .align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
 .multi-anchor { display: none; margin-left: auto; color: var(--ink-2); }
 .multi-anchor .icon { width: 16px; height: 16px; }
