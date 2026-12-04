@@ -74,7 +74,7 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect
+  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -137,9 +137,11 @@ function toast(text) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
-// Says why a command failed: what the kernel named, or else what the command says of itself.
+// Says why a command failed: what the kernel named, or else what the command says of itself. The
+// kernel's plain FAILED names nothing, so it comes last.
 function report(error) {
-  toast(MESSAGES[error && error.message] || failText || MESSAGES.FAILED);
+  const code = error && error.message;
+  toast((code !== 'FAILED' && MESSAGES[code]) || failText || MESSAGES.FAILED);
 }
 
 // A rigid transform as kernel steps: a turn about the origin, then a move.
@@ -168,10 +170,10 @@ function boxOf(ids) {
   return G.unionBox(ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox));
 }
 
-function centerOf(ids) {
-  const box = boxOf(ids);
-  return new THREE.Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
-}
+// The box around every object, or null on an empty bed.
+const modelBox = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
+const boxMiddle = (box) => [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+const centerOf = (ids) => V(boxMiddle(boxOf(ids)));
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -538,6 +540,13 @@ function renderDims() {
   view.invalidate();
 }
 
+// Puts a floating element's top left corner at (x, y), or as near as keeps it inside the workspace.
+function floatAt(el, x, y) {
+  const left = Math.max(8, Math.min(view.size.w - el.offsetWidth - 8, x));
+  const top = Math.max(8, Math.min(view.size.h - el.offsetHeight - 8, y));
+  el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+}
+
 // Puts an element beside the orange handle, on the side away from its arrow, inside the workspace.
 function besideHandle(item, el) {
   const at = view.toScreen(item.origin);
@@ -547,9 +556,7 @@ function besideHandle(item, el) {
   const w = el.offsetWidth;
   const height = el.offsetHeight;
   const reach = 30 + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
-  const x = Math.max(8, Math.min(view.size.w - w - 8, at.x - dx * reach - w / 2));
-  const y = Math.max(8, Math.min(view.size.h - height - 8, at.y - dy * reach - height / 2));
-  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  floatAt(el, at.x - dx * reach - w / 2, at.y - dy * reach - height / 2);
 }
 
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
@@ -561,9 +568,7 @@ function placeValues() {
   go.hidden = !(poly && poly.revolve && poly.pts.length >= 2);
   if (!go.hidden) {
     const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
-    const x = Math.max(8, Math.min(view.size.w - go.offsetWidth - 8, last.x + 22));
-    const y = Math.max(8, Math.min(view.size.h - go.offsetHeight - 8, last.y - go.offsetHeight - 14));
-    go.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    floatAt(go, last.x + 22, last.y - go.offsetHeight - 14);
   }
   const s = state.sel;
   // A curved face has no arrow: its chips sit beside the point that was tapped.
@@ -597,9 +602,7 @@ function placeValues() {
       y = to.y + dy * reach - height / 2;
       if (!taken || x + origin.left > taken.right + 4 || x + origin.left + w < taken.left - 4 || y + origin.top > taken.bottom + 4 || y + origin.top + height < taken.top - 4) break;
     }
-    x = Math.max(8, Math.min(view.size.w - w - 8, x));
-    y = Math.max(8, Math.min(view.size.h - height - 8, y));
-    chip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    floatAt(chip, x, y);
   });
 }
 view.onBeforeRender(placeValues);
@@ -611,17 +614,14 @@ function placeBusy() {
   if (label.hidden) return;
   let at = busyAt && V(busyAt);
   const ids = at ? [] : state.sel.type === 'bodies' ? state.sel.ids : state.sel.bodyId != null ? [state.sel.bodyId] : [];
-  const boxes = ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox);
-  if (boxes.length) {
-    const box = G.unionBox(boxes);
-    at = V([(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2]);
+  const box = boxOf(ids);
+  if (box) {
+    at = V(boxMiddle(box));
     // Objects being moved are drawn where they were dropped.
     if (state.previewM) at.applyMatrix4(state.previewM);
   }
   const p = at ? view.toScreen(at) : { x: view.size.w / 2, y: view.size.h / 2 };
-  const x = Math.max(8, Math.min(view.size.w - label.offsetWidth - 8, p.x - label.offsetWidth / 2));
-  const y = Math.max(8, Math.min(view.size.h - label.offsetHeight - 8, p.y - label.offsetHeight / 2));
-  label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  floatAt(label, p.x - label.offsetWidth / 2, p.y - label.offsetHeight / 2);
 }
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
@@ -885,11 +885,16 @@ function transformEach(ids, matrixFor) {
     }
     if (doc !== state.doc) setDoc(doc);
   }).finally(() => {
-    state.previewM = null;
-    view.previewTransform([], null);
-    updateHandles();
+    endPreview();
     if (hoverPos) hover(hoverPos);
   });
+}
+
+// Objects shown where a drag has them go back to where they are.
+function endPreview() {
+  state.previewM = null;
+  view.previewTransform([], null);
+  updateHandles();
 }
 
 function movedPlane(plane, matrix) {
@@ -1002,18 +1007,18 @@ function addRevolve(pts, closed, smooth, runs = []) {
     if (here) setTool('select', false);
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
     // Back to the angle the model was seen from, with the new solid in view.
-    if (here) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw: revolve.back.yaw, pitch: revolve.back.pitch });
+    if (here) view.fit(modelBox(), true, { yaw: revolve.back.yaw, pitch: revolve.back.pitch });
     return undefined;
   });
 }
 
 // A reshaped solid's own directions (G.frameOf; null when it is not turned), worked out once
 // for each shape.
-const frames = new Map();
+const frames = new WeakMap();
 function frameOfBody(b) {
   const mesh = meshOf(b);
-  if (!frames.has(mesh.key)) frames.set(mesh.key, G.frameOf(mesh));
-  return frames.get(mesh.key);
+  if (!frames.has(mesh)) frames.set(mesh, G.frameOf(mesh));
+  return frames.get(mesh);
 }
 const ownSizes = (b) => G.sizesIn(meshOf(b), frameOfBody(b));
 
@@ -1257,7 +1262,7 @@ function repeatCopies(id) {
       const center = new THREE.Vector3(repeat.cx, repeat.cy, 0);
       matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
     }
-    busyAt = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+    busyAt = boxMiddle(box);
     const made = await copiesOf(matrices.map(() => b), (_, index) => matrices[index]);
     state.sel = { type: 'bodies', ids: [id, ...made.map((c) => c.id)] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
@@ -1290,7 +1295,10 @@ function printIssues() {
 }
 
 function setBed(patch) {
-  return run(async () => setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } })).then(() => settingsSync());
+  return run(async () => {
+    endLive();
+    setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } });
+  }).then(() => settingsSync());
 }
 
 function step(by) {
@@ -1369,6 +1377,12 @@ function targetAt(x, y, touch, additive) {
   return NONE;
 }
 
+// The selection of the face of a body that a pick hit.
+function faceSel(b, hit) {
+  const point = hit.point.toArray();
+  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n };
+}
+
 function tap(pos, touch, shift) {
   if (state.tool === 'poly' || state.tool === 'revolve') return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
@@ -1379,7 +1393,7 @@ function tap(pos, touch, shift) {
     if (kind === 'hollow') {
       const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
       if (!b) return undefined;
-      select({ type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point: hit.point.toArray(), n: G.planeFrom(hit.point.toArray(), hit.normal.toArray()).n });
+      select(faceSel(b, hit));
       openHollowPad();
       return undefined;
     }
@@ -1401,9 +1415,7 @@ function tap(pos, touch, shift) {
   } else if (target.type === 'face') {
     const b = body(target.id);
     const same = s.type === 'face' && s.bodyId === b.id && s.face === target.hit.face;
-    state.sel = same
-      ? { type: 'bodies', ids: [b.id] }
-      : { type: 'face', bodyId: b.id, key: b.key, face: target.hit.face, planar: target.hit.planar, point: target.hit.point.toArray(), n: G.planeFrom(target.hit.point.toArray(), target.hit.normal.toArray()).n };
+    state.sel = same ? { type: 'bodies', ids: [b.id] } : faceSel(b, target.hit);
   } else if (target.type === 'body') {
     if (additive) {
       const ids = selectedIds();
@@ -1434,7 +1446,7 @@ function showUpright(back) {
     state.upright = null;
     return;
   }
-  const box = state.doc.bodies.length ? G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)) : null;
+  const box = modelBox();
   const side = want === 'side';
   const cx = box ? G.snapTo((box[0] + box[3]) / 2, state.snap || 1) : 0;
   const cy = box ? G.snapTo((box[1] + box[4]) / 2, state.snap || 1) : 0;
@@ -1684,15 +1696,17 @@ function polyDraft(hover) {
 }
 
 function polyTap(pos, touch) {
-  if (!state.poly) {
+  let poly = state.poly;
+  if (!poly) {
     const surface = state.revolve ? { plane: state.revolve.plane, host: null } : drawSurface(pos);
     if (!surface) return;
-    state.poly = { ...surface, pts: [], runs: [], revolve: Boolean(state.revolve) };
+    poly = { ...surface, pts: [], runs: [], revolve: Boolean(state.revolve) };
   }
-  const poly = state.poly;
   const uv = polyPoint(poly, pos);
   const at = polyPoint(poly, pos, false);
   if (!uv || !at) return;
+  // The outline begins with its first corner: a tap too far off to place one starts nothing.
+  state.poly = poly;
   // Tapping the first corner closes the shape.
   const reach = (touch ? 22 : 12) * view.wpp(V(G.fromPlane(poly.plane, ...at)));
   const count = poly.pts.length;
@@ -1866,9 +1880,7 @@ function bodyDragGesture(hit) {
     },
     cancel() {
       stop();
-      state.previewM = null;
-      view.previewTransform([], null);
-      updateHandles();
+      endPreview();
     }
   };
 }
@@ -1901,9 +1913,7 @@ function moveGesture(handle, start) {
     },
     cancel() {
       stop();
-      state.previewM = null;
-      view.previewTransform([], null);
-      updateHandles();
+      endPreview();
     }
   };
 }
@@ -1940,8 +1950,7 @@ function rotateGesture(handle, start) {
     },
     cancel() {
       stop();
-      state.previewM = null;
-      view.previewTransform([], null);
+      endPreview();
     }
   };
 }
@@ -2079,7 +2088,7 @@ canvas.addEventListener('pointerleave', () => {
   if (hoverKey) view.setHover(null);
   hoverKey = '';
   // Nor does the side to the next corner follow the pointer off the model, to the Revolve button.
-  if (state.poly && state.poly.pts.length) polyDraft(null);
+  polyDraft(null);
 });
 // The browser counts the end of a stroke as a click, so a tap soon after one is not a double-click.
 canvas.addEventListener('dblclick', () => {
@@ -2742,11 +2751,10 @@ function inspectorCards() {
       liveField('Height', -2000, sketch.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
       h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
   }
-  const all = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
-      readings([['Overall size', () => (all() ? sizeText(all()) : '–')]])),
+      readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]])),
     objectsCard()
   ];
 }
@@ -2795,8 +2803,7 @@ function hintText() {
   if (!state.ready) return '';
   if (state.busy) return 'Working…';
   // On an upright board the drawing tools draw on the board alone.
-  if (state.upright && !state.poly) return toolHint().replace('on the bed or on a flat face', 'on the board');
-  return toolHint();
+  return state.upright ? toolHint().replace('on the bed or on a flat face', 'on the board') : toolHint();
 }
 
 function toolHint() {
@@ -2914,7 +2921,7 @@ function buildShapes() {
 }
 
 function fitView() {
-  view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)));
+  view.fit(modelBox());
 }
 
 // View cube: a small cube that turns with the camera; its faces are view buttons.
@@ -2944,7 +2951,7 @@ function buildCube() {
     const m = [right.x, -up.x, back.x, 0, right.y, -up.y, back.y, 0, right.z, -up.z, back.z, 0, 42, 42, 0, 1];
     cube.style.transform = `matrix3d(${m.map((value) => value.toFixed(5)).join(',')})`;
   });
-  $('btn-home').addEventListener('click', () => view.setView('home', G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox))));
+  $('btn-home').addEventListener('click', () => view.setView('home', modelBox()));
 }
 
 // ---------- Files ----------
@@ -3119,13 +3126,12 @@ function closeMenus() {
 }
 
 function wireMenus() {
-  const close = closeMenus;
   const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
     'menu-settings': () => drawSettingsPanel() };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
-      close();
+      closeMenus();
       if (open && fill[menu]) fill[menu]();
       $(menu).hidden = !open;
       $(button).setAttribute('aria-expanded', String(open));
@@ -3135,19 +3141,19 @@ function wireMenus() {
   $('menu-mirror').addEventListener('click', (event) => {
     const item = event.target.closest('[data-mirror]');
     if (!item) return;
-    close();
+    closeMenus();
     mirrorCopies(selectedIds(), item.dataset.mirror);
   });
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
-    if (!inside('.menu-wrap')) close();
+    if (!inside('.menu-wrap')) closeMenus();
     if (!inside('#numpad, #dims, #dists')) numpad.close();
   });
   $('menu-file').addEventListener('click', (event) => {
     const item = event.target.closest('[data-file]');
     if (!item) return;
-    close();
+    closeMenus();
     if (item.dataset.file === 'new') newModel();
     else if (item.dataset.file === 'save') saveFile();
     else $('file-input').click();
@@ -3155,7 +3161,7 @@ function wireMenus() {
   $('menu-export').addEventListener('click', (event) => {
     const item = event.target.closest('[data-export]');
     if (!item) return;
-    close();
+    closeMenus();
     exportModel(item.dataset.export);
   });
   $('font-input').addEventListener('change', (event) => {
@@ -3299,7 +3305,7 @@ async function start() {
         await loadModel(saved, false);
         state.history = [state.doc];
         state.at = 0;
-        if (state.doc.bodies.length) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), false);
+        if (state.doc.bodies.length) view.fit(modelBox(), false);
       } catch { /* an unreadable autosave is dropped */ }
     });
   }

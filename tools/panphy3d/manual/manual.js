@@ -44,7 +44,7 @@
 
   function revealHashTarget() {
     const id = location.hash.slice(1);
-    const target = document.getElementById(id === 'quick-start' ? 'walkthrough' : id);
+    const target = document.getElementById(id);
     if (!target) return;
     for (let parent = target; parent; parent = parent.parentElement) {
       if (parent instanceof HTMLDetailsElement) parent.open = true;

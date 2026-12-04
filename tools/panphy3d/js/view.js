@@ -215,11 +215,14 @@ export function createView(canvas) {
   const boxesMeet = (a, b) => a[0] <= b[3] + NEAR && b[0] <= a[3] + NEAR && a[1] <= b[4] + NEAR
     && b[1] <= a[4] + NEAR && a[2] <= b[5] + NEAR && b[2] <= a[5] + NEAR;
 
-  // Each flat face's plane (unit normal n and n·p) and box, worked out once per shape.
+  // Each flat face's plane (unit normal n and n·p) and box, worked out once per display mesh. They
+  // are kept here and not on the mesh, which the app copies when it moves an object.
+  const flatsOf = new WeakMap();
   function flatFaces(payload) {
-    if (!payload.flats) {
+    let flats = flatsOf.get(payload);
+    if (!flats) {
       const { positions: pos, indices, faceGroups, facePlanar } = payload;
-      const flats = [];
+      flats = [];
       for (let f = 0; f < faceGroups.length / 2; f++) {
         const start = faceGroups[f * 2];
         const count = faceGroups[f * 2 + 1];
@@ -241,9 +244,9 @@ export function createView(canvas) {
         }
         flats.push({ face: f, n, d: n[0] * pos[a] + n[1] * pos[a + 1] + n[2] * pos[a + 2], box });
       }
-      payload.flats = flats;
+      flatsOf.set(payload, flats);
     }
-    return payload.flats;
+    return flats;
   }
 
   const samePlane = (p, q) => {
@@ -603,18 +606,15 @@ export function createView(canvas) {
     return { target: center, dist: (radius / half) * margin };
   }
 
-  function bedBox() {
-    return [-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0];
-  }
-
   // Frames the given box with room to work around it, or the whole bed. facing: { yaw, pitch } to
   // turn to as well.
   function fit(box, animate = true, facing = {}) {
-    moveTo({ ...facing, ...(box ? framing(box, 1.9) : framing(bedBox(), 1.12)) }, animate);
+    const around = box ? framing(box, 1.9) : framing([-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0], 1.12);
+    moveTo({ ...facing, ...around }, animate);
   }
 
   function setView(name, box) {
-    if (name === 'home') moveTo({ ...HOME, ...(box ? framing(box, 1.9) : framing(bedBox(), 1.12)) });
+    if (name === 'home') fit(box, true, HOME);
     else if (VIEWS[name]) moveTo(VIEWS[name]);
   }
 
@@ -644,16 +644,18 @@ export function createView(canvas) {
   }
 
   // Which face each triangle belongs to, worked out once per mesh.
+  const triFacesOf = new WeakMap();
   function triangleFaces(payload) {
-    if (!payload.triFace) {
-      const triFace = new Uint32Array(payload.indices.length / 3);
+    let triFace = triFacesOf.get(payload);
+    if (!triFace) {
+      triFace = new Uint32Array(payload.indices.length / 3);
       for (let f = 0; f < payload.faceGroups.length / 2; f++) {
         const start = payload.faceGroups[f * 2] / 3;
         triFace.fill(f, start, start + payload.faceGroups[f * 2 + 1] / 3);
       }
-      payload.triFace = triFace;
+      triFacesOf.set(payload, triFace);
     }
-    return payload.triFace;
+    return triFace;
   }
 
   // The nearest body under (x, y): { id, face, point, normal, planar, distance }, or null.
