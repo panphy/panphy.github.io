@@ -12,7 +12,7 @@ import { createKernelClient } from './kernel.js';
 import { PRIM_DEFAULTS } from './kernel-core.js';
 import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
-import { icon, shapeArt } from './icons.js';
+import { icon, shapeArt, alignArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 import { createTips } from './tips.js';
 
@@ -2228,7 +2228,7 @@ function drawRepeatPanel(root = $('menu-repeat')) {
 function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
   const button = (name, text, title, onClick) => {
-    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${icon(name)}<span>${text}</span>` });
+    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>` });
     el.addEventListener('click', onClick);
     return el;
   };

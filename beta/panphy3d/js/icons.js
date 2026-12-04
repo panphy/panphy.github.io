@@ -1,4 +1,4 @@
-/* PanPhy3D icons: 24px line icons for the toolbar and small drawings for the shape tiles. */
+/* PanPhy3D icons: 24px line icons for the toolbar, small drawings for the shape tiles and 3D art for the Align panel. */
 
 const ICONS = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
@@ -23,19 +23,7 @@ const ICONS = {
   repeat: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/>',
   align: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
   // Align: X and Z seen from the front; Y as footprints on a floor seen at a slant, its near edge the front.
-  alignXLow: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
-  alignXMid: '<path d="M12 3.5v17"/><rect x="5" y="6" width="14" height="4.5" rx="1"/><rect x="8" y="13.5" width="8" height="4.5" rx="1"/>',
-  alignXHigh: '<path d="M19.5 3.5v17"/><rect x="4.5" y="6" width="12" height="4.5" rx="1"/><rect x="9" y="13.5" width="7.5" height="4.5" rx="1"/>',
-  alignYLow: '<path d="M2.5 20.5 16.5 20.5 21.5 8.5 7.5 8.5z" stroke-opacity=".45"/><path d="M2.5 20.5H16.5" stroke-width="2.4"/><path d="M4 20.5 9 20.5 11.25 15.1 6.25 15.1z" fill="currentColor" fill-opacity=".25"/><path d="M10.5 20.5 14.5 20.5 16 16.9 12 16.9z" fill="currentColor" fill-opacity=".25"/>',
-  alignYMid: '<path d="M2.5 20.5 16.5 20.5 21.5 8.5 7.5 8.5z" stroke-opacity=".45"/><path d="M5 14.5H19" stroke-width="2.4"/><path d="M5.38 17.2 10.38 17.2 12.62 11.8 7.62 11.8z" fill="currentColor" fill-opacity=".25"/><path d="M12.25 16.3 16.25 16.3 17.75 12.7 13.75 12.7z" fill="currentColor" fill-opacity=".25"/>',
-  alignYHigh: '<path d="M2.5 20.5 16.5 20.5 21.5 8.5 7.5 8.5z" stroke-opacity=".45"/><path d="M7.5 8.5H21.5" stroke-width="2.4"/><path d="M6.75 13.9 11.75 13.9 14 8.5 9 8.5z" fill="currentColor" fill-opacity=".25"/><path d="M14 12.1 18 12.1 19.5 8.5 15.5 8.5z" fill="currentColor" fill-opacity=".25"/>',
-  alignZLow: '<path d="M3.5 19.5h17"/><rect x="6" y="4.5" width="4.5" height="12" rx="1"/><rect x="13.5" y="9" width="4.5" height="7.5" rx="1"/>',
-  alignZMid: '<path d="M3.5 12h17"/><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="8" width="4.5" height="8" rx="1"/>',
-  alignZHigh: '<path d="M3.5 4.5h17"/><rect x="6" y="7.5" width="4.5" height="12" rx="1"/><rect x="13.5" y="7.5" width="4.5" height="7.5" rx="1"/>',
   // Touch: the first object (filled) stays; the second moves, along the arrow, until they meet.
-  touchX: '<path d="M2.5 20.5h19" stroke-opacity=".45"/><rect x="3" y="9" width="8" height="11.5" rx="1" fill="currentColor" fill-opacity=".25"/><rect x="11" y="13" width="6.5" height="7.5" rx="1"/><path d="M21.5 6.5h-7M17 4l-2.5 2.5L17 9"/>',
-  touchY: '<path d="M2.5 20.5 16.5 20.5 21.5 8.5 7.5 8.5z" stroke-opacity=".45"/><path d="M4 20.5 10 20.5 12.25 15.1 6.25 15.1z" fill="currentColor" fill-opacity=".25"/><path d="M6.75 15.1 11.75 15.1 13.75 10.3 8.75 10.3z"/><path d="M18.75 9.1L16.5 14.5M18.68 13.08L16.5 14.5L15.97 11.95"/>',
-  touchZ: '<path d="M2.5 21h19" stroke-opacity=".45"/><rect x="4" y="14" width="16" height="7" rx="1" fill="currentColor" fill-opacity=".25"/><rect x="8.5" y="8" width="7" height="6" rx="1"/><path d="M12 1.5v4.5M9.5 3.8L12 6l2.5-2.2"/>',
   pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
   turn: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 3.5v4.5H15"/>',
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
@@ -46,6 +34,57 @@ const ICONS = {
 
 export function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
+}
+
+// Align panel art: two blocks in a three-quarter view (X right, Y back, Z up). The gray block stays,
+// the blue one moves; a blue plane marks where they line up, and a dashed outline and arrow show a move.
+const PROJ = [[1, 0.2], [0.52, -0.34], [0, -1]];
+const proj = (x, y, z) => [x * PROJ[0][0] + y * PROJ[1][0], x * PROJ[0][1] + y * PROJ[1][1] - z];
+const seen = [];
+const pts = (list) => list.map((p) => { const q = proj(...p); seen.push(q); return q.map((v) => +v.toFixed(3)).join(','); }).join(' ');
+function block([x0, x1, y0, y1, z0, z1], tone) {
+  return `<g class="a3-${tone}"><polygon class="t" points="${pts([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]])}"/>`
+    + `<polygon class="f" points="${pts([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]])}"/>`
+    + `<polygon class="s" points="${pts([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]])}"/></g>`;
+}
+const G = (b) => block(b, 'g'), A = (b) => block(b, 'a');
+function plane(axis, v, [a0, a1], [b0, b1]) {
+  const at = { x: (a, b) => [v, a, b], y: (a, b) => [a, v, b], z: (a, b) => [a, b, v] }[axis];
+  return `<polygon class="a3-plane" points="${pts([at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)])}"/>`;
+}
+function ghost([x0, x1, y0, y1, z0, z1]) {
+  return `<polygon class="a3-ghost" points="${pts([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]])}"/>`;
+}
+function arrow(from, to) {
+  const [ax, ay] = proj(...from), [bx, by] = proj(...to);
+  const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len, hx = bx - ux * 0.42, hy = by - uy * 0.42, w = 0.28;
+  const f = (v) => +v.toFixed(3);
+  seen.push([ax, ay], [bx, by]);
+  return `<g class="a3-arrow"><path d="M${f(ax)},${f(ay)}L${f(hx)},${f(hy)}"/><polygon points="${f(bx)},${f(by)} ${f(hx - uy * w)},${f(hy + ux * w)} ${f(hx + uy * w)},${f(hy - ux * w)}"/></g>`;
+}
+const PX = [[-0.3, 3.2], [-0.3, 1.8]], PY = [[-0.3, 3.7], [-0.3, 1.8]], PZ = [[-0.3, 3.7], [-0.3, 1.7]];
+const ALIGN_ART = {
+  alignXLow: plane('x', 0, ...PX) + G([0, 3.4, 1.7, 3.0, 0, 1.3]) + A([0, 1.9, 0, 1.3, 0, 1.3]),
+  alignXMid: G([0.2, 3.6, 1.7, 3.0, 0, 1.3]) + A([0.95, 2.85, 0, 1.3, 0, 1.3]) + plane('x', 1.9, ...PX),
+  alignXHigh: G([0.2, 3.6, 1.7, 3.0, 0, 1.3]) + A([1.7, 3.6, 0, 1.3, 0, 1.3]) + plane('x', 3.6, ...PX),
+  alignYLow: G([0, 1.4, 0, 3.0, 0, 1.3]) + A([2.0, 3.4, 0, 1.3, 0, 1.3]) + plane('y', 0, ...PY),
+  alignYMid: G([0, 1.4, 0, 3.0, 0, 1.3]) + A([2.0, 3.4, 0.85, 2.15, 0, 1.3]) + plane('y', 1.5, ...PY),
+  alignYHigh: plane('y', 3.0, ...PY) + G([0, 1.4, 0, 3.0, 0, 1.3]) + A([2.0, 3.4, 1.7, 3.0, 0, 1.3]),
+  alignZLow: plane('z', 0, ...PZ) + G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 0, 1.4]),
+  alignZMid: G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 0.65, 2.05]) + plane('z', 1.35, ...PZ),
+  alignZHigh: G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 1.3, 2.7]) + plane('z', 2.7, ...PZ),
+  touchX: G([0, 1.8, 0.2, 2.0, 0, 1.8]) + ghost([2.6, 3.8, 0.5, 1.7, 0, 1.2]) + A([1.8, 3.0, 0.5, 1.7, 0, 1.2]) + arrow([3.9, 1.1, 1.75], [2.5, 1.1, 1.75]),
+  touchY: ghost([1.0, 2.4, 2.5, 3.5, 0, 2.0]) + A([1.0, 2.4, 1.4, 2.4, 0, 2.0]) + G([0.3, 3.1, 0, 1.4, 0, 1.0]) + arrow([1.7, 3.6, 2.45], [1.7, 2.0, 2.45]),
+  touchZ: G([0.3, 3.3, 0.2, 2.2, 0, 1.2]) + ghost([1.1, 2.5, 0.7, 1.7, 1.9, 2.8]) + A([1.1, 2.5, 0.7, 1.7, 1.2, 2.1]) + arrow([3.0, 1.2, 3.0], [3.0, 1.2, 1.9])
+};
+const ALIGN_VIEWBOX = (() => {
+  const xs = seen.map((q) => q[0]), ys = seen.map((q) => q[1]), pad = 0.12;
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad, w = Math.max(...xs) + pad - x, h = Math.max(...ys) + pad - y, m = Math.max(w, h);
+  return [x - (m - w) / 2, y - (m - h) / 2, m, m].map((v) => +v.toFixed(3)).join(' ');
+})();
+
+export function alignArt(name) {
+  return `<svg class="align-art" viewBox="${ALIGN_VIEWBOX}" aria-hidden="true" focusable="false">${ALIGN_ART[name] || ''}</svg>`;
 }
 
 // Shape tiles, drawn in a 48 × 36 box. The .s-fill parts take the tile's tint.
