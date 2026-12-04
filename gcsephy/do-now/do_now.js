@@ -24,7 +24,7 @@
     showAll: $("show-all"), lightbox: $("lightbox"), date: $("board-date"),
     sheetView: $("sheet-view"), sheet: $("sheet"), sheetFromSetup: $("sheet-from-setup"),
     methods: $("methods"), chosen: $("chosen"), cards: $("cards"), cardsOpen: $("cards-open"),
-    picker: $("picker"), picked: $("picked"), pickSearch: $("pick-search"), more: $("more-below"), keys: $("keys"),
+    picker: $("picker"), picked: $("picked"), pickSearch: $("pick-search"), more: $("more-below"), pickerMore: $("picker-more"), keys: $("keys"),
     randomOptions: $("random-options"), manualOptions: $("manual-options"),
   };
 
@@ -656,6 +656,13 @@
       els.picker.append(empty);
     }
     els.picker.scrollTop = scroll;
+    updatePickerMore();
+  }
+
+  // Say so when more questions are below the bottom of the picker.
+  function updatePickerMore() {
+    const picker = els.picker;
+    els.pickerMore.hidden = picker.scrollHeight - picker.scrollTop - picker.clientHeight < 24;
   }
 
   function renderSummary() {
@@ -1361,6 +1368,9 @@
     });
     els.more.addEventListener("click", () => els.area.scrollBy({ top: els.area.clientHeight * 0.8, behavior: "smooth" }));
     els.area.addEventListener("scroll", updateMore, { passive: true });
+    els.picker.addEventListener("scroll", updatePickerMore, { passive: true });
+    new ResizeObserver(updatePickerMore).observe(els.picker);
+    els.pickerMore.addEventListener("click", () => els.picker.scrollBy({ top: els.picker.clientHeight * 0.8, behavior: "smooth" }));
     if (window.ResizeObserver) new ResizeObserver(updateMore).observe(els.list);
     window.addEventListener("popstate", (event) => applyView((event.state && event.state.view) || "setup"));
     $("cards-again").addEventListener("click", startCards);

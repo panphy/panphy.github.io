@@ -12,8 +12,8 @@
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/standalone-top.css">
-  <link rel="stylesheet" href="do_now.css?v=2026-11-25b">
-  <script src="do_now.js?v=2026-11-25b" defer></script>
+  <link rel="stylesheet" href="do_now.css?v=2026-12-04">
+  <script src="do_now.js?v=2026-12-04" defer></script>
   <script src="/gcsephy/sw-register.js" data-watch="questions.csv methods.csv" defer></script>
 </head>
 <body>
@@ -98,7 +98,10 @@
             </label>
             <button id="clear-picks" class="ghost" type="button">Clear picks</button>
           </div>
-          <div id="picker" class="picker" aria-live="polite"></div>
+          <div class="picker-wrap">
+            <div id="picker" class="picker" aria-live="polite"></div>
+            <button id="picker-more" class="picker-more" type="button" hidden>More below<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          </div>
           <div id="picked" class="picked" hidden></div>
         </div>
       </section>

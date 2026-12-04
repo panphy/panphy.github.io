@@ -124,6 +124,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, .topic input:focus-v
 .topic input:checked + span .topic-count { color: var(--ink); }
 
 .picker { margin-top: 12px; max-height: min(70vh, 720px); overflow: auto; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+.picker-wrap { position: relative; margin-top: 12px; }
+.picker-wrap .picker { margin-top: 0; }
+.picker-wrap:has(.picker-more:not([hidden]))::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 2px; height: 64px; border-radius: 0 0 8px 8px; background: linear-gradient(rgba(255, 255, 255, 0), #fff 85%); pointer-events: none; }
+.picker-more { position: absolute; left: 50%; bottom: 10px; z-index: 2; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--hi); font-size: 15px; font-weight: 900; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); cursor: pointer; }
+.picker-more:hover { color: #fff; }
+.picker-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .picker h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 9px 14px; background: var(--ink); color: #fff; font: 800 13px/1.2 Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 .picker .empty { padding: 18px 14px; }
 .pick { position: relative; display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 11px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 16px; line-height: 1.35; }
