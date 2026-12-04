@@ -55,7 +55,8 @@ Entry point: `tools/panphy3d.html`.
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
 - A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
-  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled.
+  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled. An
+  outline of both corners and curves lists each curve's range of points in `runs`.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
   anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin
