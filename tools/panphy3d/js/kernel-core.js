@@ -378,6 +378,39 @@ export function createKernel(r, { font } = {}) {
       return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
+    // Stretch along one axis (0 x, 1 y, 2 z) by `by` millimeters, at the plane axis = at, where
+    // the object's cross-section is the same on both sides (see stretchAt in geom.js). The part
+    // beyond the plane slides along and the gap is filled with that cross-section; a shrink takes
+    // out a slab ending at the plane. Holes and rounds elsewhere keep their shape. As with
+    // scaling, the middle stays put across and the bottom stays down.
+    stretch({ key, axis, at, by }) {
+      const base = get(key);
+      const BIG = 1e4;
+      const beyond = (lo, hi) => {
+        const a = [-BIG, -BIG, -BIG];
+        const b = [BIG, BIG, BIG];
+        a[axis] = lo;
+        b[axis] = hi;
+        return r.makeBox(a, b);
+      };
+      const along = (d) => {
+        const v = [0, 0, 0];
+        v[axis] = d;
+        return v;
+      };
+      const near = base.intersect(beyond(-BIG, by < 0 ? at + by : at));
+      let out = near;
+      if (by > 0) {
+        for (const face of near.faces) {
+          if (String(face.geomType) !== 'PLANE' || tuple(face.normalAt())[axis] < 1 - 1e-6 || Math.abs(tuple(face.center)[axis] - at) > 1e-4) continue;
+          out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(along(by))));
+        }
+      }
+      out = out.fuse(base.intersect(beyond(at, BIG)).translate(along(by)));
+      if (axis !== 2) out = out.translate(along(-by / 2));
+      return emit(sound(out));
+    },
+
     // Round (or chamfer) the chosen edges.
     fillet({ key, edges, radius, chamfer }) {
       const base = get(key);

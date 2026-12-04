@@ -239,7 +239,7 @@ function tellReshaped(before, after) {
     if (localStorage.getItem(RESHAPED_KEY) === '1') return;
     localStorage.setItem(RESHAPED_KEY, '1');
   } catch { return; }
-  toast('Once a solid is reshaped, its width, depth and height change together.');
+  toast('Once a solid is reshaped, its width, depth and height change together. Unlink them beside Size to change one alone.');
 }
 
 function setDoc(doc, record = true) {
@@ -980,6 +980,28 @@ function addRevolve(pts, closed, smooth) {
     // Back to the angle the model was seen from, with the new solid in view.
     if (here) view.fit(G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox)), true, { yaw: revolve.back.yaw, pitch: revolve.back.pitch });
     return undefined;
+  });
+}
+
+// Unlinked, a size stretches a reshaped solid in its own direction only: across a part of it with
+// the same cross-section all along, so holes and rounds keep their shape (see G.stretchAt).
+function stretchBody(id, axis, size) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return;
+    const mesh = meshOf(b);
+    const by = size - (mesh.bbox[axis + 3] - mesh.bbox[axis]);
+    if (Math.abs(by) < 1e-6) return;
+    const at = G.stretchAt(mesh, axis, by);
+    if (at === null) {
+      toast(by < 0 ? 'This object has no plain part long enough to shrink it that way.' : 'This object has no plain part to stretch it that way.');
+      for (const sync of syncs) sync();
+      return;
+    }
+    failText = 'This object cannot be stretched that way.';
+    const next = await op('stretch', { key: b.key, axis, at, by });
+    setDoc(withBody(state.doc, id, { key: next.key, prim: null }));
   });
 }
 
@@ -2462,6 +2484,27 @@ function segmented(options, get, set, extra = '') {
   return el;
 }
 
+// A reshaped solid's Size card. Its link button chooses what typing one size does: linked, the
+// whole object scales; unlinked, it stretches in that direction only.
+let sizesLinked = true;
+function linkedCard(fields) {
+  const button = h('button', { type: 'button', class: 'icon-btn link-btn' });
+  const sync = () => {
+    const text = sizesLinked ? 'Sizes linked: changing one scales the whole object' : 'Sizes unlinked: changing one stretches the object that way only';
+    button.innerHTML = icon(sizesLinked ? 'link' : 'unlink');
+    button.setAttribute('aria-pressed', String(sizesLinked));
+    button.setAttribute('aria-label', 'Link sizes');
+    button.title = text;
+  };
+  button.addEventListener('click', () => {
+    sizesLinked = !sizesLinked;
+    sync();
+  });
+  syncs.push(sync);
+  sync();
+  return h('section', { class: 'icard' }, h('div', { class: 'icard-head' }, h('h3', { class: 'icard-label' }, 'Size'), button), ...fields);
+}
+
 function card(title, ...children) {
   return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
 }
@@ -2512,17 +2555,14 @@ function bodyCards(id) {
   });
 
   let size;
-  const scaleFields = () => {
-    const note = 'A reshaped solid keeps its proportions: changing one size scales the whole object.';
-    return [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
-      label: text, title: note, min: 0.1, max: 2000,
-      get: () => box()[axis + 3] - box()[axis],
-      set: (value) => scaleBody(id, value / (box()[axis + 3] - box()[axis]))
-    }));
-  };
+  const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
+    label: text, min: 0.1, max: 2000,
+    get: () => box()[axis + 3] - box()[axis],
+    set: (value) => (sizesLinked ? scaleBody(id, value / (box()[axis + 3] - box()[axis])) : stretchBody(id, axis, value))
+  }));
   if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
-    size = card('Size', [numField({
+    size = linkedCard([numField({
       label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
       get: () => get().prim.p.angle,
       set: (value) => setPrim(id, 'angle', value)
@@ -2541,7 +2581,7 @@ function bodyCards(id) {
       set: (value) => setPrim(id, name, value)
     })));
   } else {
-    size = card('Size', scaleFields());
+    size = linkedCard(scaleFields());
   }
 
   const moveTo = (axis, value) => {

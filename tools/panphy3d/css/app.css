@@ -285,6 +285,9 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .inspector-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; padding-bottom: 2px; }
 .icard { flex: none; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-1); }
 .icard-label { margin: 0 0 8px; font-family: var(--font-mono); font-weight: 600; font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.icard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -12px -10px 0 0; }
+.icard-head .icard-label { margin: 0; }
+.link-btn[aria-pressed="true"] { color: var(--accent); }
 .icard-top { position: relative; }
 .icard-top::before { content: ''; position: absolute; top: -1px; left: var(--radius); right: var(--radius); height: 2px; border-radius: 2px; background: var(--spectrum); opacity: 0.8; pointer-events: none; }
 .icard-note { margin: 8px 0 0; font-size: 0.82rem; color: var(--ink-2); line-height: 1.45; }
