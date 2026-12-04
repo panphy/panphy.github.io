@@ -2709,7 +2709,7 @@ function updateChrome() {
 }
 
 function buildShapes() {
-  const groups = [['Solids', SOLIDS, false], ['Draw', DRAWS, true]];
+  const groups = [['Draw', DRAWS, true], ['Solids', SOLIDS, false]];
   $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
     const grid = h('div', { class: 'shape-grid' });
     for (const [kind, text] of items) {
