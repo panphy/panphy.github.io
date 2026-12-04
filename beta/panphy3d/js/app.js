@@ -1121,6 +1121,27 @@ function alignBodies(ids, axis, at) {
   });
 }
 
+// Moves the selected objects, in the order they were selected, so that each touches the one before
+// it: on its right (x), behind it (y) or on top of it (z). The first stays where it is.
+function touchBodies(ids, axis) {
+  const i = 'xyz'.indexOf(axis);
+  const list = ids.map(body).filter(Boolean);
+  if (list.length < 2) return undefined;
+  const shift = new Map();
+  let reach = meshOf(list[0]).bbox[i + 3];
+  for (const b of list.slice(1)) {
+    const own = meshOf(b).bbox;
+    const d = reach - own[i];
+    shift.set(b.id, d);
+    reach = own[i + 3] + d;
+  }
+  return transformEach(ids, (b) => {
+    const d = [0, 0, 0];
+    d[i] = shift.get(b.id) ?? 0;
+    return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
+  });
+}
+
 function hollowBody(id, face, wall) {
   return run(async () => {
     endLive();
@@ -2164,16 +2185,6 @@ async function fontChosen(file) {
   else renderInspector();
 }
 
-// A row of buttons on one axis, each with its label: [[text, onClick, title], ...].
-function axisRow(axis, buttons) {
-  return [h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
-    ...buttons.map(([text, onClick, title]) => {
-      const button = h('button', { type: 'button', class: 'btn-secondary', title }, text);
-      button.addEventListener('click', onClick);
-      return button;
-    })];
-}
-
 // The Repeat and Align panels under their toolbar buttons, built each time one opens. Their fields
 // keep their own syncs, apart from the inspector's.
 function panel(build) {
@@ -2216,12 +2227,25 @@ function drawRepeatPanel(root = $('menu-repeat')) {
 
 function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
-  const go = (axis, at) => () => alignBodies(ids(), axis, at);
+  const button = (name, text, title, onClick) => {
+    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${icon(name)}<span>${text}</span>` });
+    el.addEventListener('click', onClick);
+    return el;
+  };
+  const row = (axis, names, touch) => [
+    h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
+    ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignBodies(ids(), axis, k / 2))),
+    h('span', { class: 'align-rule', 'aria-hidden': 'true' }),
+    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchBodies(ids(), axis))
+  ];
   root.classList.add('menu-panel');
   root.replaceChildren(h('div', { class: 'align-grid' },
-    ...axisRow('x', [['Left', go('x', 0)], ['Center', go('x', 0.5)], ['Right', go('x', 1)]]),
-    ...axisRow('y', [['Front', go('y', 0)], ['Center', go('y', 0.5)], ['Back', go('y', 1)]]),
-    ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)]])));
+    ...row('x', [['Left', 'left sides'], ['Center', 'centers, left to right'], ['Right', 'right sides']],
+      ['Beside', 'Put each object against the right side of the one selected before it']),
+    ...row('y', [['Front', 'fronts'], ['Center', 'centers, front to back'], ['Back', 'backs']],
+      ['Behind', 'Put each object against the back of the one selected before it']),
+    ...row('z', [['Bottom', 'bottoms'], ['Middle', 'middles'], ['Top', 'tops']],
+      ['On top', 'Put each object on top of the one selected before it'])));
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: a list of what is folded into
@@ -2505,7 +2529,8 @@ function groupCards(ids) {
   const list = h('ol', { class: 'multi-list' });
   for (const id of ids) {
     const b = body(id);
-    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name));
+    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name,
+      ...(id === ids[0] ? [h('span', { class: 'multi-anchor', title: 'Stays in place for Beside, Behind and On top', html: icon('pin') })] : [])));
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list),
