@@ -12,9 +12,18 @@
   #deck .fig:not(:has(.k1.shown)) .a2-after-1, #deck .fig:not(:has(.k2.shown)) .a2-after-2 { opacity: 0; }
   #deck .fig:has(.k1.shown):not(:has(.k2.shown)) .a2-after-1, #deck .fig:has(.k2.shown):not(:has(.k3.shown)) .a2-after-2 { transition: opacity .3s ease 1.1s; }
   #deck .fig:not(:has(.k1.shown)) .a2-before-1, #deck .fig:not(:has(.k2.shown)) .a2-before-2 { opacity: 1; }
+
+  /* The cut string: the ball waits on the circle, then leaves along the tangent. */
+  #deck .fig:not(:has(.k1.shown)) .a2-flyer { transform: translateY(var(--fy)); }
+  #deck .fig:has(.k1.shown) .a2-flyer { transition: transform 1.4s linear; }
+  #deck .fig:not(:has(.k1.shown)) .a2-string { opacity: 1; }
+  #deck .a2-trace { stroke-dasharray: 260 400; }
+  #deck .fig:not(:has(.k1.shown)) .a2-trace { stroke-dashoffset: 260; }
+  #deck .fig:has(.k1.shown) .a2-trace { transition: stroke-dashoffset 1.4s linear; }
 }
+.a2-string { opacity: 0; }
 .a2-ghost { opacity: .45; }
 .a2-before-1, .a2-before-2 { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  #deck .fig .a2-runner, #deck .fig :is(.a2-vf, .a2-vi, .a2-after-1, .a2-after-2) { transition: none !important; }
+  #deck .fig .a2-runner, #deck .fig :is(.a2-vf, .a2-vi, .a2-after-1, .a2-after-2, .a2-flyer, .a2-trace) { transition: none !important; }
 }

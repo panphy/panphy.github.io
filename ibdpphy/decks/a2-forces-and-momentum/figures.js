@@ -1,5 +1,6 @@
-// Diagrams for the A.2 deck's derivation of centripetal acceleration (slides 53 to 55), added to
-// the shared set in ../assets/figures.js; figures.css has their motion. Each click runs one step
+// Diagrams for the A.2 deck's circular motion: the derivation of centripetal acceleration
+// (slides 53 to 55), the cut string (58) and the car on a bend (59), added to the shared set in
+// ../assets/figures.js; figures.css has their motion. Each click runs one step
 // (data-controls="off"). They are drawn finished, as thumbnails and print show them.
 window.DeckFigures.add(P => {
   const { svg, arrow, text, sub, dot, body, f } = P;
@@ -64,6 +65,48 @@ window.DeckFigures.add(P => {
       s += step(2, `<path d="M${b} L${bi.map(f)} M${b} L${bf.map(f)}" style="stroke:var(--brand-accent);stroke-width:5;stroke-linecap:round"/>` + `<path d="${arc(...b, L, I + 90, F + 90)}" style="fill:none;stroke:var(--brand-primary);stroke-width:6;stroke-linecap:round"/>` + angle(...b, 60, I + 90, F + 90)
         + label(1312, 220, 'v', '', 'start') + label(1102, 250, 'v', '', 'end') + text(1197, 232, 'Δθ', 'lbl greek') + label(1166, 56, 'arc l'));
       return svg('0 0 1440 345', s, 'Left: the velocities v i and v f at two points of a circle, with the radii to them at angle delta theta. Middle: the two velocities drawn from one point, also at angle delta theta, with delta v joining their tips. Right: a sector of radius v and angle delta theta, with an arc of length l');
+    },
+
+    // Seen from above. The candidate paths A, B and C start at the ball; the click cuts the string
+    // and the ball leaves along the tangent, B.
+    'a2-cut': () => {
+      const c = [190, 330], r = 165, p = at(...c, r, 0), top = [p[0], 52];
+      // C: a wider circle, tangent to the first at the ball, so it curves less.
+      const wide = 340, spiral = Array.from({ length: 21 }, (_, k) => at(p[0] - wide, p[1], wide, 52 * k / 20));
+      const dashed = d => `<path d="${d}" style="fill:none;stroke:var(--text-secondary);stroke-width:3.5;stroke-dasharray:11 9;stroke-linecap:round"/>`;
+      let s = circle(...c, r) + dot(...c);
+      s += dashed(`M${p.map(f)} H600`) + dashed(`M${p.map(f)} V${top[1]}`) + dashed(P.through(spiral));
+      s += label(586, 300, 'A') + label(p[0] + 30, 70, 'B', '', 'start') + label(spiral[20][0] - 18, spiral[20][1] + 8, 'C', '', 'end');
+      s += `<g class="a2-string"><line x1="${c[0]}" y1="${c[1]}" x2="${f(p[0])}" y2="${f(p[1])}" class="cable"/></g>`;
+      s += `<g class="step k1"><line class="a2-trace" x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(top[0])}" y2="${f(top[1] + 20)}" style="stroke:var(--brand-accent);stroke-width:6;stroke-linecap:round"/></g>`;
+      s += `<g class="a2-flyer" style="--fy:${f(p[1] - top[1] - 20)}px">${body(top[0], top[1] + 20, 20)}</g>`;
+      s += text(c[0], c[1] + 48, 'center', 'lbl', 'middle', 'style="font-size:40px"');
+      return svg('10 30 620 490', s, 'Seen from above, a ball on a string moves round a circle. Three possible paths after the string is cut start from the ball: A straight outwards along the radius, B straight along the tangent, and C curving round in a wider circle. When the string is cut the ball moves along the tangent, B');
+    },
+
+    // Seen from above: the car on its circle, its velocity along the tangent and the friction on each
+    // tire towards the center of the bend.
+    'a2-bend': () => {
+      const c = [90, 500], r = 400, deg = 36, p = at(...c, r, deg), K = 1.3;
+      const road = `<path data-decor d="${arc(...c, r, 4, 86)}" style="fill:none;stroke:color-mix(in srgb, var(--text-secondary) 16%, var(--viewer-bg));stroke-width:130"/>`;
+      let s = road + `<path d="${arc(...c, r - 65, 4, 86)}" class="tick" style="fill:none"/><path d="${arc(...c, r + 65, 4, 86)}" class="tick" style="fill:none"/>`;
+      s += `<line x1="${c[0]}" y1="${c[1]}" x2="${f(p[0])}" y2="${f(p[1])}" class="guide"/>` + dot(...c);
+      const mid = at(...c, 150, deg);
+      s += text(f(mid[0] - 22), f(mid[1] - 12), 'r = 50 m', 'lbl mono', 'end') + text(c[0] + 18, c[1] - 16, 'center', 'lbl small', 'start');
+      // The car, drawn pointing along +x and turned onto the tangent.
+      const tire = (x, y) => `<rect x="${x - 17}" y="${y - 8}" width="34" height="16" rx="4" style="fill:var(--text-main)"/>`;
+      const car = tire(-36, -40) + tire(36, -40) + tire(-36, 40) + tire(36, 40)
+        + `<rect x="-68" y="-34" width="136" height="68" rx="16" style="fill:color-mix(in srgb, var(--brand-accent-strong) 22%, var(--viewer-bg));stroke:var(--brand-accent-strong);stroke-width:3"/>`
+        + `<rect x="10" y="-26" width="26" height="52" rx="6" style="fill:none;stroke:var(--brand-accent-strong);stroke-width:2.5"/>`;
+      s += `<g transform="translate(${f(p[0])} ${f(p[1])}) rotate(${-(deg + 90)}) scale(${K})">${car}</g>`;
+      const rot = (x, y) => { const a = -(deg + 90) * TURN; x *= K; y *= K; return [p[0] + x * Math.cos(a) - y * Math.sin(a), p[1] + x * Math.sin(a) + y * Math.cos(a)]; };
+      // Friction acts where each tire meets the road, towards the center.
+      [[-36, -40], [36, -40], [-36, 40], [36, 40]].forEach(([x, y]) => { s += vector(...rot(x, y), 66, deg + 180, 'brand-primary', 4.5); });
+      const front = rot(70, 0), v = at(...front, 110, deg + 90);
+      s += vector(...front, 110, deg + 90, 'brand-accent') + label(v[0] - 20, v[1] + 14, 'v', '', 'end');
+      const fl = at(...c, r - 190, deg - 13);
+      s += text(f(fl[0]), f(fl[1]), 'friction', 'lbl strong', 'start');
+      return svg('40 40 560 490', s, 'Seen from above, a car goes round a level bend of radius 50 meters. Its velocity v is along the tangent, and the friction on each tire points towards the center of the bend');
     }
   };
 });
