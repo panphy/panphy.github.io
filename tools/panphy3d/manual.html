@@ -11,18 +11,19 @@
 	<link rel="stylesheet" href="/assets/standalone-top.css">
 	<title>PanPhy3D Manual: 3D Modeling Guide — PanPhy Labs</title>
 	<meta name="description" content="Learn to model and print with PanPhy3D: a name tag walkthrough, a tip for revolving and hollowing a pot, and a reference for drawing, shaping, combining and exporting.">
-	<meta name="robots" content="noindex">
+	<link rel="canonical" href="https://panphy.app/tools/panphy3d/manual.html">
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
 	<script src="/assets/theme-toggle.js"></script>
-	<link rel="stylesheet" href="/beta/panphy3d/manual/manual.css">
-	<script src="/beta/panphy3d/manual/manual.js" defer></script>
+	<link rel="stylesheet" href="/tools/panphy3d/manual/manual.css">
+	<script src="/tools/panphy3d/manual/manual.js" defer></script>
+	<script src="/assets/sw-register.js" defer></script>
 	<link rel="stylesheet" href="/assets/footer.css">
 </head>
 
 <body>
 	<div class="top">
-		<div class="manual-brand"><a href="/beta/panphy3d.html" class="back-link" aria-label="Back to PanPhy3D"><img src="/assets/panphy.png" alt="" width="30" height="30"><span>PanPhy3D</span></a><span class="manual-badge">Manual</span>
+		<div class="manual-brand"><a href="/tools/panphy3d.html" class="back-link" aria-label="Back to PanPhy3D"><img src="/assets/panphy.png" alt="" width="30" height="30"><span>PanPhy3D</span></a><span class="manual-badge">Manual</span>
 </div>
 		<div class="top-actions">
 			<button type="button" id="contents-button" aria-haspopup="dialog" aria-controls="contents-dialog">Contents</button>
@@ -55,7 +56,7 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li><a href="/beta/panphy3d.html" target="_blank" rel="noopener">Open PanPhy3D in a new tab</a>. The first visit downloads the 3D engine, so it needs an internet connection. Put away the first-steps card, or leave it: it goes when you add a shape.</li>
+<li><a href="/tools/panphy3d.html" target="_blank" rel="noopener">Open PanPhy3D in a new tab</a>. The first visit downloads the 3D engine, so it needs an internet connection. Put away the first-steps card, or leave it: it goes when you add a shape.</li>
 <li>Tap <strong>Box</strong> under Solids on the left. A 20 mm cube lands on the print bed, already selected.</li>
 <li>In the Inspector on the right, type the tag’s size: <strong>Width</strong> 60, <strong>Depth</strong> 25, <strong>Height</strong> 3. Press <kbd>Enter</kbd> after each. Every length is in millimeters.</li>
 <li>Drag empty space to look around, and scroll or pinch to come closer. The <strong>Fit</strong> button at the right of the toolbar brings the model back into view.</li>
@@ -347,7 +348,7 @@
 <li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device. <strong>New model</strong> starts again; Undo brings the old model back.</li>
 <li>Text can use five built-in fonts: Figtree, DM Serif Display, IBM Plex Mono, Manrope and Unbounded. Each is downloaded the first time it is used. <strong>Add a font…</strong> in the Font list adds your own (TTF, OTF or WOFF); added fonts stay in this browser and are not saved inside model files, so on another device add the same font to change that text.</li>
 <li>A font whose letters are drawn as outlines that overlap or cross themselves, as many variable fonts are, cannot be made into a solid; the app says so. A static version of the font, such as its Bold file, usually works.</li>
-<li>The 3D engine is downloaded when the page opens, so the app needs an internet connection to start.</li>
+<li>The 3D engine is downloaded the first time the app opens, so that visit needs an internet connection; after that the app also works offline.</li>
 </ul>
 </div>
 </details>

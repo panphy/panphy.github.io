@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node beta/panphy3d/manual/capture.mjs [tag|pot]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -92,7 +92,7 @@ async function idle(ms = 700) {
 }
 
 async function open() {
-  await send('Page.navigate', { url: BASE + '/beta/panphy3d.html' });
+  await send('Page.navigate', { url: BASE + '/tools/panphy3d.html' });
   for (let i = 0; i < 300; i++) {
     await sleep(200);
     const ok = await evaluate(`document.readyState === 'complete' && document.getElementById('loader').hidden`).catch(() => false);
