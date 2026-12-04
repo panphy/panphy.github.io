@@ -32,6 +32,11 @@ const ICONS = {
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
   clear: '<path d="M4.5 20h15"/><path d="M13.5 4.5l6 6-7.5 7.5H7.5l-3-3z"/><path d="M9.5 8.5l6 6"/>',
   more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
+  cut: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.5 12h19" stroke-dasharray="2.4 2.4"/>',
+  section: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 8.2l6.6-3M12 12.6l8.4-3.8M12 17l7.4-3.4"/>',
+  overhang: '<path d="M4.5 20.5v-16h15v6.5h-8v9.5z"/><path d="M16.5 13.5v7M14 18l2.5 2.5L19 18"/>',
+  text: '<path d="M5 7V5h14v2M12 5v14M9.5 19h5"/>',
+  sweep: '<path d="M5 18.5C5 10.5 10 6 19 6"/><circle cx="5" cy="18.5" r="2"/><path d="M16 3l3.2 3L16 9"/>',
   hollow: '<path d="M4.5 5.5h15l-1.6 13.2a2 2 0 01-2 1.8H8.1a2 2 0 01-2-1.8z"/><path d="M8.2 5.8l1.1 10.7h5.4l1.1-10.7"/>'
 };
 
@@ -103,6 +108,7 @@ const SHAPE_ART = {
   free: '<path class="s-fill" d="M12 21c-4-7 1-15 9-15 5 0 6 3 11 3 7 0 9 8 5 14-3 5-9 7-14 5-4-1.5-8-2-11-7z"/><path d="M12 21c-4-7 1-15 9-15 5 0 6 3 11 3 7 0 9 8 5 14-3 5-9 7-14 5-4-1.5-8-2-11-7z"/><circle class="s-dot" cx="12" cy="21" r="2.4"/>',
   revolve: '<path class="s-fill" d="M24 5c7 0 11 3 10 8-1 4-5 5-4 10 .6 3 4 4 4 8H24z"/><path d="M24 5c7 0 11 3 10 8-1 4-5 5-4 10 .6 3 4 4 4 8"/><path d="M24 5c-7 0-11 3-10 8 1 4 5 5 4 10-.6 3-4 4-4 8" stroke-dasharray="2 2.4"/><path d="M24 2v32" stroke-dasharray="5 2 1 2"/><circle class="s-dot" cx="34" cy="31" r="2.4"/>',
   text: '<path class="s-fill" d="M10 31L20.5 5h7L38 31h-7l-2.2-6H19.2L17 31z"/><path d="M10 31L20.5 5h7L38 31h-7l-2.2-6H19.2L17 31z"/><path d="M21.3 19h5.4L24 11.6z"/>',
+  line: '<path d="M9 28L39 8"/><circle class="s-dot" cx="9" cy="28" r="2.4"/><circle class="s-dot" cx="39" cy="8" r="2.4"/>',
   poly: '<path class="s-fill" d="M9 27L13 8l18-3 9 14-10 12z"/><path d="M9 27L13 8l18-3 9 14-10 12z"/><circle class="s-dot" cx="9" cy="27" r="2.4"/><circle class="s-dot" cx="13" cy="8" r="2.4"/><circle class="s-dot" cx="31" cy="5" r="2.4"/><circle class="s-dot" cx="40" cy="19" r="2.4"/><circle class="s-dot" cx="30" cy="31" r="2.4"/>'
 };
 

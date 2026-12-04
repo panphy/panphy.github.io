@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d } from './geom.js';
+import { isSeam, outline2d, partsOf } from './geom.js';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -21,8 +21,9 @@ const VIEWS = {
 };
 
 export function createView(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.autoClear = false;
+  renderer.localClippingEnabled = true;
   const scene = new THREE.Scene();
   const overlay = new THREE.Scene(); // handles, drawn over everything else
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 5000);
@@ -74,6 +75,7 @@ export function createView(canvas) {
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    overhang: new THREE.MeshBasicMaterial({ color: 0xE5484D, transparent: true, opacity: 0.62, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
     boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false })
   };
@@ -346,8 +348,10 @@ export function createView(canvas) {
       for (const material of body.mesh.material) material.dispose();
       body.lines.geometry.dispose();
       body.bounds.geometry.dispose();
+      if (body.overhang) body.overhang.geometry.dispose();
       bodies.delete(id);
     }
+    if (section) syncSection();
     invalidate();
   }
 
@@ -357,6 +361,92 @@ export function createView(canvas) {
       if (matrix && ids.includes(id)) body.group.matrix.copy(matrix);
       else body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
+    }
+    invalidate();
+  }
+
+  // ---------- Section and overhangs ----------
+
+  // A section hides everything on one side of a plane, in the view alone, to show the inside of
+  // the model. Each solid is closed off where it is cut: its back faces mark, in the stencil
+  // buffer, where the cut looks into it, and a sheet in the plane is drawn there in its color.
+  const cut = new THREE.Plane();
+  const capRoot = new THREE.Group();
+  scene.add(capRoot);
+  let section = null;
+  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.hoverFace, mat.overhang,
+    ...[...bodies.values()].flatMap((body) => body.mesh.material)];
+
+  function syncSection() {
+    for (const body of bodies.values()) {
+      for (const mesh of body.caps || []) {
+        body.group.remove(mesh);
+        mesh.material.dispose();
+      }
+      body.caps = null;
+    }
+    for (const sheet of [...capRoot.children]) {
+      capRoot.remove(sheet);
+      sheet.geometry.dispose();
+      sheet.material.dispose();
+    }
+    for (const material of clipped()) {
+      material.clippingPlanes = section ? [cut] : null;
+      material.needsUpdate = true;
+    }
+    if (!section) return;
+    const { axis, at, flip } = section;
+    // The far half of the model stays for a cut from front to back, the near (or lower) half otherwise.
+    const high = (axis === 1) !== Boolean(flip);
+    const normal = new THREE.Vector3().setComponent(axis, high ? 1 : -1);
+    cut.set(normal, high ? -at : at);
+    const marks = (side, op) => new THREE.MeshBasicMaterial({ side, depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true,
+      stencilFunc: THREE.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op, clippingPlanes: [cut] });
+    for (const body of bodies.values()) {
+      const order = 10 + body.order * 2;
+      body.caps = [[THREE.BackSide, THREE.IncrementWrapStencilOp], [THREE.FrontSide, THREE.DecrementWrapStencilOp]].map(([side, op]) => {
+        const mesh = new THREE.Mesh(body.mesh.geometry, marks(side, op));
+        mesh.renderOrder = order;
+        body.group.add(mesh);
+        return mesh;
+      });
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1e4, 1e4), new THREE.MeshStandardMaterial({ color: new THREE.Color(body.color).multiplyScalar(0.72), roughness: 0.9, metalness: 0,
+        side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
+        stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }));
+      sheet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      sheet.position.setComponent(axis, at);
+      sheet.renderOrder = order + 1;
+      // Each solid's marks are wiped once its sheet is drawn, before the next solid's are made.
+      sheet.onAfterRender = () => renderer.clearStencil();
+      capRoot.add(sheet);
+    }
+  }
+
+  // { axis: 0, 1 or 2, at, flip } cuts the view across that axis at that place; null shows it whole.
+  function setSection(next) {
+    section = next;
+    syncSection();
+    invalidate();
+  }
+
+  const hidden = (point) => Boolean(section) && cut.distanceToPoint(point) < -1e-6;
+
+  // Marks the overhanging triangles of each body: a map from body id to their corner indices.
+  function setOverhangs(found) {
+    for (const [id, body] of bodies) {
+      if (body.overhang) {
+        body.group.remove(body.overhang);
+        body.overhang.geometry.dispose();
+        body.overhang = null;
+      }
+      const triangles = found && found.get(id);
+      if (!triangles || !triangles.length) continue;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(body.payload.positions, 3));
+      geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
+      body.overhang = new THREE.Mesh(geometry, mat.overhang);
+      body.overhang.renderOrder = 2;
+      body.group.add(body.overhang);
     }
     invalidate();
   }
@@ -445,34 +535,47 @@ export function createView(canvas) {
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     group.matrix.copy(planeMatrix(sketch.plane, 0.03));
-    const points = outline2d(sketch.profile);
-    const closed = sketch.profile.kind !== 'path';
     const positions = [];
-    for (let i = 0; i + 1 < points.length || (closed && i < points.length); i++) {
-      const a = points[i];
-      const b = points[(i + 1) % points.length];
-      positions.push(a[0], a[1], 0, b[0], b[1], 0);
-    }
+    const loop = (points, closed) => {
+      for (let i = 0; i + 1 < points.length || (closed && i < points.length); i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        positions.push(a[0], a[1], 0, b[0], b[1], 0);
+      }
+    };
+    const path = (points) => new THREE.Path(points.map((p) => new THREE.Vector2(p[0], p[1])));
+    // A drawing's areas are filled, and can be tapped; a line or a shape in progress is left open.
+    const parts = partsOf(sketch).filter((part) => part.outer.length >= 3);
+    const open = parts.length ? null : outline2d(sketch.profile);
     let fill = null;
-    if (closed && points.length >= 3) {
-      fill = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points.map((p) => new THREE.Vector2(p[0], p[1])))), selected ? mat.sketchFillSelected : mat.sketchFill);
+    if (parts.length) {
+      const shapes = parts.map((part) => {
+        const shape = new THREE.Shape(part.outer.map((p) => new THREE.Vector2(p[0], p[1])));
+        shape.holes = part.holes.map(path);
+        loop(part.outer, true);
+        for (const hole of part.holes) loop(hole, true);
+        return shape;
+      });
+      fill = new THREE.Mesh(new THREE.ShapeGeometry(shapes), selected ? mat.sketchFillSelected : mat.sketchFill);
       fill.userData.sketch = sketch.id;
       fill.renderOrder = 1;
       group.add(fill);
-    }
+    } else loop(open, false);
     if (positions.length >= 6) {
       const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), selected ? mat.sketchSelected : mat.sketch);
       lines.renderOrder = 2;
       group.add(lines);
     }
     // The first corner of a polygon in progress: tapping it closes the shape.
-    if (!closed && points.length) {
+    if (sketch.profile.kind === 'path' && open.length) {
       const dot = new THREE.Mesh(new THREE.CircleGeometry(sketch.profile.dot || 1, 20), mat.sketchFillSelected);
-      dot.position.set(points[0][0], points[0][1], 0);
+      dot.position.set(open[0][0], open[0][1], 0);
       dot.userData.dot = true;
       group.add(dot);
     }
-    return { group, fill };
+    // A line is picked by how near the pointer comes to it: its points, in the world.
+    const line = open && sketch.profile.kind === 'line' ? open.map((p) => new THREE.Vector3(p[0], p[1], 0).applyMatrix4(group.matrix)) : null;
+    return { group, fill, line };
   }
 
   function disposeGroup(group) {
@@ -480,11 +583,12 @@ export function createView(canvas) {
     group.removeFromParent();
   }
 
-  function setSketches(list, selectedId) {
+  // marked: drawings to show as the selected one is, as the lines to choose from are.
+  function setSketches(list, selectedId, marked = []) {
     for (const entry of sketches.values()) disposeGroup(entry.group);
     sketches.clear();
     for (const sketch of list) {
-      const entry = sketchGroup(sketch, sketch.id === selectedId);
+      const entry = sketchGroup(sketch, sketch.id === selectedId || marked.includes(sketch.id));
       sketchRoot.add(entry.group);
       sketches.set(sketch.id, entry);
     }
@@ -661,7 +765,7 @@ export function createView(canvas) {
   // The nearest body under (x, y): { id, face, point, normal, planar, distance }, or null.
   function pick(x, y) {
     ray(x, y);
-    const hits = raycaster.intersectObjects([...bodies.values()].map((body) => body.mesh), false);
+    const hits = raycaster.intersectObjects([...bodies.values()].map((body) => body.mesh), false).filter((h) => !hidden(h.point));
     if (!hits.length) return null;
     // Where faces of several objects meet in a plane, the one drawn there (the later) is picked.
     const order = (h) => bodies.get(h.object.userData.id).order;
@@ -674,7 +778,24 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
-  function pickSketch(x, y) {
+  // The drawing under (x, y): a line that passes within reach pixels, or else the nearest filled one.
+  function pickSketch(x, y, reach = 9) {
+    let best = null;
+    for (const [id, entry] of sketches) {
+      if (!entry.line) continue;
+      for (let i = 0; i + 1 < entry.line.length; i++) {
+        const sa = toScreen(entry.line[i]);
+        const sb = toScreen(entry.line[i + 1]);
+        if (sa.behind || sb.behind) continue;
+        const dx = sb.x - sa.x;
+        const dy = sb.y - sa.y;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - sa.x) * dx + (y - sa.y) * dy) / len2)) : 0;
+        const d = Math.hypot(x - (sa.x + dx * t), y - (sa.y + dy * t));
+        if (d <= reach && (!best || d < best.d)) best = { id, d, distance: camera.position.distanceTo(entry.line[i].clone().lerp(entry.line[i + 1], t)), line: true };
+      }
+    }
+    if (best) return best;
     ray(x, y);
     const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
     const hit = raycaster.intersectObjects(fills, false)[0];
@@ -696,6 +817,7 @@ export function createView(canvas) {
       for (let i = start; i + 1 < end; i += 2) {
         a.fromArray(lines, i * 3);
         b.fromArray(lines, (i + 1) * 3);
+        if (hidden(a) && hidden(b)) continue;
         const sa = toScreen(a);
         const sb = toScreen(b);
         if (sa.behind || sb.behind) continue;
@@ -766,7 +888,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

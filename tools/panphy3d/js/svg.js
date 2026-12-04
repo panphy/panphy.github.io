@@ -1,0 +1,292 @@
+/* PanPhy3D: reads the outlines of an SVG drawing as one flat shape to pull up. Lengths become
+   millimeters, y points up, and the shape is centered on the origin. Paths, rectangles, circles,
+   ellipses, polygons and filled polylines are read, with their transforms; strokes, text, images
+   and <use> copies are not. Where outlines lie inside one another, every second one is a hole. */
+
+const PX = 25.4 / 96; // millimeters to a CSS pixel
+const UNITS = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: PX, '': PX };
+const MAX_LOOPS = 400;
+const MAX_SIDES = 5000;
+const SKIPPED = ['defs', 'clippath', 'mask', 'symbol', 'pattern', 'marker', 'style', 'metadata', 'title', 'desc'];
+const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
+
+const numbers = (text) => (String(text || '').match(NUMBER) || []).map(Number);
+const identity = [1, 0, 0, 1, 0, 0];
+// Matrices are [a, b, c, d, e, f], as in SVG: x' = a x + c y + e, y' = b x + d y + f.
+const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+const apply = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+function transformOf(text) {
+  let m = identity;
+  for (const [, name, args] of String(text || '').matchAll(/([a-z]+)\s*\(([^)]*)\)/gi)) {
+    const v = numbers(args);
+    const turn = (degrees) => { const t = (degrees * Math.PI) / 180; return [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0]; };
+    if (name === 'matrix' && v.length === 6) m = times(m, v);
+    else if (name === 'translate') m = times(m, [1, 0, 0, 1, v[0] || 0, v[1] || 0]);
+    else if (name === 'scale') m = times(m, [v[0] ?? 1, 0, 0, v[1] ?? v[0] ?? 1, 0, 0]);
+    else if (name === 'rotate') m = times(m, times(times([1, 0, 0, 1, v[1] || 0, v[2] || 0], turn(v[0] || 0)), [1, 0, 0, 1, -(v[1] || 0), -(v[2] || 0)]));
+    else if (name === 'skewX') m = times(m, [1, 0, Math.tan(((v[0] || 0) * Math.PI) / 180), 1, 0, 0]);
+    else if (name === 'skewY') m = times(m, [1, Math.tan(((v[0] || 0) * Math.PI) / 180), 0, 1, 0, 0]);
+  }
+  return m;
+}
+
+// A length in millimeters: with its unit, or in pixels.
+function lengthOf(text) {
+  const [, value, unit] = String(text || '').trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i) || [];
+  return value && unit.toLowerCase() in UNITS ? Number(value) * UNITS[unit.toLowerCase()] : null;
+}
+
+// An arc of an ellipse as cubic curves: from p0 to p1, as the path command A gives it.
+function arcCurves(p0, rx, ry, turn, large, sweep, p1) {
+  if (!rx || !ry || (p0[0] === p1[0] && p0[1] === p1[1])) return [{ to: p1 }];
+  const phi = (turn * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
+  const dx = (p0[0] - p1[0]) / 2;
+  const dy = (p0[1] - p1[1]) / 2;
+  const x1 = cos * dx + sin * dy;
+  const y1 = -sin * dx + cos * dy;
+  let [a, b] = [Math.abs(rx), Math.abs(ry)];
+  const over = (x1 * x1) / (a * a) + (y1 * y1) / (b * b);
+  if (over > 1) [a, b] = [a * Math.sqrt(over), b * Math.sqrt(over)];
+  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (a * a * b * b - a * a * y1 * y1 - b * b * x1 * x1) / (a * a * y1 * y1 + b * b * x1 * x1)));
+  const cx1 = (k * a * y1) / b;
+  const cy1 = (-k * b * x1) / a;
+  const center = [cos * cx1 - sin * cy1 + (p0[0] + p1[0]) / 2, sin * cx1 + cos * cy1 + (p0[1] + p1[1]) / 2];
+  const angle = (x, y) => Math.atan2(y, x);
+  const from = angle((x1 - cx1) / a, (y1 - cy1) / b);
+  let span = angle((-x1 - cx1) / a, (-y1 - cy1) / b) - from;
+  if (sweep && span < 0) span += 2 * Math.PI;
+  if (!sweep && span > 0) span -= 2 * Math.PI;
+  const steps = Math.max(1, Math.ceil(Math.abs(span) / (Math.PI / 2) - 1e-9));
+  const at = (t) => [center[0] + a * Math.cos(t) * cos - b * Math.sin(t) * sin, center[1] + a * Math.cos(t) * sin + b * Math.sin(t) * cos];
+  const along = (t) => [-a * Math.sin(t) * cos - b * Math.cos(t) * sin, -a * Math.sin(t) * sin + b * Math.cos(t) * cos];
+  const out = [];
+  for (let i = 0; i < steps; i++) {
+    const t0 = from + (span * i) / steps;
+    const t1 = from + (span * (i + 1)) / steps;
+    const reach = (4 / 3) * Math.tan((t1 - t0) / 4);
+    const [q0, q1, d0, d1] = [at(t0), at(t1), along(t0), along(t1)];
+    out.push({ c1: [q0[0] + reach * d0[0], q0[1] + reach * d0[1]], c2: [q1[0] - reach * d1[0], q1[1] - reach * d1[1]], to: i === steps - 1 ? p1 : q1 });
+  }
+  return out;
+}
+
+// The subpaths of a path's d attribute: [{ start, sides: [{ to, c1, c2 }], closed }].
+function subpaths(d) {
+  const tokens = String(d || '').match(/[a-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi) || [];
+  const out = [];
+  let i = 0;
+  let command = '';
+  let at = [0, 0];
+  let start = [0, 0];
+  let path = null;
+  let lastControl = null; // the last control point, for the smooth commands S and T
+  let lastKind = '';
+  const more = () => i < tokens.length && !/^[a-z]$/i.test(tokens[i]);
+  const next = () => (more() ? Number(tokens[i++]) : NaN);
+  // The two flags of an arc may be written with no space after them.
+  const flag = () => {
+    const token = tokens[i];
+    if (token === undefined || !/^[01]/.test(token)) return NaN;
+    if (token.length === 1) i++;
+    else tokens[i] = token.slice(1);
+    return Number(token[0]);
+  };
+  const begin = (point) => {
+    path = { start: point, sides: [], closed: false };
+    out.push(path);
+    start = point;
+  };
+  const side = (to, c1, c2) => {
+    if (!path) begin(at);
+    path.sides.push(c1 ? { to, c1, c2 } : { to });
+    at = to;
+  };
+  while (i < tokens.length) {
+    if (/^[a-z]$/i.test(tokens[i])) command = tokens[i++];
+    else if (!command) break;
+    const relative = command === command.toLowerCase();
+    const kind = command.toUpperCase();
+    const point = () => { const x = next(); const y = next(); return relative ? [at[0] + x, at[1] + y] : [x, y]; };
+    if (kind === 'Z') {
+      if (path) path.closed = true;
+      at = start;
+      path = null;
+      lastKind = kind;
+      continue;
+    }
+    if (!more()) break;
+    if (kind === 'M') {
+      at = point();
+      begin(at);
+      command = relative ? 'l' : 'L'; // more pairs after a move are lines
+    } else if (kind === 'L') side(point());
+    else if (kind === 'H') { const x = next(); side([relative ? at[0] + x : x, at[1]]); }
+    else if (kind === 'V') { const y = next(); side([at[0], relative ? at[1] + y : y]); }
+    else if (kind === 'C') { const c1 = point(); const c2 = point(); const to = point(); side(to, c1, c2); lastControl = c2; }
+    else if (kind === 'S') {
+      const c1 = lastKind === 'C' || lastKind === 'S' ? [2 * at[0] - lastControl[0], 2 * at[1] - lastControl[1]] : at;
+      const c2 = point();
+      const to = point();
+      side(to, c1, c2);
+      lastControl = c2;
+    } else if (kind === 'Q' || kind === 'T') {
+      const q = kind === 'Q' ? point() : lastKind === 'Q' || lastKind === 'T' ? [2 * at[0] - lastControl[0], 2 * at[1] - lastControl[1]] : at;
+      const to = point();
+      side(to, [at[0] + (2 / 3) * (q[0] - at[0]), at[1] + (2 / 3) * (q[1] - at[1])], [to[0] + (2 / 3) * (q[0] - to[0]), to[1] + (2 / 3) * (q[1] - to[1])]);
+      lastControl = q;
+    } else if (kind === 'A') {
+      const rx = next();
+      const ry = next();
+      const turn = next();
+      const large = flag();
+      const sweep = flag();
+      const to = point();
+      for (const curve of arcCurves(at, rx, ry, turn, large, sweep, to)) side(curve.to, curve.c1, curve.c2);
+    } else break;
+    lastKind = kind;
+    if (at.some(Number.isNaN)) throw new Error('BAD_SVG');
+  }
+  return out;
+}
+
+const ellipsePath = (cx, cy, rx, ry) => `M${cx + rx},${cy}A${rx},${ry} 0 1 1 ${cx - rx},${cy}A${rx},${ry} 0 1 1 ${cx + rx},${cy}Z`;
+
+// An element's outlines, in its own coordinates.
+function outlinesOf(el) {
+  const n = (name) => Number.parseFloat(el.getAttribute(name)) || 0;
+  switch (el.localName.toLowerCase()) {
+    case 'path': return subpaths(el.getAttribute('d'));
+    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(`M${n('x')},${n('y')}h${n('width')}v${n('height')}h${-n('width')}Z`) : [];
+    case 'circle': return n('r') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('r'), n('r'))) : [];
+    case 'ellipse': return n('rx') > 0 && n('ry') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('rx'), n('ry'))) : [];
+    case 'polygon':
+    case 'polyline': {
+      const v = numbers(el.getAttribute('points'));
+      if (v.length < 6) return [];
+      return subpaths(`M${v.slice(0, v.length - (v.length % 2)).join(' ')}${el.localName.toLowerCase() === 'polygon' ? 'Z' : ''}`);
+    }
+    default: return [];
+  }
+}
+
+// Whether an element is filled: by its own fill or the nearest one set above it. Unset, it is.
+function filled(el) {
+  for (let node = el; node && node.getAttribute; node = node.parentNode) {
+    const style = (node.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
+    const fill = style ? style[1].trim() : node.getAttribute('fill');
+    if (fill) return fill.toLowerCase() !== 'none';
+  }
+  return true;
+}
+
+// Points along a loop of sides, to measure it with.
+function sampled(loop) {
+  const out = [];
+  let at = loop.start;
+  for (const s of loop.sides) {
+    if (!s.c1) out.push(s.to);
+    else {
+      for (let k = 1; k <= 8; k++) {
+        const t = k / 8;
+        const m = 1 - t;
+        out.push([0, 1].map((c) => m * m * m * at[c] + 3 * m * m * t * s.c1[c] + 3 * m * t * t * s.c2[c] + t * t * t * s.to[c]));
+      }
+    }
+    at = s.to;
+  }
+  return out;
+}
+
+function areaOf(pts) {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) area += pts[i][0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * pts[i][1];
+  return area / 2;
+}
+
+function inside(point, pts) {
+  let within = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [a, b] = [pts[i], pts[j]];
+    if ((a[1] > point[1]) !== (b[1] > point[1]) && point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]) within = !within;
+  }
+  return within;
+}
+
+// The same loop, run the other way round.
+function turnedRound(loop) {
+  const ends = [loop.start, ...loop.sides.map((s) => s.to)];
+  const sides = loop.sides.map((s, i) => (s.c1 ? { to: ends[i], c1: s.c2, c2: s.c1 } : { to: ends[i] })).reverse();
+  return { start: ends[ends.length - 1], sides };
+}
+
+// The shape in an SVG file: { parts: [{ outer, holes }], w, h }, each loop as [start, ...sides]
+// with a side an end [x, y] or a curve [x1, y1, x2, y2, x, y].
+export function svgShape(text) {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (!root || root.localName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('BAD_SVG');
+
+  // Millimeters to a user unit: from the drawing's stated width, or else from pixels.
+  const box = numbers(root.getAttribute('viewBox'));
+  const wide = lengthOf(root.getAttribute('width'));
+  const scale = box.length === 4 && box[2] > 0 && wide ? wide / box[2] : PX;
+
+  let loops = [];
+  let sideCount = 0;
+  const walk = (node, matrix) => {
+    for (const el of node.children) {
+      const name = el.localName.toLowerCase();
+      if (SKIPPED.includes(name) || el.getAttribute('display') === 'none') continue;
+      const m = times(matrix, transformOf(el.getAttribute('transform')));
+      const fills = filled(el);
+      for (const path of outlinesOf(el)) {
+        // An open outline is one only if it is filled, as it is then drawn closed.
+        if (!path.sides.length || !(path.closed || fills)) continue;
+        const move = (p) => { const [x, y] = apply(m, p); return [x * scale, -y * scale]; };
+        const loop = { start: move(path.start), sides: path.sides.map((s) => (s.c1 ? { to: move(s.to), c1: move(s.c1), c2: move(s.c2) } : { to: move(s.to) })) };
+        // A last straight side back to the start is the closing side itself.
+        const last = loop.sides[loop.sides.length - 1];
+        if (!last.c1 && Math.hypot(last.to[0] - loop.start[0], last.to[1] - loop.start[1]) < 1e-6) loop.sides.pop();
+        sideCount += loop.sides.length;
+        if (loops.length >= MAX_LOOPS || sideCount > MAX_SIDES) throw new Error('TOO_MANY');
+        const pts = [loop.start, ...sampled(loop)];
+        const area = areaOf(pts);
+        if (Math.abs(area) > 1e-4) loops.push({ loop, pts, area });
+      }
+      if (name === 'g' || name === 'svg' || name === 'a' || name === 'switch') walk(el, m);
+    }
+  };
+  walk(root, identity);
+  if (!loops.length) throw new Error('NO_SHAPES');
+
+  // Largest first: a loop inside an even number of others is an outline, and one inside an odd
+  // number is a hole in the smallest outline around it.
+  loops.sort((p, q) => Math.abs(q.area) - Math.abs(p.area));
+  loops = loops.map((one, i) => {
+    const around = loops.slice(0, i).map((other, j) => (inside(one.pts[0], other.pts) ? j : -1)).filter((j) => j >= 0);
+    return { ...one, around };
+  });
+  const all = loops.flatMap((one) => one.pts);
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const round = (value) => Math.round(value * 1e4) / 1e4;
+  const at = ([x, y]) => [round(x - cx), round(y - cy)];
+  // Outlines run counterclockwise and holes clockwise.
+  const sides = (one, hole) => {
+    const loop = (one.area > 0) === hole ? turnedRound(one.loop) : one.loop;
+    return [at(loop.start), ...loop.sides.map((s) => (s.c1 ? [...at(s.c1), ...at(s.c2), ...at(s.to)] : at(s.to)))];
+  };
+  const parts = new Map();
+  loops.forEach((one, i) => {
+    if (one.around.length % 2 === 0) parts.set(i, { outer: sides(one, false), holes: [] });
+  });
+  loops.forEach((one) => {
+    if (one.around.length % 2 === 1) parts.get(one.around[one.around.length - 1]).holes.push(sides(one, true));
+  });
+  return { parts: [...parts.values()], w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}

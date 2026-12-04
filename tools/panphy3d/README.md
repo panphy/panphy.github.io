@@ -1,10 +1,12 @@
 # PanPhy3D
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
-people add too), draw a flat shape (freehand too) and pull it up, or revolve an outline about an
-upright axis, all the way round or part way; push and pull faces, round or chamfer edges by
-dragging, type exact sizes on a number pad beside the model, hollow, mirror, align and repeat
-objects, merge, subtract and intersect, check what would not print, then export STL, 3MF or STEP.
+people add too), draw a flat shape (lines, arcs and freehand too) and pull it up, straight or
+tapered, as a whole or as a wall, revolve it about a line or sweep it along one; push and pull
+faces, round or chamfer edges by dragging, type exact sizes on a number pad beside the model,
+hollow, cut in two, mirror, align and repeat objects, merge, subtract and intersect, put text and
+screw holes on faces, look inside with a section view, check what would not print, import STEP
+and SVG, then export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
 ## How it is built
@@ -39,6 +41,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/svg.js` | Reads the outlines of an SVG file as one drawing |
 | `fonts/` | The built-in text fonts (OFL): Figtree 800, DM Serif Display, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
@@ -76,9 +79,25 @@ Entry point: `tools/panphy3d.html`.
   are not parallel (`distList`; a circle from its center, other shapes from their nearest point), and
   a Through chip that cuts a millimeter past the object's far side. A circle started near the
   middle of a face, or the center of a round edge or another circle on it, starts on that center.
-- Actions live on the toolbar and the inspector only describes the selection. When the toolbar
-  would wrap, Repeat, Align, Turn and Round edges fold into its More menu, then Mirror, Hollow
-  and Place on the bed in turn (`fitToolbar`).
+- A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
+  along the outline, or a line's width) and `taper`. Profiles: `rect`, `circle` (an ellipse with
+  `ry`), `poly` (with `bulges`, how far each side bows out to the right of its way), `free`,
+  `line` (two points and a `bend`, or a smooth curve), `text`, and `shape` (an imported SVG: loops
+  of straight sides and cubic curves, with holes). The kernel's `areasOf` turns any of them into
+  outlines with holes; what a walled or text drawing looks like comes back from the kernel's
+  `outline` and is kept as `shown`, which files do not carry.
+- A drawing revolved about a drawn line is a primitive of kind `spin`: it keeps its drawing and
+  axis, so its angle can be changed. A sweep (`swept`) carries the drawing along the line without
+  twisting it; a line that sets off along the drawing's own plane is refused (`ALONG`), and a
+  bend tighter than the drawing is wide gives a solid that fails the `firm` check.
+- Section view is the view's alone (`setSection` in `js/view.js`): a clipping plane, with each
+  solid closed off by a sheet drawn where the stencil buffer shows the cut looking into it.
+- Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
+  more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
+  on another object's flat top, and overhangs too short to matter.
+- Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
+  holds what makes a solid of it. When the toolbar would wrap, Repeat, Align, Turn, Round edges
+  and Cut fold into its More menu, then Mirror, Hollow and Place on the bed in turn (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { vec } from './geom.js';
+import { vec, crossesItself } from './geom.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -59,6 +59,7 @@ export function createKernel(r, { font } = {}) {
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
       case 'revolve': return revolved(p);
+      case 'spin': return spun(p);
       case 'text': return lettering(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
@@ -161,11 +162,58 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // ---------- Flat drawings ----------
+
+  const planeOf = (plane) => new r.Plane(plane.o, plane.x, plane.n);
+  const placeOn = (plane) => {
+    const y = cross(plane.n, plane.x);
+    return ([u, v]) => add(plane.o, add(mul(plane.x, u), mul(y, v)));
+  };
+  const reversed = (wire) => r.cast(wire.wrapped.Reversed());
+  const areaIn = (wire) => r.measureArea(r.makeFace(wire.clone()));
+
+  // The pen's arcs bulge to the left of the way they are drawn for a positive sagitta; a side's
+  // bulge is measured to its right, which is outward on an outline drawn counterclockwise.
+  function side(pen, to, bulge) {
+    if (bulge) pen.sagittaArcTo(to, -bulge);
+    else pen.lineTo(to);
+  }
+
+  // One closed loop of an imported shape: its start, then each side as its end [x, y], or as a
+  // curve [x1, y1, x2, y2, x, y] with two control points before its end.
+  function loopDrawing([start, ...sides]) {
+    const pen = r.draw(start);
+    for (const s of sides) {
+      if (s.length === 2) pen.lineTo(s);
+      else pen.cubicBezierCurveTo([s[4], s[5]], [s[0], s[1]], [s[2], s[3]]);
+    }
+    return pen.close();
+  }
+
+  // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle.
+  function textDrawing({ text, size, font: family, cx, cy, angle }) {
+    const fontFamily = family ? `user:${family}` : 'default';
+    const f = r.getFont(fontFamily);
+    if (!f) throw new Error('NO_FONT');
+    const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
+    const flat = r.textBlueprints(text, { fontSize: size / cap, fontFamily });
+    const [[x0, y0], [x1, y1]] = flat.boundingBox.bounds;
+    const centered = flat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    return (angle ? centered.rotate(angle, [0, 0]) : centered).translate(cx, cy);
+  }
+
   function drawing(profile) {
     if (profile.kind === 'rect') return r.drawRectangle(profile.w, profile.h).translate(profile.cx, profile.cy);
-    if (profile.kind === 'circle') return r.drawSingleCircle(profile.r).translate(profile.cx, profile.cy);
-    const pen = r.draw(profile.pts[0]);
-    for (const point of profile.pts.slice(1)) pen.lineTo(point);
+    if (profile.kind === 'circle') {
+      const round = !profile.ry || Math.abs(profile.ry - profile.r) < TIGHT;
+      return (round ? r.drawSingleCircle(profile.r) : r.drawEllipse(profile.r, profile.ry)).translate(profile.cx, profile.cy);
+    }
+    const { pts, bulges = [] } = profile;
+    const pen = r.draw(pts[0]);
+    pts.forEach((_, i) => {
+      if (i + 1 < pts.length) side(pen, pts[i + 1], bulges[i]);
+      else if (bulges[i]) side(pen, pts[0], bulges[i]);
+    });
     return pen.close();
   }
 
@@ -193,13 +241,199 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // A line's middle, where it bends: bend millimeters to the right of the way from a to b.
+  function bendPoint([a, b], bend) {
+    const d = [b[0] - a[0], b[1] - a[1]];
+    const length = Math.hypot(d[0], d[1]);
+    return [(a[0] + b[0]) / 2 + (d[1] / length) * bend, (a[1] + b[1]) / 2 - (d[0] / length) * bend];
+  }
+
+  // A drawn line as an edge in space: straight, bent into an arc, or a smooth curve through its
+  // points. flip: from its last point to its first.
+  function lineEdge({ pts, bend, smooth }, plane, flip = false) {
+    const place = placeOn(plane);
+    const along = flip ? pts.slice().reverse() : pts;
+    if (smooth) return smoothCurve(along.map(place), false);
+    const [a, b] = along;
+    return bend ? r.makeThreePointArc(place(a), place(bendPoint(pts, bend)), place(b)) : r.makeLine(place(a), place(b));
+  }
+
+  // A line given a width: the closed outline of a wall that wide along it, with square ends.
+  function ribbon(profile, plane, width) {
+    const half = width / 2;
+    const { pts, bend, smooth } = profile;
+    const place = placeOn(plane);
+    if (smooth) {
+      const spine = lineEdge(profile, plane);
+      const count = Math.min(240, pts.length * 4);
+      const sides = [[], []];
+      for (let k = 0; k <= count; k++) {
+        const at = tuple(spine.pointAt(k / count));
+        const across = unit(cross(plane.n, tuple(spine.tangentAt(k / count))));
+        sides[0].push(add(at, mul(across, half)));
+        sides[1].push(sub(at, mul(across, half)));
+      }
+      const flat = (p) => [dot(sub(p, plane.o), plane.x), dot(sub(p, plane.o), cross(plane.n, plane.x))];
+      // Where the line turns tighter than half the width, the wall would fold over itself.
+      if (crossesItself([...sides[0], ...sides[1].slice().reverse()].map(flat))) throw new Error('NO_WALL');
+      const back = sides[1].slice().reverse();
+      return r.assembleWire([smoothCurve(sides[0], false), r.makeLine(sides[0][count], back[0]), smoothCurve(back, false), r.makeLine(back[count], sides[0][0])]);
+    }
+    const [a, b] = pts;
+    const d = [b[0] - a[0], b[1] - a[1]];
+    const length = Math.hypot(d[0], d[1]);
+    const right = [d[1] / length, -d[0] / length];
+    if (!bend) {
+      const corner = (p, k) => [p[0] + right[0] * half * k, p[1] + right[1] * half * k];
+      return r.draw(corner(a, 1)).lineTo(corner(b, 1)).lineTo(corner(b, -1)).lineTo(corner(a, -1)).close().sketchOnPlane(planeOf(plane)).wire;
+    }
+    // The arc's center lies on the far side of the chord from its bend.
+    const radius = (length * length) / (8 * Math.abs(bend)) + Math.abs(bend) / 2;
+    const way = Math.sign(bend);
+    const middle = bendPoint(pts, bend);
+    const center = [middle[0] - right[0] * radius * way, middle[1] - right[1] * radius * way];
+    if (radius - half < TIGHT) throw new Error('NO_WALL');
+    const at = (p, k) => {
+      const out = [(p[0] - center[0]) / radius, (p[1] - center[1]) / radius];
+      return place([center[0] + out[0] * (radius + k * half), center[1] + out[1] * (radius + k * half)]);
+    };
+    return r.assembleWire([r.makeThreePointArc(at(a, 1), at(middle, 1), at(b, 1)), r.makeLine(at(b, 1), at(b, -1)),
+      r.makeThreePointArc(at(b, -1), at(middle, -1), at(a, -1)), r.makeLine(at(a, -1), at(a, 1))]);
+  }
+
+  // A closed outline moved in or out by a distance, keeping its corners sharp where it can. grow:
+  // whether the new outline should enclose more. Null where no such outline is left.
+  function offsetWire(wire, by, grow) {
+    const before = areaIn(wire);
+    for (const join of ['intersection', 'arc']) {
+      for (const d of [by, -by]) {
+        try {
+          const next = wire.clone().offset2D(d, join);
+          const after = areaIn(next);
+          if (after > TIGHT && (grow ? after > before : after < before)) return next;
+        } catch { /* no outline that way */ }
+      }
+    }
+    return null;
+  }
+
+  // A drawing as the outlines of its areas, in space: [{ outer, holes }], each a closed wire. A
+  // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside,
+  // and gives a line its width.
+  function areasOf(profile, plane, wall) {
+    if (profile.kind === 'line') {
+      if (!wall) throw new Error('NO_AREA');
+      return [{ outer: ribbon(profile, plane, wall.t), holes: [] }];
+    }
+    let areas;
+    if (profile.kind === 'free') areas = [{ outer: r.assembleWire([smoothCurve(profile.pts.map(placeOn(plane)))]), holes: [] }];
+    else if (profile.kind === 'shape') {
+      const wire = (loop) => loopDrawing(loop).sketchOnPlane(planeOf(plane)).wire;
+      areas = profile.parts.map((part) => ({ outer: wire(part.outer), holes: part.holes.map(wire) }));
+    } else if (profile.kind === 'text') {
+      // Each letter comes with its holes already turned the other way round.
+      areas = textDrawing(profile).sketchOnPlane(planeOf(plane)).sketches.map((one) => (one.sketches
+        ? { outer: one.outerSketch.wire, holes: one.innerSketches.map((inner) => inner.wire) }
+        : { outer: one.wire, holes: [] }));
+    } else areas = [{ outer: drawing(profile).sketchOnPlane(planeOf(plane)).wire, holes: [] }];
+    if (!wall) return areas;
+    const [{ outer }] = areas;
+    const other = offsetWire(outer, wall.t, wall.out);
+    if (!other) throw new Error('NO_WALL');
+    return [wall.out ? { outer: other, holes: [reversed(outer)] } : { outer, holes: [reversed(other)] }];
+  }
+
+  // A solid made from one area by make(face). The kernel sometimes finds fault with a face that has
+  // holes cut from offset curves, though each outline is good: the solid is then made from the
+  // outline alone, and one made from each hole is cut out of it.
+  function solidFrom({ outer, holes }, make) {
+    if (!holes.length) return make(r.makeFace(outer));
+    let direct = null;
+    try {
+      direct = make(r.makeFace(outer.clone(), holes.map((hole) => hole.clone())));
+    } catch { /* made from its outlines instead */ }
+    if (direct && isValid(direct)) return direct;
+    let solid = make(r.makeFace(outer));
+    for (const hole of holes) solid = solid.cut(make(r.makeFace(hole)));
+    return solid;
+  }
+
+  // One area raised to a distance along a direction. A taper leans its sides inward by that many
+  // degrees as they rise: the top is the outline moved in, and each hole moved out.
+  function raised(area, n, dist, taper) {
+    const up = mul(n, dist);
+    if (!taper) return solidFrom(area, (face) => r.basicFaceExtrusion(face, new r.Vector(up)));
+    const lean = Math.abs(dist) * Math.tan((taper * Math.PI) / 180);
+    const between = (wire, grow) => {
+      const top = offsetWire(wire, Math.abs(lean), grow);
+      if (!top) throw new Error('NO_TAPER');
+      return r.loft([wire.clone(), top.translate(up)], { ruled: true });
+    };
+    let solid = between(area.outer, lean < 0);
+    for (const hole of area.holes) solid = solid.cut(between(hole, lean > 0));
+    return solid;
+  }
+
+  const together = (solids) => (solids.length === 1 ? solids[0] : r.makeCompound(solids));
+
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
   // gets one side face and not a facet for every point.
-  function pulled(profile, plane, dist) {
-    if (profile.kind !== 'free') return drawing(profile).sketchOnPlane(new r.Plane(plane.o, plane.x, plane.n)).extrude(dist);
+  function pulled(profile, plane, dist, wall, taper) {
+    const solid = together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper)));
+    return taper || wall || profile.kind === 'text' || profile.kind === 'shape' ? firm(solid) : solid;
+  }
+
+  // A drawing turned about a line in its own plane, from a to b in space, by angle degrees.
+  function spun({ profile, plane, wall, a, b, angle }) {
+    const axis = unit(sub(b, a));
+    const turn = Math.max(0.1, Math.min(360, angle));
+    return firm(together(areasOf(profile, plane, wall).map((area) => solidFrom(area, (face) => r.revolution(face, a, axis, turn)))));
+  }
+
+  // A drawing carried along a drawn line. It keeps its place and its lean to the line, which is
+  // followed from the end nearer the drawing.
+  function swept({ profile, plane, wall, path, pathPlane, near }) {
+    const place = placeOn(pathPlane);
+    const ends = [path.pts[0], path.pts[path.pts.length - 1]].map((p) => len(sub(place(p), near)));
+    const flip = ends[1] < ends[0];
+    // A line that sets off along the drawing's own plane would carry it edge on, into a sliver.
+    if (Math.abs(dot(plane.n, unit(tuple(lineEdge(path, pathPlane, flip).tangentAt(0))))) < 0.2) throw new Error('ALONG');
+    const spine = () => r.assembleWire([lineEdge(path, pathPlane, flip)]);
+    const along = (wire) => r.genericSweep(wire, spine(), { frenet: false });
+    return firm(together(areasOf(profile, plane, wall).map(({ outer, holes }) => {
+      let solid = along(outer);
+      for (const hole of holes) solid = solid.cut(along(hole));
+      return solid;
+    })));
+  }
+
+  // The points along a closed wire, in order, in the plane's own coordinates.
+  function loopOf(wire, plane) {
     const y = cross(plane.n, plane.x);
-    const place = ([u, v]) => add(plane.o, add(mul(plane.x, u), mul(y, v)));
-    return r.basicFaceExtrusion(r.makeFace(r.assembleWire([smoothCurve(profile.pts.map(place))])), new r.Vector(mul(plane.n, dist)));
+    const flat = (v) => {
+      const d = sub(tuple(v), plane.o);
+      return [dot(d, plane.x), dot(d, y)];
+    };
+    const runs = wire.edges.map((edge) => {
+      const count = String(edge.geomType) === 'LINE' ? 1 : Math.max(6, Math.min(48, Math.ceil(edge.length / 0.4)));
+      return Array.from({ length: count + 1 }, (_, k) => flat(edge.pointAt(k / count)));
+    });
+    const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const out = runs.shift();
+    while (runs.length) {
+      const end = out[out.length - 1];
+      let best = null;
+      runs.forEach((run, i) => {
+        for (const flip of [false, true]) {
+          const d = gap(end, flip ? run[run.length - 1] : run[0]);
+          if (!best || d < best.d) best = { i, flip, d };
+        }
+      });
+      const [next] = runs.splice(best.i, 1);
+      out.push(...(best.flip ? next.reverse() : next).slice(1));
+    }
+    if (gap(out[0], out[out.length - 1]) < 1e-6) out.pop();
+    return out.map(([u, v]) => [Math.round(u * 1e4) / 1e4, Math.round(v * 1e4) / 1e4]);
   }
 
   // The kernel's volume is exact for flat and round faces but can be several percent out on
@@ -229,6 +463,13 @@ export function createKernel(r, { font } = {}) {
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
   function sound(shape) {
     if (!isValid(shape)) throw new Error('FAILED');
+    return shape;
+  }
+
+  // A solid swept or built from offset outlines can also come back inside out or flat, where its
+  // outline folded over itself or the path ran along it.
+  function firm(shape) {
+    if (!(r.measureVolume(sound(shape)) > TIGHT)) throw new Error('FAILED');
     return shape;
   }
 
@@ -499,10 +740,80 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
-    extrude({ profile, plane, dist, host }) {
-      const tool = pulled(profile, plane, dist);
+    extrude({ profile, plane, dist, host, wall, taper }) {
+      const tool = pulled(profile, plane, dist, wall, taper);
       if (host == null) return emit(tool);
       return emit(dist > 0 ? get(host).fuse(tool) : get(host).cut(tool));
+    },
+
+    // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
+    // the holes in it, as points in the drawing's own plane.
+    outline({ profile, wall }) {
+      const flat = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+      const parts = areasOf(profile, flat, wall).map(({ outer, holes }) => ({ outer: loopOf(outer, flat), holes: holes.map((hole) => loopOf(hole, flat)) }));
+      return { result: { parts } };
+    },
+
+    sweep(args) {
+      return emit(swept(args));
+    },
+
+    // Cuts a solid in two along the plane through o with normal n: the part on the normal's side
+    // first, then the other.
+    split({ key, o, n }) {
+      const base = get(key);
+      const [low, high] = base.boundingBox.bounds;
+      const middle = mul(add(low, high), 0.5);
+      const size = len(sub(high, low)) * 4 + 10;
+      const at = sub(middle, mul(n, dot(sub(middle, o), n)));
+      const across = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+      const beyond = () => r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).extrude(size);
+      // Both parts are made before either is kept, so a cut that misses keeps nothing.
+      const parts = [base.intersect(beyond()), base.cut(beyond())].map(tidy);
+      const out = { result: [], transfer: [] };
+      for (const part of parts) {
+        const one = emit(part);
+        out.result.push(one.result);
+        out.transfer.push(...one.transfer);
+      }
+      return out;
+    },
+
+    // A hole for a screw, straight down from a point on a flat face: dia wide and depth deep, and
+    // with head, countersunk at 90° from that width at the face.
+    hole({ key, plane, at, dia, head, depth }) {
+      const from = placeOn(plane)(at);
+      const down = mul(plane.n, -1);
+      let tool = r.makeCylinder(dia / 2, depth, from, down);
+      if (head > dia) {
+        const sink = (head - dia) / 2;
+        const rim = (radius, deep) => add(add(from, mul(plane.x, radius)), mul(down, deep));
+        const corners = [rim(0, 0), rim(head / 2, 0), rim(dia / 2, sink), rim(0, sink)];
+        const wire = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % 4])));
+        tool = tool.fuse(r.revolution(r.makeFace(wire), from, down, 360));
+      }
+      return emit(sound(get(key).cut(tool)));
+    },
+
+    // The solids of a STEP file, moved together so that they stand on the middle of the bed.
+    async importStep({ data }) {
+      let shape;
+      try {
+        shape = await r.importSTEP(new Blob([data]));
+      } catch {
+        throw new Error('BAD_STEP');
+      }
+      const solids = shape.solids;
+      if (!solids.length || solids.length > 200) throw new Error(solids.length ? 'TOO_MANY' : 'BAD_STEP');
+      const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
+      const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
+      const out = { result: [], transfer: [] };
+      for (const solid of solids) {
+        const one = emit(solid.clone().translate(shift));
+        out.result.push(one.result);
+        out.transfer.push(...one.transfer);
+      }
+      return out;
     },
 
     // Push or pull a flat face along its outward normal n.
@@ -686,7 +997,8 @@ export function createKernel(r, { font } = {}) {
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     try {
-      if (op === 'prim' && args && args.kind === 'text') await loadFont();
+      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, args.p && args.p.profile].some((f) => f && f.kind === 'text'));
+      if (lettered) await loadFont();
       return await ops[op](args || {});
     } catch (error) {
       if (error instanceof Error) throw error;

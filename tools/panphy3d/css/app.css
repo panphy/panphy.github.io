@@ -88,8 +88,10 @@ button, input, select { font: inherit; color: inherit; }
 .toolbar.is-compact-4 .tool-wide-4 { display: none; }
 .toolbar.is-compact .tool-more { display: block; }
 .menu-left { left: 0; right: auto; }
-.draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
-.draw-on[hidden] { display: none; }
+.draw-bar { position: absolute; left: 50%; top: 12px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - 230px); transform: translateX(-50%); }
+.draw-bar[hidden], .line-kind[hidden] { display: none; }
+.draw-on { width: 240px; box-shadow: var(--shadow-1); }
+.line-kind { width: 180px; box-shadow: var(--shadow-1); }
 .turn-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
 .turn-axes .axis { font-family: var(--font-mono); font-weight: 700; }
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
@@ -241,6 +243,19 @@ button, input, select { font: inherit; color: inherit; }
 .cube-face:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .cube-face::before { content: ''; position: absolute; inset: -4px; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
+.cube-home + .cube-home { margin-top: 4px; }
+/* Section view: its settings sit beside the view cube while the view is cut open. */
+.section-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
+.section-panel[hidden] { display: none; }
+/* Below the choice of where to draw, when a drawing tool is in use as well. */
+.workspace:has(.draw-bar:not([hidden])) .section-panel { top: 118px; }
+.panel-more { margin-top: 6px; }
+.slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line-strong); }
+.slider::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line-strong); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-1); }
+.slider::-moz-range-thumb { width: 18px; height: 18px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-1); }
+.slider:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 
 .empty-state {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; padding: 20px 24px;

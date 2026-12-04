@@ -12,6 +12,7 @@ import { createKernelClient } from './kernel.js';
 import { PRIM_DEFAULTS } from './kernel-core.js';
 import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
+import { svgShape } from './svg.js';
 import { icon, shapeArt, alignArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 import { createTips } from './tips.js';
@@ -25,7 +26,13 @@ const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], 
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['poly', 'Polygon'], ['line', 'Line'], ['free', 'Freehand'], ['revolve', 'Revolve']];
+const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', line: 'Line', text: 'Text', shape: 'Imported shape' };
+// Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
+const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
+// Tools that wait for a tap on a drawn line, and what each tells the user.
+const LINE_PICKS = { axis: 'Tap the line to revolve the drawing about.', path: 'Tap the line to sweep the drawing along.', cut: 'Tap the line to cut along.' };
+const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
   cylinder: [['dia', 'Diameter'], ['h', 'Height']],
@@ -56,6 +63,12 @@ const MESSAGES = {
   EMPTY: 'Nothing would be left.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_HOLLOW: 'This object cannot be hollowed.',
+  NO_WALL: 'A wall that thick does not fit this drawing.',
+  NO_TAPER: 'The sides cannot lean that far over this height.',
+  NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
+  ALONG: 'The line runs along the drawing. Draw it leaving the drawing: on the Front or Side board for a drawing on the bed.',
+  BAD_STEP: 'That file could not be read as a STEP file.',
+  TOO_MANY: 'That file has more than 200 parts.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
 };
 
@@ -75,7 +88,7 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow
+  tool: 'select', // select | rect | circle | poly | line | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow | pick-axis | pick-path | pick-cut
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -83,6 +96,9 @@ const state = {
   poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
   revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
+  lineCurve: false, // the Line tool draws a freehand curve, not a straight line
+  section: null, // the view cut open to look inside: { axis, at, flip }
+  overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
@@ -127,7 +143,13 @@ const body = (id) => bodyIn(state.doc, id);
 const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
+const turned = (prim) => prim.kind === 'revolve' || prim.kind === 'spin'; // made by turning an outline, and keeps its angle
+const kindName = (b) => (!b.prim ? 'Solid' : turned(b.prim) ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
+const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
+const isLine = (k) => k.profile.kind === 'line';
+// A drawing with an area can be pulled into a solid: any but a line with no width.
+const hasArea = (k) => !isLine(k) || Boolean(k.wall);
+const straight = (k) => isLine(k) && !k.profile.smooth && !k.profile.bend;
 
 let toastTimer = 0;
 function toast(text) {
@@ -307,8 +329,35 @@ function refresh() {
     if (state.upright) showUprightBoard();
   }
   view.setBodies(state.doc.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
-  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
+  view.setOverhangs(state.overhangs ? unsupported().marks : null);
+  showSketches();
+  syncSection();
   showSelection();
+}
+
+// The view cut open to look inside stays within the model as the model changes.
+let shownSection = '';
+function syncSection() {
+  const box = modelBox();
+  const s = box && state.section;
+  if (s) s.at = Math.max(box[s.axis], Math.min(box[s.axis + 3], s.at));
+  // With nothing left to look inside, the section is over.
+  if (state.section && !box) {
+    state.section = null;
+    drawSectionPanel();
+  }
+  const key = s ? `${s.axis}:${s.at}:${s.flip}` : '';
+  if (key !== shownSection) {
+    shownSection = key;
+    view.setSection(s ? { ...s } : null);
+  }
+  if (state.section) sectionSync();
+}
+
+// The lines a tool is waiting for a tap on are shown as the selected drawing is.
+function showSketches() {
+  const kind = state.tool.startsWith('pick-') && state.tool.slice(5);
+  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null, LINE_PICKS[kind] ? lineChoices(kind).map((k) => k.id) : []);
 }
 
 function showSelection() {
@@ -361,7 +410,7 @@ function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       const sketch = activeSketch();
-      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
+      if (sketch && hasArea(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
     }
   }
   handles.set(list);
@@ -425,7 +474,7 @@ function dimList() {
     return list;
   }
   const sketch = s.type === 'sketch' && activeSketch();
-  if (sketch) {
+  if (sketch && hasArea(sketch)) {
     const list = [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
     // A drawing on a face can cut right through its object, a millimeter past its far side.
     const depth = value === 0 ? throughDepth(sketch) : 0;
@@ -460,7 +509,7 @@ function distList() {
   const face = G.faceAt(meshOf(host), plane, c);
   if (face < 0) return [];
   const border = G.faceBorder(meshOf(host), plane, face);
-  const outline = profile.kind === 'circle' ? [] : G.outline2d(profile);
+  const outline = profile.kind === 'circle' && !sketch.wall ? [] : G.rimOf(sketch);
   const found = [];
   for (const { a, b } of border.lines) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -489,8 +538,35 @@ function distList() {
 
 // A drawing slid across its own plane by (du, dv).
 function shiftedSketch(sketch, [du, dv]) {
-  const f = sketch.profile;
-  return { ...sketch, profile: f.pts ? { ...f, pts: f.pts.map(([u, v]) => [u + du, v + dv]) } : { ...f, cx: f.cx + du, cy: f.cy + dv } };
+  const moved = ([u, v]) => [u + du, v + dv];
+  const shown = sketch.shown && sketch.shown.map((part) => ({ outer: part.outer.map(moved), holes: part.holes.map((hole) => hole.map(moved)) }));
+  return { ...sketch, profile: G.movedProfile(sketch.profile, [du, dv]), ...(shown ? { shown } : {}) };
+}
+
+// What a drawing with a wall, or one of text, looks like is worked out by the kernel and kept
+// with it as `shown`.
+async function withShown(sketch) {
+  const { shown, ...plain } = sketch;
+  if (!plain.wall && plain.profile.kind !== 'text') return plain;
+  if (plain.profile.kind === 'text' && !(await fontReady(plain.profile.font))) throw new Error('NO_FONT');
+  const { parts } = await kernel.call('outline', { profile: plain.profile, wall: plain.wall });
+  return { ...plain, shown: parts };
+}
+
+// Changes the drawing: patch holds what is new, or works it out from the drawing as it is (and
+// may return null to leave it alone).
+function changeSketch(id, patch, fail = 'The drawing cannot be made that way.') {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const change = sketch && (typeof patch === 'function' ? patch(sketch) : patch);
+    if (!change) return renderInspector();
+    failText = fail;
+    const merged = { ...sketch, ...change };
+    for (const name of Object.keys(merged)) if (merged[name] === undefined) delete merged[name];
+    const next = await withShown(merged);
+    return setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? next : k)) });
+  });
 }
 
 function moveSketch(id, offset) {
@@ -515,7 +591,7 @@ function renderDists() {
     }));
   }
   [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dists[i].value); });
-  view.setGuides(dists.flatMap((d) => [...d.from, ...d.to]));
+  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
 }
 
 function renderDims() {
@@ -634,8 +710,8 @@ function beginLive() {
   if (s.type === 'face' && s.planar) live = { kind: 'pull', bodyId: s.bodyId, wall: G.wallBehind(payloads.get(s.key), s.face, s.n) };
   else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
-    const sketch = state.doc.sketches.find((k) => k.id === s.id);
-    if (!sketch) return null;
+    const sketch = sketchOf(s.id);
+    if (!sketch || !hasArea(sketch)) return null;
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
@@ -648,7 +724,7 @@ function liveCall(live, value) {
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
-  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host }];
+  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0 }];
 }
 
 function liveDoc(live, mesh) {
@@ -695,6 +771,7 @@ async function pump(live) {
   while (live.want !== null && state.live === live) {
     const value = live.want;
     live.want = null;
+    live.failed = false;
     try {
       let mesh = null;
       if (value !== 0) {
@@ -713,7 +790,8 @@ async function pump(live) {
       if (label.text) setLabel(live.thin ? TOO_THIN : liveLabel(live, value), null, live.thin);
     } catch (error) {
       if (state.live !== live) break;
-      const why = live.kind === 'fillet' ? 'Too large for this edge' : error.message === 'EMPTY' ? 'Nothing would be left' : 'Not possible here';
+      live.failed = true;
+      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick' }[error.message] || 'Not possible here';
       if (label.text) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
@@ -836,6 +914,7 @@ function addSolid(kind) {
 
 // Text is made first, since its footprint depends on the words, then moved to a clear spot.
 function addText() {
+  if (state.sel.type === 'face' && state.sel.planar) return addFaceText(state.sel);
   return run(async () => {
     endLive();
     setTool('select', false);
@@ -862,7 +941,7 @@ function addText() {
 function addSketch(plane, profile, host) {
   return run(async () => {
     endLive();
-    const sketch = { id: newId(), plane, profile, host };
+    const sketch = await withShown({ id: newId(), plane, profile, host });
     state.sel = { type: 'sketch', id: sketch.id };
     setTool('select', false);
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
@@ -920,6 +999,7 @@ function setPrim(id, name, value) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
+    if (b.prim.kind === 'spin' && p.profile.kind === 'text') await fontReady(p.profile.font);
     if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
       toast(`The font ${p.font} could not be loaded. Check the connection and try again.`);
       return renderInspector();
@@ -928,7 +1008,7 @@ function setPrim(id, name, value) {
     try {
       mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
     } catch (error) {
-      if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
+      if (!turned(b.prim) && b.prim.kind !== 'text') throw error;
       const missing = b.prim.kind === 'text' && !fontKnown(p.font);
       toast(missing ? `Add the font ${p.font} to change this text.`
         : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
@@ -1237,6 +1317,224 @@ function hollowBody(id, face, wall) {
   });
 }
 
+// ---------- A drawing and a line: spin, sweep, cut ----------
+
+const lineEnds = (k) => [k.profile.pts[0], k.profile.pts[k.profile.pts.length - 1]].map((p) => G.fromPlane(k.plane, ...p));
+
+// The lines a tool can use. A drawing is spun about a straight line in its own plane, and swept
+// along any line; an object is cut along any straight line.
+function lineChoices(kind) {
+  const lines = state.doc.sketches.filter(isLine);
+  if (kind === 'cut') return lines.filter(straight);
+  const sketch = state.sel.type === 'sketch' && sketchOf(state.sel.id);
+  if (!sketch) return [];
+  const others = lines.filter((k) => k.id !== sketch.id);
+  if (kind === 'path') return others;
+  return others.filter((k) => straight(k) && lineEnds(k).every((p) => Math.abs(G.vec.dot(G.vec.sub(p, sketch.plane.o), sketch.plane.n)) < 1e-3));
+}
+
+const NO_LINE = {
+  axis: 'Draw a straight line beside the drawing first, on the same surface, to revolve it about.',
+  path: 'Draw a line first, for the drawing to follow.',
+  cut: 'Draw a straight line across the object first.'
+};
+
+// Spin, sweep and cut need a drawn line: the only one there is, or else the one tapped next.
+function pickLine(kind) {
+  const lines = lineChoices(kind);
+  if (!lines.length) return toast(NO_LINE[kind]);
+  if (lines.length === 1) return useLine(kind, lines[0].id);
+  return setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
+}
+
+function useLine(kind, lineId) {
+  if (kind !== 'cut') return (kind === 'axis' ? spinSketch : sweepSketch)(state.sel.id, lineId);
+  // The cut stands square to the surface the line was drawn on.
+  const line = sketchOf(lineId);
+  const [a, b] = lineEnds(line);
+  return cutBody(selectedIds()[0], a, G.vec.unit(G.vec.cross(G.vec.sub(b, a), line.plane.n)));
+}
+
+// A solid made from a drawing on the bed or on a board, if it dips under the bed, is raised onto
+// it, where it can be printed. Gives the solid's mesh and the move that was made.
+async function ontoBed(mesh, sketch) {
+  if (sketch.host != null || mesh.bbox[2] > -1e-6) return { mesh, m: new THREE.Matrix4() };
+  const m = translation(0, 0, -mesh.bbox[2]);
+  return { mesh: await placed(mesh.key, m), m };
+}
+
+// A solid made from a drawing takes the drawing's place and is selected.
+function solidFromSketch(id, made) {
+  state.sel = { type: 'bodies', ids: [made.id] };
+  setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== id), bodies: [...state.doc.bodies, made] });
+}
+
+// Spins a drawing about a line in its plane. The solid keeps its drawing and axis, so its angle
+// can be changed until it is reshaped.
+function spinSketch(id, lineId) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const line = sketchOf(lineId);
+    if (!sketch || !line) return undefined;
+    const [a, b] = lineEnds(line);
+    const [ua, ub] = [a, b].map((p) => G.toPlane(sketch.plane, p));
+    const sides = G.rimOf(sketch).map(([u, v]) => (ub[0] - ua[0]) * (v - ua[1]) - (ub[1] - ua[1]) * (u - ua[0]));
+    if (Math.min(...sides) < -1e-6 && Math.max(...sides) > 1e-6) return toast('The line crosses the drawing. Move one of them, so that the drawing lies on one side of the line.');
+    failText = 'That drawing cannot be revolved about that line.';
+    busyAt = G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile));
+    const p = { profile: sketch.profile, plane: sketch.plane, a, b, angle: 360 };
+    if (sketch.wall) p.wall = sketch.wall;
+    const { mesh, m } = await ontoBed(await op('prim', { kind: 'spin', p, steps: [] }), sketch);
+    solidFromSketch(id, { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'spin', p, m: m.toArray() } });
+    return undefined;
+  });
+}
+
+// Carries a drawing along a line, from the end of the line nearer the drawing.
+function sweepSketch(id, lineId) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const line = sketchOf(lineId);
+    if (!sketch || !line) return;
+    failText = 'That drawing cannot be swept along that line. A bend tighter than the drawing is wide folds it over itself.';
+    const near = G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile));
+    busyAt = near;
+    const { mesh } = await ontoBed(await op('sweep', { profile: sketch.profile, plane: sketch.plane, wall: sketch.wall, path: line.profile, pathPlane: line.plane, near }), sketch);
+    solidFromSketch(id, { id: newId(), name: nextName('Sweep'), color: nextColor(), key: mesh.key, prim: null });
+  });
+}
+
+// Cuts an object in two along the plane through o with normal n. Both parts stay, selected.
+function cutBody(id, o, n) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return undefined;
+    failText = 'This object could not be cut there.';
+    let parts;
+    try {
+      parts = await kernel.call('split', { key: b.key, o, n });
+    } catch (error) {
+      if (error.message !== 'EMPTY') throw error;
+      return toast('The cut misses the object.');
+    }
+    for (const mesh of parts) {
+      payloads.set(mesh.key, mesh);
+      fresh.add(mesh.key);
+    }
+    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null };
+    state.sel = { type: 'bodies', ids: [id, other.id] };
+    const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
+    setDoc({ ...doc, bodies: [...doc.bodies, other] });
+    return undefined;
+  });
+}
+
+// A hole for a screw, where a circle was drawn on a face: straight through the object, and
+// countersunk for a flat-headed screw if asked.
+let screwSunk = false;
+const screwFor = (sketch) => SCREWS.find(([, dia]) => Math.abs(dia - sketch.profile.r * 2) < 1e-6);
+function makeHole(id) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const host = sketch && sketch.host != null && body(sketch.host);
+    const size = host && screwFor(sketch);
+    if (!size) return;
+    const [, dia, head] = size;
+    failText = 'The hole could not be made there.';
+    const mesh = await op('hole', { key: host.key, plane: sketch.plane, at: [sketch.profile.cx, sketch.profile.cy], dia, head: screwSunk ? head : 0, depth: throughDepth(sketch) + 1 });
+    state.sel = { type: 'bodies', ids: [host.id] };
+    const doc = withBody(state.doc, host.id, { key: mesh.key, prim: null });
+    setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== id) });
+  });
+}
+
+// Text drawn on a flat face, in the middle of it: pulled out it stands proud of the face, and
+// pushed in it is engraved.
+function addFaceText(s) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    const b = body(s.bodyId);
+    if (!b) return;
+    failText = 'The lettering could not be made.';
+    const plane = G.planeFrom(s.point, s.n);
+    const border = G.faceBorder(meshOf(b), plane, s.face);
+    const profile = { kind: 'text', text: TEXT_DEFAULT.text, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: border.middle[0], cy: border.middle[1], angle: 0 };
+    let sketch = await withShown({ id: newId(), plane, profile, host: b.id });
+    // Letters too wide for the face are made smaller, to reach across most of it.
+    const box = G.box2d(G.rimOf(sketch));
+    const room = 0.8 * (border.box[2] - border.box[0]);
+    if (room > 0 && box[2] - box[0] > room) {
+      const size = Math.max(1, Math.floor(((profile.size * room) / (box[2] - box[0])) * 2) / 2);
+      sketch = await withShown({ ...sketch, profile: { ...profile, size } });
+    }
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// ---------- Importing ----------
+
+const SVG_ERRORS = {
+  NO_SHAPES: 'That SVG has no closed outlines to bring in.',
+  TOO_MANY: 'That SVG is too detailed to bring in. Simplify it first.'
+};
+
+function importFile(file) {
+  if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
+  return /\.svg$/i.test(file.name) ? importSvg(file) : importStep(file);
+}
+
+// The parts of a STEP file become objects, standing together in a clear spot on the bed.
+function importStep(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    failText = MESSAGES.BAD_STEP;
+    const meshes = await kernel.call('importStep', { data: await file.arrayBuffer() });
+    for (const mesh of meshes) {
+      payloads.set(mesh.key, mesh);
+      fresh.add(mesh.key);
+    }
+    // Together they go to a clear spot, as a new solid does.
+    const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
+    const made = [];
+    for (const mesh of meshes) {
+      const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
+      made.push({ id: newId(), name: nextName('Part'), color: nextColor(), key, prim: null });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+    fitView();
+  });
+}
+
+// The outlines of an SVG file become one drawing on the middle of the bed, to pull up.
+function importSvg(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    let shape;
+    try {
+      shape = svgShape(await file.text());
+    } catch (error) {
+      return toast(SVG_ERRORS[error.message] || 'That file could not be read as an SVG drawing.');
+    }
+    const room = 0.8 * Math.min(state.doc.bed.w, state.doc.bed.d);
+    const k = Math.min(1, room / Math.max(shape.w, shape.h));
+    const sketch = { id: newId(), plane: G.GROUND, profile: G.movedProfile({ kind: 'shape', parts: shape.parts }, [0, 0], k), host: null };
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+    if (k < 1) toast(`Made smaller to fit the bed: ${G.fmt(shape.w * k, 1)} × ${G.fmt(shape.h * k, 1)} mm.`);
+    return undefined;
+  });
+}
+
 // Copies of an object in a row (each step its size plus the gap along X or Y) or in a ring about a
 // center on the bed. The count includes the object itself.
 const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0 };
@@ -1266,8 +1564,41 @@ function repeatCopies(id) {
   });
 }
 
-// What would go wrong when printing each object: off the bed, below it, or floating with nothing
-// under it. An object counts as supported when it rests on the bed or touches one that is.
+// The faces of each object that would be printed over thin air: those that lean more than 45°
+// past upright, apart from level ones resting on the bed or on the flat top of another object,
+// and from overhangs short enough to print as they are (a small round on a bottom edge, a narrow
+// bridge). Gives each object's area of them, and the triangles to mark.
+let overhangsFound = { doc: null };
+function unsupported() {
+  if (overhangsFound.doc === state.doc) return overhangsFound;
+  const tol = 0.05;
+  const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
+  const areas = new Map();
+  const marks = new Map();
+  state.doc.bodies.forEach((b, index) => {
+    const found = G.overhangsOf(meshOf(b));
+    const held = (face) => face.level && (face.box[2] <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
+      && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
+    const slight = (face) => (face.level ? Math.min(face.box[3] - face.box[0], face.box[4] - face.box[1]) < 2 : face.box[5] - face.box[2] < 1);
+    const faces = found.faces.filter((face) => !held(face) && !slight(face));
+    const area = faces.reduce((sum, face) => sum + face.area, 0);
+    if (area < 1) return;
+    const triangles = new Uint32Array(faces.reduce((sum, face) => sum + face.count, 0));
+    let at = 0;
+    for (const face of faces) {
+      triangles.set(found.triangles.subarray(face.first, face.first + face.count), at);
+      at += face.count;
+    }
+    areas.set(b.id, area);
+    marks.set(b.id, triangles);
+  });
+  overhangsFound = { doc: state.doc, areas, marks };
+  return overhangsFound;
+}
+
+// What would go wrong when printing each object: off the bed, below it, floating with nothing
+// under it, or with faces that need support. An object counts as held up when it rests on the
+// bed or touches one that is.
 function printIssues() {
   const bed = state.doc.bed;
   const tol = 0.01;
@@ -1287,6 +1618,7 @@ function printIssues() {
     if (box[0] < -bed.w / 2 - tol || box[3] > bed.w / 2 + tol || box[1] < -bed.d / 2 - tol || box[4] > bed.d / 2 + tol) issues.set(b.id, 'Off the bed');
     else if (box[2] < -tol) issues.set(b.id, 'Below the bed');
     else if (!held.has(b.id)) issues.set(b.id, `Floating ${G.fmt(box[2])} mm up`);
+    else if (unsupported().areas.has(b.id)) issues.set(b.id, 'Overhangs need support');
   }
   return issues;
 }
@@ -1345,6 +1677,7 @@ function setTool(tool, redraw = true) {
   view.setHover(null);
   hoverKey = '';
   if (redraw) {
+    showSketches();
     updateHandles();
     updateChrome();
   }
@@ -1362,7 +1695,7 @@ function showBoard() {
 function targetAt(x, y, touch, additive) {
   const s = state.sel;
   const hit = view.pick(x, y);
-  const sketch = view.pickSketch(x, y);
+  const sketch = view.pickSketch(x, y, touch ? 16 : 9);
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
   if (focus != null) {
     const edge = view.pickEdge(x, y, focus, touch ? 16 : 9);
@@ -1384,6 +1717,13 @@ function tap(pos, touch, shift) {
   if (state.tool === 'poly' || state.tool === 'revolve') return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
     const kind = state.tool.slice(5);
+    if (LINE_PICKS[kind]) {
+      const line = view.pickSketch(pos.x, pos.y, touch ? 16 : 9);
+      const wanted = line && lineChoices(kind).some((k) => k.id === line.id);
+      setTool('select');
+      if (wanted) useLine(kind, line.id);
+      return undefined;
+    }
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
     setTool('select');
@@ -1433,7 +1773,7 @@ function tap(pos, touch, shift) {
 // Drawing on an upright board: through the middle of the model, facing the front or the right
 // side, with the view turned to face it while a drawing tool is in use. back: the view to return
 // to when the board is put away, which is the caller's to do.
-const DRAW_TOOLS = ['rect', 'circle', 'poly', 'free'];
+const DRAW_TOOLS = ['rect', 'circle', 'poly', 'line', 'free'];
 function showUpright(back) {
   const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
   const had = state.upright;
@@ -1536,7 +1876,9 @@ function drawGesture(start, touch) {
       const b = planeUV(plane, pos);
       if (!b) return;
       at = pos;
-      if (state.tool === 'rect') {
+      if (state.tool === 'line') {
+        profile = b[0] !== a[0] || b[1] !== a[1] ? { kind: 'line', pts: [a, b] } : null;
+      } else if (state.tool === 'rect') {
         const w = Math.abs(b[0] - a[0]);
         const height = Math.abs(b[1] - a[1]);
         profile = w > 0 && height > 0 ? { kind: 'rect', cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w, h: height } : null;
@@ -1586,7 +1928,7 @@ function strokeGesture(start, touch) {
     end() {
       view.setDraft(null);
       strokeEnded = performance.now();
-      if (!revolve) freeStroke(plane, host, raw, px);
+      if (!revolve) (state.tool === 'line' ? lineStroke : freeStroke)(plane, host, raw, px);
       // A tap that slipped still places a corner.
       else if (G.pathLength(raw) < 24 * px) polyTap(start, touch);
       else revolveStroke(raw, px, touch);
@@ -1604,6 +1946,14 @@ function freeStroke(plane, host, raw, px) {
   if (Math.abs(area) < (20 * px) ** 2) return toast('Draw a closed outline in one stroke.');
   if (G.crossesItself(pts)) return toast('The outline crosses itself.');
   return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
+}
+
+// A curved line: an open stroke, to sweep a drawing along or to pull up as a wall.
+function lineStroke(plane, host, raw, px) {
+  const pts = G.tidyStroke(raw, false, STROKE_STEP * px);
+  if (!pts || pts.length < 2 || G.pathLength(pts) < 20 * px) return toast('Draw the line in one stroke.');
+  if (pts.length > 500) return toast('That line has too many points. Draw a shorter one.');
+  return addSketch(plane, pts.length === 2 ? { kind: 'line', pts } : { kind: 'line', smooth: true, pts }, host);
 }
 
 // The longest stretch of an outline on the drawing side of the axis. Where the stroke runs across
@@ -1684,10 +2034,15 @@ function polyPoint(poly, pos, snapped = true) {
   return at && poly.revolve ? [Math.abs(at[0]), Math.max(0, at[1])] : at;
 }
 
+// The sides of a polygon in progress can be bent into arcs: bulges[i] is how far the side from
+// corner i to the next bows out at its middle, to the right of the way along it.
+const polyBulge = (poly, i) => (poly.bulges && poly.bulges[i]) || 0;
+const polyOutline = (poly) => [...poly.pts.slice(0, -1).flatMap((p, i) => G.sidePoints(p, poly.pts[i + 1], polyBulge(poly, i))), ...poly.pts.slice(-1)];
+
 function polyDraft(hover) {
   const poly = state.poly;
   if (!poly) return;
-  const pts = hover ? [...poly.pts, hover] : poly.pts;
+  const pts = hover ? [...polyOutline(poly), hover] : polyOutline(poly);
   const first = V(G.fromPlane(poly.plane, ...poly.pts[0]));
   view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 }, mirror: poly.revolve });
 }
@@ -1710,7 +2065,8 @@ function polyTap(pos, touch) {
   if (count >= 3 && Math.hypot(poly.pts[0][0] - at[0], poly.pts[0][1] - at[1]) < reach) return void polyClose(true);
   const last = poly.pts[count - 1];
   // Tapping the last corner again finishes, as a double tap does: easy to reach with a finger.
-  if (count >= (poly.revolve ? 2 : 3) && Math.hypot(last[0] - at[0], last[1] - at[1]) < reach) return void polyClose();
+  const enough = poly.revolve || (poly.bulges || []).some(Boolean) ? 2 : 3;
+  if (count >= enough && Math.hypot(last[0] - at[0], last[1] - at[1]) < reach) return void polyClose();
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) poly.pts.push(uv);
   polyDraft(null);
   updateChrome();
@@ -1729,11 +2085,81 @@ function polyClose(ring = false) {
     }
     return undefined;
   }
-  const area = poly.pts.length >= 3 ? G.polygonArea(poly.pts) : 0;
+  const n = poly.pts.length;
+  const bulges = poly.pts.map((_, i) => polyBulge(poly, i));
+  const bent = bulges.some(Boolean);
+  let profile = { kind: 'poly', pts: poly.pts, ...(bent ? { bulges } : {}) };
+  const outline = n >= (bent ? 2 : 3) ? G.outline2d(profile) : [];
+  const area = outline.length >= 3 ? G.polygonArea(outline) : 0;
   if (Math.abs(area) < 1e-6) return toast('A shape needs at least three corners.');
-  if (G.crossesItself(poly.pts)) return toast('The outline crosses itself.');
-  addSketch(poly.plane, { kind: 'poly', pts: area > 0 ? poly.pts : poly.pts.slice().reverse() }, poly.host);
+  if (G.crossesItself(outline)) return toast('The outline crosses itself.');
+  // Kept counterclockwise. Turned around, each side runs the other way, so its arc bows the other way.
+  if (area < 0) {
+    profile = { kind: 'poly', pts: poly.pts.slice().reverse() };
+    if (bent) profile.bulges = bulges.map((_, j) => -(j === n - 1 ? bulges[n - 1] : bulges[n - 2 - j]) || 0);
+  }
+  addSketch(poly.plane, profile, poly.host);
   return undefined;
+}
+
+// The side of the polygon in progress under the pointer, if any: a drag on it bends it.
+function polySideAt(pos, touch) {
+  const poly = state.poly;
+  const at = poly && !poly.revolve && planeRaw(poly.plane, pos);
+  if (!at) return -1;
+  const reach = (touch ? 18 : 10) * view.wpp(V(G.fromPlane(poly.plane, ...at)));
+  let best = -1;
+  let nearest = reach;
+  for (let i = 0; i + 1 < poly.pts.length; i++) {
+    const side = [...G.sidePoints(poly.pts[i], poly.pts[i + 1], polyBulge(poly, i)), poly.pts[i + 1]];
+    for (let k = 0; k + 1 < side.length; k++) {
+      const [a, b] = [side[k], side[k + 1]];
+      const length2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+      const t = length2 ? Math.max(0, Math.min(1, ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / length2)) : 0;
+      const d = Math.hypot(at[0] - a[0] - t * (b[0] - a[0]), at[1] - a[1] - t * (b[1] - a[1]));
+      if (d < nearest) {
+        nearest = d;
+        best = i;
+      }
+    }
+  }
+  return best;
+}
+
+// Dragging a side of the polygon in progress bends it into an arc through its two corners; back
+// on the straight line between them, it is straight again. At most a half circle.
+function bendGesture(i) {
+  const poly = state.poly;
+  const [a, b] = [poly.pts[i], poly.pts[i + 1]];
+  const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const right = [(b[1] - a[1]) / chord, -(b[0] - a[0]) / chord];
+  const before = polyBulge(poly, i);
+  const set = (bulge) => {
+    poly.bulges = poly.bulges || [];
+    poly.bulges[i] = bulge;
+    polyDraft(null);
+  };
+  let at = null;
+  return {
+    type: 'draw',
+    move(pos) {
+      const to = planeRaw(poly.plane, pos);
+      if (!to) return;
+      at = pos;
+      const pull = (to[0] - (a[0] + b[0]) / 2) * right[0] + (to[1] - (a[1] + b[1]) / 2) * right[1];
+      const bulge = Math.max(-chord / 2, Math.min(chord / 2, G.snapTo(pull, state.snap)));
+      set(bulge);
+      const arc = G.arcOf(a, b, bulge);
+      setLabel(arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight', () => ({ x: at.x, y: at.y - 34 }));
+    },
+    end() {
+      setLabel(null);
+    },
+    cancel() {
+      setLabel(null);
+      set(before);
+    }
+  };
 }
 
 // ---------- Pointer gestures ----------
@@ -1993,8 +2419,9 @@ function startGesture(pos, event) {
   const touch = event.pointerType === 'touch';
   view.setHover(null);
   hoverKey = '';
-  if (state.tool === 'rect' || state.tool === 'circle') return drawGesture(pos, touch);
-  if (state.tool === 'free') return strokeGesture(pos, touch);
+  const curve = state.tool === 'line' && state.lineCurve;
+  if (state.tool === 'rect' || state.tool === 'circle' || (state.tool === 'line' && !curve)) return drawGesture(pos, touch);
+  if (state.tool === 'free' || curve) return strokeGesture(pos, touch);
   return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
 }
 
@@ -2005,12 +2432,16 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // Beside the Revolve axis a drag draws the outline, or a curve on from its last corner.
   if (state.tool === 'revolve' && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if (state.tool === 'poly' && !pending.shift) {
+    const side = polySideAt(pending.start, pending.touch);
+    if (side >= 0) return bendGesture(side);
+  }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
     const hit = view.pick(pending.start.x, pending.start.y);
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
-    const hit = view.pickSketch(pending.start.x, pending.start.y);
+    const hit = view.pickSketch(pending.start.x, pending.start.y, pending.touch ? 16 : 9);
     if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);
@@ -2146,6 +2577,9 @@ function showHover() {
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
+  } else if (LINE_PICKS[state.tool.slice(5)]) {
+    const line = view.pickSketch(x, y);
+    if (line && lineChoices(state.tool.slice(5)).some((k) => k.id === line.id)) shape = 'pointer';
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
@@ -2199,10 +2633,13 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
 }
 
-function textField({ label: text, get, set, max = TEXT_MAX, title }) {
+function textField({ label: text, get, set, max = TEXT_MAX, title, disabled }) {
   const id = `field-${++fieldCount}`;
   const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-  const sync = () => { if (document.activeElement !== input) input.value = get(); };
+  const sync = () => {
+    if (disabled) input.disabled = disabled();
+    if (document.activeElement !== input) input.value = get();
+  };
   input.addEventListener('change', () => {
     const value = input.value.trim();
     if (!value) return sync();
@@ -2250,9 +2687,9 @@ function fontReady(name) {
   return builtInLoads.get(name);
 }
 
-function fontPicker(id) {
+// target: what a font added from the menu is for, { body: id } or { sketch: id }.
+function fontPicker(current, set, target, disabled) {
   const fid = `field-${++fieldCount}`;
-  const current = () => (body(id) && body(id).prim && body(id).prim.p.font) || '';
   const added = h('optgroup', { label: 'Added' }, ...fonts.map((name) => h('option', { value: name }, name)));
   const select = h('select', { id: fid, class: 'bed-select' },
     h('optgroup', { label: 'Built in' }, ...BUILT_IN_FONTS.map(([value, label]) => h('option', { value }, label))),
@@ -2260,6 +2697,7 @@ function fontPicker(id) {
     h('option', { value: '+' }, 'Add a font…'));
   const sync = () => {
     const name = current();
+    if (disabled) select.disabled = disabled();
     // A font that is not here (a model from another device) still shows by name.
     if (!fontKnown(name) && ![...select.options].some((o) => o.value === name)) select.insertBefore(h('option', { value: name }, `${name} (not added)`), select.lastChild);
     select.value = name;
@@ -2267,12 +2705,12 @@ function fontPicker(id) {
   select.addEventListener('change', () => {
     if (select.value === '+') {
       sync();
-      fontTarget = id;
+      fontTarget = target;
       $('font-input').click();
       return;
     }
     lastFont = select.value;
-    setPrim(id, 'font', select.value);
+    set(select.value);
   });
   syncs.push(sync);
   sync();
@@ -2290,9 +2728,11 @@ async function addFont(name, data) {
   return name;
 }
 
-let fontTarget = null; // the text object a font being added is for
+const setSketchFont = (id, font) => changeSketch(id, (k) => (k.profile.kind === 'text' ? { profile: { ...k.profile, font } } : null), 'The lettering cannot be made in that font.');
+
+let fontTarget = null; // the text a font being added is for
 async function fontChosen(file) {
-  const id = fontTarget;
+  const target = fontTarget || {};
   fontTarget = null;
   if (!file) return;
   if (file.size > FONT_LIMIT) return void toast('That font file is too large (the limit is 10 MB).');
@@ -2305,7 +2745,9 @@ async function fontChosen(file) {
   await fontStore.save([...stored.filter((f) => f.name !== name), { name, data }]);
   lastFont = name;
   inspectorKey = null;
-  if (id != null && body(id) && body(id).prim && body(id).prim.kind === 'text') setPrim(id, 'font', name);
+  const b = target.body != null && body(target.body);
+  if (b && b.prim && b.prim.kind === 'text') setPrim(b.id, 'font', name);
+  else if (target.sketch != null && sketchOf(target.sketch)) setSketchFont(target.sketch, name);
   else renderInspector();
 }
 
@@ -2403,12 +2845,13 @@ function drawMoreMenu() {
     item('Align…', n >= 2, () => drawAlignPanel(root)),
     item('Turn…', n >= 1, () => drawTurnPanel(root)),
     item('Round edges…', n >= 1, () => drawRoundPanel(root)),
+    item('Cut in two…', n === 1, () => drawCutPanel(root)),
     ...(folded(3) ? [item('Hollow', n === 1 || state.sel.type === 'face', act(hollowButton))] : []),
     ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []));
 }
 
 // Folds buttons into More, a level at a time, whenever the toolbar would otherwise wrap: Repeat,
-// Align, Turn and Round edges first, then Mirror, then Hollow, then Place on the bed.
+// Align, Turn, Round edges and Cut first, then Mirror, then Hollow, then Place on the bed.
 const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4'];
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
@@ -2438,6 +2881,111 @@ function drawTurnPanel(root = $('menu-turn')) {
     return [numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, title: 'Counterclockwise looking down the axis; negative turns the other way', get: () => turnAngle, set: (value) => { turnAngle = value; } }), axes];
   });
   root.replaceChildren(...children);
+  sync();
+}
+
+// Cut in two: across X, Y or Z at a typed place, shown on the model while the panel is open, or
+// along a drawn line.
+const cut = { axis: 2, at: 0 };
+let cutGuide = []; // the outline of the cut, as the ends of lines in the world
+function showCutGuide(on) {
+  const b = on && selectedIds().length === 1 && body(selectedIds()[0]);
+  cutGuide = [];
+  if (b) {
+    const box = meshOf(b).bbox;
+    const [u, v] = [0, 1, 2].filter((i) => i !== cut.axis);
+    const corner = (highU, highV) => {
+      const p = [0, 0, 0];
+      p[cut.axis] = cut.at;
+      p[u] = highU ? box[u + 3] + 4 : box[u] - 4;
+      p[v] = highV ? box[v + 3] + 4 : box[v] - 4;
+      return p;
+    };
+    const ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
+  }
+  renderDists();
+}
+
+function drawCutPanel(root = $('menu-cut')) {
+  root.classList.add('menu-panel');
+  const [id] = selectedIds();
+  if (id == null) return;
+  const middle = () => { const box = meshOf(body(id)).bbox; return (box[cut.axis] + box[cut.axis + 3]) / 2; };
+  cut.at = middle();
+  const draw = () => {
+    const { children, sync } = panel(() => {
+      const go = h('button', { type: 'button', class: 'btn-primary' }, 'Cut');
+      go.addEventListener('click', () => {
+        closeMenus();
+        const o = [0, 0, 0];
+        const n = [0, 0, 0];
+        o[cut.axis] = cut.at;
+        n[cut.axis] = 1;
+        cutBody(id, o, n);
+      });
+      const along = h('button', { type: 'button', class: 'btn-secondary', title: 'Cut where a straight line is drawn, square to the surface it is drawn on' }, 'Along a drawn line');
+      along.addEventListener('click', () => {
+        closeMenus();
+        pickLine('cut');
+      });
+      return [
+        segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut across the ${name} axis`]), () => cut.axis, (axis) => { cut.axis = axis; cut.at = middle(); draw(); }),
+        numField({ label: 'At', title: 'Where along that axis the cut goes', get: () => cut.at, set: (value) => { cut.at = value; showCutGuide(true); } }),
+        h('div', {}, go),
+        h('div', { class: 'panel-more' }, along)
+      ];
+    });
+    root.replaceChildren(...children);
+    sync();
+    showCutGuide(true);
+  };
+  draw();
+}
+
+// Section: the view cut open across X, Y or Z, to look inside. The model itself is not changed.
+let sectionSync = () => {};
+function setSection(next) {
+  const box = modelBox();
+  if (next && !box) return void toast('There is nothing to look inside yet.');
+  state.section = next && { flip: false, ...next, at: next.at != null ? next.at : (box[next.axis] + box[next.axis + 3]) / 2 };
+  syncSection();
+  drawSectionPanel();
+  updateChrome();
+}
+
+function drawSectionPanel() {
+  const root = $('section-panel');
+  root.hidden = !state.section;
+  sectionSync = () => {};
+  if (!state.section) return root.replaceChildren();
+  const { children, sync } = panel(() => {
+    const slider = h('input', { type: 'range', class: 'slider', step: 'any', 'aria-label': 'Where the model is cut open' });
+    const span = () => { const box = modelBox(); const { axis } = state.section; return box ? [box[axis], box[axis + 3]] : [0, 0]; };
+    const move = (at) => {
+      state.section.at = at;
+      syncSection();
+      sync();
+    };
+    slider.addEventListener('input', () => move(G.snapTo(Number(slider.value), 0.5)));
+    slider.addEventListener('keydown', (event) => event.stopPropagation());
+    syncs.push(() => {
+      const [low, high] = span();
+      slider.min = String(low);
+      slider.max = String(high);
+      slider.value = String(state.section.at);
+    });
+    const flip = h('button', { type: 'button', class: 'btn-secondary' }, 'Show the other side');
+    flip.addEventListener('click', () => setSection({ ...state.section, flip: !state.section.flip }));
+    return [
+      segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut the view open across the ${name} axis`]), () => state.section.axis, (axis) => setSection({ axis })),
+      numField({ label: 'At', title: 'Where along that axis the view is cut open', get: () => state.section.at, set: (value) => move(Math.max(span()[0], Math.min(span()[1], value))) }),
+      slider,
+      h('div', {}, flip)
+    ];
+  });
+  root.replaceChildren(...children);
+  sectionSync = sync;
   sync();
 }
 
@@ -2639,7 +3187,7 @@ function bodyCards(id) {
     get: () => ownSizes(get())[axis],
     set: (value) => (sizesLinked ? scaleBody(id, value / ownSizes(get())[axis]) : stretchBody(id, axis, value))
   }));
-  if (b.prim && b.prim.kind === 'revolve') {
+  if (b.prim && turned(b.prim)) {
     // The angle is kept until the solid is reshaped, which scaling it does too.
     size = linkedCard([numField({
       label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
@@ -2649,7 +3197,7 @@ function bodyCards(id) {
   } else if (b.prim) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
-    size = card(lettering ? 'Text' : 'Size', words || null, b.prim.kind === 'text' ? fontPicker(id) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
       label: text,
       unit: name === 'sides' ? '' : 'mm',
       whole: name === 'sides',
@@ -2718,7 +3266,10 @@ function inspectorCards() {
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
   if (s.type === 'face') {
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed or pulled.'))];
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'))];
+    const letters = action('text', 'Text', () => addFaceText(state.sel));
+    letters.title = 'Put text on this face, to pull out or push in';
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'),
+      h('div', { class: 'mini-actions is-split' }, letters))];
   }
   if (s.type === 'edges') {
     const setStyle = (chamfer) => {
@@ -2741,19 +3292,157 @@ function inspectorCards() {
       segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
       liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];
   }
-  if (s.type === 'sketch') {
-    const sketch = activeSketch();
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Drawing'),
-      readings([['Size', () => G.profileLabel(sketch.profile)]]),
-      liveField('Height', -2000, sketch.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
-      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
-  }
+  if (s.type === 'sketch') return sketchCards(s.id);
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
       readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]])),
     objectsCard()
   ];
+}
+
+// The taper of the drawing being pulled: how far its sides lean in as they rise. A solid already
+// pulled up is made again with it, and keeps the taper it had if that cannot be done.
+function setTaper(id, value) {
+  const taper = value || undefined;
+  const live = state.live;
+  if (!(live && live.kind === 'extrude' && live.value !== 0)) return changeSketch(id, { taper });
+  const before = live.sketch;
+  live.sketch = { ...before, taper };
+  liveSet(live.value);
+  return liveCommit().then(() => {
+    if (state.live === live && live.failed) live.sketch = before;
+    renderInspector();
+  });
+}
+
+// The radius of a curved side of a polygon, and the side bent to a wanted radius: the shorter
+// way round, bowing to the side it already does.
+const sideOf = (f, i) => [f.pts[i], f.pts[(i + 1) % f.pts.length]];
+function setArc(id, i, radius) {
+  return changeSketch(id, (k) => {
+    const f = k.profile;
+    const [a, b] = sideOf(f, i);
+    const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+    if (radius < half - 1e-9) {
+      toast(`This side is ${G.fmt(half * 2)} mm long, so its radius is at least ${G.fmt(half)} mm.`);
+      return null;
+    }
+    const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
+    return { profile: { ...f, bulges: f.bulges.map((value, j) => (j === i ? bulge : value)) } };
+  });
+}
+
+// The cards for a drawing: its own sizes, and then what makes a solid of it.
+function sketchCards(id) {
+  const first = activeSketch();
+  const k = () => activeSketch() || first;
+  const f = () => k().profile;
+  const { kind } = first.profile;
+  const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
+  const edit = (change, fail) => changeSketch(id, (now) => ({ profile: Object.fromEntries(Object.entries({ ...now.profile, ...change(now.profile) }).filter(([, value]) => value !== undefined)) }), fail);
+  const size = (text, get, set, more = {}) => numField({ label: text, min: 0.1, max: 2000, get: () => get(f()), set: (value) => edit((p) => set(value, p)), disabled: still, ...more });
+  const fields = [];
+  if (kind === 'rect') fields.push(size('Width', (p) => p.w, (w) => ({ w })), size('Depth', (p) => p.h, (d) => ({ h: d })));
+  else if (kind === 'circle') {
+    fields.push(segmented([[false, 'Circle'], [true, 'Ellipse']], () => Boolean(f().ry), (oval) => {
+      if (!still() && oval !== Boolean(f().ry)) edit((p) => ({ ry: oval ? Math.max(0.5, p.r * 0.6) : undefined }));
+    }));
+    if (first.profile.ry) fields.push(size('Width', (p) => p.r * 2, (w) => ({ r: w / 2 })), size('Depth', (p) => p.ry * 2, (d) => ({ ry: d / 2 })));
+    else fields.push(size('Diameter', (p) => p.r * 2, (d) => ({ r: d / 2 })));
+  } else if (kind === 'poly') {
+    fields.push(readings([['Corners', () => String(f().pts.length)]]));
+    let arcs = 0;
+    (first.profile.bulges || []).forEach((bulge, i) => {
+      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => setArc(id, i, radius), disabled: still }));
+    });
+  } else if (kind === 'line' && first.profile.smooth) {
+    fields.push(readings([['Length', () => G.profileLabel(f())]]));
+  } else if (kind === 'line') {
+    const length = (p) => Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]);
+    fields.push(
+      size('Length', length, (value, p) => {
+        const [a, b] = p.pts;
+        const by = value / length(p);
+        const bend = p.bend ? Math.sign(p.bend) * Math.min(Math.abs(p.bend), value / 2) : undefined;
+        return { pts: [a, [a[0] + (b[0] - a[0]) * by, a[1] + (b[1] - a[1]) * by]], bend };
+      }, { title: 'From one end to the other, straight across' }),
+      numField({ label: 'Bend', min: -1000, max: 1000, title: 'How far the middle bows out, making the line an arc; 0 is straight', get: () => f().bend || 0, disabled: still,
+        set: (value) => edit((p) => {
+          if (Math.abs(value) <= length(p) / 2 + 1e-9) return { bend: value || undefined };
+          toast(`The bend can be at most half the length: ${G.fmt(length(p) / 2)} mm.`);
+          return {};
+        }) }));
+  } else if (kind === 'text') {
+    fields.push(
+      textField({ label: 'Words', get: () => f().text, set: (text) => edit(() => ({ text }), 'Those words cannot be made in this font.'), disabled: still }),
+      fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still),
+      size('Letter size', (p) => p.size, (value) => ({ size: value })),
+      numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, get: () => f().angle || 0, set: (angle) => edit(() => ({ angle })), disabled: still }));
+  } else if (kind === 'shape') {
+    const width = (p) => { const box = G.box2d(G.rimOf({ profile: p })); return box[2] - box[0]; };
+    fields.push(
+      size('Width', width, (value, p) => {
+        const c = G.profileCenter(p);
+        const by = value / width(p);
+        return G.movedProfile(p, [c[0] * (1 - by), c[1] * (1 - by)], by);
+      }, { title: 'Its height changes with it' }),
+      readings([['Size', () => G.profileLabel(f())]]));
+  } else fields.push(readings([['Size', () => G.profileLabel(f())]]));
+
+  // A wall along the outline in place of the whole area; a line gets its width the same way.
+  const wallOf = () => (k().wall ? k().wall.t : 0);
+  if (kind === 'line') {
+    fields.push(numField({ label: 'Width', min: 0, max: 500, title: 'A line with a width can be pulled up into a wall; 0 leaves it a line', get: wallOf, disabled: still,
+      set: (t) => changeSketch(id, { wall: t > 0 ? { t } : undefined }, MESSAGES.NO_WALL) }));
+  } else if (['rect', 'circle', 'poly', 'free'].includes(kind)) {
+    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: wallOf, disabled: still,
+      set: (t) => changeSketch(id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) }));
+    if (first.wall) {
+      fields.push(segmented([[false, 'Inside', 'The wall goes inside the outline'], [true, 'Outside', 'The wall goes around the outline']], () => Boolean(k().wall && k().wall.out), (out) => {
+        if (!still()) changeSketch(id, (now) => (now.wall && Boolean(now.wall.out) !== out ? { wall: { ...now.wall, out } } : null), MESSAGES.NO_WALL);
+      }));
+    }
+  }
+  const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, kind === 'circle' && first.profile.ry ? 'Ellipse' : DRAW_NAMES[kind]),
+    ...fields, h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
+  if (!hasArea(first)) return cards;
+
+  const revolve = action('turn', 'Revolve', () => pickLine('axis'));
+  revolve.title = 'Revolve the drawing about a straight line drawn on the same surface';
+  const sweep = action('sweep', 'Sweep', () => pickLine('path'));
+  sweep.title = 'Carry the drawing along a drawn line';
+  syncs.push(() => { revolve.disabled = sweep.disabled = still(); });
+  cards.push(card('Make solid',
+    liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
+    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setTaper(id, value) }),
+    h('div', { class: 'mini-actions is-split' }, revolve, sweep)));
+
+  // A plain circle on a face can become a hole for a screw, right through the object.
+  if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
+    const fid = `field-${++fieldCount}`;
+    const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${G.fmt(dia)} mm hole`)));
+    const go = h('button', { type: 'button', class: 'btn-primary' }, 'Make the hole');
+    sizes.addEventListener('change', () => {
+      const chosen = SCREWS.find(([name]) => name === sizes.value);
+      if (chosen && !still()) edit(() => ({ r: chosen[1] / 2 }));
+    });
+    go.addEventListener('click', () => makeHole(id));
+    syncs.push(() => {
+      const fits = screwFor(k());
+      sizes.value = fits ? fits[0] : '';
+      sizes.disabled = still();
+      go.disabled = !fits || still();
+    });
+    cards.push(card('Screw hole',
+      h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Sets the circle to the clearance hole for that screw' }, 'Screw'), sizes),
+      segmented([[false, 'Plain'], [true, 'Countersunk', 'Widened at the face for a flat-headed screw']], () => screwSunk, (sunk) => {
+        screwSunk = sunk;
+        for (const sync of syncs) sync();
+      }),
+      h('div', {}, go)));
+  }
+  return cards;
 }
 
 // Every object, each a button that selects it (one inside another cannot be tapped), with what
@@ -2783,7 +3472,10 @@ function renderInspector() {
   if (s.type === 'bodies') key += `:${s.ids.join(',')}:${s.ids.length === 1 && body(s.ids[0]).prim ? body(s.ids[0]).prim.kind : ''}`;
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
-  else if (s.type === 'sketch') key += `:${s.id}`;
+  else if (s.type === 'sketch') {
+    const k = activeSketch();
+    if (k) key += `:${s.id}:${k.profile.kind}:${Boolean(k.profile.ry)}:${Boolean(k.profile.smooth)}:${Boolean(k.wall)}:${(k.profile.bulges || []).map((bulge) => (bulge ? 1 : 0)).join('')}:${k.host}`;
+  }
   if (key === inspectorKey) {
     for (const sync of syncs) sync();
     return;
@@ -2808,7 +3500,13 @@ function toolHint() {
   switch (state.tool) {
     case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
     case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
-    case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
+    case 'poly':
+      if (!state.poly) return 'Tap to place each corner, on the bed or on a flat face.';
+      return state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
+    case 'line': return state.lineCurve ? 'Draw a curved line in one stroke, on the bed or on a flat face.' : 'Drag on the bed or on a flat face to draw a straight line.';
+    case 'pick-axis': return LINE_PICKS.axis;
+    case 'pick-path': return LINE_PICKS.path;
+    case 'pick-cut': return LINE_PICKS.cut;
     case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face.';
     case 'revolve':
       if (state.poly && state.poly.pts.length >= 2) return 'Tap or drag on, or tap the last corner again to finish, the first for a ring.';
@@ -2823,7 +3521,10 @@ function toolHint() {
   if (s.type === 'bodies') return `${s.ids.length} objects selected`;
   if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
-  if (s.type === 'sketch') return 'Drawing: drag the arrow to pull it into a solid.';
+  if (s.type === 'sketch') {
+    const k = activeSketch();
+    return k && !hasArea(k) ? 'Line: revolve or sweep a drawing with it, cut along it, or give it a width to pull it up.' : 'Drawing: drag the arrow to pull it into a solid.';
+  }
   return '';
 }
 
@@ -2851,8 +3552,13 @@ function updateChrome() {
   $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
   $('btn-more').disabled = !ids.length;
   $('btn-round').disabled = !ids.length;
-  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
+  $('draw-bar').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
+  $('line-kind').hidden = state.tool !== 'line';
+  for (const button of $('line-kind').querySelectorAll('[data-curve]')) button.setAttribute('aria-pressed', String(state.lineCurve === (button.dataset.curve === '1')));
+  $('btn-cut').disabled = ids.length !== 1;
+  $('btn-section').setAttribute('aria-pressed', String(Boolean(state.section)));
+  $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
@@ -2965,12 +3671,47 @@ async function modelData() {
     snap: state.snap,
     nozzle: state.nozzle,
     bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
-    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host) }))
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}) }))
   };
 }
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const isPoint = (value, n) => Array.isArray(value) && value.length === n && value.every(isNumber);
+
+const isPlane = (plane) => Boolean(plane) && isPoint(plane.o, 3) && isPoint(plane.x, 3) && isPoint(plane.n, 3);
+const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pts.length <= 500 && pts.every((pt) => isPoint(pt, 2));
+// One loop of an imported shape: where it starts, then its sides, straight or curved.
+const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length <= 5001 && isPoint(loop[0], 2) && loop.slice(1).every((side) => isPoint(side, 2) || isPoint(side, 6));
+
+// A drawing's profile from a file, with only what belongs to it, or null if it is not one.
+function cleanProfile(f) {
+  if (!f) return null;
+  if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0 ? { kind: 'rect', cx: f.cx, cy: f.cy, w: f.w, h: f.h } : null;
+  if (f.kind === 'circle') {
+    if (![f.cx, f.cy, f.r].every(isNumber) || f.r <= 0) return null;
+    return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r, ...(isNumber(f.ry) && f.ry > 0 ? { ry: f.ry } : {}) };
+  }
+  if (f.kind === 'poly') {
+    const bent = Array.isArray(f.bulges) && f.bulges.length === (f.pts || []).length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
+    return isPoints(f.pts, bent ? 2 : 3) ? { kind: 'poly', pts: f.pts, ...(bent ? { bulges: f.bulges } : {}) } : null;
+  }
+  if (f.kind === 'free') return isPoints(f.pts, 3) ? { kind: 'free', pts: f.pts } : null;
+  if (f.kind === 'line') {
+    if (f.smooth === true) return isPoints(f.pts, 3) ? { kind: 'line', smooth: true, pts: f.pts } : null;
+    return isPoints(f.pts, 2) && f.pts.length === 2 ? { kind: 'line', pts: f.pts, ...(isNumber(f.bend) && f.bend ? { bend: f.bend } : {}) } : null;
+  }
+  if (f.kind === 'text') {
+    if (typeof f.text !== 'string' || !f.text.trim() || f.text.length > TEXT_MAX || ![f.size, f.cx, f.cy].every(isNumber) || f.size <= 0) return null;
+    return { kind: 'text', text: f.text, size: f.size, font: typeof f.font === 'string' ? f.font.slice(0, 40) : '', cx: f.cx, cy: f.cy, angle: isNumber(f.angle) ? f.angle : 0 };
+  }
+  if (f.kind === 'shape') {
+    const good = Array.isArray(f.parts) && f.parts.length >= 1 && f.parts.length <= 400
+      && f.parts.every((part) => part && isLoop(part.outer) && Array.isArray(part.holes) && part.holes.length <= 400 && part.holes.every(isLoop));
+    return good ? { kind: 'shape', parts: f.parts.map((part) => ({ outer: part.outer, holes: part.holes })) } : null;
+  }
+  return null;
+}
+const cleanWall = (wall) => (wall && isNumber(wall.t) && wall.t > 0 ? { t: wall.t, out: wall.out === true } : null);
 
 // Checks a saved model before any of it is used: files can come from anywhere.
 function cleanModel(data) {
@@ -2996,19 +3737,25 @@ function cleanModel(data) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
       prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
     }
+    const spin = b.prim && b.prim.kind === 'spin' && b.prim.p;
+    const spun = spin && cleanProfile(spin.profile);
+    if (spun && isPoint(b.prim.m, 16) && isPlane(spin.plane) && isPoint(spin.a, 3) && isPoint(spin.b, 3) && isNumber(spin.angle) && spin.angle > 0 && spin.angle <= 360) {
+      const wall = cleanWall(spin.wall);
+      prim = { kind: 'spin', p: { profile: spun, plane: { o: spin.plane.o, x: spin.plane.x, n: spin.plane.n }, a: spin.a, b: spin.b, angle: spin.angle, ...(wall ? { wall } : {}) }, m: b.prim.m };
+    }
     const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
       prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
     }
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
   });
-  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).filter((k) => {
-    const f = k && k.profile;
-    if (!f || !k.plane || !isPoint(k.plane.o, 3) || !isPoint(k.plane.x, 3) || !isPoint(k.plane.n, 3)) return false;
-    if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0;
-    if (f.kind === 'circle') return [f.cx, f.cy, f.r].every(isNumber) && f.r > 0;
-    return (f.kind === 'poly' || f.kind === 'free') && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
-  }).map((k) => ({ plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: k.profile, host: Number.isInteger(k.host) ? k.host : -1 }));
+  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
+    const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
+    if (!profile) return null;
+    const wall = profile.kind === 'text' || profile.kind === 'shape' ? null : cleanWall(k.wall);
+    const taper = isNumber(k.taper) && k.taper && Math.abs(k.taper) <= 60 ? k.taper : 0;
+    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: Number.isInteger(k.host) ? k.host : -1, ...(wall ? { wall } : {}), ...(taper ? { taper } : {}) };
+  }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
   return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
 }
@@ -3021,7 +3768,15 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
     fresh.add(meshes[i].key);
     return { id: newId(), name: b.name, color: b.color, key: meshes[i].key, prim: b.prim };
   });
-  const sketches = model.sketches.map((k) => ({ id: newId(), plane: k.plane, profile: k.profile, host: bodies[k.host] ? bodies[k.host].id : null }));
+  // What a drawing with a wall, or one of text, looks like is worked out again; one that cannot
+  // be (its font is not on this device) is left out.
+  const sketches = [];
+  for (const { host, ...k } of model.sketches) {
+    if (k.profile.kind === 'text' && !fontKnown(k.profile.font)) k.profile.font = '';
+    try {
+      sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));
+    } catch { /* left out */ }
+  }
   for (const b of bodies) {
     const [, base, n] = b.name.match(/^(.*) (\d+)$/) || [];
     if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
@@ -3110,7 +3865,7 @@ function exportModel(kind) {
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
-  ['btn-settings', 'menu-settings']];
+  ['btn-settings', 'menu-settings'], ['btn-cut', 'menu-cut']];
 // Returns whether a menu was open.
 function closeMenus() {
   let was = false;
@@ -3119,12 +3874,13 @@ function closeMenus() {
     $(menu).hidden = true;
     $(button).setAttribute('aria-expanded', 'false');
   }
+  if (cutGuide.length) showCutGuide(false);
   return was;
 }
 
 function wireMenus() {
   const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
-    'menu-settings': () => drawSettingsPanel() };
+    'menu-settings': () => drawSettingsPanel(), 'menu-cut': () => drawCutPanel() };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
@@ -3142,6 +3898,12 @@ function wireMenus() {
     mirrorCopies(selectedIds(), item.dataset.mirror);
   });
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
+  for (const button of $('line-kind').querySelectorAll('[data-curve]')) {
+    button.addEventListener('click', () => {
+      state.lineCurve = button.dataset.curve === '1';
+      updateChrome();
+    });
+  }
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
     if (!inside('.menu-wrap')) closeMenus();
@@ -3153,7 +3915,7 @@ function wireMenus() {
     closeMenus();
     if (item.dataset.file === 'new') newModel();
     else if (item.dataset.file === 'save') saveFile();
-    else $('file-input').click();
+    else $(item.dataset.file === 'import' ? 'import-input' : 'file-input').click();
   });
   $('menu-export').addEventListener('click', (event) => {
     const item = event.target.closest('[data-export]');
@@ -3165,6 +3927,11 @@ function wireMenus() {
     const [file] = event.target.files;
     event.target.value = '';
     fontChosen(file);
+  });
+  $('import-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) importFile(file);
   });
   $('file-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
@@ -3202,6 +3969,12 @@ function wireToolbar() {
   $('btn-clear').addEventListener('click', clearAll);
   $('btn-fit').addEventListener('click', fitView);
   $('btn-revolve').addEventListener('click', () => polyClose(false));
+  $('btn-section').addEventListener('click', () => setSection(state.section ? null : { axis: 1 }));
+  $('btn-overhang').addEventListener('click', () => {
+    state.overhangs = !state.overhangs;
+    refresh();
+    if (state.overhangs && !unsupported().marks.size) toast('Nothing overhangs: every face can be printed without support.');
+  });
 
   // The inspector is a column on wide screens and slides over the model on narrow ones.
   const narrow = matchMedia('(max-width: 900px)');
@@ -3258,6 +4031,7 @@ function wireKeys() {
           pts.length = run[0] + 1;
           runs.pop();
         } else pts.pop();
+        if (state.poly.bulges) state.poly.bulges.length = Math.max(0, pts.length - 1);
         if (state.poly.pts.length) polyDraft(null);
         else setTool(state.tool);
         updateChrome();

@@ -41,6 +41,7 @@
             <div id="menu-file" class="menu" role="menu" hidden>
               <button type="button" role="menuitem" data-file="new">New model</button>
               <button type="button" role="menuitem" data-file="open">Open file…</button>
+              <button type="button" role="menuitem" data-file="import">Import STEP or SVG…</button>
               <button type="button" role="menuitem" data-file="save">Save as file (.pp3d)</button>
             </div>
           </div>
@@ -108,6 +109,10 @@
               <button type="button" id="btn-round" class="tool" data-icon="round" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-round" aria-label="Round edges" title="Round or chamfer every edge of the selection"></button>
               <div id="menu-round" class="menu menu-left menu-panel" role="dialog" aria-label="Round edges" hidden></div>
             </div>
+            <div class="menu-wrap tool-wide">
+              <button type="button" id="btn-cut" class="tool" data-icon="cut" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-cut" aria-label="Cut in two" title="Cut in two: split the object across an axis or along a drawn line"></button>
+              <div id="menu-cut" class="menu menu-left menu-panel" role="dialog" aria-label="Cut in two" hidden></div>
+            </div>
             <div class="menu-wrap tool-more">
               <button type="button" id="btn-more" class="tool" data-icon="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-more" aria-label="More tools" title="More tools"></button>
               <div id="menu-more" class="menu menu-left" role="menu" hidden></div>
@@ -133,15 +138,24 @@
           <div id="viewcube" class="viewcube" role="group" aria-label="View">
             <div class="cube-stage"><div id="cube" class="cube"></div></div>
             <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view"></button>
+            <button type="button" id="btn-section" class="tool cube-home" data-icon="section" aria-pressed="false" aria-controls="section-panel" aria-label="Section view" title="Section view: cut the view open to look inside"></button>
+            <button type="button" id="btn-overhang" class="tool cube-home" data-icon="overhang" aria-pressed="false" aria-label="Show overhangs" title="Show overhangs: mark the faces that need support when printed"></button>
           </div>
+          <div id="section-panel" class="section-panel menu-panel" role="group" aria-label="Section view" hidden></div>
           <output id="value-label" class="value-label ds-readout" hidden></output>
           <div id="dims" class="dims" hidden></div>
           <div id="dists" class="dists" hidden></div>
           <button type="button" id="btn-revolve" class="dim dim-go" hidden>Revolve</button>
-          <div id="draw-on" class="seg draw-on" style="--n:3" role="group" aria-label="Draw on" hidden>
-            <button type="button" data-on="bed" title="Draw on the bed or on a flat face">Bed</button>
-            <button type="button" data-on="front" title="Draw on an upright board facing the front, through the middle of the model">Front</button>
-            <button type="button" data-on="side" title="Draw on an upright board facing the right side, through the middle of the model">Side</button>
+          <div id="draw-bar" class="draw-bar" hidden>
+            <div id="draw-on" class="seg draw-on" style="--n:3" role="group" aria-label="Draw on">
+              <button type="button" data-on="bed" title="Draw on the bed or on a flat face">Bed</button>
+              <button type="button" data-on="front" title="Draw on an upright board facing the front, through the middle of the model">Front</button>
+              <button type="button" data-on="side" title="Draw on an upright board facing the right side, through the middle of the model">Side</button>
+            </div>
+            <div id="line-kind" class="seg line-kind" style="--n:2" role="group" aria-label="Line" hidden>
+              <button type="button" data-curve="0" title="Drag from one end to the other">Straight</button>
+              <button type="button" data-curve="1" title="Draw the line freehand, in one stroke">Curve</button>
+            </div>
           </div>
           <div id="busy-label" class="busy-label" role="status" hidden><span class="busy-spinner" aria-hidden="true"></span>Working…</div>
           <div id="numpad" class="numpad" role="dialog" aria-label="Type a value" tabindex="-1" hidden></div>
@@ -185,6 +199,7 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
   <input type="file" id="file-input" accept=".pp3d,.json,application/json" hidden>
+  <input type="file" id="import-input" accept=".step,.stp,.svg,image/svg+xml" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
   <script type="module" src="panphy3d/js/app.js"></script>
