@@ -614,3 +614,11 @@ body:not(.answers) .match.letters .join { visibility: hidden; }
 .ms-row .mk { font-weight: 700; white-space: nowrap; }
 .ms-row p { margin: 0 0 .8mm; }
 .ms-row ul { margin: .4mm 0 0; padding-left: 3.6mm; }
+
+/* Unit review in sections (UNIT.reviewSections): plan table, equation cards side by side, drawn answers in the mark scheme. */
+.plan td:nth-child(n+3), .plan th:nth-child(n+3) { text-align: center; white-space: nowrap; }
+.review-summary .page-title { margin-bottom: 3mm; }
+.eq-row { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 0 3mm; }
+.eq-row .eq-card { margin-right: 0; }
+.fig.fig-xs > svg { max-height: 34mm; width: auto; }
+.ms-fig svg { width: 34mm !important; max-height: 26mm; height: auto; display: block; margin: 1mm 0; }

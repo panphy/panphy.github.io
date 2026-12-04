@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild the student workbook (three parts), the Unit review and their answer editions with headless Chrome.
+# Rebuild the student workbook (three parts) and their answer editions, and the Unit review with its 2-up copy, with headless Chrome.
 # Serve the repository root first:  python3 -m http.server 8000
 # Then run from this folder:        sh build-pdfs.sh
 # Headless Chrome may not exit after printing, so each job is stopped once its PDF is written.
@@ -35,7 +35,7 @@ same() { # student, answers
   [ "$(pages "$1")" = "$(pages "$2")" ] || echo "WARNING: $2 has a different page count from its student edition."
 }
 
-# ONLY_REVIEW=1 builds just the Unit review and its answers; ONLY_PART=2 builds just that part of the workbook.
+# ONLY_REVIEW=1 builds just the Unit review and its 2-up copy; ONLY_PART=2 builds just that part of the workbook.
 if [ -z "$ONLY_REVIEW" ]; then
   for p in $PARTS; do
     n="${p%%:*}"; name="$OUT/$NAME (Part $n)"
@@ -46,6 +46,6 @@ if [ -z "$ONLY_REVIEW" ]; then
   done
 fi
 [ -n "$ONLY_PART" ] && exit 0
+# The Unit review has its mark scheme on the last page, so it has no answer edition; it also gets a 2-up copy.
 pdf "$OUT/$NAME (Unit Review).pdf" "$BASE/workbook.html?review"
-pdf "$OUT/$NAME (Unit Review) (Ans).pdf" "$BASE/workbook.html?review&answers"
-same "$OUT/$NAME (Unit Review).pdf" "$OUT/$NAME (Unit Review) (Ans).pdf"
+sh "$(dirname "$0")/../../assets/two-up.sh" "$OUT/$NAME (Unit Review).pdf" "$OUT/$NAME (Unit Review) (2-up).pdf"

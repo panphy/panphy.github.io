@@ -38,6 +38,7 @@
   const REVISION = !SEL && RSETS[rNo - 1] ? RSETS[rNo - 1] : null;
   const rKey = (n) => (n > 1 ? `revision=${n}` : "revision");
   const REVIEW = !SEL && !REVISION && params.has("review");
+  const RS = REVIEW ? U.reviewSections || null : null; // a unit review in sections, with summaries
   const LESSONS = SEL || (REVIEW || REVISION ? [] : U.lessons);
   const LAST = SEL ? SEL[SEL.length - 1].last || SEL[SEL.length - 1].n : MAX;
   const inSel = (n) => !!SEL && SEL.some((l) => l.n === n);
@@ -447,8 +448,10 @@
       middle = `<div class="cover-part"><b>${partNo ? `Part ${partNo} of ${PARTS.length}` : lessonName(ONE)}</b><span>${partNo ? lessonsLabel(SEL) : ONE.title}</span></div>
       <h2 class="cover-sub">In this booklet</h2>${list(SEL.map((l) => `${lessonName(l)}: ${l.title}${l.rp ? ` (${l.rp.toLowerCase()})` : ""}`), "cover-lessons")}${partNo ? elsewhere() : ""}`;
     } else if (REVIEW) {
+      const items = RS ? [...RS.sections.map((x, i) => `Section ${i + 1}: ${x.title}`), ...(RS.triple ? [`Triple Science only: ${RS.triple.title}`] : []), "Mark scheme"]
+        : ["Mixed exam practice", ...(EXTENSION.length ? ["Triple Science only pages"] : []), "Toolkit and key words"];
       middle = `<div class="cover-part"><b>Unit review</b><span>After ${reviewAfter}</span></div>
-      <h2 class="cover-sub">In this booklet</h2>${list(["Mixed exam practice", ...(EXTENSION.length ? ["Triple Science only pages"] : []), "Toolkit and key words"], "cover-lessons")}`;
+      <h2 class="cover-sub">In this booklet</h2>${list(items, "cover-lessons")}`;
     } else {
       middle = `<p class="lede">${C.lede}</p>${list(U.lessons.map((l) => `${lessonName(l)}: ${l.title}`), "cover-lessons")}`;
     }
@@ -495,6 +498,60 @@
       }).join("")}</section>`;
   }
 
+  /* Mark scheme for a list of questions, numbered from 1 in order, on a new page in two columns.
+     Each top-level question or part with marks needs ms, its mark scheme entry ("(a)" is read from the prompt). */
+  const partsOf = (q) => (q.after || []).filter((b) => b.t === "part");
+  const markOf = (q) => (q.marks || 0) + partsOf(q).reduce((s, p) => s + (p.marks || 0), 0);
+  function markScheme(qs, meta) {
+    const label = (p) => p.label || (/^\(([a-z]+)\)/.exec(p.p || "") || [])[0] || "";
+    const blocks = qs.map((q, i) => {
+      const ps = partsOf(q);
+      const rows = (ps.length ? ps : [q]).map((p) => {
+        if (p.marks && !p.ms) throw new Error(`Workbook: question ${i + 1} ${label(p)} has marks but no ms`);
+        return `<div class="ms-row"><b>${ps.length ? label(p) : ""}</b><div>${p.ms || ""}</div><span class="mk">[${p.marks || 0}]</span></div>`;
+      }).join("");
+      return `<div class="ms-q"><span class="qn">${i + 1}</span>${rows}</div>`;
+    }).join("");
+    return `<section class="new-page mark-scheme"><div class="sheet-head"><div><div class="eyebrow">Answers</div><h2 class="page-title">Mark scheme</h2></div>
+      <div class="sheet-meta">${meta}</div></div><div class="ms-cols">${blocks}</div></section>`;
+  }
+
+  /* Unit review in sections (?review, when the unit sets UNIT.reviewSections): after the cover, a page
+     with the equations and a plan, then each section's one-page summary (learn) and its questions on a
+     new page, an optional Triple Science only section last, and the mark scheme.
+     reviewSections: { minutes, sections: [{ title, learn: [blocks], questions }], triple: { title, learn, questions } }.
+     The plan gives each section's marks and a time of marks + 2 minutes (reading the summary). */
+  function sectionedReview() {
+    const all = [...RS.sections, ...(RS.triple ? [Object.assign({ isTriple: true }, RS.triple)] : [])];
+    const marksIn = (x) => x.questions.reduce((s, q) => s + markOf(q), 0);
+    const combined = RS.sections.reduce((s, x) => s + marksIn(x), 0);
+    const tripleMarks = RS.triple ? marksIn(RS.triple) : 0;
+    const eqs = (U.equations || []).filter((e) => !e.triple);
+    qNum = 0;
+    const plan = compareTable({ head: ["Section", "Topic", "Marks", "Time"], cls: "plan", plainFirst: true,
+      rows: all.map((x, i) => [x.isTriple ? "Triple only" : String(i + 1), x.title, String(marksIn(x)), `${marksIn(x) + 2} min`]) });
+    const head = `<section class="lesson revision review-sheet" style="--accent:var(--violet);--accent-t:var(--violet-t)">
+      <div class="sheet-head"><div><div class="eyebrow">After ${reviewAfter}</div><h2 class="page-title">Unit review</h2></div>
+      <div class="sheet-meta">${RS.minutes || 45} minutes<br>${combined} marks${tripleMarks ? `<br>+ ${tripleMarks} Triple only` : ""}</div></div>
+      ${eqs.length ? keep(secHead("learn", "Equations") + compareTable({ head: ["In words", "In symbols", "Units"], plainFirst: true, cls: "sheet-eqs",
+        rows: eqs.map((e) => [e.words, `<strong>${e.eq}</strong>${e.ht ? " (HT)" : ""}`, e.units]) })) : ""}
+      ${keep(secHead("learn", "Plan") + plan)}</section>`;
+    const body = all.map((x, i) => {
+      const tag = x.isTriple ? `<span class="triple-tag">Triple only</span>` : "";
+      const where = x.isTriple ? "Triple Science only" : `Section ${i + 1} of ${RS.sections.length}`;
+      const qs = x.questions.map((q, j) => {
+        const html = (j ? "" : secHead("exam", x.isTriple ? "Triple only questions" : `Section ${i + 1} questions`)) + question(q);
+        if (q.newPage && j) return `<div class="new-page">${html}</div>`; // e.g. to keep a graph with its parts
+        return q.after && j ? html : keep(html);
+      }).join("");
+      return `<section class="new-page lesson review-summary" style="--accent:var(--leaf);--accent-t:var(--leaf-t)"><div class="eyebrow">${where}: read and learn</div>
+        <h2 class="page-title">${x.title}${tag}</h2>${renderBlocks(x.learn)}</section>
+        <section class="new-page lesson review-questions" style="--accent:var(--violet);--accent-t:var(--violet-t)">${qs}</section>`;
+    }).join("");
+    const qsAll = all.flatMap((x) => x.questions);
+    return head + body + markScheme(qsAll, `Total: ${combined} marks${tripleMarks ? ` + ${tripleMarks} Triple only` : ""}`);
+  }
+
   /* Revision exercises (?revision, UNIT.revision): no cover. Page 1 has the name fields and the
      equations, then the questions; the mark scheme is printed last, on a new page, in the same
      booklet. revision: { eyebrow, title (also in the footer), file (the title's suffix, default
@@ -503,8 +560,6 @@
      the marks; each top-level question or part has ms, its mark scheme entry, and an optional label ("(a)" is read from the prompt). */
   function revision() {
     const R = REVISION;
-    const partsOf = (q) => (q.after || []).filter((b) => b.t === "part");
-    const markOf = (q) => (q.marks || 0) + partsOf(q).reduce((s, p) => s + (p.marks || 0), 0);
     const total = R.questions.reduce((s, q) => s + markOf(q), 0);
     const eqs = U.equations.filter((e) => e.lesson <= (R.upTo || MAX) && !e.ht && !e.triple);
     const field = (f, cls, val) => `<div class="${cls || ""}">${f}<span>${val || ""}</span></div>`;
@@ -521,16 +576,7 @@
         if (q.newPage) return `<div class="new-page">${html}</div>`; // e.g. to keep a graph with its parts
         return q.after ? html : keep(html);
       }).join("")}</section>`;
-    const label = (p) => p.label || (/^\(([a-z]+)\)/.exec(p.p || "") || [])[0] || "";
-    // Two columns of questions, each part with its answer and marks, so the scheme fits on one page.
-    const blocks = R.questions.map((q, i) => {
-      const ps = partsOf(q);
-      const rows = (ps.length ? ps : [q]).map((p) => `<div class="ms-row"><b>${ps.length ? label(p) : ""}</b><div>${p.ms || ""}</div><span class="mk">[${p.marks || 0}]</span></div>`).join("");
-      return `<div class="ms-q"><span class="qn">${i + 1}</span>${rows}</div>`;
-    }).join("");
-    const scheme = `<section class="new-page mark-scheme"><div class="sheet-head"><div><div class="eyebrow">Answers</div><h2 class="page-title">Mark scheme</h2></div>
-      <div class="sheet-meta">Total: ${total} marks</div></div><div class="ms-cols">${blocks}</div></section>`;
-    return page + scheme;
+    return page + markScheme(R.questions, `Total: ${total} marks`);
   }
 
   // Triple Science only pages, printed in the Unit review after the exam practice.
@@ -577,7 +623,7 @@
   const bar = `<div class="screen-bar">Print preview. Booklet: ${nav}. <a href="${link(here, !answers)}">${answers ? "Student edition" : "Answer edition"}</a>. Print with Chrome, A4, headers and footers off</div>`;
   const ext = () => EXTENSION.map(extension).join("");
   book.innerHTML = bar + (REVISION ? revision() : SEL ? cover() + LESSONS.map(lesson).join("") + toolkit() + glossary() + quickAnswers()
-    : REVIEW ? cover() + review() + ext() + toolkit() + glossary()
+    : REVIEW ? cover() + (RS ? sectionedReview() : review() + ext() + toolkit() + glossary())
     : cover() + LESSONS.map(lesson).join("") + toolkit() + review() + ext() + glossary() + quickAnswers());
   document.body.appendChild(book);
 
