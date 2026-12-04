@@ -521,14 +521,37 @@ export function createKernel(r, { font } = {}) {
 
     // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
     hollow({ key, face, wall }) {
-      const base = get(key);
+      const base = get(key).clone();
       if (!base.faces[face]) throw new Error('NO_FACE');
-      const out = base.clone().shell({ thickness: wall, filter: { find: (shape) => [shape.faces[face]] } });
-      // Where the walls cannot be made (thicker than the object, or than a rounding they follow),
-      // the kernel can hand the solid back as it was instead of failing.
-      const left = r.measureVolume(out);
-      if (!(left > 0 && left < r.measureVolume(base) * (1 - 1e-9))) throw new Error('FAILED');
-      return emit(out);
+      const oc = r.getOC();
+      const kept = () => base.faces.filter((_, index) => index !== face);
+      const open = new oc.NCollection_List_TopoDS_Shape();
+      const maker = new oc.BRepOffsetAPI_MakeThickSolid();
+      try {
+        open.Append(base.faces[face].wrapped);
+        maker.MakeThickSolidByJoin(base.wrapped, open, -wall, 1e-3, oc.BRepOffset_Mode.BRepOffset_Skin, false, false, oc.GeomAbs_JoinType.GeomAbs_Arc, false);
+        if (!maker.IsDone()) throw new Error('FAILED');
+        // Walls too thick to leave a hollow between them do not always fail. The hollow can come
+        // back without one of its sides, flattened to nothing, or turned inside out, nearer the
+        // outside than the wall. So every face that stays must have made an inner face of its own,
+        // none of them flat to nothing, and none nearer a face that stays than the wall.
+        const inner = kept().flatMap((one) => {
+          const made = maker.Generated(one.wrapped);
+          const list = [];
+          for (; !made.IsEmpty(); made.RemoveFirst()) list.push(r.cast(made.First()));
+          made.delete();
+          if (!list.length) throw new Error('FAILED');
+          return list;
+        });
+        if (!inner.length || inner.some((one) => !(r.measureArea(one) > 1e-9))) throw new Error('FAILED');
+        // makeCompound deletes the faces it is given: these are not the solid's own.
+        const near = r.measureDistanceBetween(r.makeCompound(inner), r.makeCompound(kept()));
+        if (!(near > wall * (1 - 1e-3) - 1e-3)) throw new Error('FAILED');
+        return emit(r.cast(maker.Shape()));
+      } finally {
+        open.delete();
+        maker.delete();
+      }
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,

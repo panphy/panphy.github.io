@@ -84,6 +84,9 @@ Entry point: `tools/panphy3d.html`.
   out, so `meshOf` measures it from the display mesh.
 - A reshaped solid's own directions come from its display mesh (`frameOf`), which is single
   precision; turned by them, faces lie about 1e-8 off the bed's directions and a stretch fails, so
-  the kernel reads the directions again from the flat faces (`exactFrame`). Likewise `shell` can
-  return the solid as it was instead of failing, so `hollow` compares volumes.
+  the kernel reads the directions again from the flat faces (`exactFrame`).
+- Walls too thick to leave a hollow do not always fail in the kernel: the solid can come back
+  unchanged, or with a hollow turned inside out. `hollow` builds the shell itself so that it can
+  check the inner faces the kernel made (one for each face that stays, none nearer than the wall).
+  A solid with every edge chamfered cannot be hollowed at all.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
