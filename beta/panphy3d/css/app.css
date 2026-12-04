@@ -287,7 +287,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
 .text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
-.align-grid { display: grid; grid-template-columns: 18px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.align-grid { display: grid; grid-template-columns: 18px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
 .align-grid .btn-secondary { padding: 0 4px; font-size: 0.78rem; }
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }

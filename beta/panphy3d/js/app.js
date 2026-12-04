@@ -1121,6 +1121,27 @@ function alignBodies(ids, axis, at) {
   });
 }
 
+// Moves the selected objects, in the order they were selected, so that each touches the one before
+// it: on its right (x), behind it (y) or on top of it (z). The first stays where it is.
+function touchBodies(ids, axis) {
+  const i = 'xyz'.indexOf(axis);
+  const list = ids.map(body).filter(Boolean);
+  if (list.length < 2) return undefined;
+  const shift = new Map();
+  let reach = meshOf(list[0]).bbox[i + 3];
+  for (const b of list.slice(1)) {
+    const own = meshOf(b).bbox;
+    const d = reach - own[i];
+    shift.set(b.id, d);
+    reach = own[i + 3] + d;
+  }
+  return transformEach(ids, (b) => {
+    const d = [0, 0, 0];
+    d[i] = shift.get(b.id) ?? 0;
+    return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
+  });
+}
+
 function hollowBody(id, face, wall) {
   return run(async () => {
     endLive();
@@ -2217,11 +2238,15 @@ function drawRepeatPanel(root = $('menu-repeat')) {
 function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
   const go = (axis, at) => () => alignBodies(ids(), axis, at);
+  const touch = (axis) => () => touchBodies(ids(), axis);
   root.classList.add('menu-panel');
   root.replaceChildren(h('div', { class: 'align-grid' },
-    ...axisRow('x', [['Left', go('x', 0)], ['Center', go('x', 0.5)], ['Right', go('x', 1)]]),
-    ...axisRow('y', [['Front', go('y', 0)], ['Center', go('y', 0.5)], ['Back', go('y', 1)]]),
-    ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)]])));
+    ...axisRow('x', [['Left', go('x', 0)], ['Center', go('x', 0.5)], ['Right', go('x', 1)],
+      ['Touch', touch('x'), 'Put each object, in the order selected, against the right side of the one before']]),
+    ...axisRow('y', [['Front', go('y', 0)], ['Center', go('y', 0.5)], ['Back', go('y', 1)],
+      ['Touch', touch('y'), 'Put each object, in the order selected, against the back of the one before']]),
+    ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)],
+      ['Stack', touch('z'), 'Put each object, in the order selected, on top of the one before']])));
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: a list of what is folded into
