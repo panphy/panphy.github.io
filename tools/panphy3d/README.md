@@ -88,5 +88,6 @@ Entry point: `tools/panphy3d.html`.
 - Walls too thick to leave a hollow do not always fail in the kernel: the solid can come back
   unchanged, or with a hollow turned inside out. `hollow` builds the shell itself so that it can
   check the inner faces the kernel made (one for each face that stays, none nearer than the wall).
-  A solid with every edge chamfered cannot be hollowed at all.
+  A solid with every edge chamfered, text and a ball cannot be hollowed at all: walls far thinner
+  are tried to tell that (`NO_HOLLOW`) from walls that are too thick.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

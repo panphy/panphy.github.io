@@ -253,6 +253,41 @@ export function createKernel(r, { font } = {}) {
     return out;
   }
 
+  // A solid as walls of the given thickness inside its outer surface, open at one face, or null
+  // where they cannot be made.
+  function shelled(base, face, wall) {
+    const oc = r.getOC();
+    const kept = () => base.faces.filter((_, index) => index !== face);
+    const open = new oc.NCollection_List_TopoDS_Shape();
+    const maker = new oc.BRepOffsetAPI_MakeThickSolid();
+    try {
+      open.Append(base.faces[face].wrapped);
+      maker.MakeThickSolidByJoin(base.wrapped, open, -wall, 1e-3, oc.BRepOffset_Mode.BRepOffset_Skin, false, false, oc.GeomAbs_JoinType.GeomAbs_Arc, false);
+      if (!maker.IsDone()) return null;
+      // Walls too thick to leave a hollow between them do not always fail. The hollow can come
+      // back without one of its sides, flattened to nothing, or turned inside out, nearer the
+      // outside than the wall. So every face that stays must have made an inner face of its own,
+      // none of them flat to nothing, and none nearer a face that stays than the wall.
+      const inner = [];
+      for (const one of kept()) {
+        const made = maker.Generated(one.wrapped);
+        const none = made.IsEmpty();
+        for (; !made.IsEmpty(); made.RemoveFirst()) inner.push(r.cast(made.First()));
+        made.delete();
+        if (none) return null;
+      }
+      if (!inner.length || inner.some((one) => !(r.measureArea(one) > 1e-9))) return null;
+      // makeCompound deletes the faces it is given: these are not the solid's own.
+      const near = r.measureDistanceBetween(r.makeCompound(inner), r.makeCompound(kept()));
+      return near > wall * (1 - 1e-3) - 1e-3 ? r.cast(maker.Shape()) : null;
+    } catch {
+      return null;
+    } finally {
+      open.delete();
+      maker.delete();
+    }
+  }
+
   // The circle through three points: its center, the unit normal of its plane, and its radius.
   function circleThrough(p0, p1, p2) {
     const a = sub(p1, p0);
@@ -523,35 +558,11 @@ export function createKernel(r, { font } = {}) {
     hollow({ key, face, wall }) {
       const base = get(key).clone();
       if (!base.faces[face]) throw new Error('NO_FACE');
-      const oc = r.getOC();
-      const kept = () => base.faces.filter((_, index) => index !== face);
-      const open = new oc.NCollection_List_TopoDS_Shape();
-      const maker = new oc.BRepOffsetAPI_MakeThickSolid();
-      try {
-        open.Append(base.faces[face].wrapped);
-        maker.MakeThickSolidByJoin(base.wrapped, open, -wall, 1e-3, oc.BRepOffset_Mode.BRepOffset_Skin, false, false, oc.GeomAbs_JoinType.GeomAbs_Arc, false);
-        if (!maker.IsDone()) throw new Error('FAILED');
-        // Walls too thick to leave a hollow between them do not always fail. The hollow can come
-        // back without one of its sides, flattened to nothing, or turned inside out, nearer the
-        // outside than the wall. So every face that stays must have made an inner face of its own,
-        // none of them flat to nothing, and none nearer a face that stays than the wall.
-        const inner = kept().flatMap((one) => {
-          const made = maker.Generated(one.wrapped);
-          const list = [];
-          for (; !made.IsEmpty(); made.RemoveFirst()) list.push(r.cast(made.First()));
-          made.delete();
-          if (!list.length) throw new Error('FAILED');
-          return list;
-        });
-        if (!inner.length || inner.some((one) => !(r.measureArea(one) > 1e-9))) throw new Error('FAILED');
-        // makeCompound deletes the faces it is given: these are not the solid's own.
-        const near = r.measureDistanceBetween(r.makeCompound(inner), r.makeCompound(kept()));
-        if (!(near > wall * (1 - 1e-3) - 1e-3)) throw new Error('FAILED');
-        return emit(r.cast(maker.Shape()));
-      } finally {
-        open.delete();
-        maker.delete();
-      }
+      const out = shelled(base, face, wall);
+      if (out) return emit(out);
+      // Some solids cannot be hollowed however thin the walls (one with every edge chamfered, text,
+      // a ball): walls far thinner tell those from walls that are too thick.
+      throw new Error(shelled(base, face, Math.min(wall / 4, 0.05)) ? 'FAILED' : 'NO_HOLLOW');
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,
