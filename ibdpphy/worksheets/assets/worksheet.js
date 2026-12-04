@@ -131,11 +131,13 @@
       `<div class="ms-intro"><p>${fmt(notes)}</p></div>`, true);
     qnum = 0;
     T.sections.forEach((s, si) => {
+      // A section whose first question starts a new answer page starts the page with its heading.
+      if (si > 0 && questions(s)[0]?.schemeBreak) { newPage(); cont = null; }
       sectionHead(s, si, sMarks(s));
       let html = '<div class="ms-table">';
       questions(s).forEach((q, qi) => {
         qnum++;
-        if (q.schemeBreak) { put(html + '</div>'); newPage(); cont = { letter: letter(si) }; html = '<div class="ms-table">'; qi = 0; }
+        if (q.schemeBreak && qi > 0) { put(html + '</div>'); newPage(); cont = { letter: letter(si) }; html = '<div class="ms-table">'; qi = 0; }
         if (isMcq(q)) {
           html += `<div class="ms-row mcq"><span class="ms-label">${qnum}</span><span class="ms-key">${q.answer}</span><div class="ms-points">${paras(q.scheme || '')}</div></div>`;
           return;

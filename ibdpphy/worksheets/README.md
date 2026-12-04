@@ -1,6 +1,6 @@
 # DP Physics worksheets
 
-Printed classwork and revision worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers on its last page and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
+Printed practice worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers at the end and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
 
 | Path | Use |
 |---|---|
@@ -15,7 +15,7 @@ Printed classwork and revision worksheets in the IB style, one for each part of 
 ## Rules
 
 - **Scope.** A worksheet covers one part of a deck, the slides between two tinted section slides, and nothing beyond it. A part too thin for about 25 marks joins the part next to it. Name the deck, parts and slides in the comment at the top of the sheet file. Leave HL slides out of a sheet for SL + HL parts; an HL-only part gets its own sheet with `level: 'HL'` in `list.js`.
-- **Length.** Allow about 1.2–1.5 minutes per mark: a 30-minute sheet is about 20–25 marks. Set `minutes`.
+- **Length.** Practice for students to work through in their own time: about 70–80 marks, at roughly 1.2 minutes per mark (about 90 minutes). Set `minutes`. Section A has about 18 multiple-choice questions and Section B 6–8 structured questions, varied in context and in skill (calculation, explanation, graphs and data, sketching), covering every idea in the part.
 - **IB style.** Section A is multiple choice in the Paper 1A style: four options, 1 mark each. Section B is structured questions in the Paper 1B and Paper 2 style. Use IB command terms (state, outline, calculate, determine, show that, explain) and give each part its marks.
 - **Fresh questions.** Don't reuse the deck's worked examples or Quick checks. Use new contexts and numbers, check every answer with a short script, and mark error carried forward in later parts.
 - **House rules for ibdpphy.**
@@ -24,8 +24,8 @@ Printed classwork and revision worksheets in the IB style, one for each part of 
   - Write division as a fraction (`\frac{a}{b}`), never ÷; the repository checker enforces this.
   - The settled forms: *v*² − *u*² = 2*as*, Δ*U* = *Q* − *W*, terminal velocity.
   - Working in the answers starts from the data booklet equation and leaves the arithmetic until last.
-- **Answers.** Mark each marking point with (1). Keep the points short: the answers must fit on one page.
-- **Pages.** Four pages of questions and one of answers. Pages break only where the sheet file says `'break'`. The questions take an even number of pages, so the answers start a 2-up sheet of their own. The build stops on an overflowing page, an odd number of question pages or answers longer than a page; `ALLOW_OVERFLOW=1 node build.mjs <name>` prints anyway to inspect.
+- **Answers.** Mark each marking point with (1). Keep the points short. They run to several pages: put `schemeBreak: true` on the question that should start each new answer page.
+- **Pages.** About twelve pages of questions, then the answers. Pages break only where the sheet file says `'break'`. The questions take an even number of pages, so the answers start a 2-up sheet of their own. The build stops on an overflowing page or an odd number of question pages; `ALLOW_OVERFLOW=1 node build.mjs <name>` prints anyway to inspect.
 - **Footer.** Every page carries the running footer `<footer>, © PanPhy Labs. All rights reserved.` and the page number, as the GCSE workbooks do.
 
 ## Naming
@@ -49,10 +49,10 @@ It calls `Worksheet({ ... })`. Top level:
 | Field | Use |
 |---|---|
 | `header` | Running head: `DP Physics` |
-| `kind` | Right of the running head, default "Worksheet" (such as "Classwork" or "Revision") |
+| `kind` | Right of the running head, default "Worksheet"; the deck worksheets use "Practice" |
 | `title` | Shown on the first page |
 | `file` | PDF name, without `.pdf` |
-| `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Classwork` |
+| `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Practice` |
 | `endLabel` | Default "End of worksheet" |
 | `minutes` | Optional |
 | `instructions` | Paragraphs |
