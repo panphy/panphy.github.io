@@ -2185,16 +2185,6 @@ async function fontChosen(file) {
   else renderInspector();
 }
 
-// A row of buttons on one axis, each with its label: [[text, onClick, title], ...].
-function axisRow(axis, buttons) {
-  return [h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
-    ...buttons.map(([text, onClick, title]) => {
-      const button = h('button', { type: 'button', class: 'btn-secondary', title }, text);
-      button.addEventListener('click', onClick);
-      return button;
-    })];
-}
-
 // The Repeat and Align panels under their toolbar buttons, built each time one opens. Their fields
 // keep their own syncs, apart from the inspector's.
 function panel(build) {
