@@ -1,13 +1,14 @@
-const BUILD_ID = '2026-12-03T09:32:54Z';
+const BUILD_ID = '2026-12-04T14:36:53Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
-// Large files that rarely change (Collision Lab hand tracking, about 30 MB). They
-// stay in ASSETS_TO_CACHE but are stored in their own cache, kept across builds,
-// so a new build downloads them only when they are missing. Change
+// Large files that rarely change (Collision Lab hand tracking, about 30 MB, and
+// PanPhy3D's CAD kernel, about 24 MB). They stay in ASSETS_TO_CACHE but are
+// stored in their own cache, kept across builds, so a new build downloads them
+// only when they are missing. Change
 // STABLE_CACHE_VERSION whenever any of them changes; the repository checker
 // enforces this.
-const STABLE_CACHE_VERSION = 'mediapipe-0.10.32-1';
+const STABLE_CACHE_VERSION = 'mediapipe-0.10.32-replicad-1.2.1-1';
 const STABLE_CACHE = `${CACHE_PREFIX}-stable-${STABLE_CACHE_VERSION}`;
 const STABLE_ASSETS = [
   '/simulations/collision/collision_assets/models/hand_landmarker.task',
@@ -15,7 +16,11 @@ const STABLE_ASSETS = [
   '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_internal.js',
   '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_internal.wasm',
   '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_nosimd_internal.js',
-  '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_nosimd_internal.wasm'
+  '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_nosimd_internal.wasm',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js'
 ];
 const STABLE_ASSET_SET = new Set(STABLE_ASSETS);
 // Per-app content versions, stored in the precache so they survive worker restarts.
@@ -27,7 +32,14 @@ const VERIFY_SETTLE_MS = 15 * 60 * 1000;
 const VERIFY_INTERVAL_MS = 60 * 60 * 1000;
 const CORS_REQUIRED_ASSETS = new Set([
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
-  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js'
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineSegments2.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineSegmentsGeometry.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js'
 ]);
 
 const ASSETS_TO_CACHE = [
@@ -180,6 +192,53 @@ const ASSETS_TO_CACHE = [
   '/tools/panphytrack/manual/tracked-dark.webp',
   '/tools/panphytrack/manual/results-light.webp',
   '/tools/panphytrack/manual/results-dark.webp',
+  // PanPhy3D
+  '/tools/panphy3d.html',
+  '/tools/panphy3d/css/app.css',
+  '/tools/panphy3d/js/app.js',
+  '/tools/panphy3d/js/files.js',
+  '/tools/panphy3d/js/geom.js',
+  '/tools/panphy3d/js/handles.js',
+  '/tools/panphy3d/js/icons.js',
+  '/tools/panphy3d/js/kernel.js',
+  '/tools/panphy3d/js/kernel-core.js',
+  '/tools/panphy3d/js/kernel.worker.js',
+  '/tools/panphy3d/js/numpad.js',
+  '/tools/panphy3d/js/tips.js',
+  '/tools/panphy3d/js/view.js',
+  '/tools/panphy3d/fonts/dm-serif-display-400-latin.ttf',
+  '/tools/panphy3d/fonts/figtree-800-latin.ttf',
+  '/tools/panphy3d/fonts/ibm-plex-mono-600-latin.ttf',
+  '/tools/panphy3d/fonts/manrope-800-latin.ttf',
+  '/tools/panphy3d/fonts/unbounded-700-latin.ttf',
+  '/tools/panphy3d/manual.html',
+  '/tools/panphy3d/manual/manual.css',
+  '/tools/panphy3d/manual/manual.js',
+  '/tools/panphy3d/manual/box-dark.webp',
+  '/tools/panphy3d/manual/box-light.webp',
+  '/tools/panphy3d/manual/export-dark.webp',
+  '/tools/panphy3d/manual/export-light.webp',
+  '/tools/panphy3d/manual/hole-dark.webp',
+  '/tools/panphy3d/manual/hole-light.webp',
+  '/tools/panphy3d/manual/pot-hollow-dark.webp',
+  '/tools/panphy3d/manual/pot-hollow-light.webp',
+  '/tools/panphy3d/manual/pot-outline-dark.webp',
+  '/tools/panphy3d/manual/pot-outline-light.webp',
+  '/tools/panphy3d/manual/pot-pad-dark.webp',
+  '/tools/panphy3d/manual/pot-pad-light.webp',
+  '/tools/panphy3d/manual/pot-solid-dark.webp',
+  '/tools/panphy3d/manual/pot-solid-light.webp',
+  '/tools/panphy3d/manual/round-dark.webp',
+  '/tools/panphy3d/manual/round-light.webp',
+  '/tools/panphy3d/manual/text-dark.webp',
+  '/tools/panphy3d/manual/text-light.webp',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineSegments2.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineSegmentsGeometry.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineMaterial.js',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js',
+  'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js',
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js',
   '/sandboxes/panphymech.html',
   '/sandboxes/panphymech/css/app.css',
   '/sandboxes/panphymech/examples/index.json',

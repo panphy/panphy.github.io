@@ -5,13 +5,13 @@ people add too), draw a flat shape (freehand too) and pull it up, or revolve an 
 upright axis, all the way round or part way; push and pull faces, round or chamfer edges by
 dragging, type exact sizes on a number pad beside the model, hollow, mirror, align and repeat
 objects, merge, subtract and intersect, check what would not print, then export STL, 3MF or STEP.
-Entry point: `beta/panphy3d.html`.
+Entry point: `tools/panphy3d.html`.
 
 ## How it is built
 
 - **Geometry** is done by a real CAD kernel, [replicad](https://replicad.xyz) on OpenCascade
   compiled to WebAssembly, loaded from jsDelivr at pinned versions (about 6 MB on first open, then
-  cached by the browser). That is what makes exact round edges and STEP export possible. It runs in
+  kept for offline use in the service worker's stable cache). That is what makes exact round edges and STEP export possible. It runs in
   a worker (`js/kernel.worker.js`); the operations themselves are in `js/kernel-core.js`, which has
   no CDN imports so it can be run in Node against the npm packages of the same versions.
 - **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
