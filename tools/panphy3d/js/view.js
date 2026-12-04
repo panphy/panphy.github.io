@@ -66,6 +66,7 @@ export function createView(canvas) {
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
     edgeHover: lineMaterial({ linewidth: 2 }),
     bounds: lineMaterial({ linewidth: 1.1, transparent: true, opacity: 0.55 }),
+    ghostEdge: lineMaterial({ linewidth: 1.2, transparent: true, opacity: 0.55, depthWrite: false }),
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     sketch: lineMaterial({ linewidth: 2.2 }),
@@ -75,17 +76,28 @@ export function createView(canvas) {
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    overhang: new THREE.MeshBasicMaterial({ color: 0xE5484D, transparent: true, opacity: 0.62, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
+    cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
+    overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
     boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false })
   };
 
+  // Overhangs are hatched in dark and light gray stripes, which show on an object of any color.
+  // The stripes are a fixed width on the screen.
+  const stripe = { value: 14 };
+  mat.overhang.onBeforeCompile = (shader) => {
+    shader.uniforms.stripe = stripe;
+    shader.fragmentShader = `uniform float stripe;\n${shader.fragmentShader}`.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+      'vec4 diffuseColor = vec4( mix( vec3( 0.03 ), vec3( 0.82 ), step( 0.5, fract( ( gl_FragCoord.x + gl_FragCoord.y ) / stripe ) ) ), opacity );');
+  };
+
   function applyTheme() {
     const css = getComputedStyle(document.documentElement);
-    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'select', 'sketch']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
+    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
+    mat.ghostEdge.color.set(colors.ghost);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -371,6 +383,7 @@ export function createView(canvas) {
   // the model. Each solid is closed off where it is cut: its back faces mark, in the stencil
   // buffer, where the cut looks into it, and a sheet in the plane is drawn there in its color.
   const cut = new THREE.Plane();
+  const away = new THREE.Plane(); // the same plane, keeping the half that is cut away
   const capRoot = new THREE.Group();
   scene.add(capRoot);
   let section = null;
@@ -384,6 +397,11 @@ export function createView(canvas) {
         mesh.material.dispose();
       }
       body.caps = null;
+      for (const part of body.ghost || []) {
+        body.group.remove(part);
+        if (part.material !== mat.ghostEdge) part.material.dispose();
+      }
+      body.ghost = null;
     }
     for (const sheet of [...capRoot.children]) {
       capRoot.remove(sheet);
@@ -400,6 +418,8 @@ export function createView(canvas) {
     const high = (axis === 1) !== Boolean(flip);
     const normal = new THREE.Vector3().setComponent(axis, high ? 1 : -1);
     cut.set(normal, high ? -at : at);
+    away.copy(cut).negate();
+    mat.ghostEdge.clippingPlanes = [away];
     const marks = (side, op) => new THREE.MeshBasicMaterial({ side, depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true,
       stencilFunc: THREE.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op, clippingPlanes: [cut] });
     for (const body of bodies.values()) {
@@ -410,6 +430,14 @@ export function createView(canvas) {
         body.group.add(mesh);
         return mesh;
       });
+      // The half that is cut away stays as a faint shell with its edges: the object is whole,
+      // and only the view is open.
+      const shell = new THREE.Mesh(body.mesh.geometry, new THREE.MeshBasicMaterial({ color: body.color, transparent: true, opacity: 0.18, depthWrite: false, clippingPlanes: [away] }));
+      shell.renderOrder = 2000;
+      const edges = new LineSegments2(body.lines.geometry, mat.ghostEdge);
+      edges.renderOrder = 2001;
+      body.ghost = [shell, edges];
+      body.group.add(shell, edges);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1e4, 1e4), new THREE.MeshStandardMaterial({ color: new THREE.Color(body.color).multiplyScalar(0.72), roughness: 0.9, metalness: 0,
         side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
         stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }));
@@ -544,7 +572,7 @@ export function createView(canvas) {
       }
     };
     const path = (points) => new THREE.Path(points.map((p) => new THREE.Vector2(p[0], p[1])));
-    // A drawing's areas are filled, and can be tapped; a line or a shape in progress is left open.
+    // A drawing's areas are filled, and can be tapped; a shape in progress is left open.
     const parts = partsOf(sketch).filter((part) => part.outer.length >= 3);
     const open = parts.length ? null : outline2d(sketch.profile);
     let fill = null;
@@ -573,9 +601,7 @@ export function createView(canvas) {
       dot.userData.dot = true;
       group.add(dot);
     }
-    // A line is picked by how near the pointer comes to it: its points, in the world.
-    const line = open && sketch.profile.kind === 'line' ? open.map((p) => new THREE.Vector3(p[0], p[1], 0).applyMatrix4(group.matrix)) : null;
-    return { group, fill, line };
+    return { group, fill };
   }
 
   function disposeGroup(group) {
@@ -583,12 +609,11 @@ export function createView(canvas) {
     group.removeFromParent();
   }
 
-  // marked: drawings to show as the selected one is, as the lines to choose from are.
-  function setSketches(list, selectedId, marked = []) {
+  function setSketches(list, selectedId) {
     for (const entry of sketches.values()) disposeGroup(entry.group);
     sketches.clear();
     for (const sketch of list) {
-      const entry = sketchGroup(sketch, sketch.id === selectedId || marked.includes(sketch.id));
+      const entry = sketchGroup(sketch, sketch.id === selectedId);
       sketchRoot.add(entry.group);
       sketches.set(sketch.id, entry);
     }
@@ -621,6 +646,19 @@ export function createView(canvas) {
       const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.guide);
       lines.renderOrder = 4;
       guideRoot.add(lines);
+    }
+    invalidate();
+  }
+
+  // The line an object is to be cut along, drawn boldly over the model: its two ends, or null.
+  const cutLineRoot = new THREE.Group();
+  scene.add(cutLineRoot);
+  function setCutLine(ends) {
+    clearGroup(cutLineRoot);
+    if (ends) {
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]), mat.cutLine);
+      line.renderOrder = 5;
+      cutLineRoot.add(line);
     }
     invalidate();
   }
@@ -778,24 +816,7 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
-  // The drawing under (x, y): a line that passes within reach pixels, or else the nearest filled one.
-  function pickSketch(x, y, reach = 9) {
-    let best = null;
-    for (const [id, entry] of sketches) {
-      if (!entry.line) continue;
-      for (let i = 0; i + 1 < entry.line.length; i++) {
-        const sa = toScreen(entry.line[i]);
-        const sb = toScreen(entry.line[i + 1]);
-        if (sa.behind || sb.behind) continue;
-        const dx = sb.x - sa.x;
-        const dy = sb.y - sa.y;
-        const len2 = dx * dx + dy * dy;
-        const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - sa.x) * dx + (y - sa.y) * dy) / len2)) : 0;
-        const d = Math.hypot(x - (sa.x + dx * t), y - (sa.y + dy * t));
-        if (d <= reach && (!best || d < best.d)) best = { id, d, distance: camera.position.distanceTo(entry.line[i].clone().lerp(entry.line[i + 1], t)), line: true };
-      }
-    }
-    if (best) return best;
+  function pickSketch(x, y) {
     ray(x, y);
     const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
     const hit = raycaster.intersectObjects(fills, false)[0];
@@ -851,6 +872,7 @@ export function createView(canvas) {
     size.w = w;
     size.h = h;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    stripe.value = 14 * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();
@@ -888,7 +910,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setCutLine, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

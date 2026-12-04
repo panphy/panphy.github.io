@@ -7,6 +7,7 @@
   --p3-grid: #D3D9E4;
   --p3-grid-major: #A9B2C4;
   --p3-edge: #232A3A;
+  --p3-ghost: #232A3A;
   --p3-select: #F76808;
   --p3-sketch: #6D3BE0;
   --appbar-h: 56px;
@@ -23,6 +24,7 @@
   --p3-grid: #2A3040;
   --p3-grid-major: #434C61;
   --p3-edge: #06080D;
+  --p3-ghost: #C3CBDD;
   --p3-select: #FF8B3D;
   --p3-sketch: #A78BFA;
   --paper-minor: rgba(150, 175, 255, 0.03);
@@ -88,10 +90,8 @@ button, input, select { font: inherit; color: inherit; }
 .toolbar.is-compact-4 .tool-wide-4 { display: none; }
 .toolbar.is-compact .tool-more { display: block; }
 .menu-left { left: 0; right: auto; }
-.draw-bar { position: absolute; left: 50%; top: 12px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - 230px); transform: translateX(-50%); }
-.draw-bar[hidden], .line-kind[hidden] { display: none; }
-.draw-on { width: 240px; box-shadow: var(--shadow-1); }
-.line-kind { width: 180px; box-shadow: var(--shadow-1); }
+.draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
+.draw-on[hidden] { display: none; }
 .turn-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
 .turn-axes .axis { font-family: var(--font-mono); font-weight: 700; }
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
@@ -245,11 +245,13 @@ button, input, select { font: inherit; color: inherit; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .cube-home + .cube-home { margin-top: 4px; }
 /* Section view: its settings sit beside the view cube while the view is cut open. */
-.section-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
-.section-panel[hidden] { display: none; }
+.section-panel, .cut-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
+.section-panel[hidden], .cut-panel[hidden] { display: none; }
+/* Cut in two: its settings sit in the other top corner while a cut is set up. */
+.cut-panel { left: 10px; right: auto; }
+.panel-prompt { margin: 4px 0; color: var(--ink-2); font-size: 0.86rem; line-height: 1.35; }
 /* Below the choice of where to draw, when a drawing tool is in use as well. */
-.workspace:has(.draw-bar:not([hidden])) .section-panel { top: 118px; }
-.panel-more { margin-top: 6px; }
+.workspace:has(.draw-on:not([hidden])) .section-panel { top: 66px; }
 .slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
 .slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--line-strong); }
 .slider::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line-strong); }

@@ -1,4 +1,4 @@
-/* PanPhy3D drag handles: arrows and turning arcs drawn over the scene at a constant screen size.
+/* PanPhy3D drag handles: arrows, turning arcs and knobs drawn over the scene at a constant screen size.
    Lengths below are CSS pixels; each handle is scaled every frame to keep them. */
 import * as THREE from 'three';
 
@@ -6,6 +6,7 @@ const ARROW = { gap: 14, shaft: 46, head: 20, shaftRadius: 2.4, headRadius: 8.5,
 // A turning handle is a curved double arrow with a knob, outside the tips of two of the arrows.
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 88, tube: 2.4, from: 24, to: 66, knob: 6.5, head: 12, headRadius: 5.5 };
+const KNOB = 8; // a knob on its own: an end of the line to cut along
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -24,6 +25,16 @@ function arrowObject(color, withDot) {
   head.position.y = ARROW.gap + ARROW.shaft + ARROW.head / 2;
   group.add(shaft, head);
   if (withDot) group.add(new THREE.Mesh(new THREE.SphereGeometry(ARROW.dot, 16, 12), paint));
+  return group;
+}
+
+// A knob with a pale rim, so it shows on an object of any color.
+function knobObject(color) {
+  const group = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.SphereGeometry(KNOB + 2, 20, 14), material('#FFFFFF'));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(KNOB, 20, 14), material(color));
+  knob.renderOrder = 1;
+  group.add(rim, knob);
   return group;
 }
 
@@ -57,7 +68,8 @@ export function createHandles(view) {
   let activeId = null;
 
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
-  //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }]
+  //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
+  //        [{ id, kind: 'knob', origin, color }]
   function set(list) {
     const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot);
     // A drag sets the same handles again on every pointer event: they are kept and only moved.
@@ -73,7 +85,7 @@ export function createHandles(view) {
       }
     }
     items = list.map((item, i) => {
-      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : arrowObject(item.color, item.dot);
+      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color) : arrowObject(item.color, item.dot);
       if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
       return { ...item, object };
@@ -141,6 +153,10 @@ export function createHandles(view) {
         }
         distance = distanceToPath(x, y, points);
         reach = touch ? 22 : 10;
+      } else if (item.kind === 'knob') {
+        const at = view.toScreen(item.origin);
+        distance = at.behind ? Infinity : Math.hypot(x - at.x, y - at.y) - 6; // a knob wins a tie
+        reach = touch ? 18 : 8;
       } else {
         // grip: the fraction of the shaft, from its foot, that does not grab the arrow.
         const from = view.toScreen(item.origin.clone().addScaledVector(item.dir, (ARROW.gap + (item.grip || 0) * ARROW.shaft) * scale));
