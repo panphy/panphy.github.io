@@ -100,8 +100,7 @@ window.DeckFigures.add(P => {
       // The car, drawn pointing along +x and turned onto the tangent.
       const tire = (x, y) => `<rect x="${x - 17}" y="${y - 8}" width="34" height="16" rx="4" style="fill:var(--text-main)"/>`;
       const car = tire(-36, -40) + tire(36, -40) + tire(-36, 40) + tire(36, 40)
-        + `<rect x="-68" y="-34" width="136" height="68" rx="16" style="fill:color-mix(in srgb, var(--brand-accent-strong) 22%, var(--viewer-bg));stroke:var(--brand-accent-strong);stroke-width:3"/>`
-        + `<rect x="10" y="-26" width="26" height="52" rx="6" style="fill:none;stroke:var(--brand-accent-strong);stroke-width:2.5"/>`;
+        + `<rect x="-68" y="-34" width="136" height="68" rx="16" style="fill:color-mix(in srgb, var(--brand-accent-strong) 22%, var(--viewer-bg));stroke:var(--brand-accent-strong);stroke-width:3"/>`;
       s += `<g transform="translate(${f(p[0])} ${f(p[1])}) rotate(${-(deg + 90)}) scale(${K})">${car}</g>`;
       const rot = (x, y) => { const a = -(deg + 90) * TURN; x *= K; y *= K; return [p[0] + x * Math.cos(a) - y * Math.sin(a), p[1] + x * Math.sin(a) + y * Math.cos(a)]; };
       // Friction acts where each tire meets the road, towards the center.
