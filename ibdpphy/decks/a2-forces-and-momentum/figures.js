@@ -77,9 +77,11 @@ window.DeckFigures.add(P => {
       let s = circle(...c, r) + dot(...c);
       s += dashed(`M${p.map(f)} H600`) + dashed(`M${p.map(f)} V${top[1]}`) + dashed(P.through(spiral));
       s += label(586, 300, 'A') + label(p[0] + 30, 70, 'B', '', 'start') + label(spiral[20][0] - 18, spiral[20][1] + 8, 'C', '', 'end');
-      s += `<g class="a2-string"><line x1="${c[0]}" y1="${c[1]}" x2="${f(p[0])}" y2="${f(p[1])}" class="cable"/></g>`;
+      // The click whirls the ball round three times (.a2-whirl turns about the center), then the
+      // string goes and the ball carries on along B at the same speed.
       s += `<g class="step k1"><line class="a2-trace" x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(top[0])}" y2="${f(top[1] + 20)}" style="stroke:var(--brand-accent);stroke-width:6;stroke-linecap:round"/></g>`;
-      s += `<g class="a2-flyer" style="--fy:${f(p[1] - top[1] - 20)}px">${body(top[0], top[1] + 20, 20)}</g>`;
+      s += `<g class="a2-whirl" style="transform-origin:${c[0]}px ${c[1]}px"><g class="a2-string"><line x1="${c[0]}" y1="${c[1]}" x2="${f(p[0])}" y2="${f(p[1])}" class="cable"/></g>`;
+      s += `<g class="a2-flyer" style="--fy:${f(p[1] - top[1] - 20)}px">${body(top[0], top[1] + 20, 20)}</g></g>`;
       s += text(c[0], c[1] + 48, 'center', 'lbl', 'middle', 'style="font-size:40px"');
       return svg('10 30 620 490', s, 'Seen from above, a ball on a string moves round a circle. Three possible paths after the string is cut start from the ball: A straight outwards along the radius, B straight along the tangent, and C curving round in a wider circle. When the string is cut the ball moves along the tangent, B');
     },
