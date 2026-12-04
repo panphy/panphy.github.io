@@ -2728,12 +2728,21 @@ function buildShapes() {
     }
     return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);
   }));
-  // The rail has no scrollbar: its edge fades where there are more shapes to scroll to.
+  // The rail has no scrollbar: its edge fades, with a chevron, where there are more shapes to scroll to.
   const rail = $('shape-list');
+  const up = document.querySelector('.rail-more-up');
+  const down = document.querySelector('.rail-more-down');
   const fade = () => {
-    rail.classList.toggle('more-above', rail.scrollTop > 2);
-    rail.classList.toggle('more-below', rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2);
+    const above = rail.scrollTop > 2;
+    const below = rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2;
+    rail.classList.toggle('more-above', above);
+    rail.classList.toggle('more-below', below);
+    up.hidden = !above;
+    down.hidden = !below;
   };
+  for (const button of [up, down]) {
+    button.addEventListener('click', () => rail.scrollBy({ top: Number(button.dataset.dir) * rail.clientHeight * 0.7, behavior: 'smooth' }));
+  }
   rail.addEventListener('scroll', fade, { passive: true });
   new ResizeObserver(fade).observe(rail);
 }
