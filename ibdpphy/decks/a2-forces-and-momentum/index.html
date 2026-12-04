@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/deck.css?v=20261122d">
   <link rel="stylesheet" href="../assets/readable.css?v=20261122d">
-  <link rel="stylesheet" href="figures.css?v=20261130">
+  <link rel="stylesheet" href="figures.css?v=20261204">
   <link rel="stylesheet" href="../assets/deck-notes.css?v=20261118n">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
@@ -1589,14 +1589,21 @@
       <section class="slide" data-title="What if the string is cut?">
         <p class="eyebrow">A ball whirled on a string</p>
         <h2>What if the string is cut<span>?</span></h2>
-        <div class="stack center" style="gap: 26px;">
+        <div class="stack" style="gap: 22px;">
           <div class="cards" style="grid-template-columns: 1fr 1fr 1fr;">
             <div class="card"><p class="eyebrow">A</p><h3>Straight outwards</h3><p>Away from the center</p></div>
             <div class="card"><p class="eyebrow">B</p><h3>Along the tangent</h3><p>The way it was moving</p></div>
             <div class="card"><p class="eyebrow">C</p><h3>Keeps curving</h3><p>In a wider circle</p></div>
           </div>
-          <div class="idea step"><b>B</b>: with no resultant force it moves in a straight line, by the first law.</div>
-          <div class="idea step">“Centrifugal force”? No outward force acts on the ball. Only the inward pull of the string, and it has gone.</div>
+          <div class="split fig-first" style="flex: 1; min-height: 0; grid-template-columns: 1.5fr 1fr;">
+            <div class="panel">
+              <div class="fig" data-fig="a2-cut" data-controls="off"></div>
+            </div>
+            <div class="stack">
+              <div class="idea step"><b>B</b>: with no resultant force it moves in a straight line, by the first law.</div>
+              <div class="idea step">“Centrifugal force”? No outward force acts on the ball. Only the inward pull of the string, and it has gone.</div>
+            </div>
+          </div>
         </div>
         <div class="slide-foot"><span>A.2 FORCES AND MOMENTUM, SL + HL</span><span data-page></span></div>
         <aside class="revision-note" hidden>
@@ -1615,18 +1622,20 @@
       <section class="slide" data-title="Circular motion: a car on a bend">
         <p class="eyebrow">Worked example: horizontal circle</p>
         <h2>How fast can a car take a bend<span>?</span></h2>
-        <div class="split even">
+        <div class="split">
           <div class="work">
             <span class="say">Level road, radius 50 m, \(\mu_\mathrm{s} = 0.80\)</span>
             <span class="step">Friction provides the centripetal force</span>
             <span class="step">Most friction: \(\mu_\mathrm{s} F_\mathrm{N} = \mu_\mathrm{s} mg\)</span>
             <span class="step">\(\dfrac{mv^{2}}{r} = \mu_\mathrm{s} mg\)</span>
-          </div>
-          <div class="work step">
-            <span class="say">The mass cancels</span>
+            <span class="say step">The mass cancels</span>
             <span class="step">\(v = \sqrt{\mu_\mathrm{s} g r}\)</span>
             <span class="step">\(v = \sqrt{0.80 \times 9.8 \times 50}\)</span>
             <span class="step">\(v = \class{res}{20 \,\mathrm{m} \,\mathrm{s}^{-1}}\)</span>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>SEEN FROM ABOVE</span></div>
+            <div class="fig" data-fig="a2-bend"></div>
           </div>
         </div>
         <div class="slide-foot"><span>A.2 FORCES AND MOMENTUM, SL + HL</span><span data-page></span></div>
@@ -1827,7 +1836,7 @@
   <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
 
   <script src="../assets/figures.js?v=20261122d"></script>
-  <script src="figures.js?v=20261130"></script>
+  <script src="figures.js?v=20261204"></script>
   <script src="../assets/deck-math.js?v=20261122e"></script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
   <script src="../assets/deck-notes.js"></script>
