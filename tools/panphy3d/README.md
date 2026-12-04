@@ -46,13 +46,17 @@ Entry point: `tools/panphy3d.html`.
 
 - The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`).
   Keep the manual in step with the interface: its steps name tiles, tools and fields.
+- Meshing is the slow part of most operations, above all for curved solids such as revolves, so a
+  move or turn does not mesh again: the kernel's `place` only relocates the shape, and the app
+  moves the display mesh it already has (`placed` in `js/app.js`).
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
 - A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
-  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled.
+  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled. An
+  outline of both corners and curves lists each curve's range of points in `runs`.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
   anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin

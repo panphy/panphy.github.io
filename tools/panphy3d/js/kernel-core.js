@@ -94,8 +94,9 @@ export function createKernel(r, { font } = {}) {
   // An outline beside the z axis, revolved about it by angle degrees, starting on the +x side and
   // turning counterclockwise seen from above. pts are [distance from the axis, height]. An open
   // outline is joined to the axis at both ends; a closed one makes a ring. smooth: the points are
-  // a freehand curve, not corners.
-  function revolved({ pts, closed, smooth, angle }) {
+  // a freehand curve, not corners. runs: in an outline of both, [first, last] index of each
+  // stretch of points that is a curve; the other points are corners joined by straight lines.
+  function revolved({ pts, closed, smooth, runs, angle }) {
     const place = ([radius, z]) => [radius, 0, z];
     const edges = [];
     const line = (a, b) => {
@@ -104,7 +105,16 @@ export function createKernel(r, { font } = {}) {
     const first = pts[0];
     const last = pts[pts.length - 1];
     if (smooth) edges.push(smoothCurve(pts.map(place), closed));
-    else for (let i = 0; i + 1 < pts.length; i++) line(pts[i], pts[i + 1]);
+    else {
+      const curves = new Map((runs || []).map(([from, to]) => [from, to]));
+      for (let i = 0; i + 1 < pts.length;) {
+        const to = curves.get(i);
+        if (to > i) {
+          edges.push(smoothCurve(pts.slice(i, to + 1).map(place), false));
+          i = to;
+        } else line(pts[i], pts[++i]);
+      }
+    }
     if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
       if (!(closed && smooth)) line(last, first);
     } else {
@@ -130,6 +140,27 @@ export function createKernel(r, { font } = {}) {
       else if (step.m) out = out.mirror(step.m.normal, step.m.origin);
     }
     return out;
+  }
+
+  // A rigid move (turns and moves only) as a new location on the same geometry, rather than a
+  // copy of it.
+  function relocated(shape, steps) {
+    const oc = r.getOC();
+    const total = new oc.gp_Trsf();
+    for (const step of steps) {
+      const one = new r.Transformation();
+      if (step.t) one.translate(step.t);
+      else one.rotate(step.r.angle, step.r.center, step.r.axis);
+      total.PreMultiply(one.wrapped);
+      one.delete();
+    }
+    const where = new oc.TopLoc_Location(total);
+    try {
+      return r.cast(shape.wrapped.Moved(where, false));
+    } finally {
+      where.delete();
+      total.delete();
+    }
   }
 
   function drawing(profile) {
@@ -483,6 +514,17 @@ export function createKernel(r, { font } = {}) {
 
     xform({ key, steps }) {
       return emit(transformed(get(key), steps));
+    },
+
+    // A rigid move that returns only the new key and box: the caller moves the display mesh it
+    // already has, since meshing a curved solid again can take a second or more.
+    place({ key, steps }) {
+      if (!steps.every((step) => step.t || step.r)) throw new Error('NOT_RIGID');
+      const next = nextKey++;
+      const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
+      shapes.set(next, shape);
+      const bounds = boundsOf(shape);
+      return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
     },
 
     free({ keys }) {
