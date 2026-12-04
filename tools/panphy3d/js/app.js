@@ -39,6 +39,10 @@ const PRIM_FIELDS = {
 // sizes (a partial revolve is not, nor is text).
 const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism'];
 const SNAPS = [0, 0.1, 0.5, 1, 5];
+// Nozzle widths in millimeters. A wall needs about two lines of plastic, so a push into a face
+// stops when twice the nozzle is left behind it.
+const NOZZLES = [0.2, 0.4, 0.6, 0.8];
+const thinnest = () => 2 * state.nozzle;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
 const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
@@ -73,6 +77,7 @@ const state = {
   tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect
   multi: false,
   snap: 1,
+  nozzle: 0.4,
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
   revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
@@ -601,7 +606,7 @@ function beginLive() {
   if (state.live) return state.live;
   const s = state.sel;
   let live;
-  if (s.type === 'face' && s.planar) live = { kind: 'pull', bodyId: s.bodyId };
+  if (s.type === 'face' && s.planar) live = { kind: 'pull', bodyId: s.bodyId, wall: G.wallBehind(payloads.get(s.key), s.face, s.n) };
   else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = state.doc.sketches.find((k) => k.id === s.id);
@@ -636,12 +641,29 @@ function liveLabel(live, value) {
 }
 
 // Asks for the operation at a new value. Only the newest request is worth running.
+// A push into a face stops where the wall behind it would become too thin to print.
+// Returns whether it was stopped.
 function liveSet(value) {
   const live = beginLive();
-  if (!live) return;
-  live.want = value;
+  if (!live) return false;
+  const floor = pullFloor(live);
+  live.thin = value < floor;
+  const target = live.thin ? floor : value;
+  // Held against the stop, a drag asks again and again for the same push.
+  if (live.thin && target === live.value && live.want === null && !live.busy) return true;
+  live.want = target;
   if (!live.busy) pump(live);
+  return live.thin;
 }
+
+// The deepest a push into the selected face may go: to twice the nozzle from the far side, and
+// not at all into a wall that is already thinner. Rounded toward the face to stay clear of it.
+function pullFloor(live) {
+  if (live.kind !== 'pull' || !Number.isFinite(live.wall)) return -Infinity;
+  return -Math.max(0, Math.floor((live.wall - thinnest()) * 1000 + 1e-6) / 1000);
+}
+
+const TOO_THIN = 'Too thin to print';
 
 async function pump(live) {
   live.busy = true;
@@ -663,7 +685,7 @@ async function pump(live) {
       tellReshaped(live.base, state.doc);
       refresh();
       collect();
-      if (label.text) setLabel(liveLabel(live, value));
+      if (label.text) setLabel(live.thin ? TOO_THIN : liveLabel(live, value), null, live.thin);
     } catch (error) {
       if (state.live !== live) break;
       const why = live.kind === 'fillet' ? 'Too large for this edge' : error.message === 'EMPTY' ? 'Nothing would be left' : 'Not possible here';
@@ -698,7 +720,7 @@ function settle(live) {
 
 // A typed value: set and written into the history.
 function setLive(value) {
-  liveSet(value);
+  if (liveSet(value)) toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
   liveCommit();
 }
 
@@ -1854,7 +1876,9 @@ function opGesture(handle, start) {
       if (rounding) next = Math.max(0, next);
       if (next === value) return;
       value = next;
-      setLabel(liveLabel(beginLive(), value));
+      const live = beginLive();
+      const thin = live && next < pullFloor(live);
+      setLabel(thin ? TOO_THIN : liveLabel(live, value), null, thin);
       liveSet(value);
     },
     end() {
@@ -2340,6 +2364,20 @@ function drawRoundPanel(root = $('menu-round')) {
   draw();
 }
 
+// Settings that belong to the printer rather than to what is selected.
+function drawSettingsPanel(root = $('menu-settings')) {
+  const { children, sync } = panel(() => [
+    h('h3', { class: 'icard-label', html: 'Nozzle (<span class="nocase">mm</span>)', title: 'A push into a face stops when twice this is left behind it' }),
+    segmented(NOZZLES.map((value) => [value, G.fmt(value)]), () => state.nozzle, (value) => {
+      state.nozzle = value;
+      sync();
+      scheduleSave();
+    }, 'seg-mono')
+  ]);
+  root.replaceChildren(...children);
+  sync();
+}
+
 function roundAll(ids) {
   return run(async () => {
     endLive();
@@ -2803,6 +2841,7 @@ async function modelData() {
     name: state.name,
     bed: doc.bed,
     snap: state.snap,
+    nozzle: state.nozzle,
     bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
     sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host) }))
   };
@@ -2843,7 +2882,7 @@ function cleanModel(data) {
     return (f.kind === 'poly' || f.kind === 'free') && Array.isArray(f.pts) && f.pts.length >= 3 && f.pts.length <= 500 && f.pts.every((pt) => isPoint(pt, 2));
   }).map((k) => ({ plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: k.profile, host: Number.isInteger(k.host) ? k.host : -1 }));
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
-  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, bodies, sketches };
+  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
 }
 
 async function loadModel(data, record, fallbackName = MODEL_NAME) {
@@ -2861,6 +2900,7 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
   }
   colorCount = Math.max(colorCount, bodies.length);
   state.snap = model.snap;
+  state.nozzle = model.nozzle;
   state.name = model.name || fallbackName;
   state.sel = NONE;
   inspectorKey = null;
@@ -2941,7 +2981,8 @@ function exportModel(kind) {
 // ---------- Wiring ----------
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
-  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more']];
+  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
+  ['btn-settings', 'menu-settings']];
 // Returns whether a menu was open.
 function closeMenus() {
   let was = false;
@@ -2955,7 +2996,8 @@ function closeMenus() {
 
 function wireMenus() {
   const close = closeMenus;
-  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu };
+  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
+    'menu-settings': () => drawSettingsPanel() };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
