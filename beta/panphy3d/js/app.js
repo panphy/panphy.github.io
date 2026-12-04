@@ -2708,6 +2708,32 @@ function updateChrome() {
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
+// A list with no scrollbar fades, with a chevron, at each edge that has more to scroll to.
+// The chevrons are the list's siblings; new or resized children update them too.
+function scrollHints(list) {
+  const up = list.parentElement.querySelector('.more-up');
+  const down = list.parentElement.querySelector('.more-down');
+  const update = () => {
+    const above = list.scrollTop > 2;
+    const below = list.scrollTop + list.clientHeight < list.scrollHeight - 2;
+    list.classList.toggle('more-above', above);
+    list.classList.toggle('more-below', below);
+    up.hidden = !above;
+    down.hidden = !below;
+  };
+  for (const button of [up, down]) {
+    button.addEventListener('click', () => list.scrollBy({ top: Number(button.dataset.dir) * list.clientHeight * 0.7, behavior: 'smooth' }));
+  }
+  list.addEventListener('scroll', update, { passive: true });
+  const resize = new ResizeObserver(update);
+  resize.observe(list);
+  new MutationObserver(() => {
+    for (const child of list.children) resize.observe(child);
+    update();
+  }).observe(list, { childList: true });
+  for (const child of list.children) resize.observe(child);
+}
+
 function buildShapes() {
   const groups = [['Draw', DRAWS, true], ['Solids', SOLIDS, false]];
   $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
@@ -2728,23 +2754,7 @@ function buildShapes() {
     }
     return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);
   }));
-  // The rail has no scrollbar: its edge fades, with a chevron, where there are more shapes to scroll to.
-  const rail = $('shape-list');
-  const up = document.querySelector('.rail-more-up');
-  const down = document.querySelector('.rail-more-down');
-  const fade = () => {
-    const above = rail.scrollTop > 2;
-    const below = rail.scrollTop + rail.clientHeight < rail.scrollHeight - 2;
-    rail.classList.toggle('more-above', above);
-    rail.classList.toggle('more-below', below);
-    up.hidden = !above;
-    down.hidden = !below;
-  };
-  for (const button of [up, down]) {
-    button.addEventListener('click', () => rail.scrollBy({ top: Number(button.dataset.dir) * rail.clientHeight * 0.7, behavior: 'smooth' }));
-  }
-  rail.addEventListener('scroll', fade, { passive: true });
-  new ResizeObserver(fade).observe(rail);
+  scrollHints($('shape-list'));
 }
 
 function fitView() {
@@ -3092,6 +3102,7 @@ function wireKeys() {
 async function start() {
   for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
   buildShapes();
+  scrollHints($('inspector-body'));
   buildCube();
   wireMenus();
   wireToolbar();
