@@ -20,8 +20,8 @@ Producing evidence that convinces people who were not there. Over eight lessons 
 | `index.html` | Student hub, linked from the GCSE landing page: the workbook parts, the review, their answers, the slide deck and the four Preps | Share its address with students |
 | `pdf/Y09 - Unit 01 - Work Like a Physicist (Part 1).pdf`, `(Part 2)`, `(Part 3)` | The A4 student workbook in three booklets: Lessons 1–2, 3–5 and 6–8. Each part has a cover listing its lessons, the lessons with diagrams for revision, the Physicist's toolkit, key words and quick answers | Print double-sided; hand out each part as you reach it |
 | `pdf/… (Ans).pdf` | Each part with answers filled in, so page numbers match; practical tasks show sample results from the deck | Mark with it, or let students self-check |
-| `pdf/… (Unit Review).pdf`, `… (Unit Review) (Ans).pdf` | Unit review after Lesson 8: 40 marks of mixed AQA-style questions, the toolkit and all the key words; the answer edition has the same pages with a mark scheme | Set after Lesson 8, in class or at home |
-| `workbook.html`, `assets/`, `build-pdfs.sh` | Editable source of the workbook parts, the Unit review and their answer editions (HTML, CSS, JavaScript) | Edit `assets/lessons-*.js` or `review.js`, then run `sh build-pdfs.sh`. See [Workbook source](#workbook-source) |
+| `pdf/… (Unit Review).pdf`, `… (Unit Review) (2-up).pdf` | Unit review after Lesson 8: five sections, each a one-page summary to read and learn and a page of AQA-style questions (40 marks), with the mark scheme on the last page; the 2-up copy prints two pages to a landscape sheet | Set after Lesson 8, in class or at home |
+| `workbook.html`, `assets/`, `build-pdfs.sh` | Editable source of the workbook parts, their answer editions and the Unit review (HTML, CSS, JavaScript) | Edit `assets/lessons-*.js` or `review-sections.js`, then run `sh build-pdfs.sh`. See [Workbook source](#workbook-source) |
 | `prep/` | Four one-page Prep (homework) sheets, one per two lessons, each out of 10, with answer editions (`pdf/`); the hub links the sheets, not the answer editions | Set after Lessons 2, 4, 6 and 8. Edit `prep/content.js`, then rebuild; see [`../../assets/prep/README.md`](../../assets/prep/README.md) |
 | `lesson-plans/` | The seven lesson plans (`pdf/… - Lesson Plan 01.pdf` to `… - Lesson Plan 07-08.pdf`) and their editable source | Read the PDFs before teaching; they are the detail behind each lesson. Edit `lesson-plans/source/*.md`, then run `sh build-pdfs.sh`. See `lesson-plans/README.md` |
 
@@ -143,7 +143,7 @@ Three parts, one per stage of the unit: Lessons 1–2 (the language), 3–5 (tec
 
 ## Workbook source
 
-The workbook source prints three parts, the Unit review and an answer edition of each with the same page numbers into `pdf/`. It uses the shared GCSE workbook renderer ([`../../assets/workbook/README.md`](../../assets/workbook/README.md)); this unit's settings, cover drawing, case-study panel and Physicist's toolkit are in `assets/book.js`.
+The workbook source prints three parts with an answer edition of each with the same page numbers, and the Unit review with its 2-up copy, into `pdf/`. It uses the shared GCSE workbook renderer ([`../../assets/workbook/README.md`](../../assets/workbook/README.md)); this unit's settings, cover drawing, case-study panel and Physicist's toolkit are in `assets/book.js`.
 
 The student hub, `index.html`, uses `/gcsephy/assets/workbook-hub.css`, shared by all six workbook hubs. That stylesheet does not affect the printed workbooks.
 
@@ -154,10 +154,11 @@ The student hub, `index.html`, uses `/gcsephy/assets/workbook-hub.css`, shared b
 | `workbook.html` | Print preview: `?part=1` (2, 3) for one part as printed, `&answers` for the answer edition, `?review` for the Unit review; with no part, the whole booklet. The parts are `parts` in `assets/book.js` and `PARTS` in `build-pdfs.sh` |
 | `assets/lessons-a.js`, `lessons-b.js`, `lessons-c.js` | Lessons 1–2, 3–5 and 6–8: all the words, questions and answers. Lessons 7–8 are one entry (`n: 7, last: 8`) |
 | `assets/content.js` | Joins the lessons; holds the key words and the “phrases that pick up marks” (each tagged with its lesson) and the Physicist's toolkit |
-| `assets/review.js` | Unit review questions (`window.UNIT.review`), 40 marks, in the Exam corner format; `part: true` continues a question without a new number |
+| `assets/review.js` | The earlier Unit review questions (`window.UNIT.review`), with answers in `a`; `review-sections.js` reuses them |
+| `assets/review-sections.js` | The Unit review (`UNIT.reviewSections`): five one-page summaries, each followed by a page of questions with their mark scheme entries (`ms`), 40 marks |
 | `assets/book.js` | Settings for the shared renderer: file names, parts, cover, the lesson case-study panel and the Physicist's toolkit. No MathJax: maths is plain text, with ÷ |
 | `assets/figures.js`, `figures.css` | Line drawings for the workbook. Sample data match the teaching deck |
-| `build-pdfs.sh` | Rebuilds the three parts, the Unit review and their answer editions into `pdf/` with headless Chrome (`ONLY_PART=2` for one part, `ONLY_REVIEW=1` for the review), then shrinks each with Ghostscript (`gcsephy/assets/compress-pdfs.sh`), and warns if an answer edition's page count differs from its student edition |
+| `build-pdfs.sh` | Rebuilds the three parts and their answer editions, and the Unit review and its 2-up copy, into `pdf/` with headless Chrome (`ONLY_PART=2` for one part, `ONLY_REVIEW=1` for the review), then shrinks each with Ghostscript (`gcsephy/assets/compress-pdfs.sh`), and warns if an answer edition's page count differs from its student edition |
 | `index.html` | Student hub linking the parts, the review, their answers, the slide deck and the four Preps (`prep/`) |
 
 ### Editing

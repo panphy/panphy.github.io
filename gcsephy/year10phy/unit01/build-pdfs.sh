@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild the workbook PDFs (three part booklets, the Unit review and their answer editions, and the
+# Rebuild the workbook PDFs (three part booklets and their answer editions, and the Unit review, the
 # Revision exercises and the Test revision, each one PDF with its mark scheme on the last page and a landscape 2-up copy)
 # from workbook.html with headless Chrome. The lesson plans have their own script in lesson-plans/.
 # Serve the repository root first:  python3 -m http.server 8000
@@ -54,7 +54,11 @@ part() { # number (as parts in assets/book.js)
 
 ONLY="$*"
 for n in 1 2 3; do part "$n"; done
-booklet review "$NAME (Unit Review)" "review" "Unit Review"
+# The Unit review has its mark scheme on the last page, so it has no answer edition; it also gets a 2-up copy.
+if wanted review; then
+  pdf "$OUT/$NAME (Unit Review).pdf" "$BASE/workbook.html?review" "Unit Review"
+  sh "$(dirname "$0")/../../assets/two-up.sh" "$OUT/$NAME (Unit Review).pdf" "$OUT/$NAME (Unit Review) (2-up).pdf"
+fi
 if wanted revision; then
   pdf "$OUT/$NAME (Revision Exercises).pdf" "$BASE/workbook.html?revision" "Revision Exercises"
   # A landscape copy with two pages on each A4 sheet (pdfjam, from TeX Live).

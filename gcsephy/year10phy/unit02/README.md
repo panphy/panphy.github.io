@@ -1,6 +1,6 @@
 # Particle Model of Matter — Year 10 workbook, deck and Preps
 
-Eight 50-minute lessons over four weeks for AQA GCSE Physics 4.3 and Combined Science: Trilogy 6.3, with specific heat capacity and its required practical from 4.1.1.3 / 6.1.1.3 (the Year 9 Energy unit leaves them for this unit). The pack is a teaching deck, a workbook in five booklets (three parts and one for each required practical), a Unit review, answer editions, a teacher guide and four Preps. There is no companion website.
+Eight 50-minute lessons over four weeks for AQA GCSE Physics 4.3 and Combined Science: Trilogy 6.3, with specific heat capacity and its required practical from 4.1.1.3 / 6.1.1.3 (the Year 9 Energy unit leaves them for this unit). The pack is a teaching deck, a workbook in five booklets (three parts and one for each required practical), a Unit review with its mark scheme on the last page, answer editions, a teacher guide and four Preps. There is no companion website.
 
 **Address:** <https://panphy.app/gcsephy/year10phy/unit02/>
 
@@ -21,7 +21,7 @@ The student hub uses `/gcsephy/assets/workbook-hub.css`, shared by all six workb
 
 The Scheme of Work lists P3.1 particle model and motion in gases, P3.2 density and P3.3 internal energy and changes of state for weeks 1–2, then P3.4 specific latent heat and P3.5 specific heat capacity for weeks 3–4. Lessons follow that order; with a full lesson for each required practical, Lesson 5 (P3.3) opens week 3.
 
-**Triple Science only.** Pressure and volume (4.3.3.2, p V = constant) and doing work on a gas (4.3.3.3) are not in Combined Science. They are deck slides 48–53, after the Key words slide, and the two extension pages at the end of the Unit review; a Triple class needs one extra lesson. Nothing else in the unit is Physics only, and Higher-tier content is not marked.
+**Triple Science only.** Pressure and volume (4.3.3.2, p V = constant) and doing work on a gas (4.3.3.3) are not in Combined Science. They are deck slides 48–53, after the Key words slide, and the Triple only section at the end of the Unit review; a Triple class needs one extra lesson. Nothing else in the unit is Physics only, and Higher-tier content is not marked.
 
 **Specific heat capacity practical.** The lab sheet measures the energy supplied with an ammeter, a voltmeter and a stopwatch (E = V I t, from Electric Circuits) and shows the joulemeter as the alternative. Its sample results (1.00 kg of aluminium, 12.0 V, 4.0 A, 600 s, 20.0 °C to 49.0 °C) give 993 J/kg °C from the totals and 940 J/kg °C from the gradient; the deck's results slide (43) and `shcGraph` in the deck's `figures.js` use the same numbers, so change them together.
 
@@ -29,12 +29,13 @@ The Scheme of Work lists P3.1 particle model and motion in gases, P3.2 density a
 
 | Path | Use |
 |---|---|
-| `index.html` | Student page linking the six booklets (in teaching order), their answer editions and the four Preps (not their answers). Its `BOOKLETS` list holds each booklet's page count: update it after a rebuild changes one |
-| `pdf/` | `Y10 - Unit 02 - Particle Model of Matter (Part 1).pdf`: Part 1 (Lessons 1–2), Part 2 (Lessons 3 and 5), Part 3 (Lessons 6–7), one booklet for each required practical (`(Lesson 04)`, `(Lesson 08)`), the `(Unit Review)`, an `(Ans)` edition of each with the same page numbers |
+| `index.html` | Student page linking the six booklets (in teaching order), their answer editions (the Unit review's 2-up copy instead) and the four Preps (not their answers). Its `BOOKLETS` list holds each booklet's page count: update it after a rebuild changes one |
+| `pdf/` | `Y10 - Unit 02 - Particle Model of Matter (Part 1).pdf`: Part 1 (Lessons 1–2), Part 2 (Lessons 3 and 5), Part 3 (Lessons 6–7), one booklet for each required practical (`(Lesson 04)`, `(Lesson 08)`), an `(Ans)` edition of each with the same page numbers, and the `(Unit Review)` with its `(2-up)` copy |
 | `workbook.html` | PDF source: `?part=1`…`3` (`parts` in `assets/book.js`), `?lesson=4` or `8`, or `?review`, add `&answers`; with none it previews the whole unit. `?lesson=N` still previews any single lesson |
 | `lesson-plans/` | One lesson plan per lesson (`pdf/… - Lesson Plan 01.pdf` to `08`), not linked from any page. `plan.html` renders them from the lesson files, `assets/plans-data.js` and `assets/plans.js` (`?lesson=N` for one plan, with none an overview and every plan); `build-pdfs.sh` there rebuilds them |
 | `assets/lessons-1-4.js`, `lessons-5-8.js` | The lessons: all the words and questions |
-| `assets/reference.js` | Equation toolkit, key words, Unit review and the Triple Science only extension pages; builds `window.UNIT` |
+| `assets/reference.js` | Equation toolkit, key words, the earlier Unit review questions and the Triple Science only extension pages; builds `window.UNIT` |
+| `assets/review-sections.js` | The Unit review (`UNIT.reviewSections`): five one-page summaries, each with a page of questions (39 marks), and pressure and volume of gases (Triple only, 10 marks); the mark scheme prints on the last page |
 | `assets/plans-data.js`, `assets/plans.js` | Teacher notes for each lesson, and their renderer (used by `lesson-plans/`) |
 | `assets/book.js` | Settings for the shared renderer ([`../../assets/workbook/README.md`](../../assets/workbook/README.md)): file names, parts and practical booklets, cover, deck address and the equation toolkit's example and unit conversions |
 | `assets/figures.js`, `assets/figures.css` | Line drawings (`window.ParticleFigures`), shared with the Preps and the deck |
@@ -50,7 +51,7 @@ Each lesson's `slides` field (in the lesson files) and the Sequence table above 
 
 ## Rebuild
 
-Serve the repository root (`python3 -m http.server 8000`), then run `sh build-pdfs.sh` here: it writes 13 PDFs to `pdf/`, one at a time. For the Preps, from the repository root run `sh gcsephy/assets/prep/build-pdfs.sh gcsephy/year10phy/unit02`. Check that each booklet and its answer edition have the same page count and that each Prep is one page.
+Serve the repository root (`python3 -m http.server 8000`), then run `sh build-pdfs.sh` here: it writes 13 PDFs to `pdf/`, one at a time. For the Preps, from the repository root run `sh gcsephy/assets/prep/build-pdfs.sh gcsephy/year10phy/unit02`. Check that each booklet and its answer edition have the same page count, that the Unit review is still 15 pages (each summary, question page and the mark scheme on one page) and that each Prep is one page.
 
 ## Equation sheet
 

@@ -24,8 +24,8 @@ AQA gives every student the full Physics Equations Sheet as an insert with each 
 
 | Path | Purpose |
 |---|---|
-| `index.html` | Student hub, linked from the GCSE landing page and the deck: the three parts, the Unit review, their answer editions and the six Preps (not their answers). It uses `/gcsephy/assets/workbook-hub.css`, shared by all six workbook hubs, which does not affect the printed workbooks |
-| `pdf/` | `Y10 - Unit 01 - Electric Circuits (Part 1).pdf` to `(Part 3)`, four lessons each, the `(Unit Review)` and an `(Ans)` edition of each with the same page numbers; also `(Revision Exercises)` and `(Test Revision)`, each one booklet with its own mark scheme on the last page, and a `(2-up)` copy of each, the same pages two to a landscape A4 sheet (made with `pdfjam`), none linked from the hub |
+| `index.html` | Student hub, linked from the GCSE landing page and the deck: the three parts and their answer editions, the Unit review and its 2-up copy, and the six Preps (not their answers). It uses `/gcsephy/assets/workbook-hub.css`, shared by all six workbook hubs, which does not affect the printed workbooks |
+| `pdf/` | `Y10 - Unit 01 - Electric Circuits (Part 1).pdf` to `(Part 3)`, four lessons each, and an `(Ans)` edition of each with the same page numbers; the `(Unit Review)`; also `(Revision Exercises)` and `(Test Revision)`, each one booklet with its own mark scheme on the last page; and a `(2-up)` copy of all three, the same pages two to a landscape A4 sheet (made with `pdfjam`); the hub links the review's, not the others |
 | `workbook.html` | PDF source: `?part=1`…`6` (`parts` in `assets/book.js`) or `?review`, add `&answers`; `?revision` for the Revision exercises and `?revision=2` for the Test revision; `?lesson=N` previews one lesson, and with none it previews the whole unit |
 | `assets/content.js` | All workbook content |
 | `assets/revision.js` | The Revision exercises (`UNIT.revision`): 45 marks of AQA-style questions on Lessons 1–11 for about 45 minutes, Higher tier, Combined Science content, with numbers used nowhere else in the unit, each part with its mark scheme entry (`ms`) |
@@ -37,7 +37,7 @@ AQA gives every student the full Physics Equations Sheet as an insert with each 
 | `lesson-plans/` | One lesson plan per lesson (`pdf/… - Lesson Plan 01.pdf` to `12`), not linked from any page. `plan.html` renders them from `assets/content.js`, `assets/plans-data.js` (teacher notes per lesson) and `assets/plans.js` (`?lesson=N` for one plan, with none an overview and every plan); `build-pdfs.sh` there rebuilds them |
 | `prep/` | One-page Prep (homework) sheets, one per two lessons, each out of 10, with answer editions: `content.js` (questions), `prep.html` (preview, `?n=2&answers`) and `pdf/`. See [`../../assets/prep/README.md`](../../assets/prep/README.md) |
 
-Each part is self-contained: cover, four lessons, toolkit so far, key words and quick answers. The Unit review adds static electricity (Triple Science only), the full toolkit and all key words. Every page after the cover prints 1.2× larger (12 pt body text, 1.45 line spacing, ~9.6 mm writing lines) for students with additional learning needs; graph paper is scaled back to keep 2 mm and 1 cm squares, and grid columns use `minmax(0, 1fr)` because Chrome shrinks the whole print if anything overflows. Check body text is still 12 pt after changing a layout.
+Each part is self-contained: cover, four lessons, toolkit so far, key words and quick answers. The Unit review (`assets/review-sections.js`) has five sections, each a one-page summary to read and learn and a page of exam-style questions (40 marks, mostly the earlier review questions in `UNIT.review`), then static electricity (Triple Science only, 9 marks) and the mark scheme on the last page; it has no answer edition. Every page after the cover prints 1.2× larger (12 pt body text, 1.45 line spacing, ~9.6 mm writing lines) for students with additional learning needs; graph paper is scaled back to keep 2 mm and 1 cm squares, and grid columns use `minmax(0, 1fr)` because Chrome shrinks the whole print if anything overflows. Check body text is still 12 pt after changing a layout.
 
 The 67-slide teaching deck (`../../decks/electric-circuits/`) uses the shared calm GCSE style with a lime Year 10 accent and the GCSE section theme preference; see [`../../decks/README.md`](../../decks/README.md). Slides 60–67 (static electricity) are GCSE Physics only and come after the Key words slide; the workbook does not cover them. It has four photo slides, the components, a lab transformer, the National Grid and the inside of a UK plug, photographs on six topic dividers (8, 15, 19, 33, 43 and 60), and a news-page story of Coulomb’s torsion balance (slide 63, an engraving shared with the IB D.2 deck). The transformer, Grid, plug, divider and Coulomb pictures are in the deck's `images/` folder, each with a credit on the slide linking to its source; change a photo and its credit together, and use only public domain or Creative Commons images that allow reuse.
 
@@ -58,7 +58,7 @@ The 67-slide teaching deck (`../../decks/electric-circuits/`) uses the shared ca
 | 3 | 11 | Power and energy transfer |
 | 3 | 12 | Mains, safety and the National Grid |
 
-After Lesson 12: the Unit review (41 marks). A Prep follows every second lesson.
+After Lesson 12: the Unit review (40 marks, about 50 minutes, plus 9 Triple only). A Prep follows every second lesson.
 
 Each lesson runs: opener → Do now → Learn it (models, diagrams, slide examples to fill in and worked examples, each with "Your turn") → Try it → Lab where relevant → Exam corner → Revise it.
 
@@ -72,7 +72,7 @@ Each lesson runs: opener → Do now → Learn it (models, diagrams, slide exampl
 
 ## Rebuild
 
-Serve the repository root (`python3 -m http.server 8000`), then run `sh build-pdfs.sh` here (and in `lesson-plans/` for the plans). PDFs are written one at a time, because parallel headless Chrome runs can truncate them. Check that each booklet and its answer edition have the same page count.
+Serve the repository root (`python3 -m http.server 8000`), then run `sh build-pdfs.sh` here (and in `lesson-plans/` for the plans). PDFs are written one at a time, because parallel headless Chrome runs can truncate them. Check that each booklet and its answer edition have the same page count, and that each page of the Unit review (summaries, question pages, mark scheme) still fits on one page: its page count is 15.
 
 ## Hosting
 

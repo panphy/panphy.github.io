@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild the student workbook (three parts), the Unit review and their answer editions with headless Chrome,
+# Rebuild the student workbook (three parts) and their answer editions, and the Unit review with its 2-up copy, with headless Chrome,
 # and the Revision exercises (one PDF, mark scheme on the last page) with a landscape 2-up copy.
 # Serve the repository root first:  python3 -m http.server 8000
 # Then run from this folder:        sh build-pdfs.sh
@@ -39,7 +39,7 @@ revision() { # the Revision exercises, then two pages to each landscape A4 sheet
 
 # ONLY_REVISION=1 builds just the Revision exercises and their 2-up copy.
 if [ -n "$ONLY_REVISION" ]; then revision; exit 0; fi
-# ONLY_REVIEW=1 builds just the Unit review and its answers; ONLY_ANSWERS=1 skips both student editions.
+# ONLY_REVIEW=1 builds just the Unit review and its 2-up copy; ONLY_ANSWERS=1 skips both student editions.
 # ONLY_PART=2 builds just that part of the workbook.
 if [ -z "$ONLY_REVIEW" ]; then
   for p in $PARTS; do
@@ -50,7 +50,10 @@ if [ -z "$ONLY_REVIEW" ]; then
   done
 fi
 [ -n "$ONLY_PART" ] && exit 0
-[ -z "$ONLY_ANSWERS" ] && pdf "$OUT/$NAME (Unit Review).pdf" "$BASE/workbook.html?review"
-pdf "$OUT/$NAME (Unit Review) (Ans).pdf" "$BASE/workbook.html?review&answers"
+# The Unit review has its mark scheme on the last page, so it has no answer edition; it also gets a 2-up copy.
+if [ -z "$ONLY_ANSWERS" ]; then
+  pdf "$OUT/$NAME (Unit Review).pdf" "$BASE/workbook.html?review"
+  sh "$(dirname "$0")/../../assets/two-up.sh" "$OUT/$NAME (Unit Review).pdf" "$OUT/$NAME (Unit Review) (2-up).pdf"
+fi
 [ -z "$ONLY_REVIEW" ] && [ -z "$ONLY_ANSWERS" ] && revision
 exit 0
