@@ -85,9 +85,11 @@ Entry point: `tools/panphy3d.html`.
 - A reshaped solid's own directions come from its display mesh (`frameOf`), which is single
   precision; turned by them, faces lie about 1e-8 off the bed's directions and a stretch fails, so
   the kernel reads the directions again from the flat faces (`exactFrame`).
-- Walls too thick to leave a hollow do not always fail in the kernel: the solid can come back
-  unchanged, or with a hollow turned inside out. `hollow` builds the shell itself so that it can
-  check the inner faces the kernel made (one for each face that stays, none nearer than the wall).
-  A solid with every edge chamfered, text and a ball cannot be hollowed at all: walls far thinner
-  are tried to tell that (`NO_HOLLOW`) from walls that are too thick.
+- `hollow` builds the shell itself, not through replicad, because the kernel's answer needs
+  checking: walls too thick can return the solid unchanged or a hollow turned inside out, so each
+  face that stays must have made an inner face no nearer than the wall. It tries joining inner
+  faces to their neighbors, then to every face (needed where four faces meet at a corner, as on a
+  chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
+  plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
+  hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
