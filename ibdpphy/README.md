@@ -37,7 +37,7 @@ Resources for the IB Diploma Programme Physics course (first assessment 2025), o
 | `decks/e2-quantum-physics/` | E.2 teaching deck, 37 slides: HL only |
 | `decks/e3-radioactive-decay/` | E.3 teaching deck, 54 slides: SL and HL, then an additional HL part (slides 37 to 50); the range of the strong force on slide 5 carries an `hl-tag` |
 | `decks/e4-fission/` | E.4 teaching deck, 34 slides: SL and HL, with no additional HL content |
-| `decks/e5-fusion-and-stars/` | E.5 teaching deck, 45 slides: SL and HL, with no additional HL content |
+| `decks/e5-fusion-and-stars/` | E.5 teaching deck, 46 slides: SL and HL, with no additional HL content |
 | `decks/assets/deck.css`, `deck.js`, `figures.js`, `deck-math.js` | Styles, slide engine, shared drawing helpers with the A.1, A.2, E.1 and E.2 diagrams, and MathJax setup |
 | `decks/assets/readable.css` | Large-room type for a 75" screen read from the back of a 10 m lab, loaded by every deck after `deck.css`: student-read text at least 28px on the 1600 × 900 slide, body text 34–40px, larger diagram labels and narrower side margins. E.2’s drawings are laid out for the largest label sizes (`deck-labels-large` on its `<html>`) |
 | `decks/<deck>/figures.js` | The diagrams of one deck (every deck except A.1, E.1 and E.2), loaded after the shared `figures.js`; in A.2, only the derivation of centripetal acceleration (slides 53 to 55), with its motion in `figures.css` |
