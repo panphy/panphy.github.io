@@ -61,9 +61,9 @@
     <main class="main">
       <aside id="shapes" class="pane shapes" aria-labelledby="shapes-title">
         <h2 id="shapes-title" class="sr-only">Shapes</h2>
-        <div id="shape-list" class="shape-list"></div>
-        <button type="button" class="rail-more rail-more-up" data-dir="-1" aria-label="Scroll up for more shapes" title="More shapes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-        <button type="button" class="rail-more rail-more-down" data-dir="1" aria-label="Scroll down for more shapes" title="More shapes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div id="shape-list" class="shape-list fades"></div>
+        <button type="button" class="more-btn more-up" data-dir="-1" aria-label="Scroll up for more shapes" title="More shapes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button type="button" class="more-btn more-down" data-dir="1" aria-label="Scroll down for more shapes" title="More shapes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </aside>
 
       <section class="pane stage" aria-labelledby="stage-title">
@@ -161,7 +161,11 @@
           <h2 class="pane-heading">Inspector</h2>
           <button type="button" class="icon-btn" id="btn-close-inspector" data-icon="close" aria-label="Close inspector"></button>
         </div>
-        <div id="inspector-body" class="inspector-body"></div>
+        <div class="inspector-scroll">
+          <div id="inspector-body" class="inspector-body fades"></div>
+          <button type="button" class="more-btn more-up" data-dir="-1" aria-label="Scroll up for more settings" title="More settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button type="button" class="more-btn more-down" data-dir="1" aria-label="Scroll down for more settings" title="More settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
       </aside>
     </main>
 
