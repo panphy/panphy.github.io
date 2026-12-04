@@ -55,6 +55,7 @@ const MESSAGES = {
   FAILED: 'That did not work on this shape.',
   EMPTY: 'Nothing would be left.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
+  NO_HOLLOW: 'This object cannot be hollowed.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
 };
 
@@ -1228,12 +1229,8 @@ function hollowBody(id, face, wall) {
     endLive();
     const b = body(id);
     if (!b) return undefined;
-    let mesh;
-    try {
-      mesh = await op('hollow', { key: b.key, face, wall });
-    } catch {
-      return toast('This object cannot be hollowed with walls that thick.');
-    }
+    failText = 'This object cannot be hollowed with walls that thick.';
+    const mesh = await op('hollow', { key: b.key, face, wall });
     state.sel = { type: 'bodies', ids: [id] };
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
     return undefined;

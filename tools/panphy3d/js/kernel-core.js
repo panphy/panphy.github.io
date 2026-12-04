@@ -253,6 +253,87 @@ export function createKernel(r, { font } = {}) {
     return out;
   }
 
+  // A solid as walls of the given thickness inside its outer surface, open at one face, or null
+  // where they cannot be made. The kernel first joins each inner face to its neighbors alone. That
+  // fails where more than three faces meet at a corner, as on a solid with every edge chamfered,
+  // so it then tries joining every inner face to every other.
+  function shelled(base, face, wall) {
+    return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
+  }
+
+  // The kernel's walls also fail where an inner face would vanish, as a chamfer narrower than the
+  // wall does. A solid with flat faces alone that bulges nowhere inward needs none of that: its
+  // hollow is what lies a wall or more inside the plane of every face that stays, so it is cut
+  // from a block, a plane at a time, and taken out of the solid. Null for any other solid, and
+  // where no hollow is left or it would not reach the open face.
+  function flatShell(base, face, wall) {
+    try {
+      const faces = base.faces;
+      if (faces.some((one) => String(one.geomType) !== 'PLANE')) return null;
+      const corners = base.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+      const [low, high] = base.boundingBox.bounds;
+      const size = len(sub(high, low));
+      const planes = [];
+      for (const one of faces) {
+        const at = tuple(one.center);
+        const normal = unit(tuple(one.normalAt()));
+        const heights = corners.map((corner) => dot(normal, sub(corner, at)));
+        // Every corner lies behind each face of such a solid: that also tells which way is out.
+        const out = Math.max(...heights) < size * 1e-7 ? 1 : Math.min(...heights) > -size * 1e-7 ? -1 : 0;
+        if (!out) return null;
+        planes.push({ at, n: mul(normal, out) });
+      }
+      const middle = mul(add(low, high), 0.5);
+      const reach = [size, size, size];
+      let hollow = r.makeBox(sub(middle, reach), add(middle, reach));
+      planes.forEach(({ at, n }, index) => {
+        if (index === face) return;
+        const across = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+        const beyond = r.drawRectangle(size * 8, size * 8).sketchOnPlane(new r.Plane(sub(at, mul(n, wall)), across, n)).extrude(size * 8);
+        hollow = hollow.cut(beyond);
+      });
+      if (!(r.measureDistanceBetween(hollow, faces[face]) < 1e-6)) return null;
+      const walls = base.cut(hollow);
+      const left = r.measureVolume(walls);
+      return left > 0 && left < r.measureVolume(base) - 1e-6 ? walls : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function shellJoined(base, face, wall, all) {
+    const oc = r.getOC();
+    const kept = () => base.faces.filter((_, index) => index !== face);
+    const open = new oc.NCollection_List_TopoDS_Shape();
+    const maker = new oc.BRepOffsetAPI_MakeThickSolid();
+    try {
+      open.Append(base.faces[face].wrapped);
+      maker.MakeThickSolidByJoin(base.wrapped, open, -wall, 1e-3, oc.BRepOffset_Mode.BRepOffset_Skin, all, false, oc.GeomAbs_JoinType.GeomAbs_Arc, false);
+      if (!maker.IsDone()) return null;
+      // Walls too thick to leave a hollow between them do not always fail. The hollow can come
+      // back without one of its sides, flattened to nothing, or turned inside out, nearer the
+      // outside than the wall. So every face that stays must have made an inner face of its own,
+      // none of them flat to nothing, and none nearer a face that stays than the wall.
+      const inner = [];
+      for (const one of kept()) {
+        const made = maker.Generated(one.wrapped);
+        const none = made.IsEmpty();
+        for (; !made.IsEmpty(); made.RemoveFirst()) inner.push(r.cast(made.First()));
+        made.delete();
+        if (none) return null;
+      }
+      if (!inner.length || inner.some((one) => !(r.measureArea(one) > 1e-9))) return null;
+      // makeCompound deletes the faces it is given: these are not the solid's own.
+      const near = r.measureDistanceBetween(r.makeCompound(inner), r.makeCompound(kept()));
+      return near > wall * (1 - 1e-3) - 1e-3 ? r.cast(maker.Shape()) : null;
+    } catch {
+      return null;
+    } finally {
+      open.delete();
+      maker.delete();
+    }
+  }
+
   // The circle through three points: its center, the unit normal of its plane, and its radius.
   function circleThrough(p0, p1, p2) {
     const a = sub(p1, p0);
@@ -521,14 +602,13 @@ export function createKernel(r, { font } = {}) {
 
     // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
     hollow({ key, face, wall }) {
-      const base = get(key);
+      const base = get(key).clone();
       if (!base.faces[face]) throw new Error('NO_FACE');
-      const out = base.clone().shell({ thickness: wall, filter: { find: (shape) => [shape.faces[face]] } });
-      // Where the walls cannot be made (thicker than the object, or than a rounding they follow),
-      // the kernel can hand the solid back as it was instead of failing.
-      const left = r.measureVolume(out);
-      if (!(left > 0 && left < r.measureVolume(base) * (1 - 1e-9))) throw new Error('FAILED');
-      return emit(out);
+      const out = shelled(base, face, wall);
+      if (out) return emit(out);
+      // Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
+      // tell those from walls that are too thick.
+      throw new Error(shelled(base, face, Math.min(wall / 4, 0.05)) ? 'FAILED' : 'NO_HOLLOW');
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,
