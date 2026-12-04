@@ -151,8 +151,8 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li>Tap empty space so nothing is selected. The Inspector then shows the print bed, the model and a list of its objects.</li>
-<li>Choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth. An object that would not print as placed says why in the <strong>Objects</strong> list: off the bed, below it, or floating above it.</li>
+<li>Tap empty space so nothing is selected. The Inspector then shows the model and a list of its objects.</li>
+<li>Open <strong>Settings</strong>, the gear on the toolbar, and choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth. An object that would not print as placed says why in the <strong>Objects</strong> list: off the bed, below it, or floating above it.</li>
 <li>Type a <strong>Name</strong> for the model. Saved and exported files take this name.</li>
 <li>Tap <strong>Export</strong> and choose <strong>3MF</strong> or <strong>STL</strong>, then open the file in your printer’s slicer. <strong>File → Save as file</strong> keeps a copy you can open again here.</li>
 </ol>
@@ -268,7 +268,7 @@
 <ul>
 <li>Tap an object to select it. Tap empty space, or press <kbd>Esc</kbd>, to select nothing. With nothing selected, the Inspector’s <strong>Objects</strong> list selects any object by name, which is the way to reach one hidden inside another.</li>
 <li>To select several, turn on <strong>Select several</strong> and tap each object, or Shift-click with a mouse.</li>
-<li>Drag a selected object to slide it over the bed. Drag a straight arrow to move it along one direction, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step, which is set in the Inspector when nothing is selected: off, 0.1, 0.5, 1 or 5 mm.</li>
+<li>Drag a selected object to slide it over the bed. Drag a straight arrow to move it along one direction, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step, which is set in <strong>Settings</strong>: off, 0.1, 0.5, 1 or 5 mm.</li>
 <li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, and Z is the height of its underside above the bed. <strong>Place on the bed</strong> lowers it until it rests there.</li>
 <li><strong>Turn</strong> turns the selection by a typed angle about X, Y or Z. <strong>Align</strong> lines up several selected objects by their left, center, right, front, back, bottom, middle or top. <strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> put each object, in the order you selected them, against the right side or the back of the one before, or on top of it, so their faces meet exactly; the first object, marked with a pin in the Inspector, stays where it is.</li>
 <li>Where faces of two objects lie in one plane, the object added later shows there.</li>
@@ -333,8 +333,8 @@
 <summary>Printing</summary>
 <div class="reference-body">
 <ul>
-<li>Set the bed to your printer’s under <strong>Print bed</strong> with nothing selected. The grid is the bed.</li>
-<li>Set your printer’s nozzle under <strong>Settings</strong>, the gear on the toolbar: 0.4 mm unless you have changed it. Pushing a face in leaves a wall at least twice the nozzle thick.</li>
+<li>Set the bed to your printer’s under <strong>Print bed</strong> in <strong>Settings</strong>, the gear on the toolbar. The grid is the bed.</li>
+<li>Set your printer’s nozzle there too: 0.4 mm unless you have changed it. Pushing a face in leaves a wall at least twice the nozzle thick.</li>
 <li>An object prints only if it rests on the bed, or on something that does, and lies within the bed. The <strong>Objects</strong> list, and each object’s Position card, say when one is off the bed, below it or floating.</li>
 <li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, so the slicer can treat each differently. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
 <li>Apart from that limit on pushes, the app does not check wall thickness or overhangs. Preview the layers in your slicer before printing.</li>

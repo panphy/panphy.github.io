@@ -1236,7 +1236,7 @@ function printIssues() {
 }
 
 function setBed(patch) {
-  return run(async () => setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } }));
+  return run(async () => setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } })).then(() => settingsSync());
 }
 
 function step(by) {
@@ -2364,17 +2364,30 @@ function drawRoundPanel(root = $('menu-round')) {
   draw();
 }
 
-// Settings that belong to the printer rather than to what is selected.
+// Settings that belong to the printer and the workspace rather than to what is selected.
+let settingsSync = () => {};
 function drawSettingsPanel(root = $('menu-settings')) {
+  const heading = (html, title) => h('h3', { class: 'icard-label', html, title });
   const { children, sync } = panel(() => [
-    h('h3', { class: 'icard-label', html: 'Nozzle (<span class="nocase">mm</span>)', title: 'A push into a face stops when twice this is left behind it' }),
+    heading('Print bed'),
+    bedPicker(),
+    numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
+    numField({ label: 'Depth', min: 20, max: 1000, get: () => state.doc.bed.d, set: (d) => setBed({ d }) }),
+    heading('Nozzle (<span class="nocase">mm</span>)', 'A push into a face stops when twice this is left behind it'),
     segmented(NOZZLES.map((value) => [value, G.fmt(value)]), () => state.nozzle, (value) => {
       state.nozzle = value;
+      sync();
+      scheduleSave();
+    }, 'seg-mono'),
+    heading('Snap (<span class="nocase">mm</span>)', 'The step for moves, pulls and sizes dragged on the model'),
+    segmented(SNAPS.map((value) => [value, value ? G.fmt(value) : 'Off']), () => state.snap, (value) => {
+      state.snap = value;
       sync();
       scheduleSave();
     }, 'seg-mono')
   ]);
   root.replaceChildren(...children);
+  settingsSync = sync;
   sync();
 }
 
@@ -2618,15 +2631,7 @@ function inspectorCards() {
   }
   const all = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
   return [
-    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Print bed'),
-      bedPicker(),
-      numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
-      numField({ label: 'Depth', min: 20, max: 1000, get: () => state.doc.bed.d, set: (d) => setBed({ d }) })),
-    card('Snap (<span class="nocase">mm</span>)', segmented(SNAPS.map((value) => [value, value ? G.fmt(value) : 'Off']), () => state.snap, (value) => {
-      state.snap = value;
-      for (const sync of syncs) sync();
-    }, 'seg-mono')),
-    card('Model',
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
       readings([['Overall size', () => (all() ? sizeText(all()) : '–')]])),
     objectsCard()
