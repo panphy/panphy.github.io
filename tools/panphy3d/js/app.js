@@ -983,24 +983,32 @@ function addRevolve(pts, closed, smooth) {
   });
 }
 
-// Unlinked, a size stretches a reshaped solid in its own direction only: across a part of it with
-// the same cross-section all along, so holes and rounds keep their shape (see G.stretchAt).
+// A reshaped solid's own directions (G.frameOf; null when it is not turned), worked out once
+// for each shape.
+const frames = new Map();
+function frameOfBody(b) {
+  const mesh = meshOf(b);
+  if (!frames.has(mesh.key)) frames.set(mesh.key, G.frameOf(mesh));
+  return frames.get(mesh.key);
+}
+const ownSizes = (b) => G.sizesIn(meshOf(b), frameOfBody(b));
+
+// Unlinked, a size stretches a reshaped solid along that one of its own directions: across a
+// part with the same cross-section all along where it has one, so holes and rounds keep their
+// shape (see G.stretchAt), or else by moving the flat face at its end, as an edge's Length does.
 function stretchBody(id, axis, size) {
   return run(async () => {
     endLive();
     const b = body(id);
     if (!b) return;
-    const mesh = meshOf(b);
-    const by = size - (mesh.bbox[axis + 3] - mesh.bbox[axis]);
+    const frame = frameOfBody(b);
+    const by = size - ownSizes(b)[axis];
     if (Math.abs(by) < 1e-6) return;
-    const at = G.stretchAt(mesh, axis, by);
-    if (at === null) {
-      toast(by < 0 ? 'This object has no plain part long enough to shrink it that way.' : 'This object has no plain part to stretch it that way.');
-      for (const sync of syncs) sync();
-      return;
-    }
-    failText = 'This object cannot be stretched that way.';
-    const next = await op('stretch', { key: b.key, axis, at, by });
+    const at = G.stretchAt(G.inFrame(meshOf(b), frame), axis, by);
+    // The bottom stays down when the object is stretched upright.
+    const keepBottom = axis === 2 && (!frame || Math.abs(frame[2][2]) > 1 - 1e-6);
+    failText = 'This size cannot change on its own here: the object has no part of even cross-section and no flat end that way.';
+    const next = await op('stretch', { key: b.key, frame, axis, at, by, keepBottom });
     setDoc(withBody(state.doc, id, { key: next.key, prim: null }));
   });
 }
@@ -2555,10 +2563,11 @@ function bodyCards(id) {
   });
 
   let size;
+  // Measured along the object's own directions, so a turned one shows its real sizes.
   const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
     label: text, min: 0.1, max: 2000,
-    get: () => box()[axis + 3] - box()[axis],
-    set: (value) => (sizesLinked ? scaleBody(id, value / (box()[axis + 3] - box()[axis])) : stretchBody(id, axis, value))
+    get: () => ownSizes(get())[axis],
+    set: (value) => (sizesLinked ? scaleBody(id, value / ownSizes(get())[axis]) : stretchBody(id, axis, value))
   }));
   if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.

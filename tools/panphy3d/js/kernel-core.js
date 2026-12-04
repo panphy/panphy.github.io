@@ -378,14 +378,30 @@ export function createKernel(r, { font } = {}) {
       return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
-    // Stretch along one axis (0 x, 1 y, 2 z) by `by` millimeters, at the plane axis = at, where
-    // the object's cross-section is the same on both sides (see stretchAt in geom.js). The part
-    // beyond the plane slides along and the gap is filled with that cross-section; a shrink takes
-    // out a slab ending at the plane. Holes and rounds elsewhere keep their shape. As with
-    // scaling, the middle stays put across and the bottom stays down.
-    stretch({ key, axis, at, by }) {
-      const base = get(key);
+    // Stretch by `by` millimeters along one of the object's own directions: frame holds them
+    // (rows, in the world; null for the bed's x, y and z) and axis picks one. The object is turned
+    // to line its directions up with the bed's, changed and turned back. Where the place-finder
+    // found a plane at = across it with the same cross-section on both sides (stretchAt in
+    // geom.js), the part beyond slides along and the gap is filled with that cross-section, or a
+    // shrink takes out a slab ending there: holes and rounds elsewhere keep their shape. Otherwise
+    // (at null) the flat face at one end moves, as an edge's Length does. The middle stays put,
+    // except that an upright stretch with keepBottom keeps the bottom down.
+    stretch({ key, frame, axis, at, by, keepBottom }) {
       const BIG = 1e4;
+      const turn = (shape, rows) => {
+        if (!rows) return shape;
+        // The Transformation owns the gp_Trsf it wraps.
+        const trsf = new (r.getOC().gp_Trsf)();
+        trsf.SetValues(...rows[0], 0, ...rows[1], 0, ...rows[2], 0);
+        return r.cast(new r.Transformation(trsf).transform(shape.wrapped));
+      };
+      const back = frame && [0, 1, 2].map((i) => [frame[0][i], frame[1][i], frame[2][i]]);
+      const base = turn(get(key), frame);
+      const along = (d) => {
+        const v = [0, 0, 0];
+        v[axis] = d;
+        return v;
+      };
       const beyond = (lo, hi) => {
         const a = [-BIG, -BIG, -BIG];
         const b = [BIG, BIG, BIG];
@@ -393,22 +409,31 @@ export function createKernel(r, { font } = {}) {
         b[axis] = hi;
         return r.makeBox(a, b);
       };
-      const along = (d) => {
-        const v = [0, 0, 0];
-        v[axis] = d;
-        return v;
-      };
-      const near = base.intersect(beyond(-BIG, by < 0 ? at + by : at));
-      let out = near;
-      if (by > 0) {
-        for (const face of near.faces) {
-          if (String(face.geomType) !== 'PLANE' || tuple(face.normalAt())[axis] < 1 - 1e-6 || Math.abs(tuple(face.center)[axis] - at) > 1e-4) continue;
-          out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(along(by))));
+      const flatAt = (shape, sign, level) => shape.faces.filter((face) => String(face.geomType) === 'PLANE'
+        && tuple(face.normalAt())[axis] * sign > 1 - 1e-6 && Math.abs(tuple(face.center)[axis] - level) < 1e-4);
+      let out;
+      let grew = 1; // the end that grew: 1 the far one, -1 the near one
+      if (at !== null) {
+        const near = base.intersect(beyond(-BIG, by < 0 ? at + by : at));
+        out = near;
+        if (by > 0) for (const face of flatAt(near, 1, at)) out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(along(by))));
+        out = out.fuse(base.intersect(beyond(at, BIG)).translate(along(by)));
+      } else {
+        const [lo, hi] = base.boundingBox.bounds.map((p) => p[axis]);
+        let faces = flatAt(base, 1, hi);
+        if (!faces.length && !keepBottom) {
+          faces = flatAt(base, -1, lo);
+          grew = -1;
+        }
+        if (!faces.length) throw new Error('NO_STRETCH');
+        out = base;
+        for (const face of faces) {
+          const tool = r.basicFaceExtrusion(face, new r.Vector(along(grew * by)));
+          out = by > 0 ? out.fuse(tool) : out.cut(tool);
         }
       }
-      out = out.fuse(base.intersect(beyond(at, BIG)).translate(along(by)));
-      if (axis !== 2) out = out.translate(along(-by / 2));
-      return emit(sound(out));
+      if (!keepBottom) out = out.translate(along((-grew * by) / 2));
+      return emit(sound(turn(out, back)));
     },
 
     // Round (or chamfer) the chosen edges.

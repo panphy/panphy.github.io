@@ -384,6 +384,81 @@ export function wallBehind(mesh, face, n) {
   return best;
 }
 
+// An object's own directions, so a turned object is measured and stretched along itself: the
+// normal of its largest flat area, then of the largest at right angles to that (or, without one,
+// the bed's direction most across the first), then the third at right angles to both. Each is
+// matched to the bed's x, y or z it lies nearest, pointing the same way, so Width, Depth and Height
+// keep their meaning. Returns null when the object is not turned, or has no flat faces: then the
+// bed's directions are its own. Otherwise three rows, in x, y, z order, a proper rotation.
+export function frameOf(mesh) {
+  const groups = [];
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    const start = mesh.faceGroups[f * 2];
+    const end = start + mesh.faceGroups[f * 2 + 1];
+    if (!mesh.facePlanar[f] || end === start) continue;
+    let area = 0;
+    let n = null;
+    for (let i = start; i < end; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(mesh.positions, mesh.indices[i + k]));
+      const across = cross(sub(b, a), sub(c, a));
+      area += len(across) / 2;
+      if (!n && len(across) > 1e-9) n = unit(across);
+    }
+    if (!n) continue;
+    const same = groups.find((g) => Math.abs(dot(g.n, n)) > 1 - 1e-4);
+    if (same) same.area += area;
+    else groups.push({ n, area });
+  }
+  if (!groups.length) return null;
+  groups.sort((a, b) => b.area - a.area);
+  const first = groups[0].n;
+  const second = groups.find((g) => Math.abs(dot(g.n, first)) < 1e-3);
+  const bed = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const across = second ? second.n : [...bed].sort((a, b) => Math.abs(dot(a, first)) - Math.abs(dot(b, first)))[0];
+  const third = unit(cross(first, across));
+  const dirs = [first, cross(third, first), third];
+  // Each bed direction takes the object direction nearest it, the closest pairs first.
+  const rows = [null, null, null];
+  const taken = new Set();
+  const pairs = dirs.flatMap((d, i) => [0, 1, 2].map((j) => ({ i, j, v: Math.abs(d[j]) }))).sort((a, b) => b.v - a.v);
+  for (const { i, j } of pairs) {
+    if (rows[j] || taken.has(i)) continue;
+    rows[j] = dirs[i][j] < 0 ? mul(dirs[i], -1) : dirs[i];
+    taken.add(i);
+  }
+  if (rows.every((row, j) => Math.abs(row[j]) > 1 - 1e-6)) return null;
+  // A rotation, not a mirror: turn round the row least like its bed direction.
+  if (dot(cross(rows[0], rows[1]), rows[2]) < 0) {
+    const j = [0, 1, 2].sort((a, b) => Math.abs(rows[a][a]) - Math.abs(rows[b][b]))[0];
+    rows[j] = mul(rows[j], -1);
+  }
+  return rows;
+}
+
+// A mesh's points in a frame's coordinates (frame as from frameOf; null leaves them as they are).
+export function inFrame(mesh, frame) {
+  if (!frame) return mesh;
+  const p = mesh.positions;
+  const out = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) {
+    for (let j = 0; j < 3; j++) out[i + j] = frame[j][0] * p[i] + frame[j][1] * p[i + 1] + frame[j][2] * p[i + 2];
+  }
+  return { ...mesh, positions: out };
+}
+
+// The size of a mesh along each of a frame's directions.
+export function sizesIn(mesh, frame) {
+  if (!frame) return [0, 1, 2].map((j) => mesh.bbox[j + 3] - mesh.bbox[j]);
+  const p = inFrame(mesh, frame).positions;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3], p[i]);
+    hi[i % 3] = Math.max(hi[i % 3], p[i]);
+  }
+  return [0, 1, 2].map((j) => hi[j] - lo[j]);
+}
+
 // Where an object can be stretched along one axis (0 x, 1 y, 2 z) by `by` millimeters: a plane
 // across it where every face it crosses runs along the axis, so the cross-section is the same on
 // both sides, as near the middle as can be. A shrink also needs room for the slab it takes out,
