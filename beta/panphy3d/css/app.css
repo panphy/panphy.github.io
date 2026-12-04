@@ -118,8 +118,18 @@ button, input, select { font: inherit; color: inherit; }
   -webkit-mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
   mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
 }
-.shape-list.more-above { --fade-top: 32px; }
-.shape-list.more-below { --fade-bottom: 32px; }
+.shape-list.more-above { --fade-top: 64px; }
+.shape-list.more-below { --fade-bottom: 64px; }
+.rail-more {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 1; display: grid; place-items: center;
+  width: 48px; height: 28px; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--ink-2); box-shadow: var(--shadow-1); cursor: pointer;
+}
+.rail-more[hidden] { display: none; }
+.rail-more:hover { border-color: var(--line-strong); color: var(--ink); }
+.rail-more-up { top: 8px; }
+.rail-more-down { bottom: 8px; }
+.rail-more svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .shape-group h3 { margin: 10px 0 6px; text-align: center; }
 .shape-grid { display: grid; gap: 6px; }
 .part {
