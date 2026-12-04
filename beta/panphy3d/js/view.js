@@ -203,9 +203,15 @@ export function createView(canvas) {
     lines.geometry = new LineSegmentsGeometry().setPositions(positions);
   }
 
+  // Faces of two objects in one plane would fight over each pixel and flicker as the view turns,
+  // so each object sits a step further back than the one after it in the list: where faces meet
+  // in a plane, the later object always shows.
+  const DEPTH_STEP = 2;
+  const DEPTH_RANKS = 15;
+
   function setBodies(list) {
     const seen = new Set();
-    for (const item of list) {
+    for (const [index, item] of list.entries()) {
       seen.add(item.id);
       let body = bodies.get(item.id);
       if (!body) {
@@ -239,6 +245,8 @@ export function createView(canvas) {
         body.mesh.material.color.set(item.color);
         body.color = item.color;
       }
+      body.mesh.material.polygonOffsetUnits = 1 + DEPTH_STEP * Math.min(list.length - 1 - index, DEPTH_RANKS);
+      body.order = index;
       body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
     }
@@ -565,8 +573,11 @@ export function createView(canvas) {
   // The nearest body under (x, y): { id, face, point, normal, planar, distance }, or null.
   function pick(x, y) {
     ray(x, y);
-    const hit = raycaster.intersectObjects([...bodies.values()].map((body) => body.mesh), false)[0];
-    if (!hit) return null;
+    const hits = raycaster.intersectObjects([...bodies.values()].map((body) => body.mesh), false);
+    if (!hits.length) return null;
+    // Where faces of several objects meet in a plane, the one drawn there (the later) is picked.
+    const order = (h) => bodies.get(h.object.userData.id).order;
+    const hit = hits.filter((h) => h.distance - hits[0].distance < 1e-4).reduce((a, b) => (order(b) > order(a) ? b : a));
     const id = hit.object.userData.id;
     const payload = bodies.get(id).payload;
     const face = triangleFaces(payload)[hit.faceIndex];

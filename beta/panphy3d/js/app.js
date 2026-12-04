@@ -2237,16 +2237,25 @@ function drawRepeatPanel(root = $('menu-repeat')) {
 
 function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
-  const go = (axis, at) => () => alignBodies(ids(), axis, at);
-  const touch = (axis) => () => touchBodies(ids(), axis);
+  const button = (name, text, title, onClick) => {
+    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${icon(name)}<span>${text}</span>` });
+    el.addEventListener('click', onClick);
+    return el;
+  };
+  const row = (axis, names, touch) => [
+    h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
+    ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignBodies(ids(), axis, k / 2))),
+    h('span', { class: 'align-rule', 'aria-hidden': 'true' }),
+    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchBodies(ids(), axis))
+  ];
   root.classList.add('menu-panel');
   root.replaceChildren(h('div', { class: 'align-grid' },
-    ...axisRow('x', [['Left', go('x', 0)], ['Center', go('x', 0.5)], ['Right', go('x', 1)],
-      ['Touch', touch('x'), 'Put each object, in the order selected, against the right side of the one before']]),
-    ...axisRow('y', [['Front', go('y', 0)], ['Center', go('y', 0.5)], ['Back', go('y', 1)],
-      ['Touch', touch('y'), 'Put each object, in the order selected, against the back of the one before']]),
-    ...axisRow('z', [['Bottom', go('z', 0)], ['Middle', go('z', 0.5)], ['Top', go('z', 1)],
-      ['Stack', touch('z'), 'Put each object, in the order selected, on top of the one before']])));
+    ...row('x', [['Left', 'left sides'], ['Center', 'centers, left to right'], ['Right', 'right sides']],
+      ['Beside', 'Put each object against the right side of the one selected before it']),
+    ...row('y', [['Front', 'fronts'], ['Center', 'centers, front to back'], ['Back', 'backs']],
+      ['Behind', 'Put each object against the back of the one selected before it']),
+    ...row('z', [['Bottom', 'bottoms'], ['Middle', 'middles'], ['Top', 'tops']],
+      ['On top', 'Put each object on top of the one selected before it'])));
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: a list of what is folded into
@@ -2530,7 +2539,8 @@ function groupCards(ids) {
   const list = h('ol', { class: 'multi-list' });
   for (const id of ids) {
     const b = body(id);
-    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name));
+    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name,
+      ...(id === ids[0] ? [h('span', { class: 'multi-anchor', title: 'Stays in place for Beside, Behind and On top', html: icon('pin') })] : [])));
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list),

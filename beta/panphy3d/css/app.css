@@ -287,9 +287,15 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
 .text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
-.align-grid { display: grid; grid-template-columns: 18px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.align-grid { display: grid; grid-template-columns: 16px repeat(3, 52px) 1px 52px; gap: 5px; align-items: center; justify-content: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
-.align-grid .btn-secondary { padding: 0 4px; font-size: 0.78rem; }
+.align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
+.align-btn:hover { background: var(--surface-3); }
+.align-btn .icon { width: 26px; height: 26px; stroke-width: 1.5; color: var(--accent); }
+.align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
+.multi-anchor { display: none; margin-left: auto; color: var(--ink-2); }
+.multi-anchor .icon { width: 16px; height: 16px; }
+body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; }
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
