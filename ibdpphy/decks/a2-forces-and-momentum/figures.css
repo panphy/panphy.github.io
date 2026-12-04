@@ -14,16 +14,15 @@
   #deck .fig:not(:has(.k1.shown)) .a2-before-1, #deck .fig:not(:has(.k2.shown)) .a2-before-2 { opacity: 1; }
 
   /* The cut string: three turns of 1.2 s, then the ball leaves along the tangent at the same speed
-     (258 px of path at 2πr per 1.2 s takes 0.3 s). */
+     (2πr per 1.2 s is 864 px/s: 300 px of trace takes .35 s) and flies out of the picture. */
   #deck .fig:not(:has(.k1.shown)) .a2-whirl { transform: rotate(1080deg); }
   #deck .fig:has(.k1.shown) .a2-whirl { transition: transform 3.6s linear; }
-  #deck .fig:not(:has(.k1.shown)) .a2-flyer { transform: translateY(var(--fy)); }
-  #deck .fig:has(.k1.shown) .a2-flyer { transition: transform .3s linear 3.6s; }
+  #deck .fig:has(.k1.shown) .a2-flyer { transform: translateY(var(--fy)); transition: transform .39s linear 3.6s; }
   #deck .fig:not(:has(.k1.shown)) .a2-string { opacity: 1; }
   #deck .fig:has(.k1.shown) .a2-string { transition: opacity 0s linear 3.6s; }
-  #deck .a2-trace { stroke-dasharray: 260 400; }
-  #deck .fig:not(:has(.k1.shown)) .a2-trace { stroke-dashoffset: 260; }
-  #deck .fig:has(.k1.shown) .a2-trace { transition: stroke-dashoffset .3s linear 3.6s; }
+  #deck .a2-trace { stroke-dasharray: 310 400; }
+  #deck .fig:not(:has(.k1.shown)) .a2-trace { stroke-dashoffset: 310; }
+  #deck .fig:has(.k1.shown) .a2-trace { transition: stroke-dashoffset .35s linear 3.6s; }
 }
 .a2-string { opacity: 0; }
 .a2-ghost { opacity: .45; }
