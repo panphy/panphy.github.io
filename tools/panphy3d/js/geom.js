@@ -384,6 +384,49 @@ export function wallBehind(mesh, face, n) {
   return best;
 }
 
+// Where an object can be stretched along one axis (0 x, 1 y, 2 z) by `by` millimeters: a plane
+// across it where every face it crosses runs along the axis, so the cross-section is the same on
+// both sides, as near the middle as can be. A shrink also needs room for the slab it takes out,
+// which ends at the plane. Returns the plane's place on the axis, or null where there is none.
+export function stretchAt(mesh, axis, by) {
+  const { positions, indices } = mesh;
+  const all = [];
+  for (let i = axis; i < positions.length; i += 3) all.push(positions[i]);
+  all.sort((a, b) => a - b);
+  const levels = all.filter((v, i) => i === 0 || v - all[i - 1] > 1e-4);
+  if (levels.length < 2) return null;
+  // The gap between two neighboring levels is plain when no triangle across it leans along the axis.
+  const plain = new Array(levels.length - 1).fill(true);
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(positions, indices[t + k]));
+    const lo = Math.min(a[axis], b[axis], c[axis]);
+    const hi = Math.max(a[axis], b[axis], c[axis]);
+    if (hi - lo < 1e-4 || Math.abs(unit(cross(sub(b, a), sub(c, a)))[axis]) < 1e-3) continue;
+    for (let g = 0; g < plain.length; g++) if (levels[g] >= lo - 1e-4 && levels[g + 1] <= hi + 1e-4) plain[g] = false;
+  }
+  const mid = (levels[0] + levels[levels.length - 1]) / 2;
+  const room = Math.max(0, -by);
+  let best = null;
+  for (let g = 0; g < plain.length; g++) {
+    if (!plain[g] || (g > 0 && plain[g - 1])) continue;
+    let end = g;
+    while (end + 1 < plain.length && plain[end + 1]) end++;
+    const lo = levels[g];
+    const hi = levels[end + 1];
+    // Well clear of the ends of the plain part, where other faces begin: the display mesh can
+    // sit up to its tolerance (0.05 mm) inside a curved face, so a plane close to one could clip
+    // it. Through the middle of the object if that is plain, else through the middle of the part.
+    const clear = Math.min(0.5, (hi - lo - room) / 2);
+    if (clear <= 0) continue;
+    const from = lo + room + clear;
+    const to = hi - clear;
+    const centered = mid + room / 2;
+    const place = centered >= from && centered <= to ? centered : (from + to) / 2;
+    if (best === null || Math.abs(place - mid) < Math.abs(best - mid)) best = place;
+  }
+  return best;
+}
+
 export function unionBox(boxes) {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const box of boxes) {
