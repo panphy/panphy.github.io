@@ -343,6 +343,47 @@ export function faceBorder(mesh, plane, face) {
   return { lines, circles, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
 }
 
+// How much material lies behind a flat face: the shortest distance from the face, straight in
+// against its outward normal n, to where the ray leaves the object. Rays start inside each of
+// the face's triangles; Infinity when none of them meets the far side.
+export function wallBehind(mesh, face, n) {
+  const start = mesh.faceGroups[face * 2];
+  const end = start + mesh.faceGroups[face * 2 + 1];
+  const back = mul(n, -1);
+  const tris = mesh.indices.length / 3;
+  const corners = (t) => [0, 1, 2].map((k) => at(mesh.positions, mesh.indices[t * 3 + k]));
+  let best = Infinity;
+  const cast = (from) => {
+    for (let t = 0; t < tris; t++) {
+      if (t * 3 >= start && t * 3 < end) continue;
+      const [a, b, c] = corners(t);
+      const e1 = sub(b, a);
+      const e2 = sub(c, a);
+      const p = cross(back, e2);
+      const det = dot(e1, p);
+      if (Math.abs(det) < 1e-12) continue;
+      const s = sub(from, a);
+      const u = dot(s, p) / det;
+      if (u < -1e-6 || u > 1 + 1e-6) continue;
+      const q = cross(s, e1);
+      const v = dot(back, q) / det;
+      if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const d = dot(e2, q) / det;
+      if (d > 1e-4 && d < best) best = d;
+    }
+  };
+  // A face of many triangles is sampled, not cast from every one.
+  const step = 3 * Math.max(1, Math.ceil((end - start) / 3 / 100));
+  for (let i = start; i < end; i += step) {
+    const [a, b, c] = corners(i / 3);
+    const mid = mul(add(add(a, b), c), 1 / 3);
+    cast(mid);
+    // Toward each corner too, so a narrow part of a large triangle is not missed.
+    for (const corner of [a, b, c]) cast(add(mid, mul(sub(corner, mid), 0.9)));
+  }
+  return best;
+}
+
 export function unionBox(boxes) {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const box of boxes) {
