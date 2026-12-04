@@ -1648,6 +1648,8 @@ function polyTap(pos, touch) {
   const count = poly.pts.length;
   if (count >= 3 && Math.hypot(poly.pts[0][0] - at[0], poly.pts[0][1] - at[1]) < reach) return void polyClose(true);
   const last = poly.pts[count - 1];
+  // Tapping the last corner again finishes, as a double tap does: easy to reach with a finger.
+  if (count >= (poly.revolve ? 2 : 3) && Math.hypot(last[0] - at[0], last[1] - at[1]) < reach) return void polyClose();
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) poly.pts.push(uv);
   polyDraft(null);
   updateChrome();
@@ -1685,16 +1687,21 @@ const local = (event) => {
 const idleGesture = () => ({ type: 'idle', move() {}, end() {}, cancel() {} });
 const cursor = (name) => { canvas.dataset.cursor = name; };
 
-function orbitGesture(start, pan) {
+// click: what a press that does not move does instead, if anything.
+function orbitGesture(start, pan, click = null) {
   let last = start;
+  let moved = false;
   return {
     type: 'look',
     move(pos) {
+      moved ||= Math.hypot(pos.x - start.x, pos.y - start.y) >= 5;
       if (pan) view.pan(pos.x - last.x, pos.y - last.y);
       else view.orbit(pos.x - last.x, pos.y - last.y);
       last = pos;
     },
-    end() {},
+    end() {
+      if (click && !moved) click();
+    },
     cancel() {}
   };
 }
@@ -1970,7 +1977,9 @@ canvas.addEventListener('pointerdown', (event) => {
     cancelGesture();
     gesture = pinchGesture();
   } else if (pointers.size === 1) {
-    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true) : startGesture(pos, event);
+    // A right-click finishes the corners being placed; a right drag pans, as always.
+    const finish = event.button === 2 && state.poly ? () => polyClose() : null;
+    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, finish) : startGesture(pos, event);
   }
 });
 
@@ -2019,6 +2028,8 @@ canvas.addEventListener('pointerleave', () => {
   hoverPos = null;
   if (hoverKey) view.setHover(null);
   hoverKey = '';
+  // Nor does the side to the next corner follow the pointer off the model, to the Revolve button.
+  if (state.poly && state.poly.pts.length) polyDraft(null);
 });
 canvas.addEventListener('dblclick', () => polyClose());
 
@@ -2740,10 +2751,10 @@ function toolHint() {
   switch (state.tool) {
     case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
     case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
-    case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first corner to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
+    case 'poly': return state.poly && state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape.' : 'Tap to place each corner, on the bed or on a flat face.';
     case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face.';
     case 'revolve':
-      if (state.poly && state.poly.pts.length >= 2) return 'Tap Revolve to finish the outline, or the first corner for a ring.';
+      if (state.poly && state.poly.pts.length >= 2) return 'Tap the last corner again to finish, or the first corner for a ring.';
       return state.poly ? 'Tap to place the next corner.' : 'Beside the axis, drag to draw half the outline or tap corners.';
     case 'pick-merge': return 'Tap the object to merge with.';
     case 'pick-subtract': return 'Tap the object to cut away.';
