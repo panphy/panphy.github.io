@@ -12,7 +12,7 @@ const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 
-const { sub, add, mul, dot, cross, len } = vec;
+const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
 
 export const PRIM_DEFAULTS = {
@@ -68,16 +68,14 @@ export function createKernel(r, { font } = {}) {
   // height of a capital letter in millimeters, h the height of the letters.
   // font: the name of a font added with the font operation; the built-in one by default.
   function lettering({ text, size, h, font: family }) {
-    const f = r.getFont(family ? `user:${family}` : 'default');
+    const fontFamily = family ? `user:${family}` : 'default';
+    const f = r.getFont(fontFamily);
     if (!f) throw new Error('NO_FONT');
     const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
-    const solid = r.textBlueprints(text, { fontSize: size / cap, fontFamily: family ? `user:${family}` : 'default' }).sketchOnPlane('XY').extrude(h);
+    const solid = r.textBlueprints(text, { fontSize: size / cap, fontFamily }).sketchOnPlane('XY').extrude(h);
     // A letter drawn as outlines that overlap or cross themselves (common in variable fonts, where
     // screens fill them anyway) cannot be a solid. The built-in font has its overlaps removed.
-    const check = new (r.getOC().BRepCheck_Analyzer)(solid.wrapped, true, false);
-    const valid = check.IsValid();
-    check.delete();
-    if (!valid) throw new Error('BAD_TEXT');
+    if (!isValid(solid)) throw new Error('BAD_TEXT');
     const [[x0, y0], [x1, y1]] = boundsOf(solid);
     return solid.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, 0]);
   }
@@ -219,16 +217,40 @@ export function createKernel(r, { font } = {}) {
     return Math.abs(six) / 6;
   }
 
-  // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
-  function sound(shape) {
-    const oc = r.getOC();
-    const check = new oc.BRepCheck_Analyzer(shape.wrapped, true);
+  function isValid(shape) {
+    const check = new (r.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
     try {
-      if (!check.IsValid()) throw new Error('FAILED');
-      return shape;
+      return check.IsValid();
     } finally {
       check.delete();
     }
+  }
+
+  // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
+  function sound(shape) {
+    if (!isValid(shape)) throw new Error('FAILED');
+    return shape;
+  }
+
+  // A frame read from a display mesh (frameOf in geom.js) is good to about 1e-8, since the mesh's
+  // points are single precision. Turned by it, an object's faces lie that far off the bed's
+  // directions, which is where the kernel can no longer tell that two faces share a plane, and a
+  // stretch fails. So each direction that is the normal of a flat face is read from the face
+  // itself, and the three are made square to one another again.
+  function exactFrame(shape, frame) {
+    const normals = shape.faces.filter((face) => String(face.geomType) === 'PLANE').map((face) => tuple(face.normalAt()));
+    const rows = frame.map((row) => {
+      const normal = normals.find((n) => len(cross(n, row)) < 1e-5);
+      return normal ? mul(normal, Math.sign(dot(normal, row))) : null;
+    });
+    // The directions that faces give come first; the last follows from the other two.
+    const [i, j, k] = [0, 1, 2].sort((a, b) => Boolean(rows[b]) - Boolean(rows[a]));
+    const out = [];
+    out[i] = unit(rows[i] || frame[i]);
+    const second = rows[j] || frame[j];
+    out[j] = unit(sub(second, mul(out[i], dot(out[i], second))));
+    out[k] = cross(out[(k + 1) % 3], out[(k + 2) % 3]);
+    return out;
   }
 
   // The circle through three points: its center, the unit normal of its plane, and its radius.
@@ -417,8 +439,9 @@ export function createKernel(r, { font } = {}) {
     // shrink takes out a slab ending there: holes and rounds elsewhere keep their shape. Otherwise
     // (at null) the flat face at one end moves, as an edge's Length does. The middle stays put,
     // except that an upright stretch with keepBottom keeps the bottom down.
-    stretch({ key, frame, axis, at, by, keepBottom }) {
+    stretch({ key, frame: rough, axis, at, by, keepBottom }) {
       const BIG = 1e4;
+      const frame = rough && exactFrame(get(key), rough);
       const turn = (shape, rows) => {
         if (!rows) return shape;
         // The Transformation owns the gp_Trsf it wraps.
@@ -500,7 +523,12 @@ export function createKernel(r, { font } = {}) {
     hollow({ key, face, wall }) {
       const base = get(key);
       if (!base.faces[face]) throw new Error('NO_FACE');
-      return emit(base.clone().shell({ thickness: wall, filter: { find: (shape) => [shape.faces[face]] } }));
+      const out = base.clone().shell({ thickness: wall, filter: { find: (shape) => [shape.faces[face]] } });
+      // Where the walls cannot be made (thicker than the object, or than a rounding they follow),
+      // the kernel can hand the solid back as it was instead of failing.
+      const left = r.measureVolume(out);
+      if (!(left > 0 && left < r.measureVolume(base) * (1 - 1e-9))) throw new Error('FAILED');
+      return emit(out);
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,

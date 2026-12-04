@@ -417,10 +417,17 @@ export function frameOf(mesh) {
   const across = second ? second.n : [...bed].sort((a, b) => Math.abs(dot(a, first)) - Math.abs(dot(b, first)))[0];
   const third = unit(cross(first, across));
   const dirs = [first, cross(third, first), third];
-  // Each bed direction takes the object direction nearest it, the closest pairs first.
+  // Each bed direction takes the object direction nearest it, the closest pairs first. Two can be
+  // as near (an object turned 45°), and the choice between them must not follow the object's
+  // sizes, or stretching it would swap its Width and Depth: so x is settled before y before z,
+  // and takes the direction that leans toward the bed direction after it.
   const rows = [null, null, null];
   const taken = new Set();
-  const pairs = dirs.flatMap((d, i) => [0, 1, 2].map((j) => ({ i, j, v: Math.abs(d[j]) }))).sort((a, b) => b.v - a.v);
+  const near = (value) => Math.round(value * 1e6);
+  const pairs = dirs.flatMap((d, i) => [0, 1, 2].map((j) => {
+    const way = d[j] < 0 ? -1 : 1;
+    return { i, j, v: near(Math.abs(d[j])), lean: near(way * d[(j + 1) % 3]), lean2: near(way * d[(j + 2) % 3]) };
+  })).sort((a, b) => b.v - a.v || a.j - b.j || b.lean - a.lean || b.lean2 - a.lean2);
   for (const { i, j } of pairs) {
     if (rows[j] || taken.has(i)) continue;
     rows[j] = dirs[i][j] < 0 ? mul(dirs[i], -1) : dirs[i];
