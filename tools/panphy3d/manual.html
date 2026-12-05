@@ -187,16 +187,16 @@
 <li>Start with <strong>File → New model</strong>, or leave the tag where it is: the new solid is made beside it.</li>
 <li>Open <strong>Settings</strong>, the gear on the toolbar, and set <strong>Snap</strong> to 5 mm, so each corner you tap lands on a whole 5 mm.</li>
 <li>Tap <strong>Revolve</strong> under Draw. An upright board appears with a tall line through it, the axis.</li>
-<li>Tap corners for half the pot’s outline, to the right of the axis: on the axis at the bed, 25 mm out along the bed, up and out to 35 mm at a height of 50 mm, then back on the axis. The fine grid lines are 10 mm apart. <kbd>Backspace</kbd> or a right-click removes the last corner or curve.</li>
-<li>Drag instead of tapping to draw a curve. A curve can go on from the last corner, and taps and curves mix in one outline; a single stroke from the axis back to it is revolved at once.</li>
+<li>Tap corners for half the pot’s outline, to the right of the axis: on the axis at the bed, 25 mm out along the bed, up and out to 35 mm at a height of 50 mm, then back on the axis. The fine grid lines are 10 mm apart. <strong>Clear last</strong>, above the board, takes back the last corner or stroke, as <kbd>Backspace</kbd> or a right-click does.</li>
+<li>Draw instead of tapping for a freehand section, and hold still at its end to make it a straight line or an arc; until you lift, moving then moves the end of a line or changes the bend of an arc. Each section goes on from the last point, and taps and strokes mix in one outline; an outline begun on the axis is revolved at once when a stroke brings it back there.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>The outline with its mirror image on the other side of the axis, and a Revolve button beside it.</p>
 </div>
 </div>
 <figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/pot-outline-light.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image and a Revolve button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/pot-outline-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image and a Revolve button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-light" href="manual/pot-outline-light.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image, a Revolve button and a Clear last button above the board."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/pot-outline-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge draw half the outline screenshot"><img src="manual/pot-outline-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered outline beside the axis, its mirror image, a Revolve button and a Clear last button above the board."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <figcaption><strong>Half an outline.</strong> Four corners beside the axis; the mirror image shows the solid’s shape.</figcaption>
 </figure>
 </div>
@@ -297,7 +297,7 @@
 <summary>Draw a shape and pull it up</summary>
 <div class="reference-body">
 <ul>
-<li><strong>Rectangle</strong>, <strong>Circle</strong> and <strong>Ellipse</strong> are dragged out: a circle or ellipse from its center. <strong>Polygon</strong> takes a tap for each corner and closes when you tap the first or last corner again or double-click; <kbd>Backspace</kbd> or a right-click removes the last corner. <strong>Freehand</strong> lets you draw a closed outline in one stroke. To build it side by side, draw a roughly straight line or a simple arc and hold still at its end. When the side snaps, drag to move the end of a line or change the bend of an arc; an arc dragged nearly flat becomes a straight line. Lift to settle that side. Continue from its endpoint and return to the start to close the outline, or press <kbd>Enter</kbd> to close it with a straight side. Revolve strokes also snap when held.</li>
+<li><strong>Rectangle</strong>, <strong>Circle</strong> and <strong>Ellipse</strong> are dragged out: a circle or ellipse from its center. <strong>Polygon</strong> takes a tap for each corner and closes when you tap the first or last corner again or double-click; <strong>Clear last</strong>, above the drawing, <kbd>Backspace</kbd> or a right-click removes the last corner. <strong>Freehand</strong> draws the outline a section at a time. Each stroke is one section, kept as you drew it; hold still at its end and it becomes a straight line or an arc, whichever it is nearer. Until you lift, moving then moves the end of a line or changes the bend of an arc, and an arc bent nearly flat becomes a line. Lift, and draw the next section on from there; a tap places a corner instead. End on the first point to close the shape, or press <kbd>Enter</kbd> to close it with a straight side; a loop drawn in one stroke is a shape at once. <strong>Clear last</strong> takes back the last section. Revolve outlines are drawn the same way.</li>
 <li>While you place a polygon’s corners, drag a side to bend it into an arc. Once the shape is closed, the Inspector lists each <strong>Arc</strong>, where its radius can be typed.</li>
 <li>A selected drawing shows its sizes in the Inspector, where they can be typed until it is pulled. An ellipse has its own Width and Depth. <strong>Wall</strong> keeps only a wall of that thickness along the outline, <strong>Inside</strong> or <strong>Outside</strong> it, in place of the whole area.</li>
 <li>A drawing goes on the bed or on any flat face you start it on. A circle started near the middle of a face, or near the center of a round edge, starts exactly on that center.</li>
@@ -376,12 +376,12 @@
 <tr><td><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd></td><td>Undo / redo; Ctrl+Y also redoes (Command also works on Mac)</td></tr>
 <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selection</td></tr>
 <tr><td><kbd>Ctrl+C / Ctrl+V</kbd></td><td>Copy / paste the selection</td></tr>
-<tr><td><kbd>Del / Backspace</kbd></td><td>Delete the selection; while drawing an outline, remove the last corner or curve</td></tr>
+<tr><td><kbd>Del / Backspace</kbd></td><td>Delete the selection; while drawing an outline, remove its last section</td></tr>
 <tr><td><kbd>Arrow keys</kbd></td><td>Move the selection one snap step left, right, back or forward</td></tr>
 <tr><td><kbd>Page Up / Page Down</kbd></td><td>Move the selection one snap step up or down</td></tr>
 <tr><td><kbd>F</kbd></td><td>Fit the model in view</td></tr>
-<tr><td><kbd>Enter</kbd></td><td>Finish the polygon or revolve outline being drawn; confirm the number pad</td></tr>
-<tr><td><kbd>Right-click</kbd></td><td>While drawing a polygon or revolve outline, remove the last corner or curve</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Finish the polygon, freehand or revolve outline being drawn; confirm the number pad</td></tr>
+<tr><td><kbd>Right-click</kbd></td><td>While drawing an outline, remove its last section</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Close a menu or the number pad, call off a drag, put a tool away, then clear the selection</td></tr>
 <tr><td><kbd>Shift+click</kbd></td><td>Add an object to the selection, or take it out</td></tr>
 <tr><td><kbd>Shift+drag / right-drag</kbd></td><td>Slide the view</td></tr>

@@ -1,7 +1,7 @@
 # PanPhy3D
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
-people add too), draw a flat shape (ellipses, arcs and freehand with hold-to-snap lines and arcs) and pull it up, straight or tapered,
+people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight or tapered,
 as a whole or as a wall, or revolve an outline about an upright axis; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, align and repeat objects, merge, subtract and intersect, put text and screw holes
@@ -27,6 +27,11 @@ Entry point: `tools/panphy3d.html`.
 - **Freehand strokes** are tidied on the main thread (`tidyStroke` in `js/geom.js`) into evenly
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
+- **Outlines grow a section at a time** with the Polygon, Freehand and Revolve tools (`state.poly`,
+  `addSection` and `strokeGesture` in `js/app.js`): a tap is a corner, a stroke a curve, and a
+  stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
+  and so are the tests for going on from the last point and for closing on the first, because a
+  tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
   IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
@@ -59,7 +64,7 @@ Entry point: `tools/panphy3d.html`.
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
 - A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
   at the origin of its matrix, so its angle can be changed until it is reshaped or scaled. An
-  outline of both corners and curves lists each curve's range of points in `runs`.
+  outline of both corners and curves lists each curve's range of points in `runs`, and how far each arc bows in `bulges`.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
   anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin
@@ -81,7 +86,9 @@ Entry point: `tools/panphy3d.html`.
   middle of a face, or the center of a round edge or another circle on it, starts on that center.
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
   along the outline) and `taper`. Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
-  `bulges`, how far each side bows out to the right of its way), `free`, `text`, and `shape` (an
+  `bulges`, how far each side bows out to the right of its way), `free` (one smooth loop, or
+  `runs` of curve points among straight sides and arcs; a run that ends at `pts.length` ends on
+  the first point), `text`, and `shape` (an
   imported SVG: loops of straight sides and cubic curves, with holes). The kernel's `areasOf` turns any of them into
   outlines with holes; what a walled or text drawing looks like comes back from the kernel's
   `outline` and is kept as `shown`, which files do not carry.
