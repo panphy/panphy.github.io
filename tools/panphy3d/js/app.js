@@ -2010,6 +2010,23 @@ function polyClose(ring = false) {
   return undefined;
 }
 
+// Backspace or a right-click: the last corner goes, or the last curve as a whole, back to the corner
+// it started from. With the first corner gone, the drawing starts afresh.
+function polyBack() {
+  const poly = state.poly;
+  if (!poly) return;
+  const { pts, runs } = poly;
+  const run = runs[runs.length - 1];
+  if (run && run[1] === pts.length - 1) {
+    pts.length = run[0] + 1;
+    runs.pop();
+  } else pts.pop();
+  if (poly.bulges) poly.bulges.length = Math.max(0, pts.length - 1);
+  if (pts.length) polyDraft(null);
+  else setTool(state.tool);
+  updateChrome();
+}
+
 // The side of the polygon in progress under the pointer, if any: a drag on it bends it.
 function polySideAt(pos, touch) {
   const poly = state.poly;
@@ -2374,9 +2391,9 @@ canvas.addEventListener('pointerdown', (event) => {
     cancelGesture();
     gesture = pinchGesture();
   } else if (pointers.size === 1) {
-    // A right-click finishes the corners being placed; a right drag pans, as always.
-    const finish = event.button === 2 && state.poly ? () => polyClose() : null;
-    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, finish) : startGesture(pos, event);
+    // A right-click takes back the last corner or curve being placed; a right drag pans, as always.
+    const back = event.button === 2 && state.poly ? polyBack : null;
+    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back) : startGesture(pos, event);
   }
 });
 
@@ -4099,19 +4116,8 @@ function wireKeys() {
       else select(NONE);
     } else if (key === 'Enter' && state.poly) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
-      if (state.poly) {
-        // The last curve goes as a whole, back to the corner it started from.
-        const { pts, runs } = state.poly;
-        const run = runs[runs.length - 1];
-        if (run && run[1] === pts.length - 1) {
-          pts.length = run[0] + 1;
-          runs.pop();
-        } else pts.pop();
-        if (state.poly.bulges) state.poly.bulges.length = Math.max(0, pts.length - 1);
-        if (state.poly.pts.length) polyDraft(null);
-        else setTool(state.tool);
-        updateChrome();
-      } else remove();
+      if (state.poly) polyBack();
+      else remove();
     } else if (key === 'f') fitView();
     else if (key === 'ArrowLeft') nudge(-1, 0, 0);
     else if (key === 'ArrowRight') nudge(1, 0, 0);
