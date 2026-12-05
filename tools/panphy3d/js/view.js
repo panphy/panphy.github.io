@@ -80,6 +80,7 @@ export function createView(canvas) {
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
     ruler: lineMaterial({ linewidth: 2.6, depthTest: false }),
+    rulerHalo: lineMaterial({ linewidth: 4.2, depthTest: false }),
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
@@ -97,11 +98,13 @@ export function createView(canvas) {
 
   function applyTheme() {
     const css = getComputedStyle(document.documentElement);
-    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
+    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch', 'ruler', 'ruler-halo']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'ruler']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
+    mat.ruler.color.set(colors.ruler);
+    mat.rulerHalo.color.set(colors['ruler-halo']);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -684,16 +687,19 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The Ruler's line, drawn over the model so it shows through what it measures across: its two
-  // ends, or null.
+  // The Ruler's line, drawn over the model so it shows through what it measures across, on a halo
+  // that keeps it clear on an object of any color: its two ends, or null.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
   function setRuler(ends) {
     clearGroup(rulerRoot);
     if (ends) {
-      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]), mat.ruler);
-      line.renderOrder = 6;
-      rulerRoot.add(line);
+      const geometry = new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]);
+      const halo = new LineSegments2(geometry, mat.rulerHalo);
+      const line = new LineSegments2(geometry, mat.ruler);
+      halo.renderOrder = 6;
+      line.renderOrder = 7;
+      rulerRoot.add(halo, line);
     }
     invalidate();
   }

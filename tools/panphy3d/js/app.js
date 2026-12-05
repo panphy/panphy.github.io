@@ -2261,23 +2261,24 @@ function drawGesture(start, touch) {
   }
   let profile = null;
   let at = start;
-  // A rectangle is a square while Shift is held, or, by touch, when the finger rests before it
-  // moves off. Shift pressed or let go without moving redraws it.
+  // A rectangle is a square, and an ellipse a circle, while Shift is held, or, by touch, when the
+  // finger rests before it moves off. Shift pressed or let go without moving redraws it.
   let shift = false;
   let held = false;
   let wandered = 0;
   let gesture = null;
-  const holdTimer = tool === 'rect' && touch ? setTimeout(() => {
+  const even = tool === 'rect' || tool === 'ellipse';
+  const holdTimer = even && touch ? setTimeout(() => {
     if (wandered >= 9) return;
     held = true;
-    setLabel('Square', () => ({ x: at.x, y: at.y - 34 }));
+    setLabel(tool === 'rect' ? 'Square' : 'Circle', () => ({ x: at.x, y: at.y - 34 }));
   }, HOLD_MS) : 0;
   const onKey = (event) => {
     if (event.key !== 'Shift' || shift === event.shiftKey) return;
     shift = event.shiftKey;
     if (at !== start || profile) gesture.move(at);
   };
-  if (tool === 'rect') {
+  if (even) {
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
   }
@@ -2288,7 +2289,7 @@ function drawGesture(start, touch) {
       wandered = Math.max(wandered, Math.hypot(pos.x - start.x, pos.y - start.y));
       let b = planeUV(plane, pos);
       if (!b) return;
-      if (tool === 'rect' && (shift || held)) {
+      if (even && (shift || held)) {
         const side = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
         b = [a[0] + (b[0] < a[0] ? -side : side), a[1] + (b[1] < a[1] ? -side : side)];
       }
@@ -2302,7 +2303,7 @@ function drawGesture(start, touch) {
         // Dragged from the center to a corner of the box around it.
         const r = G.snapTo(Math.abs(b[0] - a[0]), state.snap);
         const ry = G.snapTo(Math.abs(b[1] - a[1]), state.snap);
-        profile = r > 0 && ry > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r, ry } : null;
+        profile = r > 0 && ry > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r, ...(ry === r ? {} : { ry }) } : null;
       } else {
         const r = G.snapTo(Math.hypot(b[0] - a[0], b[1] - a[1]), state.snap);
         profile = r > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r } : null;
