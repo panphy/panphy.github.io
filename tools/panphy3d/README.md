@@ -43,8 +43,8 @@ Entry point: `tools/panphy3d.html`.
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
-  and Merge, Subtract and Intersect then make one of them at once; with one selected, the tool
-  takes the drawing tapped next. They must be on the same flat surface (`combineSketches`;
+  and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
+  The drawings must be on the same flat surface (`combineSketches`;
   `planeShift` in `js/geom.js` says whether they are):
   the result is a profile of kind `combo`, `{ op, parts: [{ profile, wall }] }`, so each shape
   keeps its own sizes and Separate gives them back. The kernel joins the flat faces

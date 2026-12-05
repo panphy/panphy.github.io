@@ -850,11 +850,11 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
-  // The drawing under (x, y), but for the one to skip, if any: { id, distance }, or null. Where
-  // drawings overlap on one surface, the one drawn there later is picked.
-  function pickSketch(x, y, skip = null) {
+  // The drawing under (x, y): { id, distance }, or null. Where drawings overlap on one surface,
+  // the one drawn there later is picked.
+  function pickSketch(x, y) {
     ray(x, y);
-    const fills = [...sketches.values()].map((entry) => entry.fill).filter((fill) => fill && fill.userData.sketch !== skip);
+    const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
     const hits = raycaster.intersectObjects(fills, false);
     if (!hits.length) return null;
     const hit = hits.filter((h) => h.distance - hits[0].distance < 1e-3).reduce((a, b) => (fills.indexOf(b.object) > fills.indexOf(a.object) ? b : a));
