@@ -115,7 +115,7 @@ Entry point: `tools/panphy3d.html`.
   are tested without a browser. Rectangles, circles and polygons change by their own sizes; every
   other drawing is scaled about the far corner of the box around it (`scaledProfile`, which leaves a
   wall's thickness alone). What the kernel draws (`shown`) cannot follow a knob, so the new outline
-  is drawn over it as a draft until the knob is let go. Knobs nearer than 26 px on the screen are
+  is drawn over it as a draft until the knob is let go. Knobs nearer than 20 px on the screen are
   hidden, corners winning over sides (`crowd` in `js/handles.js`), and the chips sit beside the
   drawing, clear of them (`besideKnobs`).
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
