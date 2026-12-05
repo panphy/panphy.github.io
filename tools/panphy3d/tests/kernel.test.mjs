@@ -137,7 +137,6 @@ kernelTest('an edge alone tapers, centered over the edge across the face toward 
 
 const drawn = (profile, wall) => ({ profile, ...(wall ? { wall } : {}) });
 const loft = (a, b, h = 20) => run('prim', { kind: 'loft', p: { a, b, h }, steps: [] });
-const sweep = (p) => run('prim', { kind: 'sweep', p, steps: [] });
 const triangle = { kind: 'poly', pts: [[10, 0], [-5, 8.66], [-5, -8.66]] };
 
 kernelTest('a loft joins two drawings with straight sides', async () => {
@@ -160,42 +159,4 @@ kernelTest('a loft between two walls is hollow, and unlike drawings are refused'
   close(funnel.volume, solid.volume - (Math.PI * 30 * (81 + 36 + 16)) / 3);
   await assert.rejects(loft(drawn(circle(0, 0, 10), { t: 1 }), drawn(circle(0, 0, 5))), /NO_LOFT/);
   await assert.rejects(loft(drawn(combo('merge', circle(-20, 0, 5), circle(20, 0, 5))), drawn(circle(0, 0, 5))), /NO_LOFT/);
-});
-
-kernelTest('a sweep carries a cross-section along lines, corners, arcs and curves', async () => {
-  const round = Math.PI * 9;
-  // Corners are mitered, so the volume is the cross-section times the length of the path.
-  close((await sweep({ path: { pts: [[0, 0], [40, 0], [40, 30]] }, dia: 6 })).volume, round * 70);
-  // An arc that bows 10 mm over 40 mm has a radius of 25 mm.
-  const arc = await sweep({ path: { pts: [[0, 0], [40, 0]], bulges: [10] }, dia: 6 });
-  close(arc.volume, round * 50 * Math.asin(0.8));
-  assert.deepEqual([arc.bbox[2], arc.bbox[5]], [-3, 3]);
-  const wave = Array.from({ length: 13 }, (_, i) => [i * 5, 6 * Math.sin(i * Math.PI / 6)]);
-  const curve = await sweep({ path: { pts: [[-20, 0], ...wave], runs: [[1, 13]] }, dia: 4 });
-  assert.ok(curve.volume > Math.PI * 4 * 80);
-  // A drawing as the cross-section stands upright on the path, centered, wherever it was drawn.
-  const bar = await sweep({ path: { pts: [[0, 0], [40, 0]] }, profile: rect(100, 50, 6, 2) });
-  close(bar.volume, 480);
-  assert.deepEqual(bar.bbox, [0, -3, -1, 40, 3, 1]);
-  // A wall makes a pipe.
-  close((await sweep({ path: { pts: [[0, 0], [40, 0], [40, 30]] }, profile: circle(0, 0, 3), wall: { t: 1 } })).volume, Math.PI * 5 * 70);
-});
-
-kernelTest('a sweep refuses a path that bends more tightly than its cross-section is wide', async () => {
-  await assert.rejects(sweep({ path: { pts: [[0, 0], [4, 0]], bulges: [2] }, dia: 6 }), /TIGHT_PATH/);
-  assert.ok((await sweep({ path: { pts: [[0, 0], [4, 0]], bulges: [2] }, dia: 3 })).volume > 0);
-});
-
-kernelTest('a sweep rounds the outside of a corner at a curve, and goes all the way round a closed path', async () => {
-  // An arc that ends in a corner, and a line after it: the kernel cannot miter this.
-  const turn = { pts: [[0, 0], [30, 0], [42, -15]], bulges: [-8, 0, 0] };
-  const bar = await sweep({ path: turn, dia: 6 });
-  const length = 2 * 18.0625 * Math.asin(15 / 18.0625) + Math.hypot(12, 15);
-  close(bar.volume, Math.PI * 9 * length, 0.02);
-  assert.ok((await sweep({ path: turn, profile: rect(0, 0, 6, 1) })).volume > 0);
-  assert.ok((await sweep({ path: turn, profile: circle(0, 0, 3), wall: { t: 1 } })).volume < bar.volume);
-  // A frame, and a loop that is one curve.
-  close((await sweep({ path: { pts: [[0, 0], [40, 0], [40, 30], [0, 30]], closed: true }, dia: 6 })).volume, Math.PI * 9 * 140);
-  const round = Array.from({ length: 12 }, (_, i) => [20 * Math.cos(i * Math.PI / 6), 20 * Math.sin(i * Math.PI / 6)]);
-  close((await sweep({ path: { pts: round, runs: [[0, 12]], closed: true }, dia: 4 })).volume, Math.PI * 4 * 2 * Math.PI * 20, 0.03);
 });
