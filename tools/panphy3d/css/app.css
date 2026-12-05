@@ -13,6 +13,8 @@
   --p3-sketch: #6D3BE0;
   --p3-solid: #0B8F7A;
   --p3-new: #0B6B44;
+  --p3-ruler: #B5127A;
+  --p3-ruler-halo: #FFFFFF;
   --appbar-h: 56px;
   --rail-w: 96px;
   --insp-w: 284px;
@@ -32,6 +34,8 @@
   --p3-sketch: #A78BFA;
   --p3-solid: #2DD4BF;
   --p3-new: var(--good);
+  --p3-ruler: #FF6BD2;
+  --p3-ruler-halo: #0E1118;
   --paper-minor: rgba(150, 175, 255, 0.03);
   --paper-major: rgba(150, 175, 255, 0.065);
 }
@@ -195,12 +199,12 @@ button, input, select { font: inherit; color: inherit; }
 /* The Ruler: its ends, the point a tap would snap to, and its length. Each end is placed by its
    center; a snapped point is a ring, a point on a face or the bed a dot. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--p3-select); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--p3-select); }
+.ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--p3-ruler); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--p3-ruler); }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
-.ruler-snap { background: transparent; border: 2.5px solid var(--p3-select); box-shadow: none; left: -8px; top: -8px; width: 16px; height: 16px; }
+.ruler-snap { background: transparent; border: 2.5px solid var(--p3-ruler); box-shadow: 0 0 0 1.5px var(--p3-ruler-halo); left: -8px; top: -8px; width: 16px; height: 16px; }
 .ruler-snap[data-kind="face"], .ruler-snap[data-kind="bed"] { left: -5px; top: -5px; width: 10px; height: 10px; }
-.ruler-label { position: absolute; left: 0; top: 0; border-color: var(--p3-select); box-shadow: var(--shadow-1); cursor: default; }
-.ruler-label:hover { border-color: var(--p3-select); }
+.dim.ruler-label { position: absolute; left: 0; top: 0; border-color: var(--p3-ruler); box-shadow: var(--shadow-1); cursor: default; }
+.dim.ruler-label:hover { border-color: var(--p3-ruler); }
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);
