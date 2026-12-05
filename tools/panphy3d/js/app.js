@@ -90,7 +90,7 @@ const state = {
   snap: 1,
   nozzle: 0.4,
   live: null, // the pull, rounding or extrusion being adjusted
-  poly: null, // the corners placed so far: a polygon, or an outline beside the Revolve axis
+  poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
   cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
@@ -1836,7 +1836,7 @@ const HOLD_MS = 400; // how long a stroke rests at its end before it is taken as
 // are how many points there were before each section, so that the last can be taken back. Beside
 // the Revolve axis the points are [distance from the axis, height].
 const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve) });
-const polyBulge = (poly, i) => (poly.bulges && poly.bulges[i]) || 0;
+const polyBulge = (poly, i) => poly.bulges[i] || 0;
 const polyOutline = (poly) => G.mixedPoints(poly.pts, poly.runs, poly.bulges, false);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // How far on the screen a point of an outline is from the pointer, in pixels: what the eye judges
@@ -1910,7 +1910,7 @@ function strokeGesture(start, touch) {
     let bulge = side * shape.bend;
     if (revolve) {
       // A side drawn across the axis ends on it.
-      const onAxis = (p, q) => (p[0] >= 0 ? p : q[0] > 0 ? [0, p[1] + ((q[1] - p[1]) * p[0]) / (p[0] - q[0])] : [0, p[1]]);
+      const onAxis = (p, q) => (p[0] >= 0 ? p : q[0] > 0 ? axisCrossing(p, q) : [0, p[1]]);
       [from, to] = [onAxis(from, to), onAxis(to, from)];
       if (!joined && from[0] < near) from = [0, from[1]];
       if (to[0] < near) to = [0, to[1]];
@@ -2069,20 +2069,24 @@ function freeLoop(plane, host, loop, px) {
   return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
 }
 
+// Where the line through a and b, on either side of the Revolve axis, meets it.
+function axisCrossing(a, b) {
+  return [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
+}
+
 // The longest stretch of an outline on the drawing side of the axis. Where the stroke runs across
 // the axis, the stretch ends on it.
 function besideAxis(pts) {
-  const onAxis = (a, b) => [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
   let best = [];
   let stretch = [];
   pts.forEach((p, i) => {
     const before = pts[i - 1];
     if (p[0] > 0) {
-      if (before && before[0] <= 0) stretch.push(onAxis(before, p));
+      if (before && before[0] <= 0) stretch.push(axisCrossing(before, p));
       stretch.push(p);
       return;
     }
-    if (before && before[0] > 0) stretch.push(onAxis(before, p));
+    if (before && before[0] > 0) stretch.push(axisCrossing(before, p));
     if (stretch.length > best.length) best = stretch;
     stretch = [];
   });
@@ -2165,7 +2169,8 @@ function polyClose(ring = false) {
     return true;
   }
   const curved = poly.runs.length > 0;
-  let profile = { kind: curved ? 'free' : 'poly', pts: poly.pts, ...(curved ? { runs: poly.runs } : {}), ...(bent ? { bulges } : {}) };
+  const made = ({ pts, runs, bulges: sides }) => ({ kind: curved ? 'free' : 'poly', pts, ...(curved ? { runs } : {}), ...(bent ? { bulges: sides } : {}) });
+  let profile = made({ ...poly, bulges });
   const outline = poly.pts.length >= (bent || curved ? 2 : 3) ? G.outline2d(profile) : [];
   const area = outline.length >= 3 ? G.polygonArea(outline) : 0;
   const refuse = (text) => {
@@ -2175,10 +2180,7 @@ function polyClose(ring = false) {
   if (Math.abs(area) < 1e-6) return refuse(curved ? 'Draw more of the outline before closing it.' : 'A shape needs at least three corners.');
   if (G.crossesItself(outline)) return refuse('The outline crosses itself.');
   // Kept counterclockwise.
-  if (area < 0) {
-    const turned = G.reversedLoop(profile);
-    profile = { kind: profile.kind, pts: turned.pts, ...(curved ? { runs: turned.runs } : {}), ...(bent ? { bulges: turned.bulges } : {}) };
-  }
+  if (area < 0) profile = made(G.reversedLoop(profile));
   addSketch(poly.plane, profile, poly.host);
   return true;
 }
@@ -2230,7 +2232,6 @@ function bendGesture(i) {
   const right = [(b[1] - a[1]) / chord, -(b[0] - a[0]) / chord];
   const before = polyBulge(poly, i);
   const set = (bulge) => {
-    poly.bulges = poly.bulges || [];
     poly.bulges[i] = bulge;
     polyDraft(null);
   };
