@@ -148,6 +148,8 @@
        worksheet page. The card stays the main target; the tab is quieter and shares its shadow. */
     .unit { display: flex; flex-direction: column; }
     .unit > .card { flex: 1; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 7px 0 0 var(--c-shadow); }
+    /* Every deck card is the same size: taller than the longest card's content at each width. */
+    .unit > .card { min-height: 304px; }
     .unit > .card:hover, .unit > .card:focus-visible { transform: none; box-shadow: 7px 0 0 var(--c-shadow); }
     .sheets-tab {
       display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px;
