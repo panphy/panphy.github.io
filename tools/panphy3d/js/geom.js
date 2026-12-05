@@ -284,6 +284,31 @@ function evenly(pts, n, closed) {
   return out;
 }
 
+// Fit an open stroke to a chord or a circular arc. Reject loops, reversals and
+// compound bends so a pause inside a more elaborate outline preserves the ink.
+export function strokeShape(raw, px) {
+  const a = raw[0], b = raw[raw.length - 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const chord = Math.hypot(dx, dy);
+  if (chord < 24 * px || pathLength(raw) > chord * 1.8) return null;
+  const right = [dy / chord, -dx / chord];
+  const samples = evenly(raw, 33, false);
+  const offsets = samples.map(([x, y]) => (x - a[0]) * right[0] + (y - a[1]) * right[1]);
+  const bulge = offsets.reduce((peak, v) => Math.abs(v) > Math.abs(peak) ? v : peak, 0);
+  const tolerance = Math.max(3 * px, chord * 0.035);
+  let furthest = 0;
+  for (const [x, y] of samples) {
+    const along = ((x - a[0]) * dx + (y - a[1]) * dy) / chord;
+    if (along < furthest - tolerance || along > chord + tolerance) return null;
+    furthest = Math.max(furthest, along);
+  }
+  if (Math.abs(bulge) <= tolerance) return { a, b, right, chord, bulge: 0 };
+  if (Math.abs(bulge) > chord / 2 + tolerance) return null;
+  const { center, radius } = arcOf(a, b, bulge);
+  if (samples.some(([x, y]) => Math.abs(Math.hypot(x - center[0], y - center[1]) - radius) > tolerance)) return null;
+  return { a, b, right, chord, bulge };
+}
+
 // A stroke drawn by hand as a smooth outline: its jitter is rounded off and its points are spaced
 // about `step` apart, which is what the kernel's curves want. An open stroke keeps its two ends.
 export function tidyStroke(raw, closed, step) {

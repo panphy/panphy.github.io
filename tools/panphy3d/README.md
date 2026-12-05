@@ -1,7 +1,7 @@
 # PanPhy3D
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
-people add too), draw a flat shape (ellipses, arcs and freehand with straight sides too) and pull it up, straight or tapered,
+people add too), draw a flat shape (ellipses, arcs and freehand with hold-to-snap lines and arcs) and pull it up, straight or tapered,
 as a whole or as a wall, or revolve an outline about an upright axis; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, align and repeat objects, merge, subtract and intersect, put text and screw holes
