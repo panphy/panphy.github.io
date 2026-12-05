@@ -81,18 +81,18 @@
 <div class="step-instructions">
 <ol class="actions">
 <li>Tap <strong>Top</strong> on the view cube in the corner of the model, to look straight down at the tag.</li>
-<li>Tap <strong>Circle</strong> under Draw. Near the left end of the tag, drag outward from where the middle of the hole should be until the label reads ⌀ 6 mm.</li>
+<li>Tap <strong>Circle</strong> under Draw. Near the left end of the tag, drag outward from where the middle of the hole should be until the label reads ⌀ 6 mm. If you let go at another size, tap <strong>Diameter</strong> beside the circle and type 6.</li>
 <li>The drawing shows its distance from the two nearest edges. Drag the circle to move it, then tap a distance to type it exactly on the number pad: 7 from the end, 12.5 from the side, which is halfway across.</li>
 <li>Tap <strong>Through</strong>. The circle is cut right through the tag.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
-<p>Before Through: a circle on the tag with two distances, a Height value and a Through button beside it. After: a round hole, and the drawing is gone.</p>
+<p>Before Through: a circle on the tag with two distances, and its Height, its Diameter and a Through button beside it. After: a round hole, and the drawing is gone.</p>
 </div>
 </div>
 <figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/hole-light.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/hole-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>A drawing on a face.</strong> The circle’s distances from the edges, with Height and Through beside it.</figcaption>
+<a class="screenshot-link screenshot-light" href="manual/hole-light.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height, Diameter and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/hole-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge cut a hole for the ring screenshot"><img src="manual/hole-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: Seen from above, a 6 mm circle drawn on the tag, 7 mm from its end and 12.5 mm from its side, with Height, Diameter and Through beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A drawing on a face.</strong> The circle’s distances from the edges, with Height, Diameter and Through beside it.</figcaption>
 </figure>
 </div>
 <nav class="step-nav" aria-label="Walkthrough step 2 navigation"><a href="#step-box">← Previous</a><a href="#step-round">Next: Round the edges →</a>
@@ -188,7 +188,7 @@
 <li>Open <strong>Settings</strong>, the gear on the toolbar, and set <strong>Snap</strong> to 5 mm, so each corner you tap lands on a whole 5 mm.</li>
 <li>Tap <strong>Revolve</strong> under Draw. An upright board appears with a tall line through it, the axis.</li>
 <li>Tap corners for half the pot’s outline, to the right of the axis: on the axis at the bed, 25 mm out along the bed, up and out to 35 mm at a height of 50 mm, then back on the axis. The fine grid lines are 10 mm apart. <strong>Clear last</strong>, above the board, takes back the last corner or stroke, as <kbd>Backspace</kbd> or a right-click does.</li>
-<li>Draw instead of tapping for a freehand section, and hold still at its end to make it a straight line or an arc; until you lift, moving then moves the end of a line or changes the bend of an arc. Each section goes on from the last point, and taps and strokes mix in one outline; an outline begun on the axis is revolved at once when a stroke brings it back there.</li>
+<li>Draw instead of tapping for a freehand section, and hold still at its end to make it a straight line or an arc; until you lift, moving then moves the end of a line or changes the bend of an arc. Each section goes on from the last point, and taps and strokes mix in one outline; an outline begun on the axis is finished, as in the next step, when a stroke brings it back there.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>The outline with its mirror image on the other side of the axis, and a Revolve button beside it.</p>
@@ -209,9 +209,9 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li>Tap the last corner again, or the <strong>Revolve</strong> button beside it. The outline is swept all the way round the axis into a solid, standing on the bed. With a mouse, a double-click also finishes.</li>
+<li>Tap the <strong>Revolve</strong> button beside the last corner. The outline is swept all the way round the axis into a solid, standing on the bed.</li>
 <li>The Inspector’s <strong>Angle</strong> is how far round the outline goes: 360 is all the way, 180 makes half a pot.</li>
-<li>Tapping the first corner again, instead of the last, closes an outline that stays away from the axis, which makes a ring.</li>
+<li>To change the shape before it is revolved, tap the last corner again instead (with a mouse, a double-click also does it). The outline is closed along the axis into a drawing, which stays on the board with a Revolve button of its own: see <a href="#draw">Draw a shape and pull it up</a>. Tapping the first corner again closes an outline that stays away from the axis, which makes a ring.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>A solid cone-shaped block about 70 mm across and 50 mm tall, selected.</p>
@@ -299,14 +299,15 @@
 <ul>
 <li><strong>Rectangle</strong>, <strong>Circle</strong> and <strong>Ellipse</strong> are dragged out: a circle or ellipse from its center. <strong>Polygon</strong> takes a tap for each corner and closes when you tap the first or last corner again or double-click; <strong>Clear last</strong>, above the drawing, <kbd>Backspace</kbd> or a right-click removes the last corner. <strong>Freehand</strong> draws the outline a section at a time. Each stroke is one section, kept as you drew it; hold still at its end and it becomes a straight line or an arc, whichever it is nearer. Until you lift, moving then moves the end of a line or changes the bend of an arc, and an arc bent nearly flat becomes a line. Lift, and draw the next section on from there; a tap places a corner instead. End on the first point to close the shape, or press <kbd>Enter</kbd> to close it with a straight side; a loop drawn in one stroke is a shape at once. <strong>Clear last</strong> takes back the last section. Revolve outlines are drawn the same way.</li>
 <li>While you place a polygon’s corners, drag a side to bend it into an arc. Once the shape is closed, the Inspector lists each <strong>Arc</strong>, where its radius can be typed.</li>
-<li>A selected drawing shows its sizes in the Inspector, where they can be typed until it is pulled. An ellipse has its own Width and Depth. <strong>Wall</strong> keeps only a wall of that thickness along the outline, <strong>Inside</strong> or <strong>Outside</strong> it, in place of the whole area.</li>
+<li>A selected rectangle, circle or ellipse shows its sizes beside it: tap one to type it on the number pad. The Inspector has them too, and they can be typed until the drawing is pulled. An ellipse has its own Width and Depth. <strong>Wall</strong> keeps only a wall of that thickness along the outline, <strong>Inside</strong> or <strong>Outside</strong> it, in place of the whole area.</li>
 <li>A drawing goes on the bed or on any flat face you start it on. A circle started near the middle of a face, or near the center of a round edge, starts exactly on that center.</li>
 <li>While a drawing tool is chosen, <strong>Bed / Front / Side</strong> at the top of the model chooses where to draw. Front and Side put up an upright board through the middle of the model, for shapes that stand up.</li>
 <li>Drag the drawing’s orange arrow by its upper half or tip, or tap <strong>Height</strong>, to pull it into a solid. On a face, a positive height adds to the object and a negative one cuts into it; <strong>Through</strong> cuts all the way.</li>
 <li><strong>Taper</strong>, under Height, leans the sides in as they rise by that many degrees; a negative taper leans them out.</li>
 <li>Drag a selected drawing anywhere inside it to slide it across its face or the bed; Snap sets the steps, and its center locks onto the lines through the middle of the face and through the centers of round edges and circles there. A drawing on a face also shows its distances from the two nearest straight edges: tap one to type it.</li>
 <li>A drawing on a face belongs to its object: it moves, turns and is deleted with it. Once pulled into a solid or cut in, it becomes part of the object and is no longer a drawing.</li>
-<li><strong>Revolve</strong> sweeps an outline round an upright axis, as in the <a href="#tip">pot tip</a>. While its board is up, <strong>Rectangle</strong>, <strong>Circle</strong>, <strong>Ellipse</strong> and <strong>Polygon</strong> draw the outline too: a rectangle from the axis makes a cylinder, and one clear of it a tube; a circle or ellipse centered on the axis makes a ball or an egg, and one beside it a ring. Tap the tool again to draw by hand as before.</li>
+<li><strong>Revolve</strong> sweeps a drawing round an upright axis, as in the <a href="#tip">pot tip</a>. While its board is up, <strong>Rectangle</strong>, <strong>Circle</strong>, <strong>Ellipse</strong> and <strong>Polygon</strong> draw on it too: a rectangle from the axis makes a cylinder, and one clear of it a tube; a circle or ellipse centered on the axis makes a ball or an egg, and one beside it a ring. Tap the tool again to draw by hand as before.</li>
+<li>A shape drawn on the Revolve board stays there as a drawing, with its mirror image across the axis, and nothing is revolved until you tap <strong>Revolve</strong> beside it. Until then, type its sizes and how far it is <strong>From axis</strong>, drag it, give it a <strong>Wall</strong> for a hollow shell, or <a href="#combine">combine it</a> with another shape drawn on the same board. The part of a shape that lies across the axis is left out. Selecting such a drawing later brings its board back.</li>
 </ul>
 </div>
 </details>
@@ -331,6 +332,8 @@
 <ul>
 <li><strong>Merge</strong> joins objects into one. <strong>Subtract</strong> cuts the other objects out of the one selected first, and they are used up. <strong>Intersect</strong> keeps only where the objects overlap.</li>
 <li>With one object selected, tap the tool and then the other object. With several selected, the tool acts at once.</li>
+<li>The same three tools combine drawings that are on one flat surface, before they are made solid: select a drawing, tap the tool, then tap the other drawing. Subtract two circles from a rectangle and pull the result up for a plate with two holes; on the Revolve board, subtract a circle from a rectangle for a wheel with a groove.</li>
+<li>A combined drawing keeps its shapes. Tap one of them to bring it into focus: its sizes and its place appear beside it to type (<strong>X</strong> and <strong>Y</strong> from the middle of the first shape to its own, or <strong>From axis</strong> and <strong>Above bed</strong> on the Revolve board), dragging moves it alone, and Delete removes it alone. Tap it again to let it go. A shape that was cut away is tapped where it was. <strong>Separate</strong>, in the Inspector, takes the drawing apart into its shapes again.</li>
 <li><strong>Duplicate</strong> makes a copy in a clear spot nearby. <strong>Mirror</strong> makes a flipped copy left to right, front to back or top to bottom.</li>
 <li><strong>Repeat</strong> makes a row of copies with a gap between neighbors, or a ring of copies about a center.</li>
 <li><strong>Delete</strong> removes the selection, and <strong>Clear</strong> removes everything. Undo brings both back.</li>

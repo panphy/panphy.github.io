@@ -24,6 +24,9 @@ export const PRIM_DEFAULTS = {
   prism: { sides: 6, dia: 20, h: 10 }
 };
 
+// Whether a drawing has lettering in it, on its own or among the drawings combined into it.
+const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (profile.kind === 'combo' && (profile.parts || []).some((part) => hasText(part && part.profile))));
+
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
 export function createKernel(r, { font } = {}) {
   const shapes = new Map();
@@ -58,7 +61,7 @@ export function createKernel(r, { font } = {}) {
       case 'torus':
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
-      case 'revolve': return revolved(p);
+      case 'revolve': return p.profile ? spun(p) : revolved(p);
       case 'text': return lettering(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
@@ -273,6 +276,7 @@ export function createKernel(r, { font } = {}) {
   // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside.
   function areasOf(profile, plane, wall) {
     let areas;
+    if (profile.kind === 'combo') return combined(profile, plane);
     if (profile.kind === 'free' && profile.runs) {
       // Curved stretches among straight sides and arcs: runs give each stretch's [first, last]
       // point, and every other side, the one back to the first point included, is a line, or an
@@ -309,6 +313,58 @@ export function createKernel(r, { font } = {}) {
     const other = offsetWire(outer, wall.t, wall.out);
     if (!other) throw new Error('NO_WALL');
     return [wall.out ? { outer: other, holes: [reversed(outer)] } : { outer, holes: [reversed(other)] }];
+  }
+
+  // Flat faces in one plane, joined (fuse), the first less the second (cut) or where both are
+  // (intersect), as one shape. Faces that meet become one face.
+  const FACE_BOOLS = { merge: 'BRepAlgoAPI_Fuse', subtract: 'BRepAlgoAPI_Cut', intersect: 'BRepAlgoAPI_Common' };
+  function faceBool(op, a, b) {
+    const maker = new (r.getOC()[FACE_BOOLS[op]])(a.wrapped, b.wrapped);
+    try {
+      maker.Build();
+      maker.SimplifyResult(true, true, 1e-3);
+      return r.cast(maker.Shape());
+    } finally {
+      maker.delete();
+    }
+  }
+  const facesOf = (areas) => together(areas.map(({ outer, holes }) => r.makeFace(outer, holes)));
+  // A face's outlines: outerWire and innerWires delete the face they are asked of.
+  const areasIn = (shape) => (shape.faces || []).filter((face) => r.measureArea(face.clone()) > TIGHT)
+    .map((face) => ({ outer: face.clone().outerWire(), holes: face.clone().innerWires() }));
+
+  // Drawings combined into one: { op: merge, subtract or intersect, parts: [{ profile, wall }] },
+  // each part in the same plane. The first part takes each of the others in turn.
+  function combined({ op, parts }, plane) {
+    if (!FACE_BOOLS[op] || !parts || parts.length < 2) throw new Error('FAILED');
+    const [first, ...rest] = parts.map((part) => facesOf(areasOf(part.profile, plane, part.wall)));
+    const areas = areasIn(rest.reduce((out, other) => faceBool(op, out, other), first));
+    if (!areas.length) throw new Error('EMPTY');
+    return areas;
+  }
+
+  // A drawing beside the Revolve axis, in the plane the axis lies in: the axis runs up the plane's
+  // own v direction from its origin, and u is the distance from it. What lies across the axis is
+  // left out, so a circle drawn on the axis gives half a disc, and so a ball.
+  const AXIS_PLANE = { o: [0, 0, 0], x: [1, 0, 0], n: [0, -1, 0] };
+  const AXIS_REACH = 1e4;
+  function axisAreas(profile, wall) {
+    const areas = areasOf(profile, AXIS_PLANE, wall);
+    const flat = facesOf(areas);
+    if (boundsOf(flat)[0][0] >= -TIGHT) return areas;
+    const beside = r.makeFace(r.drawRectangle(AXIS_REACH, 2 * AXIS_REACH).translate(AXIS_REACH / 2, 0).sketchOnPlane(planeOf(AXIS_PLANE)).wire);
+    const kept = areasIn(faceBool('intersect', flat, beside));
+    if (!kept.length) throw new Error('EMPTY');
+    return kept;
+  }
+
+  // Such a drawing turned about the axis by angle degrees into a solid standing on z = 0, with the
+  // axis up through the origin: it starts on the +x side and turns counterclockwise seen from above.
+  function spun({ profile, wall, angle }) {
+    const turn = Math.max(0.1, Math.min(360, angle));
+    const solid = firm(together(axisAreas(profile, wall).map((area) => solidFrom(area, (face) => r.revolution(face, [0, 0, 0], [0, 0, 1], turn)))));
+    const low = boundsOf(solid)[0][2];
+    return Math.abs(low) > TIGHT ? solid.translateZ(-low) : solid;
   }
 
   // A solid made from one area by make(face). The kernel sometimes finds fault with a face that has
@@ -348,7 +404,7 @@ export function createKernel(r, { font } = {}) {
   // gets one side face and not a facet for every point.
   function pulled(profile, plane, dist, wall, taper) {
     const solid = together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper)));
-    return taper || wall || profile.kind === 'text' || profile.kind === 'shape' ? firm(solid) : solid;
+    return taper || wall || ['text', 'shape', 'combo'].includes(profile.kind) ? firm(solid) : solid;
   }
 
   // The points along a closed wire, in order, in the plane's own coordinates.
@@ -692,9 +748,10 @@ export function createKernel(r, { font } = {}) {
 
     // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
     // the holes in it, as points in the drawing's own plane.
-    outline({ profile, wall }) {
-      const flat = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
-      const parts = areasOf(profile, flat, wall).map(({ outer, holes }) => ({ outer: loopOf(outer, flat), holes: holes.map((hole) => loopOf(hole, flat)) }));
+    // axis: the drawing is beside the Revolve axis, and what lies across it is left out.
+    outline({ profile, wall, axis }) {
+      const flat = axis ? AXIS_PLANE : { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+      const parts = (axis ? axisAreas(profile, wall) : areasOf(profile, flat, wall)).map(({ outer, holes }) => ({ outer: loopOf(outer, flat), holes: holes.map((hole) => loopOf(hole, flat)) }));
       return { result: { parts } };
     },
 
@@ -937,7 +994,7 @@ export function createKernel(r, { font } = {}) {
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     try {
-      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, args.p && args.p.profile].some((f) => f && f.kind === 'text'));
+      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, args.p && args.p.profile].some(hasText));
       if (lettered) await loadFont();
       return await ops[op](args || {});
     } catch (error) {

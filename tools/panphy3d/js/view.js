@@ -593,6 +593,18 @@ export function createView(canvas) {
       const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), selected ? mat.sketchSelected : mat.sketch);
       lines.renderOrder = 2;
       group.add(lines);
+      // A drawing beside the Revolve axis shows the axis and its own reflection across it: the
+      // far side of the solid it would make.
+      if (sketch.axis) {
+        let top = 0;
+        const far = positions.map((value, i) => {
+          if (i % 3 === 1) top = Math.max(top, value);
+          return i % 3 ? value : -value;
+        });
+        const ghost = new LineSegments2(new LineSegmentsGeometry().setPositions([...far, 0, 0, 0, 0, top * 1.1 + 5, 0]), mat.sketch);
+        ghost.renderOrder = 2;
+        group.add(ghost);
+      }
     }
     // The first corner of a polygon in progress: tapping it closes the shape.
     if (sketch.profile.kind === 'path' && open.length) {
@@ -816,11 +828,15 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
-  function pickSketch(x, y) {
+  // The drawing under (x, y), but for the one to skip, if any: { id, distance }, or null. Where
+  // drawings overlap on one surface, the one drawn there later is picked.
+  function pickSketch(x, y, skip = null) {
     ray(x, y);
-    const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
-    const hit = raycaster.intersectObjects(fills, false)[0];
-    return hit ? { id: hit.object.userData.sketch, distance: hit.distance } : null;
+    const fills = [...sketches.values()].map((entry) => entry.fill).filter((fill) => fill && fill.userData.sketch !== skip);
+    const hits = raycaster.intersectObjects(fills, false);
+    if (!hits.length) return null;
+    const hit = hits.filter((h) => h.distance - hits[0].distance < 1e-3).reduce((a, b) => (fills.indexOf(b.object) > fills.indexOf(a.object) ? b : a));
+    return { id: hit.object.userData.sketch, distance: hit.distance };
   }
 
   // The edge of one body nearest to (x, y) within maxPx, unless something hides it.

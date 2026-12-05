@@ -45,6 +45,13 @@ export function fromPlane(plane, u, v) {
   return add(plane.o, add(mul(plane.x, u), mul(planeY(plane), v)));
 }
 
+// Where the origin of plane b is in plane a's own coordinates, when the two are one flat surface
+// read the same way round (so a drawing on b is one on a, slid that far); null when they are not.
+export function planeShift(a, b) {
+  const same = dot(a.n, b.n) > 1 - 1e-9 && dot(a.x, b.x) > 1 - 1e-9 && Math.abs(dot(sub(b.o, a.o), a.n)) < 1e-4;
+  return same ? toPlane(a, b.o).map((value) => Math.round(value * 1e6) / 1e6 + 0) : null;
+}
+
 // ---------- Flat outlines ----------
 
 // Four points along the smooth curve from p1 to p2, without p2, where p0 comes before and p3 after.
@@ -155,7 +162,8 @@ function loopPoints([start, ...sides]) {
 }
 
 // The points of a profile's outline. A circle becomes a many-sided polygon and arcs become short
-// sides; a path is left open. Text and imported shapes have areas instead: see partsOf.
+// sides; a path is left open. Text, imported shapes and combined drawings have areas instead: see
+// partsOf.
 export function outline2d(profile) {
   if (profile.kind === 'rect') {
     const hw = profile.w / 2;
@@ -168,7 +176,7 @@ export function outline2d(profile) {
     for (let i = 0; i < 72; i++) points.push([profile.cx + profile.r * Math.cos((i / 72) * 2 * Math.PI), profile.cy + ry * Math.sin((i / 72) * 2 * Math.PI)]);
     return points;
   }
-  if (profile.kind === 'text' || profile.kind === 'shape') return [];
+  if (['text', 'shape', 'combo'].includes(profile.kind)) return [];
   const { pts } = profile;
   if (profile.kind === 'poly' && profile.bulges) return mixedPoints(pts, [], profile.bulges);
   if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
@@ -176,12 +184,13 @@ export function outline2d(profile) {
 }
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The
-// kernel works them out for a drawing with a wall and for text (kept as the drawing's `shown`).
+// kernel works them out for a drawing with a wall, for text, for drawings combined into one and
+// for one beside the Revolve axis (kept as the drawing's `shown`).
 export function partsOf(sketch) {
   if (sketch.shown) return sketch.shown;
   const f = sketch.profile;
   if (f.kind === 'shape') return f.parts.map((part) => ({ outer: loopPoints(part.outer), holes: part.holes.map(loopPoints) }));
-  if (f.kind === 'path' || f.kind === 'text') return [];
+  if (['path', 'text', 'combo'].includes(f.kind)) return [];
   return [{ outer: outline2d(f), holes: [] }];
 }
 
@@ -205,12 +214,39 @@ export function movedProfile(f, [du, dv], k = 1) {
     const loop = (sides) => sides.map((s) => (s.length === 2 ? at(s) : [...at(s), ...at(s.slice(2)), ...at(s.slice(4))]));
     return { ...f, parts: f.parts.map((part) => ({ outer: loop(part.outer), holes: part.holes.map(loop) })) };
   }
+  if (f.kind === 'combo') return { ...f, parts: f.parts.map((part) => ({ ...part, profile: movedProfile(part.profile, [du, dv], k) })) };
   if (f.pts) return { ...f, pts: f.pts.map(at) };
   return { ...f, cx: f.cx * k + du, cy: f.cy * k + dv };
 }
 
+// Drawings combined into one: { kind: 'combo', op, parts: [{ profile, wall }] }, where op is
+// merge, subtract or intersect and the first part takes each of the others in turn. All are in
+// the same plane's coordinates.
+
+// The text in a drawing, on its own or among the drawings combined into it: each one's profile.
+export function textsIn(profile) {
+  if (profile.kind === 'text') return [profile];
+  return profile.kind === 'combo' ? profile.parts.flatMap((part) => textsIn(part.profile)) : [];
+}
+
+// What a profile is made of, for telling when its fields change: its kinds, and which sides bow.
+export function profileShape(f) {
+  if (f.kind === 'combo') return `${f.op}(${f.parts.map((part) => `${profileShape(part.profile)}${part.wall ? 'w' : ''}`).join(',')})`;
+  return `${f.kind}${f.ry ? 'e' : ''}${(f.bulges || []).map((bulge) => (bulge ? 1 : 0)).join('')}`;
+}
+
+// The middle of a drawing: of a combined one, the middle of the box around what it comes to.
+export function sketchCenter(sketch) {
+  if (sketch.profile.kind !== 'combo') return profileCenter(sketch.profile);
+  const rim = rimOf(sketch);
+  if (!rim.length) return profileCenter(sketch.profile);
+  const box = box2d(rim);
+  return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+}
+
 export function profileCenter(profile) {
   if (profile.kind === 'rect' || profile.kind === 'circle' || profile.kind === 'text') return [profile.cx, profile.cy];
+  if (profile.kind === 'combo') return profileCenter(profile.parts[0].profile);
   if (profile.kind === 'shape') {
     const box = box2d(profile.parts.flatMap((part) => loopPoints(part.outer)));
     return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
@@ -234,6 +270,17 @@ export function polygonArea(pts) {
   let area = 0;
   for (let i = 0; i < pts.length; i++) area += pts[i][0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * pts[i][1];
   return area / 2;
+}
+
+// Whether a point is inside a closed outline.
+export function pointInside([x, y], pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 function segmentsCross(a, b, c, d) {
@@ -275,6 +322,29 @@ export function axisShape(profile) {
   const r = profile.cx > 0 ? Math.min(profile.r, profile.cx) : profile.r;
   const ry = round ? r : profile.ry;
   return { kind: 'circle', cx: profile.cx, cy: Math.max(profile.cy, ry), r, ...(round ? {} : { ry }) };
+}
+
+// An outline drawn beside the Revolve axis, as [distance from the axis, height], closed into a
+// drawing: one whose two ends are level is closed straight across; any other is joined to the
+// axis at each end that is off it, and closed along the axis.
+export function joinedToAxis({ pts, runs = [], bulges = [] }) {
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  const out = pts.slice();
+  if (Math.abs(first[1] - last[1]) > 1e-6) {
+    if (last[0] > 1e-9) out.push([0, last[1]]);
+    if (first[0] > 1e-9) out.push([0, first[1]]);
+  }
+  return { pts: out, runs, bulges: out.map((_, i) => bulges[i] || 0) };
+}
+
+// How far a drawing beside the Revolve axis is from it: a circle or an ellipse from its center, as
+// the ring it makes is measured, and any other shape from its nearest point. rim: its outline,
+// where the profile alone does not give it.
+export function fromAxis(profile, rim = null) {
+  if (profile.kind === 'circle') return profile.cx;
+  const pts = rim && rim.length ? rim : outline2d(profile);
+  return pts.length ? Math.min(...pts.map((p) => p[0])) : 0;
 }
 
 // The outline that such a shape gives the Revolve tool: { pts, closed, smooth, bulges }, as [distance

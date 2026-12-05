@@ -2,9 +2,9 @@
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight or tapered,
-as a whole or as a wall, or revolve an outline about an upright axis; push and pull faces, round
+as a whole or as a wall, or revolve it about an upright axis; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, align and repeat objects, merge, subtract and intersect, put text and screw holes
+two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text and screw holes
 on faces, look inside with a section view, check what would not print, import STEP and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
@@ -15,7 +15,9 @@ Entry point: `tools/panphy3d.html`.
   compiled to WebAssembly, loaded from jsDelivr at pinned versions (about 6 MB on first open, then
   kept for offline use in the service worker's stable cache). That is what makes exact round edges and STEP export possible. It runs in
   a worker (`js/kernel.worker.js`); the operations themselves are in `js/kernel-core.js`, which has
-  no CDN imports so it can be run in Node against the npm packages of the same versions.
+  no CDN imports so it can be run in Node against the npm packages of the same versions:
+  `tests/kernel.test.mjs` does, where `CDN_DIR` names a `node_modules` folder that has them, and
+  is skipped elsewhere, as in the pull request checks.
 - **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
   display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
   `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
@@ -32,9 +34,23 @@ Entry point: `tools/panphy3d.html`.
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
   tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
-- **Shape tools on the Revolve board.** While Revolve is on, Rectangle, Circle, Ellipse and Polygon
-  stay on its board (`state.revolve.shape`; `drawTool()` in `js/app.js` says which tool draws) and
-  the shape becomes the outline (`axisShape` and `spunOutline` in `js/geom.js`).
+- **The Revolve board holds drawings.** A shape drawn on it is a drawing with `axis: true`: the
+  axis runs up its plane from the plane's origin, and nothing is revolved until Revolve is tapped
+  (`revolveSketch`). An outline that ends off its first point is closed along the axis
+  (`joinedToAxis`). The board (`state.revolve`) is up while the Revolve tool is on and while such a
+  drawing is selected, so selecting one brings its board and the face-on view back (`syncBoards`,
+  run by `setTool` and `refresh`). While it is up, Rectangle, Circle, Ellipse and Polygon draw on
+  it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
+  on its side of the axis and `spunOutline` draws it while it is dragged.
+- **Drawings combine.** Merge, Subtract and Intersect on a selected drawing take a second drawing
+  on the same flat surface (`combineSketches`; `planeShift` in `js/geom.js` says whether it is):
+  the result is a profile of kind `combo`, `{ op, parts: [{ profile, wall }] }`, so each shape
+  keeps its own sizes and Separate gives them back. The kernel joins the flat faces
+  (`combined` and `faceBool` in `js/kernel-core.js`). A tap on a shape of the selected combined
+  drawing puts it in focus (`sel.part`, `partAt`): it is then sized, dragged or deleted alone.
+- **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app.js` list a
+  drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
+  are both built from them.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
   IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
@@ -65,9 +81,12 @@ Entry point: `tools/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
-- A revolved solid is a primitive of kind `revolve`: its outline and angle are kept, with the axis
-  at the origin of its matrix, so its angle can be changed until it is reshaped or scaled. An
-  outline of both corners and curves lists each curve's range of points in `runs`, and how far each arc bows in `bulges`.
+- A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
+  angle are kept, with the axis at the origin of its matrix, so its angle can be changed until it
+  is reshaped or scaled. The kernel leaves out what lies across the axis (`axisAreas`), so a
+  circle centered on it makes a ball. Files from when an outline was revolved as it was drawn
+  have `p.pts` instead, with each curve's range of points in `runs` and how far each arc bows in
+  `bulges`; `revolved` still makes those.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
   anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin
@@ -88,12 +107,12 @@ Entry point: `tools/panphy3d.html`.
   a Through chip that cuts a millimeter past the object's far side. A circle started near the
   middle of a face, or the center of a round edge or another circle on it, starts on that center.
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
-  along the outline) and `taper`. Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
+  along the outline), `taper` and `axis` (it is beside a Revolve axis). Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
   `bulges`, how far each side bows out to the right of its way), `free` (one smooth loop, or
   `runs` of curve points among straight sides and arcs; a run that ends at `pts.length` ends on
-  the first point), `text`, and `shape` (an
-  imported SVG: loops of straight sides and cubic curves, with holes). The kernel's `areasOf` turns any of them into
-  outlines with holes; what a walled or text drawing looks like comes back from the kernel's
+  the first point), `text`, `shape` (an
+  imported SVG: loops of straight sides and cubic curves, with holes), and `combo` (drawings combined into one). The kernel's `areasOf` turns any of them into
+  outlines with holes; what a walled, text or combined drawing, or one beside the Revolve axis, looks like comes back from the kernel's
   `outline` and is kept as `shown`, which files do not carry.
 - Cut in two is a mode (`state.cut`), not a menu, so the model can be worked on while its panel
   is open: it follows the selection (`syncCut`) and ends when no one object is selected. Its line

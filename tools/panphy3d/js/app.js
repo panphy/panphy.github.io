@@ -27,7 +27,7 @@ const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
 const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
-const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape' };
+const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
@@ -55,6 +55,7 @@ const HANDLE_COLOR = '#F76808'; // matches --p3-select
 const HISTORY_LIMIT = 80;
 const INTRO_KEY = 'panphy3d-intro-hidden';
 const NONE = { type: 'none' };
+const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 const MESSAGES = {
   FAILED: 'That did not work on this shape.',
@@ -91,7 +92,7 @@ const state = {
   nozzle: 0.4,
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
-  revolve: null, // the Revolve tool's axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
+  revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
   cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
@@ -142,6 +143,12 @@ const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
 const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
+// The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its
+// plane from the plane's origin, and the drawing is revolved about it, not pulled.
+function axisSketch() {
+  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  return k && k.axis ? k : null;
+}
 
 let toastTimer = 0;
 function toast(text) {
@@ -306,14 +313,18 @@ function fixSelection() {
     const b = body(s.bodyId);
     if (!b) state.sel = NONE;
     else if (b.key !== s.key) state.sel = { type: 'bodies', ids: [b.id] };
-  } else if (s.type === 'sketch' && !state.doc.sketches.some((k) => k.id === s.id)) {
-    state.sel = NONE;
+  } else if (s.type === 'sketch') {
+    // A shape in focus within a combined drawing goes out of focus when it is no longer there.
+    const k = sketchOf(s.id);
+    if (!k) state.sel = NONE;
+    else if (s.part != null && !(k.profile.kind === 'combo' && k.profile.parts[s.part])) state.sel = { type: 'sketch', id: s.id };
   }
 }
 
 let shownBed = null;
 function refresh() {
   fixSelection();
+  syncBoards();
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
     view.setBed(shownBed);
@@ -403,8 +414,9 @@ function updateHandles() {
     } else if (s.type === 'edges') {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
+      // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
       const sketch = activeSketch();
-      if (sketch) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.profileCenter(sketch.profile))), V(sketch.plane.n)));
+      if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
     }
   }
   handles.set(list);
@@ -469,13 +481,111 @@ function dimList() {
   }
   const sketch = s.type === 'sketch' && activeSketch();
   if (sketch) {
-    const list = [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+    // What makes a solid of the drawing comes first, then its own sizes, which are settled once
+    // it is being pulled.
+    const list = [sketch.axis ? { name: 'Revolve', go: true, action: () => revolveSketch(sketch.id) } : { name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+    if (value === 0) list.push(...sketchDims(sketch, s.part));
     // A drawing on a face can cut right through its object, a millimeter past its far side.
     const depth = value === 0 ? throughDepth(sketch) : 0;
     if (depth > 0) list.push({ name: 'Through', action: () => setLive(-(depth + 1)) });
     return list;
   }
   return [];
+}
+
+// The sizes of a drawing that are typed: [{ name, get(profile), set(value, profile) }], where set
+// gives what changes in the profile. axis: it is beside the Revolve axis, so it is measured across
+// and up, and a rectangle keeps its side nearest the axis and its foot as its size changes.
+function sizeSpecs(f, axis) {
+  const deep = axis ? 'Height' : 'Depth';
+  if (f.kind === 'rect') {
+    return [{ name: 'Width', get: (p) => p.w, set: (w, p) => ({ w, ...(axis ? { cx: p.cx + (w - p.w) / 2 } : {}) }) },
+      { name: deep, get: (p) => p.h, set: (d, p) => ({ h: d, ...(axis ? { cy: p.cy + (d - p.h) / 2 } : {}) }) }];
+  }
+  if (f.kind !== 'circle') return [];
+  return f.ry ? [{ name: 'Width', get: (p) => p.r * 2, set: (w) => ({ r: w / 2 }) }, { name: deep, get: (p) => p.ry * 2, set: (d) => ({ ry: d / 2 }) }]
+    : [{ name: 'Diameter', get: (p) => p.r * 2, set: (d) => ({ r: d / 2 }) }];
+}
+
+// A drawing's profile, or that of one of the drawings combined into it.
+const partProfile = (sketch, i) => (i == null ? sketch.profile : sketch.profile.parts[i].profile);
+
+// Where a drawing is, as typed: [{ name, min, title, get(sketch), shift(value, sketch) }], where
+// shift gives how far to slide it for a wanted value. Beside the Revolve axis that is how far it
+// is from the axis and, for one of several combined into one, above the bed. Elsewhere, one that
+// is combined into another is placed from the middle of the first to its own middle. i: which of
+// the combined drawings, or null for the drawing itself.
+function placeSpecs(sketch, i) {
+  const now = (k) => partProfile(k, i);
+  if (sketch.axis) {
+    if (!G.outline2d(now(sketch)).length) return [];
+    const foot = (p) => (p.kind === 'circle' ? p.cy - (p.ry || p.r) : Math.min(...G.outline2d(p).map((q) => q[1])));
+    const list = [{ name: 'From axis', min: 0, title: 'From the axis to the center of a circle or an ellipse, or to the nearest point of any other shape',
+      get: (k) => G.fromAxis(now(k)), shift: (value, k) => [value - G.fromAxis(now(k)), 0] }];
+    if (i != null) list.push({ name: 'Above bed', min: -2000, get: (k) => foot(now(k)), shift: (value, k) => [0, value - foot(now(k))] });
+    return list;
+  }
+  if (!i) return [];
+  const away = (k, c) => G.profileCenter(now(k))[c] - G.profileCenter(k.profile.parts[0].profile)[c];
+  const title = 'From the middle of the first shape to the middle of this one';
+  return [{ name: 'X', min: -2000, title, get: (k) => away(k, 0), shift: (value, k) => [value - away(k, 0), 0] },
+    { name: 'Y', min: -2000, title, get: (k) => away(k, 1), shift: (value, k) => [0, value - away(k, 1)] }];
+}
+
+// A profile with what is new in it; what is new and undefined is taken out.
+const patched = (f, patch) => Object.fromEntries(Object.entries({ ...f, ...patch }).filter(([, value]) => value !== undefined));
+
+// Changes a drawing's profile, or that of one of the drawings combined into it (i): change(profile)
+// gives what is new in it, or null to leave it alone.
+function editProfile(id, i, change, fail) {
+  return changeSketch(id, (sketch) => {
+    if (i == null) {
+      const patch = change(sketch.profile);
+      return patch && { profile: patched(sketch.profile, patch) };
+    }
+    const { parts } = sketch.profile;
+    const patch = parts && parts[i] && change(parts[i].profile);
+    return patch && { profile: { ...sketch.profile, parts: parts.map((one, j) => (j === i ? { ...one, profile: patched(one.profile, patch) } : one)) } };
+  }, fail);
+}
+const slideProfile = (id, i, by) => editProfile(id, i, (p) => G.movedProfile(p, by));
+
+// The typed sizes and place of the selected drawing, beside it on the canvas: its own, or those
+// of the shape in focus within a combined drawing.
+function sketchDims(sketch, part) {
+  const combo = sketch.profile.kind === 'combo';
+  if (combo && (part == null || !sketch.profile.parts[part])) return [];
+  const i = combo ? part : null;
+  const f = partProfile(sketch, i);
+  return [
+    ...sizeSpecs(f, Boolean(sketch.axis)).map((spec) => ({ name: spec.name, value: spec.get(f), min: 0.1, max: 2000, apply: (value) => editProfile(sketch.id, i, (p) => spec.set(value, p)) })),
+    ...placeSpecs(sketch, i).map((spec) => ({ name: spec.name, value: spec.get(sketch), min: spec.min, max: 2000, apply: (value) => slideProfile(sketch.id, i, spec.shift(value, sketch)) }))];
+}
+
+// The shape of a combined drawing under the pointer, the one put in last where they overlap,
+// unless an object is in front of it: its place among the drawing's parts, or null.
+function partAt(sketch, pos) {
+  if (sketch.profile.kind !== 'combo') return null;
+  const point = view.planePoint(pos.x, pos.y, V(sketch.plane.o), V(sketch.plane.n));
+  if (!point) return null;
+  const hit = view.pick(pos.x, pos.y);
+  if (hit && hit.distance < point.distanceTo(view.camera.position) - 0.1) return null;
+  const at = G.toPlane(sketch.plane, point.toArray());
+  const { parts } = sketch.profile;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const outline = G.outline2d(parts[i].profile);
+    if (outline.length >= 3 && G.pointInside(at, outline)) return i;
+  }
+  return null;
+}
+
+// The outline of the shape in focus within a combined drawing, as the ends of lines in the world.
+function focusGuide() {
+  const s = state.sel;
+  const k = s.type === 'sketch' && s.part != null && liveValue() === 0 ? sketchOf(s.id) : null;
+  if (!k || k.profile.kind !== 'combo' || !k.profile.parts[s.part]) return [];
+  const ring = G.outline2d(k.profile.parts[s.part].profile).map((p) => G.fromPlane(k.plane, ...p));
+  return ring.flatMap((p, i) => [...p, ...ring[(i + 1) % ring.length]]);
 }
 
 // How deep the object under a drawing on one of its faces goes, behind the drawing's plane.
@@ -499,7 +609,7 @@ function distList() {
   const host = sketch && sketch.host != null && body(sketch.host);
   if (!host) return [];
   const { plane, profile } = sketch;
-  const c = G.profileCenter(profile);
+  const c = G.sketchCenter(sketch);
   const face = G.faceAt(meshOf(host), plane, c);
   if (face < 0) return [];
   const border = G.faceBorder(meshOf(host), plane, face);
@@ -537,13 +647,14 @@ function shiftedSketch(sketch, [du, dv]) {
   return { ...sketch, profile: G.movedProfile(sketch.profile, [du, dv]), ...(shown ? { shown } : {}) };
 }
 
-// What a drawing with a wall, or one of text, looks like is worked out by the kernel and kept
-// with it as `shown`.
+// What a drawing with a wall, one of text, one combined from others or one beside the Revolve
+// axis looks like is worked out by the kernel and kept with it as `shown`.
 async function withShown(sketch) {
   const { shown, ...plain } = sketch;
-  if (!plain.wall && plain.profile.kind !== 'text') return plain;
-  if (plain.profile.kind === 'text' && !(await fontReady(plain.profile.font))) throw new Error('NO_FONT');
-  const { parts } = await kernel.call('outline', { profile: plain.profile, wall: plain.wall });
+  const texts = G.textsIn(plain.profile);
+  if (!plain.wall && !plain.axis && !texts.length && plain.profile.kind !== 'combo') return plain;
+  for (const text of texts) if (!(await fontReady(text.font))) throw new Error('NO_FONT');
+  const { parts } = await kernel.call('outline', { profile: plain.profile, wall: plain.wall, axis: Boolean(plain.axis) });
   return { ...plain, shown: parts };
 }
 
@@ -566,8 +677,11 @@ function changeSketch(id, patch, fail = 'The drawing cannot be made that way.') 
 function moveSketch(id, offset) {
   return run(async () => {
     endLive();
-    if (!state.doc.sketches.some((k) => k.id === id)) return;
-    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? shiftedSketch(k, offset) : k)) });
+    const sketch = sketchOf(id);
+    if (!sketch) return;
+    // Beside the Revolve axis, how much of the drawing lies across the axis changes as it moves.
+    const moved = sketch.axis ? await withShown(shiftedSketch(sketch, offset)) : shiftedSketch(sketch, offset);
+    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? moved : k)) });
   });
 }
 
@@ -585,7 +699,7 @@ function renderDists() {
     }));
   }
   [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dists[i].value); });
-  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
+  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide, ...focusGuide()]);
 }
 
 function renderDims() {
@@ -594,7 +708,7 @@ function renderDims() {
   if (root.children.length !== dims.length || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
     root.replaceChildren(...dims.map((dim, i) => {
       // The spaces are for the chip's spoken name; its layout does not show them.
-      const chip = dim.action ? h('button', { type: 'button', class: 'dim dim-act', 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
+      const chip = dim.action ? h('button', { type: 'button', class: `dim ${dim.go ? 'dim-spin' : 'dim-act'}`, 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
         : h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
           h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
       chip.addEventListener('click', () => {
@@ -646,11 +760,19 @@ function placeValues() {
   // A curved face has no arrow: its chips sit beside the point that was tapped.
   const item = handles.items().find((it) => it.id === 'op')
     || (s.type === 'face' && !s.planar && dims.length ? { origin: V(s.point), dir: V(s.n) } : null);
+  // Nor has a drawing beside the Revolve axis: its button sits by its outer side, at the top.
+  const spun = !item && state.tool === 'select' && dims.length ? axisSketch() : null;
   const chips = $('dims');
-  if (!item && numpad.isOpen()) numpad.close();
-  chips.hidden = !item || !dims.length || Boolean(label.text) || numpad.isOpen();
+  if (!item && !spun && numpad.isOpen()) numpad.close();
+  chips.hidden = !(item || spun) || !dims.length || Boolean(label.text) || numpad.isOpen();
   if (item && !chips.hidden) besideHandle(item, chips);
   if (item && numpad.isOpen()) besideHandle(item, $('numpad'));
+  if (spun) {
+    const box = G.box2d(G.rimOf(spun));
+    const corner = view.toScreen(V(G.fromPlane(spun.plane, box[2], box[3])));
+    if (!chips.hidden) floatAt(chips, corner.x + 22, corner.y - 58);
+    if (numpad.isOpen()) floatAt($('numpad'), corner.x + 22, corner.y - 58);
+  }
   // Each distance sits just past the edge it is measured from, and further out where it would
   // cover the chips beside the handle.
   const far = $('dists');
@@ -706,7 +828,7 @@ function beginLive() {
   else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
-    if (!sketch) return null;
+    if (!sketch || sketch.axis) return null;
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
@@ -952,13 +1074,18 @@ function addText() {
   });
 }
 
-function addSketch(plane, profile, host) {
+// more: what else the drawing has, such as `axis` for one beside the Revolve axis.
+function addSketch(plane, profile, host, more = {}) {
   return run(async () => {
     endLive();
-    const sketch = await withShown({ id: newId(), plane, profile, host });
+    failText = 'That drawing could not be made.';
+    const sketch = await withShown({ id: newId(), plane, profile, host, ...more });
     state.sel = { type: 'sketch', id: sketch.id };
-    setTool('select', false);
+    // The drawing is in the document before the tool is put down, so that the Revolve board it
+    // may be on stays up.
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+    setTool('select', false);
+    showSelection();
   });
 }
 
@@ -1067,42 +1194,41 @@ function setEdgeSize(value) {
   });
 }
 
-// Revolve: an outline beside the axis becomes a solid of revolution standing where the axis is. It
-// keeps its outline, so its angle can be changed until it is reshaped.
-function addRevolve(pts, closed, smooth, runs = [], bulges = []) {
-  // The tool can be left while the kernel works, so its axis and view are read now.
-  const revolve = state.revolve;
-  const heights = pts.map((p) => p[1]);
+// Revolve: a drawing beside the axis is turned about it into a solid standing where the axis is.
+// The solid keeps the drawing, so its angle can be changed until it is reshaped. id: the drawing,
+// or by default the selected one when its turn comes.
+function revolveSketch(id = null) {
   return run(async () => {
     endLive();
-    busyAt = [revolve.at[0], revolve.at[1], (Math.min(...heights) + Math.max(...heights)) / 2];
-    const p = { pts, closed, smooth, angle: 360 };
-    if (runs.length) p.runs = runs;
-    if (bulges.some(Boolean)) p.bulges = bulges;
-    let m = translation(revolve.at[0], revolve.at[1], 0);
+    const sketch = id == null ? axisSketch() : sketchOf(id);
+    if (!sketch || !sketch.axis) return undefined;
+    const [x, y] = sketch.plane.o;
+    const rim = G.box2d(G.rimOf(sketch));
+    busyAt = [x, y, (rim[1] + rim[3]) / 2];
+    const p = { profile: sketch.profile, ...(sketch.wall ? { wall: sketch.wall } : {}), angle: 360 };
+    let m = translation(x, y, 0);
     let mesh;
     try {
       mesh = await op('prim', { kind: 'revolve', p, steps: stepsFromMatrix(m) });
     } catch {
-      return toast('That outline cannot be revolved into a solid.');
+      return toast('That drawing cannot be revolved into a solid.');
     }
     // The axis stands in front of everything, but a wide solid can still reach what is behind it.
+    // The kernel has already lowered a drawing made above the bed onto it, where it can be printed.
     const box = mesh.bbox;
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from);
-    // An outline drawn above the bed is lowered onto it, where it can be printed.
-    if (to !== from || box[2] > 0) {
-      const shift = translation(to[0] - from[0], to[1] - from[1], -box[2]);
+    if (to !== from) {
+      const shift = translation(to[0] - from[0], to[1] - from[1], 0);
       mesh = await placed(mesh.key, shift);
       m = shift.multiply(m);
     }
     const made = { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } };
+    const board = state.revolve;
     state.sel = { type: 'bodies', ids: [made.id] };
-    const here = state.revolve === revolve;
-    if (here) setTool('select', false);
-    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made], sketches: state.doc.sketches.filter((k) => k.id !== sketch.id) });
     // Back to the angle the model was seen from, with the new solid in view.
-    if (here) view.fit(modelBox(), true, { yaw: revolve.back.yaw, pitch: revolve.back.pitch });
+    if (board) view.fit(modelBox(), true, { yaw: board.back.yaw, pitch: board.back.pitch });
     return undefined;
   });
 }
@@ -1189,8 +1315,19 @@ function remove() {
       // The drawings on a deleted object's faces go with it.
       setDoc({ ...state.doc, bodies: state.doc.bodies.filter((b) => !gone.has(b.id)), sketches: state.doc.sketches.filter((k) => !gone.has(k.host)) });
     } else if (s.type === 'sketch') {
+      const k = sketchOf(s.id);
+      // With one shape of a combined drawing in focus, that shape alone goes.
+      if (k && s.part != null && k.profile.kind === 'combo' && k.profile.parts[s.part]) {
+        const parts = k.profile.parts.filter((_, i) => i !== s.part);
+        const { shown, wall, ...rest } = k;
+        failText = 'That shape cannot be taken out of the drawing.';
+        const next = await withShown(parts.length > 1 ? { ...rest, profile: { ...k.profile, parts } }
+          : { ...rest, profile: parts[0].profile, ...(parts[0].wall ? { wall: parts[0].wall } : {}) });
+        state.sel = { type: 'sketch', id: s.id };
+        return void setDoc({ ...state.doc, sketches: state.doc.sketches.map((one) => (one.id === s.id ? next : one)) });
+      }
       state.sel = NONE;
-      setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== s.id) });
+      setDoc({ ...state.doc, sketches: state.doc.sketches.filter((one) => one.id !== s.id) });
     }
   });
 }
@@ -1218,10 +1355,57 @@ function combine(kind, ids) {
   });
 }
 
+// Two drawings on one flat surface become one: the first takes the second in (merge), loses
+// where the second is (subtract), or keeps only where both are (intersect). The parts are kept,
+// each with its own sizes, so they can still be changed, or separated again.
+function combineSketches(kind, firstId, secondId) {
+  return run(async () => {
+    endLive();
+    const a = sketchOf(firstId);
+    const b = sketchOf(secondId);
+    if (!a || !b) return undefined;
+    const shift = (a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null;
+    // Beside the Revolve axis, the two must be beside the same axis.
+    if (!shift || (a.axis && (shift[0] || shift[1]))) return toast('Those drawings are not on the same flat surface.');
+    const part = (k, profile) => ({ profile, ...(k.wall ? { wall: k.wall } : {}) });
+    const joins = (k) => (k.profile.kind === 'combo' && k.profile.op === kind && !k.wall ? k.profile.parts : null);
+    const second = part(b, shift[0] || shift[1] ? G.movedProfile(b.profile, shift) : b.profile);
+    // One more part of a drawing combined the same way joins its parts.
+    const parts = [...(joins(a) || [part(a, a.profile)]), ...((kind === 'merge' && joins({ ...b, profile: second.profile })) || [second])];
+    const { wall, shown, taper, ...rest } = a;
+    failText = 'Those drawings could not be combined.';
+    let next;
+    try {
+      next = await withShown({ ...rest, ...(taper ? { taper } : {}), profile: { kind: 'combo', op: kind, parts } });
+    } catch (error) {
+      if (error.message !== 'EMPTY') throw error;
+      return toast(kind === 'intersect' ? 'These drawings do not overlap.' : 'Nothing would be left.');
+    }
+    state.sel = { type: 'sketch', id: a.id };
+    setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== b.id).map((k) => (k.id === a.id ? next : k)) });
+    return undefined;
+  });
+}
+
+// A combined drawing taken apart again into the drawings it was made from.
+function separateSketch(id) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    if (!sketch || sketch.profile.kind !== 'combo') return;
+    failText = 'That drawing could not be separated.';
+    const { shown, taper, wall, profile, ...rest } = sketch;
+    const parts = [];
+    for (const part of profile.parts) parts.push(await withShown({ ...rest, id: newId(), profile: part.profile, ...(part.wall ? { wall: part.wall } : {}) }));
+    state.sel = { type: 'sketch', id: parts[0].id };
+    setDoc({ ...state.doc, sketches: state.doc.sketches.flatMap((k) => (k.id === id ? parts : [k])) });
+  });
+}
+
 function boolButton(kind) {
   const ids = selectedIds();
   if (ids.length >= 2) combine(kind, ids);
-  else if (ids.length === 1) setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
+  else if (ids.length === 1 || state.sel.type === 'sketch') setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
 }
 
 function setColor(id, color) {
@@ -1579,27 +1763,9 @@ function nudge(dx, dy, dz) {
 // ---------- Tools ----------
 
 function setTool(tool, redraw = true) {
-  // A tool that draws on an upright board turns the view to face it. Leaving the board goes back
-  // to the view the model was seen from before; going from one board to another keeps that view.
-  const had = state.revolve || state.upright;
-  const back = had ? had.back : view.pose();
-  if (state.revolve && tool !== 'revolve') {
-    view.setBoard(null);
-    state.revolve = null;
-  }
   state.tool = tool;
   if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
-  showUpright(back);
-  if (tool === 'revolve' && !state.revolve) {
-    // The axis stands where a new solid would land, but in front of everything on the bed, so
-    // nothing hides the board.
-    const [x, y] = landingSpot();
-    const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
-    const at = [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
-    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back };
-    view.faceOn(showBoard());
-  }
-  if (had && !state.revolve && !state.upright) view.look(back);
+  syncBoards();
   state.poly = null;
   view.setDraft(null);
   view.setHover(null);
@@ -1610,7 +1776,42 @@ function setTool(tool, redraw = true) {
   }
 }
 
-// The Revolve tool's drawing board, as wide as the bed and across the axis. Returns the box it fills.
+// Where the Revolve board stands, if it should be up: [x, y] of its axis. It is up while the
+// Revolve tool is on, and while a drawing beside its axis is selected, so that the drawing can be
+// sized, combined with another and revolved where it was drawn. A new axis stands where a new
+// solid would land, but in front of everything on the bed, so nothing hides the board.
+function boardSpot() {
+  const k = axisSketch();
+  if (k) return [k.plane.o[0], k.plane.o[1]];
+  if (state.tool !== 'revolve') return null;
+  if (state.revolve) return state.revolve.at;
+  const [x, y] = landingSpot();
+  const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
+  return [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
+}
+
+// Puts the upright boards up or away to match the tool and the selection. A board turns the view
+// to face it. Leaving it goes back to the view the model was seen from before; going from one
+// board to another keeps that view.
+function syncBoards() {
+  const had = state.revolve || state.upright;
+  const back = had ? had.back : view.pose();
+  const at = boardSpot();
+  if (state.revolve && !(at && at[0] === state.revolve.at[0] && at[1] === state.revolve.at[1])) {
+    view.setBoard(null);
+    state.revolve = null;
+  }
+  showUpright(back);
+  if (at && !state.revolve) {
+    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back };
+    view.faceOn(showBoard());
+  }
+  // The shape tool chosen on the board lasts only while the Revolve tool is on.
+  if (state.revolve && state.tool !== 'revolve') delete state.revolve.shape;
+  if (had && !state.revolve && !state.upright) view.look(back);
+}
+
+// The Revolve board, as wide as the bed and across the axis. Returns the box it fills.
 function showBoard() {
   const [x, y] = state.revolve.at;
   const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
@@ -1621,7 +1822,7 @@ function showBoard() {
 // On the Revolve board the outline can be drawn with these tools too: the tool stays Revolve, and
 // state.revolve.shape is the one chosen. Freehand is left out, as Revolve itself draws that way.
 const BOARD_SHAPES = ['rect', 'circle', 'ellipse', 'poly'];
-const drawTool = () => (state.revolve && state.revolve.shape) || state.tool;
+const drawTool = () => (state.tool === 'revolve' && state.revolve && state.revolve.shape) || state.tool;
 function setBoardShape(kind) {
   const before = state.revolve.shape || null;
   state.revolve.shape = before === kind ? null : kind;
@@ -1636,7 +1837,7 @@ function setBoardShape(kind) {
 function targetAt(x, y, touch, additive) {
   const s = state.sel;
   const hit = view.pick(x, y);
-  const sketch = view.pickSketch(x, y, touch ? 16 : 9);
+  const sketch = view.pickSketch(x, y);
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
   if (focus != null) {
     const edge = view.pickEdge(x, y, focus, touch ? 16 : 9);
@@ -1646,6 +1847,13 @@ function targetAt(x, y, touch, additive) {
   if (sketch && !(hit && hit.distance < sketch.distance - 0.1)) return { type: 'sketch', id: sketch.id };
   if (hit) return { type: 'body', id: hit.id };
   return NONE;
+}
+
+// The drawing under the pointer other than the given one, unless an object is in front of it:
+// what a tap would combine the given drawing with.
+function otherSketchAt(pos, id, hit = view.pick(pos.x, pos.y)) {
+  const sketch = view.pickSketch(pos.x, pos.y, id);
+  return sketch && !(hit && hit.distance < sketch.distance - 0.1) ? sketch.id : null;
 }
 
 // The selection of the face of a body that a pick hit.
@@ -1660,7 +1868,13 @@ function tap(pos, touch, shift) {
     const kind = state.tool.slice(5);
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
+    const first = state.sel.type === 'sketch' ? state.sel.id : null;
+    const other = first == null ? null : otherSketchAt(pos, first, hit);
     setTool('select');
+    if (first != null) {
+      if (other != null) combineSketches(kind, first, other);
+      return undefined;
+    }
     if (kind === 'hollow') {
       const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
       if (!b) return undefined;
@@ -1673,6 +1887,17 @@ function tap(pos, touch, shift) {
   }
   if (state.tool !== 'select') return undefined;
   const additive = shift || state.multi;
+  // A tap on a shape of the selected combined drawing brings that shape into focus, to be sized,
+  // moved or deleted alone; a tap on the shape in focus lets it go. A shape that is cut away is
+  // tapped where it was, though nothing of the drawing is left there.
+  const combined = !additive && state.sel.type === 'sketch' && liveValue() === 0 ? sketchOf(state.sel.id) : null;
+  const part = combined ? partAt(combined, pos) : null;
+  if (part != null) {
+    endLive();
+    state.sel = part === state.sel.part ? { type: 'sketch', id: combined.id } : { type: 'sketch', id: combined.id, part };
+    refresh();
+    return undefined;
+  }
   const target = targetAt(pos.x, pos.y, touch, additive);
   endLive();
   const s = state.sel;
@@ -1842,10 +2067,7 @@ function drawGesture(start, touch) {
     end() {
       this.cancel();
       if (!profile) return;
-      if (revolve) {
-        const { pts, closed, smooth, bulges } = G.spunOutline(profile);
-        revolveOutline(pts, closed, smooth, px, [], bulges);
-      } else addSketch(plane, profile, host);
+      addSketch(plane, profile, host, revolve ? { axis: true } : {});
     },
     cancel() {
       view.setDraft(null);
@@ -1997,7 +2219,7 @@ function strokeGesture(start, touch) {
       const lone = !poly || (poly.pts.length === 1 && joined);
       const round = lone && G.pathLength(screen) > 6 * reach && away(raw[0], last) <= reach; // it ends where it began
       const loop = lone && (G.trimLoop(raw, Math.max(1.5 * step, reach * px)) || (round && raw));
-      if (loop) return void freeLoop(plane, surface.host, loop, px);
+      if (loop) return void freeLoop(surface, loop, px);
       const pts = G.tidyStroke(raw, false, step);
       if (!pts) return line(raw);
       if (joined) pts[0] = tail;
@@ -2007,9 +2229,9 @@ function strokeGesture(start, touch) {
     const side = sideOf(raw);
     const all = raw.map((p) => [side * p[0], Math.max(0, p[1])]);
     if (!poly) {
-      // A loop clear of the axis makes a ring.
+      // A loop clear of the axis is a shape at once, which makes a ring.
       const loop = G.trimLoop(all, 1.5 * step);
-      if (loop && loop.every((p) => p[0] > 0)) return void revolveOutline(G.tidyStroke(loop, true, step), true, true, px);
+      if (loop && loop.every((p) => p[0] > 0)) return void freeLoop(surface, loop, px);
     }
     const stretch = besideAxis(all);
     if (stretch.length < 2) return void toast('Draw half the outline of the solid beside the axis.');
@@ -2021,10 +2243,7 @@ function strokeGesture(start, touch) {
     let end = pts[pts.length - 1];
     if (end[0] < near) end = [0, end[1]];
     const closes = closesAt(last, on) && gap(end, head) <= 2 * reach * px;
-    const curve = G.endAt(pts, closes ? head : end);
-    // A stroke from the axis back to it, where no outline is begun, is revolved at once.
-    if (!poly && curve[0][0] === 0 && end[0] === 0) return void revolveOutline(curve, false, true, px);
-    return { pts: curve, closes };
+    return { pts: G.endAt(pts, closes ? head : end), closes };
   };
   return {
     type: 'draw',
@@ -2056,15 +2275,14 @@ function strokeGesture(start, touch) {
         section = null;
       }
       if (!section) return void polyDraft(null);
-      // A ring beside the axis keeps its first point at its end too.
-      addSection(outline, section, section.closes && !revolve);
+      addSection(outline, section, section.closes);
       state.poly = outline;
       const { pts } = outline;
-      // An outline from the axis that a section brings back to it is done.
-      const spun = revolve && pts[0][0] === 0 && pts[pts.length - 1][0] === 0 && (pts.length > 2 || outline.bulges.some(Boolean));
+      // An outline from the axis that a section brings back to it is done: the axis closes it.
+      const spun = revolve && !section.closes && pts[0][0] === 0 && pts[pts.length - 1][0] === 0 && (pts.length > 2 || outline.bulges.some(Boolean));
       if (section.closes || spun) {
         // A section that cannot close the outline is taken back.
-        if (!polyClose(Boolean(revolve && section.closes))) polyBack();
+        if (!polyClose(section.closes)) polyBack();
         return undefined;
       }
       polyDraft(null);
@@ -2079,12 +2297,12 @@ function strokeGesture(start, touch) {
 }
 
 // A loop drawn in one freehand stroke: a shape with one smooth side.
-function freeLoop(plane, host, loop, px) {
+function freeLoop({ plane, host }, loop, px) {
   const pts = G.tidyStroke(loop, true, STROKE_STEP * px);
   const area = pts ? G.polygonArea(pts) : 0;
   if (Math.abs(area) < (20 * px) ** 2) return toast('Draw a larger outline.');
   if (G.crossesItself(pts)) return toast('The outline crosses itself.');
-  return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
+  return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host, state.revolve ? { axis: true } : {});
 }
 
 // How far a side beside the Revolve axis can bow: no further than the axis and the bed let it.
@@ -2122,23 +2340,6 @@ function besideAxis(pts) {
     stretch = [];
   });
   return stretch.length > best.length ? stretch : best;
-}
-
-// Checks an outline beside the axis and revolves it. Returns whether it was good to revolve.
-function revolveOutline(pts, closed, smooth, px, runs = [], bulges = []) {
-  const flat = pts && (smooth ? pts : G.mixedPoints(pts, runs, bulges, false));
-  const level = pts && Math.abs(pts[0][1] - pts[pts.length - 1][1]) < 1e-6;
-  const outline = !pts || closed || level ? flat : [...flat, [0, pts[pts.length - 1][1]], [0, pts[0][1]]];
-  if (!outline || outline.length < 3 || Math.abs(G.polygonArea(outline)) < Math.max(1e-6, (12 * px) ** 2)) {
-    toast('Draw half the outline of the solid beside the axis.');
-    return false;
-  }
-  if (G.crossesItself(outline)) {
-    toast('The outline crosses itself.');
-    return false;
-  }
-  addRevolve(pts, closed, smooth, runs, bulges);
-  return true;
 }
 
 // A corner placed by a tap: on the bed or a face, or beside the Revolve axis.
@@ -2184,35 +2385,34 @@ function polyTap(pos, touch) {
   updateChrome();
 }
 
-// Closes the outline into a drawing, or revolves it; returns whether it could. ring: a revolved
-// outline closed on itself, clear of the axis.
-function polyClose(ring = false) {
+// Closes the outline into a drawing; returns whether it could. Beside the Revolve axis an outline
+// that does not end on its first point (ring false) is joined to the axis and closed along it,
+// and spin then revolves the drawing at once.
+function polyClose(ring = false, spin = false) {
   const poly = state.poly;
   if (!poly) return false;
-  const bulges = poly.pts.map((_, i) => polyBulge(poly, i));
+  const open = poly.revolve && !ring;
+  if (open && poly.pts.length < 2) return false;
+  const { pts, runs, bulges } = open ? G.joinedToAxis(poly) : { pts: poly.pts, runs: poly.runs, bulges: poly.pts.map((_, i) => polyBulge(poly, i)) };
   const bent = bulges.some(Boolean);
-  if (poly.revolve) {
-    // The corners go at once, so a second tap or key cannot revolve the outline twice.
-    if (poly.pts.length < 2 || !revolveOutline(poly.pts, ring, false, 0, poly.runs, bent ? bulges : [])) return false;
-    state.poly = null;
-    view.setDraft(null);
-    updateChrome();
-    return true;
-  }
-  const curved = poly.runs.length > 0;
-  const made = ({ pts, runs, bulges: sides }) => ({ kind: curved ? 'free' : 'poly', pts, ...(curved ? { runs } : {}), ...(bent ? { bulges: sides } : {}) });
-  let profile = made({ ...poly, bulges });
-  const outline = poly.pts.length >= (bent || curved ? 2 : 3) ? G.outline2d(profile) : [];
+  const curved = runs.length > 0;
+  const made = (loop) => ({ kind: curved ? 'free' : 'poly', pts: loop.pts, ...(curved ? { runs: loop.runs } : {}), ...(bent ? { bulges: loop.bulges } : {}) });
+  let profile = made({ pts, runs, bulges });
+  const outline = pts.length >= (bent || curved ? 2 : 3) ? G.outline2d(profile) : [];
   const area = outline.length >= 3 ? G.polygonArea(outline) : 0;
   const refuse = (text) => {
     toast(text);
     return false;
   };
-  if (Math.abs(area) < 1e-6) return refuse(curved ? 'Draw more of the outline before closing it.' : 'A shape needs at least three corners.');
+  if (Math.abs(area) < 1e-6) return refuse(poly.revolve ? 'Draw half the outline of the solid beside the axis.' : curved ? 'Draw more of the outline before closing it.' : 'A shape needs at least three corners.');
   if (G.crossesItself(outline)) return refuse('The outline crosses itself.');
   // Kept counterclockwise.
   if (area < 0) profile = made(G.reversedLoop(profile));
-  addSketch(poly.plane, profile, poly.host);
+  // The outline goes at once, so a second tap or key cannot close it twice.
+  state.poly = null;
+  view.setDraft(null);
+  addSketch(poly.plane, profile, poly.host, poly.revolve ? { axis: true } : {});
+  if (spin) revolveSketch();
   return true;
 }
 
@@ -2350,8 +2550,12 @@ function sketchDragGesture(start, touch) {
   const sketch = activeSketch();
   const from = sketch && planeRaw(sketch.plane, start);
   if (!from) return orbitGesture(start, false);
-  const c0 = G.profileCenter(sketch.profile);
+  const c0 = G.sketchCenter(sketch);
   const host = sketch.host != null && body(sketch.host);
+  // Beside the Revolve axis a drawing stays on its side of the axis and above the bed.
+  // (A shape with an outline of its own is measured by it, as its From axis field is.)
+  const own = sketch.axis ? G.outline2d(sketch.profile) : [];
+  const low = sketch.axis ? G.box2d(own.length ? own : G.rimOf(sketch)).slice(0, 2).map((value) => -Math.max(0, value)) : [-Infinity, -Infinity];
   let centers = [];
   if (host) {
     const face = G.faceAt(meshOf(host), sketch.plane, c0);
@@ -2383,7 +2587,7 @@ function sketchDragGesture(start, touch) {
           locked[i] = true;
           return near - c0[i];
         }
-        return G.snapTo(raw[i], state.snap);
+        return Math.max(low[i], G.snapTo(raw[i], state.snap));
       });
       view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), sketch.id);
       const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
@@ -2398,6 +2602,40 @@ function sketchDragGesture(start, touch) {
       stop();
       refresh();
     }
+  };
+}
+
+// Dragging the shape in focus within a combined drawing slides that shape alone, in Snap steps;
+// the drawing is worked out again when it is let go.
+function partDragGesture(sketch, i, start) {
+  const from = planeRaw(sketch.plane, start);
+  if (!from) return orbitGesture(start, false);
+  const f = sketch.profile.parts[i].profile;
+  // Beside the Revolve axis a shape stays on its side of the axis and above the bed.
+  const low = sketch.axis ? G.box2d(G.outline2d(f)).slice(0, 2).map((value) => -Math.max(0, value)) : [-Infinity, -Infinity];
+  let offset = [0, 0];
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    view.setDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      offset = [0, 1].map((c) => Math.max(low[c], G.snapTo(to[c] - from[c], state.snap)));
+      view.setDraft({ plane: sketch.plane, profile: G.movedProfile(f, offset) });
+      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      if (offset[0] || offset[1]) slideProfile(sketch.id, i, offset);
+    },
+    cancel: stop
   };
 }
 
@@ -2572,7 +2810,9 @@ function promote(pending) {
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
-    const hit = view.pickSketch(pending.start.x, pending.start.y, pending.touch ? 16 : 9);
+    const k = state.sel.part != null ? sketchOf(state.sel.id) : null;
+    if (k && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start);
+    const hit = view.pickSketch(pending.start.x, pending.start.y);
     if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);
@@ -2723,6 +2963,8 @@ function showHover() {
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
+  } else if (state.tool.startsWith('pick-') && state.sel.type === 'sketch') {
+    if (otherSketchAt(hoverPos, state.sel.id) != null) shape = 'pointer';
   } else if (state.tool.startsWith('pick-')) {
     const hit = view.pick(x, y);
     if (hit && !selectedIds().includes(hit.id)) { key = `b${hit.id}`; mark = { body: hit.id }; shape = 'pointer'; }
@@ -3670,46 +3912,39 @@ function setTaper(id, value) {
 }
 
 // The radius of a curved side of a polygon, and the side bent to a wanted radius: the shorter
-// way round, bowing to the side it already does.
+// way round, bowing to the side it already does. Returns what changes in the profile, or null.
 const sideOf = (f, i) => [f.pts[i], f.pts[(i + 1) % f.pts.length]];
-function setArc(id, i, radius) {
-  return changeSketch(id, (k) => {
-    const f = k.profile;
-    const [a, b] = sideOf(f, i);
-    const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
-    if (radius < half - 1e-9) {
-      toast(`This side is ${G.fmt(half * 2)} mm long, so its radius is at least ${G.fmt(half)} mm.`);
-      return null;
-    }
-    const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
-    return { profile: { ...f, bulges: f.bulges.map((value, j) => (j === i ? bulge : value)) } };
-  });
+function arcPatch(f, i, radius) {
+  const [a, b] = sideOf(f, i);
+  const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+  if (radius < half - 1e-9) {
+    toast(`This side is ${G.fmt(half * 2)} mm long, so its radius is at least ${G.fmt(half)} mm.`);
+    return null;
+  }
+  const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
+  return { bulges: f.bulges.map((value, j) => (j === i ? bulge : value)) };
 }
 
-// The cards for a drawing: its own sizes, and then what makes a solid of it.
-function sketchCards(id) {
-  const first = activeSketch();
-  const k = () => activeSketch() || first;
-  const f = () => k().profile;
-  const { kind } = first.profile;
-  const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
-  const edit = (change, fail) => changeSketch(id, (now) => ({ profile: Object.fromEntries(Object.entries({ ...now.profile, ...change(now.profile) }).filter(([, value]) => value !== undefined)) }), fail);
+const drawName = (f) => (f.kind === 'circle' && f.ry ? 'Ellipse' : DRAW_NAMES[f.kind]);
+const COMBO_WORDS = { merge: 'Added', subtract: 'Cut away', intersect: 'Overlap with' };
+
+// The fields for a drawing's own sizes (see sizeSpecs). first: its profile as the fields are
+// built; f: its profile now; edit(change, fail): changes it, where change(profile) gives what is
+// new in it, or null. font: the picker for text, if it has one.
+function profileFields(first, f, edit, still, axis, font) {
+  const { kind } = first;
   const size = (text, get, set, more = {}) => numField({ label: text, min: 0.1, max: 2000, get: () => get(f()), set: (value) => edit((p) => set(value, p)), disabled: still, ...more });
-  const fields = [];
-  if (kind === 'rect') fields.push(size('Width', (p) => p.w, (w) => ({ w })), size('Depth', (p) => p.h, (d) => ({ h: d })));
-  else if (kind === 'circle') {
-    if (first.profile.ry) fields.push(size('Width', (p) => p.r * 2, (w) => ({ r: w / 2 })), size('Depth', (p) => p.ry * 2, (d) => ({ ry: d / 2 })));
-    else fields.push(size('Diameter', (p) => p.r * 2, (d) => ({ r: d / 2 })));
-  } else if (kind === 'poly') {
+  const fields = sizeSpecs(first, axis).map((spec) => size(spec.name, spec.get, spec.set));
+  if (kind === 'poly') {
     fields.push(readings([['Corners', () => String(f().pts.length)]]));
     let arcs = 0;
-    (first.profile.bulges || []).forEach((bulge, i) => {
-      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => setArc(id, i, radius), disabled: still }));
+    (first.bulges || []).forEach((bulge, i) => {
+      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => edit((p) => arcPatch(p, i, radius)), disabled: still }));
     });
   } else if (kind === 'text') {
     fields.push(
       textField({ label: 'Words', get: () => f().text, set: (text) => edit(() => ({ text }), 'Those words cannot be made in this font.'), disabled: still }),
-      fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still),
+      font ? font() : null,
       size('Letter size', (p) => p.size, (value) => ({ size: value })),
       numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, get: () => f().angle || 0, set: (angle) => edit(() => ({ angle })), disabled: still }));
   } else if (kind === 'shape') {
@@ -3721,10 +3956,38 @@ function sketchCards(id) {
         return G.movedProfile(p, [c[0] * (1 - by), c[1] * (1 - by)], by);
       }, { title: 'Its height changes with it' }),
       readings([['Size', () => G.profileLabel(f())]]));
-  } else fields.push(readings([['Size', () => G.profileLabel(f())]]));
+  } else if (kind === 'free') fields.push(readings([['Size', () => G.profileLabel(f())]]));
+  return fields.filter(Boolean);
+}
+
+// The fields for where a drawing is (see placeSpecs). k: the drawing now.
+function placeFields(first, i, k, still) {
+  return placeSpecs(first, i).map((spec) => numField({ label: spec.name, title: spec.title, min: spec.min, max: 2000, get: () => spec.get(k()),
+    set: (value) => slideProfile(first.id, i, spec.shift(value, k())), disabled: still }));
+}
+
+// The cards for a drawing: its own sizes, and then what makes a solid of it.
+function sketchCards(id) {
+  const first = activeSketch();
+  const k = () => activeSketch() || first;
+  const f = () => k().profile;
+  const { kind } = first.profile;
+  const axis = Boolean(first.axis);
+  const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
+  const edit = (change, fail) => editProfile(id, null, change, fail);
+  const fields = profileFields(first.profile, f, edit, still, axis, () => fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still));
+  // The outline of what a drawing has no sizes of its own for: what it comes to.
+  const rimSize = () => {
+    const rim = G.rimOf(k());
+    if (!rim.length) return '–';
+    const box = G.box2d(rim);
+    return `${G.fmt(box[2] - box[0], 1)} × ${G.fmt(box[3] - box[1], 1)} mm`;
+  };
+  if (kind === 'combo') fields.push(readings([['Size', rimSize]]));
+  else fields.push(...placeFields(first, null, k, still));
 
   // A wall along the outline in place of the whole area.
-  if (['rect', 'circle', 'poly', 'free'].includes(kind)) {
+  if (WALLED.includes(kind)) {
     fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: () => (k().wall ? k().wall.t : 0), disabled: still,
       set: (t) => changeSketch(id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) }));
     if (first.wall) {
@@ -3733,8 +3996,27 @@ function sketchCards(id) {
       }));
     }
   }
-  const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, kind === 'circle' && first.profile.ry ? 'Ellipse' : DRAW_NAMES[kind]),
-    ...fields, h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
+  const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, drawName(first.profile)),
+    ...fields, h('div', { class: 'mini-actions is-split' },
+      kind === 'combo' ? action('separate', 'Separate', () => separateSketch(id)) : null,
+      action('trash', 'Delete', remove, 'danger')))];
+
+  // Each of the drawings combined into this one keeps its own sizes, and its place: beside the
+  // axis as any drawing there, and elsewhere from the middle of the first to its own middle.
+  if (kind === 'combo') {
+    first.profile.parts.forEach((part, i) => {
+      const now = () => (f().parts[i] || part).profile;
+      const own = [...profileFields(part.profile, now, (change, fail) => editProfile(id, i, change, fail), still, axis, null), ...placeFields(first, i, k, still)];
+      cards.push(card(i ? `${COMBO_WORDS[first.profile.op]}: ${drawName(part.profile).toLowerCase()}` : drawName(part.profile), ...own));
+    });
+  }
+
+  if (axis) {
+    const go = h('button', { type: 'button', class: 'btn-primary' }, 'Revolve');
+    go.addEventListener('click', () => revolveSketch(id));
+    cards.push(card('Make solid', h('div', {}, go)));
+    return cards;
+  }
   cards.push(card('Make solid',
     liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
     numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setTaper(id, value) })));
@@ -3795,7 +4077,7 @@ function renderInspector() {
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
   else if (s.type === 'sketch') {
     const k = activeSketch();
-    if (k) key += `:${s.id}:${k.profile.kind}:${Boolean(k.profile.ry)}:${Boolean(k.profile.smooth)}:${Boolean(k.wall)}:${(k.profile.bulges || []).map((bulge) => (bulge ? 1 : 0)).join('')}:${k.host}`;
+    if (k) key += `:${s.id}:${G.profileShape(k.profile)}:${Boolean(k.wall)}:${k.host}:${Boolean(k.axis)}`;
   }
   if (key === inspectorKey) {
     for (const sync of syncs) sync();
@@ -3832,13 +4114,13 @@ function toolHint() {
       if (state.revolve.shape === 'ellipse') return 'Drag out from the center to a corner: on the axis for an egg, beside it for a ring.';
       if (state.revolve.shape === 'poly') {
         if (!state.poly) return 'Beside the axis, tap each corner of half the outline.';
-        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish, or the first for a ring. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
+        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish the drawing, or tap Revolve. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
       }
-      if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish, or the first point for a ring.';
+      if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
-    case 'pick-merge': return 'Tap the object to merge with.';
-    case 'pick-subtract': return 'Tap the object to cut away.';
-    case 'pick-intersect': return 'Tap the object to intersect with.';
+    case 'pick-merge': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to merge with.`;
+    case 'pick-subtract': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to cut away.`;
+    case 'pick-intersect': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to intersect with.`;
     case 'pick-hollow': return 'Tap the face to leave open.';
     default:
   }
@@ -3849,7 +4131,10 @@ function toolHint() {
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
   if (s.type === 'sketch') {
     const k = activeSketch();
-    return k ? 'Drawing: drag the arrow to pull it into a solid.' : '';
+    if (!k) return '';
+    if (s.part != null) return 'Shape in a combined drawing: drag it to move it, or tap it again to let it go.';
+    const make = k.axis ? 'tap Revolve to turn it into a solid' : 'drag the arrow to pull it into a solid';
+    return k.profile.kind === 'combo' ? `Combined drawing: ${make}, or tap one of its shapes to size or move it.` : `Drawing${k.axis ? ' beside the axis' : ''}: ${make}.`;
   }
   return '';
 }
@@ -3865,9 +4150,11 @@ function updateChrome() {
   $('btn-undo').disabled = !state.ready || state.at <= 0;
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
+  // A drawing can be combined with another drawing, as an object can with another object.
+  const drawn = state.sel.type === 'sketch' && liveValue() === 0 && state.doc.sketches.length >= 2;
   for (const kind of Object.keys(BOOL_OPS)) {
     const button = $(`btn-${kind}`);
-    button.disabled = !(ids.length >= 1 && many);
+    button.disabled = !((ids.length >= 1 && many) || drawn);
     button.setAttribute('aria-pressed', String(state.tool === `pick-${kind}`));
   }
   $('btn-duplicate').disabled = !ids.length;
@@ -3938,8 +4225,11 @@ function buildShapes() {
         tile.addEventListener('click', () => {
           endLive();
           state.sel = NONE;
-          if (state.revolve && BOARD_SHAPES.includes(kind)) setBoardShape(kind);
-          else setTool(state.tool === kind ? 'select' : kind, false);
+          // While the Revolve board is up, the shape tools draw on it.
+          if (state.revolve && BOARD_SHAPES.includes(kind)) {
+            if (state.tool !== 'revolve') setTool('revolve', false);
+            setBoardShape(kind);
+          } else setTool(state.tool === kind ? 'select' : kind, false);
           refresh();
         });
       } else tile.addEventListener('click', () => addSolid(kind));
@@ -3998,7 +4288,7 @@ async function modelData() {
     snap: state.snap,
     nozzle: state.nozzle,
     bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
-    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}) }))
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.axis ? { axis: true } : {}) }))
   };
 }
 
@@ -4010,9 +4300,19 @@ const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pt
 // One loop of an imported shape: where it starts, then its sides, straight or curved.
 const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length <= 5001 && isPoint(loop[0], 2) && loop.slice(1).every((side) => isPoint(side, 2) || isPoint(side, 6));
 
-// A drawing's profile from a file, with only what belongs to it, or null if it is not one.
-function cleanProfile(f) {
+// A drawing's profile from a file, with only what belongs to it, or null if it is not one. Drawings
+// combined into one may themselves be combined ones, a few deep.
+function cleanProfile(f, depth = 0) {
   if (!f) return null;
+  if (f.kind === 'combo') {
+    if (depth >= 6 || !BOOL_OPS[f.op] || !Array.isArray(f.parts) || f.parts.length < 2 || f.parts.length > 60) return null;
+    const parts = f.parts.map((part) => {
+      const profile = part && cleanProfile(part.profile, depth + 1);
+      const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
+      return profile && { profile, ...(wall ? { wall } : {}) };
+    });
+    return parts.every(Boolean) ? { kind: 'combo', op: f.op, parts } : null;
+  }
   if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0 ? { kind: 'rect', cx: f.cx, cy: f.cy, w: f.w, h: f.h } : null;
   if (f.kind === 'circle') {
     if (![f.cx, f.cy, f.r].every(isNumber) || f.r <= 0) return null;
@@ -4045,6 +4345,9 @@ function cleanProfile(f) {
   return null;
 }
 const cleanWall = (wall) => (wall && isNumber(wall.t) && wall.t > 0 ? { t: wall.t, out: wall.out === true } : null);
+// Whether a plane is one a Revolve board stands on: upright across the view from the front, with
+// its origin, where the axis stands, on the bed.
+const isAxisPlane = (plane) => Math.abs(plane.o[2]) < 1e-6 && Math.hypot(plane.x[0] - 1, plane.x[1], plane.x[2]) < 1e-6 && Math.hypot(plane.n[0], plane.n[1] + 1, plane.n[2]) < 1e-6;
 
 // Checks a saved model before any of it is used: files can come from anywhere.
 function cleanModel(data) {
@@ -4054,7 +4357,12 @@ function cleanModel(data) {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
     let prim = null;
     const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
-    if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
+    // A revolved drawing; before drawings were kept beside the axis, a revolved outline.
+    const spun = r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && cleanProfile(r.profile);
+    if (spun) {
+      const wall = WALLED.includes(spun.kind) ? cleanWall(r.wall) : null;
+      prim = { kind: 'revolve', p: { profile: spun, ...(wall ? { wall } : {}), angle: r.angle }, m: b.prim.m };
+    } else if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
       && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
       prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
       const runs = Array.isArray(r.runs) ? r.runs : [];
@@ -4082,9 +4390,10 @@ function cleanModel(data) {
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
     if (!profile) return null;
-    const wall = profile.kind === 'text' || profile.kind === 'shape' ? null : cleanWall(k.wall);
+    const wall = WALLED.includes(profile.kind) ? cleanWall(k.wall) : null;
     const taper = isNumber(k.taper) && k.taper && Math.abs(k.taper) <= 60 ? k.taper : 0;
-    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: Number.isInteger(k.host) ? k.host : -1, ...(wall ? { wall } : {}), ...(taper ? { taper } : {}) };
+    const axis = k.axis === true && isAxisPlane(k.plane);
+    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(axis ? { axis } : {}) };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
   return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
@@ -4102,7 +4411,7 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
   // be (its font is not on this device) is left out.
   const sketches = [];
   for (const { host, ...k } of model.sketches) {
-    if (k.profile.kind === 'text' && !fontKnown(k.profile.font)) k.profile.font = '';
+    for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
     try {
       sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));
     } catch { /* left out */ }
@@ -4292,7 +4601,7 @@ function wireToolbar() {
   $('btn-delete').addEventListener('click', remove);
   $('btn-clear').addEventListener('click', clearAll);
   $('btn-fit').addEventListener('click', fitView);
-  $('btn-revolve').addEventListener('click', () => polyClose(false));
+  $('btn-revolve').addEventListener('click', () => polyClose(false, true));
   $('btn-back').addEventListener('click', () => {
     polyBack();
     canvas.focus({ preventScroll: true });
