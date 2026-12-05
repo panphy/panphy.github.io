@@ -1823,51 +1823,43 @@ function drawGesture(start, touch) {
 }
 
 let strokeEnded = -Infinity; // when the last freehand stroke ended
-let shiftHeld = false;
-let pointerKind = 'mouse'; // the kind of pointer that last pressed on the model
-addEventListener('keydown', (event) => { if (event.key === 'Shift') shiftHeld = true; });
-addEventListener('keyup', (event) => { if (event.key === 'Shift') shiftHeld = false; });
-addEventListener('blur', () => { shiftHeld = false; });
-
-// A freehand stroke. On the bed or a flat face it is a closed outline to pull up; beside the Revolve
-// axis it is half the outline of a solid. Holding Shift, or pausing a finger or pen for a moment,
-// puts a corner there and runs the stroke straight from it to the pointer; letting go of Shift, or
-// pausing again, puts the far corner and carries on freehand. The stroke is kept as pieces: curves
-// of the points drawn, and lines from corner to corner.
+// A stationary pointer after drawing asks for a fit. Until a fit succeeds the
+// original samples remain the draft, including on release and cancellation.
 function strokeGesture(start, touch) {
   const revolve = state.revolve;
-  const surface = revolve ? { plane: revolve.plane, host: null } : drawSurface(start);
-  const first = surface && planeRaw(surface.plane, start);
+  const outline = !revolve && state.poly;
+  const surface = outline || (revolve ? { plane: revolve.plane, host: null } : drawSurface(start));
+  let first = surface && planeRaw(surface.plane, start);
   if (!first) return idleGesture();
   const { plane, host } = surface;
-  const pieces = [{ line: false, raw: [first] }];
-  const px = view.wpp(V(G.fromPlane(plane, ...first))); // millimeters to a pixel, where the stroke is
-  const pausing = touch || pointerKind === 'pen';
-  let straight = false;
-  let shiftWas = shiftHeld;
-  let point = first;
-  let last = start;
+  const px = view.wpp(V(G.fromPlane(plane, ...first)));
+  const reach = (touch ? 22 : 12) * px;
+  const corners = outline ? outline.pts : [];
+  const tail = corners.at(-1);
+  if (tail && Math.hypot(first[0] - tail[0], first[1] - tail[1]) <= reach) first = tail;
+  const raw = [first];
+  const screen = [[start.x, start.y]];
+  let shape = null;
+  let ink = raw;
   let anchor = start;
-  let at = start;
+  let last = start;
   let pause = 0;
-  const piece = () => pieces[pieces.length - 1];
   const draft = () => {
-    const raw = pieces.flatMap((p) => p.raw);
-    const poly = revolve && state.poly;
-    const pts = poly ? [...poly.pts, ...raw.map(([u, v]) => [Math.abs(u), Math.max(0, v)])] : raw;
+    const profile = revolve && state.poly;
+    const pts = profile ? [...profile.pts, ...ink.map(([u, v]) => [Math.abs(u), Math.max(0, v)])]
+      : outline ? [...polyOutline(outline), ...ink] : ink;
     view.setDraft({ plane, profile: { kind: 'path', pts, dot: px * 5 }, mirror: Boolean(revolve) });
-    setLabel(straight ? 'Straight' : null, () => ({ x: at.x, y: at.y - 34 }));
   };
-  const turn = () => {
-    pieces.push(straight ? { line: false, raw: [piece().raw[1]] } : { line: true, raw: [point, point] });
-    straight = !straight;
+  const adjust = (at) => {
+    const { a, b, right, chord, bulge } = shape;
+    if (bulge) {
+      const drag = (at[0] - b[0]) * right[0] + (at[1] - b[1]) * right[1];
+      shape.bend = Math.max(-chord / 2, Math.min(chord / 2, bulge + drag));
+      ink = [...G.sidePoints(a, b, shape.bend), b];
+    } else ink = [a, at];
     draft();
+    setLabel(bulge ? 'Curve' : 'Straight', () => ({ x: last.x, y: last.y - 34 }));
   };
-  const wait = () => {
-    clearTimeout(pause);
-    if (pausing) pause = setTimeout(turn, 450);
-  };
-  wait();
   const stop = () => {
     clearTimeout(pause);
     view.setDraft(null);
@@ -1876,33 +1868,68 @@ function strokeGesture(start, touch) {
   return {
     type: 'draw',
     move(pos) {
-      at = pos;
-      if (shiftHeld !== shiftWas) {
-        shiftWas = shiftHeld;
-        if (straight !== shiftHeld) turn();
-      }
       if (Math.hypot(pos.x - last.x, pos.y - last.y) < 2) return;
       const next = planeRaw(plane, pos);
       if (!next) return;
       last = pos;
-      point = next;
-      if (straight) piece().raw[1] = point;
-      else piece().raw.push(point);
-      // A pause counts once the finger has moved on from where the last one was.
-      if (Math.hypot(pos.x - anchor.x, pos.y - anchor.y) > 8) {
+      if (shape) return adjust(next);
+      raw.push(next);
+      screen.push([pos.x, pos.y]);
+      if (Math.hypot(pos.x - anchor.x, pos.y - anchor.y) > 4) {
         anchor = pos;
-        wait();
+        clearTimeout(pause);
+        pause = setTimeout(() => {
+          // Recognize what the user sees even when the drawing plane is tilted.
+          const fit = G.strokeShape(screen, 1);
+          if (!fit) return;
+          const b = raw.at(-1);
+          const dx = b[0] - first[0], dy = b[1] - first[1];
+          const chord = Math.hypot(dx, dy);
+          if (!chord) return;
+          const right = [dy / chord, -dx / chord];
+          const bulge = fit.bulge ? raw.reduce((peak, p) => {
+            const offset = (p[0] - first[0]) * right[0] + (p[1] - first[1]) * right[1];
+            return Math.abs(offset) > Math.abs(peak) ? offset : peak;
+          }, 0) : 0;
+          shape = { a: first, b, chord, right, bulge };
+          adjust(b);
+        }, 450);
       }
       draft();
     },
     end() {
       stop();
       strokeEnded = performance.now();
-      const raw = pieces.flatMap((p) => p.raw);
-      if (!revolve) freeStroke(plane, host, pieces, px);
-      // A tap that slipped still places a corner.
-      else if (G.pathLength(raw) < 24 * px) polyTap(start, touch);
-      else revolveStroke(pieces, px, touch);
+      const piece = { line: Boolean(shape && !shape.bend), raw: ink };
+      if (revolve) {
+        if (G.pathLength(ink) < 24 * px) polyTap(start, touch);
+        else revolveStroke([piece], px, touch);
+      } else if (shape) {
+        if (G.pathLength(ink) < 4 * px) return polyDraft(null);
+        const poly = outline || { plane, host, pts: [], bulges: [], runs: [] };
+        if (first !== tail) poly.pts.push(first);
+        const end = ink.at(-1);
+        const head = poly.pts[0];
+        const closes = poly.pts.length >= 2 && Math.hypot(end[0] - head[0], end[1] - head[1]) <= reach;
+        poly.bulges[poly.pts.length - 1] = shape.bend || 0;
+        if (!closes) poly.pts.push(end);
+        state.poly = poly;
+        polyDraft(null);
+        if (closes) polyClose();
+        else updateChrome();
+      } else if (outline && raw.length === 1) {
+        polyDraft(null);
+        const head = corners[0];
+        if (first === tail || Math.hypot(first[0] - head[0], first[1] - head[1]) <= reach) polyClose();
+      } else {
+        const prefix = corners.slice(1).map((b, i) => ({
+          line: !polyBulge(outline, i),
+          raw: [...G.sidePoints(corners[i], b, polyBulge(outline, i)), b]
+        }));
+        if (tail && tail !== first) prefix.push({ line: true, raw: [tail, first] });
+        freeStroke(plane, host, [...prefix, piece], px);
+        if (outline) polyDraft(null);
+      }
     },
     cancel() {
       stop();
@@ -2548,7 +2575,6 @@ function cancelGesture() {
 
 canvas.addEventListener('pointerdown', (event) => {
   canvas.dataset.pointerFocus = '';
-  pointerKind = event.pointerType;
   if (!state.ready) return;
   // Capture keeps a drag alive outside the canvas. It can be refused (a pointer that is already
   // gone), and the drag then simply ends at the canvas edge.
@@ -3780,10 +3806,10 @@ function toolHint() {
     case 'poly':
       if (!state.poly) return 'Tap to place each corner, on the bed or on a flat face.';
       return state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
-    case 'free': return 'Draw a closed outline in one stroke, on the bed or on a flat face. Hold Shift, or pause, for a straight side.';
+    case 'free': return state.poly ? 'Draw the next side. Return to the start or press Enter to close.' : 'Draw an outline, or hold at the end of a side to snap a line or curve. Drag to adjust, then lift.';
     case 'revolve':
       if (state.poly && state.poly.pts.length >= 2) return 'Tap or drag on, or tap the last corner again to finish, the first for a ring.';
-      return state.poly ? 'Tap the next corner, or drag a curve.' : 'Beside the axis, tap corners or drag curves for half the outline. Hold Shift, or pause, for a straight stretch.';
+      return state.poly ? 'Tap the next corner, or drag a curve.' : 'Beside the axis, tap corners or drag curves for half the outline. Hold at the end of a stroke to snap a line or curve.';
     case 'pick-merge': return 'Tap the object to merge with.';
     case 'pick-subtract': return 'Tap the object to cut away.';
     case 'pick-intersect': return 'Tap the object to intersect with.';
