@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text and screw holes
-on faces, look inside with a section view, check what would not print, import STEP and SVG, then
+on faces, look inside with a section view, measure distances and sizes with a ruler, check what would not print, import STEP and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
