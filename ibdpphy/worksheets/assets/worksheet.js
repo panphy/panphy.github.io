@@ -63,7 +63,6 @@
       if (cont && !isHeading) {
         const c = cont;
         cont = null;
-        put(`<div class="section-head"><h2>Section ${c.letter}<span class="bar">|</span>Continued</h2></div>`, true);
         if (c.qnum) put(`<div class="cont-label">Question ${c.qnum} continued</div>`, true);
       }
       body.insertAdjacentHTML('beforeend', html);
