@@ -31,10 +31,22 @@ window.DP_WORKSHEETS = {
     title: 'Forces and momentum',
     sheets: [
       {
+        title: 'Newton’s laws and forces',
+        file: 'A.2 - Newton’s Laws and Forces',
+        parts: 'Parts 1 and 2', slides: '3–30', marks: 104,
+        topics: 'Free-body diagrams, Newton’s three laws, elevators, slopes and friction, tension and pulleys, Hooke’s law, buoyancy, viscous drag and terminal velocity.'
+      },
+      {
         title: 'Momentum and collisions',
         file: 'A.2 - Momentum and Collisions',
         parts: 'Parts 3 and 4', slides: '31–46', marks: 98,
         topics: 'Momentum, impulse and force, rocket thrust, collisions and explosions.'
+      },
+      {
+        title: 'Circular motion',
+        file: 'A.2 - Circular Motion',
+        parts: 'Part 5', slides: '51–64', marks: 100,
+        topics: 'Angular velocity and period, centripetal acceleration and force, what provides it, a car on a level bend, the conical pendulum and vertical circles.'
       }
     ]
   }
