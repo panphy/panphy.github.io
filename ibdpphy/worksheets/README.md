@@ -10,7 +10,7 @@ Printed practice worksheets in the IB style, one for each part of a teaching dec
 | `assets/` | Renderer (`worksheet.js`), A4 styles (`worksheet.css`) and figures (`figures.js`, a copy of the local topic tests' figures) |
 | `<deck>/index.html` | A deck's worksheet page, listing its sheets from `list.js` with `assets/topic.js` and `assets/topic.css` |
 | `list.js` | Every published worksheet by deck: title, PDF name, deck parts and slides, marks and topics |
-| `build.mjs` | Prints the worksheet's A4 pages to a temporary file and keeps only the 2-up; needs Node, Chrome and `pdfjam` (TeX Live). It shrinks the PDF with Ghostscript when installed |
+| `build.mjs` | Prints the worksheet's A4 pages to a temporary file and keeps only the 2-up; needs Node, Chrome, `pdfjam` (TeX Live) and a network connection, for MathJax. It shrinks the PDF with Ghostscript when installed |
 
 ## Rules
 
@@ -21,7 +21,8 @@ Printed practice worksheets in the IB style, one for each part of a teaching dec
 - **House rules for ibdpphy.**
   - American English.
   - *g* = 9.8 m s⁻².
-  - Write division as a fraction (`\frac{a}{b}`), never ÷; the repository checker enforces this.
+  - Typeset all mathematics as LaTeX between `\(` and `\)`: variables, equations, fractions, working, powers of ten and roots, in questions, options and answers. Numbers with units stay plain text (`2.0~m~s^{-1}`), and so do labels inside figures.
+  - Write division as a fraction (`\dfrac{a}{b}` in options and working, `\frac` inside a sentence), never ÷; the repository checker enforces this.
   - The settled forms: *v*² − *u*² = 2*as*, Δ*U* = *Q* − *W*, terminal velocity.
   - Working in the answers starts from the data booklet equation and leaves the arithmetic until last.
 - **Answers.** Mark each marking point with (1). Keep the points short. They run to several pages: put `schemeBreak: true` on the question that should start each new answer page.
@@ -72,12 +73,9 @@ A section has `title`, `items` and optionally `newPage`. `items` holds questions
   - `{ table: { head, rows } }`.
   - `'break'`.
 
-Text shorthand:
-- `\frac{a}{b}` (write `\\frac` inside a JavaScript string); powers and subscripts may sit inside it, but not another fraction. Write a root as `√(…)`
-- `*italic*` and `**bold**`
-- `^{-1}` superscript (hyphens become minus signs) and `_{b}` subscript
-- `~` non-breaking space (`2.7~m~s^{-1}`)
-- `{{226|88|Ra}}` nuclides
+Text:
+- Math is LaTeX between `\(` and `\)`, typeset by MathJax after the pages are built; double each backslash inside a JavaScript string (`'\\(v^{2} - u^{2} = 2as\\)'`). Write `\lt` for `<` inside math.
+- Outside math, shorthand for units and emphasis: `^{-1}` superscript (hyphens become minus signs) and `_{b}` subscript, `~` non-breaking space (`2.7~m~s^{-1}`), `*italic*` and `**bold**`, `{{226|88|Ra}}` nuclides. Don't use it for math.
 
 Other HTML passes through, so write `&lt;` for `<`.
 

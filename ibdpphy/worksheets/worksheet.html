@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Worksheet</title>
 <link rel="stylesheet" href="assets/worksheet.css">
+<script>
+  // Math between \( and \) is typeset by assets/worksheet.js once the pages are built; SVG output prints sharply.
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, svg: { fontCache: 'none' }, startup: { typeset: false }, options: { enableMenu: false } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js"></script>
 <script src="assets/figures.js"></script>
 <script src="assets/worksheet.js"></script>
 </head>
