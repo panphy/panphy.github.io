@@ -63,7 +63,7 @@ Entry point: `tools/panphy3d.html`.
 | --- | --- |
 | `js/app.js` | Model, history, selection, gestures, inspector, file commands |
 | `js/view.js` | Three.js scene, camera, picking |
-| `js/handles.js` | Move arrows, turning arcs and knobs |
+| `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |

@@ -420,6 +420,7 @@ function updateHandles() {
       if (state.previewM) center.applyMatrix4(state.previewM);
       for (const axis of ['x', 'y', 'z']) list.push({ id: `m${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
       for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
+      list.push({ id: 'pivot', kind: 'pivot', origin: center });
     } else if (s.type === 'face' && s.planar) {
       list.push(opHandle(V(s.point), V(s.n)));
     } else if (s.type === 'edges') {

@@ -7,7 +7,8 @@ const ARROW = { gap: 12, shaft: 37, head: 15, shaftRadius: 1.8, headRadius: 6.5,
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 5, head: 10, headRadius: 4.5 };
 const KNOB = 8; // a knob on its own: an end of the line to cut along
-const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
+const CROWD = 20;
+const PIVOT = 3; // the ball at the middle of the move arrows // knobs on a drawing's outline are hidden where they would be nearer than this
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -37,6 +38,17 @@ function knobObject(color, radius = KNOB, hollow = false) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), material(hollow ? '#FFFFFF' : color));
   knob.renderOrder = 1;
   group.add(rim, knob);
+  return group;
+}
+
+// The ball where the move arrows start: it marks the middle they turn about, and is not a handle,
+// so a press on it still reaches the object.
+function pivotObject() {
+  const group = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.SphereGeometry(PIVOT + 1, 16, 12), material('#2B303B'));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(PIVOT, 16, 12), material('#D5DAE3'));
+  ball.renderOrder = 1;
+  group.add(rim, ball);
   return group;
 }
 
@@ -71,6 +83,7 @@ export function createHandles(view) {
 
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
+  //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
   //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
   //        is hidden while it is too near one before it in the list to tell them apart
   function set(list) {
@@ -89,7 +102,7 @@ export function createHandles(view) {
       }
     }
     items = list.map((item, i) => {
-      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : arrowObject(item.color, item.dot);
+      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
       if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
       return { ...item, object };
@@ -158,9 +171,13 @@ export function createHandles(view) {
 
   // The handle under (x, y), with a wider reach for fingers.
   function pick(x, y, touch) {
+    // A press on the ball at the middle of the move arrows reaches the object, to drag it.
+    const pivot = items.find((item) => item.kind === 'pivot');
+    const middle = pivot && view.toScreen(pivot.origin);
+    if (middle && !middle.behind && Math.hypot(x - middle.x, y - middle.y) <= PIVOT + (touch ? 7 : 4)) return null;
     let best = null;
     for (const item of items) {
-      if (item.hidden) continue;
+      if (item.hidden || item.kind === 'pivot') continue;
       const scale = view.wpp(item.origin);
       let distance;
       let reach;
