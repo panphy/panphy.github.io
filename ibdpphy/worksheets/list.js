@@ -254,6 +254,24 @@ window.DP_WORKSHEETS = {
       }
     ]
   },
+  'c5-doppler-effect': {
+    code: 'C.5',
+    title: 'Doppler effect',
+    sheets: [
+      {
+        title: 'The Doppler effect',
+        file: 'C.5 - The Doppler Effect',
+        parts: 'Parts 1 and 2', slides: '3–17', marks: 94,
+        topics: 'The Doppler effect for sound, wavefront diagrams for moving sources and observers, red and blue shift, spectral lines of stars and galaxies, rotating galaxies, radar and Doppler ultrasound.'
+      },
+      {
+        title: 'Doppler equations for sound',
+        file: 'C.5 - Doppler Equations for Sound',
+        parts: 'Part 3', slides: '18–24', marks: 91, level: 'HL',
+        topics: 'Moving-source and moving-observer equations, choosing the signs, finding a speed from a shift, approaching the speed of sound, and echoes from moving sources.'
+      }
+    ]
+  },
   'd1-gravitational-fields': {
     code: 'D.1',
     title: 'Gravitational fields',
