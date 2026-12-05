@@ -145,20 +145,24 @@
     .level.hl { border-color: var(--hl-deep); background: var(--hl-deep); color: #fff; }
 
     /* A deck that has worksheets: its card, with a slim tab joined underneath that opens the deck's
-       worksheet page. The card stays the main target; the tab is quieter and shares its shadow. */
-    .unit { display: flex; flex-direction: column; }
-    .unit > .card { flex: 1; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 7px 0 0 var(--c-shadow); }
-    .unit > .card:hover, .unit > .card:focus-visible { transform: none; box-shadow: 7px 0 0 var(--c-shadow); }
+       worksheet page. The card stays the main target; the tab is quieter. Card and tab share one
+       offset shadow, drawn behind both by the unit, so it runs unbroken down their right side. */
+    .unit { position: relative; isolation: isolate; display: flex; flex-direction: column; }
+    .unit::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: translate(7px, 7px); border-radius: 18px; background: var(--apricot); }
+    .unit:has(> .card.hl)::before { background: var(--hl); }
+    .unit > .card { flex: 1; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
+    /* Every deck card is the same size: taller than the longest card's content at each width. */
+    .unit > .card { min-height: 304px; }
+    .unit > .card:hover, .unit > .card:focus-visible { transform: none; box-shadow: none; }
     .sheets-tab {
       display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px;
       border: 2px solid var(--slate); border-top: 2px dashed #cbbf9f; border-radius: 0 0 18px 18px;
-      background: #e9dfc6; color: #1f3340; box-shadow: 7px 7px 0 var(--apricot);
+      background: #e9dfc6; color: #1f3340;
       font: 700 .92rem/1.2 var(--body); transition: background-color .12s ease;
     }
     .sheets-tab span { flex: 1; }
     .sheets-tab .icon { color: var(--teal-deep); }
     .sheets-tab:hover { background: #f3ead3; }
-    .sheets-tab.hl { box-shadow: 7px 7px 0 var(--hl); }
     .sheets-tab.hl .icon { color: var(--hl-deep); }
 
     /* ---------- Footer ---------- */
