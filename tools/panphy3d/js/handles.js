@@ -2,10 +2,10 @@
    Lengths below are CSS pixels; each handle is scaled every frame to keep them. */
 import * as THREE from 'three';
 
-const ARROW = { gap: 14, shaft: 46, head: 20, shaftRadius: 2.4, headRadius: 8.5, dot: 5 };
+const ARROW = { gap: 12, shaft: 37, head: 15, shaftRadius: 1.8, headRadius: 6.5, dot: 4 };
 // A turning handle is a curved double arrow with a knob, outside the tips of two of the arrows.
 // While it is dragged it shows as the whole ring.
-const TURN = { radius: 88, tube: 2.4, from: 24, to: 66, knob: 6.5, head: 12, headRadius: 5.5 };
+const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 5, head: 10, headRadius: 4.5 };
 const KNOB = 8; // a knob on its own: an end of the line to cut along
 const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
 const RAD = Math.PI / 180;
