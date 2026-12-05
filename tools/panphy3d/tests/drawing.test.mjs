@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, crossesItself, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, pathPoints, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn } from '../js/geom.js';
+import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -131,33 +131,4 @@ test('any other drawing is scaled from its far corner, and its sizes with it', (
   const plate = scaledProfile(combo('subtract', rect(10, 5, 20, 10), circle(10, 5, 2, 1), { kind: 'poly', pts: [[0, 0], [4, 0], [4, 4]], bulges: [0, 1, 0] }), 2, [0, 0]);
   assert.deepEqual(plate.parts.map((part) => part.profile), [rect(20, 10, 40, 20), circle(20, 10, 4, 2), { kind: 'poly', pts: [[0, 0], [8, 0], [8, 8]], bulges: [0, 2, 0] }]);
   assert.deepEqual(box2d(outline2d(scaledProfile({ kind: 'free', pts: [[0, 0], [4, 0], [4, 4], [0, 4]] }, 0.5, [4, 4]))).map((value) => Math.round(value * 100) / 100), box2d(outline2d({ kind: 'free', pts: [[2, 2], [4, 2], [4, 4], [2, 4]] })).map((value) => Math.round(value * 100) / 100));
-});
-
-test('a path is a line: open unless it is closed, with knobs on its corners and sides', () => {
-  const bent = { kind: 'path', pts: [[0, 0], [20, 0], [20, 20]] };
-  assert.deepEqual(outline2d(bent), bent.pts);
-  assert.deepEqual(partsOf({ profile: bent }), []);
-  // An open path has one side fewer than corners; a closed one ends where it began.
-  assert.deepEqual(profileKnobs(bent).map((knob) => knob.id), ['p0', 'p1', 'p2', 'b0', 'b1']);
-  const ring = { ...bent, closed: true };
-  assert.deepEqual(outline2d(ring), [...bent.pts, [0, 0]]);
-  assert.equal(profileKnobs(ring).length, 6);
-  assert.deepEqual(knobChange(bent, 'p2', [30, 20]).patch.pts[2], [30, 20]);
-  assert.equal(knobChange(bent, 'b0', [10, -4]).patch.bulges[0], 4);
-  // A path with a freehand curve in it is scaled as a whole.
-  const curved = { kind: 'path', pts: [[0, 0], [5, 4], [10, 0], [20, 0]], runs: [[0, 2]] };
-  assert.deepEqual(profileKnobs(curved, box2d(outline2d(curved))).map((knob) => knob.id), ['z0', 'z1', 'z2', 'z3']);
-  // One curve all the way round is smooth where it closes.
-  const loop = { kind: 'path', pts: [[10, 0], [0, 10], [-10, 0], [0, -10]], runs: [[0, 4]], closed: true };
-  assert.equal(pathPoints(loop).length, 16);
-});
-
-test('an open path crosses itself only where two of its sides do', () => {
-  const zig = [[0, 0], [20, 0], [20, 20], [0, 20]];
-  assert.equal(crossesItself(zig, false), false);
-  assert.equal(crossesItself([[0, 0], [20, 0], [10, 10], [10, -10]], false), true);
-  // Its ends are not joined, so a side from the last point back to the first is not there to cross.
-  assert.equal(crossesItself([[0, 0], [20, 0], [10, 10], [30, 10]], false), false);
-  assert.equal(crossesItself([[0, 0], [20, 0], [10, 10], [30, 10]]), true);
-  assert.equal(knobChange({ kind: 'path', pts: zig }, 'p3', [10, -10]).crossed, true);
 });

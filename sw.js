@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-05T21:44:29Z';
+const BUILD_ID = '2026-12-05T22:03:32Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -233,8 +233,6 @@ const ASSETS_TO_CACHE = [
   '/tools/panphy3d/manual/pot-solid-light.webp',
   '/tools/panphy3d/manual/round-dark.webp',
   '/tools/panphy3d/manual/round-light.webp',
-  '/tools/panphy3d/manual/sweep-dark.webp',
-  '/tools/panphy3d/manual/sweep-light.webp',
   '/tools/panphy3d/manual/text-dark.webp',
   '/tools/panphy3d/manual/text-light.webp',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lines/LineSegments2.js',

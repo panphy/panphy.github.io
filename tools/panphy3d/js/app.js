@@ -26,9 +26,9 @@ const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], 
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve'], ['sweep', 'Sweep']];
-const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing', path: 'Path' };
-const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
+const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
+const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
@@ -67,7 +67,6 @@ const MESSAGES = {
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
-  TIGHT_PATH: 'The path bends too tightly for a cross-section this wide. Make it narrower, or the bends gentler.',
   NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
   BAD_STEP: 'That file could not be read as a STEP file.',
   TOO_MANY: 'That file has more than 200 parts.',
@@ -91,12 +90,12 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | sweep | pick-hollow
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow
   multi: false,
   snap: 1,
   nozzle: 0.4,
   live: null, // the pull, rounding or extrusion being adjusted
-  poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, one beside the Revolve axis, or a path to sweep along
+  poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
   cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
@@ -155,22 +154,13 @@ function selectedSketches() {
 }
 const sketchSel = (ids) => (ids.length > 1 ? { type: 'sketches', ids } : ids.length ? { type: 'sketch', id: ids[0] } : NONE);
 
-// A path is a line drawn with the Sweep tool: it encloses nothing, so it is swept along, not pulled.
-const isPath = (k) => Boolean(k) && k.profile.kind === 'path';
-// The selected drawing, where it is a path.
-function pathSketch() {
-  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
-  return isPath(k) ? k : null;
-}
-// What two selected drawings can be made into: { kind: 'loft', a, b }, from the first picked to
-// the second, or { kind: 'sweep', path, section }, a path with the drawing carried along it.
-function pairing() {
+// The two selected drawings a loft is made from, { a, b }: from the first picked, the bottom, to
+// the second, the top. Null unless two drawings are selected, neither beside a Revolve axis.
+function loftPair() {
   const s = state.sel;
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
-  if (!a || !b || a.axis || b.axis || (isPath(a) && isPath(b))) return null;
-  if (isPath(a) || isPath(b)) return { kind: 'sweep', path: isPath(a) ? a : b, section: isPath(a) ? b : a };
-  return { kind: 'loft', a, b };
+  return a && b && !a.axis && !b.axis ? { a, b } : null;
 }
 
 // The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its
@@ -455,9 +445,8 @@ function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
-      // Nor has a path, which is swept along.
       const sketch = knobDraft || activeSketch();
-      if (sketch && !sketch.axis && !isPath(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
       list.push(...sketchKnobs());
     }
   }
@@ -529,7 +518,7 @@ function knobGesture(handle) {
       // The lengths of the two sides that meet at the corner.
       const n = profile.pts.length;
       const i = Number(id.slice(1));
-      return `${[(i + n - 1) % n, i].filter((k) => profile.kind !== 'path' || profile.closed || k < n - 1).map((k) => G.fmt(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} mm`;
+      return `${[(i + n - 1) % n, i].map((k) => G.fmt(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} mm`;
     }
     return G.profileLabel(profile);
   };
@@ -626,11 +615,9 @@ function dimList() {
     if (value === 0) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(bodyId, face, wall); } });
     return list;
   }
-  // Two drawings that can be made into a solid have the button that does it beside them.
-  const pair = pairing();
-  if (pair) return [pair.kind === 'loft' ? { name: 'Loft', go: true, action: loftSketches } : { name: 'Sweep', go: true, action: () => sweepSketch() }];
+  // Two drawings that can be lofted have the button that does it beside them.
+  if (loftPair()) return [{ name: 'Loft', go: true, action: loftSketches }];
   const sketch = s.type === 'sketch' && activeSketch();
-  if (isPath(sketch)) return [{ name: 'Sweep', go: true, action: () => sweepSketch() }];
   if (sketch) {
     // What makes a solid of the drawing comes first, then its own sizes, which are settled once
     // it is being pulled.
@@ -918,8 +905,7 @@ function placeValues() {
   // The button that revolves an outline placed corner by corner sits by its last corner.
   const go = $('btn-revolve');
   const poly = state.poly;
-  go.hidden = !(poly && (poly.revolve || poly.path) && poly.pts.length >= 2);
-  go.textContent = poly && poly.path ? 'Sweep' : 'Revolve';
+  go.hidden = !(poly && poly.revolve && poly.pts.length >= 2);
   $('btn-back').hidden = !poly;
   if (!go.hidden) {
     const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
@@ -929,7 +915,7 @@ function placeValues() {
   // A curved face has no arrow: its chips sit beside the point that was tapped.
   const item = handles.items().find((it) => it.id === 'op')
     || (s.type === 'face' && !s.planar && dims.length ? { origin: V(s.point), dir: V(s.n) } : null);
-  // Nor has a drawing beside the Revolve axis, a path, or two drawings to make a solid from: the
+  // Nor has a drawing beside the Revolve axis, or two drawings to loft: the
   // button sits by the outer side, at the top, of the one furthest right on the screen.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;
   const chips = $('dims');
@@ -972,7 +958,7 @@ view.onBeforeRender(placeValues);
 
 // Where the chips go for drawings that have no arrow, on the screen; null with none selected.
 function looseCorner() {
-  const list = pairing() ? state.sel.ids.map(sketchOf) : [axisSketch() || pathSketch()].filter(Boolean);
+  const list = loftPair() ? state.sel.ids.map(sketchOf) : [axisSketch()].filter(Boolean);
   const corners = list.map((k) => {
     const box = G.box2d(G.rimOf(k));
     return view.toScreen(V(G.fromPlane(k.plane, box[2], box[3])));
@@ -1007,7 +993,7 @@ function beginLive() {
   else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
-    if (!sketch || sketch.axis || isPath(sketch)) return null;
+    if (!sketch || sketch.axis) return null;
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
@@ -1324,8 +1310,8 @@ function setPrim(id, name, value) {
     try {
       mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
     } catch (error) {
-      if (b.prim.kind === 'loft' || b.prim.kind === 'sweep') {
-        toast((error.message !== 'FAILED' && MESSAGES[error.message]) || `This ${b.prim.kind} cannot be made that size.`);
+      if (b.prim.kind === 'loft') {
+        toast((error.message !== 'FAILED' && MESSAGES[error.message]) || 'This loft cannot be made that size.');
         return renderInspector();
       }
       if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
@@ -1335,9 +1321,7 @@ function setPrim(id, name, value) {
           : 'That angle cannot be made from this outline.');
       return renderInspector();
     }
-    // A bar swept along a path on the bed is half below it: a wider one is lifted to rest on it.
-    const m = b.prim.kind === 'sweep' ? await lifted(mesh, new THREE.Matrix4().fromArray(b.prim.m)) : null;
-    setDoc(withBody(state.doc, id, m ? { key: m.mesh.key, prim: { ...b.prim, p, m: m.m.toArray() } } : { key: mesh.key, prim: { ...b.prim, p } }));
+    setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }));
   });
 }
 
@@ -1452,8 +1436,8 @@ let loftHeight = 20;
 function loftSketches() {
   return run(async () => {
     endLive();
-    const pair = pairing();
-    if (!pair || pair.kind !== 'loft') return undefined;
+    const pair = loftPair();
+    if (!pair) return undefined;
     const { a, b } = pair;
     const shift = (a.host == null ? b.host == null : a.host === b.host) ? G.planeShift(a.plane, b.plane) : null;
     if (!shift) return toast('Loft joins two drawings on the same flat surface: the second becomes the top.');
@@ -1461,23 +1445,6 @@ function loftSketches() {
     const top = shift[0] || shift[1] ? G.movedProfile(b.profile, shift) : b.profile;
     await madeFrom('loft', { a: drawnPart(a), b: drawnPart(b, top), h: loftHeight }, a, [a.id, b.id]);
     return undefined;
-  });
-}
-
-// Sweep: the selected path becomes a round bar along it; with a drawing selected too, that
-// drawing is the bar's cross-section, standing upright on the path. id: the path, or by default
-// the one selected when its turn comes.
-let sweepDia = 6;
-function sweepSketch(id = null) {
-  return run(async () => {
-    endLive();
-    const pair = id == null ? pairing() : null;
-    const path = pair ? pair.kind === 'sweep' && pair.path : id == null ? pathSketch() : sketchOf(id);
-    if (!isPath(path)) return;
-    failText = 'A solid could not be made along this path. Sharp turns and paths that nearly touch themselves can cause this.';
-    const { kind, ...line } = path.profile;
-    const section = pair ? pair.section : null;
-    await madeFrom('sweep', { path: line, ...(section ? drawnPart(section) : { dia: sweepDia }) }, path, section ? [path.id, section.id] : [path.id]);
   });
 }
 
@@ -1619,7 +1586,6 @@ function combineSketches(kind, ids) {
     endLive();
     const [a, ...others] = ids.map(sketchOf);
     if (!a || !others.length || others.some((k) => !k)) return undefined;
-    if ([a, ...others].some(isPath)) return toast('A path encloses nothing, so it cannot be combined with a drawing.');
     const shifts = others.map((b) => ((a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null));
     // Beside the Revolve axis, they must all be beside the same axis.
     if (shifts.some((shift) => !shift || (a.axis && (shift[0] || shift[1])))) return toast('Those drawings are not on the same flat surface.');
@@ -2122,7 +2088,7 @@ function faceSel(b, hit) {
 }
 
 function tap(pos, touch, shift) {
-  if (['poly', 'free', 'revolve', 'sweep'].includes(drawTool())) return polyTap(pos, touch);
+  if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
@@ -2182,7 +2148,7 @@ function tap(pos, touch, shift) {
 // Drawing on an upright board: through the middle of the model, facing the front or the right
 // side, with the view turned to face it while a drawing tool is in use. back: the view to return
 // to when the board is put away, which is the caller's to do.
-const DRAW_TOOLS = ['rect', 'circle', 'ellipse', 'poly', 'free', 'sweep'];
+const DRAW_TOOLS = ['rect', 'circle', 'ellipse', 'poly', 'free'];
 function showUpright(back) {
   const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
   const had = state.upright;
@@ -2336,9 +2302,8 @@ const HOLD_MS = 400; // how long a stroke rests at its end before it is taken as
 // arc. pts are its points; bulges[i] is how far the side from point i to the next bows out at its
 // middle, to the right of the way along it; runs are the [first, last] points of each curve; marks
 // are how many points there were before each section, so that the last can be taken back. Beside
-// the Revolve axis the points are [distance from the axis, height]. path: it is drawn with the
-// Sweep tool, and is kept as a line, open unless it ends on its first point.
-const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), path: state.tool === 'sweep' });
+// the Revolve axis the points are [distance from the axis, height].
+const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve) });
 const polyBulge = (poly, i) => poly.bulges[i] || 0;
 const polyOutline = (poly) => G.mixedPoints(poly.pts, poly.runs, poly.bulges, false);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -2470,9 +2435,6 @@ function strokeGesture(start, touch) {
       const lone = !poly || (poly.pts.length === 1 && joined);
       const round = lone && G.pathLength(screen) > 6 * reach && away(raw[0], last) <= reach; // it ends where it began
       const loop = lone && (G.trimLoop(raw, Math.max(1.5 * step, reach * px)) || (round && raw));
-      // With the Sweep tool it is a path that ends where it began.
-      const ring = loop && state.tool === 'sweep' ? G.tidyStroke(loop, true, step) : null;
-      if (ring) return { pts: [...ring, ring[0]], closes: true };
       if (loop) return void freeLoop(surface, loop, px);
       const pts = G.tidyStroke(raw, false, step);
       if (!pts) return line(raw);
@@ -2617,7 +2579,7 @@ function polyTap(pos, touch) {
   if (count >= (curved && !poly.revolve ? 2 : 3) && near(poly.pts[0])) return void polyClose(true);
   const last = poly.pts[count - 1];
   // Tapping the last corner again finishes, as a double tap does: easy to reach with a finger.
-  if (count >= (curved || poly.revolve || poly.path ? 2 : 3) && near(last)) return void polyClose();
+  if (count >= (curved || poly.revolve ? 2 : 3) && near(last)) return void polyClose();
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) {
     poly.marks.push(count);
     poly.pts.push(uv);
@@ -2632,7 +2594,6 @@ function polyTap(pos, touch) {
 function polyClose(ring = false, spin = false) {
   const poly = state.poly;
   if (!poly) return false;
-  if (poly.path) return pathClose(ring, spin);
   const open = poly.revolve && !ring;
   if (open && poly.pts.length < 2) return false;
   const { pts, runs, bulges } = open ? G.joinedToAxis(poly) : { pts: poly.pts, runs: poly.runs, bulges: poly.pts.map((_, i) => polyBulge(poly, i)) };
@@ -2655,25 +2616,6 @@ function polyClose(ring = false, spin = false) {
   view.setDraft(null);
   addSketch(poly.plane, profile, poly.host, poly.revolve ? { axis: true } : {});
   if (spin) revolveSketch();
-  return true;
-}
-
-// Ends a path drawn with the Sweep tool, which is kept as a drawing; returns whether it could.
-// closed: it ends on its first point. sweep: a round bar is made along it at once.
-function pathClose(closed, sweep) {
-  const poly = state.poly;
-  const refuse = (text) => {
-    toast(text);
-    return false;
-  };
-  if (poly.pts.length < 2) return refuse('A path needs at least two points.');
-  const bulges = poly.pts.map((_, i) => polyBulge(poly, i));
-  const profile = { kind: 'path', pts: poly.pts, ...(poly.runs.length ? { runs: poly.runs } : {}), ...(bulges.some(Boolean) ? { bulges } : {}), ...(closed ? { closed: true } : {}) };
-  if (G.crossesItself(G.pathPoints(profile), closed)) return refuse('The path crosses itself.');
-  state.poly = null;
-  view.setDraft(null);
-  addSketch(poly.plane, profile, poly.host);
-  if (sweep) sweepSketch();
   return true;
 }
 
@@ -3090,9 +3032,9 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
-  // With the Freehand and Sweep tools, and beside the Revolve axis, a drag draws a section of the outline.
+  // With the Freehand tool, and beside the Revolve axis, a drag draws a section of the outline.
   const tool = drawTool();
-  if (['free', 'revolve', 'sweep'].includes(tool) && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if ((tool === 'free' || tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
   if (tool === 'poly' && !pending.shift) {
     const side = polySideAt(pending.start, pending.touch);
     if (side >= 0) return bendGesture(side);
@@ -3521,12 +3463,45 @@ function drawMoreMenu() {
     item('Round edges…', n >= 1, () => drawRoundPanel(root)),
     item('Cut in two', Boolean(cutTarget()), act(toggleCut)),
     ...(folded(3) ? [item('Hollow', n === 1 || state.sel.type === 'face', act(hollowButton))] : []),
-    ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []));
+    ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []),
+    ...(folded(5) ? [item('Loft…', Boolean(loftPair()), () => { root.classList.add('menu-panel'); drawLoftPanel(root); })] : []));
+}
+
+// Loft, from the toolbar, for two selected drawings: which is the bottom and which the top, and
+// how far apart they are.
+function drawLoftPanel(root = $('menu-loft')) {
+  const draw = () => {
+    const { children, sync } = panel(() => {
+      const pair = loftPair();
+      const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the bottom and the top', title: 'Swap the bottom and the top', html: icon('swap') });
+      swap.addEventListener('click', () => {
+        endLive();
+        state.sel = { type: 'sketches', ids: [...state.sel.ids].reverse() };
+        refresh();
+        draw();
+      });
+      const go = h('button', { type: 'button', class: 'btn-primary', title: 'Joins the two outlines with straight sides' }, 'Loft');
+      go.addEventListener('click', () => {
+        closeMenus();
+        loftSketches();
+      });
+      const name = (k) => () => drawName(k.profile);
+      return [
+        h('div', { class: 'make-art', html: picArt('loft') }),
+        pair ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', name(pair.a)], ['Top', name(pair.b)]]), swap) : null,
+        numField({ label: 'Height', min: 0.2, max: 2000, title: 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { loftHeight = value; } }),
+        h('div', {}, go)
+      ].filter(Boolean);
+    });
+    root.replaceChildren(...children);
+    sync();
+  };
+  draw();
 }
 
 // Folds buttons into More, a level at a time, whenever the toolbar would otherwise wrap: Repeat,
-// Align, Turn, Round edges and Cut first, then Mirror, then Hollow, then Place on the bed.
-const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4'];
+// Align, Turn, Round edges and Cut first, then Mirror, then Hollow, then Place on the bed, then Loft.
+const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4', 'is-compact-5'];
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
@@ -4079,11 +4054,10 @@ function bodyCards(id) {
       get: () => get().prim.p.angle,
       set: (value) => setPrim(id, 'angle', value)
     }), ...scaleFields()]);
-  } else if (b.prim && (b.prim.kind === 'loft' || b.prim.kind === 'sweep')) {
-    // What it was made with is kept until the solid is reshaped, as a revolve's angle is.
-    const own = b.prim.kind === 'loft' ? ['h', 'Loft height', 'From the bottom drawing to the top one: the two outlines stay the size they are']
-      : b.prim.p.dia ? ['dia', 'Diameter', 'How thick the bar is, all along the path'] : null;
-    size = linkedCard([own && numField({ label: own[1], title: own[2], min: 0.2, max: 2000, get: () => get().prim.p[own[0]], set: (value) => setPrim(id, own[0], value) }), ...scaleFields()]);
+  } else if (b.prim && b.prim.kind === 'loft') {
+    // Its height is kept until the solid is reshaped, as a revolve's angle is.
+    size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
+      get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }), ...scaleFields()]);
   } else if (b.prim) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
@@ -4203,11 +4177,8 @@ function inspectorCards() {
   if (s.type === 'sketches') {
     // In the order they were picked: the first is the one the others are merged into or cut from.
     const list = h('ol', { class: 'multi-list' }, ...s.ids.map((id) => h('li', {}, drawName(sketchOf(id).profile))));
-    const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
       h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
-    const pair = pairing();
-    if (pair) cards.push(pair.kind === 'loft' ? loftCard() : makeCard('Sweep', 'Carries the drawing along the path', () => sweepSketch()));
-    return cards;
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
@@ -4215,27 +4186,6 @@ function inspectorCards() {
       readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]])),
     objectsCard()
   ];
-}
-
-// The card that makes a solid of the selection with one button, under the fields that set it up.
-function makeCard(text, title, go, ...fields) {
-  const button = h('button', { type: 'button', class: 'btn-primary', title }, text);
-  button.addEventListener('click', go);
-  return card('Make solid', h('div', { class: 'make-art', html: picArt(text.toLowerCase()) }), ...fields, h('div', {}, button));
-}
-
-// Loft, for two drawings: which is the bottom and which the top, and how far apart.
-function loftCard() {
-  const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the bottom and the top', title: 'Swap the bottom and the top', html: icon('swap') });
-  swap.addEventListener('click', () => {
-    endLive();
-    state.sel = { type: 'sketches', ids: [...state.sel.ids].reverse() };
-    refresh();
-  });
-  const name = (i) => () => drawName(sketchOf(state.sel.ids[i]).profile);
-  return makeCard('Loft', 'Joins the two outlines with straight sides', loftSketches,
-    h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', name(0)], ['Top', name(1)]]), swap),
-    numField({ label: 'Height', min: 0.2, max: 2000, title: 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { loftHeight = value; } }));
 }
 
 // The taper of the drawing being pulled: how far its sides lean in as they rise. A solid already
@@ -4321,13 +4271,6 @@ function sketchCards(id) {
   const { kind } = first.profile;
   const axis = Boolean(first.axis);
   const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
-  if (kind === 'path') {
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Path'),
-      readings([['Length', () => `${G.fmt(G.pathLength(G.outline2d(f())), 1)} mm`]]),
-      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
-    makeCard('Sweep', 'Makes a round bar along the path', () => sweepSketch(),
-      numField({ label: 'Diameter', min: 0.2, max: 500, title: 'How thick the bar is. For any other cross-section, select a drawing together with the path.', get: () => sweepDia, set: (value) => { sweepDia = value; } }))];
-  }
   const edit = (change, fail) => editProfile(id, null, change, fail);
   const fields = profileFields(first.profile, f, edit, still, axis, () => fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still));
   // The outline of what a drawing has no sizes of its own for: what it comes to.
@@ -4473,9 +4416,6 @@ function toolHint() {
       }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
-    case 'sweep':
-      if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap Sweep for a round bar along the path, or tap the last point again to keep the path as a drawing.';
-      return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Draw the path a section at a time, or tap its corners, on the bed or on a flat face. Hold still at the end of a section to make it a line or an arc.';
     case 'pick-hollow': return 'Tap the face to leave open.';
     default:
   }
@@ -4483,9 +4423,7 @@ function toolHint() {
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
   if (s.type === 'bodies') return `${s.ids.length} objects selected: Merge, Subtract or Intersect makes one of them.`;
   if (s.type === 'sketches') {
-    const pair = pairing();
-    if (pair && pair.kind === 'sweep') return 'A path and a drawing selected: Sweep carries the drawing along the path.';
-    return `${s.ids.length} drawings selected: Merge, Subtract or Intersect makes one of them${pair ? ', and Loft makes a solid from the first to the second' : ''}.`;
+    return `${s.ids.length} drawings selected: Merge, Subtract or Intersect makes one of them${loftPair() ? ', and Loft makes a solid from the first to the second' : ''}.`;
   }
   if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
@@ -4493,7 +4431,6 @@ function toolHint() {
     const k = activeSketch();
     if (!k) return '';
     if (s.part != null) return 'Shape in a combined drawing: drag it to move it, or tap it again to let it go.';
-    if (isPath(k)) return 'Path: tap Sweep for a round bar along it, or select a drawing with it to sweep that shape along it.';
     const make = k.axis ? 'tap Revolve to turn it into a solid' : 'drag the arrow to pull it into a solid';
     return k.profile.kind === 'combo' ? `Combined drawing: ${make}, or tap one of its shapes to size or move it.` : `Drawing${k.axis ? ' beside the axis' : ''}: ${make}.`;
   }
@@ -4511,15 +4448,15 @@ function updateChrome() {
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
-  const drawings = state.sel.type === 'sketches' && !state.sel.ids.some((id) => isPath(sketchOf(id)));
-  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || drawings);
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
+  $('btn-loft').disabled = !loftPair();
   $('btn-duplicate').disabled = !ids.length;
   $('btn-mirror').disabled = !ids.length;
   $('btn-turn').disabled = !ids.length;
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
   $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
-  $('btn-more').disabled = !(ids.length || cutTarget());
+  $('btn-more').disabled = !(ids.length || cutTarget() || (loftPair() && document.querySelector('.toolbar').classList.contains('is-compact-5')));
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
@@ -4658,19 +4595,6 @@ const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length 
 
 // A drawing's profile from a file, with only what belongs to it, or null if it is not one. Drawings
 // combined into one may themselves be combined ones, a few deep.
-// Curved stretches of an outline, from a file: in order, three points or more, none past `most`.
-const cleanRuns = (runs, most) => (Array.isArray(runs) && runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
-  && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] <= most) ? runs.map((run) => [run[0], run[1]]) : null);
-// A path to sweep along, from a file.
-function cleanPath(f) {
-  if (!f || !isPoints(f.pts, 2)) return null;
-  const closed = f.closed === true;
-  const runs = f.runs == null ? [] : cleanRuns(f.runs, closed ? f.pts.length : f.pts.length - 1);
-  if (!runs) return null;
-  const bent = Array.isArray(f.bulges) && f.bulges.length === f.pts.length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
-  return { pts: f.pts, ...(runs.length ? { runs } : {}), ...(bent ? { bulges: f.bulges } : {}), ...(closed ? { closed } : {}) };
-}
-
 function cleanProfile(f, depth = 0) {
   if (!f) return null;
   if (f.kind === 'combo') {
@@ -4744,18 +4668,15 @@ function cleanModel(data) {
         if (Array.isArray(r.bulges) && r.bulges.length === r.pts.length && r.bulges.every(isNumber) && r.bulges.some(Boolean)) prim.p.bulges = r.bulges;
       }
     }
-    // A loft or a sweep, with the drawings it was made from.
+    // A loft, with the drawings it was made from.
     const drawn = (part) => {
       const profile = part && cleanProfile(part.profile);
       const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
       return profile && { profile, ...(wall ? { wall } : {}) };
     };
-    const made = b.prim && MADE_NAMES[b.prim.kind] && isPoint(b.prim.m, 16) && b.prim.p;
-    if (made && b.prim.kind === 'loft' && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
+    const made = b.prim && b.prim.kind === 'loft' && isPoint(b.prim.m, 16) && b.prim.p;
+    if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
       prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h }, m: b.prim.m };
-    }
-    if (made && b.prim.kind === 'sweep' && cleanPath(made.path) && (made.profile ? drawn(made) : isNumber(made.dia) && made.dia > 0)) {
-      prim = { kind: 'sweep', p: { path: cleanPath(made.path), ...(made.profile ? drawn(made) : { dia: made.dia }) }, m: b.prim.m };
     }
     const t = b.prim && b.prim.kind === 'text' && b.prim.p;
     if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
@@ -4770,8 +4691,6 @@ function cleanModel(data) {
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
-    const line = k && isPlane(k.plane) && k.profile && k.profile.kind === 'path' && cleanPath(k.profile);
-    if (line) return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile: { kind: 'path', ...line }, host: Number.isInteger(k.host) ? k.host : -1 };
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
     if (!profile) return null;
     const wall = WALLED.includes(profile.kind) ? cleanWall(k.wall) : null;
@@ -4881,7 +4800,7 @@ function exportModel(kind) {
 
 // ---------- Wiring ----------
 
-const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
+const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings']];
 // Returns whether a menu was open.
@@ -4896,7 +4815,7 @@ function closeMenus() {
 }
 
 function wireMenus() {
-  const fill = { 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
+  const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
     'menu-settings': () => drawSettingsPanel() };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
@@ -4980,7 +4899,7 @@ function wireToolbar() {
   $('btn-delete').addEventListener('click', remove);
   $('btn-clear').addEventListener('click', clearAll);
   $('btn-fit').addEventListener('click', fitView);
-  // The button beside an outline in progress makes its solid at once: a revolve, or a sweep.
+  // The button beside an outline beside the Revolve axis revolves it at once.
   $('btn-revolve').addEventListener('click', () => polyClose(false, true));
   $('btn-back').addEventListener('click', () => {
     polyBack();

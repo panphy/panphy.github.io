@@ -37,6 +37,7 @@ const ICONS = {
   section: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 8.6l5.4-2.5M12 12.8l7.6-3.5M12 17l7.9-3.6"/>',
   overhang: '<path d="M4.5 20.5v-16h15v6.5h-8v9.5z"/><path d="M16.5 13.5v7M14 18l2.5 2.5L19 18"/>',
   text: '<path d="M5 7V5h14v2M12 5v14M9.5 19h5"/>',
+  loft: '<ellipse cx="12" cy="18.5" rx="8" ry="2.5"/><path d="M7.5 4.5h9v3h-9z"/><path d="M4 18.5L7.5 6M20 18.5L16.5 6"/>',
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
   hollow: '<path d="M4.5 5.5h15l-1.6 13.2a2 2 0 01-2 1.8H8.1a2 2 0 01-2-1.8z"/><path d="M8.2 5.8l1.1 10.7h5.4l1.1-10.7"/>'
 };
@@ -109,7 +110,6 @@ const SHAPE_ART = {
   ellipse: '<ellipse class="s-fill" cx="24" cy="18" rx="17" ry="11"/><ellipse cx="24" cy="18" rx="17" ry="11"/><circle class="s-dot" cx="24" cy="18" r="2.4"/><path d="M24 18h17M24 18v-11" stroke-dasharray="2 2.4"/>',
   free: '<path class="s-fill" d="M12 21c-4-7 1-15 9-15 5 0 6 3 11 3 7 0 9 8 5 14-3 5-9 7-14 5-4-1.5-8-2-11-7z"/><path d="M12 21c-4-7 1-15 9-15 5 0 6 3 11 3 7 0 9 8 5 14-3 5-9 7-14 5-4-1.5-8-2-11-7z"/><circle class="s-dot" cx="12" cy="21" r="2.4"/>',
   revolve: '<path class="s-fill" d="M24 5c7 0 11 3 10 8-1 4-5 5-4 10 .6 3 4 4 4 8H24z"/><path d="M24 5c7 0 11 3 10 8-1 4-5 5-4 10 .6 3 4 4 4 8"/><path d="M24 5c-7 0-11 3-10 8 1 4 5 5 4 10-.6 3-4 4-4 8" stroke-dasharray="2 2.4"/><path d="M24 2v32" stroke-dasharray="5 2 1 2"/><circle class="s-dot" cx="34" cy="31" r="2.4"/>',
-  sweep: '<path class="s-fill" d="M8.5 31v-4A18.5 18.5 0 0127 8.5h13v9H27a9.5 9.5 0 00-9.5 9.5v4z"/><path d="M8.5 31v-4A18.5 18.5 0 0127 8.5h13M17.5 31v-4a9.5 9.5 0 019.5-9.5h13"/><ellipse cx="13" cy="31" rx="4.5" ry="1.8"/><ellipse cx="40" cy="13" rx="1.8" ry="4.5"/><path d="M13 31v-4a14 14 0 0114-14h13" stroke-dasharray="2 2.4"/>',
   text: '<path class="s-fill" d="M10 31L20.5 5h7L38 31h-7l-2.2-6H19.2L17 31z"/><path d="M10 31L20.5 5h7L38 31h-7l-2.2-6H19.2L17 31z"/><path d="M21.3 19h5.4L24 11.6z"/>',
   poly: '<path class="s-fill" d="M9 27L13 8l18-3 9 14-10 12z"/><path d="M9 27L13 8l18-3 9 14-10 12z"/><circle class="s-dot" cx="9" cy="27" r="2.4"/><circle class="s-dot" cx="13" cy="8" r="2.4"/><circle class="s-dot" cx="31" cy="5" r="2.4"/><circle class="s-dot" cx="40" cy="19" r="2.4"/><circle class="s-dot" cx="30" cy="31" r="2.4"/>'
 };
@@ -258,57 +258,31 @@ function cutAlong() {
   });
 }
 
-// Loft: a circle and a triangle drawn flat (before) become the solid between them (after), the
-// triangle lifted to its top. Each corner of the triangle fans out to a third of the circle, and
-// each side meets the circle at one point.
+// Loft: a circle and a square drawn flat (before) become the solid between them (after), the
+// square lifted to its top. Each corner of the square fans out to a quarter of the circle, and
+// each side meets the circle at one point, its middle above the circle's.
 function loftArt() {
-  const R = 1.05, T = 0.6, H = 1.7, steps = 8;
+  const R = 1.05, S = 0.42, H = 1.6, steps = 8;
   const round = (deg, z = 0) => [R * Math.cos((deg * Math.PI) / 180), R * Math.sin((deg * Math.PI) / 180), z];
-  const corner = (k, z) => [T * Math.cos(((90 + 120 * k) * Math.PI) / 180), T * Math.sin(((90 + 120 * k) * Math.PI) / 180), z];
-  const base = Array.from({ length: 3 * steps }, (_, i) => round(30 + (i * 120) / steps));
-  const top = [0, 1, 2].map((k) => corner(k, H));
+  const corner = (k, z) => [S * Math.SQRT2 * Math.cos(((45 + 90 * k) * Math.PI) / 180), S * Math.SQRT2 * Math.sin(((45 + 90 * k) * Math.PI) / 180), z];
+  const base = Array.from({ length: 4 * steps }, (_, i) => round((i * 90) / steps));
+  const top = [0, 1, 2, 3].map((k) => corner(k, H));
   const faces = [{ ps: base }, { ps: top }];
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < 4; k++) {
+    // Corner k sits over the arc from 90k to 90(k + 1) degrees.
     for (let m = 0; m < steps; m++) {
       const [a, b] = [base[k * steps + m], base[(k * steps + m + 1) % base.length]];
       faces.push({ ps: [top[k], a, b], smooth: true, ends: [[a, b]] });
     }
-    faces.push({ ps: [top[k], base[((k + 1) * steps) % base.length], top[(k + 1) % 3]] });
+    faces.push({ ps: [top[k], base[((k + 1) * steps) % base.length], top[(k + 1) % 4]] });
   }
-  const flat = (outline, z) => prism(outline.map(([x, y]) => [x, y]), 'z', z, z + 0.03, 'g', { cls: 'm-before', style: '' });
-  return picture([flat(base, 0), flat([0, 1, 2].map((k) => corner(k, 0)), 0.03), { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
-}
-
-// Sweep: a path with a circle at its start (before) becomes a round bar along it (after). The
-// bar is drawn a short piece at a time, each a convex solid, so the nearer pieces cover the others.
-function sweepArt() {
-  const r = 0.32, sides = 12, line = [];
-  for (let i = 0; i <= 3; i++) line.push([[(i / 3) * 1.1, 0], [1, 0]]);
-  for (let i = 1; i <= 9; i++) {
-    const a = ((i / 9) * Math.PI) / 2;
-    line.push([[1.1 + Math.sin(a), 1 - Math.cos(a)], [Math.cos(a), Math.sin(a)]]);
-  }
-  for (let i = 1; i <= 2; i++) line.push([[2.1, 1 + (i / 2) * 0.8], [0, 1]]);
-  const rings = line.map(([[x, y], [tx, ty]]) => Array.from({ length: sides }, (_, k) => {
-    const a = (k / sides) * 2 * Math.PI;
-    return [x + ty * r * Math.cos(a), y - tx * r * Math.cos(a), r + r * Math.sin(a)];
-  }));
-  const pieces = rings.slice(1).map((b, i) => {
-    const a = rings[i];
-    const faces = a.map((_, k) => {
-      const j = (k + 1) % sides;
-      return { ps: [a[k], a[j], b[j], b[k]], smooth: true, ends: [...(i ? [] : [[a[k], a[j]]]), ...(i === rings.length - 2 ? [[b[k], b[j]]] : [])] };
-    });
-    if (!i) faces.push({ ps: a });
-    if (i === rings.length - 2) faces.push({ ps: b });
-    return { faces, center: mean3([...a, ...b]), tone: 'a', motion: { cls: 'm-after', style: '' } };
-  });
-  return picture(pieces, { under: ({ poly, line: draw }) => `<g class="a3-g m-before">${draw(line.map(([[x, y]]) => [x, y, r]), 'a3-path')}${poly(rings[0], 'f')}</g>` });
+  const flat = (outline, z) => prism(outline, 'z', z, z + 0.03, 'g', { cls: 'm-before', style: '' });
+  return picture([flat(base.map(([x, y]) => [x, y]), 0), flat([0, 1, 2, 3].map((k) => corner(k, 0).slice(0, 2)), 0.03),
+    { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
 const PIC_ART = {
   loft: loftArt,
-  sweep: sweepArt,
   mirrorX: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(1.75, 0, 0, 'x', 'a', appear([-1.2, 0, 0]))],
     { under: square([[1.675, -0.25, -0.1], [1.675, 1.45, -0.1], [1.675, 1.45, 1.6], [1.675, -0.25, 1.6]]) }),
   mirrorY: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(0, 1.35, 0, 'y', 'a', appear([0, -1, 0]))],

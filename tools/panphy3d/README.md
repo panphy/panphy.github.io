@@ -2,7 +2,7 @@
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids and text (in fonts
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight or tapered,
-as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another, and sweep a round bar or a drawing along a path; push and pull faces, round
+as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text and screw holes
 on faces, look inside with a section view, check what would not print, import STEP and SVG, then
@@ -42,15 +42,12 @@ Entry point: `tools/panphy3d.html`.
   run by `setTool` and `refresh`). While it is up, Rectangle, Circle, Ellipse and Polygon draw on
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
-- **Loft and Sweep make solids from drawings** (`loftSketches`, `sweepSketch`, `madeFrom` in
-  `js/app.js`), as primitives of kind `loft` and `sweep` that keep what they were made from, so a
-  loft's height and a bar's diameter can be changed until the solid is reshaped. A loft takes the
-  two selected drawings (`pairing`), which must be on one flat surface: the first is the bottom
-  and the second is lifted by the height. The Sweep tool draws a path, a drawing of kind `path`
-  (`{ pts, runs, bulges, closed }`) that encloses nothing: it has no arrow, is picked by its
-  line (`pickPath` in `js/view.js`), and is swept as a round bar, or with the drawing selected
-  with it as the cross-section. Both solids are made in the drawing's own plane and placed by
-  `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
+- **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app.js`), as a
+  primitive of kind `loft` that keeps them, so its height can be changed until it is reshaped.
+  It takes the two selected drawings (`loftPair`), which must be on one flat surface: the first
+  is the bottom and the second is lifted by the height. The toolbar's Loft panel
+  (`drawLoftPanel`) sets the order and the height. The solid is made in the drawing's own plane
+  and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;
@@ -100,10 +97,6 @@ Entry point: `tools/panphy3d.html`.
   circle centered on it makes a ball. Files from when an outline was revolved as it was drawn
   have `p.pts` instead, with each curve's range of points in `runs` and how far each arc bows in
   `bulges`; `revolved` still makes those.
-- The kernel miters a sweep's corner only between two straight sides. At a corner that a curve
-  runs into or out of, `swept` cuts the path into stretches, sweeps each, and fills the outside
-  of the corner by turning the cross-section about it (`elbow`). A cross-section stands on the
-  path seen looking along it: its x to the right, its y up out of the path's plane.
 - Text is a primitive of kind `text` built from font outlines. A solid cannot be made from an
   outline that overlaps or crosses itself, which variable fonts often have (screens fill them
   anyway), so `lettering` refuses such text with `BAD_TEXT`. The built-in fonts are latin
@@ -137,7 +130,7 @@ Entry point: `tools/panphy3d.html`.
   trapezoid, and each end face tilts about its far side.
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
   along the outline), `taper` and `axis` (it is beside a Revolve axis). Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
-  `bulges`, how far each side bows out to the right of its way), `path` (an open or closed line for Sweep), `free` (one smooth loop, or
+  `bulges`, how far each side bows out to the right of its way), `free` (one smooth loop, or
   `runs` of curve points among straight sides and arcs; a run that ends at `pts.length` ends on
   the first point), `text`, `shape` (an
   imported SVG: loops of straight sides and cubic curves, with holes), and `combo` (drawings combined into one). The kernel's `areasOf` turns any of them into
@@ -157,7 +150,7 @@ Entry point: `tools/panphy3d.html`.
   stripes of a fixed width on the screen, so that they show on an object of any color.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
   holds what makes a solid of it. When the toolbar would wrap, Repeat, Align, Turn, Round edges
-  and Cut in two fold into its More menu, then Mirror, Hollow and Place on the bed in turn (`fitToolbar`).
+  and Cut in two fold into its More menu, then Mirror, Hollow, Place on the bed and Loft in turn (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf, fromPlane } from './geom.js';
+import { isSeam, outline2d, partsOf } from './geom.js';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -613,15 +613,14 @@ export function createView(canvas) {
         group.add(ghost);
       }
     }
-    // The first corner of an outline in progress: tapping it closes the shape.
-    if (sketch.id == null && sketch.profile.kind === 'path' && open.length) {
+    // The first corner of a polygon in progress: tapping it closes the shape.
+    if (sketch.profile.kind === 'path' && open.length) {
       const dot = new THREE.Mesh(new THREE.CircleGeometry(sketch.profile.dot || 1, 20), mat.sketchFillSelected);
       dot.position.set(open[0][0], open[0][1], 0);
       dot.userData.dot = true;
       group.add(dot);
     }
-    // A path has no area to tap: it is picked by its line.
-    return { group, fill, line: fill || !open ? null : open.map((p) => fromPlane(sketch.plane, p[0], p[1])) };
+    return { group, fill };
   }
 
   function disposeGroup(group) {
@@ -857,31 +856,9 @@ export function createView(canvas) {
     ray(x, y);
     const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
     const hits = raycaster.intersectObjects(fills, false);
-    const path = pickPath(x, y);
-    if (!hits.length) return path;
+    if (!hits.length) return null;
     const hit = hits.filter((h) => h.distance - hits[0].distance < 1e-3).reduce((a, b) => (fills.indexOf(b.object) > fills.indexOf(a.object) ? b : a));
-    // A path lying on a drawing is in front of it.
-    return path && path.distance < hit.distance + 0.5 ? path : { id: hit.object.userData.sketch, distance: hit.distance };
-  }
-
-  // The path whose line passes within reach of (x, y) on the screen, the nearest to the pointer.
-  const PATH_REACH = 12; // pixels
-  function pickPath(x, y) {
-    let best = null;
-    for (const [id, { line }] of sketches) {
-      if (!line) continue;
-      const at = line.map((p) => ({ world: new THREE.Vector3(...p), screen: toScreen(new THREE.Vector3(...p)) }));
-      for (let i = 0; i + 1 < at.length; i++) {
-        const [a, b] = [at[i], at[i + 1]];
-        if (a.screen.behind || b.screen.behind) continue;
-        const [dx, dy] = [b.screen.x - a.screen.x, b.screen.y - a.screen.y];
-        const t = dx || dy ? Math.max(0, Math.min(1, ((x - a.screen.x) * dx + (y - a.screen.y) * dy) / (dx * dx + dy * dy))) : 0;
-        const away = Math.hypot(x - a.screen.x - t * dx, y - a.screen.y - t * dy);
-        if (away > PATH_REACH || (best && away >= best.away)) continue;
-        best = { id, away, distance: a.world.lerp(b.world, t).distanceTo(camera.position) };
-      }
-    }
-    return best && { id: best.id, distance: best.distance };
+    return { id: hit.object.userData.sketch, distance: hit.distance };
   }
 
   // The edge of one body nearest to (x, y) within maxPx, unless something hides it.

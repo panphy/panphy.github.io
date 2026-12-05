@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/assets/standalone-top.css">
   <title>PanPhy3D: 3D Modeling for Printing — PanPhy Labs</title>
-  <meta name="description" content="Draw 3D objects for a 3D printer: add solids, sketch a shape and pull it up, revolve an outline about an axis, loft between two shapes or sweep along a path, push and pull faces, round edges by dragging, merge and subtract, then export STL, 3MF or STEP in millimeters.">
+  <meta name="description" content="Draw 3D objects for a 3D printer: add solids, sketch a shape and pull it up, revolve an outline about an axis, loft from one shape to another, push and pull faces, round edges by dragging, merge and subtract, then export STL, 3MF or STEP in millimeters.">
   <link rel="canonical" href="https://panphy.app/tools/panphy3d.html">
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
@@ -82,6 +82,10 @@
             <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge: join the selected objects, or drawings, into one"></button>
             <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut the other selected objects, or drawings, out of the one selected first"></button>
             <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the selected objects, or drawings, overlap"></button>
+            <div class="menu-wrap tool-wide-5">
+              <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another"></button>
+              <div id="menu-loft" class="menu menu-left menu-panel" role="dialog" aria-label="Loft" hidden></div>
+            </div>
           </div>
           <div class="tool-group">
             <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>

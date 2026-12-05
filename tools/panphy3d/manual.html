@@ -10,7 +10,7 @@
 	<meta name="apple-mobile-web-app-status-bar-style" content="default">
 	<link rel="stylesheet" href="/assets/standalone-top.css">
 	<title>PanPhy3D Manual: 3D Modeling Guide — PanPhy Labs</title>
-	<meta name="description" content="Learn to model and print with PanPhy3D: a name tag walkthrough, a tip for revolving and hollowing a pot, and a reference for drawing, lofting, sweeping, shaping, combining and exporting.">
+	<meta name="description" content="Learn to model and print with PanPhy3D: a name tag walkthrough, a tip for revolving and hollowing a pot, and a reference for drawing, lofting, shaping, combining and exporting.">
 	<link rel="canonical" href="https://panphy.app/tools/panphy3d/manual.html">
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
@@ -312,30 +312,19 @@
 </ul>
 </div>
 </details>
-<details class="reference-item" id="loft-sweep">
-<summary>Loft and sweep</summary>
+<details class="reference-item" id="loft">
+<summary>Loft</summary>
 <div class="reference-body">
 <ul>
-<li><strong>Loft</strong> joins two drawings into one solid whose sides run straight from one outline to the other: a round base that narrows to a triangle, a square that becomes a circle. Draw both shapes on the same surface, usually one inside the other, select them both with <strong>Select several</strong>, and tap the <strong>Loft</strong> button beside them.</li>
-<li>The drawing selected first stays where it is, as the bottom; the other is lifted straight up to be the top. The Inspector shows which is which, with a button that swaps them, and the <strong>Height</strong> between them. The solid keeps its <strong>Loft height</strong> in the Inspector until it is reshaped.</li>
+<li><strong>Loft</strong> joins two drawings into one solid whose sides run straight from one outline to the other: a round base that narrows to a square, a rectangle that becomes a circle. Draw both shapes on the same surface, usually one inside the other, and select them both with <strong>Select several</strong>.</li>
+<li>Tap <strong>Loft</strong> on the toolbar, beside Merge, Subtract and Intersect. Its panel shows which drawing is the <strong>Bottom</strong> and which the <strong>Top</strong>, with a button that swaps them, and the <strong>Height</strong> between them. Tap the panel’s <strong>Loft</strong> button to make the solid; the Loft button beside the drawings does the same with the height last set. On a narrow screen the toolbar’s Loft is under <strong>More</strong>.</li>
+<li>The drawing selected first stays where it is, as the bottom; the other is lifted straight up to be the top. The solid keeps its <strong>Loft height</strong> in the Inspector until it is reshaped.</li>
 <li>Each drawing must be a single outline. Give both a <strong>Wall</strong> for a hollow loft, such as a funnel.</li>
 </ul>
 <figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/loft-light.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a triangle inside it, both selected on the bed, a Loft button beside them, and the Inspector’s Make solid card with Bottom, Top and Height."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/loft-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a triangle inside it, both selected on the bed, a Loft button beside them, and the Inspector’s Make solid card with Bottom, Top and Height."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Ready to loft.</strong> The circle, selected first, is the bottom; the triangle is lifted to be the top.</figcaption>
-</figure>
-<ul>
-<li><strong>Sweep</strong> carries a cross-section along a path, for handles, hooks, rails and pipes. Tap <strong>Sweep</strong> under Draw and draw the path as a Freehand outline is drawn: tap its corners, draw curves, and hold still at the end of a stroke for a straight line or an arc. <strong>Bed / Front / Side</strong> chooses where it is drawn; a path on Front or Side stands up.</li>
-<li>Tap the <strong>Sweep</strong> button beside the last point for a round bar along the path. Its <strong>Diameter</strong> stays in the Inspector until the solid is reshaped.</li>
-<li>Tap the last point again instead to keep the path as a drawing. End on the first point for a path that closes, which makes a ring or a frame; a loop drawn in one stroke closes too. A selected path can be dragged, and has knobs: on a path of corners, drag a corner to move it or the pale knob in the middle of a side to bend that side into an arc; a path with freehand curves is scaled by the corners of the box around it.</li>
-<li>For any other cross-section, draw it as a flat shape anywhere, select it together with the path and tap <strong>Sweep</strong>. It rides centered on the path, standing upright: its Width lies across the path and its Depth stands up from the surface the path is drawn on. A shape with a <strong>Wall</strong> makes a pipe.</li>
-<li>A corner between two straight sides is mitered; a corner at a curve is rounded on the outside. A path cannot cross itself, or bend more tightly than half the width of what is swept along it. A solid that would reach below the bed is raised to rest on it.</li>
-</ul>
-<figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/sweep-light.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered path in the shape of a handle, a Sweep button beside its last corner and a Clear last button above the board."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/sweep-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An upright drawing board with a four-cornered path in the shape of a handle, a Sweep button beside its last corner and a Clear last button above the board."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>A path for a handle.</strong> Drawn on the Front board, so the handle stands up; Sweep makes it a round bar.</figcaption>
+<a class="screenshot-link screenshot-light" href="manual/loft-light.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/loft-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Ready to loft.</strong> The circle, selected first, is the bottom; the rectangle is lifted to be the top.</figcaption>
 </figure>
 </div>
 </details>
@@ -454,7 +443,7 @@
 <li><a href="#select">Select, move and turn</a></li>
 <li><a href="#sizes">Sizes and the number pad</a></li>
 <li><a href="#draw">Draw a shape and pull it up</a></li>
-<li><a href="#loft-sweep">Loft and sweep</a></li>
+<li><a href="#loft">Loft</a></li>
 <li><a href="#shape">Push, pull, round, hollow and cut</a></li>
 <li><a href="#combine">Combine and copy</a></li>
 <li><a href="#print">Printing</a></li>
