@@ -367,7 +367,16 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .menu-tiles { display: grid; grid-template-columns: repeat(3, 88px); gap: 6px; min-width: 0; padding: 8px; }
 .pic-art polyline { fill: none; }
 .pic-art .a3-cutline { stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.12; stroke-linecap: round; }
+.pic-art .a3-path { stroke: var(--a3-g-s); stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; }
 .pic-art .m-before { opacity: 0; }
+/* The picture on a Make solid card plays all the while: what is drawn becomes the solid. */
+.make-art { margin: 0 0 6px; }
+.make-art .pic-art { display: block; width: 100%; height: 78px; }
+.make-art .m-before { animation: pic-before 3.4s ease-in-out infinite both; }
+.make-art .m-after { animation: pic-after 3.4s ease-in-out infinite both; }
+@media (prefers-reduced-motion: reduce) { .make-art .pic-art * { animation: none !important; } }
+.loft-ends { margin: 0; align-items: center; }
+.loft-ends .readings { flex: 1; min-width: 0; }
 .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-in { animation: pic-appear 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
 .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-split { animation: pic-split 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
 .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }

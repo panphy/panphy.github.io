@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { vec } from './geom.js';
+import { vec, movedProfile } from './geom.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -26,6 +26,8 @@ export const PRIM_DEFAULTS = {
 
 // Whether a drawing has lettering in it, on its own or among the drawings combined into it.
 const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (profile.kind === 'combo' && (profile.parts || []).some((part) => hasText(part && part.profile))));
+// The drawings a primitive is made from: one for a revolve or a sweep, two for a loft.
+const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] : []);
 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
 export function createKernel(r, { font } = {}) {
@@ -62,6 +64,8 @@ export function createKernel(r, { font } = {}) {
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
       case 'revolve': return p.profile ? spun(p) : revolved(p);
+      case 'loft': return lofted(p);
+      case 'sweep': return swept(p);
       case 'text': return lettering(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
@@ -105,26 +109,12 @@ export function createKernel(r, { font } = {}) {
   // by an arc where bulges has how far that side bows to the right of its way.
   function revolved({ pts, closed, smooth, runs, bulges, angle }) {
     const place = ([radius, z]) => [radius, 0, z];
-    const edges = [];
-    const line = (a, b, bulge) => {
-      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(sideEdge(a, b, bulge, place));
+    const line = (a, b) => {
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(sideEdge(a, b, 0, place));
     };
     const first = pts[0];
     const last = pts[pts.length - 1];
-    if (smooth) edges.push(smoothCurve(pts.map(place), closed));
-    else {
-      const curves = new Map((runs || []).map(([from, to]) => [from, to]));
-      for (let i = 0; i + 1 < pts.length;) {
-        const to = curves.get(i);
-        if (to > i) {
-          edges.push(smoothCurve(pts.slice(i, to + 1).map(place), false));
-          i = to;
-        } else {
-          line(pts[i], pts[i + 1], bulges && bulges[i]);
-          i++;
-        }
-      }
-    }
+    const edges = smooth ? [smoothCurve(pts.map(place), closed)] : openEdges({ pts, runs, bulges }, place);
     if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
       if (!(closed && smooth)) line(last, first);
     } else {
@@ -400,6 +390,134 @@ export function createKernel(r, { font } = {}) {
   }
 
   const together = (solids) => (solids.length === 1 ? solids[0] : r.makeCompound(solids));
+
+  // An outline as edges in space, in order: runs give each curved stretch's [first, last] point;
+  // every other side is a line, or an arc where bulges has how far it bows to the right of its
+  // way. place puts a point of the outline in space. An open outline ends on its last point; a
+  // closed one has a last side back to its first point, where a run that ends at pts.length ends.
+  function openEdges({ pts, runs, bulges }, place, closed = false) {
+    const curves = new Map((runs || []).map(([from, to]) => [from, to]));
+    const n = pts.length;
+    // A closed outline that is one curve all the way round is smooth where it closes too.
+    if (closed && curves.get(0) >= n) return [smoothCurve(pts.map(place), true)];
+    const edges = [];
+    for (let i = 0; closed ? i < n : i + 1 < n;) {
+      const to = curves.get(i);
+      if (to > i) {
+        edges.push(smoothCurve((to >= n ? [...pts.slice(i), pts[0]] : pts.slice(i, to + 1)).map(place), false));
+        i = to;
+      } else {
+        const [a, b] = [pts[i], pts[(i + 1) % n]];
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(sideEdge(a, b, bulges && bulges[i], place));
+        i++;
+      }
+    }
+    return edges;
+  }
+
+  const HOME = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+  const middleOf = (wire) => {
+    const [low, high] = wire.boundingBox.bounds;
+    return mul(add(low, high), 0.5);
+  };
+
+  // Loft: a solid from one drawing (a) on z = 0 to another (b) straight above it at z = h, each
+  // { profile, wall }, with straight sides between their outlines. Each must be one area. Holes
+  // (a wall makes one) are joined hole to hole, the nearest first, so two walls make a funnel.
+  function lofted({ a, b, h }) {
+    const [low, ...lowRest] = areasOf(a.profile, HOME, a.wall);
+    const [high, ...highRest] = areasOf(b.profile, { ...HOME, o: [0, 0, h] }, b.wall);
+    if (lowRest.length || highRest.length || low.holes.length !== high.holes.length) throw new Error('NO_LOFT');
+    const between = (from, to) => r.loft([from, to], { ruled: true });
+    let solid = between(low.outer, high.outer);
+    const left = high.holes.slice();
+    for (const hole of low.holes) {
+      const at = middleOf(hole);
+      const away = (other) => {
+        const [x, y] = sub(middleOf(other), at);
+        return Math.hypot(x, y);
+      };
+      const [above] = left.splice(left.reduce((best, other, i) => (away(other) < away(left[best]) ? i : best), 0), 1);
+      solid = solid.cut(between(hole, above));
+    }
+    return firm(solid);
+  }
+
+  // The tightest bend along an edge: the radius of the smallest circle through three points close
+  // together on it. A straight edge has none.
+  function tightestBend(edge) {
+    if (String(edge.geomType) === 'LINE') return Infinity;
+    const count = Math.max(24, Math.min(240, Math.ceil(edge.length / 0.5)));
+    const pts = Array.from({ length: count + 1 }, (_, k) => tuple(edge.pointAt(k / count)));
+    let least = Infinity;
+    for (let i = 1; i < count; i++) {
+      const circle = circleThrough(pts[i - 1], pts[i], pts[i + 1]);
+      if (circle) least = Math.min(least, circle.radius);
+    }
+    return least;
+  }
+
+  // Sweep: a cross-section carried along a path { pts, runs, bulges, closed } drawn in the plane
+  // z = 0, from its first point to its last, or all the way round a closed one. The cross-section
+  // is a circle dia across, or a drawing (profile, with its wall), centered on the path and seen
+  // looking along it: its own x is to the right and its y is up, out of the path's plane.
+  // A corner between two straight sides is mitered. The kernel cannot miter a corner at a curve,
+  // so the path is cut there into stretches, each swept on its own, and the gap on the outside of
+  // the corner is filled by turning the cross-section about the corner (elbow). A path that
+  // bends more tightly than the cross-section is wide would fold the solid over itself.
+  function swept({ path, dia, profile, wall }) {
+    const closed = path.closed === true;
+    const edges = openEdges(path, ([u, v]) => [u, v, 0], closed);
+    const n = edges.length;
+    if (!n) throw new Error('FAILED');
+    const ends = edges.map((edge) => ({ from: tuple(edge.startPoint), to: tuple(edge.endPoint), a: unit(tuple(edge.tangentAt(0))), b: unit(tuple(edge.tangentAt(1))), line: String(edge.geomType) === 'LINE' }));
+    let centered = profile;
+    if (profile) {
+      const [[x0, y0], [x1, y1]] = boundsOf(facesOf(areasOf(profile, HOME, wall)));
+      centered = movedProfile(profile, [-(x0 + x1) / 2, -(y0 + y1) / 2]);
+    }
+    // The cross-section standing on the path at a point, facing the way the path goes there.
+    const sectionAt = (at, way) => {
+      const stand = { o: at, x: unit(cross(way, HOME.n)), n: mul(way, -1) };
+      return { stand, areas: profile ? areasOf(centered, stand, wall) : [{ outer: r.drawSingleCircle(dia / 2).sketchOnPlane(planeOf(stand)).wire, holes: [] }] };
+    };
+    const first = sectionAt(ends[0].from, ends[0].a);
+    const reach = Math.max(...first.areas.flatMap(({ outer }) => loopOf(outer, first.stand).map(([u]) => Math.abs(u))));
+    if (Math.min(...edges.map(tightestBend)) < reach * (1 - 1e-6)) throw new Error('TIGHT_PATH');
+
+    // The corners the path is cut at: after edge i, where it or the next edge is a curve.
+    const cuts = edges.map((_, i) => i).filter((i) => {
+      const next = ends[(i + 1) % n];
+      return (closed || i + 1 < n) && dot(ends[i].b, next.a) < 1 - 1e-6 && !(ends[i].line && next.line);
+    });
+    const order = edges.map((_, i) => (cuts.length && closed ? (i + cuts[0] + 1) % n : i));
+    const stretches = [[]];
+    for (const i of order) {
+      stretches[stretches.length - 1].push(i);
+      if (cuts.includes(i) && i !== order[n - 1]) stretches.push([]);
+    }
+    const along = (wire, list) => r.genericSweep(wire, r.assembleWire(list.map((i) => edges[i].clone())), { transitionMode: 'right', forceProfileSpineOthogonality: true });
+    // The outer side of a corner, filled: what of the cross-section lies outside the turn, turned
+    // about the corner from the way in to the way out.
+    const elbow = (i, pick) => {
+      const [in_, out] = [ends[i].b, ends[(i + 1) % n].a];
+      const angle = (Math.atan2(dot(cross(in_, out), HOME.n), dot(in_, out)) * 180) / Math.PI;
+      const side = angle > 0 ? 1 : -1;
+      const { stand, areas } = sectionAt(ends[i].to, in_);
+      const outside = r.makeFace(r.drawRectangle(AXIS_REACH, 2 * AXIS_REACH).translate((side * AXIS_REACH) / 2, 0).sketchOnPlane(planeOf(stand)).wire);
+      return areasIn(faceBool('intersect', r.makeFace(pick(areas)), outside))
+        .map(({ outer, holes }) => r.revolution(r.makeFace(outer, holes), ends[i].to, mul(HOME.n, side), Math.abs(angle)));
+    };
+    // One outline of the cross-section (pick finds it among the areas) carried along the whole path.
+    const carried = (pick) => {
+      const parts = stretches.map((list) => along(pick(sectionAt(ends[list[0]].from, ends[list[0]].a).areas), list));
+      for (const i of cuts) parts.push(...elbow(i, pick));
+      return parts.reduce((all, part) => all.fuse(part));
+    };
+    return firm(together(first.areas.map((area, k) => area.holes.reduce(
+      (solid, _, hole) => solid.cut(carried((areas) => areas[k].holes[hole])),
+      carried((areas) => areas[k].outer)))));
+  }
 
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
   // gets one side face and not a facet for every point. An outline that crosses itself, as one from
@@ -1041,7 +1159,7 @@ export function createKernel(r, { font } = {}) {
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     try {
-      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, args.p && args.p.profile].some(hasText));
+      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, ...drawnIn(args.p)].some(hasText));
       if (lettered) await loadFont();
       return await ops[op](args || {});
     } catch (error) {

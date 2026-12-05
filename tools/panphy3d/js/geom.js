@@ -161,9 +161,18 @@ function loopPoints([start, ...sides]) {
   return out;
 }
 
+// The points along a path, a line of straight sides, arcs and curves that encloses nothing: open,
+// from its first point to its last, or closed, when its last side runs back to its first point
+// (which is not given again).
+export function pathPoints(f) {
+  // One curve all the way round is smooth where it closes too.
+  if (f.closed && f.runs && f.runs.length === 1 && f.runs[0][0] === 0 && f.runs[0][1] >= f.pts.length) return smoothLoop(f.pts);
+  return mixedPoints(f.pts, f.runs, f.bulges, f.closed === true);
+}
+
 // The points of a profile's outline. A circle becomes a many-sided polygon and arcs become short
-// sides; a path is left open. Text, imported shapes and combined drawings have areas instead: see
-// partsOf.
+// sides; a path is left open, and a closed one ends on its first point again. Text, imported
+// shapes and combined drawings have areas instead: see partsOf.
 export function outline2d(profile) {
   if (profile.kind === 'rect') {
     const hw = profile.w / 2;
@@ -180,6 +189,7 @@ export function outline2d(profile) {
   const { pts } = profile;
   if (profile.kind === 'poly' && profile.bulges) return mixedPoints(pts, [], profile.bulges);
   if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
+  if (profile.kind === 'path') return profile.closed ? [...pathPoints(profile), pts[0]] : pathPoints(profile);
   return pts;
 }
 
@@ -255,7 +265,9 @@ const between = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 // corners are kept where knobs crowd. A rectangle has one on each corner (c) and each side (s); a
 // circle or an ellipse four on its rim (e); a polygon one on each corner (p) and one on each side
 // to bend it by (b). Any other drawing is scaled by the corners of the box around it (z): box is
-// that box, or null when it has no outline.
+// that box, or null when it has no outline. A path of corners has the knobs of a polygon, with
+// none on the side an open one lacks.
+const cornered = (f) => f.kind === 'poly' || (f.kind === 'path' && !(f.runs && f.runs.length));
 export function profileKnobs(f, box = null) {
   if (f.kind === 'rect') {
     const corners = outline2d(f);
@@ -265,9 +277,10 @@ export function profileKnobs(f, box = null) {
     const ry = f.ry || f.r;
     return [[f.r, 0], [0, ry], [-f.r, 0], [0, -ry]].map(([du, dv], i) => ({ id: `e${i}`, at: [f.cx + du, f.cy + dv] }));
   }
-  if (f.kind === 'poly') {
+  if (cornered(f)) {
     const n = f.pts.length;
-    const bends = f.pts.map((a, i) => {
+    const sides = f.kind === 'path' && !f.closed ? f.pts.slice(0, -1) : f.pts;
+    const bends = sides.map((a, i) => {
       const b = f.pts[(i + 1) % n];
       const bulge = (f.bulges && f.bulges[i]) || 0;
       const chord = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -308,8 +321,10 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null } =
     const name = f.ry && i % 2 ? 'ry' : 'r';
     return Math.abs(size - f[name]) > 1e-9 ? { patch: { [name]: size } } : null;
   }
-  if (f.kind === 'poly') {
+  if (cornered(f)) {
     const n = f.pts.length;
+    const path = f.kind === 'path';
+    const last = path && !f.closed ? n - 2 : n - 1; // its last side
     let pts = f.pts;
     const bulges = f.pts.map((_, k) => (f.bulges && f.bulges[k]) || 0);
     const chord = (k) => Math.hypot(pts[(k + 1) % n][0] - pts[k][0], pts[(k + 1) % n][1] - pts[k][1]);
@@ -318,6 +333,7 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null } =
       pts = f.pts.map((p, k) => (k === i ? snapped : p));
       // The sides that meet at the corner stay arcs of no more than a half circle.
       for (const k of [(i + n - 1) % n, i]) {
+        if (k > last) continue;
         if (chord(k) < least) return { crossed: true };
         bulges[k] = Math.max(-chord(k) / 2, Math.min(chord(k) / 2, bulges[k]));
         if (beside) bulges[k] = bulgeBeside(pts[k], pts[(k + 1) % n], bulges[k]);
@@ -333,6 +349,7 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null } =
       bulges[i] = bulge;
     }
     const patch = { pts, bulges: bulges.some(Boolean) ? bulges : undefined };
+    if (path) return crossesItself(pathPoints({ ...f, ...patch }), f.closed === true) ? { crossed: true } : { patch };
     const outline = outline2d({ ...f, ...patch });
     return crossesItself(outline) || Math.abs(polygonArea(outline)) < 1e-6 ? { crossed: true } : { patch };
   }
@@ -421,12 +438,14 @@ function segmentsCross(a, b, c, d) {
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
-// Whether a closed outline crosses itself, which cannot be pulled into a solid.
-export function crossesItself(pts) {
+// Whether an outline crosses itself, which cannot be made into a solid: a closed one, whose last
+// side runs back to its first point, or an open path.
+export function crossesItself(pts, closed = true) {
   const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
+  const sides = closed ? n : n - 1;
+  for (let i = 0; i < sides; i++) {
+    for (let j = i + 2; j < sides; j++) {
+      if (closed && i === 0 && j === n - 1) continue;
       if (segmentsCross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
     }
   }
@@ -438,6 +457,7 @@ export function profileLabel(profile) {
   if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${fmt(profile.r * 2)} × ${fmt(profile.ry * 2)} mm` : `⌀ ${fmt(profile.r * 2)} mm`;
   if (profile.kind === 'poly') return `${profile.pts.length} corners`;
   if (profile.kind === 'text') return profile.text;
+  if (profile.kind === 'path') return `${fmt(pathLength(outline2d(profile)), 1)} mm long`;
   const box = box2d(profile.kind === 'shape' ? profile.parts.flatMap((part) => loopPoints(part.outer)) : profile.pts);
   return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
 }

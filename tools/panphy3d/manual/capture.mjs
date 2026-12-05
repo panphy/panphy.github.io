@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -277,6 +277,36 @@ async function pot() {
   await capture('pot-hollow');
 }
 
+// The reference: a circle and a triangle on the bed, selected in that order, ready to loft.
+async function loft() {
+  await open();
+  await press('#btn-hide-intro');
+  await cube('top');
+  await idle();
+  const c = await canvasPoint(0.5, 0.5);
+  await press('.part', 'Circle');
+  await drag(c.x, c.y, c.x + 110, c.y);
+  await press('.part', 'Polygon');
+  for (const [x, y] of [[60, 0], [-30, -52], [-30, 52], [60, 0]]) await clickAt(c.x + x, c.y + y);
+  await clickAt(c.x - 80, c.y);
+  await clickAt(c.x, c.y, 8);
+  await press('#btn-home');
+  await idle();
+  await capture('loft');
+}
+
+// The reference: a path for a handle, tapped corner by corner on the Front board.
+async function sweep() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Sweep');
+  await press('#draw-on button', 'Front');
+  await idle();
+  const c = await canvasPoint(0.5, 0.5);
+  for (const [x, y] of [[-130, 0], [-130, -170], [130, -170], [130, 0]]) await clickAt(c.x + x, c.y + y);
+  await capture('sweep');
+}
+
 try {
   await connect();
   await send('Page.enable');
@@ -289,6 +319,8 @@ try {
   const only = process.argv[2];
   if (!only || only === 'tag') await tag();
   if (!only || only === 'pot') await pot();
+  if (!only || only === 'loft') await loft();
+  if (!only || only === 'sweep') await sweep();
 } finally {
   try { ws && ws.close(); } catch (e) {}
   chrome.kill();
