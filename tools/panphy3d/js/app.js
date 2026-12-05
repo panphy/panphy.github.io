@@ -425,7 +425,7 @@ function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
-      const sketch = activeSketch();
+      const sketch = knobDraft || activeSketch();
       if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
       list.push(...sketchKnobs());
     }
@@ -2687,6 +2687,7 @@ function sketchDragGesture(start, touch) {
   let at = null;
   cursor('dragging');
   const stop = () => {
+    knobDraft = null;
     setLabel(null);
     cursor('');
   };
@@ -2707,7 +2708,9 @@ function sketchDragGesture(start, touch) {
         }
         return Math.max(low[i], G.snapTo(raw[i], state.snap));
       });
-      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), [sketch.id]);
+      knobDraft = shiftedSketch(sketch, offset);
+      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
+      updateHandles();
       const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
       setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm${note}`, () => ({ x: at.x, y: at.y - 40 }));
     },
@@ -2735,6 +2738,7 @@ function partDragGesture(sketch, i, start) {
   let at = null;
   cursor('dragging');
   const stop = () => {
+    knobDraft = null;
     view.setDraft(null);
     setLabel(null);
     cursor('');
@@ -2746,14 +2750,21 @@ function partDragGesture(sketch, i, start) {
       if (!to) return;
       at = pos;
       offset = [0, 1].map((c) => Math.max(low[c], G.snapTo(to[c] - from[c], state.snap)));
-      view.setDraft({ plane: sketch.plane, profile: G.movedProfile(f, offset) });
+      const moved = G.movedProfile(f, offset);
+      view.setDraft({ plane: sketch.plane, profile: moved });
+      knobDraft = withProfile(sketch, i, moved);
+      updateHandles();
       setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm`, () => ({ x: at.x, y: at.y - 40 }));
     },
     end() {
       stop();
       if (offset[0] || offset[1]) slideProfile(sketch.id, i, offset);
+      else updateHandles();
     },
-    cancel: stop
+    cancel() {
+      stop();
+      updateHandles();
+    }
   };
 }
 
