@@ -205,6 +205,9 @@ button, input, select { font: inherit; color: inherit; }
 .dists { position: absolute; left: 0; top: 0; z-index: 5; }
 .dists .dim { position: absolute; left: 0; top: 0; border-color: var(--p3-sketch); }
 .dim-act .dim-name { color: var(--accent); }
+/* Revolve, beside a drawing by the axis: the same button as beside an outline still being drawn. */
+.dim-spin { padding: 8px 18px; background: var(--accent); border-color: var(--accent); font-size: 0.86rem; }
+.dim-spin .dim-name { color: var(--accent-ink); }
 .dim-go { position: absolute; left: 0; top: 0; z-index: 5; padding: 8px 18px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.86rem; font-weight: 650; }
 .busy-label {
   position: absolute; left: 0; top: 0; z-index: 6; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
