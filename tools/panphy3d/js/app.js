@@ -1912,6 +1912,8 @@ function revolveStroke(raw, px, touch) {
   const from = joined ? poly.pts.length - 1 : poly.pts.length;
   poly.pts.push(...(joined ? curve.slice(1) : curve));
   poly.runs.push([from, poly.pts.length - 1]);
+  // Whether the curve began at a point of its own rather than on the last corner, for polyBack.
+  (poly.ownStart ||= []).push(!joined);
   // An outline from the axis that a curve brings back to it is done.
   if (poly.pts[0][0] === 0 && poly.pts[poly.pts.length - 1][0] === 0 && poly.pts.length > 2) return void polyClose();
   polyDraft(null);
@@ -2010,15 +2012,16 @@ function polyClose(ring = false) {
   return undefined;
 }
 
-// Backspace or a right-click: the last corner goes, or the last curve as a whole, back to the corner
-// it started from. With the first corner gone, the drawing starts afresh.
+// Backspace or a right-click: the last corner goes, or the last curve as a whole: back to the corner
+// it was drawn on from, or with its own first point where it began apart. With the first corner
+// gone, the drawing starts afresh.
 function polyBack() {
   const poly = state.poly;
   if (!poly) return;
   const { pts, runs } = poly;
   const run = runs[runs.length - 1];
   if (run && run[1] === pts.length - 1) {
-    pts.length = run[0] + 1;
+    pts.length = (poly.ownStart || []).pop() ? run[0] : run[0] + 1;
     runs.pop();
   } else pts.pop();
   if (poly.bulges) poly.bulges.length = Math.max(0, pts.length - 1);
