@@ -9,6 +9,16 @@ test('a slightly uneven line snaps to the chord with its original endpoints', ()
   assert.deepEqual([shape.a, shape.b], [raw[0], raw.at(-1)]);
 });
 
+test('a long hand-drawn line that bows a little still snaps straight', () => {
+  for (const bow of [-7, 4, 7]) {
+    const raw = Array.from({ length: 17 }, (_, i) => {
+      const t = i / 16;
+      return [bow * 4 * t * (1 - t), 170 * t];
+    });
+    assert.equal(strokeShape(raw, 1).bulge, 0);
+  }
+});
+
 test('arcs retain their bend in either direction and at different zoom levels', () => {
   for (const px of [0.2, 1, 3]) {
     for (const bend of [-22, 22]) {
