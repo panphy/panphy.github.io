@@ -366,6 +366,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .pic-tiles.is-small .pic-art { height: 40px; }
 .menu-tiles { display: grid; grid-template-columns: repeat(3, 88px); gap: 6px; min-width: 0; padding: 8px; }
 .pic-art polyline { fill: none; }
+.pic-art .a3-seam { stroke: var(--a3-edge); stroke-width: 0.025; opacity: 0.6; }
 .pic-art .a3-cutline { stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.12; stroke-linecap: round; }
 .pic-art .m-before { opacity: 0; }
 /* The picture in the Loft panel plays all the while: what is drawn becomes the solid. */

@@ -171,7 +171,7 @@ function picture(solids, extras = {}) {
         return poly(face.ps, '', ` style="fill:${paint};stroke:${paint}"`);
       }).join('')
       + seen.filter((face) => !face.smooth).map((face) => poly(face.ps, shade(face.n))).join('')
-      + smooth.map((face) => face.ends.map((end) => line(end, 'a3-edge')).join('')).join('') + '</g>';
+      + smooth.map((face) => face.ends.map((end) => line(end, 'a3-edge')).join('') + (face.seams || []).map((seam) => line(seam, 'a3-seam')).join('')).join('') + '</g>';
   };
   const under = extras.under ? extras.under({ poly, line }) : '';
   const body = solids.slice().sort((p, q) => dot3(p.center, VIEW) - dot3(q.center, VIEW)).map(solid).join('');
@@ -259,25 +259,31 @@ function cutAlong() {
 }
 
 // Loft: a circle and a square drawn flat (before) become the solid between them (after), the
-// square lifted to its top. Each corner of the square fans out to a quarter of the circle, and
-// each side meets the circle at one point, its middle above the circle's.
+// square lifted to its top. As the kernel makes it, each side of the square runs down to a
+// quarter of the circle in straight lines, point for point, so the sides are smooth; only a faint
+// seam runs down from each corner of the square.
 function loftArt() {
-  const R = 1.05, S = 0.42, H = 1.6, steps = 8;
-  const round = (deg, z = 0) => [R * Math.cos((deg * Math.PI) / 180), R * Math.sin((deg * Math.PI) / 180), z];
-  const corner = (k, z) => [S * Math.SQRT2 * Math.cos(((45 + 90 * k) * Math.PI) / 180), S * Math.SQRT2 * Math.sin(((45 + 90 * k) * Math.PI) / 180), z];
-  const base = Array.from({ length: 4 * steps }, (_, i) => round((i * 90) / steps));
-  const top = [0, 1, 2, 3].map((k) => corner(k, H));
-  const faces = [{ ps: base }, { ps: top }];
+  const R = 1.05, S = 0.42, H = 1.6, steps = 10;
+  const at = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  const corner = (k) => at(45 + 90 * k).map((v) => v * S * Math.SQRT2);
+  const base = [], top = [];
   for (let k = 0; k < 4; k++) {
-    // Corner k sits over the arc from 90k to 90(k + 1) degrees.
+    const [a, b] = [corner(k), corner(k + 1)];
     for (let m = 0; m < steps; m++) {
-      const [a, b] = [base[k * steps + m], base[(k * steps + m + 1) % base.length]];
-      faces.push({ ps: [top[k], a, b], smooth: true, ends: [[a, b]] });
+      const t = m / steps;
+      base.push([...at(45 + 90 * (k + t)).map((v) => v * R), 0]);
+      top.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, H]);
     }
-    faces.push({ ps: [top[k], base[((k + 1) * steps) % base.length], top[(k + 1) % 4]] });
+  }
+  const n = base.length;
+  const faces = [{ ps: base }, { ps: [0, 1, 2, 3].map((k) => [...corner(k), H]) }];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    // The seams: down from each corner of the square, drawn where the strip that starts there is seen.
+    faces.push({ ps: [base[i], base[j], top[j], top[i]], smooth: true, ends: [[base[i], base[j]]], seams: i % steps ? [] : [[top[i], base[i]]] });
   }
   const flat = (outline, z) => prism(outline, 'z', z, z + 0.03, 'g', { cls: 'm-before', style: '' });
-  return picture([flat(base.map(([x, y]) => [x, y]), 0), flat([0, 1, 2, 3].map((k) => corner(k, 0).slice(0, 2)), 0.03),
+  return picture([flat(base.map(([x, y]) => [x, y]), 0), flat([0, 1, 2, 3].map(corner), 0.03),
     { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
