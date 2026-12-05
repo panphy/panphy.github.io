@@ -36,10 +36,10 @@
       </div>
       <div class="appbar-actions">
         <div class="appbar-group" role="group" aria-label="Files">
+          <button type="button" id="btn-new" class="atool atool-new" data-icon="newModel" title="Start a new model (Undo brings the old one back)"><span>New model</span></button>
           <div class="menu-wrap">
-            <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="New, open and save"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="Open, import and save"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
             <div id="menu-file" class="menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-file="new">New model</button>
               <button type="button" role="menuitem" data-file="open">Open file…</button>
               <button type="button" role="menuitem" data-file="import">Import STEP or SVG…</button>
               <button type="button" role="menuitem" data-file="save">Save as file (.pp3d)</button>
@@ -125,7 +125,6 @@
             <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
           </div>
           <div class="toolbar-end">
-            <button type="button" id="btn-clear" class="tool tool-text tool-danger" data-icon="clear" title="Remove every object and drawing (Undo brings them back)"><span>Clear</span></button>
             <button type="button" id="btn-fit" class="tool" data-icon="fit" aria-label="Fit the model in view (F)" title="Fit the model in view (F)"></button>
             <div class="menu-wrap">
               <button type="button" id="btn-settings" class="tool" data-icon="settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"></button>
@@ -194,6 +193,17 @@
     </footer>
   </div>
 
+  <dialog id="new-dialog" class="confirm-dialog" aria-labelledby="new-dialog-title">
+    <form method="dialog">
+      <h2 id="new-dialog-title" class="confirm-title">Start a new model?</h2>
+      <p>Every object and drawing is removed. Undo brings them back.</p>
+      <label class="confirm-skip"><input type="checkbox" id="new-skip"> Don&rsquo;t show again</label>
+      <div class="confirm-actions">
+        <button type="submit" value="cancel" class="confirm-cancel">Cancel</button>
+        <button type="submit" value="new" class="confirm-go">New model</button>
+      </div>
+    </form>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
   <input type="file" id="file-input" accept=".pp3d,.json,application/json" hidden>
   <input type="file" id="import-input" accept=".step,.stp,.svg,image/svg+xml" hidden>

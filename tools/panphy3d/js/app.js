@@ -55,6 +55,7 @@ const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
 const HANDLE_COLOR = '#F76808'; // matches --p3-select
 const HISTORY_LIMIT = 80;
 const INTRO_KEY = 'panphy3d-intro-hidden';
+const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
 const NONE = { type: 'none' };
 const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
@@ -4470,7 +4471,7 @@ function updateChrome() {
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || selectedSketches().length);
-  $('btn-clear').disabled = !(state.doc.bodies.length || state.doc.sketches.length);
+  $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
     // Revolve draws freehand itself, so that tool rests while its board is up.
     tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve));
@@ -4762,25 +4763,34 @@ function openFile(file) {
   });
 }
 
-// Removes every object and drawing in one step that Undo brings back; the bed and view stay.
-function clearAll() {
-  if (!state.doc.bodies.length && !state.doc.sketches.length) return undefined;
+// New model removes every object and drawing and resets the name in one step that Undo brings
+// back; the bed size stays.
+const isBlank = () => !state.doc.bodies.length && !state.doc.sketches.length && state.doc.name === MODEL_NAME;
+
+function newModel() {
+  if (isBlank()) return undefined;
   return run(async () => {
     endLive();
     setTool('select', false);
     state.sel = NONE;
-    setDoc({ ...state.doc, bodies: [], sketches: [] });
-    toast('Cleared. Undo brings it all back.');
+    setDoc({ ...emptyDoc(), bed: state.doc.bed });
+    view.setView('home');
+    toast('New model. Undo brings the old one back.');
   });
 }
 
-function newModel() {
-  return run(async () => {
-    endLive();
-    state.sel = NONE;
-    setDoc({ ...emptyDoc(), bed: state.doc.bed });
-    view.setView('home');
-  });
+// New model asks first, until the person ticks Don't show again.
+function newButton() {
+  let skip = false;
+  try { skip = localStorage.getItem(NEW_WARN_KEY) === '1'; } catch { /* asks */ }
+  if (skip) {
+    newModel();
+    return;
+  }
+  closeMenus();
+  $('new-skip').checked = false;
+  $('new-dialog').returnValue = '';
+  $('new-dialog').showModal();
 }
 
 function exportModel(kind) {
@@ -4847,8 +4857,7 @@ function wireMenus() {
     const item = event.target.closest('[data-file]');
     if (!item) return;
     closeMenus();
-    if (item.dataset.file === 'new') newModel();
-    else if (item.dataset.file === 'save') saveFile();
+    if (item.dataset.file === 'save') saveFile();
     else $(item.dataset.file === 'import' ? 'import-input' : 'file-input').click();
   });
   $('menu-export').addEventListener('click', (event) => {
@@ -4900,7 +4909,14 @@ function wireToolbar() {
   refit();
   $('btn-drop').addEventListener('click', dropToBed);
   $('btn-delete').addEventListener('click', remove);
-  $('btn-clear').addEventListener('click', clearAll);
+  $('btn-new').addEventListener('click', newButton);
+  $('new-dialog').addEventListener('close', () => {
+    if ($('new-dialog').returnValue !== 'new') return;
+    if ($('new-skip').checked) {
+      try { localStorage.setItem(NEW_WARN_KEY, '1'); } catch { /* asks again after a reload */ }
+    }
+    newModel();
+  });
   $('btn-fit').addEventListener('click', fitView);
   // The button beside an outline beside the Revolve axis revolves it at once.
   $('btn-revolve').addEventListener('click', () => polyClose(false, true));
