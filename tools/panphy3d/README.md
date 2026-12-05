@@ -32,6 +32,9 @@ Entry point: `tools/panphy3d.html`.
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
   tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
+- **Shape tools on the Revolve board.** While Revolve is on, Rectangle, Circle, Ellipse and Polygon
+  stay on its board (`state.revolve.shape`; `drawTool()` in `js/app.js` says which tool draws) and
+  the shape becomes the outline (`axisShape` and `spunOutline` in `js/geom.js`).
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
   IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.

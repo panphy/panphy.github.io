@@ -91,7 +91,7 @@ const state = {
   nozzle: 0.4,
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
-  revolve: null, // the Revolve tool's axis and drawing plane, and the view to go back to
+  revolve: null, // the Revolve tool's axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
   cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
@@ -1618,6 +1618,20 @@ function showBoard() {
   return [x - half, y, 0, x + half, y, half * 1.5];
 }
 
+// On the Revolve board the outline can be drawn with these tools too: the tool stays Revolve, and
+// state.revolve.shape is the one chosen. Freehand is left out, as Revolve itself draws that way.
+const BOARD_SHAPES = ['rect', 'circle', 'ellipse', 'poly'];
+const drawTool = () => (state.revolve && state.revolve.shape) || state.tool;
+function setBoardShape(kind) {
+  const before = state.revolve.shape || null;
+  state.revolve.shape = before === kind ? null : kind;
+  // An outline of corners carries over between Polygon and Revolve's own way of drawing.
+  if ([before, state.revolve.shape].some((shape) => shape && shape !== 'poly')) {
+    state.poly = null;
+    view.setDraft(null);
+  }
+}
+
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
 function targetAt(x, y, touch, additive) {
   const s = state.sel;
@@ -1641,7 +1655,7 @@ function faceSel(b, hit) {
 }
 
 function tap(pos, touch, shift) {
-  if (state.tool === 'poly' || state.tool === 'free' || state.tool === 'revolve') return polyTap(pos, touch);
+  if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   if (state.tool.startsWith('pick-')) {
     const kind = state.tool.slice(5);
     const ids = selectedIds();
@@ -1773,11 +1787,18 @@ function faceCenters({ plane, host, face }, skip = null) {
 }
 
 function drawGesture(start, touch) {
-  const tool = state.tool; // kept, should the tool change while the drag goes on
-  const surface = drawSurface(start);
+  const tool = drawTool(); // kept, should the tool change while the drag goes on
+  const revolve = state.revolve;
+  const surface = revolve ? { plane: revolve.plane, host: null } : drawSurface(start);
   let a = surface && planeUV(surface.plane, start);
   if (!a) return idleGesture();
   const { plane, host } = surface;
+  // Beside the Revolve axis the shape is the outline: drawn on the side it is begun on, above the
+  // bed, and a point this close to the axis is on it.
+  const px = view.wpp(V(G.fromPlane(plane, ...a)));
+  const side = a[0] < 0 ? -1 : 1;
+  const beside = ([u, v]) => [side * u < 10 * px ? 0 : side * u, Math.max(0, v)];
+  if (revolve) a = beside(a);
   // A circle or ellipse started close to a center on the face starts on it, whatever the snap.
   let centered = false;
   if ((tool === 'circle' || tool === 'ellipse') && host != null) {
@@ -1794,8 +1815,9 @@ function drawGesture(start, touch) {
   return {
     type: 'draw',
     move(pos) {
-      const b = planeUV(plane, pos);
+      let b = planeUV(plane, pos);
       if (!b) return;
+      if (revolve) b = beside(b);
       at = pos;
       if (tool === 'rect') {
         const w = Math.abs(b[0] - a[0]);
@@ -1810,12 +1832,20 @@ function drawGesture(start, touch) {
         const r = G.snapTo(Math.hypot(b[0] - a[0], b[1] - a[1]), state.snap);
         profile = r > 0 ? { kind: 'circle', cx: a[0], cy: a[1], r } : null;
       }
-      view.setDraft(profile ? { plane, profile } : null);
+      if (profile && revolve) {
+        profile = G.axisShape(profile);
+        const { pts, bulges } = G.spunOutline(profile);
+        view.setDraft({ plane, profile: { kind: 'path', pts: G.mixedPoints(pts, [], bulges, false) }, mirror: true });
+      } else view.setDraft(profile ? { plane, profile } : null);
       setLabel(profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null, () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       this.cancel();
-      if (profile) addSketch(plane, profile, host);
+      if (!profile) return;
+      if (revolve) {
+        const { pts, closed, smooth, bulges } = G.spunOutline(profile);
+        revolveOutline(pts, closed, smooth, px, [], bulges);
+      } else addSketch(plane, profile, host);
     },
     cancel() {
       view.setDraft(null);
@@ -1917,19 +1947,7 @@ function strokeGesture(start, touch) {
     }
     const closes = closesAt(shape.arc ? shape.held : last, joined);
     if (closes) to = head;
-    if (revolve && bulge) {
-      // An arc bends no further than the axis and the bed let it.
-      const inside = (h) => G.sidePoints(from, to, h).every((p) => p[0] > -1e-9 && p[1] > -1e-9);
-      if (!inside(bulge)) {
-        let low = 0;
-        for (let k = 0, high = bulge; k < 14; k++) {
-          const mid = (low + high) / 2;
-          if (inside(mid)) low = mid;
-          else high = mid;
-        }
-        bulge = low;
-      }
-    }
+    if (revolve) bulge = bendBeside(from, to, bulge);
     return { from, to, bulge, closes };
   };
   const show = () => {
@@ -2069,6 +2087,19 @@ function freeLoop(plane, host, loop, px) {
   return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host);
 }
 
+// How far a side beside the Revolve axis can bow: no further than the axis and the bed let it.
+function bendBeside(from, to, bulge) {
+  const inside = (h) => G.sidePoints(from, to, h).every((p) => p[0] > -1e-9 && p[1] > -1e-9);
+  if (!bulge || inside(bulge)) return bulge;
+  let low = 0;
+  for (let k = 0, high = bulge; k < 14; k++) {
+    const mid = (low + high) / 2;
+    if (inside(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
 // Where the line through a and b, on either side of the Revolve axis, meets it.
 function axisCrossing(a, b) {
   return [0, a[1] + ((b[1] - a[1]) * a[0]) / (a[0] - b[0])];
@@ -2202,7 +2233,7 @@ function polyBack() {
 // The side of the polygon in progress under the pointer, if any: a drag on it bends it.
 function polySideAt(pos, touch) {
   const poly = state.poly;
-  const at = poly && !poly.revolve && planeRaw(poly.plane, pos);
+  const at = poly && polyPoint(poly, pos, false);
   if (!at) return -1;
   const reach = (touch ? 18 : 10) * view.wpp(V(G.fromPlane(poly.plane, ...at)));
   let best = -1;
@@ -2239,11 +2270,12 @@ function bendGesture(i) {
   return {
     type: 'draw',
     move(pos) {
-      const to = planeRaw(poly.plane, pos);
+      const to = polyPoint(poly, pos, false);
       if (!to) return;
       at = pos;
       const pull = (to[0] - (a[0] + b[0]) / 2) * right[0] + (to[1] - (a[1] + b[1]) / 2) * right[1];
-      const bulge = Math.max(-chord / 2, Math.min(chord / 2, G.snapTo(pull, state.snap)));
+      const half = Math.max(-chord / 2, Math.min(chord / 2, G.snapTo(pull, state.snap)));
+      const bulge = poly.revolve ? bendBeside(a, b, half) : half;
       set(bulge);
       const arc = G.arcOf(a, b, bulge);
       setLabel(arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight', () => ({ x: at.x, y: at.y - 34 }));
@@ -2516,7 +2548,7 @@ function startGesture(pos, event) {
   const touch = event.pointerType !== 'mouse'; // a finger or a pen: wider reach than a mouse pointer
   view.setHover(null);
   hoverKey = '';
-  if (state.tool === 'rect' || state.tool === 'circle' || state.tool === 'ellipse') return drawGesture(pos, touch);
+  if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
 }
 
@@ -2529,8 +2561,9 @@ function promote(pending) {
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
   // With the Freehand tool, and beside the Revolve axis, a drag draws a section of the outline.
-  if ((state.tool === 'free' || state.tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
-  if (state.tool === 'poly' && !pending.shift) {
+  const tool = drawTool();
+  if ((tool === 'free' || tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if (tool === 'poly' && !pending.shift) {
     const side = polySideAt(pending.start, pending.touch);
     if (side >= 0) return bendGesture(side);
   }
@@ -3794,6 +3827,13 @@ function toolHint() {
       return state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
     case 'free': return state.poly ? 'Draw on from the last point, or tap a corner. End on the first point to close the shape.' : 'Draw the outline a section at a time. Hold still at the end of a section to make it a line or an arc.';
     case 'revolve':
+      if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis: from the axis for a cylinder, clear of it for a tube.';
+      if (state.revolve.shape === 'circle') return 'Drag out from the center: on the axis for a ball, beside it for a ring.';
+      if (state.revolve.shape === 'ellipse') return 'Drag out from the center to a corner: on the axis for an egg, beside it for a ring.';
+      if (state.revolve.shape === 'poly') {
+        if (!state.poly) return 'Beside the axis, tap each corner of half the outline.';
+        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish, or the first for a ring. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
+      }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish, or the first point for a ring.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
     case 'pick-merge': return 'Tap the object to merge with.';
@@ -3849,8 +3889,9 @@ function updateChrome() {
   $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
   $('btn-clear').disabled = !(state.doc.bodies.length || state.doc.sketches.length);
   for (const tile of document.querySelectorAll('.part')) {
-    tile.disabled = !state.ready;
-    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String(state.tool === tile.dataset.draw));
+    // Revolve draws freehand itself, so that tool rests while its board is up.
+    tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve));
+    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw)));
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
   $('hint').textContent = hintText();
@@ -3897,7 +3938,8 @@ function buildShapes() {
         tile.addEventListener('click', () => {
           endLive();
           state.sel = NONE;
-          setTool(state.tool === kind ? 'select' : kind, false);
+          if (state.revolve && BOARD_SHAPES.includes(kind)) setBoardShape(kind);
+          else setTool(state.tool === kind ? 'select' : kind, false);
           refresh();
         });
       } else tile.addEventListener('click', () => addSolid(kind));
