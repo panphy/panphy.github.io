@@ -9,13 +9,13 @@ Printed practice worksheets in the IB style, one for each part of a teaching dec
 | `worksheet.html` | Build source and preview: `worksheet.html?sheet=<name>`, opened straight from the folder (marked `noindex`) |
 | `assets/` | Renderer (`worksheet.js`), A4 styles (`worksheet.css`) and figures (`figures.js`, a copy of the local topic tests' figures) |
 | `<deck>/index.html` | A deck's worksheet page, listing its sheets from `list.js` with `assets/topic.js` and `assets/topic.css` |
-| `list.js` | Every published worksheet by deck: title, PDF name, deck parts and slides, marks, minutes and topics |
+| `list.js` | Every published worksheet by deck: title, PDF name, deck parts and slides, marks and topics |
 | `build.mjs` | Prints the worksheet's A4 pages to a temporary file and keeps only the 2-up; needs Node, Chrome and `pdfjam` (TeX Live). It shrinks the PDF with Ghostscript when installed |
 
 ## Rules
 
 - **Scope.** A worksheet covers one part of a deck, the slides between two tinted section slides, and nothing beyond it. A part too thin for about 25 marks joins the part next to it. Name the deck, parts and slides in the comment at the top of the sheet file. Leave HL slides out of a sheet for SL + HL parts; an HL-only part gets its own sheet with `level: 'HL'` in `list.js`.
-- **Length.** Practice for students to work through in their own time: about 70–80 marks, at roughly 1.2 minutes per mark (about 90 minutes). Set `minutes`. Section A has about 18 multiple-choice questions and Section B 6–8 structured questions, varied in context and in skill (calculation, explanation, graphs and data, sketching), covering every idea in the part.
+- **Length.** Practice for students to work through in their own time: about 70–80 marks. Show no time allowed: leave `minutes` out. Section A has about 18 multiple-choice questions and Section B 6–8 structured questions, varied in context and in skill (calculation, explanation, graphs and data, sketching), covering every idea in the part.
 - **IB style.** Section A is multiple choice in the Paper 1A style: four options, 1 mark each. Section B is structured questions in the Paper 1B and Paper 2 style. Use IB command terms (state, outline, calculate, determine, show that, explain) and give each part its marks.
 - **Fresh questions.** Don't reuse the deck's worked examples or Quick checks. Use new contexts and numbers, check every answer with a short script, and mark error carried forward in later parts.
 - **House rules for ibdpphy.**
@@ -54,7 +54,7 @@ It calls `Worksheet({ ... })`. Top level:
 | `file` | PDF name, without `.pdf` |
 | `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Practice` |
 | `endLabel` | Default "End of worksheet" |
-| `minutes` | Optional |
+| `minutes` | Optional time allowed, shown on the first page; the deck worksheets leave it out |
 | `instructions` | Paragraphs |
 | `schemeNotes` | Optional; replaces the standard marking note |
 | `sections` | See below |

@@ -1,5 +1,5 @@
 // A.1 deck slides 20–31 (Part 3): the four equations of motion for uniform acceleration, free fall and measuring g.
-// Practice for students' own time, about 90 minutes.
+// Practice for students' own time.
 Worksheet({
   header: 'DP Physics',
   kind: 'Practice',
@@ -7,7 +7,6 @@ Worksheet({
   file: 'A.1 - Equations of Motion',
   footer: 'Equations of Motion, DP Physics: Practice',
   endLabel: 'End of practice',
-  minutes: 90,
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
     'You may use a calculator and a clean copy of the DP Physics data booklet. Use *g* = 9.8~m~s^{-2} and ignore air resistance.'

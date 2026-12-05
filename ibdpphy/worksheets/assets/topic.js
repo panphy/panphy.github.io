@@ -19,7 +19,7 @@
       <div>
         <h2>${esc(s.title)}</h2>
         <p class="topics">${esc(s.topics)}</p>
-        <ul class="facts"><li class="level${hl ? ' hl' : ''}">${hl ? 'HL only' : 'SL + HL'}</li><li>${s.marks} marks</li><li>${s.minutes} minutes</li></ul>
+        <ul class="facts"><li class="level${hl ? ' hl' : ''}">${hl ? 'HL only' : 'SL + HL'}</li><li>${s.marks} marks</li></ul>
       </div>
       <div class="get">
         <a class="pdf" href="${pdf(s.file)}" aria-label="${esc(s.title)} worksheet, PDF">${icon} Worksheet</a>

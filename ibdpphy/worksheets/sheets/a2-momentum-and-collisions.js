@@ -1,6 +1,6 @@
 // A.2 deck slides 31–46 (Parts 3 and 4): momentum, F = Δp/Δt, impulse and force–time graphs, thrust from a
 // changing mass, conservation of momentum, elastic and inelastic collisions and explosions (no 2D collisions).
-// Practice for students in their own time, about 90 minutes.
+// Practice for students in their own time.
 Worksheet({
   header: 'DP Physics',
   kind: 'Practice',
@@ -8,7 +8,6 @@ Worksheet({
   file: 'A.2 - Momentum and Collisions',
   footer: 'Momentum and Collisions, DP Physics: Practice',
   endLabel: 'End of practice',
-  minutes: 90,
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
     'You may use a calculator and a clean copy of the DP Physics data booklet. Use *g* = 9.8~m~s^{-2}.'

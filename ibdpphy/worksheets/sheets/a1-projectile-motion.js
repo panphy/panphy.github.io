@@ -1,6 +1,6 @@
 // A.1 deck slides 32–45 (Part 4): two independent motions, projectiles launched horizontally, at an angle upward and
 // downward, from level ground and from a height, the effect of fluid resistance on the path, terminal velocity and the
-// limits of the model. Practice, about 90 minutes.
+// limits of the model. Practice.
 Worksheet({
   header: 'DP Physics',
   kind: 'Practice',
@@ -8,7 +8,6 @@ Worksheet({
   file: 'A.1 - Projectile Motion',
   footer: 'Projectile Motion, DP Physics: Practice',
   endLabel: 'End of practice',
-  minutes: 90,
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
     'You may use a calculator and a clean copy of the DP Physics data booklet. Use *g* = 9.8~m~s^{-2}. Ignore air resistance unless a question says otherwise.'
