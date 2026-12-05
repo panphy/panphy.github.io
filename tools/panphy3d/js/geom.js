@@ -276,7 +276,7 @@ export function profileKnobs(f, box = null) {
     });
     return [...f.pts.map((at, i) => ({ id: `p${i}`, at })), ...bends];
   }
-  if (!box || f.kind === 'path') return [];
+  if (!box) return [];
   return boxCorners(box).map((at, i) => ({ id: `z${i}`, at }));
 }
 
@@ -476,27 +476,27 @@ export function fromAxis(profile, rim = null) {
   return pts.length ? Math.min(...pts.map((p) => p[0])) : 0;
 }
 
-// The outline that such a shape gives the Revolve tool: { pts, closed, smooth, bulges }, as [distance
-// from the axis, height]. A shape on the axis is half an outline, from the axis back to it; one
-// clear of the axis is a ring, whose first point comes again at its end.
+// The outline of such a shape, to show while it is drawn: { pts, bulges }, as [distance from the
+// axis, height]. A shape on the axis is half an outline, from the axis back to it; one clear of
+// the axis is a ring, whose first point comes again at its end.
 export function spunOutline(profile) {
   if (profile.kind === 'rect') {
     const [u0, u1] = [Math.max(0, profile.cx - profile.w / 2), profile.cx + profile.w / 2];
     const [v0, v1] = [profile.cy - profile.h / 2, profile.cy + profile.h / 2];
     const pts = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    return u0 < 1e-9 ? { pts, closed: false, smooth: false, bulges: [] } : { pts: [...pts, pts[0]], closed: true, smooth: false, bulges: [] };
+    return { pts: u0 < 1e-9 ? pts : [...pts, pts[0]], bulges: [] };
   }
   const { cx, cy, r } = profile;
   const onAxis = cx < 1e-9;
   if (!profile.ry) {
     return onAxis
-      ? { pts: [[0, cy - r], [0, cy + r]], closed: false, smooth: false, bulges: [r, 0] }
-      : { pts: [[cx - r, cy], [cx + r, cy], [cx - r, cy]], closed: true, smooth: false, bulges: [r, r, 0] };
+      ? { pts: [[0, cy - r], [0, cy + r]], bulges: [r, 0] }
+      : { pts: [[cx - r, cy], [cx + r, cy], [cx - r, cy]], bulges: [r, r, 0] };
   }
   const at = (t) => [cx + r * Math.sin(t), cy - profile.ry * Math.cos(t)].map((v) => Math.round(v * 1000) / 1000);
   return onAxis
-    ? { pts: Array.from({ length: 25 }, (_, k) => (k % 24 ? at((k / 24) * Math.PI) : [0, cy + (k ? 1 : -1) * profile.ry])), closed: false, smooth: true, bulges: [] }
-    : { pts: Array.from({ length: 32 }, (_, k) => at((k / 32) * 2 * Math.PI)), closed: true, smooth: true, bulges: [] };
+    ? { pts: Array.from({ length: 25 }, (_, k) => (k % 24 ? at((k / 24) * Math.PI) : [0, cy + (k ? 1 : -1) * profile.ry])), bulges: [] }
+    : { pts: Array.from({ length: 33 }, (_, k) => at(((k % 32) / 32) * 2 * Math.PI)), bulges: [] };
 }
 
 // ---------- Freehand strokes ----------

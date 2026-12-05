@@ -107,13 +107,11 @@ test('a curve brought to a new end keeps its start and stays smooth', () => {
 
 test('shapes drawn beside the Revolve axis become outlines', () => {
   // From the axis a rectangle is half an outline; clear of it, a ring that ends where it began.
-  assert.deepEqual(spunOutline({ kind: 'rect', cx: 10, cy: 15, w: 20, h: 30 }), { pts: [[0, 0], [20, 0], [20, 30], [0, 30]], closed: false, smooth: false, bulges: [] });
+  assert.deepEqual(spunOutline({ kind: 'rect', cx: 10, cy: 15, w: 20, h: 30 }), { pts: [[0, 0], [20, 0], [20, 30], [0, 30]], bulges: [] });
   const tube = spunOutline({ kind: 'rect', cx: 25, cy: 15, w: 10, h: 30 });
-  assert.equal(tube.closed, true);
   assert.deepEqual(tube.pts[0], tube.pts.at(-1));
   // A circle on the axis is a half circle; its outline has the area of half the disc.
   const ball = spunOutline({ kind: 'circle', cx: 0, cy: 20, r: 20 });
-  assert.equal(ball.closed, false);
   assert.ok(Math.abs(polygonArea(mixedPoints(ball.pts, [], ball.bulges, false)) - Math.PI * 200) < 2);
   assert.ok(mixedPoints(ball.pts, [], ball.bulges, false).every((p) => p[0] >= 0));
   const ring = spunOutline({ kind: 'circle', cx: 30, cy: 10, r: 10 });
@@ -121,8 +119,10 @@ test('shapes drawn beside the Revolve axis become outlines', () => {
   assert.equal(ring.bulges.length, ring.pts.length);
   const egg = spunOutline({ kind: 'circle', cx: 0, cy: 30, r: 20, ry: 30 });
   assert.deepEqual([egg.pts[0], egg.pts.at(-1)], [[0, 0], [0, 60]]);
-  assert.ok(egg.smooth && !egg.closed && egg.pts.every((p) => p[0] >= 0));
-  assert.equal(spunOutline({ kind: 'circle', cx: 40, cy: 30, r: 20, ry: 30 }).pts.length, 32);
+  assert.ok(egg.pts.every((p) => p[0] >= 0));
+  const oval = spunOutline({ kind: 'circle', cx: 40, cy: 30, r: 20, ry: 30 });
+  assert.equal(oval.pts.length, 33);
+  assert.deepEqual(oval.pts[0], oval.pts.at(-1));
 });
 
 test('round shapes stay on their side of the axis and above the bed', () => {

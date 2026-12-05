@@ -161,9 +161,9 @@
 </div>
 </div>
 <figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/export-light.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the model named Name tag in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/export-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the model named Name tag in the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Ready to print.</strong> Nothing selected: the model’s name and objects in the Inspector, and the three export formats.</figcaption>
+<a class="screenshot-link screenshot-light" href="manual/export-light.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the tag in the Objects list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/export-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge check it and export screenshot"><img src="manual/export-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The finished name tag with the Export menu open, listing STL, 3MF and STEP, and the tag in the Objects list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Ready to print.</strong> Nothing selected: the Objects list in the Inspector, and the three export formats.</figcaption>
 </figure>
 </div>
 <nav class="step-nav" aria-label="Walkthrough step 5 navigation"><a href="#step-text">← Previous</a><a href="#tip">Tip: revolve a pot →</a>
@@ -317,7 +317,7 @@
 <div class="reference-body">
 <ul>
 <li>Tap a selected object’s flat face, then drag the orange arrow to push it in or pull it out, or tap <strong>Pull</strong> to type the distance. A push stops when the wall behind the face is twice the nozzle width thick, which is as thin as it prints well. Push on past the far side and it goes right through, opening a hole the face’s shape: push the floor of a hollowed object through to leave it open at both ends.</li>
-<li>Tap an edge, then drag the arrow to round it. The Inspector switches between <strong>Round</strong> and <strong>Chamfer</strong> (a flat cut) and takes an exact <strong>Size</strong>. With Select several on, or Shift-click, the same size goes on several edges at once.</li>
+<li>Tap an edge, then drag the arrow to round it. The Inspector switches between <strong>Round</strong> and <strong>Chamfer</strong> (a flat cut) and takes an exact <strong>Size</strong>. Tap another edge to add it, and the same size goes on all of them at once; tap one again to take it out.</li>
 <li>An edge’s <strong>Length</strong> can be typed when a flat face ends it squarely, and the <strong>Radius</strong> of a plain round post or hole can be typed too. With the link button beside <strong>Edge</strong> on, as it starts, a new length stretches the object along the edge, so the edges alongside it change too. Turn it off and the edge changes alone, by half at each end, staying centered over the edge across from it: of the two faces it borders, the one facing you more becomes a symmetric trapezoid and the faces at its ends tilt, for a tapered block. That needs a flat face square to the edge at each end.</li>
 <li><strong>Round edges</strong> on the toolbar rounds or chamfers every edge of the selection. If the size is too large for the shape, a message says so and nothing changes.</li>
 <li><strong>Hollow</strong> empties an object, leaving walls of the thickness you type and the face you tap open.</li>
@@ -331,7 +331,7 @@
 <summary>Combine and copy</summary>
 <div class="reference-body">
 <ul>
-<li><strong>Merge</strong> joins objects into one. <strong>Subtract</strong> cuts the other objects out of the one selected first, and they are used up. <strong>Intersect</strong> keeps only where the objects overlap.</li>
+<li><strong>Merge</strong> joins objects into one. <strong>Subtract</strong> cuts the other objects out of the one selected first, and they are used up. <strong>Intersect</strong> keeps only where the objects overlap. Objects that do not touch cannot be merged, and ones that do not overlap cannot be subtracted or intersected: a message says so and nothing changes.</li>
 <li>The tools act on what is selected: turn on <strong>Select several</strong> and tap each object, or Shift-click, then tap the tool. The object selected first is the one that is kept.</li>
 <li>The same three tools combine drawings that are on one flat surface, before they are made solid. Select them the same way, each lighting up as it is selected, then tap the tool; Subtract cuts the others out of the one selected first. Subtract two circles from a rectangle and pull the result up for a plate with two holes; on the Revolve board, subtract a circle from a rectangle for a wheel with a groove.</li>
 <li>A combined drawing keeps its shapes. Tap one of them to bring it into focus: its sizes and its place appear beside it to type (<strong>X</strong> and <strong>Y</strong> from the middle of the first shape to its own, or <strong>From axis</strong> and <strong>Above bed</strong> on the Revolve board), its knobs reshape it alone, dragging moves it alone, and Delete removes it alone. Tap it again to let it go. A shape that was cut away is tapped where it was. <strong>Separate</strong>, in the Inspector, takes the drawing apart into its shapes again.</li>

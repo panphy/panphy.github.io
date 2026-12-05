@@ -158,4 +158,6 @@ Entry point: `tools/panphy3d.html`.
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
+- The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
+- The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

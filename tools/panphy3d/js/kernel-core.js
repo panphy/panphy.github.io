@@ -70,17 +70,22 @@ export function createKernel(r, { font } = {}) {
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
   // height of a capital letter in millimeters, h the height of the letters.
   // font: the name of a font added with the font operation; the built-in one by default.
-  function lettering({ text, size, h, font: family }) {
-    const fontFamily = family ? `user:${family}` : 'default';
-    const f = r.getFont(fontFamily);
-    if (!f) throw new Error('NO_FONT');
-    const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
-    const solid = r.textBlueprints(text, { fontSize: size / cap, fontFamily }).sketchOnPlane('XY').extrude(h);
+  function lettering({ text, size, h, font }) {
+    const solid = r.textBlueprints(text, lettersIn(font, size)).sketchOnPlane('XY').extrude(h);
     // A letter drawn as outlines that overlap or cross themselves (common in variable fonts, where
     // screens fill them anyway) cannot be a solid. The built-in font has its overlaps removed.
     if (!isValid(solid)) throw new Error('BAD_TEXT');
     const [[x0, y0], [x1, y1]] = boundsOf(solid);
     return solid.translate([-(x0 + x1) / 2, -(y0 + y1) / 2, 0]);
+  }
+  // What the kernel is asked for letters whose capitals are size millimeters tall, in a font added
+  // with the font operation (family), or in the built-in one.
+  function lettersIn(family, size) {
+    const fontFamily = family ? `user:${family}` : 'default';
+    const f = r.getFont(fontFamily);
+    if (!f) throw new Error('NO_FONT');
+    const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
+    return { fontSize: size / cap, fontFamily };
   }
   let fontLoad = null;
   function loadFont() {
@@ -206,12 +211,8 @@ export function createKernel(r, { font } = {}) {
   }
 
   // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle.
-  function textDrawing({ text, size, font: family, cx, cy, angle }) {
-    const fontFamily = family ? `user:${family}` : 'default';
-    const f = r.getFont(fontFamily);
-    if (!f) throw new Error('NO_FONT');
-    const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
-    const flat = r.textBlueprints(text, { fontSize: size / cap, fontFamily });
+  function textDrawing({ text, size, font, cx, cy, angle }) {
+    const flat = r.textBlueprints(text, lettersIn(font, size));
     const [[x0, y0], [x1, y1]] = flat.boundingBox.bounds;
     const centered = flat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
     return (angle ? centered.rotate(angle, [0, 0]) : centered).translate(cx, cy);
@@ -401,10 +402,10 @@ export function createKernel(r, { font } = {}) {
   const together = (solids) => (solids.length === 1 ? solids[0] : r.makeCompound(solids));
 
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
-  // gets one side face and not a facet for every point.
+  // gets one side face and not a facet for every point. An outline that crosses itself, as one from
+  // a file can, makes no solid.
   function pulled(profile, plane, dist, wall, taper) {
-    const solid = together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper)));
-    return taper || wall || ['text', 'shape', 'combo'].includes(profile.kind) ? firm(solid) : solid;
+    return firm(together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper))));
   }
 
   // The points along a closed wire, in order, in the plane's own coordinates.
@@ -622,7 +623,7 @@ export function createKernel(r, { font } = {}) {
     const d = mul(sub(b, a), 1 / length);
     const planar = (face) => String(face.geomType) === 'PLANE';
     const sides = base.faces.filter((face) => planar(face) && face.edges.some((edge) => edge.isSame(target)));
-    if (!sides.length) throw new Error('NO_TAPER');
+    if (!sides.length) throw new Error('NO_EDGE_TAPER');
     const facing = sides.map((face) => ({ face, n: tuple(face.normalAt()) })).sort((p, q) => dot(q.n, toward) - dot(p.n, toward))[0];
     const n = facing.n;
     // Across the face, from the edge into it.
@@ -632,9 +633,9 @@ export function createKernel(r, { font } = {}) {
     // The flat face square to the edge at each end, found before anything changes.
     const ends = [[b, d], [a, mul(d, -1)]].map(([at, out]) => {
       const face = base.faces.find((one) => planar(one) && dot(tuple(one.normalAt()), out) > 1 - TIGHT && corners(one).some((p) => len(sub(p, at)) < TIGHT));
-      if (!face) throw new Error('NO_TAPER');
+      if (!face) throw new Error('NO_EDGE_TAPER');
       const reach = Math.max(...corners(face).map((p) => dot(sub(p, at), w)));
-      if (reach < TIGHT) throw new Error('NO_TAPER');
+      if (reach < TIGHT) throw new Error('NO_EDGE_TAPER');
       return { face, at, out, reach };
     });
     const half = (value - length) / 2;
@@ -775,6 +776,17 @@ export function createKernel(r, { font } = {}) {
     return meshOf(key);
   }
 
+  // Several shapes at once: their display meshes, in order.
+  function emitAll(list) {
+    const out = { result: [], transfer: [] };
+    for (const shape of list) {
+      const one = emit(shape);
+      out.result.push(one.result);
+      out.transfer.push(...one.transfer);
+    }
+    return out;
+  }
+
   // ---------- Operations ----------
 
   const ops = {
@@ -813,14 +825,7 @@ export function createKernel(r, { font } = {}) {
       const across = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
       const beyond = () => r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).extrude(size);
       // Both parts are made before either is kept, so a cut that misses keeps nothing.
-      const parts = [base.intersect(beyond()), base.cut(beyond())].map(tidy);
-      const out = { result: [], transfer: [] };
-      for (const part of parts) {
-        const one = emit(part);
-        out.result.push(one.result);
-        out.transfer.push(...one.transfer);
-      }
-      return out;
+      return emitAll([base.intersect(beyond()), base.cut(beyond())].map(tidy));
     },
 
     // A hole for a screw, straight down from a point on a flat face: dia wide and depth deep, and
@@ -851,13 +856,7 @@ export function createKernel(r, { font } = {}) {
       if (!solids.length || solids.length > 200) throw new Error(solids.length ? 'TOO_MANY' : 'BAD_STEP');
       const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
       const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
-      const out = { result: [], transfer: [] };
-      for (const solid of solids) {
-        const one = emit(solid.clone().translate(shift));
-        out.result.push(one.result);
-        out.transfer.push(...one.transfer);
-      }
-      return out;
+      return emitAll(solids.map((solid) => solid.clone().translate(shift)));
     },
 
     // Push or pull a flat face along its outward normal n.
@@ -948,11 +947,16 @@ export function createKernel(r, { font } = {}) {
     },
 
     // fuse: all together. cut: the first minus the rest. intersect: what they all share.
+    // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
+    // nothing: both are refused (APART), since the others would be used up for nothing.
     bool({ op, keys }) {
-      let out = get(keys[0]);
-      for (const key of keys.slice(1)) {
-        const other = get(key);
-        out = op === 'fuse' ? out.fuse(other) : op === 'cut' ? out.cut(other) : out.intersect(other);
+      const parts = keys.map(get);
+      let out = parts[0];
+      for (const other of parts.slice(1)) out = op === 'fuse' ? out.fuse(other) : op === 'cut' ? out.cut(other) : out.intersect(other);
+      if (op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
+      if (op === 'cut') {
+        const before = r.measureVolume(parts[0]);
+        if (!(before - r.measureVolume(out) > before * 1e-9)) throw new Error('APART');
       }
       return emit(out);
     },
@@ -1008,13 +1012,7 @@ export function createKernel(r, { font } = {}) {
     },
 
     load({ breps }) {
-      const out = { result: [], transfer: [] };
-      for (const text of breps) {
-        const one = emit(r.deserializeShape(text));
-        out.result.push(one.result);
-        out.transfer.push(...one.transfer);
-      }
-      return out;
+      return emitAll(breps.map((text) => r.deserializeShape(text)));
     },
 
     // Fine triangles for printing: one { positions, indices } per shape.
