@@ -97,3 +97,40 @@ kernelTest('a combined drawing beside the axis is revolved', async () => {
 kernelTest('a solid revolved from an outline, as older files have them, is still made', async () => {
   close((await spin({ pts: [[0, 0], [10, 0], [10, 20], [0, 20]], closed: false, smooth: false })).volume, Math.PI * 100 * 20);
 });
+
+// The index of the straight edge from a to b, read from a display mesh's edge lines.
+function edgeBetween(mesh, a, b) {
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-3;
+  for (let i = 0; i * 2 < mesh.edgeGroups.length; i++) {
+    const [start, count] = [mesh.edgeGroups[i * 2], mesh.edgeGroups[i * 2 + 1]];
+    if (!count) continue;
+    const at = (k) => Array.from(mesh.edgeLines.slice(k * 3, k * 3 + 3));
+    const ends = [at(start), at(start + count - 1)];
+    if ((near(ends[0], a) && near(ends[1], b)) || (near(ends[0], b) && near(ends[1], a))) return i;
+  }
+  return -1;
+}
+
+kernelTest('an edge alone tapers, centered over the edge across the face toward the viewer', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  // The top front edge, seen from the front: the front face becomes a trapezoid.
+  const edge = edgeBetween(box, [-10, -10, 20], [10, -10, 20]);
+  assert.ok(edge >= 0);
+  const longer = await run('resizeEdge', { key: box.key, edge, value: 30, taper: [0, -1, 0] });
+  close(longer.volume, ((30 + 20) / 2) * 20 * 20);
+  assert.equal(longer.facePlanar.length, 6, 'still six faces, with no seams where it grew');
+  assert.deepEqual(longer.bbox.map((v) => Math.round(v * 1000) / 1000), [-15, -10, 0, 15, 10, 20]);
+  assert.ok(edgeBetween(longer, [-15, -10, 20], [15, -10, 20]) >= 0, 'the edge is 30 long, centered');
+  assert.ok(edgeBetween(longer, [-10, -10, 0], [10, -10, 0]) >= 0, 'the edge across the face is left alone');
+  const shorter = await run('resizeEdge', { key: box.key, edge, value: 10, taper: [0, -1, 0] });
+  close(shorter.volume, ((10 + 20) / 2) * 20 * 20);
+  assert.equal(shorter.facePlanar.length, 6);
+  assert.ok(edgeBetween(shorter, [-5, -10, 20], [5, -10, 20]) >= 0);
+  // Seen from above, the top face becomes the trapezoid instead.
+  const above = await run('resizeEdge', { key: box.key, edge, value: 30, taper: [0, 0, 1] });
+  close(above.volume, ((30 + 20) / 2) * 20 * 20);
+  assert.ok(edgeBetween(above, [-10, 10, 20], [10, 10, 20]) >= 0);
+  assert.ok(edgeBetween(above, [-15, -10, 0], [15, -10, 0]) >= 0);
+  // Without taper the end face moves, as before.
+  close((await run('resizeEdge', { key: box.key, edge, value: 30 })).volume, 30 * 20 * 20);
+});

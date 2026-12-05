@@ -61,6 +61,7 @@ const MESSAGES = {
   FAILED: 'That did not work on this shape.',
   EMPTY: 'Nothing would be left.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
+  NO_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
@@ -1311,18 +1312,22 @@ function primSize(prim, size) {
 
 // The exact length of the selected straight edge, or the radius of the selected round one. A
 // solid that still has its own dimensions keeps them; on any other, the flat face that ends the
-// edge moves, or the round post or hole is remade.
+// edge moves, or the round post or hole is remade. Unlinked, a straight edge changes on its own:
+// it stays centered over the edge across the face nearer the viewer, which becomes a trapezoid.
+let edgeLinked = true;
 function setEdgeSize(value) {
   const s = state.sel;
   const size = liveValue() === 0 ? edgeSize() : null;
   const b = size && body(s.bodyId);
   if (!b || Math.abs(value - size.value) < 1e-6) return undefined;
-  const own = b.prim && primSize(b.prim, size);
+  const alone = !edgeLinked && size.kind !== 'circle';
+  const own = !alone && b.prim && primSize(b.prim, size);
   if (own) return setPrim(b.id, own[0], own[1](value));
+  const taper = alone ? view.camera.position.clone().sub(V(s.frame.mid)).normalize().toArray() : null;
   return run(async () => {
     endLive();
-    failText = MESSAGES.NO_RESIZE;
-    const mesh = await op('resizeEdge', { key: b.key, edge: s.edges[0], value });
+    failText = alone ? MESSAGES.NO_TAPER : MESSAGES.NO_RESIZE;
+    const mesh = await op('resizeEdge', { key: b.key, edge: s.edges[0], value, ...(taper ? { taper } : {}) });
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
   });
 }
@@ -4017,15 +4022,32 @@ function inspectorCards() {
       if (state.live && state.live.value) setLive(state.live.value);
     };
     const size = edgeSize();
-    // A solid with its own dimensions grows about its middle, as its Size fields do.
-    const prim = body(s.bodyId).prim;
-    const moves = size && prim && primSize(prim, size) ? undefined : 'Moves the flat face at one end of the edge';
     const length = size && numField({
       label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
-      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : moves,
+      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : undefined,
       get: () => (edgeSize() || size).value, set: setEdgeSize, disabled: () => liveValue() !== 0
     });
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`),
+    const label = h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`);
+    // A straight edge's link button chooses what its Length does: linked, the object stretches
+    // along the edge; unlinked, the edge alone changes and the object tapers.
+    let head = label;
+    if (size && size.kind !== 'circle') {
+      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': 'Link the length' });
+      const sync = () => {
+        button.innerHTML = icon(edgeLinked ? 'link' : 'unlink');
+        button.setAttribute('aria-pressed', String(edgeLinked));
+        button.title = edgeLinked ? 'Linked: a new length stretches the object along the edge'
+          : 'Unlinked: a new length changes this edge alone, centered, and tapers the face nearer you';
+      };
+      button.addEventListener('click', () => {
+        edgeLinked = !edgeLinked;
+        sync();
+      });
+      syncs.push(sync);
+      sync();
+      head = h('div', { class: 'icard-head' }, label, button);
+    }
+    return [h('section', { class: 'icard icard-top' }, head,
       length,
       segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
       liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];

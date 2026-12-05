@@ -118,6 +118,10 @@ Entry point: `tools/panphy3d.html`.
   is drawn over it as a draft until the knob is let go. Knobs nearer than 20 px on the screen are
   hidden, corners winning over sides (`crowd` in `js/handles.js`), and the chips sit beside the
   drawing, clear of them (`besideKnobs`).
+- An edge's Length moves the flat face at its end (`resizeLine` in the kernel). With its link button
+  off (`edgeLinked`) it tapers instead (`taperLine`): the edge changes by half at each end, the face
+  it borders that faces the camera (`taper`, a direction to the viewer) becomes a symmetric
+  trapezoid, and each end face tilts about its far side.
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
   along the outline), `taper` and `axis` (it is beside a Revolve axis). Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
   `bulges`, how far each side bows out to the right of its way), `free` (one smooth loop, or

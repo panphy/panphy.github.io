@@ -611,6 +611,53 @@ export function createKernel(r, { font } = {}) {
     return best.dist > 0 ? base.fuse(tool) : base.cut(tool);
   }
 
+  // A straight edge made longer or shorter on its own, kept centered over the edge across the face
+  // it shares with the viewer: that face becomes a symmetric trapezoid, and the flat face at each
+  // end of the edge tilts about its far side, so only what lies along the edge changes. toward:
+  // a direction from the edge to the viewer, which chooses the face.
+  function taperLine(base, target, value, toward) {
+    const a = tuple(target.startPoint);
+    const b = tuple(target.endPoint);
+    const length = len(sub(b, a));
+    const d = mul(sub(b, a), 1 / length);
+    const planar = (face) => String(face.geomType) === 'PLANE';
+    const sides = base.faces.filter((face) => planar(face) && face.edges.some((edge) => edge.isSame(target)));
+    if (!sides.length) throw new Error('NO_TAPER');
+    const facing = sides.map((face) => ({ face, n: tuple(face.normalAt()) })).sort((p, q) => dot(q.n, toward) - dot(p.n, toward))[0];
+    const n = facing.n;
+    // Across the face, from the edge into it.
+    let w = unit(cross(n, d));
+    if (dot(sub(tuple(facing.face.center), a), w) < 0) w = mul(w, -1);
+    const corners = (face) => face.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+    // The flat face square to the edge at each end, found before anything changes.
+    const ends = [[b, d], [a, mul(d, -1)]].map(([at, out]) => {
+      const face = base.faces.find((one) => planar(one) && dot(tuple(one.normalAt()), out) > 1 - TIGHT && corners(one).some((p) => len(sub(p, at)) < TIGHT));
+      if (!face) throw new Error('NO_TAPER');
+      const reach = Math.max(...corners(face).map((p) => dot(sub(p, at), w)));
+      if (reach < TIGHT) throw new Error('NO_TAPER');
+      return { face, at, out, reach };
+    });
+    const half = (value - length) / 2;
+    const box = base.boundingBox.bounds;
+    const size = 4 * len(sub(box[1], box[0])) + 4 * Math.abs(half) + 10;
+    let out = base;
+    for (const { face, at, out: way, reach } of ends) {
+      // The face tilts about the line across it, furthest from the edge, so the edge's end moves
+      // by half the change.
+      const hinge = add(at, mul(w, reach));
+      const moved = add(at, mul(way, half));
+      let m = unit(cross(n, sub(moved, hinge)));
+      if (dot(m, way) < 0) m = mul(m, -1);
+      if (half > 0) out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(mul(way, half))));
+      // What lies beyond the tilted face, within the prism of the face it replaces.
+      const prism = r.basicFaceExtrusion(face, new r.Vector(mul(way, Math.max(half, 0) + 1)))
+        .fuse(r.basicFaceExtrusion(face, new r.Vector(mul(way, -(Math.abs(half) + 1)))));
+      const beyond = r.drawRectangle(size, size).sketchOnPlane(new r.Plane(hinge, n, m)).extrude(size);
+      out = out.cut(prism.intersect(beyond));
+    }
+    return tidy(out);
+  }
+
   // A round edge gets its radius when it is the rim of a plain round post or hole: a full
   // cylinder between two flat faces.
   function resizeCircle(base, target, value) {
@@ -889,10 +936,12 @@ export function createKernel(r, { font } = {}) {
     },
 
     // The exact length of a straight edge, or the radius of a round one.
-    resizeEdge({ key, edge, value }) {
+    // taper: change the edge alone, toward the viewer (see taperLine), rather than move a face.
+    resizeEdge({ key, edge, value, taper = null }) {
       const base = get(key);
       const target = base.edges[edge];
       const kind = String(target.geomType);
+      if (kind === 'LINE' && taper) return emit(taperLine(base, target, value, taper));
       if (kind === 'LINE') return emit(resizeLine(base, target, value));
       if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
       throw new Error('NO_RESIZE');
