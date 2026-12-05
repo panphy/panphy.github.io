@@ -47,6 +47,37 @@ export function fromPlane(plane, u, v) {
 
 // ---------- Flat outlines ----------
 
+// Points along the smooth open curve through pts, four to a span, from the first point up to but
+// not including the last. The ends carry on straight, as the kernel's fitted curve does.
+function smoothOpen(pts) {
+  const n = pts.length;
+  const at = (i) => (i < 0 ? pts[0].map((v, c) => 2 * v - pts[1][c]) : i >= n ? pts[n - 1].map((v, c) => 2 * v - pts[n - 2][c]) : pts[i]);
+  const out = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 4;
+      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
+    }
+  }
+  return out;
+}
+
+// A freehand outline with straight sides: runs are its curved stretches, [first, last] index, and
+// every other side, the one from the last point back to the first included, is straight.
+function mixedLoop(pts, runs) {
+  const curves = new Map(runs.map(([from, to]) => [from, to]));
+  const out = [];
+  for (let i = 0; i < pts.length;) {
+    const to = curves.get(i);
+    if (to > i) {
+      out.push(...smoothOpen(pts.slice(i, to + 1)));
+      i = to;
+    } else out.push(pts[i++]);
+  }
+  return out;
+}
+
 // Points along the smooth closed curve through pts, four to a span. It is drawn in place of the
 // spline the kernel fits through the same points, which it follows closely.
 function smoothLoop(pts) {
@@ -129,7 +160,8 @@ export function outline2d(profile) {
   if (profile.kind === 'text' || profile.kind === 'shape') return [];
   const { pts } = profile;
   if (profile.kind === 'poly' && profile.bulges) return pts.flatMap((p, i) => sidePoints(p, pts[(i + 1) % pts.length], profile.bulges[i]));
-  return profile.kind === 'free' ? smoothLoop(pts) : pts;
+  if (profile.kind === 'free') return profile.runs ? mixedLoop(pts, profile.runs) : smoothLoop(pts);
+  return pts;
 }
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The

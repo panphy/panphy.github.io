@@ -260,7 +260,25 @@ export function createKernel(r, { font } = {}) {
   // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside.
   function areasOf(profile, plane, wall) {
     let areas;
-    if (profile.kind === 'free') areas = [{ outer: r.assembleWire([smoothCurve(profile.pts.map(placeOn(plane)))]), holes: [] }];
+    if (profile.kind === 'free' && profile.runs) {
+      // Curved stretches between straight sides: runs give each stretch's [first, last] point, and
+      // every other side, the one back to the first point included, is a line.
+      const pts = profile.pts.map(placeOn(plane));
+      const curves = new Map(profile.runs.map(([from, to]) => [from, to]));
+      const edges = [];
+      const line = (a, b) => {
+        if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > TIGHT) edges.push(r.makeLine(a, b));
+      };
+      for (let i = 0; i + 1 < pts.length;) {
+        const to = curves.get(i);
+        if (to > i) {
+          edges.push(smoothCurve(pts.slice(i, to + 1), false));
+          i = to;
+        } else line(pts[i], pts[++i]);
+      }
+      line(pts[pts.length - 1], pts[0]);
+      areas = [{ outer: r.assembleWire(edges), holes: [] }];
+    } else if (profile.kind === 'free') areas = [{ outer: r.assembleWire([smoothCurve(profile.pts.map(placeOn(plane)))]), holes: [] }];
     else if (profile.kind === 'shape') {
       const wire = (loop) => loopDrawing(loop).sketchOnPlane(planeOf(plane)).wire;
       areas = profile.parts.map((part) => ({ outer: wire(part.outer), holes: part.holes.map(wire) }));
