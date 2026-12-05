@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -296,6 +296,21 @@ async function loft() {
   await capture('loft');
 }
 
+// The reference: the Ruler from the center of a post's top to a corner of a box beside it.
+async function measure() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Cylinder');
+  await press('.part', 'Box');
+  await press('#btn-home');
+  await idle();
+  await key('Escape');
+  await press('#btn-ruler');
+  await clickAt(565, 469);
+  await clickAt(715, 472);
+  await capture('measure');
+}
+
 try {
   await connect();
   await send('Page.enable');
@@ -309,6 +324,7 @@ try {
   if (!only || only === 'tag') await tag();
   if (!only || only === 'pot') await pot();
   if (!only || only === 'loft') await loft();
+  if (!only || only === 'measure') await measure();
 } finally {
   try { ws && ws.close(); } catch (e) {}
   chrome.kill();

@@ -748,6 +748,55 @@ export function edgeMeasure(mesh, edge) {
   return round ? { kind: 'circle', value: radius, center } : null;
 }
 
+// A round edge, whole or an arc: { center, radius, whole }, or null for any other edge. Read from
+// the display mesh, whose points lie on the curve.
+export function roundEdge(mesh, edge) {
+  const start = mesh.edgeGroups[edge * 2];
+  const count = mesh.edgeGroups[edge * 2 + 1];
+  if (count < 6) return null;
+  const pts = [at(mesh.edgeLines, start)];
+  for (let i = start + 1; i < start + count; i += 2) pts.push(at(mesh.edgeLines, i));
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  const a = sub(pts[Math.floor(pts.length / 3)], first);
+  const b = sub(pts[Math.floor((pts.length * 2) / 3)], first);
+  const n = cross(a, b);
+  if (dot(n, n) < 1e-12) return null;
+  const center = add(first, mul(cross(sub(mul(b, dot(a, a)), mul(a, dot(b, b))), n), 1 / (2 * dot(n, n))));
+  const radius = len(sub(first, center));
+  const axis = unit(n);
+  const slack = 1e-3 + radius * 1e-4;
+  if (!pts.every((p) => Math.abs(len(sub(p, center)) - radius) < slack && Math.abs(dot(sub(p, center), axis)) < slack)) return null;
+  return { center, radius, whole: len(sub(last, first)) < slack };
+}
+
+// The points a ruler's end snaps to on a mesh, in order of preference: its corners, the middles of
+// its straight edges and the centers of its round ones. Worked out once per mesh.
+const snapsOf = new WeakMap();
+export function snapPoints(mesh) {
+  let found = snapsOf.get(mesh);
+  if (found) return found;
+  const corners = [];
+  const middles = [];
+  const centers = [];
+  const add1 = (list, p) => { if (!list.some((q) => len(sub(p, q)) < 1e-4)) list.push(p); };
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+    if (isSeam(mesh, e)) continue;
+    const start = mesh.edgeGroups[e * 2];
+    const end = start + mesh.edgeGroups[e * 2 + 1] - 1;
+    const round = roundEdge(mesh, e);
+    if (round) add1(centers, round.center);
+    if (round && round.whole) continue;
+    add1(corners, at(mesh.edgeLines, start));
+    add1(corners, at(mesh.edgeLines, end));
+    const size = edgeMeasure(mesh, e);
+    if (size && size.kind === 'line') add1(middles, mul(add(at(mesh.edgeLines, start), at(mesh.edgeLines, end)), 0.5));
+  }
+  found = [...corners.map((p) => ({ p, kind: 'corner' })), ...middles.map((p) => ({ p, kind: 'middle' })), ...centers.map((p) => ({ p, kind: 'center' }))];
+  snapsOf.set(mesh, found);
+  return found;
+}
+
 // The flat face of a mesh that lies in a plane and holds the plane's point uv, or -1.
 export function faceAt(mesh, plane, uv) {
   const side = (p, q) => (q[0] - p[0]) * (uv[1] - p[1]) - (q[1] - p[1]) * (uv[0] - p[0]);

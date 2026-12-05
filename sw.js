@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-05T22:48:37Z';
+const BUILD_ID = '2026-12-05T23:17:06Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -227,6 +227,8 @@ const ASSETS_TO_CACHE = [
   '/tools/panphy3d/manual/pot-outline-light.webp',
   '/tools/panphy3d/manual/loft-dark.webp',
   '/tools/panphy3d/manual/loft-light.webp',
+  '/tools/panphy3d/manual/measure-dark.webp',
+  '/tools/panphy3d/manual/measure-light.webp',
   '/tools/panphy3d/manual/pot-pad-dark.webp',
   '/tools/panphy3d/manual/pot-pad-light.webp',
   '/tools/panphy3d/manual/pot-solid-dark.webp',

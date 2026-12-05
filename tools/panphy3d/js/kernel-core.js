@@ -983,6 +983,34 @@ export function createKernel(r, { font } = {}) {
       throw new Error('NO_RESIZE');
     },
 
+    // What a curved face measures, for the Ruler: { kind: 'diameter', value } for a whole round
+    // (a post, a hole, a ball), { kind: 'tube', value } for the tube of a whole ring, { kind:
+    // 'radius', value } for part of a round (a rounded edge or corner), or null for a face that is
+    // flat or has no single size. The kernel offers no torus,
+    // so a torus's tube is the circle through three points across it.
+    faceSize({ key, face }) {
+      const target = get(key).faces[face];
+      if (!target) return { result: null };
+      const kind = String(target.geomType);
+      const surface = new (r.getOC().BRepAdaptor_Surface)(target.wrapped, true);
+      try {
+        const whole = (from, to) => to - from > 2 * Math.PI - 1e-6;
+        const size = (round, radius) => ({ result: round ? { kind: 'diameter', value: radius * 2 } : { kind: 'radius', value: radius } });
+        const roundU = whole(surface.FirstUParameter(), surface.LastUParameter());
+        if (kind === 'CYLINDRE') return size(roundU, surface.Cylinder().Radius());
+        if (kind === 'SPHERE') return size(roundU, surface.Sphere().Radius());
+        if (kind === 'TORUS') {
+          const tube = circleThrough(...[0.15, 0.5, 0.85].map((v) => tuple(target.pointOnSurface(0.5, v))));
+          if (!tube) return { result: null };
+          if (whole(surface.FirstVParameter(), surface.LastVParameter())) return { result: { kind: 'tube', value: tube.radius * 2 } };
+          return size(false, tube.radius);
+        }
+        return { result: null };
+      } finally {
+        surface.delete();
+      }
+    },
+
     // fuse: all together. cut: the first minus the rest. intersect: what they all share.
     // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
     // nothing: both are refused (APART), since the others would be used up for nothing.
