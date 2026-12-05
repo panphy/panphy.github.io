@@ -74,6 +74,9 @@ h1 { margin: 0; font: 900 clamp(44px, 7vw, 96px)/.85 var(--display); letter-spac
   color: var(--card-ink); box-shadow: 7px 7px 0 var(--apricot);
 }
 .sheet.hl { box-shadow: 7px 7px 0 var(--hl); }
+.sheet { transition: transform .14s ease, box-shadow .14s ease; }
+.sheet:hover, .sheet:focus-within { transform: translate(-3px, -3px); box-shadow: 10px 10px 0 var(--apricot); }
+.sheet.hl:hover, .sheet.hl:focus-within { box-shadow: 10px 10px 0 var(--hl); }
 .where { display: grid; gap: 4px; align-self: start; padding-top: 4px; font: 600 .74rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--card-sub); }
 .where b { color: var(--teal-deep); font-size: .8rem; }
 .sheet.hl .where b { color: var(--hl-deep); }
@@ -101,7 +104,7 @@ footer a { display: inline-flex; align-items: center; gap: 8px; min-height: 48px
 footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .deck-link, .get a { transition: none; }
+  .deck-link, .get a, .sheet { transition: none; }
 }
 
 @media (max-width: 860px) {
