@@ -427,9 +427,115 @@ function updateHandles() {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
       const sketch = activeSketch();
       if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      list.push(...sketchKnobs());
     }
   }
   handles.set(list);
+}
+
+// ---------- Knobs on a drawing ----------
+
+// A selected drawing is reshaped by the knobs on its outline, and so is the shape in focus within
+// a combined drawing. Once it is being pulled into a solid its shape is settled.
+let knobDraft = null; // the drawing as a knob being dragged would leave it, for where its knobs go
+
+// What the knobs are on: the drawing, which of the drawings combined into it (or null), that
+// one's profile, and the box around what is scaled as a whole.
+function knobTarget() {
+  const s = state.sel;
+  if (s.type !== 'sketch' || liveValue() !== 0) return null;
+  const sketch = knobDraft || sketchOf(s.id);
+  if (!sketch) return null;
+  const part = sketch.profile.kind === 'combo' && s.part != null && sketch.profile.parts[s.part] ? s.part : null;
+  const profile = partProfile(sketch, part);
+  const rim = ['rect', 'circle', 'poly'].includes(profile.kind) ? [] : part == null ? G.rimOf(sketch) : G.outline2d(profile);
+  return { sketch, part, profile, box: rim.length ? G.box2d(rim) : null };
+}
+
+function sketchKnobs() {
+  const target = knobTarget();
+  if (!target) return [];
+  return G.profileKnobs(target.profile, target.box).map((knob) => ({ id: `k-${knob.id}`, kind: 'knob', origin: V(G.fromPlane(target.sketch.plane, ...knob.at)),
+    color: HANDLE_COLOR, radius: knob.side ? 4.5 : 6, hollow: Boolean(knob.side), crowd: true }));
+}
+
+// A drawing with a new profile for itself, or for one of the drawings combined into it.
+function withProfile(sketch, part, profile) {
+  if (part == null) return { ...sketch, profile };
+  return { ...sketch, profile: { ...sketch.profile, parts: sketch.profile.parts.map((one, j) => (j === part ? { ...one, profile } : one)) } };
+}
+
+// Dragging a knob: a side or a corner of a rectangle moves, and the far side stays; a circle or
+// an ellipse grows about its center; a corner of a polygon moves, and a side bends into an arc;
+// any other drawing is scaled from its far corner. In Snap steps, and worked out again by the
+// kernel, where that is needed, when the knob is let go.
+function knobGesture(handle) {
+  const target = knobTarget();
+  if (!target) return idleGesture();
+  const { sketch, part, profile: f, box } = target;
+  const id = handle.id.slice(2);
+  const scaled = id[0] === 'z';
+  // What the kernel draws (a wall, text, a combined drawing, the part beside the Revolve axis)
+  // cannot follow the knob, unless it is scaled whole: the new outline is drawn over it instead.
+  const over = part != null || (Boolean(sketch.shown) && !scaled);
+  let next = null; // the new profile, once the knob has changed it
+  let at = null;
+  handles.setActive(handle.id);
+  cursor('dragging');
+  const stop = () => {
+    knobDraft = null;
+    handles.setActive(null);
+    view.setDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  const size = (profile) => {
+    if (id[0] === 'b') {
+      const arc = G.arcOf(...sideOf(profile, Number(id.slice(1))), (profile.bulges || [])[Number(id.slice(1))]);
+      return arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight';
+    }
+    if (id[0] === 'p') {
+      // The lengths of the two sides that meet at the corner.
+      const n = profile.pts.length;
+      const i = Number(id.slice(1));
+      return `${[(i + n - 1) % n, i].map((k) => G.fmt(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} mm`;
+    }
+    return G.profileLabel(profile);
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box });
+      const where = () => ({ x: at.x, y: at.y - 40 });
+      if (change && change.crossed) return setLabel('The outline would cross itself', where, true);
+      next = !change ? null : change.scale ? G.scaledProfile(f, change.scale.k, change.scale.about) : patched(f, change.patch);
+      let shown = withProfile(sketch, part, next || f);
+      if (change && change.scale && part == null) {
+        const { k, about } = change.scale;
+        const grown = ([u, v]) => [about[0] + (u - about[0]) * k, about[1] + (v - about[1]) * k];
+        if (sketch.shown) shown = { ...shown, shown: sketch.shown.map((area) => ({ outer: area.outer.map(grown), holes: area.holes.map((hole) => hole.map(grown)) })) };
+        setLabel(`${G.fmt((box[2] - box[0]) * k, 1)} × ${G.fmt((box[3] - box[1]) * k, 1)} mm`, where);
+      } else setLabel(size(next || f), where);
+      knobDraft = shown;
+      if (over) view.setDraft(next ? { plane: sketch.plane, profile: next } : null);
+      else view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shown : k)), [sketch.id]);
+      updateHandles();
+    },
+    end() {
+      stop();
+      if (!next) return refresh();
+      // A polygon is kept counterclockwise, as it is when it is drawn.
+      const turned = next.kind === 'poly' && G.polygonArea(G.outline2d(next)) < 0 ? G.reversedLoop(next) : null;
+      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : next));
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  };
 }
 
 // The number shown beside what is being dragged.
@@ -755,6 +861,22 @@ function besideHandle(item, el) {
   floatAt(el, at.x - dx * reach - w / 2, at.y - dy * reach - height / 2);
 }
 
+// Puts an element beside a drawing that has knobs on its outline, clear of them: to its right, or
+// to its left where there is no room. Says whether there was room on either side.
+function besideKnobs(el) {
+  const at = handles.items().filter((it) => it.id.startsWith('k-')).map((it) => view.toScreen(it.origin)).filter((p) => !p.behind);
+  if (!at.length) return false;
+  const xs = at.map((p) => p.x);
+  const ys = at.map((p) => p.y);
+  const w = el.offsetWidth;
+  const right = Math.max(...xs) + 26;
+  const left = Math.min(...xs) - 26 - w;
+  if (right + w > view.size.w - 8 && left < 8) return false;
+  floatAt(el, right + w <= view.size.w - 8 ? right : left, (Math.min(...ys) + Math.max(...ys)) / 2 - el.offsetHeight / 2);
+  return true;
+}
+const besideShape = (item, el) => besideKnobs(el) || besideHandle(item, el);
+
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
 function placeValues() {
   placeBusy();
@@ -776,8 +898,8 @@ function placeValues() {
   const chips = $('dims');
   if (!item && !spun && numpad.isOpen()) numpad.close();
   chips.hidden = !(item || spun) || !dims.length || Boolean(label.text) || numpad.isOpen();
-  if (item && !chips.hidden) besideHandle(item, chips);
-  if (item && numpad.isOpen()) besideHandle(item, $('numpad'));
+  if (item && !chips.hidden) besideShape(item, chips);
+  if (item && numpad.isOpen()) besideShape(item, $('numpad'));
   if (spun) {
     const box = G.box2d(G.rimOf(spun));
     const corner = view.toScreen(V(G.fromPlane(spun.plane, box[2], box[3])));
@@ -2178,7 +2300,7 @@ function strokeGesture(start, touch) {
     }
     const closes = closesAt(shape.arc ? shape.held : last, joined);
     if (closes) to = head;
-    if (revolve) bulge = bendBeside(from, to, bulge);
+    if (revolve) bulge = G.bulgeBeside(from, to, bulge);
     return { from, to, bulge, closes };
   };
   const show = () => {
@@ -2312,19 +2434,6 @@ function freeLoop({ plane, host }, loop, px) {
   if (Math.abs(area) < (20 * px) ** 2) return toast('Draw a larger outline.');
   if (G.crossesItself(pts)) return toast('The outline crosses itself.');
   return addSketch(plane, { kind: 'free', pts: area > 0 ? pts : pts.reverse() }, host, state.revolve ? { axis: true } : {});
-}
-
-// How far a side beside the Revolve axis can bow: no further than the axis and the bed let it.
-function bendBeside(from, to, bulge) {
-  const inside = (h) => G.sidePoints(from, to, h).every((p) => p[0] > -1e-9 && p[1] > -1e-9);
-  if (!bulge || inside(bulge)) return bulge;
-  let low = 0;
-  for (let k = 0, high = bulge; k < 14; k++) {
-    const mid = (low + high) / 2;
-    if (inside(mid)) low = mid;
-    else high = mid;
-  }
-  return low;
 }
 
 // Where the line through a and b, on either side of the Revolve axis, meets it.
@@ -2484,7 +2593,7 @@ function bendGesture(i) {
       at = pos;
       const pull = (to[0] - (a[0] + b[0]) / 2) * right[0] + (to[1] - (a[1] + b[1]) / 2) * right[1];
       const half = Math.max(-chord / 2, Math.min(chord / 2, G.snapTo(pull, state.snap)));
-      const bulge = poly.revolve ? bendBeside(a, b, half) : half;
+      const bulge = poly.revolve ? G.bulgeBeside(a, b, half) : half;
       set(bulge);
       const arc = G.arcOf(a, b, bulge);
       setLabel(arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight', () => ({ x: at.x, y: at.y - 34 }));
@@ -2822,7 +2931,7 @@ function startGesture(pos, event) {
 // around.
 function promote(pending) {
   const handle = pending.handle;
-  if (handle && handle.kind === 'knob') return cutEndGesture(handle.id.slice(-1));
+  if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
