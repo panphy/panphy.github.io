@@ -3505,11 +3505,14 @@ const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4', 'is
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
+  const before = bar.className;
   bar.classList.remove(...FOLDS);
   for (const level of FOLDS) {
     if (tops() <= 1) break;
     bar.classList.add(level);
   }
+  // More holds Loft only once it is folded, so whether More can open may have changed.
+  if (bar.className !== before) updateChrome();
 }
 
 // Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
