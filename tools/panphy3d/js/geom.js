@@ -285,7 +285,9 @@ function evenly(pts, n, closed) {
 }
 
 // Fit an open stroke to a chord or a circular arc. Reject loops, reversals and
-// compound bends so a pause inside a more elaborate outline preserves the ink.
+// compound bends so a pause inside a more elaborate outline preserves the ink. A hand-drawn line
+// wanders a little more than an arc's points stray from their circle, so it is taken as straight
+// unless it bows by more than about 7% of its length.
 export function strokeShape(raw, px) {
   const a = raw[0], b = raw[raw.length - 1];
   const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -302,7 +304,7 @@ export function strokeShape(raw, px) {
     if (along < furthest - tolerance || along > chord + tolerance) return null;
     furthest = Math.max(furthest, along);
   }
-  if (Math.abs(bulge) <= tolerance) return { a, b, right, chord, bulge: 0 };
+  if (Math.abs(bulge) <= Math.max(6 * px, chord * 0.07)) return { a, b, right, chord, bulge: 0 };
   if (Math.abs(bulge) > chord / 2 + tolerance) return null;
   const { center, radius } = arcOf(a, b, bulge);
   if (samples.some(([x, y]) => Math.abs(Math.hypot(x - center[0], y - center[1]) - radius) > tolerance)) return null;

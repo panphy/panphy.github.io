@@ -1854,11 +1854,13 @@ function strokeGesture(start, touch) {
     const { a, b, right, chord, bulge } = shape;
     if (bulge) {
       const drag = (at[0] - b[0]) * right[0] + (at[1] - b[1]) * right[1];
-      shape.bend = Math.max(-chord / 2, Math.min(chord / 2, bulge + drag));
-      ink = [...G.sidePoints(a, b, shape.bend), b];
+      const bend = Math.max(-chord / 2, Math.min(chord / 2, bulge + drag));
+      // Dragged nearly flat, the curve clicks to a straight side.
+      shape.bend = Math.abs(bend) < Math.max(8 * px, chord * 0.04) ? 0 : bend;
+      ink = shape.bend ? [...G.sidePoints(a, b, shape.bend), b] : [a, b];
     } else ink = [a, at];
     draft();
-    setLabel(bulge ? 'Curve' : 'Straight', () => ({ x: last.x, y: last.y - 34 }));
+    setLabel(bulge && shape.bend ? 'Curve' : 'Straight', () => ({ x: last.x, y: last.y - 34 }));
   };
   const stop = () => {
     clearTimeout(pause);
