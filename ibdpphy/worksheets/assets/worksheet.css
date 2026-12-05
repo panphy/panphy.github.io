@@ -18,8 +18,8 @@ sup, sub { line-height: 0; font-size: 0.72em; }
 .nuc > span { display: block; }
 .eq { text-align: center; margin: 3mm 0 3mm; }
 .opt-table { border-collapse: collapse; margin: 3mm 0 0; }
-.opt-table th { font-weight: normal; text-align: center; padding: 0 0 2mm; min-width: 26mm; }
-.opt-table td { text-align: center; padding: 1.3mm 0; }
+.opt-table th { font-weight: normal; text-align: center; padding: 0 2.5mm 2mm; min-width: 26mm; }
+.opt-table td { text-align: center; padding: 1.3mm 2.5mm; }
 .opt-table td:first-child, .opt-table th:first-child { text-align: left; min-width: 8.5mm; width: 8.5mm; }
 .opt-table td:first-child b { font-size: 9.5pt; }
 .data-table { border-collapse: collapse; margin: 3mm auto 4mm; }

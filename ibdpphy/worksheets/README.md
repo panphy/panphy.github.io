@@ -15,7 +15,7 @@ Printed practice worksheets in the IB style, one for each part of a teaching dec
 ## Rules
 
 - **Scope.** A worksheet covers one part of a deck, the slides between two tinted section slides, and nothing beyond it. A part too thin to fill a sheet of its own, with about ten content slides or fewer, joins the part next to it. Name the deck, parts and slides in the comment at the top of the sheet file. Leave HL slides out of a sheet for SL + HL parts; an HL-only part gets its own sheet with `level: 'HL'` in `list.js`.
-- **Length.** Practice for students to work through in their own time: about 70–80 marks. Show no time allowed: leave `minutes` out. Section A has about 18 multiple-choice questions and Section B 6–8 structured questions, varied in context and in skill (calculation, explanation, graphs and data, sketching), covering every idea in the part. Section C, Challenge, starts on a new page with 2–3 harder questions in the Paper 2 style (about 15–20 marks): unfamiliar contexts where students build the model, fewer stepping-stone parts, ideas joined across the part, and data, uncertainty or the limits of a model.
+- **Length.** Practice for students to work through in their own time: about 90–105 marks in all. Show no time allowed: leave `minutes` out. Section A has about 18 multiple-choice questions and Section B 8–9 structured questions (about 55–65 marks), varied in context and in skill (calculation, explanation, graphs and data, sketching), covering every idea in the part. Section C, Challenge, starts on a new page with 2–3 harder questions in the Paper 2 style (about 15–20 marks): unfamiliar contexts where students build the model, fewer stepping-stone parts, ideas joined across the part, and data, uncertainty or the limits of a model.
 - **IB style.** Section A is multiple choice in the Paper 1A style: four options, 1 mark each. Section B is structured questions in the Paper 1B and Paper 2 style. Use IB command terms (state, outline, calculate, determine, show that, explain) and give each part its marks.
 - **Fresh questions.** Don't reuse the deck's worked examples or Quick checks. Use new contexts and numbers, check every answer with a short script, and mark error carried forward in later parts.
 - **House rules for ibdpphy.**
@@ -50,10 +50,10 @@ It calls `Worksheet({ ... })`. Top level:
 | Field | Use |
 |---|---|
 | `header` | Running head: `DP Physics` |
-| `kind` | Right of the running head, default "Worksheet"; the deck worksheets use "Practice" |
+| `kind` | Right of the running head, default "Worksheet"; the deck worksheets use "Practice", and HL sheets "HL Practice" (with `level: 'HL'` in `list.js`) |
 | `title` | Shown on the first page |
 | `file` | PDF name, without `.pdf` |
-| `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Practice` |
+| `footer` | Footer text before the copyright, such as `Momentum and Collisions, DP Physics: Practice` (`… HL Practice` on an HL sheet) |
 | `endLabel` | Default "End of worksheet" |
 | `minutes` | Optional time allowed, shown on the first page; the deck worksheets leave it out |
 | `instructions` | Paragraphs |
