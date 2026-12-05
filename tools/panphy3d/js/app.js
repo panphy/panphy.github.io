@@ -2261,11 +2261,37 @@ function drawGesture(start, touch) {
   }
   let profile = null;
   let at = start;
-  return {
+  // A rectangle is a square while Shift is held, or, by touch, when the finger rests before it
+  // moves off. Shift pressed or let go without moving redraws it.
+  let shift = false;
+  let held = false;
+  let wandered = 0;
+  let gesture = null;
+  const holdTimer = tool === 'rect' && touch ? setTimeout(() => {
+    if (wandered >= 9) return;
+    held = true;
+    setLabel('Square', () => ({ x: at.x, y: at.y - 34 }));
+  }, HOLD_MS) : 0;
+  const onKey = (event) => {
+    if (event.key !== 'Shift' || shift === event.shiftKey) return;
+    shift = event.shiftKey;
+    if (at !== start || profile) gesture.move(at);
+  };
+  if (tool === 'rect') {
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+  }
+  gesture = {
     type: 'draw',
-    move(pos) {
+    move(pos, event) {
+      if (event) shift = event.shiftKey;
+      wandered = Math.max(wandered, Math.hypot(pos.x - start.x, pos.y - start.y));
       let b = planeUV(plane, pos);
       if (!b) return;
+      if (tool === 'rect' && (shift || held)) {
+        const side = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+        b = [a[0] + (b[0] < a[0] ? -side : side), a[1] + (b[1] < a[1] ? -side : side)];
+      }
       if (revolve) b = beside(b);
       at = pos;
       if (tool === 'rect') {
@@ -2294,10 +2320,14 @@ function drawGesture(start, touch) {
       addSketch(plane, profile, host, revolve ? { axis: true } : {});
     },
     cancel() {
+      clearTimeout(holdTimer);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
       view.setDraft(null);
       setLabel(null);
     }
   };
+  return gesture;
 }
 
 let strokeEnded = -Infinity; // when the last stroke ended
