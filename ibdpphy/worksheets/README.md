@@ -1,6 +1,6 @@
 # DP Physics worksheets
 
-Printed practice worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers at the end and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a Worksheets pill under its card on the hub.
+Printed practice worksheets in the IB style, one for each part of a teaching deck, each built from one file in `sheets/` into `pdf/`. Every PDF puts the answers at the end and is published 2-up only, two A4 pages per landscape A4 sheet, to save paper and ink. Each deck with worksheets has a page listing them, linked from a worksheets tab joined to the bottom of its card on the hub.
 
 | Path | Use |
 |---|---|
@@ -40,7 +40,7 @@ Printed practice worksheets in the IB style, one for each part of a teaching dec
 2. Open `worksheet.html?sheet=<name>` in Chrome to check the pages.
 3. From this folder, run `node build.mjs <name>`. Run it with no name to rebuild every sheet. Build on a Mac, because the PDFs embed Arial.
 4. Look at every page of the PDF (preview the A4 pages at `worksheet.html?sheet=<name>`).
-5. Add the sheet to `list.js`. For a deck's first sheet, copy a deck page folder (such as `a1-kinematics/`), change its deck, code and title, and wrap the deck's card on `ibdpphy/index.html` in a `unit` with a `sheets-link` pill, as A.1's is.
+5. Add the sheet to `list.js`. For a deck's first sheet, copy a deck page folder (such as `a1-kinematics/`), change its deck, code and title, and wrap the deck's card on `ibdpphy/index.html` in a `unit` with a `sheets-tab` link (add `hl` for an HL-only deck), as A.1's is. Keep the tab's worksheet count in step with `list.js`.
 6. Commit the sheet file, the PDF and the list.
 
 ## The sheet file
