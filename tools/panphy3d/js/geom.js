@@ -266,6 +266,40 @@ export function profileLabel(profile) {
   return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
 }
 
+// A rectangle, circle or ellipse drawn beside the Revolve axis (at u = 0, with the bed at v = 0),
+// kept on its own side of the axis and above the bed: a round shape is no wider than the axis
+// lets it be, and is lifted to stand on the bed.
+export function axisShape(profile) {
+  if (profile.kind !== 'circle') return profile;
+  const round = !profile.ry || profile.ry === profile.r;
+  const r = profile.cx > 0 ? Math.min(profile.r, profile.cx) : profile.r;
+  const ry = round ? r : profile.ry;
+  return { kind: 'circle', cx: profile.cx, cy: Math.max(profile.cy, ry), r, ...(round ? {} : { ry }) };
+}
+
+// The outline that such a shape gives the Revolve tool: { pts, closed, smooth, bulges }, as [distance
+// from the axis, height]. A shape on the axis is half an outline, from the axis back to it; one
+// clear of the axis is a ring, whose first point comes again at its end.
+export function spunOutline(profile) {
+  if (profile.kind === 'rect') {
+    const [u0, u1] = [Math.max(0, profile.cx - profile.w / 2), profile.cx + profile.w / 2];
+    const [v0, v1] = [profile.cy - profile.h / 2, profile.cy + profile.h / 2];
+    const pts = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    return u0 < 1e-9 ? { pts, closed: false, smooth: false, bulges: [] } : { pts: [...pts, pts[0]], closed: true, smooth: false, bulges: [] };
+  }
+  const { cx, cy, r } = profile;
+  const onAxis = cx < 1e-9;
+  if (!profile.ry) {
+    return onAxis
+      ? { pts: [[0, cy - r], [0, cy + r]], closed: false, smooth: false, bulges: [r, 0] }
+      : { pts: [[cx - r, cy], [cx + r, cy], [cx - r, cy]], closed: true, smooth: false, bulges: [r, r, 0] };
+  }
+  const at = (t) => [cx + r * Math.sin(t), cy - profile.ry * Math.cos(t)].map((v) => Math.round(v * 1000) / 1000);
+  return onAxis
+    ? { pts: Array.from({ length: 25 }, (_, k) => (k % 24 ? at((k / 24) * Math.PI) : [0, cy + (k ? 1 : -1) * profile.ry])), closed: false, smooth: true, bulges: [] }
+    : { pts: Array.from({ length: 32 }, (_, k) => at((k / 32) * 2 * Math.PI)), closed: true, smooth: true, bulges: [] };
+}
+
 // ---------- Freehand strokes ----------
 
 export function pathLength(pts, closed) {
