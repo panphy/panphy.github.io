@@ -245,8 +245,8 @@ async function tag() {
   await capture('text');
 
   // Merge the letters into the tag: a tap on the tag's top, clear of the letters.
+  await clickAt(c.x + 180, c.y + 70, 8);
   await press('#btn-merge');
-  await clickAt(c.x + 180, c.y + 70);
   await evaluate(`(() => { const t = document.querySelector('.insp-title'); t.focus(); t.select(); return true; })()`);
   await enter('Tag');
   await key('Escape');

@@ -86,7 +86,7 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | poly | free | revolve | pick-merge | pick-subtract | pick-intersect | pick-hollow
+  tool: 'select', // select | rect | circle | poly | free | revolve | pick-hollow
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -1347,7 +1347,7 @@ function remove() {
   });
 }
 
-// Merge, subtract or intersect: the first body is kept and takes the result.
+// Merge, subtract or intersect the selected objects: the first is kept and takes the result.
 function combine(kind, ids) {
   return run(async () => {
     endLive();
@@ -1363,6 +1363,9 @@ function combine(kind, ids) {
     }
     const [first, ...rest] = list;
     const gone = new Set(rest.map((b) => b.id));
+    // Select several has done its work: left on, the next tap would take the object out of the
+    // selection in place of selecting one of its faces.
+    state.multi = false;
     state.sel = { type: 'bodies', ids: [first.id] };
     const doc = withBody(state.doc, first.id, { key: mesh.key, prim: null });
     // Drawings on the objects that were taken in now belong to the one that is kept.
@@ -1370,7 +1373,7 @@ function combine(kind, ids) {
   });
 }
 
-// Drawings on one flat surface become one: the first takes the others in (merge), loses where
+// The selected drawings, on one flat surface, become one: the first takes the others in (merge), loses where
 // they are (subtract), or keeps only where they all are (intersect). The parts are kept, each
 // with its own sizes, so they can still be changed, or separated again.
 function combineSketches(kind, ids) {
@@ -1399,8 +1402,8 @@ function combineSketches(kind, ids) {
       return toast(kind === 'intersect' ? 'These drawings do not overlap.' : 'Nothing would be left.');
     }
     const gone = new Set(others.map((k) => k.id));
-    // Select several has done its work: left on, the next tap would take the new drawing out of
-    // the selection in place of bringing one of its shapes into focus.
+    // Left on, Select several would have the next tap take the new drawing out of the selection
+    // in place of bringing one of its shapes into focus.
     state.multi = false;
     state.sel = { type: 'sketch', id: a.id };
     setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => !gone.has(k.id)).map((k) => (k.id === a.id ? next : k)) });
@@ -1423,11 +1426,11 @@ function separateSketch(id) {
   });
 }
 
+// Merge, Subtract and Intersect act on what is selected: two objects or more, or two drawings or more.
 function boolButton(kind) {
   const ids = selectedIds();
   if (ids.length >= 2) combine(kind, ids);
   else if (state.sel.type === 'sketches') combineSketches(kind, state.sel.ids);
-  else if (ids.length === 1 || state.sel.type === 'sketch') setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
 }
 
 function setColor(id, color) {
@@ -1871,13 +1874,6 @@ function targetAt(x, y, touch, additive) {
   return NONE;
 }
 
-// The drawing under the pointer other than the given one, unless an object is in front of it:
-// what a tap would combine the given drawing with.
-function otherSketchAt(pos, id, hit = view.pick(pos.x, pos.y)) {
-  const sketch = view.pickSketch(pos.x, pos.y, id);
-  return sketch && !(hit && hit.distance < sketch.distance - 0.1) ? sketch.id : null;
-}
-
 // The selection of the face of a body that a pick hit.
 function faceSel(b, hit) {
   const point = hit.point.toArray();
@@ -1886,25 +1882,14 @@ function faceSel(b, hit) {
 
 function tap(pos, touch, shift) {
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
-  if (state.tool.startsWith('pick-')) {
-    const kind = state.tool.slice(5);
+  if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
-    const first = state.sel.type === 'sketch' ? state.sel.id : null;
-    const other = first == null ? null : otherSketchAt(pos, first, hit);
     setTool('select');
-    if (first != null) {
-      if (other != null) combineSketches(kind, [first, other]);
-      return undefined;
-    }
-    if (kind === 'hollow') {
-      const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
-      if (!b) return undefined;
-      select(faceSel(b, hit));
-      openHollowPad();
-      return undefined;
-    }
-    if (hit && ids.length && !ids.includes(hit.id)) combine(kind, [...ids, hit.id]);
+    const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+    if (!b) return undefined;
+    select(faceSel(b, hit));
+    openHollowPad();
     return undefined;
   }
   if (state.tool !== 'select') return undefined;
@@ -2987,11 +2972,6 @@ function showHover() {
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
-  } else if (state.tool.startsWith('pick-') && state.sel.type === 'sketch') {
-    if (otherSketchAt(hoverPos, state.sel.id) != null) shape = 'pointer';
-  } else if (state.tool.startsWith('pick-')) {
-    const hit = view.pick(x, y);
-    if (hit && !selectedIds().includes(hit.id)) { key = `b${hit.id}`; mark = { body: hit.id }; shape = 'pointer'; }
   } else shape = 'draw';
   cursor(shape);
   if (key !== hoverKey) {
@@ -4149,15 +4129,12 @@ function toolHint() {
       }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
-    case 'pick-merge': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to merge with.`;
-    case 'pick-subtract': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to cut away.`;
-    case 'pick-intersect': return `Tap the ${s.type === 'sketch' ? 'drawing' : 'object'} to intersect with.`;
     case 'pick-hollow': return 'Tap the face to leave open.';
     default:
   }
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
-  if (s.type === 'bodies') return `${s.ids.length} objects selected`;
+  if (s.type === 'bodies') return `${s.ids.length} objects selected: Merge, Subtract or Intersect makes one of them.`;
   if (s.type === 'sketches') return `${s.ids.length} drawings selected: Merge, Subtract or Intersect makes one of them.`;
   if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
@@ -4178,17 +4155,11 @@ try { introHidden = localStorage.getItem(INTRO_KEY) === '1'; } catch { /* shown 
 
 function updateChrome() {
   const ids = selectedIds();
-  const many = state.doc.bodies.length >= 2;
   $('btn-undo').disabled = !state.ready || state.at <= 0;
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
-  // A drawing can be combined with another drawing, as an object can with another object.
-  const drawn = state.sel.type === 'sketches' || (state.sel.type === 'sketch' && liveValue() === 0 && state.doc.sketches.length >= 2);
-  for (const kind of Object.keys(BOOL_OPS)) {
-    const button = $(`btn-${kind}`);
-    button.disabled = !((ids.length >= 1 && many) || drawn);
-    button.setAttribute('aria-pressed', String(state.tool === `pick-${kind}`));
-  }
+  // Two objects or more are combined, or two drawings or more.
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
   $('btn-duplicate').disabled = !ids.length;
   $('btn-mirror').disabled = !ids.length;
   $('btn-turn').disabled = !ids.length;
@@ -4215,7 +4186,7 @@ function updateChrome() {
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
-  if (state.tool !== 'select') cursor(state.tool.startsWith('pick-') ? 'pointer' : 'draw');
+  if (state.tool !== 'select') cursor(state.tool === 'pick-hollow' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
