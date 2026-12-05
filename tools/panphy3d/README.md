@@ -148,6 +148,11 @@ Entry point: `tools/panphy3d.html`.
   more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
   on another object's flat top, and overhangs too short to matter. They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
+- The Ruler (`rulerPoint` and `rulerTap` in `js/app.js`) changes nothing in the document. Its ends
+  snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
+  reads from the display mesh, then to edges and faces. A round edge's size also comes from the
+  mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,
+  so a torus's tube is the circle through three points across it.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
   holds what makes a solid of it. When the toolbar would wrap, Repeat, Align, Turn, Round edges
   and Cut in two fold into its More menu, then Mirror, Hollow, Place on the bed and Loft in turn (`fitToolbar`).

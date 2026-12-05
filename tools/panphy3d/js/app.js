@@ -91,7 +91,8 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | ruler
+  ruler: null, // the Ruler's measurement: { a, b, size, bodies } (see rulerTap)
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -353,6 +354,9 @@ function fixSelection() {
 let shownBed = null;
 function refresh() {
   fixSelection();
+  // A measurement is of the model it was made on; with nothing left to measure the Ruler is put away.
+  if (state.tool === 'ruler' && !state.doc.bodies.length) setTool('select', false);
+  else if (state.ruler && state.ruler.bodies !== state.doc.bodies) clearRuler();
   syncBoards();
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
@@ -903,6 +907,7 @@ const besideShape = (item, el) => besideKnobs(el) || besideHandle(item, el);
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
 function placeValues() {
   placeBusy();
+  placeRuler();
   // The button that revolves an outline placed corner by corner sits by its last corner.
   const go = $('btn-revolve');
   const poly = state.poly;
@@ -1997,6 +2002,7 @@ function nudge(dx, dy, dz) {
 
 function setTool(tool, redraw = true) {
   state.tool = tool;
+  if (tool !== 'ruler' && state.ruler) clearRuler();
   if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
   syncBoards();
   state.poly = null;
@@ -2090,6 +2096,7 @@ function faceSel(b, hit) {
 
 function tap(pos, touch, shift) {
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
+  if (state.tool === 'ruler') return rulerTap(pos, touch);
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
@@ -3198,6 +3205,9 @@ function showHover() {
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
+  } else if (state.tool === 'ruler') {
+    rulerHover(hoverPos);
+    shape = 'draw';
   } else if (state.tool === 'pick-hollow') {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
@@ -3207,6 +3217,154 @@ function showHover() {
     hoverKey = key;
     view.setHover(mark);
   }
+}
+
+// ---------- Ruler ----------
+
+// Where a ruler's end lands under (x, y): a corner, the middle of a straight edge or the center of
+// a round one nearby; else the nearest point of an edge nearby; else the point of the face, or of
+// the bed, under the pointer. { p: [x, y, z], kind, bodyId?, edge?, face? }, or null.
+function rulerPoint(x, y, touch) {
+  const reach = touch ? 24 : 12;
+  const eye = view.camera.position;
+  const hit = view.pick(x, y);
+  // A point is seen when nothing of the model lies in front of it.
+  const seen = (p, at) => {
+    if (view.isHidden(p)) return false;
+    const front = view.pick(at.x, at.y);
+    return !front || front.distance > eye.distanceTo(p) - (view.wpp(p) * 4 + 0.05);
+  };
+  let best = null;
+  for (const b of state.doc.bodies) {
+    for (const snap of G.snapPoints(meshOf(b))) {
+      const p = V(snap.p);
+      const at = view.toScreen(p);
+      const d = Math.hypot(at.x - x, at.y - y);
+      if (at.behind || d > reach || (best && d >= best.d) || !seen(p, at)) continue;
+      best = { d, point: { p: snap.p, kind: snap.kind, bodyId: b.id } };
+    }
+  }
+  if (best) return best.point;
+  for (const b of state.doc.bodies) {
+    const edge = view.pickEdge(x, y, b.id, reach * 0.75);
+    if (edge && (!best || edge.d < best.d)) best = { d: edge.d, point: { p: edge.point.toArray(), kind: 'edge', bodyId: b.id, edge: edge.edge } };
+  }
+  if (best) return best.point;
+  if (hit) return { p: hit.point.toArray(), kind: 'face', bodyId: hit.id, face: hit.face, planar: hit.planar };
+  const bed = view.planePoint(x, y, V([0, 0, 0]), V([0, 0, 1]));
+  const { w, d } = state.doc.bed;
+  if (bed && eye.z > 0 && Math.abs(bed.x) <= w / 2 && Math.abs(bed.y) <= d / 2) return { p: bed.toArray(), kind: 'bed' };
+  return null;
+}
+
+// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
+// first shows its size until the second point is tapped.
+function rulerTap(pos, touch) {
+  const point = rulerPoint(pos.x, pos.y, touch);
+  if (!point) return;
+  const r = state.ruler;
+  if (r && !r.b) {
+    if (G.vec.len(G.vec.sub(point.p, r.a.p)) < 1e-6) return;
+    r.b = point;
+    r.size = null;
+  } else {
+    state.ruler = { a: point, b: null, size: null, bodies: state.doc.bodies };
+    rulerSize(state.ruler);
+  }
+  rulerShown = null;
+  showRuler();
+  updateChrome();
+}
+
+// The size of the round edge or curved face a measurement starts on.
+function rulerSize(r) {
+  const point = r.a;
+  const b = point.bodyId != null && body(point.bodyId);
+  if (!b) return;
+  if (point.kind === 'edge') {
+    const round = G.roundEdge(meshOf(b), point.edge);
+    if (round) r.size = round.whole ? { name: 'Diameter', value: round.radius * 2 } : { name: 'Radius', value: round.radius };
+    return;
+  }
+  if (point.kind !== 'face' || point.planar) return;
+  kernel.call('faceSize', { key: b.key, face: point.face }).then((size) => {
+    if (!size || state.ruler !== r || r.b) return;
+    r.size = { name: { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' }[size.kind], value: size.value };
+    showRuler();
+  }).catch(() => { /* no size is shown */ });
+}
+
+let rulerShown = null; // the point the pointer is over, with a measurement waiting for its second point
+
+function rulerHover(pos) {
+  rulerShown = pos ? rulerPoint(pos.x, pos.y, false) : null;
+  showRuler();
+}
+
+function clearRuler() {
+  state.ruler = null;
+  rulerShown = null;
+  showRuler();
+}
+
+// The line, from the first point to the second or, with a mouse, to where the pointer is.
+function rulerEnds() {
+  const r = state.ruler;
+  if (!r) return null;
+  const end = r.b || rulerShown;
+  return end && G.vec.len(G.vec.sub(end.p, r.a.p)) > 1e-6 ? [r.a.p, end.p] : null;
+}
+
+function showRuler() {
+  const r = state.ruler;
+  const ends = rulerEnds();
+  view.setRuler(ends);
+  const label = $('ruler-label');
+  if (ends && (r.b || !r.size)) {
+    label.replaceChildren(h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+  } else if (r && r.size) {
+    label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, G.fmt(r.size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+  } else label.replaceChildren();
+  view.invalidate();
+}
+
+// The ends, the point the pointer would snap to, and the length beside the middle of the line.
+function placeRuler() {
+  const root = $('ruler');
+  root.hidden = state.tool !== 'ruler';
+  if (root.hidden) return;
+  const r = state.ruler;
+  const [first, second, snap] = root.querySelectorAll('.ruler-end');
+  const put = (el, point) => {
+    el.hidden = !point;
+    if (!point) return null;
+    const at = view.toScreen(V(point.p));
+    el.hidden = at.behind;
+    el.dataset.kind = point.kind;
+    el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+    return at;
+  };
+  const a = put(first, r && r.a);
+  const b = put(second, r && r.b);
+  put(snap, r && r.b ? rulerShown : rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
+  const label = $('ruler-label');
+  label.hidden = !label.childNodes.length || !a;
+  if (label.hidden) return;
+  const ends = rulerEnds();
+  const w = label.offsetWidth;
+  const height = label.offsetHeight;
+  if (!ends || (!r.b && r.size)) {
+    floatAt(label, a.x + 14, a.y - height - 10);
+    return;
+  }
+  // Beside the middle of the line, on the side away from the line, above it where it is level.
+  const p = view.toScreen(V(ends[0]));
+  const q = view.toScreen(V(ends[1]));
+  const length = Math.hypot(q.x - p.x, q.y - p.y);
+  let [nx, ny] = length < 2 ? [0, -1] : [(p.y - q.y) / length, (q.x - p.x) / length];
+  if (ny > 0) [nx, ny] = [-nx, -ny];
+  const reach = 10 + (Math.abs(nx) * w + Math.abs(ny) * height) / 2;
+  floatAt(label, (p.x + q.x) / 2 + nx * reach - w / 2, (p.y + q.y) / 2 + ny * reach - height / 2);
 }
 
 // ---------- Inspector ----------
@@ -4421,6 +4579,9 @@ function toolHint() {
       if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
     case 'pick-hollow': return 'Tap the face to leave open.';
+    case 'ruler':
+      if (state.ruler && !state.ruler.b) return 'Tap the second point.';
+      return 'Tap two points to measure between them, or a round edge or curved face for its size.';
     default:
   }
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
@@ -4471,6 +4632,8 @@ function updateChrome() {
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || selectedSketches().length);
+  $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
+  $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
     // Revolve draws freehand itself, so that tool rests while its board is up.
@@ -4918,6 +5081,7 @@ function wireToolbar() {
     newModel();
   });
   $('btn-fit').addEventListener('click', fitView);
+  $('btn-ruler').addEventListener('click', () => setTool(state.tool === 'ruler' ? 'select' : 'ruler'));
   // The button beside an outline beside the Revolve axis revolves it at once.
   $('btn-revolve').addEventListener('click', () => polyClose(false, true));
   $('btn-back').addEventListener('click', () => {

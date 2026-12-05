@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createKernel } from '../js/kernel-core.js';
+import { snapPoints } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -159,4 +160,31 @@ kernelTest('a loft between two walls is hollow, and unlike drawings are refused'
   close(funnel.volume, solid.volume - (Math.PI * 30 * (81 + 36 + 16)) / 3);
   await assert.rejects(loft(drawn(circle(0, 0, 10), { t: 1 }), drawn(circle(0, 0, 5))), /NO_LOFT/);
   await assert.rejects(loft(drawn(combo('merge', circle(-20, 0, 5), circle(20, 0, 5))), drawn(circle(0, 0, 5))), /NO_LOFT/);
+});
+
+kernelTest('a curved face measures its diameter, or its radius when it is part of a round', async () => {
+  const sizes = async (mesh) => {
+    const out = [];
+    for (let face = 0; face < mesh.facePlanar.length; face++) {
+      const size = await run('faceSize', { key: mesh.key, face });
+      if (size) out.push(`${size.kind} ${size.value.toFixed(3)}`);
+    }
+    return out.sort();
+  };
+  assert.deepEqual(await sizes(await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] })), ['diameter 20.000']);
+  assert.deepEqual(await sizes(await run('prim', { kind: 'sphere', p: { dia: 12 }, steps: [] })), ['diameter 12.000']);
+  assert.deepEqual(await sizes(await run('prim', { kind: 'torus', p: { dia: 30, tube: 6 }, steps: [] })), ['tube 6.000']);
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const rounded = await run('fillet', { key: box.key, edges: [...Array(box.edgeGroups.length / 2).keys()], radius: 2 });
+  assert.ok((await sizes(rounded)).every((size) => size === 'radius 2.000'));
+  const rim = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] });
+  const soft = await run('fillet', { key: rim.key, edges: [...Array(rim.edgeGroups.length / 2).keys()].filter((e) => rim.edgeFaces[e * 2 + 1] >= 0), radius: 3 });
+  assert.ok((await sizes(soft)).includes('radius 3.000'));
+});
+
+kernelTest('a ruler snaps to corners, the middles of straight edges and the centers of round ones', async () => {
+  const count = (mesh) => snapPoints(mesh).reduce((n, s) => ({ ...n, [s.kind]: (n[s.kind] || 0) + 1 }), {});
+  assert.deepEqual(count(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] })), { corner: 8, middle: 12 });
+  const post = snapPoints(await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] }));
+  assert.deepEqual(post.map((s) => [s.kind, ...s.p.map((v) => Math.round(v * 1000) / 1000 + 0)]), [['center', 0, 0, 10], ['center', 0, 0, 0]]);
 });

@@ -125,6 +125,7 @@
             <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
           </div>
           <div class="toolbar-end">
+            <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Ruler" title="Ruler: tap two points to measure between them, or a round edge or curved face for its size"></button>
             <button type="button" id="btn-fit" class="tool" data-icon="fit" aria-label="Fit the model in view (F)" title="Fit the model in view (F)"></button>
             <div class="menu-wrap">
               <button type="button" id="btn-settings" class="tool" data-icon="settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"></button>
@@ -143,6 +144,12 @@
           </div>
           <div id="section-panel" class="section-panel menu-panel" role="group" aria-label="Section view" hidden></div>
           <div id="cut-panel" class="cut-panel menu-panel" role="group" aria-label="Cut in two" hidden></div>
+          <div id="ruler" class="ruler" hidden>
+            <span class="ruler-end" hidden></span>
+            <span class="ruler-end" hidden></span>
+            <span class="ruler-end ruler-snap" hidden></span>
+            <div id="ruler-label" class="dim ruler-label" hidden></div>
+          </div>
           <output id="value-label" class="value-label ds-readout" hidden></output>
           <div id="dims" class="dims" hidden></div>
           <div id="dists" class="dists" hidden></div>
