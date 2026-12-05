@@ -112,7 +112,7 @@
       color: transparent; -webkit-text-stroke: 2px var(--ink);
     }
     @supports not (-webkit-text-stroke: 2px black) { .rail h2 { color: var(--ink); } }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 22px 24px; align-content: start; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 306px), 1fr)); gap: 22px 24px; align-content: start; }
 
     /* ---------- Cards ---------- */
     .card {
@@ -156,7 +156,9 @@
     .unit:has(> .card.hl)::before { background: var(--hl); }
     .unit > .card { flex: 1; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
     /* Every deck card is the same size: taller than the longest card's content at each width. */
-    .unit > .card { min-height: 304px; }
+    .unit > .card { min-height: 264px; container-type: inline-size; }
+    /* Titles shrink a little on narrow cards so none runs to a third line. */
+    .unit > .card .title { font-size: min(clamp(1.7rem, 2.5vw, 2.1rem), 12.3cqi); }
     .unit > .card:hover, .unit > .card:focus-visible { transform: none; box-shadow: none; }
     .sheets-tab {
       display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px;
@@ -416,7 +418,7 @@
         <div class="unit">
           <a class="card t-deck" href="decks/d3-motion-in-electromagnetic-fields/">
             <span class="kind">D.3, Slide deck</span>
-            <strong class="title">Motion in electromagnetic fields</strong>
+            <strong class="title">Motion in EM fields</strong>
             <span class="desc">Deflected beams, circular paths and forces on wires.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 35 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
