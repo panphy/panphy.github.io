@@ -147,8 +147,12 @@
     /* A deck that has worksheets: its card, with a slim tab joined underneath that opens the deck's
        worksheet page. The card stays the main target; the tab is quieter. Card and tab share one
        offset shadow, drawn behind both by the unit, so it runs unbroken down their right side. */
-    .unit { position: relative; isolation: isolate; display: flex; flex-direction: column; }
-    .unit::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: translate(7px, 7px); border-radius: 18px; background: var(--apricot); }
+    .unit { position: relative; isolation: isolate; display: flex; flex-direction: column; transition: transform .14s ease; }
+    .unit::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: translate(7px, 7px); border-radius: 18px; background: var(--apricot); transition: transform .14s ease; }
+    /* Hovering either part lifts card and tab together, and the shadow grows, as a lone card does. */
+    .unit:hover, .unit:focus-within { transform: translate(-3px, -3px); }
+    .unit:hover::before, .unit:focus-within::before { transform: translate(10px, 10px); }
+    .unit:hover .go, .unit:focus-within .go { transform: rotate(-45deg); }
     .unit:has(> .card.hl)::before { background: var(--hl); }
     .unit > .card { flex: 1; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
     /* Every deck card is the same size: taller than the longest card's content at each width. */
@@ -173,7 +177,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .card, .jump a, .go, .sheets-tab { transition: none; }
+      .card, .jump a, .go, .sheets-tab, .unit, .unit::before { transition: none; }
     }
 
     /* ---------- Narrow screens ---------- */
