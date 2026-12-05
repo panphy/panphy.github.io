@@ -47,19 +47,18 @@ export function fromPlane(plane, u, v) {
 
 // ---------- Flat outlines ----------
 
+// Four points along the smooth curve from p1 to p2, without p2, where p0 comes before and p3 after.
+function span(p0, p1, p2, p3) {
+  return [0, 0.25, 0.5, 0.75].map((t) => [0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
+}
+
 // Points along the smooth open curve through pts, four to a span, from the first point up to but
 // not including the last. The ends carry on straight, as the kernel's fitted curve does.
 function smoothOpen(pts) {
   const n = pts.length;
   const at = (i) => (i < 0 ? pts[0].map((v, c) => 2 * v - pts[1][c]) : i >= n ? pts[n - 1].map((v, c) => 2 * v - pts[n - 2][c]) : pts[i]);
   const out = [];
-  for (let i = 0; i + 1 < n; i++) {
-    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    for (let k = 0; k < 4; k++) {
-      const t = k / 4;
-      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
-    }
-  }
+  for (let i = 0; i + 1 < n; i++) out.push(...span(at(i - 1), at(i), at(i + 1), at(i + 2)));
   return out;
 }
 
@@ -101,13 +100,7 @@ export function reversedLoop({ pts, runs = [], bulges = [] }) {
 function smoothLoop(pts) {
   const n = pts.length;
   const out = [];
-  for (let i = 0; i < n; i++) {
-    const [p0, p1, p2, p3] = [pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
-    for (let k = 0; k < 4; k++) {
-      const t = k / 4;
-      out.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t)));
-    }
-  }
+  for (let i = 0; i < n; i++) out.push(...span(pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]));
   return out;
 }
 
@@ -177,7 +170,7 @@ export function outline2d(profile) {
   }
   if (profile.kind === 'text' || profile.kind === 'shape') return [];
   const { pts } = profile;
-  if (profile.kind === 'poly' && profile.bulges) return pts.flatMap((p, i) => sidePoints(p, pts[(i + 1) % pts.length], profile.bulges[i]));
+  if (profile.kind === 'poly' && profile.bulges) return mixedPoints(pts, [], profile.bulges);
   if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
   return pts;
 }
@@ -333,7 +326,7 @@ export function fitArc(raw) {
     else low += third;
   }
   const bulge = way * (low + high) / 2;
-  return { bulge, miss: missAt(bulge), peak };
+  return { bulge, miss: missAt(bulge) };
 }
 
 // What a stroke held at its end is meant to be: a straight side (bulge 0) or an arc that bows one
