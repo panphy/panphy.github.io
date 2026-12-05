@@ -411,10 +411,14 @@ a.atool { text-decoration: none; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-2); padding: 8px 12px 12px;
 }
 .pop-head { display: flex; justify-content: space-between; align-items: center; }
-.problems-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.prob button { width: 100%; text-align: left; border: 0; border-left: 4px solid; border-radius: 8px; padding: 9px 10px; background: var(--surface-2); cursor: pointer; font-size: 0.85rem; line-height: 1.35; }
-.prob-error button { border-color: var(--danger); }
-.prob-warn button { border-color: var(--warn); }
+.problems-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.problems-pop ul:first-of-type { margin-top: 12px; }
+/* Each item is an outlined box with its level set into the top edge. */
+.prob button { position: relative; width: 100%; text-align: left; border: 1px solid var(--line-strong); border-radius: 8px; padding: 12px 10px 9px; background: transparent; color: var(--ink); cursor: pointer; font-size: 0.85rem; line-height: 1.35; }
+.prob button:hover { border-color: var(--ink-3); }
+.prob button::before { position: absolute; top: 0; left: 8px; transform: translateY(-55%); padding: 0 6px; background: var(--surface); font-size: 0.72rem; font-weight: 800; line-height: 1.2; }
+.prob-error button::before { content: "Error"; color: var(--danger); }
+.prob-warn button::before { content: "Note"; color: var(--warn); }
 
 /* Graph */
 .graph-panel { flex: 0 1 230px; min-height: 150px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); min-height: 0; }

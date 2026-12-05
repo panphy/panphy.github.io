@@ -93,12 +93,28 @@
 	margin: 0 0 10px;
 }
 
+/* The step's task: an outlined box with "Try it" set into the top edge. */
 .tour-instruction {
-	padding: 8px 12px;
-	background: var(--muted-bg);
-	border-left: 3px solid var(--brand-secondary);
+	position: relative;
+	margin-top: 16px;
+	padding: 12px 12px 8px;
+	border: 1px solid var(--border-color, var(--card-border));
 	border-radius: 8px;
 	font-weight: 600;
+}
+
+.tour-instruction::before {
+	content: "Try it";
+	position: absolute;
+	top: 0;
+	left: 8px;
+	transform: translateY(-55%);
+	padding: 0 6px;
+	background: var(--card-bg);
+	color: var(--brand-secondary);
+	font-size: 0.75rem;
+	font-weight: 800;
+	line-height: 1.2;
 }
 
 .tour-status {
