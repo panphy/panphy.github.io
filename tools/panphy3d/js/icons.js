@@ -31,7 +31,7 @@ const ICONS = {
   pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
   turn: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 3.5v4.5H15"/>',
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
-  clear: '<path d="M4.5 20h15"/><path d="M13.5 4.5l6 6-7.5 7.5H7.5l-3-3z"/><path d="M9.5 8.5l6 6"/>',
+  newModel: '<path d="M9.5 3l6.5 3.2v8.4l-6.5 3.2L3 14.6V6.2z"/><path d="M3 6.2l6.5 3.2L16 6.2M9.5 9.4v8.4"/><path d="M19 14.5v7M15.5 18h7"/>',
   more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
   cut: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.5 12h19" stroke-dasharray="2.4 2.4"/>',
   section: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 8.6l5.4-2.5M12 12.8l7.6-3.5M12 17l7.9-3.6"/>',
