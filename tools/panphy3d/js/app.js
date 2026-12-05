@@ -456,7 +456,7 @@ function sketchKnobs() {
   const target = knobTarget();
   if (!target) return [];
   return G.profileKnobs(target.profile, target.box).map((knob) => ({ id: `k-${knob.id}`, kind: 'knob', origin: V(G.fromPlane(target.sketch.plane, ...knob.at)),
-    color: HANDLE_COLOR, radius: knob.side ? 4.5 : 6, hollow: Boolean(knob.side), crowd: true }));
+    color: HANDLE_COLOR, radius: knob.side ? 2.75 : 3.75, hollow: Boolean(knob.side), crowd: true }));
 }
 
 // A drawing with a new profile for itself, or for one of the drawings combined into it.

@@ -7,7 +7,7 @@ const ARROW = { gap: 14, shaft: 46, head: 20, shaftRadius: 2.4, headRadius: 8.5,
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 88, tube: 2.4, from: 24, to: 66, knob: 6.5, head: 12, headRadius: 5.5 };
 const KNOB = 8; // a knob on its own: an end of the line to cut along
-const CROWD = 26; // knobs on a drawing's outline are hidden where they would be nearer than this
+const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -33,7 +33,7 @@ function arrowObject(color, withDot) {
 // colored rim.
 function knobObject(color, radius = KNOB, hollow = false) {
   const group = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.SphereGeometry(radius + 2, 20, 14), material(hollow ? color : '#FFFFFF'));
+  const rim = new THREE.Mesh(new THREE.SphereGeometry(radius + (radius < KNOB ? 1.25 : 2), 20, 14), material(hollow ? color : '#FFFFFF'));
   const knob = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), material(hollow ? '#FFFFFF' : color));
   knob.renderOrder = 1;
   group.add(rim, knob);
