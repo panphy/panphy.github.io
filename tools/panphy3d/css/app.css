@@ -95,6 +95,11 @@ button, input, select { font: inherit; color: inherit; }
 .menu-left { left: 0; right: auto; }
 .draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
 .draw-on[hidden] { display: none; }
+/* Takes back the last section of an outline being drawn: under the Draw on switch, clear of the bed. */
+.draw-back { position: absolute; left: 50%; top: 12px; z-index: 5; transform: translateX(-50%); font-weight: 650; }
+.draw-back[hidden] { display: none; }
+.draw-back .icon { width: 18px; height: 18px; color: var(--danger); }
+.workspace:has(.draw-on:not([hidden])) .draw-back { top: 66px; }
 .turn-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
 .turn-axes .axis { font-family: var(--font-mono); font-weight: 700; }
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }

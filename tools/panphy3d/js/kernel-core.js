@@ -93,12 +93,13 @@ export function createKernel(r, { font } = {}) {
   // turning counterclockwise seen from above. pts are [distance from the axis, height]. An open
   // outline is joined to the axis at both ends; a closed one makes a ring. smooth: the points are
   // a freehand curve, not corners. runs: in an outline of both, [first, last] index of each
-  // stretch of points that is a curve; the other points are corners joined by straight lines.
-  function revolved({ pts, closed, smooth, runs, angle }) {
+  // stretch of points that is a curve; the other points are corners joined by straight lines, or
+  // by an arc where bulges has how far that side bows to the right of its way.
+  function revolved({ pts, closed, smooth, runs, bulges, angle }) {
     const place = ([radius, z]) => [radius, 0, z];
     const edges = [];
-    const line = (a, b) => {
-      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(r.makeLine(place(a), place(b)));
+    const line = (a, b, bulge) => {
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(sideEdge(a, b, bulge, place));
     };
     const first = pts[0];
     const last = pts[pts.length - 1];
@@ -110,7 +111,10 @@ export function createKernel(r, { font } = {}) {
         if (to > i) {
           edges.push(smoothCurve(pts.slice(i, to + 1).map(place), false));
           i = to;
-        } else line(pts[i], pts[++i]);
+        } else {
+          line(pts[i], pts[i + 1], bulges && bulges[i]);
+          i++;
+        }
       }
     }
     if (closed || Math.abs(first[1] - last[1]) < TIGHT) {
@@ -176,6 +180,15 @@ export function createKernel(r, { font } = {}) {
   function side(pen, to, bulge) {
     if (bulge) pen.sagittaArcTo(to, -bulge);
     else pen.lineTo(to);
+  }
+
+  // The same side as an edge in space: a line, or the arc through the point that far to the right
+  // of its middle. place puts a point of the drawing in space.
+  function sideEdge(a, b, bulge, place) {
+    if (!bulge) return r.makeLine(place(a), place(b));
+    const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const mid = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / chord) * bulge, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / chord) * bulge];
+    return r.makeThreePointArc(place(a), place(mid), place(b));
   }
 
   // One closed loop of an imported shape: its start, then each side as its end [x, y], or as a
@@ -261,22 +274,25 @@ export function createKernel(r, { font } = {}) {
   function areasOf(profile, plane, wall) {
     let areas;
     if (profile.kind === 'free' && profile.runs) {
-      // Curved stretches between straight sides: runs give each stretch's [first, last] point, and
-      // every other side, the one back to the first point included, is a line.
-      const pts = profile.pts.map(placeOn(plane));
+      // Curved stretches among straight sides and arcs: runs give each stretch's [first, last]
+      // point, and every other side, the one back to the first point included, is a line, or an
+      // arc where bulges has how far it bows. A run that ends at pts.length ends on the first point.
+      const { pts, bulges = [] } = profile;
+      const n = pts.length;
+      const place = placeOn(plane);
       const curves = new Map(profile.runs.map(([from, to]) => [from, to]));
       const edges = [];
-      const line = (a, b) => {
-        if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > TIGHT) edges.push(r.makeLine(a, b));
-      };
-      for (let i = 0; i + 1 < pts.length;) {
+      for (let i = 0; i < n;) {
         const to = curves.get(i);
         if (to > i) {
-          edges.push(smoothCurve(pts.slice(i, to + 1), false));
+          edges.push(smoothCurve((to >= n ? [...pts.slice(i), pts[0]] : pts.slice(i, to + 1)).map(place), false));
           i = to;
-        } else line(pts[i], pts[++i]);
+        } else {
+          const [a, b] = [pts[i], pts[(i + 1) % n]];
+          if (Math.hypot(a[0] - b[0], a[1] - b[1]) > TIGHT) edges.push(sideEdge(a, b, bulges[i], place));
+          i++;
+        }
       }
-      line(pts[pts.length - 1], pts[0]);
       areas = [{ outer: r.assembleWire(edges), holes: [] }];
     } else if (profile.kind === 'free') areas = [{ outer: r.assembleWire([smoothCurve(profile.pts.map(placeOn(plane)))]), holes: [] }];
     else if (profile.kind === 'shape') {

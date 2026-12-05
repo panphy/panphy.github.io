@@ -63,19 +63,37 @@ function smoothOpen(pts) {
   return out;
 }
 
-// A freehand outline with straight sides: runs are its curved stretches, [first, last] index, and
-// every other side, the one from the last point back to the first included, is straight.
-function mixedLoop(pts, runs) {
+// The points along an outline of straight sides, arcs and curves, each side without its far end.
+// runs are its curved stretches, [first, last] index; bulges[i] bows the side from point i to the
+// next into an arc. A closed outline's last side runs back to the first point, and so does a
+// curve whose run ends at pts.length. An open outline keeps its last point.
+export function mixedPoints(pts, runs = [], bulges = [], closed = true) {
   const curves = new Map(runs.map(([from, to]) => [from, to]));
+  const n = pts.length;
   const out = [];
-  for (let i = 0; i < pts.length;) {
+  for (let i = 0; i < n;) {
     const to = curves.get(i);
     if (to > i) {
-      out.push(...smoothOpen(pts.slice(i, to + 1)));
+      out.push(...smoothOpen(to >= n ? [...pts.slice(i), pts[0]] : pts.slice(i, to + 1)));
       i = to;
-    } else out.push(pts[i++]);
+    } else {
+      if (closed || i + 1 < n) out.push(...sidePoints(pts[i], pts[(i + 1) % n], bulges[i]));
+      else out.push(pts[i]);
+      i++;
+    }
   }
   return out;
+}
+
+// A closed outline run the other way round from the same first point: each side then bows the
+// other way.
+export function reversedLoop({ pts, runs = [], bulges = [] }) {
+  const n = pts.length;
+  return {
+    pts: [pts[0], ...pts.slice(1).reverse()],
+    runs: runs.map(([from, to]) => [n - to, n - from]).reverse(),
+    bulges: pts.map((_, j) => -(bulges[n - 1 - j] || 0) || 0)
+  };
 }
 
 // Points along the smooth closed curve through pts, four to a span. It is drawn in place of the
@@ -160,7 +178,7 @@ export function outline2d(profile) {
   if (profile.kind === 'text' || profile.kind === 'shape') return [];
   const { pts } = profile;
   if (profile.kind === 'poly' && profile.bulges) return pts.flatMap((p, i) => sidePoints(p, pts[(i + 1) % pts.length], profile.bulges[i]));
-  if (profile.kind === 'free') return profile.runs ? mixedLoop(pts, profile.runs) : smoothLoop(pts);
+  if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
   return pts;
 }
 
@@ -284,10 +302,45 @@ function evenly(pts, n, closed) {
   return out;
 }
 
-// Fit an open stroke to a chord or a circular arc. Reject loops, reversals and
-// compound bends so a pause inside a more elaborate outline preserves the ink. A hand-drawn line
-// wanders a little more than an arc's points stray from their circle, so it is taken as straight
-// unless it bows by more than about 7% of its length.
+// The arc through a stroke's two ends that stays nearest its points: how far it bulges at its
+// middle, to the right of the way along the stroke, and the furthest any point is from it.
+export function fitArc(raw) {
+  const a = raw[0], b = raw[raw.length - 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const chord = Math.hypot(dx, dy);
+  if (!chord) return { bulge: 0, miss: 0 };
+  const right = [dy / chord, -dx / chord];
+  const samples = evenly(raw, 33, false);
+  const peak = samples.reduce((most, [x, y]) => {
+    const offset = (x - a[0]) * right[0] + (y - a[1]) * right[1];
+    return Math.abs(offset) > Math.abs(most) ? offset : most;
+  }, 0);
+  const missAt = (bulge) => {
+    const arc = arcOf(a, b, bulge);
+    return Math.max(...samples.map(([x, y]) => (arc
+      ? Math.abs(Math.hypot(x - arc.center[0], y - arc.center[1]) - arc.radius)
+      : Math.abs((x - a[0]) * right[0] + (y - a[1]) * right[1]))));
+  };
+  // A hand-drawn curve is seldom highest at its middle, so bulges a little short of its peak and a
+  // little past it are tried, never more than a half circle.
+  const way = Math.sign(peak) || 1;
+  const most = Math.min(Math.abs(peak) * 1.15, chord / 2);
+  let low = Math.min(Math.abs(peak) * 0.5, most);
+  let high = most;
+  for (let k = 0; k < 40; k++) {
+    const third = (high - low) / 3;
+    if (missAt(way * (low + third)) < missAt(way * (high - third))) high -= third;
+    else low += third;
+  }
+  const bulge = way * (low + high) / 2;
+  return { bulge, miss: missAt(bulge), peak };
+}
+
+// What a stroke held at its end is meant to be: a straight side (bulge 0) or an arc that bows one
+// way. Loops, strokes that double back and bends both ways are neither, and stay as drawn (null).
+// A hand-drawn line wanders, so a stroke is straight unless it bows by more than about 7% of its
+// length; a hand-drawn curve is no true arc, so it may stray from one by 8% of its length, which
+// a square corner drawn in one stroke still does not.
 export function strokeShape(raw, px) {
   const a = raw[0], b = raw[raw.length - 1];
   const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -296,19 +349,35 @@ export function strokeShape(raw, px) {
   const right = [dy / chord, -dx / chord];
   const samples = evenly(raw, 33, false);
   const offsets = samples.map(([x, y]) => (x - a[0]) * right[0] + (y - a[1]) * right[1]);
-  const bulge = offsets.reduce((peak, v) => Math.abs(v) > Math.abs(peak) ? v : peak, 0);
-  const tolerance = Math.max(3 * px, chord * 0.035);
+  const slack = Math.max(3 * px, chord * 0.035);
   let furthest = 0;
   for (const [x, y] of samples) {
     const along = ((x - a[0]) * dx + (y - a[1]) * dy) / chord;
-    if (along < furthest - tolerance || along > chord + tolerance) return null;
+    if (along < furthest - slack || along > chord + slack) return null;
     furthest = Math.max(furthest, along);
   }
-  if (Math.abs(bulge) <= Math.max(6 * px, chord * 0.07)) return { a, b, right, chord, bulge: 0 };
-  if (Math.abs(bulge) > chord / 2 + tolerance) return null;
-  const { center, radius } = arcOf(a, b, bulge);
-  if (samples.some(([x, y]) => Math.abs(Math.hypot(x - center[0], y - center[1]) - radius) > tolerance)) return null;
-  return { a, b, right, chord, bulge };
+  const peak = offsets.reduce((most, v) => (Math.abs(v) > Math.abs(most) ? v : most), 0);
+  const straight = Math.max(6 * px, chord * 0.07);
+  if (Math.abs(peak) <= straight) return { a, b, right, chord, bulge: 0 };
+  // An arc bows one way only.
+  if (Math.max(...offsets.map((v) => -Math.sign(peak) * v)) > straight) return null;
+  const fit = fitArc(raw);
+  if (fit.miss > Math.max(5 * px, chord * 0.08)) return null;
+  return { a, b, right, chord, bulge: fit.bulge };
+}
+
+// A curve's points with its far end moved to `to`: the last third give way, the nearer the end
+// the more, so the curve stays smooth.
+export function endAt(pts, to) {
+  const n = pts.length;
+  const from = Math.floor((n - 1) * 2 / 3);
+  const d = [to[0] - pts[n - 1][0], to[1] - pts[n - 1][1]];
+  return pts.map((p, i) => {
+    if (i <= from) return p;
+    const t = (i - from) / (n - 1 - from);
+    const w = t * t * (3 - 2 * t);
+    return i === n - 1 ? to : [p[0] + d[0] * w, p[1] + d[1] * w];
+  });
 }
 
 // A stroke drawn by hand as a smooth outline: its jitter is rounded off and its points are spaced
