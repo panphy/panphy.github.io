@@ -144,16 +144,22 @@
     .level { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1.5px solid var(--teal-deep); color: var(--teal-deep); font-weight: 600; }
     .level.hl { border-color: var(--hl-deep); background: var(--hl-deep); color: #fff; }
 
-    /* A deck that has worksheets: its card, then a pill to the deck's worksheet page. */
-    .unit { display: flex; flex-direction: column; gap: 16px; }
-    .unit > .card { flex: 1; }
-    .sheets-link {
-      align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 18px;
-      border: 2px solid var(--ink); border-radius: 999px; background: var(--sand); color: #1f3340;
-      font: 800 .95rem/1.2 var(--body); box-shadow: 4px 4px 0 var(--teal);
-      transition: transform .12s ease, box-shadow .12s ease;
+    /* A deck that has worksheets: its card, with a slim tab joined underneath that opens the deck's
+       worksheet page. The card stays the main target; the tab is quieter and shares its shadow. */
+    .unit { display: flex; flex-direction: column; }
+    .unit > .card { flex: 1; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 7px 0 0 var(--c-shadow); }
+    .unit > .card:hover, .unit > .card:focus-visible { transform: none; box-shadow: 7px 0 0 var(--c-shadow); }
+    .sheets-tab {
+      display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px;
+      border: 2px solid var(--slate); border-top: 2px dashed #cbbf9f; border-radius: 0 0 18px 18px;
+      background: #e9dfc6; color: #1f3340; box-shadow: 7px 7px 0 var(--apricot);
+      font: 700 .92rem/1.2 var(--body); transition: background-color .12s ease;
     }
-    .sheets-link:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--teal); }
+    .sheets-tab span { flex: 1; }
+    .sheets-tab .icon { color: var(--teal-deep); }
+    .sheets-tab:hover { background: #f3ead3; }
+    .sheets-tab.hl { box-shadow: 7px 7px 0 var(--hl); }
+    .sheets-tab.hl .icon { color: var(--hl-deep); }
 
     /* ---------- Footer ---------- */
     footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 22px var(--gutter) calc(28px + env(safe-area-inset-bottom, 0px)); font: 500 .74rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
@@ -163,7 +169,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .card, .jump a, .go, .sheets-link { transition: none; }
+      .card, .jump a, .go, .sheets-tab { transition: none; }
     }
 
     /* ---------- Narrow screens ---------- */
@@ -226,7 +232,7 @@
             <span class="desc">Displacement, velocity and acceleration, motion graphs, the four equations of motion, projectiles, and the effects of fluid resistance.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 47 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/a1-kinematics/" aria-label="Kinematics worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/a1-kinematics/" aria-label="Kinematics worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/a2-forces-and-momentum/">
@@ -235,7 +241,7 @@
             <span class="desc">Newton’s laws and free-body diagrams, the contact and field forces, momentum and impulse, collisions and explosions, and circular motion. HL adds calculations on collisions in two dimensions.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 65 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/a2-forces-and-momentum/" aria-label="Forces and momentum worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/a2-forces-and-momentum/" aria-label="Forces and momentum worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/a3-work-energy-and-power/">
@@ -244,7 +250,7 @@
             <span class="desc">Work done by a force, kinetic, gravitational and elastic potential energy, conservation of mechanical energy and the work done by resistive forces, power, efficiency, Sankey diagrams and the energy density of fuels.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 39 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/a3-work-energy-and-power/" aria-label="Work, energy and power worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/a3-work-energy-and-power/" aria-label="Work, energy and power worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck hl" href="decks/a4-rigid-body-mechanics/">
@@ -253,7 +259,7 @@
             <span class="desc">Torque and rotational equilibrium, the equations of angular motion, moment of inertia, Newton’s second law for rotation, angular momentum and its conservation, angular impulse, and the kinetic energy of rotating and rolling bodies.</span>
             <span class="foot"><span class="meta"><span class="level hl">HL only</span> 37 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/a4-rigid-body-mechanics/" aria-label="Rigid body mechanics worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab hl" href="worksheets/a4-rigid-body-mechanics/" aria-label="Rigid body mechanics worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck hl" href="decks/a5-galilean-and-special-relativity/">
@@ -262,7 +268,7 @@
             <span class="desc">Reference frames, the Galilean and Lorentz transformations, velocity addition, simultaneity, time dilation, length contraction, the space–time interval, muon decay and space–time diagrams.</span>
             <span class="foot"><span class="meta"><span class="level hl">HL only</span> 41 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/a5-galilean-and-special-relativity/" aria-label="Galilean and special relativity worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab hl" href="worksheets/a5-galilean-and-special-relativity/" aria-label="Galilean and special relativity worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
     </section>
@@ -280,7 +286,7 @@
             <span class="desc">The molecular model, the kelvin and internal energy, specific heat capacity and latent heat, conduction and convection, and black-body radiation: the Stefan–Boltzmann law, apparent brightness and Wien’s law.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 46 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/b1-thermal-energy-transfers/" aria-label="Thermal energy transfers worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/b1-thermal-energy-transfers/" aria-label="Thermal energy transfers worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/b2-greenhouse-effect/">
@@ -289,7 +295,7 @@
             <span class="desc">Emissivity, albedo and the solar constant, the energy balance of a planet, how greenhouse gases absorb infrared, a one-layer model of the atmosphere and the enhanced greenhouse effect.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 36 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/b2-greenhouse-effect/" aria-label="Greenhouse effect worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/b2-greenhouse-effect/" aria-label="Greenhouse effect worksheets, 1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>1 worksheet</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/b3-gas-laws/">
@@ -298,7 +304,7 @@
             <span class="desc">Pressure and the mole, the three gas laws and the ideal gas equation, pressure–volume diagrams, the kinetic theory, molecular speeds, internal energy and real gases.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 38 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/b3-gas-laws/" aria-label="Gas laws worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/b3-gas-laws/" aria-label="Gas laws worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck hl" href="decks/b4-thermodynamics/">
@@ -307,7 +313,7 @@
             <span class="desc">The first law and the work done by a gas, isovolumetric, isobaric, isothermal and adiabatic changes, entropy and the second law, heat engines and the Carnot cycle.</span>
             <span class="foot"><span class="meta"><span class="level hl">HL only</span> 43 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/b4-thermodynamics/" aria-label="Thermodynamics worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab hl" href="worksheets/b4-thermodynamics/" aria-label="Thermodynamics worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/b5-current-and-circuits/">
@@ -316,7 +322,7 @@
             <span class="desc">Current and potential difference, cells and emf, resistance, resistivity and Ohm’s law, power, series and parallel circuits, potential dividers, internal resistance, thermistors, LDRs and potentiometers.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 38 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/b5-current-and-circuits/" aria-label="Current and circuits worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/b5-current-and-circuits/" aria-label="Current and circuits worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
     </section>
@@ -334,7 +340,7 @@
             <span class="desc">The defining equation, period and frequency, the mass on a spring and the simple pendulum, and energy changes. HL adds the equations of the motion, phase angle and energy calculations.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 38 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/c1-simple-harmonic-motion/" aria-label="Simple harmonic motion worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/c1-simple-harmonic-motion/" aria-label="Simple harmonic motion worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/c2-wave-model/">
@@ -343,7 +349,7 @@
             <span class="desc">Transverse and longitudinal traveling waves, the wave equation, graphs of displacement against position and time, sound waves and the electromagnetic spectrum.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 27 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/c2-wave-model/" aria-label="Wave model worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/c2-wave-model/" aria-label="Wave model worksheets, 1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>1 worksheet</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/c3-wave-phenomena/">
@@ -352,7 +358,7 @@
             <span class="desc">Wavefronts and rays, Snell’s law and total internal reflection, diffraction, superposition, intensity and amplitude, and Young’s double slit. HL adds single-slit diffraction, the modulated double-slit pattern and diffraction gratings.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 47 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/c3-wave-phenomena/" aria-label="Wave phenomena worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/c3-wave-phenomena/" aria-label="Wave phenomena worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/c4-standing-waves-and-resonance/">
@@ -361,7 +367,7 @@
             <span class="desc">How standing waves form, nodes and antinodes, the harmonics of strings and of open and closed pipes, natural and driving frequency, resonance and damping.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 30 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/c4-standing-waves-and-resonance/" aria-label="Standing waves and resonance worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/c4-standing-waves-and-resonance/" aria-label="Standing waves and resonance worksheets, 1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>1 worksheet</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/c5-doppler-effect/">
@@ -370,7 +376,7 @@
             <span class="desc">Wavefront diagrams for a moving source and a moving observer, red and blue shift, spectral lines, radar and medical uses. HL adds the equations for sound.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 27 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/c5-doppler-effect/" aria-label="Doppler effect worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/c5-doppler-effect/" aria-label="Doppler effect worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
     </section>
@@ -388,7 +394,7 @@
             <span class="desc">Kepler’s laws, Newton’s law of gravitation, field strength and field lines. HL adds potential, equipotentials, orbital and escape speed, and the energy of a satellite.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 54 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/d1-gravitational-fields/" aria-label="Gravitational fields worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/d1-gravitational-fields/" aria-label="Gravitational fields worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/d2-electric-and-magnetic-fields/">
@@ -397,7 +403,7 @@
             <span class="desc">Charge and Coulomb’s law, charging by friction, contact and induction, Millikan’s experiment, electric field lines and parallel plates, and the magnetic fields of magnets, wires, coils and solenoids. HL adds electric potential and equipotentials.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 49 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/d2-electric-and-magnetic-fields/" aria-label="Electric and magnetic fields worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/d2-electric-and-magnetic-fields/" aria-label="Electric and magnetic fields worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/d3-motion-in-electromagnetic-fields/">
@@ -406,7 +412,7 @@
             <span class="desc">Charged particles in uniform electric and magnetic fields, circular paths and the charge-to-mass ratio, crossed fields, the force on a current-carrying conductor, the field of a long straight wire and the force between parallel wires.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 35 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/d3-motion-in-electromagnetic-fields/" aria-label="Motion in electromagnetic fields worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/d3-motion-in-electromagnetic-fields/" aria-label="Motion in electromagnetic fields worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck hl" href="decks/d4-induction/">
@@ -415,7 +421,7 @@
             <span class="desc">Magnetic flux and Faraday’s law, Lenz’s law and energy, the emf across a moving conductor, a coil moving through a field, self-induction (2027 exams only), and the alternating emf of a rotating coil.</span>
             <span class="foot"><span class="meta"><span class="level hl">HL only</span> 32 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/d4-induction/" aria-label="Induction worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab hl" href="worksheets/d4-induction/" aria-label="Induction worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
     </section>
@@ -433,7 +439,7 @@
             <span class="desc">The Geiger–Marsden–Rutherford experiment, nuclear notation, energy levels and spectra. HL adds nuclear radius, closest approach and Bohr’s hydrogen.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 47 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/e1-structure-of-the-atom/" aria-label="Structure of the atom worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/e1-structure-of-the-atom/" aria-label="Structure of the atom worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck hl" href="decks/e2-quantum-physics/">
@@ -442,7 +448,7 @@
             <span class="desc">The photoelectric effect, the de Broglie wavelength and electron diffraction, and Compton scattering.</span>
             <span class="foot"><span class="meta"><span class="level hl">HL only</span> 37 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/e2-quantum-physics/" aria-label="Quantum physics worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab hl" href="worksheets/e2-quantum-physics/" aria-label="Quantum physics worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/e3-radioactive-decay/">
@@ -451,7 +457,7 @@
             <span class="desc">Isotopes, the strong nuclear force, mass defect and binding energy, alpha, beta and gamma decay with neutrinos, activity, half-life and background radiation. HL adds stability, nuclear energy levels, the beta spectrum and the exponential decay law.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 54 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/e3-radioactive-decay/" aria-label="Radioactive decay worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/e3-radioactive-decay/" aria-label="Radioactive decay worksheets, 3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>3 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/e4-fission/">
@@ -460,7 +466,7 @@
             <span class="desc">Spontaneous and neutron-induced fission, the energy released from binding energies and from masses, chain reactions, the moderator, control rods, heat exchanger and shielding of a power plant, and the products of fission and their storage.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 34 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/e4-fission/" aria-label="Fission worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/e4-fission/" aria-label="Fission worksheets, 1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>1 worksheet</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
         <div class="unit">
           <a class="card t-deck" href="decks/e5-fusion-and-stars/">
@@ -469,7 +475,7 @@
             <span class="desc">Fusion and the temperature and density it needs, the balance inside a star, how mass decides a star’s life, the Chandrasekhar and Oppenheimer–Volkoff limits, the Hertzsprung–Russell diagram and lines of constant radius, stellar parallax and stellar radii.</span>
             <span class="foot"><span class="meta"><span class="level">SL + HL</span> 45 slides</span><span class="go" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span>
           </a>
-          <a class="sheets-link" href="worksheets/e5-fusion-and-stars/" aria-label="Fusion and stars worksheets">Worksheets <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="sheets-tab" href="worksheets/e5-fusion-and-stars/" aria-label="Fusion and stars worksheets, 2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>2 worksheets</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>
     </section>
