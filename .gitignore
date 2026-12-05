@@ -33,7 +33,8 @@ ibdpphy/local_reference/
 .idea/
 
 
-# Temporary and log files
+# Temporary and log files. .tmp/ holds agents' scratch work and worktrees; it is also marked ignored by Dropbox.
+.tmp/
 *.log
 *.tmp
 *~
