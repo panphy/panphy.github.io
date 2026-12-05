@@ -1,6 +1,6 @@
 // A.1 deck slides 3–19 (Parts 1 and 2): distance and displacement, speed and velocity, average and instantaneous,
 // acceleration, displacement–time, velocity–time and acceleration–time graphs, non-uniform acceleration.
-// Practice for students' own time, about 90 minutes.
+// Practice for students' own time.
 Worksheet({
   header: 'DP Physics',
   kind: 'Practice',
@@ -8,7 +8,6 @@ Worksheet({
   file: 'A.1 - Describing Motion and Motion Graphs',
   footer: 'Describing Motion and Motion Graphs, DP Physics: Practice',
   endLabel: 'End of practice',
-  minutes: 90,
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
     'You may use a calculator and a clean copy of the DP Physics data booklet.'
