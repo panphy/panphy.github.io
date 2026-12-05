@@ -7,8 +7,8 @@ const ARROW = { gap: 12, shaft: 37, head: 15, shaftRadius: 1.8, headRadius: 6.5,
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 5, head: 10, headRadius: 4.5 };
 const KNOB = 8; // a knob on its own: an end of the line to cut along
-const CROWD = 20;
-const PIVOT = 3; // the ball at the middle of the move arrows // knobs on a drawing's outline are hidden where they would be nearer than this
+const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
+const PIVOT = 3; // the ball at the middle of the move arrows
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -41,8 +41,8 @@ function knobObject(color, radius = KNOB, hollow = false) {
   return group;
 }
 
-// The ball where the move arrows start: it marks the middle they turn about, and is not a handle,
-// so a press on it still reaches the object.
+// The ball where the move arrows start: it marks the middle they turn about. It is not a handle
+// of its own: a drag on it slides the object, as a drag on the object does (see onPivot).
 function pivotObject() {
   const group = new THREE.Group();
   const rim = new THREE.Mesh(new THREE.SphereGeometry(PIVOT + 1, 16, 12), material('#2B303B'));
@@ -169,12 +169,17 @@ export function createHandles(view) {
     return best;
   }
 
-  // The handle under (x, y), with a wider reach for fingers.
-  function pick(x, y, touch) {
-    // A press on the ball at the middle of the move arrows reaches the object, to drag it.
+  // Whether (x, y) is on the ball at the middle of the move arrows.
+  function onPivot(x, y, touch) {
     const pivot = items.find((item) => item.kind === 'pivot');
     const middle = pivot && view.toScreen(pivot.origin);
-    if (middle && !middle.behind && Math.hypot(x - middle.x, y - middle.y) <= PIVOT + (touch ? 7 : 4)) return null;
+    return Boolean(middle) && !middle.behind && Math.hypot(x - middle.x, y - middle.y) <= PIVOT + (touch ? 7 : 4);
+  }
+
+  // The handle under (x, y), with a wider reach for fingers.
+  function pick(x, y, touch) {
+    // A press on the ball is not one on an arrow beside it.
+    if (onPivot(x, y, touch)) return null;
     let best = null;
     for (const item of items) {
       if (item.hidden || item.kind === 'pivot') continue;
@@ -213,7 +218,7 @@ export function createHandles(view) {
     return view.toScreen(item.origin.clone().addScaledVector(along, reach * view.wpp(item.origin)));
   }
 
-  return { set, setActive, pick, tip, items: () => items };
+  return { set, setActive, pick, onPivot, tip, items: () => items };
 }
 
 // How far along the line (origin, dir) the pointer ray comes closest, or null when the line

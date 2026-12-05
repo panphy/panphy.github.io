@@ -25,7 +25,7 @@ export function createNumpad(root, changed) {
 
   const name = make('span', 'numpad-name');
   const value = make('output', 'numpad-value');
-  const unit = make('span', 'numpad-unit');
+  const unit = make('span', 'numpad-unit', 'mm');
   const shut = make('button', 'numpad-close');
   shut.type = 'button';
   shut.setAttribute('aria-label', 'Close');
@@ -95,11 +95,10 @@ export function createNumpad(root, changed) {
     show();
   }
 
-  function open({ name: title, unit: unitText = 'mm', value: now, min, max, apply }) {
+  function open({ name: title, value: now, min, max, apply }) {
     entry = { name: title, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
-    unit.textContent = unitText;
     buttons.sign.disabled = min >= 0;
-    root.setAttribute('aria-label', `${title} in ${unitText}`);
+    root.setAttribute('aria-label', `${title} in mm`);
     show();
     root.hidden = false;
     root.focus({ preventScroll: true });

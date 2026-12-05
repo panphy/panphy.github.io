@@ -61,7 +61,7 @@ const MESSAGES = {
   FAILED: 'That did not work on this shape.',
   EMPTY: 'Nothing would be left.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
-  NO_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
+  NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
@@ -80,7 +80,8 @@ const BEDS = [
   [300, 300, 'Creality CR-10']
 ];
 const MODEL_NAME = 'PanPhy3D model';
-const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 } });
+// The document: what Undo steps through. name names the files that are saved and exported.
+const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 }, name: MODEL_NAME });
 
 const state = {
   doc: emptyDoc(),
@@ -102,8 +103,7 @@ const state = {
   previewM: null, // the transform shown while objects are dragged
   busy: false, // a command has kept the kernel working for a moment
   clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
-  ready: false,
-  name: MODEL_NAME // names the files that are saved and exported
+  ready: false
 };
 state.history = [state.doc];
 
@@ -141,6 +141,7 @@ const bodyIn = (doc, id) => doc.bodies.find((b) => b.id === id);
 const body = (id) => bodyIn(state.doc, id);
 const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
 const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
@@ -207,12 +208,15 @@ const centerOf = (ids) => V(boxMiddle(boxOf(ids)));
 
 // ---------- Kernel calls and shape lifetime ----------
 
-async function op(name, args) {
-  const mesh = await kernel.call(name, args);
+// A display mesh the kernel has made is kept under its shape's key, and its shape is not freed
+// while the command that made it is still running.
+function keep(mesh) {
   payloads.set(mesh.key, mesh);
   fresh.add(mesh.key);
   return mesh;
 }
+
+const op = async (name, args) => keep(await kernel.call(name, args));
 
 // A shape moved by a rigid matrix. The kernel only relocates it; its display mesh is the one it
 // already has, moved here, since meshing a curved solid such as a revolve again is slow.
@@ -232,10 +236,7 @@ async function placed(key, matrix) {
     }
     return out;
   };
-  const mesh = { ...from, key: next, bbox, positions: moved(from.positions, true), normals: moved(from.normals, false), edgeLines: moved(from.edgeLines, true) };
-  payloads.set(next, mesh);
-  fresh.add(next);
-  return mesh;
+  return keep({ ...from, key: next, bbox, positions: moved(from.positions, true), normals: moved(from.normals, false), edgeLines: moved(from.edgeLines, true) });
 }
 
 // Frees every shape that no document in the history still shows.
@@ -302,13 +303,19 @@ function setDoc(doc, record = true) {
   if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
   if (record) {
-    state.history.length = state.at + 1;
-    state.history.push(doc);
-    if (state.history.length > HISTORY_LIMIT) state.history.shift();
-    state.at = state.history.length - 1;
+    pushHistory(doc);
     scheduleSave();
   }
   refresh();
+}
+
+// A new step after the present one: what was undone is dropped, and so is the oldest step once
+// there are too many.
+function pushHistory(doc) {
+  state.history.length = state.at + 1;
+  state.history.push(doc);
+  if (state.history.length > HISTORY_LIMIT) state.history.shift();
+  state.at = state.history.length - 1;
 }
 
 function fixSelection() {
@@ -788,7 +795,7 @@ function changeSketch(id, patch, fail = 'The drawing cannot be made that way.') 
     const merged = { ...sketch, ...change };
     for (const name of Object.keys(merged)) if (merged[name] === undefined) delete merged[name];
     const next = await withShown(merged);
-    return setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? next : k)) });
+    return setDoc(withSketch(state.doc, id, next));
   });
 }
 
@@ -799,7 +806,7 @@ function moveSketch(id, offset) {
     if (!sketch) return;
     // Beside the Revolve axis, how much of the drawing lies across the axis changes as it moves.
     const moved = sketch.axis ? await withShown(shiftedSketch(sketch, offset)) : shiftedSketch(sketch, offset);
-    setDoc({ ...state.doc, sketches: state.doc.sketches.map((k) => (k.id === id ? moved : k)) });
+    setDoc(withSketch(state.doc, id, moved));
   });
 }
 
@@ -938,9 +945,9 @@ view.onBeforeRender(placeValues);
 
 // The working label sits over what is being worked on, or in the middle of the view.
 function placeBusy() {
-  const label = $('busy-label');
-  label.hidden = !state.busy;
-  if (label.hidden) return;
+  const el = $('busy-label');
+  el.hidden = !state.busy;
+  if (el.hidden) return;
   let at = busyAt && V(busyAt);
   const ids = at ? [] : state.sel.type === 'bodies' ? state.sel.ids : state.sel.bodyId != null ? [state.sel.bodyId] : [];
   const box = boxOf(ids);
@@ -950,7 +957,7 @@ function placeBusy() {
     if (state.previewM) at.applyMatrix4(state.previewM);
   }
   const p = at ? view.toScreen(at) : { x: view.size.w / 2, y: view.size.h / 2 };
-  floatAt(label, p.x - label.offsetWidth / 2, p.y - label.offsetHeight / 2);
+  floatAt(el, p.x - el.offsetWidth / 2, p.y - el.offsetHeight / 2);
 }
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
@@ -1081,10 +1088,7 @@ function settle(live) {
       live.at = null;
     }
   } else if (live.at === null) {
-    state.history.length = state.at + 1;
-    state.history.push(state.doc);
-    if (state.history.length > HISTORY_LIMIT) state.history.shift();
-    state.at = state.history.length - 1;
+    pushHistory(state.doc);
     live.at = state.at;
   } else {
     state.history[live.at] = state.doc;
@@ -1327,7 +1331,7 @@ function setEdgeSize(value) {
   const taper = alone ? view.camera.position.clone().sub(V(s.frame.mid)).normalize().toArray() : null;
   return run(async () => {
     endLive();
-    failText = alone ? MESSAGES.NO_TAPER : MESSAGES.NO_RESIZE;
+    failText = alone ? MESSAGES.NO_EDGE_TAPER : MESSAGES.NO_RESIZE;
     const mesh = await op('resizeEdge', { key: b.key, edge: s.edges[0], value, ...(taper ? { taper } : {}) });
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
   });
@@ -1467,7 +1471,7 @@ function remove() {
         const next = await withShown(parts.length > 1 ? { ...rest, profile: { ...k.profile, parts } }
           : { ...rest, profile: parts[0].profile, ...(parts[0].wall ? { wall: parts[0].wall } : {}) });
         state.sel = { type: 'sketch', id: s.id };
-        return void setDoc({ ...state.doc, sketches: state.doc.sketches.map((one) => (one.id === s.id ? next : one)) });
+        return void setDoc(withSketch(state.doc, s.id, next));
       }
       state.sel = NONE;
       setDoc({ ...state.doc, sketches: state.doc.sketches.filter((one) => one.id !== s.id) });
@@ -1486,6 +1490,7 @@ function combine(kind, ids) {
     try {
       mesh = await op('bool', { op: BOOL_OPS[kind], keys: list.map((b) => b.key) });
     } catch (error) {
+      if (error.message === 'APART') return toast(kind === 'merge' ? 'These objects do not touch, so they cannot be merged into one.' : 'These objects do not overlap, so there is nothing to cut away.');
       if (error.message !== 'EMPTY') throw error;
       return toast(kind === 'intersect' ? 'These objects do not overlap.' : 'Nothing would be left.');
     }
@@ -1563,6 +1568,14 @@ function boolButton(kind) {
 
 function setColor(id, color) {
   return run(async () => setDoc(withBody(state.doc, id, { color })));
+}
+
+function setModelName(name) {
+  if (name === state.doc.name) return undefined;
+  return run(async () => {
+    endLive();
+    setDoc({ ...state.doc, name });
+  });
 }
 
 function setName(id, name) {
@@ -1684,10 +1697,7 @@ function cutBody(id, o, n) {
       if (error.message !== 'EMPTY') throw error;
       return toast('The cut misses the object.');
     }
-    for (const mesh of parts) {
-      payloads.set(mesh.key, mesh);
-      fresh.add(mesh.key);
-    }
+    parts.forEach(keep);
     const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null };
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
@@ -1760,10 +1770,7 @@ function importStep(file) {
     setTool('select', false);
     failText = MESSAGES.BAD_STEP;
     const meshes = await kernel.call('importStep', { data: await file.arrayBuffer() });
-    for (const mesh of meshes) {
-      payloads.set(mesh.key, mesh);
-      fresh.add(mesh.key);
-    }
+    meshes.forEach(keep);
     // Together they go to a clear spot, as a new solid does.
     const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
     const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
@@ -1992,11 +1999,11 @@ function targetAt(x, y, touch, additive) {
   const hit = view.pick(x, y);
   const sketch = view.pickSketch(x, y);
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
-  if (focus != null) {
-    const edge = view.pickEdge(x, y, focus, touch ? 16 : 9);
-    if (edge) return { type: 'edge', id: focus, edge: edge.edge };
-    if (hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
-  }
+  // With edges selected, Select several or Shift adds an edge of that object too, as a plain tap does.
+  const edged = focus ?? (s.type === 'edges' ? s.bodyId : null);
+  const edge = edged != null && view.pickEdge(x, y, edged, touch ? 16 : 9);
+  if (edge) return { type: 'edge', id: edged, edge: edge.edge };
+  if (focus != null && hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
   if (sketch && !(hit && hit.distance < sketch.distance - 0.1)) return { type: 'sketch', id: sketch.id };
   if (hit) return { type: 'body', id: hit.id };
   return NONE;
@@ -2276,7 +2283,7 @@ function strokeGesture(start, touch) {
   const tail = poly ? poly.pts[poly.pts.length - 1] : null;
   // Beside the axis a stroke is taken to the side most of it is drawn on.
   const beside = (p, side) => (revolve ? [side * p[0], Math.max(0, p[1])] : p);
-  const sideOf = (pts) => (revolve && pts.reduce((sum, p) => sum + p[0], 0) < 0 ? -1 : 1);
+  const sideDrawn = (pts) => (revolve && pts.reduce((sum, p) => sum + p[0], 0) < 0 ? -1 : 1);
   // A stroke begun on the outline's last point goes on from it.
   const away = (p, pos) => pointAway(plane, Boolean(revolve), p, pos);
   const joined = Boolean(tail) && away(tail, start) <= reach;
@@ -2293,7 +2300,7 @@ function strokeGesture(start, touch) {
   // The held stroke as a section of the outline.
   const shapeSection = () => {
     // An arc is on the side it was drawn on, wherever its two ends are; a line, where its ends are now.
-    const side = sideOf(shape.arc ? raw : [shape.a, shape.b]);
+    const side = sideDrawn(shape.arc ? raw : [shape.a, shape.b]);
     let from = joined ? tail : beside(shape.a, side);
     let to = beside(shape.b, side);
     let bulge = side * shape.bend;
@@ -2363,7 +2370,7 @@ function strokeGesture(start, touch) {
       const closes = closesAt(last, joined);
       return { pts: closes ? G.endAt(pts, head) : pts, closes };
     }
-    const side = sideOf(raw);
+    const side = sideDrawn(raw);
     const all = raw.map((p) => [side * p[0], Math.max(0, p[1])]);
     if (!poly) {
       // A loop clear of the axis is a shape at once, which makes a ring.
@@ -2941,7 +2948,8 @@ function startGesture(pos, event) {
   view.setHover(null);
   hoverKey = '';
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
-  return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: state.tool === 'select' ? handles.pick(pos.x, pos.y, touch) : null };
+  const selecting = state.tool === 'select';
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
 }
 
 // A press that has started to move: drag the handle under it, slide the selected object, or look
@@ -2962,6 +2970,9 @@ function promote(pending) {
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
     const hit = view.pick(pending.start.x, pending.start.y);
     if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
+    // The ball where the arrows meet slides the selection too, where no part of it is under the
+    // ball: in the hole of a ring, or between several objects.
+    if (pending.pivot) return bodyDragGesture({ point: centerOf(state.sel.ids) });
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
     const k = state.sel.part != null ? sketchOf(state.sel.id) : null;
@@ -4062,7 +4073,7 @@ function inspectorCards() {
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
-      textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
+      textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.doc.name, set: setModelName }),
       readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]])),
     objectsCard()
   ];
@@ -4094,7 +4105,12 @@ function arcPatch(f, i, radius) {
     return null;
   }
   const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
-  return { bulges: f.bulges.map((value, j) => (j === i ? bulge : value)) };
+  const bulges = f.bulges.map((value, j) => (j === i ? bulge : value));
+  if (G.crossesItself(G.outline2d({ ...f, bulges }))) {
+    toast('With that radius the outline would cross itself.');
+    return null;
+  }
+  return { bulges };
 }
 
 const drawName = (f) => (f.kind === 'circle' && f.ry ? 'Ellipse' : DRAW_NAMES[f.kind]);
@@ -4448,7 +4464,7 @@ async function modelData() {
     format: 'panphy3d',
     version: 1,
     units: 'mm',
-    name: state.name,
+    name: doc.name,
     bed: doc.bed,
     snap: state.snap,
     nozzle: state.nozzle,
@@ -4567,13 +4583,10 @@ function cleanModel(data) {
 async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
-  const bodies = model.bodies.map((b, i) => {
-    payloads.set(meshes[i].key, meshes[i]);
-    fresh.add(meshes[i].key);
-    return { id: newId(), name: b.name, color: b.color, key: meshes[i].key, prim: b.prim };
-  });
-  // What a drawing with a wall, or one of text, looks like is worked out again; one that cannot
-  // be (its font is not on this device) is left out.
+  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim }));
+  // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
+  // that is not on this device is drawn in the built-in one; a drawing that still cannot be
+  // worked out is left out.
   const sketches = [];
   for (const { host, ...k } of model.sketches) {
     for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
@@ -4588,10 +4601,9 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
   colorCount = Math.max(colorCount, bodies.length);
   state.snap = model.snap;
   state.nozzle = model.nozzle;
-  state.name = model.name || fallbackName;
   state.sel = NONE;
   inspectorKey = null;
-  setDoc({ bodies, sketches, bed: model.bed }, record);
+  setDoc({ bodies, sketches, bed: model.bed, name: model.name || fallbackName }, record);
 }
 
 let saveTimer = 0;
@@ -4603,7 +4615,7 @@ function scheduleSave() {
 }
 
 // The model's name as a file name: without the characters file systems refuse.
-const fileName = () => state.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
+const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
 
 function saveFile() {
   return run(async () => {
@@ -4641,7 +4653,6 @@ function newModel() {
   return run(async () => {
     endLive();
     state.sel = NONE;
-    state.name = MODEL_NAME;
     setDoc({ ...emptyDoc(), bed: state.doc.bed });
     view.setView('home');
   });
