@@ -7,6 +7,7 @@ const ARROW = { gap: 14, shaft: 46, head: 20, shaftRadius: 2.4, headRadius: 8.5,
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 88, tube: 2.4, from: 24, to: 66, knob: 6.5, head: 12, headRadius: 5.5 };
 const KNOB = 8; // a knob on its own: an end of the line to cut along
+const CROWD = 26; // knobs on a drawing's outline are hidden where they would be nearer than this
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -28,11 +29,12 @@ function arrowObject(color, withDot) {
   return group;
 }
 
-// A knob with a pale rim, so it shows on an object of any color.
-function knobObject(color) {
+// A knob with a pale rim, so it shows on an object of any color; a hollow one is pale with a
+// colored rim.
+function knobObject(color, radius = KNOB, hollow = false) {
   const group = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.SphereGeometry(KNOB + 2, 20, 14), material('#FFFFFF'));
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(KNOB, 20, 14), material(color));
+  const rim = new THREE.Mesh(new THREE.SphereGeometry(radius + 2, 20, 14), material(hollow ? color : '#FFFFFF'));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), material(hollow ? '#FFFFFF' : color));
   knob.renderOrder = 1;
   group.add(rim, knob);
   return group;
@@ -69,9 +71,11 @@ export function createHandles(view) {
 
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
-  //        [{ id, kind: 'knob', origin, color }]
+  //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
+  //        is hidden while it is too near one before it in the list to tell them apart
   function set(list) {
-    const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot);
+    const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot)
+      && item.radius === next.radius && Boolean(item.hollow) === Boolean(next.hollow);
     // A drag sets the same handles again on every pointer event: they are kept and only moved.
     const kept = list.length === items.length && items.every((item, i) => same(item, list[i]));
     if (!kept) {
@@ -85,12 +89,25 @@ export function createHandles(view) {
       }
     }
     items = list.map((item, i) => {
-      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color) : arrowObject(item.color, item.dot);
+      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : arrowObject(item.color, item.dot);
       if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
       return { ...item, object };
     });
+    crowd();
     view.invalidate();
+  }
+
+  // Which of the knobs that crowd are hidden: those too near one that is shown, on the screen.
+  function crowd() {
+    const shown = [];
+    for (const item of items) {
+      item.hidden = false;
+      if (!item.crowd) continue;
+      const at = view.toScreen(item.origin);
+      item.hidden = at.behind || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
+      if (!item.hidden) shown.push(at);
+    }
   }
 
   // While one handle is dragged the others hide.
@@ -106,10 +123,11 @@ export function createHandles(view) {
   }
 
   view.onBeforeRender(() => {
+    crowd();
     for (const item of items) {
       const active = activeId === item.id;
       const scale = view.wpp(item.origin);
-      item.object.visible = activeId == null || active;
+      item.object.visible = active || (activeId == null && !item.hidden);
       if (item.kind === 'turn') {
         const [u, v] = quarter(item);
         item.object.matrix.makeBasis(u, v, item.dir).scale(new THREE.Vector3(scale, scale, scale)).setPosition(item.origin);
@@ -142,6 +160,7 @@ export function createHandles(view) {
   function pick(x, y, touch) {
     let best = null;
     for (const item of items) {
+      if (item.hidden) continue;
       const scale = view.wpp(item.origin);
       let distance;
       let reach;

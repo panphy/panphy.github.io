@@ -63,7 +63,7 @@ Entry point: `tools/panphy3d.html`.
 | --- | --- |
 | `js/app.js` | Model, history, selection, gestures, inspector, file commands |
 | `js/view.js` | Three.js scene, camera, picking |
-| `js/handles.js` | Move arrows and turning arcs |
+| `js/handles.js` | Move arrows, turning arcs and knobs |
 | `js/numpad.js` | The number pad |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
@@ -110,6 +110,14 @@ Entry point: `tools/panphy3d.html`.
   are not parallel (`distList`; a circle from its center, other shapes from their nearest point), and
   a Through chip that cuts a millimeter past the object's far side. A circle started near the
   middle of a face, or the center of a round edge or another circle on it, starts on that center.
+- A selected drawing is reshaped by knobs on its outline (`sketchKnobs`, `knobGesture`): `profileKnobs`
+  in `js/geom.js` says where they are and `knobChange` what dragging one makes of the profile, so both
+  are tested without a browser. Rectangles, circles and polygons change by their own sizes; every
+  other drawing is scaled about the far corner of the box around it (`scaledProfile`, which leaves a
+  wall's thickness alone). What the kernel draws (`shown`) cannot follow a knob, so the new outline
+  is drawn over it as a draft until the knob is let go. Knobs nearer than 26 px on the screen are
+  hidden, corners winning over sides (`crowd` in `js/handles.js`), and the chips sit beside the
+  drawing, clear of them (`besideKnobs`).
 - A drawing is `{ plane, profile, host }`, with an optional `wall` (`{ t, out }`: only a wall
   along the outline), `taper` and `axis` (it is beside a Revolve axis). Profiles: `rect`, `circle` (an ellipse with `ry`), `poly` (with
   `bulges`, how far each side bows out to the right of its way), `free` (one smooth loop, or

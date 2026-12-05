@@ -219,6 +219,135 @@ export function movedProfile(f, [du, dv], k = 1) {
   return { ...f, cx: f.cx * k + du, cy: f.cy * k + dv };
 }
 
+// A profile scaled by k about a point: its sizes with it, but not the thickness of a wall.
+export function scaledProfile(f, k, [au, av]) {
+  const at = ([u, v]) => [au + (u - au) * k, av + (v - av) * k];
+  if (f.kind === 'shape') return movedProfile(f, [au * (1 - k), av * (1 - k)], k);
+  if (f.kind === 'combo') return { ...f, parts: f.parts.map((part) => ({ ...part, profile: scaledProfile(part.profile, k, [au, av]) })) };
+  if (f.pts) return { ...f, pts: f.pts.map(at), ...(f.bulges ? { bulges: f.bulges.map((bulge) => bulge * k) } : {}) };
+  const [cx, cy] = at([f.cx, f.cy]);
+  if (f.kind === 'rect') return { ...f, cx, cy, w: f.w * k, h: f.h * k };
+  if (f.kind === 'circle') return { ...f, cx, cy, r: f.r * k, ...(f.ry ? { ry: f.ry * k } : {}) };
+  return { ...f, cx, cy, ...(f.size ? { size: f.size * k } : {}) };
+}
+
+// How far a side beside the Revolve axis can bow: no further than the axis and the bed let it.
+export function bulgeBeside(from, to, bulge) {
+  const inside = (h) => sidePoints(from, to, h).every((p) => p[0] > -1e-9 && p[1] > -1e-9);
+  if (!bulge || inside(bulge)) return bulge;
+  let low = 0;
+  for (let k = 0, high = bulge; k < 14; k++) {
+    const mid = (low + high) / 2;
+    if (inside(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
+// ---------- Reshaping a drawing by its knobs ----------
+
+// The corners of a box [min x, min y, max x, max y], counterclockwise from its low corner, and
+// the middles of its sides, each after the corner of the same number.
+const boxCorners = (box) => [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]];
+const between = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+// The knobs a drawing is reshaped by: [{ id, at: [u, v], side }], corners before sides so that
+// corners are kept where knobs crowd. A rectangle has one on each corner (c) and each side (s); a
+// circle or an ellipse four on its rim (e); a polygon one on each corner (p) and one on each side
+// to bend it by (b). Any other drawing is scaled by the corners of the box around it (z): box is
+// that box, or null when it has no outline.
+export function profileKnobs(f, box = null) {
+  if (f.kind === 'rect') {
+    const corners = outline2d(f);
+    return [...corners.map((at, i) => ({ id: `c${i}`, at })), ...corners.map((at, i) => ({ id: `s${i}`, at: between(at, corners[(i + 1) % 4]), side: true }))];
+  }
+  if (f.kind === 'circle') {
+    const ry = f.ry || f.r;
+    return [[f.r, 0], [0, ry], [-f.r, 0], [0, -ry]].map(([du, dv], i) => ({ id: `e${i}`, at: [f.cx + du, f.cy + dv] }));
+  }
+  if (f.kind === 'poly') {
+    const n = f.pts.length;
+    const bends = f.pts.map((a, i) => {
+      const b = f.pts[(i + 1) % n];
+      const bulge = (f.bulges && f.bulges[i]) || 0;
+      const chord = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const mid = between(a, b);
+      return { id: `b${i}`, at: [mid[0] + ((b[1] - a[1]) / chord) * bulge, mid[1] - ((b[0] - a[0]) / chord) * bulge], side: true };
+    });
+    return [...f.pts.map((at, i) => ({ id: `p${i}`, at })), ...bends];
+  }
+  if (!box || f.kind === 'path') return [];
+  return boxCorners(box).map((at, i) => ({ id: `z${i}`, at }));
+}
+
+// What dragging a knob to a point makes of a drawing's profile: { patch }, what is new in it;
+// { scale: { k, about } }, for a drawing that is scaled; { crossed: true } where its outline
+// would cross itself; or null where nothing changes. step: the Snap step. beside: it is beside
+// the Revolve axis, and stays on its side of the axis and above the bed. box: see profileKnobs.
+export function knobChange(f, id, to, { step = 0, beside = false, box = null } = {}) {
+  const i = Number(id.slice(1));
+  const low = beside ? 0 : -Infinity;
+  const snapped = [Math.max(low, snapTo(to[0], step)), Math.max(low, snapTo(to[1], step))];
+  const least = Math.max(0.1, step); // nothing is dragged smaller than a Snap step
+  if (f.kind === 'rect') {
+    // Its sides: bottom, right, top and left. A corner moves the two sides that meet at it.
+    const sides = [f.cy - f.h / 2, f.cx + f.w / 2, f.cy + f.h / 2, f.cx - f.w / 2];
+    const moved = id[0] === 's' ? [i] : [[0, 3], [0, 1], [2, 1], [2, 3]][i];
+    for (const k of moved) {
+      const across = sides[(k + 2) % 4];
+      const wanted = snapped[k % 2 ? 0 : 1];
+      sides[k] = k === 1 || k === 2 ? Math.max(across + least, wanted) : Math.min(across - least, wanted);
+    }
+    const next = { cx: (sides[1] + sides[3]) / 2, cy: (sides[0] + sides[2]) / 2, w: sides[1] - sides[3], h: sides[2] - sides[0] };
+    return ['cx', 'cy', 'w', 'h'].some((name) => Math.abs(next[name] - f[name]) > 1e-9) ? { patch: next } : null;
+  }
+  if (f.kind === 'circle') {
+    // An ellipse is as wide, or as tall, as the knob is from its center; a circle as far.
+    const away = f.ry ? Math.abs(to[i % 2] - (i % 2 ? f.cy : f.cx)) : Math.hypot(to[0] - f.cx, to[1] - f.cy);
+    const size = Math.max(least, snapTo(away, step));
+    const name = f.ry && i % 2 ? 'ry' : 'r';
+    return Math.abs(size - f[name]) > 1e-9 ? { patch: { [name]: size } } : null;
+  }
+  if (f.kind === 'poly') {
+    const n = f.pts.length;
+    let pts = f.pts;
+    const bulges = f.pts.map((_, k) => (f.bulges && f.bulges[k]) || 0);
+    const chord = (k) => Math.hypot(pts[(k + 1) % n][0] - pts[k][0], pts[(k + 1) % n][1] - pts[k][1]);
+    if (id[0] === 'p') {
+      if (snapped[0] === f.pts[i][0] && snapped[1] === f.pts[i][1]) return null;
+      pts = f.pts.map((p, k) => (k === i ? snapped : p));
+      // The sides that meet at the corner stay arcs of no more than a half circle.
+      for (const k of [(i + n - 1) % n, i]) {
+        if (chord(k) < least) return { crossed: true };
+        bulges[k] = Math.max(-chord(k) / 2, Math.min(chord(k) / 2, bulges[k]));
+        if (beside) bulges[k] = bulgeBeside(pts[k], pts[(k + 1) % n], bulges[k]);
+      }
+    } else {
+      const [a, b] = [pts[i], pts[(i + 1) % n]];
+      const length = chord(i);
+      const mid = between(a, b);
+      const pull = ((to[0] - mid[0]) * (b[1] - a[1]) - (to[1] - mid[1]) * (b[0] - a[0])) / length;
+      const half = Math.max(-length / 2, Math.min(length / 2, snapTo(pull, step)));
+      const bulge = beside ? bulgeBeside(a, b, half) : half;
+      if (bulge === bulges[i]) return null;
+      bulges[i] = bulge;
+    }
+    const patch = { pts, bulges: bulges.some(Boolean) ? bulges : undefined };
+    const outline = outline2d({ ...f, ...patch });
+    return crossesItself(outline) || Math.abs(polygonArea(outline)) < 1e-6 ? { crossed: true } : { patch };
+  }
+  if (id[0] !== 'z' || !box) return null;
+  // The opposite corner of the box stays where it is, and the box keeps its proportions.
+  const corners = boxCorners(box);
+  const about = corners[(i + 2) % 4];
+  const diagonal = [corners[i][0] - about[0], corners[i][1] - about[1]];
+  const along = ((to[0] - about[0]) * diagonal[0] + (to[1] - about[1]) * diagonal[1]) / (diagonal[0] ** 2 + diagonal[1] ** 2 || 1);
+  const size = Math.max(box[2] - box[0], box[3] - box[1]);
+  if (size < 1e-9) return null;
+  const k = Math.max(Math.min(1, size), snapTo(Math.max(0, along) * size, step)) / size;
+  return Math.abs(k - 1) > 1e-9 ? { scale: { k, about } } : null;
+}
+
 // Drawings combined into one: { kind: 'combo', op, parts: [{ profile, wall }] }, where op is
 // merge, subtract or intersect and the first part takes each of the others in turn. All are in
 // the same plane's coordinates.

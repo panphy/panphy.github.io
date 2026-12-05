@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, fromAxis, joinedToAxis, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileShape, sketchCenter, textsIn } from '../js/geom.js';
+import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -73,4 +73,62 @@ test('a point is found inside the shape it is in', () => {
   assert.equal(pointInside([-19, 9], plate), true);
   assert.equal(pointInside([0, 11], plate), false);
   assert.deepEqual(box2d(plate), [-20, -10, 20, 10]);
+});
+
+test('a rectangle is reshaped by a side or a corner, and its far side stays', () => {
+  const plate = rect(10, 5, 20, 10);
+  assert.deepEqual(profileKnobs(plate).map((knob) => knob.id), ['c0', 'c1', 'c2', 'c3', 's0', 's1', 's2', 's3']);
+  assert.deepEqual(profileKnobs(plate).find((knob) => knob.id === 's1').at, [20, 5]);
+  // The right side moves in Snap steps; the left side stays at 0.
+  assert.deepEqual(knobChange(plate, 's1', [26.4, 99], { step: 1 }).patch, { cx: 13, cy: 5, w: 26, h: 10 });
+  // The top right corner moves the top and the right side.
+  assert.deepEqual(knobChange(plate, 'c2', [25.2, 13.4], { step: 1 }).patch, { cx: 12.5, cy: 6.5, w: 25, h: 13 });
+  // A side stops a Snap step short of the far side, and beside the Revolve axis at the axis.
+  assert.deepEqual(knobChange(plate, 's1', [-50, 0], { step: 1 }).patch, { cx: 0.5, cy: 5, w: 1, h: 10 });
+  assert.deepEqual(knobChange(rect(10, 5, 10, 10), 's3', [-8, 0], { step: 1, beside: true }).patch, { cx: 7.5, cy: 5, w: 15, h: 10 });
+  assert.equal(knobChange(plate, 's1', [20.2, 0], { step: 1 }), null);
+});
+
+test('a circle grows about its center, and an ellipse one way at a time', () => {
+  assert.deepEqual(knobChange(circle(0, 0, 5), 'e1', [3, 4.4], { step: 0.5 }).patch, { r: 5.5 });
+  assert.deepEqual(knobChange(circle(0, 0, 5, 3), 'e1', [3, 4.4], { step: 0.5 }).patch, { ry: 4.5 });
+  assert.deepEqual(knobChange(circle(0, 0, 5, 3), 'e2', [-8.2, 4.4], { step: 0.5 }).patch, { r: 8 });
+  assert.deepEqual(profileKnobs(circle(2, 1, 5, 3)).map((knob) => knob.at), [[7, 1], [2, 4], [-3, 1], [2, -2]]);
+});
+
+test('a polygon is reshaped by its corners, and a side is bent by its middle', () => {
+  const square = { kind: 'poly', pts: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+  assert.deepEqual(knobChange(square, 'p2', [15.3, 11.6], { step: 1 }).patch.pts[2], [15, 12]);
+  // A corner dragged across the far side would make the outline cross itself.
+  assert.deepEqual(knobChange(square, 'p2', [5, -5], { step: 1 }), { crossed: true });
+  // Dragged out of the shape a side bows out, by no more than a half circle; back on the line
+  // between its corners it is straight again.
+  assert.deepEqual(knobChange(square, 'b0', [5, -3], { step: 1 }).patch.bulges, [3, 0, 0, 0]);
+  assert.deepEqual(knobChange(square, 'b0', [5, -30], { step: 1 }).patch.bulges, [5, 0, 0, 0]);
+  const bowed = { ...square, bulges: [3, 0, 0, 0] };
+  assert.equal(knobChange(bowed, 'b0', [5, 0.2], { step: 1 }).patch.bulges, undefined);
+  assert.deepEqual(profileKnobs(bowed).find((knob) => knob.id === 'b0').at, [5, -3]);
+  // A corner that comes nearer shortens the arc beside it to a half circle at most.
+  assert.deepEqual(knobChange({ ...square, bulges: [5, 0, 0, 0] }, 'p1', [6, 0], { step: 1 }).patch.bulges, [3, 0, 0, 0]);
+  // Beside the Revolve axis a side bows no further than the axis.
+  const beside = { kind: 'poly', pts: [[2, 0], [10, 0], [10, 10], [2, 10]] };
+  const bulge = knobChange(beside, 'b3', [-20, 5], { step: 1, beside: true }).patch.bulges[3];
+  assert.ok(bulge > 1.9 && bulge <= 2, `bulge ${bulge}`);
+});
+
+test('any other drawing is scaled from its far corner, and its sizes with it', () => {
+  const words = { kind: 'text', text: 'Hi', size: 4, cx: 10, cy: 2, angle: 0 };
+  const box = [0, 0, 20, 4];
+  assert.deepEqual(profileKnobs(words, box).map((knob) => knob.at), [[0, 0], [20, 0], [20, 4], [0, 4]]);
+  assert.deepEqual(profileKnobs(words, null), []);
+  // The width follows the Snap step; the low corner stays where it is.
+  const { scale } = knobChange(words, 'z2', [30.3, 6], { step: 5, box });
+  assert.deepEqual(scale, { k: 1.5, about: [0, 0] });
+  assert.deepEqual(scaledProfile(words, scale.k, scale.about), { ...words, size: 6, cx: 15, cy: 3 });
+  assert.equal(knobChange(words, 'z2', [20.4, 4], { step: 1, box }), null);
+  // Dragged past its far corner it stays a millimeter wide.
+  assert.equal(knobChange(words, 'z2', [-40, -40], { step: 0, box }).scale.k, 1 / 20);
+  const plate = scaledProfile(combo('subtract', rect(10, 5, 20, 10), circle(10, 5, 2, 1), { kind: 'poly', pts: [[0, 0], [4, 0], [4, 4]], bulges: [0, 1, 0] }), 2, [0, 0]);
+  assert.deepEqual(plate.parts.map((part) => part.profile), [rect(20, 10, 40, 20), circle(20, 10, 4, 2), { kind: 'poly', pts: [[0, 0], [8, 0], [8, 8]], bulges: [0, 2, 0] }]);
+  assert.deepEqual(box2d(outline2d(scaledProfile({ kind: 'free', pts: [[0, 0], [4, 0], [4, 4], [0, 4]] }, 0.5, [4, 4]))).map((value) => Math.round(value * 100) / 100), box2d(outline2d({ kind: 'free', pts: [[2, 2], [4, 2], [4, 4], [2, 4]] })).map((value) => Math.round(value * 100) / 100));
 });
