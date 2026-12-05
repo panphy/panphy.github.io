@@ -13,7 +13,7 @@ import { PRIM_DEFAULTS } from './kernel-core.js';
 import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
 import { svgShape } from './svg.js';
-import { icon, shapeArt, alignArt } from './icons.js';
+import { icon, shapeArt, alignArt, picArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 import { createTips } from './tips.js';
 
@@ -2683,14 +2683,15 @@ function drawRepeatPanel(root = $('menu-repeat')) {
         if (id != null) repeatCopies(id);
       });
       return [
-        segmented([['row', 'Row'], ['ring', 'Ring']], () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
+        pictureChoice([['row', 'Row', 'Copies in a row', 'row'], ['ring', 'Ring', 'Copies in a ring', 'ring']], () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
         numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } }),
         ...(ring ? [
           numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
           numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
         ] : [
           numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
-          segmented([['x', 'Along X'], ['y', 'Along Y']], () => repeat.along, (value) => { repeat.along = value; draw(); })
+          pictureChoice([['x', `Along ${axisLabel('x')}`, 'The row runs left to right', 'alongX'], ['y', `Along ${axisLabel('y')}`, 'The row runs front to back', 'alongY']],
+            () => repeat.along, (value) => { repeat.along = value; draw(); }, 'is-small')
         ]),
         h('div', {}, go)
       ];
@@ -2728,7 +2729,7 @@ function drawAlignPanel(root = $('menu-align')) {
 // it, and then the chosen one's panel in the same place.
 function drawMoreMenu() {
   const root = $('menu-more');
-  root.classList.remove('menu-panel');
+  root.classList.remove('menu-panel', 'menu-tiles');
   const n = selectedIds().length;
   const item = (text, enabled, open) => {
     const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, text));
@@ -2738,6 +2739,7 @@ function drawMoreMenu() {
   };
 
   const mirrors = () => {
+    root.classList.add('menu-tiles');
     root.replaceChildren(...[...$('menu-mirror').children].map((source) => {
       const button = source.cloneNode(true);
       button.addEventListener('click', () => {
@@ -2942,7 +2944,8 @@ function drawCutPanel() {
       updateHandles();
     };
     return [
-      segmented([...['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut across the ${name} axis`]), ['line', 'Line', 'Cut along a line drawn on a flat face']], () => state.cut.axis, setCutAxis),
+      pictureChoice([...['x', 'y', 'z'].map((name, axis) => [axis, axisLabel(name), `Cut across the ${name.toUpperCase()} axis`, `cut${name.toUpperCase()}`]),
+        ['line', 'Line', 'Cut along a line drawn on a flat face', 'cutLine']], () => state.cut.axis, setCutAxis, 'is-small'),
       prompt,
       line && c.line ? numField({ label: 'Angle', unit: '°', digits: 1, min: 0, max: 180, title: 'Which way the line runs across the face', get: () => cutAngle(state.cut.line), set: turn }) : null,
       line ? null : numField({ label: 'At', title: 'Where along that axis the cut goes', get: () => state.cut.at, set: (value) => { state.cut.at = value; showCut(); } }),
@@ -3106,7 +3109,7 @@ function drawRoundPanel(root = $('menu-round')) {
         roundAll(selectedIds());
       });
       return [
-        segmented([[false, 'Round'], [true, 'Chamfer']], () => edgeAll.chamfer, (value) => { edgeAll.chamfer = value; draw(); }),
+        pictureChoice([[false, 'Round', 'Round every edge', 'round'], [true, 'Chamfer', 'Cut a flat bevel along every edge', 'chamfer']], () => edgeAll.chamfer, (value) => { edgeAll.chamfer = value; draw(); }),
         numField({ label: 'Size', min: 0.1, max: 100, title: 'The radius of the rounding, or the width cut from each edge', get: () => edgeAll.size, set: (value) => { edgeAll.size = value; } }),
         h('div', {}, go)
       ];
@@ -3214,6 +3217,21 @@ function segmented(options, get, set, extra = '') {
   }
   return el;
 }
+
+// A choice made by picture tiles, as segmented: [value, label html, title, picture].
+function pictureChoice(options, get, set, extra = '') {
+  const el = h('div', { class: `pic-tiles ${extra}`, style: `--n:${options.length}`, role: 'group' });
+  for (const [value, label, title, art] of options) {
+    const button = h('button', { type: 'button', class: 'pic-tile', title, html: `${picArt(art)}<span>${label}</span>` });
+    button.addEventListener('click', () => set(value));
+    const sync = () => button.setAttribute('aria-pressed', String(get() === value));
+    syncs.push(sync);
+    sync();
+    el.append(button);
+  }
+  return el;
+}
+const axisLabel = (axis) => `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span>`;
 
 // A reshaped solid's Size card. Its link button chooses what typing one size does: linked, the
 // whole object scales; unlinked, it stretches in that direction only.
@@ -3952,6 +3970,7 @@ function wireMenus() {
     });
   }
   for (const el of document.querySelectorAll('.axis[class*="axis-"]')) el.style.color = AXIS_COLORS[el.className.match(/axis-([xyz])/)[1]];
+  for (const el of $('menu-mirror').querySelectorAll('[data-mirror]')) el.insertAdjacentHTML('afterbegin', picArt(`mirror${el.dataset.mirror.toUpperCase()}`));
   $('menu-mirror').addEventListener('click', (event) => {
     const item = event.target.closest('[data-mirror]');
     if (!item) return;

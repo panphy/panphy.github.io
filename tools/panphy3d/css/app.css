@@ -340,6 +340,35 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .a3-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 0.13; stroke-linecap: round; }
 .a3-arrow path { fill: none; }
 .align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
+/* Picture tiles in the Mirror, Repeat, Round edges and Cut panels. The picked tile, or one under the
+   pointer or focused, plays its motion: a copy flips or slides out, an edge rounds off, pieces part. */
+.pic-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+.pic-tile, .menu > button.pic-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 5px 2px 4px;
+  border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); text-align: center;
+  font-size: 0.7rem; font-weight: 650; line-height: 1.15; cursor: pointer;
+}
+.pic-tile:hover, .menu > button.pic-tile:hover { background: var(--surface-3); }
+.pic-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pic-tile[aria-pressed="true"] { background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box; border-color: transparent; box-shadow: var(--shadow-1); }
+.menu > button.pic-tile span { display: inline; margin: 0; font-size: inherit; color: inherit; }
+.pic-tile > span, .menu > button.pic-tile > span { display: block; }
+.pic-tile .axis { font-family: var(--font-mono); font-weight: 700; }
+.pic-tile .pic-art { display: block; width: 100%; height: 54px; }
+.pic-tiles.is-small .pic-art { height: 40px; }
+.menu-tiles { display: grid; grid-template-columns: repeat(3, 88px); gap: 6px; min-width: 0; padding: 8px; }
+.pic-art polyline { fill: none; }
+.pic-art .a3-cutline { stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.12; stroke-linecap: round; }
+.pic-art .m-before { opacity: 0; }
+.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-in { animation: pic-appear 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
+.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-split { animation: pic-split 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
+.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
+.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
+@keyframes pic-appear { 0%, 12% { opacity: 0; transform: translate(var(--fx), var(--fy)); } 42%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes pic-split { 0%, 15% { transform: translate(var(--sx), var(--sy)); } 45%, 85% { transform: none; } 100% { transform: translate(var(--sx), var(--sy)); } }
+@keyframes pic-before { 0%, 15% { opacity: 1; } 40%, 85% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pic-after { 0%, 15% { opacity: 0; } 40%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pic-tile .pic-art * { animation: none !important; } }
 .multi-anchor { display: none; margin-left: auto; color: var(--ink-2); }
 .multi-anchor .icon { width: 16px; height: 16px; }
 body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; }
