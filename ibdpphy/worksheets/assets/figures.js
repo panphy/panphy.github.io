@@ -73,7 +73,7 @@
     const ticks = (ax, horizAxis) => {
       const d = ax.decimals ?? 1;
       for (let v = ax.min; v <= ax.max + 1e-9; v += ax.major) {
-        const s = v.toFixed(d);
+        const s = (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d).replace('-', '−');
         if (horizAxis) {
           g += `<line x1="${X(v)}" x2="${X(v)}" y1="${T + ph}" y2="${T + ph + 1.2}" stroke="${INK}" stroke-width="0.25"/>`;
           g += text(X(v), T + ph + 5, s, { anchor: 'middle' });

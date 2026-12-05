@@ -34,7 +34,7 @@ const flags = (profile) => ['--headless', '--disable-gpu', '--no-pdf-header-foot
 function inspect(url) {
   const profile = mkdtempSync(join(tmpdir(), 'worksheet-'));
   try {
-    const dom = execFileSync(chrome, [...flags(profile), '--dump-dom', url], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const dom = execFileSync(chrome, [...flags(profile), '--dump-dom', url], { encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
     const attr = (n) => (dom.match(new RegExp(`<body[^>]*\\bdata-${n}="([^"]*)"`)) || [])[1];
     const over = [...dom.matchAll(/data-over="([^"]*)"/g)].map((m) => m[1]);
     return { ready: attr('ready'), error: attr('error'), overflow: attr('overflow'), over, pages: attr('pages'), questionPages: attr('question-pages'), title: attr('title') };
