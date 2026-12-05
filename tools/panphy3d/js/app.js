@@ -143,6 +143,13 @@ const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
 const kindName = (b) => (!b.prim ? 'Solid' : b.prim.kind === 'revolve' ? 'Revolve' : SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
+// The drawings that are selected: one, or several picked with Select several or Shift.
+function selectedSketches() {
+  const s = state.sel;
+  return s.type === 'sketches' ? s.ids : s.type === 'sketch' ? [s.id] : [];
+}
+const sketchSel = (ids) => (ids.length > 1 ? { type: 'sketches', ids } : ids.length ? { type: 'sketch', id: ids[0] } : NONE);
+
 // The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its
 // plane from the plane's origin, and the drawing is revolved about it, not pulled.
 function axisSketch() {
@@ -313,6 +320,8 @@ function fixSelection() {
     const b = body(s.bodyId);
     if (!b) state.sel = NONE;
     else if (b.key !== s.key) state.sel = { type: 'bodies', ids: [b.id] };
+  } else if (s.type === 'sketches') {
+    state.sel = sketchSel(s.ids.filter(sketchOf));
   } else if (s.type === 'sketch') {
     // A shape in focus within a combined drawing goes out of focus when it is no longer there.
     const k = sketchOf(s.id);
@@ -359,7 +368,8 @@ function syncSection() {
 }
 
 function showSketches() {
-  view.setSketches(state.doc.sketches, state.sel.type === 'sketch' ? state.sel.id : null);
+  // With one shape of a combined drawing in focus, that shape is marked in place of the drawing.
+  view.setSketches(state.doc.sketches, state.sel.part != null ? [] : selectedSketches());
 }
 
 function showSelection() {
@@ -699,7 +709,8 @@ function renderDists() {
     }));
   }
   [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dists[i].value); });
-  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide, ...focusGuide()]);
+  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
+  view.setFocus(focusGuide());
 }
 
 function renderDims() {
@@ -1314,6 +1325,10 @@ function remove() {
       state.sel = NONE;
       // The drawings on a deleted object's faces go with it.
       setDoc({ ...state.doc, bodies: state.doc.bodies.filter((b) => !gone.has(b.id)), sketches: state.doc.sketches.filter((k) => !gone.has(k.host)) });
+    } else if (s.type === 'sketches') {
+      const gone = new Set(s.ids);
+      state.sel = NONE;
+      setDoc({ ...state.doc, sketches: state.doc.sketches.filter((one) => !gone.has(one.id)) });
     } else if (s.type === 'sketch') {
       const k = sketchOf(s.id);
       // With one shape of a combined drawing in focus, that shape alone goes.
@@ -1355,23 +1370,25 @@ function combine(kind, ids) {
   });
 }
 
-// Two drawings on one flat surface become one: the first takes the second in (merge), loses
-// where the second is (subtract), or keeps only where both are (intersect). The parts are kept,
-// each with its own sizes, so they can still be changed, or separated again.
-function combineSketches(kind, firstId, secondId) {
+// Drawings on one flat surface become one: the first takes the others in (merge), loses where
+// they are (subtract), or keeps only where they all are (intersect). The parts are kept, each
+// with its own sizes, so they can still be changed, or separated again.
+function combineSketches(kind, ids) {
   return run(async () => {
     endLive();
-    const a = sketchOf(firstId);
-    const b = sketchOf(secondId);
-    if (!a || !b) return undefined;
-    const shift = (a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null;
-    // Beside the Revolve axis, the two must be beside the same axis.
-    if (!shift || (a.axis && (shift[0] || shift[1]))) return toast('Those drawings are not on the same flat surface.');
+    const [a, ...others] = ids.map(sketchOf);
+    if (!a || !others.length || others.some((k) => !k)) return undefined;
+    const shifts = others.map((b) => ((a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null));
+    // Beside the Revolve axis, they must all be beside the same axis.
+    if (shifts.some((shift) => !shift || (a.axis && (shift[0] || shift[1])))) return toast('Those drawings are not on the same flat surface.');
     const part = (k, profile) => ({ profile, ...(k.wall ? { wall: k.wall } : {}) });
     const joins = (k) => (k.profile.kind === 'combo' && k.profile.op === kind && !k.wall ? k.profile.parts : null);
-    const second = part(b, shift[0] || shift[1] ? G.movedProfile(b.profile, shift) : b.profile);
     // One more part of a drawing combined the same way joins its parts.
-    const parts = [...(joins(a) || [part(a, a.profile)]), ...((kind === 'merge' && joins({ ...b, profile: second.profile })) || [second])];
+    const parts = joins(a) ? [...joins(a)] : [part(a, a.profile)];
+    others.forEach((b, i) => {
+      const profile = shifts[i][0] || shifts[i][1] ? G.movedProfile(b.profile, shifts[i]) : b.profile;
+      parts.push(...((kind === 'merge' && joins({ ...b, profile })) || [part(b, profile)]));
+    });
     const { wall, shown, taper, ...rest } = a;
     failText = 'Those drawings could not be combined.';
     let next;
@@ -1381,8 +1398,12 @@ function combineSketches(kind, firstId, secondId) {
       if (error.message !== 'EMPTY') throw error;
       return toast(kind === 'intersect' ? 'These drawings do not overlap.' : 'Nothing would be left.');
     }
+    const gone = new Set(others.map((k) => k.id));
+    // Select several has done its work: left on, the next tap would take the new drawing out of
+    // the selection in place of bringing one of its shapes into focus.
+    state.multi = false;
     state.sel = { type: 'sketch', id: a.id };
-    setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => k.id !== b.id).map((k) => (k.id === a.id ? next : k)) });
+    setDoc({ ...state.doc, sketches: state.doc.sketches.filter((k) => !gone.has(k.id)).map((k) => (k.id === a.id ? next : k)) });
     return undefined;
   });
 }
@@ -1405,6 +1426,7 @@ function separateSketch(id) {
 function boolButton(kind) {
   const ids = selectedIds();
   if (ids.length >= 2) combine(kind, ids);
+  else if (state.sel.type === 'sketches') combineSketches(kind, state.sel.ids);
   else if (ids.length === 1 || state.sel.type === 'sketch') setTool(state.tool === `pick-${kind}` ? 'select' : `pick-${kind}`);
 }
 
@@ -1781,7 +1803,7 @@ function setTool(tool, redraw = true) {
 // sized, combined with another and revolved where it was drawn. A new axis stands where a new
 // solid would land, but in front of everything on the bed, so nothing hides the board.
 function boardSpot() {
-  const k = axisSketch();
+  const k = selectedSketches().map(sketchOf).find((one) => one && one.axis);
   if (k) return [k.plane.o[0], k.plane.o[1]];
   if (state.tool !== 'revolve') return null;
   if (state.revolve) return state.revolve.at;
@@ -1872,7 +1894,7 @@ function tap(pos, touch, shift) {
     const other = first == null ? null : otherSketchAt(pos, first, hit);
     setTool('select');
     if (first != null) {
-      if (other != null) combineSketches(kind, first, other);
+      if (other != null) combineSketches(kind, [first, other]);
       return undefined;
     }
     if (kind === 'hollow') {
@@ -1919,7 +1941,9 @@ function tap(pos, touch, shift) {
       state.sel = next.length ? { type: 'bodies', ids: next } : NONE;
     } else state.sel = { type: 'bodies', ids: [target.id] };
   } else if (target.type === 'sketch') {
-    state.sel = { type: 'sketch', id: target.id };
+    // With Select several on, or Shift, a tap adds a drawing to those selected, or takes it out.
+    const had = selectedSketches();
+    state.sel = sketchSel(!additive ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
   } else if (!additive) {
     state.sel = NONE;
   }
@@ -2589,7 +2613,7 @@ function sketchDragGesture(start, touch) {
         }
         return Math.max(low[i], G.snapTo(raw[i], state.snap));
       });
-      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), sketch.id);
+      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shiftedSketch(k, offset) : k)), [sketch.id]);
       const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
       setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm${note}`, () => ({ x: at.x, y: at.y - 40 }));
     },
@@ -3888,6 +3912,12 @@ function inspectorCards() {
       liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];
   }
   if (s.type === 'sketch') return sketchCards(s.id);
+  if (s.type === 'sketches') {
+    // In the order they were picked: the first is the one the others are merged into or cut from.
+    const list = h('ol', { class: 'multi-list' }, ...s.ids.map((id) => h('li', {}, drawName(sketchOf(id).profile))));
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
+      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
+  }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.name, set: (value) => { state.name = value; scheduleSave(); } }),
@@ -4075,6 +4105,7 @@ function renderInspector() {
   if (s.type === 'bodies') key += `:${s.ids.join(',')}:${s.ids.length === 1 && body(s.ids[0]).prim ? body(s.ids[0]).prim.kind : ''}`;
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
+  else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;
   else if (s.type === 'sketch') {
     const k = activeSketch();
     if (k) key += `:${s.id}:${G.profileShape(k.profile)}:${Boolean(k.wall)}:${k.host}:${Boolean(k.axis)}`;
@@ -4127,6 +4158,7 @@ function toolHint() {
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
   if (s.type === 'bodies') return `${s.ids.length} objects selected`;
+  if (s.type === 'sketches') return `${s.ids.length} drawings selected: Merge, Subtract or Intersect makes one of them.`;
   if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
   if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
   if (s.type === 'sketch') {
@@ -4151,7 +4183,7 @@ function updateChrome() {
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // A drawing can be combined with another drawing, as an object can with another object.
-  const drawn = state.sel.type === 'sketch' && liveValue() === 0 && state.doc.sketches.length >= 2;
+  const drawn = state.sel.type === 'sketches' || (state.sel.type === 'sketch' && liveValue() === 0 && state.doc.sketches.length >= 2);
   for (const kind of Object.keys(BOOL_OPS)) {
     const button = $(`btn-${kind}`);
     button.disabled = !((ids.length >= 1 && many) || drawn);
@@ -4173,7 +4205,7 @@ function updateChrome() {
   $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
-  $('btn-delete').disabled = !(ids.length || state.sel.type === 'sketch');
+  $('btn-delete').disabled = !(ids.length || selectedSketches().length);
   $('btn-clear').disabled = !(state.doc.bodies.length || state.doc.sketches.length);
   for (const tile of document.querySelectorAll('.part')) {
     // Revolve draws freehand itself, so that tool rests while its board is up.
