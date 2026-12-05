@@ -926,21 +926,34 @@ details[open] > summary .summary-caret {
     display: none;
 }
 
-/* Each ball's card carries its color as a stripe down the left edge. */
+/* Each ball's card is an outlined box with its dot and name set into the top edge. */
 .ball-control-card {
+    position: relative;
     display: grid;
     gap: 4px;
-    padding: 6px 10px 10px 14px;
+    margin-top: 10px;
+    padding: 8px 10px 10px 12px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--surface-2);
-    box-shadow: inset 4px 0 0 var(--ball-color, var(--accent));
+    border: 1px solid var(--line-strong);
 }
 
 .ball-control-header {
     display: flex;
     align-items: center;
     gap: 9px;
+}
+
+.ball-control-legend {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 7px;
+    transform: translateY(-50%);
+    background: var(--surface);
+    line-height: 1.2;
 }
 
 .ball-control-grid {
@@ -1078,8 +1091,8 @@ button.ball-summary-row {
 
 button.ball-summary-row[aria-current="true"] {
     color: var(--ink);
+    font-weight: 700;
     background: var(--surface-2);
-    box-shadow: inset 3px 0 0 var(--ball-color);
 }
 
 button.ball-summary-row .ball-color-dot {

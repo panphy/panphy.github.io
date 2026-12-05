@@ -1018,7 +1018,12 @@ function renderBallControls(focusTab = false) {
     launchBtn.innerHTML = '<svg class="cl-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/></svg><span>Launch</span>';
     launchBtn.addEventListener('click', () => launchSphere(sphere));
 
-    header.append(colorDot, title, launchBtn);
+    // The dot and name sit in the card's top edge, like a legend.
+    const legend = document.createElement('span');
+    legend.className = 'ball-control-legend';
+    legend.append(colorDot, title);
+
+    header.append(legend, launchBtn);
     card.appendChild(header);
 
     const grid = document.createElement('div');
