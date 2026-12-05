@@ -28,7 +28,7 @@ Worksheet({
           options: ['2.3~km~h^{-1}', '4.3~km~h^{-1}', '5.7~km~h^{-1}', '13~km~h^{-1}'],
           columns: 2,
           answer: 'B',
-          scheme: 'Displacement 13~km by Pythagoras, in 3.0~h.'
+          scheme: 'Displacement \\(\\sqrt{5.0^{2} + 12^{2}}\\) = 13~km, in 3.0~h.'
         },
         {
           text: 'At one instant a body has a velocity of −4.0~m~s^{-1} and an acceleration of +2.0~m~s^{-2}. Which describes the motion at that instant?',
@@ -46,7 +46,7 @@ Worksheet({
           options: ['displacement', 'velocity', 'change in velocity', 'change in displacement'],
           columns: 2,
           answer: 'C',
-          scheme: 'Area = acceleration × time = Δ*v*.'
+          scheme: 'Area = acceleration × time = \\(\\Delta v\\).'
         },
         'break',
         {
@@ -54,7 +54,7 @@ Worksheet({
           options: ['48~m', '96~m', '144~m', '192~m'],
           columns: 2,
           answer: 'B',
-          scheme: 'Area of the trapezium: 12 × 8.0 = 96~m.'
+          scheme: 'Area of the trapezium: \\(12 \\times 8.0\\) = 96~m.'
         },
         {
           text: 'A ball is thrown vertically upward and is caught at the height from which it was thrown. Which quantity is zero for the whole flight?',
@@ -73,7 +73,7 @@ Worksheet({
             ['600~m', '600~m']
           ],
           answer: 'A',
-          scheme: 'Half a lap from the start: the diameter, 127~m.'
+          scheme: 'Half a lap from the start: the diameter, \\(\\frac{400}{\\pi}\\) = 127~m.'
         },
         {
           text: 'The displacement–time graph of a body is a straight line sloping downward. What does the graph show?',
@@ -103,14 +103,14 @@ Worksheet({
           options: ['125~m~s^{-2}', '250~m~s^{-2}', '375~m~s^{-2}', '500~m~s^{-2}'],
           columns: 2,
           answer: 'D',
-          scheme: 'Δ*v* = −5.0 − 15 = −20~m~s^{-1} in 0.040~s.'
+          scheme: '\\(\\Delta v = -5.0 - 15\\) = −20~m~s^{-1} in 0.040~s.'
         },
         {
           text: 'A body moving at 4.0~m~s^{-1} has a constant acceleration of 2.0~m~s^{-2} in the direction of motion for 5.0~s. What is its velocity at the end of this time?',
           options: ['6.0~m~s^{-1}', '10~m~s^{-1}', '14~m~s^{-1}', '24~m~s^{-1}'],
           columns: 2,
           answer: 'C',
-          scheme: 'Δ*v* = 2.0 × 5.0 = 10~m~s^{-1}, so 4.0 + 10 = 14~m~s^{-1}.'
+          scheme: '\\(\\Delta v = 2.0 \\times 5.0\\) = 10~m~s^{-1}, so \\(4.0 + 10\\) = 14~m~s^{-1}.'
         },
         {
           text: 'What do the gradient of a velocity–time graph and the area under it represent?',
@@ -122,7 +122,7 @@ Worksheet({
             ['acceleration', 'velocity']
           ],
           answer: 'B',
-          scheme: 'Gradient Δ*v* over Δ*t*; area *v* × *t*.'
+          scheme: 'Gradient \\(\\frac{\\Delta v}{\\Delta t}\\); area \\(v \\times t\\).'
         },
         'break',
         {
@@ -130,7 +130,7 @@ Worksheet({
           options: ['0', '40~km~h^{-1}', '45~km~h^{-1}', '50~km~h^{-1}'],
           columns: 2,
           answer: 'B',
-          scheme: '120~km in 2.0 + 1.0 = 3.0~h. Zero is the average velocity.'
+          scheme: '120~km in \\(2.0 + 1.0\\) = 3.0~h. Zero is the average velocity.'
         },
         {
           text: 'The velocity–time graph of a body encloses an area of 12~m above the time axis, followed by an area of 4.0~m below the time axis. What are the distance traveled and the displacement of the body?',
@@ -142,7 +142,7 @@ Worksheet({
             ['8.0~m', '8.0~m']
           ],
           answer: 'A',
-          scheme: 'Distance 12 + 4.0; displacement 12 − 4.0.'
+          scheme: 'Distance \\(12 + 4.0\\); displacement \\(12 - 4.0\\).'
         },
         'break',
         {
@@ -150,7 +150,7 @@ Worksheet({
           options: ['19~m', '38~m', '76~m', '152~m'],
           columns: 2,
           answer: 'C',
-          scheme: '38 squares × 2.0~m each.'
+          scheme: '38 squares, each worth 2.0~m: \\(38 \\times 2.0\\) = 76~m.'
         },
         {
           text: 'A ball is thrown vertically upward. What is the gradient of its displacement–time graph at the highest point of its path?',
@@ -164,7 +164,7 @@ Worksheet({
           options: ['4.0~km', '5.0~km', '7.0~km', '13~km'],
           columns: 2,
           answer: 'B',
-          scheme: '4.0~km south and 3.0~km east: 5.0~km by Pythagoras.'
+          scheme: '4.0~km south and 3.0~km east: \\(\\sqrt{4.0^{2} + 3.0^{2}}\\) = 5.0~km.'
         }
       ]
     },
@@ -178,7 +178,7 @@ Worksheet({
             {
               part: 'Calculate the magnitude and direction of the drone’s displacement.',
               marks: 3, lines: 3,
-              scheme: 'By Pythagoras (1), **130~m** (1); tan *θ* = 0.42: **23° north of east** (1)'
+              scheme: '\\(\\sqrt{120^{2} + 50^{2}}\\) (1) = **130~m** (1); \\(\\tan\\theta = \\frac{50}{120}\\): **23° north of east** (1)'
             },
             {
               part: 'Calculate the average speed and the magnitude of the average velocity of the drone.',
@@ -204,7 +204,7 @@ Worksheet({
             {
               part: 'A racing car completes one lap of a circuit at an average speed of 60~m~s^{-1}. Explain why its average velocity for the lap is zero.',
               marks: 2, lines: 3,
-              scheme: 'It ends where it started, so its displacement is zero (1); average velocity = \\frac{displacement}{time} = 0 (1)'
+              scheme: 'It ends where it started, so its displacement is zero (1); \\(\\text{average velocity} = \\dfrac{\\text{displacement}}{\\text{time}} = 0\\) (1)'
             }
           ]
         },
@@ -221,12 +221,12 @@ Worksheet({
             {
               part: 'Calculate the student’s velocity in the first 20~s.',
               marks: 1, lines: 1,
-              scheme: '\\frac{30}{20} = **1.5~m~s^{-1}** (1)'
+              scheme: '\\(\\dfrac{30}{20}\\) = **1.5~m~s^{-1}** (1)'
             },
             {
               part: 'Determine the student’s velocity between 40~s and 55~s.',
               marks: 2, lines: 2,
-              scheme: 'Gradient \\frac{0 − 30}{55 − 40} (1); = **−2.0~m~s^{-1}**: toward the lamp post (1)'
+              scheme: 'Gradient \\(\\dfrac{0 - 30}{55 - 40}\\) (1); = **−2.0~m~s^{-1}**: toward the lamp post (1)'
             },
             {
               part: 'State the total distance walked and the displacement at 60~s.',
@@ -236,7 +236,7 @@ Worksheet({
             {
               part: 'Calculate the average speed of the student from 0 to 55~s.',
               marks: 1, lines: 1,
-              scheme: '\\frac{60}{55} = **1.1~m~s^{-1}** (1). Allow ecf from (c).'
+              scheme: '\\(\\dfrac{60}{55}\\) = **1.1~m~s^{-1}** (1). Allow ecf from (c).'
             },
             {
               part: 'Sketch a velocity–time graph of the motion from 0 to 60~s. Label the values on the velocity axis.',
@@ -259,17 +259,17 @@ Worksheet({
             {
               part: 'Calculate the acceleration of the train in the first 20~s.',
               marks: 2, lines: 2,
-              scheme: ['*a* = \\frac{Δ*v*}{Δ*t*} = \\frac{16}{20} (1); = **0.80~m~s^{-2}** (1)']
+              scheme: ['\\(a = \\dfrac{\\Delta v}{\\Delta t} = \\dfrac{16}{20}\\) (1); = **0.80~m~s^{-2}** (1)']
             },
             {
               part: 'Determine the distance between the two stations.',
               marks: 2, lines: 2,
-              scheme: ['Area under the graph: 160 + 640 + 240 (1); = **1040~m** (1)']
+              scheme: ['Area under the graph: \\(160 + 640 + 240\\) (1); = **1040~m** (1)']
             },
             {
               part: 'Calculate the average speed of the train between the stations.',
               marks: 1, lines: 2,
-              scheme: '\\frac{1040}{90} = **12~m~s^{-1}** (1). Allow ecf from (b).'
+              scheme: '\\(\\dfrac{1040}{90}\\) = **12~m~s^{-1}** (1). Allow ecf from (b).'
             },
             {
               part: 'Sketch a graph to show how the acceleration of the train varies with time from 0 to 90~s. Label the values on the acceleration axis.',
@@ -291,7 +291,7 @@ Worksheet({
             {
               part: 'Determine the average velocity of the cyclist over the 8.0~s.',
               marks: 1, lines: 2,
-              scheme: '\\frac{32}{8.0} = **4.0~m~s^{-1}** (1)'
+              scheme: '\\(\\dfrac{32}{8.0}\\) = **4.0~m~s^{-1}** (1)'
             },
             {
               part: 'Determine the instantaneous velocity of the cyclist at 6.0~s.',
@@ -307,7 +307,7 @@ Worksheet({
         },
         'break',
         {
-          text: 'Car A passes a stationary car B at a constant velocity of 20~m~s^{-1}. At that instant, *t* = 0, car B starts to accelerate uniformly from rest in the same direction. The graph shows the velocity of each car: the horizontal line is car A.',
+          text: 'Car A passes a stationary car B at a constant velocity of 20~m~s^{-1}. At that instant, \\(t = 0\\), car B starts to accelerate uniformly from rest in the same direction. The graph shows the velocity of each car: the horizontal line is car A.',
           body: [
             {
               figure: 'graph', size: [120, 62],
@@ -329,7 +329,7 @@ Worksheet({
             {
               part: 'Determine the time at which car B overtakes car A.',
               marks: 3, lines: 5,
-              scheme: ['Equal areas: 20*t* = ½ × *t* × 2.5*t*, using *a* = 2.5~m~s^{-2} from the gradient (1)(1)', '*t* = **16~s** (1)']
+              scheme: ['Equal areas: \\(20t = \\tfrac{1}{2} \\times t \\times 2.5t\\), using \\(a\\) = 2.5~m~s^{-2} from the gradient (1)(1)', '\\(t\\) = **16~s** (1)']
             }
           ]
         },
@@ -352,12 +352,12 @@ Worksheet({
             {
               part: 'Determine the acceleration of the toy car in the first 3.0~s.',
               marks: 2, lines: 2,
-              scheme: '*a* = \\frac{4.5 − 0}{3.0} (1); = **1.5~m~s^{-2}** (1)'
+              scheme: '\\(a = \\dfrac{4.5 - 0}{3.0}\\) (1); = **1.5~m~s^{-2}** (1)'
             },
             {
               part: 'Estimate the distance the toy car travels in the 5.0~s.',
               marks: 2, lines: 3,
-              scheme: 'Area: 6.75 + 4.85 + 5.3 (1); about **17~m** (1). Allow 16 to 18.'
+              scheme: 'Area: \\(6.75 + 4.85 + 5.3\\) (1); about **17~m** (1). Allow 16 to 18.'
             },
             {
               part: 'Describe how the acceleration of the toy car changes after 3.0~s.',

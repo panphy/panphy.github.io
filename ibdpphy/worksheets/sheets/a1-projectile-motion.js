@@ -10,7 +10,7 @@ Worksheet({
   endLabel: 'End of practice',
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
-    'You may use a calculator and a clean copy of the DP Physics data booklet. Use *g* = 9.8~m~s^{-2}. Ignore air resistance unless a question says otherwise.'
+    'You may use a calculator and a clean copy of the DP Physics data booklet. Use \\(g = 9.8\\)~m~s^{-2}. Ignore air resistance unless a question says otherwise.'
   ],
   sections: [
     {
@@ -27,26 +27,26 @@ Worksheet({
           text: 'Ball P is dropped from rest from the edge of a table. At the same instant, an identical ball Q rolls off the same edge horizontally at 3.0~m~s^{-1}. Which statement is correct?',
           options: ['P lands first.', 'P and Q land at the same time.', 'Q lands first.', 'Which lands first depends on the mass of the balls.'],
           answer: 'B',
-          scheme: 'Same vertical motion: *u*_{y} = 0 and *a* = *g*.'
+          scheme: 'Same vertical motion: \\(u_{y} = 0\\) and \\(a = g\\).'
         },
         {
           text: 'A ball rolls horizontally off a table 0.80~m high and lands 1.2~m from the foot of the table. What was its speed as it left the table?',
           options: ['1.5~m~s^{-1}', '2.2~m~s^{-1}', '3.0~m~s^{-1}', '4.0~m~s^{-1}'],
           columns: 2,
           answer: 'C',
-          scheme: '0.80 = ½ × 9.8*t*^{2} gives *t* = 0.40~s; *u* = \\frac{1.2}{0.40} = 3.0~m~s^{-1}.'
+          scheme: '\\(0.80 = \\tfrac{1}{2} \\times 9.8t^{2}\\) gives \\(t = 0.40\\)~s; \\(u = \\dfrac{1.2}{0.40} = 3.0\\)~m~s^{-1}.'
         },
         {
           text: 'A projectile is launched from level ground at 25~m~s^{-1} at 53° above the horizontal. What is its speed at the highest point of its path?',
           options: ['0', '15~m~s^{-1}', '20~m~s^{-1}', '25~m~s^{-1}'],
           columns: 2,
           answer: 'B',
-          scheme: 'Horizontal component only: 25 cos 53° = 15~m~s^{-1}.'
+          scheme: 'Horizontal component only: \\(25\\cos 53^{\\circ} = 15\\)~m~s^{-1}.'
         },
         'break',
         {
           text: 'A projectile is launched from level ground. The launch speed is doubled and the angle is unchanged. By what factor does the range increase?',
-          options: ['√2', '2', '4', '8'],
+          options: ['\\(\\sqrt{2}\\)', '2', '4', '8'],
           columns: 2,
           answer: 'C',
           scheme: 'Twice the time at twice the horizontal speed.'
@@ -54,10 +54,10 @@ Worksheet({
         {
           text: 'A ball falls from rest through air and reaches terminal velocity. How does its acceleration change during the fall?',
           options: [
-            'It stays equal to *g*.',
-            'It decreases from *g* to zero.',
-            'It increases from zero to *g*.',
-            'It decreases from *g* to a constant value that is not zero.'
+            'It stays equal to \\(g\\).',
+            'It decreases from \\(g\\) to zero.',
+            'It increases from zero to \\(g\\).',
+            'It decreases from \\(g\\) to a constant value that is not zero.'
           ],
           answer: 'B',
           scheme: 'Resultant force falls to zero as resistance grows.'
@@ -67,20 +67,20 @@ Worksheet({
           options: ['There is no acceleration.', 'vertically downward', 'horizontal, in the direction of motion', 'along the path'],
           columns: 2,
           answer: 'B',
-          scheme: 'Gravity is the only force at every point: *g* downward.'
+          scheme: 'Gravity is the only force at every point: \\(g\\) downward.'
         },
         {
           text: 'Two balls are launched from level ground at the same speed, P at 30° and Q at 60° above the horizontal. Which statement about their times of flight is correct?',
           options: ['P is in the air longer.', 'Q is in the air longer.', 'Both are in the air for the same time.', 'It depends on the masses of the balls.'],
           answer: 'B',
-          scheme: 'Q has the larger vertical component, *u* sin *θ*.'
+          scheme: 'Q has the larger vertical component, \\(u\\sin\\theta\\).'
         },
         {
           text: 'A stone is thrown horizontally at 8.0~m~s^{-1} from the top of a cliff 20~m high. How far from the foot of the cliff does it land?',
           options: ['8.0~m', '16~m', '20~m', '33~m'],
           columns: 2,
           answer: 'B',
-          scheme: '20 = ½ × 9.8*t*^{2} gives *t* = 2.02~s; 8.0 × 2.02 = 16~m.'
+          scheme: '\\(20 = \\tfrac{1}{2} \\times 9.8t^{2}\\) gives \\(t = 2.02\\)~s; \\(8.0 \\times 2.02 = 16\\)~m.'
         },
         'break',
         {
@@ -88,7 +88,7 @@ Worksheet({
           options: ['6.0~m~s^{-1}', '19.6~m~s^{-1}', '20.5~m~s^{-1}', '25.6~m~s^{-1}'],
           columns: 2,
           answer: 'C',
-          scheme: '*v*_{y} = 9.8 × 2.0 = 19.6~m~s^{-1}; √(6.0^{2} + 19.6^{2}) = 20.5~m~s^{-1}.'
+          scheme: '\\(v_{y} = 9.8 \\times 2.0 = 19.6\\)~m~s^{-1}; \\(\\sqrt{6.0^{2} + 19.6^{2}} = 20.5\\)~m~s^{-1}.'
         },
         {
           text: 'A ball is thrown at an angle above the horizontal and lands at the height it was thrown from. Upward is positive. Which describes the graph of its vertical component of velocity against time?',
@@ -126,18 +126,18 @@ Worksheet({
           options: ['10~m~s^{-1}', '12~m~s^{-1}', '17~m~s^{-1}', '20~m~s^{-1}'],
           columns: 2,
           answer: 'A',
-          scheme: 'The angle is to the vertical, so the horizontal component is 20 sin 30° = 10~m~s^{-1}.'
+          scheme: 'The angle is to the vertical, so the horizontal component is \\(20\\sin 30^{\\circ} = 10\\)~m~s^{-1}.'
         },
         {
-          text: 'On Mars the acceleration of free fall is 3.7~m~s^{-2}. A ball is launched from level ground on Mars with the same velocity as a ball on the Earth. What is \\frac{time of flight on Mars}{time of flight on the Earth}?',
+          text: 'On Mars the acceleration of free fall is 3.7~m~s^{-2}. A ball is launched from level ground on Mars with the same velocity as a ball on the Earth. What is \\(\\dfrac{\\text{time of flight on Mars}}{\\text{time of flight on the Earth}}\\)?',
           options: ['0.38', '1.6', '2.6', '7.0'],
           columns: 2,
           answer: 'C',
-          scheme: 'Time of flight 2 × \\frac{*u* sin *θ*}{*g*}: \\frac{9.8}{3.7} = 2.6.'
+          scheme: 'Time of flight \\(2 \\times \\dfrac{u\\sin\\theta}{g}\\): \\(\\dfrac{9.8}{3.7} = 2.6\\).'
         },
         {
-          text: 'Two balls of the same size and shape fall through air. One has mass *m* and the other 4*m*. Which statement about their terminal velocities is correct?',
-          options: ['The ball of mass *m* has the greater terminal velocity.', 'The ball of mass 4*m* has the greater terminal velocity.', 'Their terminal velocities are equal.', 'Neither ball reaches a terminal velocity.'],
+          text: 'Two balls of the same size and shape fall through air. One has mass \\(m\\) and the other \\(4m\\). Which statement about their terminal velocities is correct?',
+          options: ['The ball of mass \\(m\\) has the greater terminal velocity.', 'The ball of mass \\(4m\\) has the greater terminal velocity.', 'Their terminal velocities are equal.', 'Neither ball reaches a terminal velocity.'],
           answer: 'B',
           scheme: 'The heavier ball needs a larger air resistance, so a higher speed, to balance its weight.'
         },
@@ -153,7 +153,7 @@ Worksheet({
           options: ['4.9~m', '15~m', '16~m', '20~m'],
           columns: 2,
           answer: 'C',
-          scheme: '15~m across and ½ × 9.8 × 1.0^{2} = 4.9~m down: √(15^{2} + 4.9^{2}) = 16~m.'
+          scheme: '15~m across and \\(\\tfrac{1}{2} \\times 9.8 \\times 1.0^{2} = 4.9\\)~m down: \\(\\sqrt{15^{2} + 4.9^{2}} = 16\\)~m.'
         }
       ]
     },
@@ -169,22 +169,22 @@ Worksheet({
             {
               part: 'Calculate the time taken for the ball to reach the ground.',
               marks: 2, lines: 3,
-              scheme: ['Vertical, *u* = 0: *s* = *ut* + ½*at*^{2}, so 2.5 = ½ × 9.8*t*^{2} (1); *t* = **0.71~s** (1)']
+              scheme: ['Vertical, \\(u = 0\\): \\(s = ut + \\tfrac{1}{2}at^{2}\\), so \\(2.5 = \\tfrac{1}{2} \\times 9.8t^{2}\\) (1); \\(t =\\) **0.71~s** (1)']
             },
             {
               part: 'Calculate the horizontal distance traveled by the ball before it lands.',
               marks: 1, lines: 2,
-              scheme: '24 × 0.714 = **17~m** (1). Allow ecf from (a).'
+              scheme: '\\(24 \\times 0.714 =\\) **17~m** (1). Allow ecf from (a).'
             },
             {
               part: 'Determine the magnitude and direction of the velocity of the ball as it lands.',
               marks: 3, lines: 4,
-              scheme: ['*v* = *u* + *at* = 9.8 × 0.714 = 7.0~m~s^{-1} (1); √(24^{2} + 7.0^{2}) = **25~m~s^{-1}** (1)', 'tan *θ* = \\frac{7.0}{24}: **16° below the horizontal** (1)']
+              scheme: ['\\(v = u + at = 9.8 \\times 0.714 = 7.0\\)~m~s^{-1} (1); \\(\\sqrt{24^{2} + 7.0^{2}} =\\) **25~m~s^{-1}** (1)', '\\(\\tan\\theta = \\dfrac{7.0}{24}\\): **16° below the horizontal** (1)']
             },
             {
               part: 'The ball is now hit horizontally from the same height at a greater speed. State and explain the effect on the time taken to reach the ground.',
               marks: 2, lines: 2,
-              scheme: 'Time **unchanged** (1): the vertical motion (*u*_{y} = 0, *a* = *g*, same height) does not depend on the horizontal speed (1)'
+              scheme: 'Time **unchanged** (1): the vertical motion (\\(u_{y} = 0\\), \\(a = g\\), same height) does not depend on the horizontal speed (1)'
             }
           ]
         },
@@ -195,22 +195,22 @@ Worksheet({
             {
               part: 'Calculate the horizontal and vertical components of the initial velocity.',
               marks: 2, lines: 2,
-              scheme: 'Horizontal 10 cos 20° = **9.4~m~s^{-1}** (1); vertical 10 sin 20° = **3.4~m~s^{-1}** downward (1)'
+              scheme: 'Horizontal \\(10\\cos 20^{\\circ} =\\) **9.4~m~s^{-1}** (1); vertical \\(10\\sin 20^{\\circ} =\\) **3.4~m~s^{-1}** downward (1)'
             },
             {
               part: 'Calculate the vertical component of velocity of the stone as it lands.',
               marks: 2, lines: 4,
-              scheme: ['*v*^{2} − *u*^{2} = 2*as*, down positive: *v*^{2} = 3.42^{2} + 2 × 9.8 × 30 (1); *v* = **24~m~s^{-1}** (1)']
+              scheme: ['\\(v^{2} - u^{2} = 2as\\), down positive: \\(v^{2} = 3.42^{2} + 2 \\times 9.8 \\times 30\\) (1); \\(v =\\) **24~m~s^{-1}** (1)']
             },
             {
               part: 'Calculate the time of flight of the stone.',
               marks: 2, lines: 3,
-              scheme: '*v* = *u* + *at*: 24.5 = 3.42 + 9.8*t* (1); *t* = **2.1~s** (1). Allow ecf from (b).'
+              scheme: '\\(v = u + at\\): \\(24.5 = 3.42 + 9.8t\\) (1); \\(t =\\) **2.1~s** (1). Allow ecf from (b).'
             },
             {
               part: 'Calculate how far from the foot of the cliff the stone lands.',
               marks: 1, lines: 2,
-              scheme: '9.40 × 2.15 = **20~m** (1). Allow ecf from (c).'
+              scheme: '\\(9.40 \\times 2.15 =\\) **20~m** (1). Allow ecf from (c).'
             }
           ]
         },
@@ -222,27 +222,27 @@ Worksheet({
             {
               part: 'Calculate the horizontal and vertical components of the initial velocity.',
               marks: 2, lines: 2,
-              scheme: 'Horizontal 18 cos 40° = **13.8~m~s^{-1}** (1); vertical 18 sin 40° = **11.6~m~s^{-1}** (1)'
+              scheme: 'Horizontal \\(18\\cos 40^{\\circ} =\\) **13.8~m~s^{-1}** (1); vertical \\(18\\sin 40^{\\circ} =\\) **11.6~m~s^{-1}** (1)'
             },
             {
               part: 'Calculate the maximum height reached by the football.',
               marks: 2, lines: 2,
-              scheme: ['*v*^{2} − *u*^{2} = 2*as* with *v* = 0: *s* = \\frac{11.6^{2}}{2 × 9.8} (1); = **6.8~m** (1)']
+              scheme: ['\\(v^{2} - u^{2} = 2as\\) with \\(v = 0\\): \\(s = \\dfrac{11.6^{2}}{2 \\times 9.8}\\) (1); = **6.8~m** (1)']
             },
             {
               part: 'Calculate the range of the football.',
               marks: 2, lines: 2,
-              scheme: ['Flight time 2 × \\frac{11.6}{9.8} = 2.36~s (1); range 13.8 × 2.36 = **33~m** (1)']
+              scheme: ['Flight time \\(2 \\times \\dfrac{11.6}{9.8} = 2.36\\)~s (1); range \\(13.8 \\times 2.36 =\\) **33~m** (1)']
             },
             {
               part: 'A wall 3.0~m high stands 28~m from where the ball is kicked. Determine whether the football passes over the wall.',
               marks: 3, lines: 4,
-              scheme: ['Time to the wall \\frac{28}{13.8} = 2.03~s (1)', '*s* = *ut* + ½*at*^{2} = 11.6 × 2.03 − ½ × 9.8 × 2.03^{2} = 3.3~m (1); 3.3~m &gt; 3.0~m: it **passes over** (1)']
+              scheme: ['Time to the wall \\(\\dfrac{28}{13.8} = 2.03\\)~s (1)', '\\(s = ut + \\tfrac{1}{2}at^{2} = 11.6 \\times 2.03 - \\tfrac{1}{2} \\times 9.8 \\times 2.03^{2} = 3.3\\)~m (1); 3.3~m &gt; 3.0~m: it **passes over** (1)']
             },
             {
               part: 'Calculate the speed of the football as it passes over the wall.',
               marks: 2, lines: 2,
-              scheme: '*v* = *u* + *at*: *v*_{y} = 11.6 − 9.8 × 2.03 = −8.3~m~s^{-1} (1); √(13.8^{2} + 8.3^{2}) = **16~m~s^{-1}** (1)'
+              scheme: '\\(v = u + at\\): \\(v_{y} = 11.6 - 9.8 \\times 2.03 = -8.3\\)~m~s^{-1} (1); \\(\\sqrt{13.8^{2} + 8.3^{2}} =\\) **16~m~s^{-1}** (1)'
             }
           ]
         },
@@ -254,22 +254,22 @@ Worksheet({
             {
               part: 'Calculate the time taken for the ball to reach its highest point.',
               marks: 2, lines: 2,
-              scheme: '*u*_{y} = 15 sin 35° = 8.60~m~s^{-1}; *v* = *u* + *at*: 0 = 8.60 − 9.8*t* (1); *t* = **0.88~s** (1)'
+              scheme: '\\(u_{y} = 15\\sin 35^{\\circ} = 8.60\\)~m~s^{-1}; \\(v = u + at\\): \\(0 = 8.60 - 9.8t\\) (1); \\(t =\\) **0.88~s** (1)'
             },
             {
               part: 'Calculate the maximum height of the ball above the ground.',
               marks: 2, lines: 2,
-              scheme: '*v*^{2} − *u*^{2} = 2*as*: rise \\frac{8.60^{2}}{2 × 9.8} = 3.8~m (1); 12 + 3.8 = **16~m** (1)'
+              scheme: '\\(v^{2} - u^{2} = 2as\\): rise \\(\\dfrac{8.60^{2}}{2 \\times 9.8} = 3.8\\)~m (1); \\(12 + 3.8 =\\) **16~m** (1)'
             },
             {
               part: 'Show that the ball is in the air for about 2.7~s.',
               marks: 2, lines: 3,
-              scheme: '*s* = *ut* + ½*at*^{2}, up positive: −12 = 8.60*t* − 4.9*t*^{2} (1); solving gives *t* = 2.67~s (1)'
+              scheme: '\\(s = ut + \\tfrac{1}{2}at^{2}\\), up positive: \\(-12 = 8.60t - 4.9t^{2}\\) (1); solving gives \\(t = 2.67\\)~s (1)'
             },
             {
               part: 'Calculate how far from the foot of the cliff the ball lands.',
               marks: 1, lines: 2,
-              scheme: '15 cos 35° × 2.67 = 12.3 × 2.67 = **33~m** (1)'
+              scheme: '\\(15\\cos 35^{\\circ} \\times 2.67 = 12.3 \\times 2.67 =\\) **33~m** (1)'
             }
           ]
         },
@@ -287,7 +287,7 @@ Worksheet({
             {
               part: 'Determine the time the ball takes to reach its highest point.',
               marks: 2, lines: 3,
-              scheme: 'Maximum height 5.0~m: *v*^{2} − *u*^{2} = 2*as* gives *u*_{y} = √(2 × 9.8 × 5.0) = 9.9~m~s^{-1} (1); *t* = \\frac{9.9}{9.8} = **1.0~s** (1)'
+              scheme: 'Maximum height 5.0~m: \\(v^{2} - u^{2} = 2as\\) gives \\(u_{y} = \\sqrt{2 \\times 9.8 \\times 5.0} = 9.9\\)~m~s^{-1} (1); \\(t = \\dfrac{9.9}{9.8} =\\) **1.0~s** (1)'
             },
             {
               part: 'Determine the horizontal component of the velocity of the ball.',
@@ -297,7 +297,7 @@ Worksheet({
             {
               part: 'Determine the launch speed and the angle of launch.',
               marks: 2, lines: 3,
-              scheme: '√(9.9^{2} + 9.9^{2}) = **14~m~s^{-1}** (1); tan *θ* = \\frac{9.9}{9.9}: **45°** (1)'
+              scheme: '\\(\\sqrt{9.9^{2} + 9.9^{2}} =\\) **14~m~s^{-1}** (1); \\(\\tan\\theta = \\dfrac{9.9}{9.9}\\): **45°** (1)'
             },
             {
               part: 'The ball is launched in the same way through air, where air resistance is significant. On the graph, sketch the path of the ball.',
@@ -313,22 +313,22 @@ Worksheet({
             {
               part: 'Show that the rock is in the air for about 5~s.',
               marks: 2, lines: 3,
-              scheme: '*u*_{y} = 12 sin 50° = 9.19~m~s^{-1} (1); time of flight 2 × \\frac{9.19}{3.7} = 4.97~s (1)'
+              scheme: '\\(u_{y} = 12\\sin 50^{\\circ} = 9.19\\)~m~s^{-1} (1); time of flight \\(2 \\times \\dfrac{9.19}{3.7} = 4.97\\)~s (1)'
             },
             {
               part: 'Calculate the range of the rock.',
               marks: 1, lines: 2,
-              scheme: '12 cos 50° × 4.97 = 7.71 × 4.97 = **38~m** (1)'
+              scheme: '\\(12\\cos 50^{\\circ} \\times 4.97 = 7.71 \\times 4.97 =\\) **38~m** (1)'
             },
             {
               part: 'The astronaut throws the rock in the same way on the Earth. Calculate its range on the Earth.',
               marks: 2, lines: 3,
-              scheme: 'Time of flight 2 × \\frac{9.19}{9.8} = 1.88~s (1); range 7.71 × 1.88 = **14~m** (1)'
+              scheme: 'Time of flight \\(2 \\times \\dfrac{9.19}{9.8} = 1.88\\)~s (1); range \\(7.71 \\times 1.88 =\\) **14~m** (1)'
             },
             {
               part: 'Explain why the range on Mars is greater even though the horizontal component of velocity is the same.',
               marks: 1, lines: 3,
-              scheme: 'Smaller *g* only slows the change in vertical velocity, so the rock stays in the air longer at the same horizontal speed (1)'
+              scheme: 'Smaller \\(g\\) only slows the change in vertical velocity, so the rock stays in the air longer at the same horizontal speed (1)'
             }
           ]
         },
@@ -360,12 +360,12 @@ Worksheet({
             {
               part: 'A bullet is fired horizontally from a rifle. At the same instant a second bullet is dropped from the same height. Air resistance is negligible. Explain why both bullets reach the ground at the same time.',
               marks: 2, lines: 4,
-              scheme: 'Both start with zero vertical velocity and have the same vertical acceleration *g* (1); gravity has no horizontal part, so the horizontal motion does not affect the vertical motion (1)'
+              scheme: 'Both start with zero vertical velocity and have the same vertical acceleration \\(g\\) (1); gravity has no horizontal part, so the horizontal motion does not affect the vertical motion (1)'
             },
             {
               part: 'The model assumes that there is no air resistance. State one other assumption of the model and suggest a situation in which it fails.',
               marks: 2, lines: 4,
-              scheme: '*g* is constant (1): fails for a large height, such as a satellite (1). Or: the body is a point (1): fails when its spin matters, such as a curving football (1)'
+              scheme: '\\(g\\) is constant (1): fails for a large height, such as a satellite (1). Or: the body is a point (1): fails when its spin matters, such as a curving football (1)'
             }
           ]
         }

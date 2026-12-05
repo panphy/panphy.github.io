@@ -8,15 +8,20 @@
 
   // Text shorthand: \frac{a}{b} (after powers and subscripts, so they can sit inside it), **bold**, *italic*, ^{sup}, _{sub}, {{A|Z|X}} nuclides, ~ for a
   // non-breaking space. HTML passes through.
+  // Math between \( and \) is LaTeX, typeset by MathJax once the pages are built; it is set aside here
+  // so the shorthand never touches it.
   function fmt(s) {
+    const math = [];
     return String(s ?? '')
+      .replace(/\\\((.+?)\\\)/gs, (m) => `\u0000${math.push(m) - 1}\u0000`)
       .replace(/\{\{([^|}]*)\|([^|}]*)\|([^}]*)\}\}/g, '<span class="nuc"><span>$1</span><span>$2</span></span>$3')
       .replace(/\^\{([^}]*)\}/g, (_, t) => `<sup>${t.replace(/-/g, '−')}</sup>`)
       .replace(/_\{([^}]*)\}/g, '<sub>$1</sub>')
       .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '<span class="frac"><span>$1</span><span>$2</span></span>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-      .replace(/~/g, '&nbsp;');
+      .replace(/~/g, '&nbsp;')
+      .replace(/\u0000(\d+)\u0000/g, (_, i) => math[i].replace(/&/g, '&amp;').replace(/</g, '&lt;'));
   }
   const paras = (t) => (Array.isArray(t) ? t : [t]).map((p) => `<p>${fmt(p)}</p>`).join('');
   const letter = (i) => String.fromCharCode(65 + i);
@@ -152,6 +157,11 @@
     });
 
     pages.forEach((p, i) => { p.querySelector('.page-no').textContent = `${i + 1}`; });
+    return { pages, questionPages };
+  }
+
+  // Measures each page once the math is typeset: a page whose content does not fit is outlined in red.
+  function finish({ pages, questionPages }) {
     const over = [];
     pages.forEach((p, i) => {
       const b = p.querySelector('.page-body');
@@ -177,7 +187,19 @@
 
   // Sheet files call Worksheet({...}).
   window.Worksheet = (data) => {
-    try { build(data); } catch (e) { fail(e.message); throw e; }
+    let built;
+    try { built = build(data); } catch (e) { fail(e.message); throw e; }
+    const mj = window.MathJax;
+    if (!mj || !mj.startup || !mj.startup.promise) return fail('MathJax did not load: the build needs a network connection.');
+    mj.startup.promise
+      .then(() => mj.typesetPromise([document.getElementById('paper')]))
+      .then(() => {
+        // MathJax glyphs carry a zero-width stroke, which a PDF viewer draws as a one-pixel hairline that
+        // makes the math look bold on screen.
+        document.querySelectorAll('mjx-container svg [stroke-width="0"]').forEach((g) => { g.setAttribute('stroke', 'none'); g.removeAttribute('stroke-width'); });
+        finish(built);
+      })
+      .catch((e) => fail(`MathJax failed: ${e.message}`));
   };
 
   document.addEventListener('DOMContentLoaded', () => {
