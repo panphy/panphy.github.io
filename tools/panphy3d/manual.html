@@ -270,7 +270,7 @@
 <ul>
 <li>Tap an object to select it. Tap empty space, or press <kbd>Esc</kbd>, to select nothing. With nothing selected, the Inspector’s <strong>Objects</strong> list selects any object by name, which is the way to reach one hidden inside another.</li>
 <li>To select several, turn on <strong>Select several</strong> and tap each object, or each drawing, or Shift-click with a mouse.</li>
-<li>Drag a selected object to slide it over the bed. Drag a straight arrow to move it along one direction, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step, which is set in <strong>Settings</strong>: off, 0.1, 0.5, 1 or 5 mm.</li>
+<li>Drag a selected object to slide it over the bed. Drag a straight arrow to move it along one direction, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step, which is set in <strong>Settings</strong>: off, 0.1, 0.5, 1 or 5 mm. A turn goes in whole degrees, or in 5° steps while Shift is held, and catches on every 45° (0°, 45°, 90°, 180°) as it comes near.</li>
 <li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, and Z is the height of its underside above the bed. <strong>Place on the bed</strong> lowers it until it rests there.</li>
 <li><strong>Turn</strong> turns the selection by a typed angle about X, Y or Z. <strong>Align</strong> lines up several selected objects by their left, center, right, front, back, bottom, middle or top. <strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> put each object, in the order you selected them, against the right side or the back of the one before, or on top of it, so their faces meet exactly; the first object, marked with a pin in the Inspector, stays where it is.</li>
 <li>Where faces of two objects lie in one plane, the object added later shows there.</li>
@@ -388,6 +388,7 @@
 <tr><td><kbd>Esc</kbd></td><td>Close a menu or the number pad, call off a drag, put a tool away, then clear the selection</td></tr>
 <tr><td><kbd>Shift+click</kbd></td><td>Add an object or a drawing to the selection, or take it out</td></tr>
 <tr><td><kbd>Shift+drag / right-drag</kbd></td><td>Slide the view</td></tr>
+<tr><td><kbd>Shift</kbd> while turning</td><td>Turn in 5° steps</td></tr>
 </tbody>
 </table>
 </div>

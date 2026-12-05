@@ -2717,6 +2717,15 @@ function moveGesture(handle, start) {
   };
 }
 
+// A turn dragged on the model goes in whole degrees, or in 5° steps while Shift is held, and
+// catches on every 45° (0°, 45°, 90°, 180° and so on) from 6° away.
+const TURN_KEY = 45;
+const TURN_CATCH = 6;
+function turnStep(raw, coarse) {
+  const key = Math.round(raw / TURN_KEY) * TURN_KEY;
+  return Math.abs(raw - key) <= TURN_CATCH ? key : G.snapTo(raw, coarse ? 5 : 1);
+}
+
 function rotateGesture(handle, start) {
   const ids = selectedIds().slice();
   const center = handle.origin.clone();
@@ -2727,21 +2736,31 @@ function rotateGesture(handle, start) {
   let previous = Math.atan2(middle.y - start.y, start.x - middle.x);
   let swept = 0;
   let angle = 0;
+  let coarse = false;
   handles.setActive(handle.id);
   const stop = () => {
     handles.setActive(null);
     setLabel(null);
   };
+  const show = () => {
+    angle = turnStep((swept * facing * 180) / Math.PI, coarse);
+    state.previewM = turnAbout(center, axis, angle);
+    view.previewTransform(ids, state.previewM);
+    setLabel(`${G.fmt(angle)}°`);
+  };
   return {
     type: 'handle',
-    move(pos) {
+    move(pos, event) {
       const now = Math.atan2(middle.y - pos.y, pos.x - middle.x);
       swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
       previous = now;
-      angle = G.snapTo((swept * facing * 180) / Math.PI, state.snap ? 5 : 1);
-      state.previewM = turnAbout(center, axis, angle);
-      view.previewTransform(ids, state.previewM);
-      setLabel(`${G.fmt(angle)}°`);
+      coarse = Boolean(event && event.shiftKey);
+      show();
+    },
+    // Pressing or letting go of Shift mid-turn changes the step at once.
+    shiftKey(held) {
+      coarse = held;
+      show();
     },
     end() {
       stop();
@@ -2872,7 +2891,7 @@ canvas.addEventListener('pointermove', (event) => {
     if (Math.hypot(pos.x - gesture.start.x, pos.y - gesture.start.y) < (gesture.touch ? 9 : 5)) return;
     gesture = promote(gesture);
   }
-  gesture.move(pos);
+  gesture.move(pos, event);
 });
 
 function release(event, cancelled) {
@@ -4639,6 +4658,11 @@ function wireToolbar() {
 }
 
 function wireKeys() {
+  for (const type of ['keydown', 'keyup']) {
+    window.addEventListener(type, (event) => {
+      if (event.key === 'Shift' && gesture && gesture.shiftKey) gesture.shiftKey(type === 'keydown');
+    });
+  }
   window.addEventListener('keydown', (event) => {
     if (numpad.keydown(event)) return void event.preventDefault();
     // Escape closes an open menu and nothing more.

@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-05T17:52:34Z';
+const BUILD_ID = '2026-12-05T19:20:55Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
