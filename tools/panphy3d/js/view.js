@@ -71,12 +71,15 @@ export function createView(canvas) {
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     sketch: lineMaterial({ linewidth: 2.2 }),
     sketchSelected: lineMaterial({ linewidth: 3.2 }),
+    sketchPicked: lineMaterial({ linewidth: 3.6 }),
     guide: lineMaterial({ linewidth: 1.6, depthTest: false, transparent: true, opacity: 0.85 }),
     pickFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
+    focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
     boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false })
@@ -97,7 +100,7 @@ export function createView(canvas) {
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -559,7 +562,11 @@ export function createView(canvas) {
     return new THREE.Matrix4().makeBasis(x, y, n).setPosition(new THREE.Vector3(...plane.o).addScaledVector(n, lift));
   }
 
-  function sketchGroup(sketch, selected) {
+  // style: 'picked' for a selected drawing, which is marked in the color of what is selected, as
+  // an object is; 'draft' for a shape being drawn, bolder than a drawing at rest.
+  function sketchGroup(sketch, style) {
+    const line = style === 'picked' ? mat.sketchPicked : style === 'draft' ? mat.sketchSelected : mat.sketch;
+    const area = style === 'picked' ? mat.sketchFillPicked : style === 'draft' ? mat.sketchFillSelected : mat.sketchFill;
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     group.matrix.copy(planeMatrix(sketch.plane, 0.03));
@@ -584,14 +591,14 @@ export function createView(canvas) {
         for (const hole of part.holes) loop(hole, true);
         return shape;
       });
-      fill = new THREE.Mesh(new THREE.ShapeGeometry(shapes), selected ? mat.sketchFillSelected : mat.sketchFill);
+      fill = new THREE.Mesh(new THREE.ShapeGeometry(shapes), area);
       fill.userData.sketch = sketch.id;
       fill.renderOrder = 1;
       group.add(fill);
     } else loop(open, false);
     if (positions.length >= 6) {
-      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), selected ? mat.sketchSelected : mat.sketch);
-      lines.renderOrder = 2;
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), line);
+      lines.renderOrder = style === 'picked' ? 3 : 2;
       group.add(lines);
       // A drawing beside the Revolve axis shows the axis and its own reflection across it: the
       // far side of the solid it would make.
@@ -621,11 +628,12 @@ export function createView(canvas) {
     group.removeFromParent();
   }
 
-  function setSketches(list, selectedId) {
+  // selected: the ids of the drawings that are selected.
+  function setSketches(list, selected = []) {
     for (const entry of sketches.values()) disposeGroup(entry.group);
     sketches.clear();
     for (const sketch of list) {
-      const entry = sketchGroup(sketch, sketch.id === selectedId);
+      const entry = sketchGroup(sketch, selected.includes(sketch.id) ? 'picked' : 'plain');
       sketchRoot.add(entry.group);
       sketches.set(sketch.id, entry);
     }
@@ -638,10 +646,10 @@ export function createView(canvas) {
     for (const group of draftGroups) disposeGroup(group);
     draftGroups = [];
     if (draft) {
-      draftGroups.push(sketchGroup({ id: null, ...draft }, true).group);
+      draftGroups.push(sketchGroup({ id: null, ...draft }, 'draft').group);
       if (draft.mirror) {
         const pts = draft.profile.pts.map(([u, v]) => [-u, v]);
-        draftGroups.push(sketchGroup({ id: null, plane: draft.plane, profile: { ...draft.profile, pts } }, false).group);
+        draftGroups.push(sketchGroup({ id: null, plane: draft.plane, profile: { ...draft.profile, pts } }, 'plain').group);
       }
       sketchRoot.add(...draftGroups);
     }
@@ -671,6 +679,20 @@ export function createView(canvas) {
       const line = new LineSegments2(new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]), mat.cutLine);
       line.renderOrder = 5;
       cutLineRoot.add(line);
+    }
+    invalidate();
+  }
+
+  // The outline of the one shape in focus within a combined drawing, drawn over the model in the
+  // color of what is selected: [x, y, z, x, y, z, ...] for each line's two ends.
+  const focusRoot = new THREE.Group();
+  scene.add(focusRoot);
+  function setFocus(positions) {
+    clearGroup(focusRoot);
+    if (positions.length >= 6) {
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.focusLine);
+      lines.renderOrder = 5;
+      focusRoot.add(lines);
     }
     invalidate();
   }
@@ -926,7 +948,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setCutLine, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

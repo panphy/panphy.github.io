@@ -42,12 +42,16 @@ Entry point: `tools/panphy3d.html`.
   run by `setTool` and `refresh`). While it is up, Rectangle, Circle, Ellipse and Polygon draw on
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
-- **Drawings combine.** Merge, Subtract and Intersect on a selected drawing take a second drawing
-  on the same flat surface (`combineSketches`; `planeShift` in `js/geom.js` says whether it is):
+- **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
+  and Merge, Subtract and Intersect then make one of them at once; with one selected, the tool
+  takes the drawing tapped next. They must be on the same flat surface (`combineSketches`;
+  `planeShift` in `js/geom.js` says whether they are):
   the result is a profile of kind `combo`, `{ op, parts: [{ profile, wall }] }`, so each shape
   keeps its own sizes and Separate gives them back. The kernel joins the flat faces
   (`combined` and `faceBool` in `js/kernel-core.js`). A tap on a shape of the selected combined
   drawing puts it in focus (`sel.part`, `partAt`): it is then sized, dragged or deleted alone.
+  A selected drawing is drawn in the color of what is selected, as an object is; with a shape in
+  focus, that shape is marked instead (`setFocus` in `js/view.js`).
 - **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app.js` list a
   drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
   are both built from them.
