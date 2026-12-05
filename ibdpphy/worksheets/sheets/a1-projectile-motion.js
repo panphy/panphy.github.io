@@ -370,6 +370,55 @@ Worksheet({
           ]
         }
       ]
+    },
+    {
+      title: 'Challenge',
+      newPage: true,
+      items: [
+        {
+          text: 'A ball rolls off the top step of a flight of stairs with a horizontal velocity of 2.5~m~s^{-1}. Each step is 0.20~m high and 0.30~m deep. Ignore air resistance.',
+          schemeBreak: true,
+          body: [
+            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="110mm" height="56mm" viewBox="0 0 130 66"><polyline points="6,12 20,12 20,21 40,21 40,30 60,30 60,39 80,39 80,48 100,48 100,57 126,57" fill="none" stroke="#1b1b1b" stroke-width="0.5"/><circle cx="18.4" cy="10.4" r="1.6" fill="#1b1b1b"/><line x1="21" y1="10.4" x2="33" y2="10.4" stroke="#1b1b1b" stroke-width="0.35"/><polyline points="30.6,8.8 33,10.4 30.6,12" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><text x="35" y="11.6" font-size="3.3" font-family="Arial, Helvetica, sans-serif">2.5 m s<tspan dy="-1.2" font-size="2.4">−1</tspan></text><text x="18" y="16.5" font-size="3" text-anchor="end" font-family="Arial, Helvetica, sans-serif">top step</text><line x1="40" y1="28" x2="60" y2="28" stroke="#666" stroke-width="0.25"/><line x1="40" y1="26.8" x2="40" y2="29.2" stroke="#666" stroke-width="0.25"/><line x1="60" y1="26.8" x2="60" y2="29.2" stroke="#666" stroke-width="0.25"/><text x="50.0" y="26.4" font-size="3.3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif">0.30 m</text><line x1="62.5" y1="30" x2="62.5" y2="39" stroke="#666" stroke-width="0.25"/><line x1="61.3" y1="30" x2="63.7" y2="30" stroke="#666" stroke-width="0.25"/><text x="64.5" y="35.7" font-size="3.3" font-family="Arial, Helvetica, sans-serif">0.20 m</text><text x="128" y="64" font-size="2.7" text-anchor="end" fill="#444" font-family="Arial, Helvetica, sans-serif">Diagram not to scale</text></svg>' },
+            {
+              part: 'Determine which step the ball lands on first, numbering the steps below the top step 1, 2, 3, …',
+              marks: 4, lines: 5,
+              scheme: ['Drop after a horizontal distance \\(x\\): \\(y = \\tfrac{1}{2}g\\left(\\dfrac{x}{2.5}\\right)^{2}\\) (1)', 'The ball clears the edge of step \\(n\\) only if \\(y \\lt 0.20n\\) at \\(x = 0.30n\\): at \\(x = 0.60\\) m, \\(y\\) = 0.28~m, less than 0.40~m, so it clears step 2 (1)', 'At \\(x = 0.90\\) m, \\(y\\) = 0.64~m, more than 0.60~m, so it does not clear step 3 (1); it lands on **step 3** (1)']
+            },
+            {
+              part: 'Calculate how far the ball lands from the back of that step.',
+              marks: 2, lines: 3,
+              scheme: '\\(0.60 = \\tfrac{1}{2} \\times 9.8t^{2}\\), \\(t\\) = 0.35~s, \\(x = 2.5 \\times 0.35\\) = 0.87~m (1); \\(0.87 - 0.60\\) = **0.27~m** from the back of step 3 (1). Allow ecf.'
+            },
+            {
+              part: 'Determine the minimum speed with which the ball must leave the top step to clear step 3.',
+              marks: 2, lines: 4,
+              scheme: 'It must fall less than 0.60~m in a horizontal distance of 0.90~m: \\(0.60 = \\tfrac{1}{2} \\times 9.8\\left(\\dfrac{0.90}{u}\\right)^{2}\\) (1); \\(u\\) = **2.6~m~s^{-1}** (1)'
+            }
+          ]
+        },
+        'break',
+        {
+          text: 'A dart gun 2.5~m above the ground is aimed straight at a small target hanging 4.0~m above the ground, 6.0~m away horizontally. The target is released at the instant the dart is fired, at 8.0~m~s^{-1}.',
+          body: [
+            {
+              part: 'Show that, with no air resistance, the dart hits the target whatever its launch speed, provided the target has not reached the ground.',
+              marks: 2, lines: 5,
+              scheme: ['Without gravity the dart would travel along the line of aim and reach the target’s starting point at some time \\(t\\) (1)', 'In that time both dart and target fall \\(\\tfrac{1}{2}gt^{2}\\) below where they would otherwise be, whatever \\(t\\), so they meet (1)']
+            },
+            {
+              part: 'Determine the height of the target above the ground when it is hit.',
+              marks: 3, lines: 6,
+              scheme: ['Angle of aim \\(\\tan\\theta = \\dfrac{1.5}{6.0}\\), \\(\\theta\\) = 14° (1)', '\\(t = \\dfrac{6.0}{8.0\\cos 14^{\\circ}}\\) = 0.77~s; fall \\(\\tfrac{1}{2} \\times 9.8 \\times 0.77^{2}\\) = 2.9~m (1)', '\\(4.0 - 2.9\\) = **1.1~m** above the ground (1)']
+            },
+            {
+              part: 'Determine the minimum launch speed for the dart to hit the target before the target reaches the ground.',
+              marks: 3, lines: 6,
+              scheme: ['Target falls 4.0~m: \\(4.0 = \\tfrac{1}{2} \\times 9.8t^{2}\\), \\(t\\) = 0.90~s (1)', 'The dart must cover 6.0~m horizontally in this time: \\(u\\cos 14^{\\circ} = \\dfrac{6.0}{0.90}\\) (1); \\(u\\) = **6.8~m~s^{-1}** (1)']
+            }
+          ]
+        }
+      ]
     }
   ]
 });

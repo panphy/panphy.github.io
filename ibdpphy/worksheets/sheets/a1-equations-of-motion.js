@@ -379,6 +379,59 @@ Worksheet({
           ]
         }
       ]
+    },
+    {
+      title: 'Challenge',
+      newPage: true,
+      items: [
+        {
+          text: 'Ball X is released from rest at the top of a tower 30~m high. At the same instant, ball Y is thrown vertically upward at 20~m~s^{-1} from the ground directly below X. The balls move along the same vertical line and collide.',
+          schemeBreak: true,
+          body: [
+            {
+              part: 'Determine the time after release at which the balls collide, and their height above the ground when they do.',
+              marks: 4, lines: 8,
+              scheme: ['X falls \\(s = ut + \\tfrac{1}{2}at^{2} = 4.9t^{2}\\) (1); Y rises \\(s = 20t - 4.9t^{2}\\) (1)', 'They meet when the two add to 30~m: \\(20t = 30\\), so \\(t\\) = **1.5~s** (1)', 'Height \\(20 \\times 1.5 - 4.9 \\times 1.5^{2}\\) = **19~m** (1)']
+            },
+            {
+              part: 'Determine the velocity of each ball just before they collide.',
+              marks: 2, lines: 4,
+              scheme: 'X: \\(v = u + at = 9.8 \\times 1.5\\) = **15~m~s^{-1} downward** (1); Y: \\(v = 20 - 9.8 \\times 1.5\\) = **5.3~m~s^{-1} upward** (1). Allow ecf from (a).'
+            },
+            {
+              part: 'The experiment is repeated on the Moon, with the same height and launch speed. Explain why the balls collide at the same time as on the Earth.',
+              marks: 2, lines: 4,
+              scheme: 'Both balls have the same acceleration, so the velocity of Y relative to X stays 20~m~s^{-1} (1); the 30~m gap closes in \\(\\dfrac{30}{20}\\) = 1.5~s whatever the value of \\(g\\) (1)'
+            }
+          ]
+        },
+        'break',
+        {
+          text: 'A student drops a stone from rest down a well and hears the splash 2.5~s after letting go. The speed of sound in air is 340~m~s^{-1}.',
+          body: [
+            {
+              part: 'Show that the well would be about 31~m deep if the sound reached the student instantly.',
+              marks: 1, lines: 2,
+              scheme: '\\(s = \\tfrac{1}{2}gt^{2} = \\tfrac{1}{2} \\times 9.8 \\times 2.5^{2}\\) = 30.6~m (1)'
+            },
+            {
+              part: 'Determine the depth of the well, allowing for the time the sound takes to travel up it.',
+              marks: 4, lines: 8,
+              scheme: ['Fall time \\(t_{1}\\): depth \\(d = \\tfrac{1}{2}gt_{1}^{2}\\) (1); sound time \\(\\dfrac{d}{340}\\), so \\(t_{1} + \\dfrac{d}{340} = 2.5\\) (1)', '\\(4.9t_{1}^{2} + 340t_{1} - 850 = 0\\), so \\(t_{1}\\) = 2.42~s (1); \\(d = 4.9 \\times 2.42^{2}\\) = **29~m** (1). Accept a correct iteration.']
+            },
+            {
+              part: 'Calculate the percentage by which the answer to (a) overestimates the depth.',
+              marks: 1, lines: 2,
+              scheme: '\\(\\dfrac{30.6 - 28.6}{28.6} \\times 100\\) = **7%** (1). Allow ecf from (b).'
+            },
+            {
+              part: 'Air resistance on the stone is not negligible. State and explain whether the true depth is greater or less than your answer to (b).',
+              marks: 2, lines: 4,
+              scheme: 'The stone accelerates less than \\(g\\), so it takes longer to fall a given depth (1); a smaller depth fits the 2.5~s total, so the true depth is **less** (1)'
+            }
+          ]
+        }
+      ]
     }
   ]
 });

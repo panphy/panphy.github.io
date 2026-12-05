@@ -394,6 +394,73 @@ Worksheet({
           ]
         }
       ]
+    },
+    {
+      title: 'Challenge',
+      newPage: true,
+      items: [
+        {
+          text: 'An elevator starts from rest at the ground floor and rises vertically. A data logger in the elevator records its acceleration. The graph shows how the acceleration of the elevator varies with time until the elevator stops. Upward is positive.',
+          schemeBreak: true,
+          body: [
+            {
+              figure: 'graph', size: [120, 50],
+              x: { min: 0, max: 15, major: 1, minor: 2, label: 'Time / s', decimals: 0 },
+              y: { min: -1.5, max: 1.5, major: 0.5, minor: 5, label: 'Acceleration / m~s^{-2}', decimals: 1 },
+              line: [[0, 0], [15, 0]],
+              path: [[0, 1.2], [2.5, 1.2], [2.5, 0], [10.5, 0], [10.5, -1.0], [13.5, -1.0], [13.5, 0], [15, 0]]
+            },
+            {
+              part: 'Determine the maximum speed of the elevator.',
+              marks: 2, lines: 2,
+              scheme: 'Area under the acceleration–time graph is the change in velocity (1); \\(1.2 \\times 2.5\\) = **3.0~m~s^{-1}** (1)'
+            },
+            {
+              part: 'Explain how the graph shows that the elevator is at rest at 13.5~s.',
+              marks: 2, lines: 3,
+              scheme: 'Area below the axis \\(1.0 \\times 3.0 = 3.0\\)~m~s^{-1} equals the area above it (1); so the total change in velocity from rest is zero (1)'
+            },
+            {
+              part: 'Determine the height through which the elevator rises.',
+              marks: 3, lines: 5,
+              scheme: ['Velocity–time graph used: up to 3.0~m~s^{-1} in 2.5~s, steady for 8.0~s, to rest in 3.0~s (1)', 'Area: \\(\\tfrac{1}{2} \\times 2.5 \\times 3.0 + 3.0 \\times 8.0 + \\tfrac{1}{2} \\times 3.0 \\times 3.0\\) (1); = 3.75 + 24 + 4.5 = **32~m** (1). Allow ecf from (a).']
+            }
+          ]
+        },
+        'break',
+        {
+          text: 'A radio-controlled boat moving along a straight canal passes a marker post at \\(t = 0\\). The graph shows how its velocity varies with time, taking velocity away from the post as positive.',
+          body: [
+            {
+              figure: 'graph', size: [120, 34],
+              x: { min: 0, max: 10, major: 1, minor: 2, label: 'Time / s', decimals: 0 },
+              y: { min: -3, max: 5, major: 1, minor: 2, label: 'Velocity / m~s^{-1}', decimals: 0 },
+              line: [[0, 0], [10, 0]],
+              path: [[0, 4], [6, -2], [10, -2]]
+            },
+            {
+              part: 'Determine the greatest distance of the boat from the post during the 10~s.',
+              marks: 2, lines: 2,
+              scheme: 'The boat turns round when \\(v = 0\\), at 4.0~s (1); area \\(\\tfrac{1}{2} \\times 4.0 \\times 4.0\\) = **8.0~m** (1)'
+            },
+            {
+              part: 'Determine the displacement of the boat from the post at 10~s, and the distance it travels in the 10~s.',
+              marks: 3, lines: 3,
+              scheme: ['Area below the axis: \\(\\tfrac{1}{2} \\times 2.0 \\times 2.0 + 2.0 \\times 4.0 = 10\\)~m (1)', 'Displacement \\(8.0 - 10\\) = **2.0~m on the other side of the post** (1); distance \\(8.0 + 10\\) = **18~m** (1). Allow ecf from (a).']
+            },
+            {
+              part: 'Determine the time at which the boat passes the post again.',
+              marks: 2, lines: 2,
+              scheme: 'At 6.0~s it is 6.0~m from the post (1); \\(\\dfrac{6.0}{2.0}\\) = 3.0~s later, at **9.0~s** (1). Allow ecf from (b).'
+            },
+            {
+              part: 'Sketch the displacement–time graph for the 10~s, labeling the values at 4.0~s, 6.0~s and 10~s.',
+              marks: 3, box: { height: 20 },
+              scheme: ['Curve from the origin rising with decreasing gradient to a maximum of 8.0~m at 4.0~s, with zero gradient there (1)', 'Curve falling with increasing steepness to 6.0~m at 6.0~s (1)', 'Straight line from 6.0~m at 6.0~s down to −2.0~m at 10~s (1)']
+            }
+          ]
+        }
+      ]
     }
   ]
 });
