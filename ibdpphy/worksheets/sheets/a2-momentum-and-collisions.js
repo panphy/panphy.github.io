@@ -333,7 +333,7 @@ Worksheet({
         },
         'break',
         {
-          text: 'An astronaut of mass 80~kg, including the spacesuit, floats at rest outside a space station. She throws a toolbox of mass 4.0~kg away from her at 3.0~m~s^{-1}.',
+          text: 'An astronaut of mass 80~kg, including the spacesuit, floats at rest outside a space station. The astronaut throws a toolbox of mass 4.0~kg away at 3.0~m~s^{-1}.',
           body: [
             {
               part: 'Calculate the velocity of the astronaut just after the throw.',
@@ -343,7 +343,7 @@ Worksheet({
             {
               part: 'Explain, with reference to Newton’s third law, why the astronaut moves.',
               marks: 2, lines: 3,
-              scheme: ['She pushes the toolbox; the toolbox pushes her with an equal and opposite force (1); this force acts on her for the same time, so she gains momentum in the opposite direction (1)']
+              scheme: ['The astronaut pushes the toolbox; the toolbox pushes the astronaut with an equal and opposite force (1); this force acts for the same time, so the astronaut gains momentum in the opposite direction (1)']
             },
             {
               part: 'Calculate the total kinetic energy produced by the throw, and state where this energy came from.',
@@ -390,6 +390,70 @@ Worksheet({
               part: 'Suggest why the trolleys may not have the calculated velocity in practice.',
               marks: 1, lines: 2,
               scheme: 'Friction or air resistance acts on the trolleys, so momentum is not exactly conserved (1)'
+            }
+          ]
+        }
+      ]
+    },
+    {
+      title: 'Challenge',
+      newPage: true,
+      items: [
+        {
+          text: 'A steel ball of mass 0.10~kg moves at 6.0~m~s^{-1} along a smooth horizontal groove. It collides head-on with a stationary steel ball of mass 0.30~kg. The collision is elastic.',
+          schemeBreak: true,
+          body: [
+            {
+              part: 'Determine the velocity of each ball after the collision.',
+              marks: 4, lines: 5,
+              scheme: ['Momentum: \\(0.10 \\times 6.0 = 0.10v_{1} + 0.30v_{2}\\) (1); kinetic energy: \\(\\tfrac{1}{2} \\times 0.10 \\times 6.0^{2} = \\tfrac{1}{2} \\times 0.10v_{1}^{2} + \\tfrac{1}{2} \\times 0.30v_{2}^{2}\\) (1)', 'Substituting \\(v_{1} = 6.0 - 3v_{2}\\) gives \\(12v_{2}^{2} = 36v_{2}\\) (1); heavy ball **3.0~m~s^{-1} forward**, light ball **3.0~m~s^{-1} backward** (1)']
+            },
+            {
+              part: 'Explain why the magnitude of the change in momentum of the light ball is greater than its initial momentum.',
+              marks: 2, lines: 2,
+              scheme: ['The light ball reverses direction (1); \\(\\Delta p = 0.10 \\times (-3.0 - 6.0)\\), magnitude 0.90~N~s, more than 0.60~N~s (1)']
+            }
+          ]
+        },
+        {
+          text: 'A wooden block of mass 0.10~kg rests at the edge of a smooth table, 0.80~m above the floor. A lump of clay of mass 0.020~kg moving horizontally at 15~m~s^{-1} hits the block and sticks to it. The block and clay leave the table together.',
+          body: [
+            {
+              part: 'Determine the horizontal distance from the edge of the table to where the block lands.',
+              marks: 4, lines: 5,
+              scheme: ['\\(0.020 \\times 15 = 0.12v\\) (1); \\(v\\) = 2.5~m~s^{-1} (1)', 'Fall: \\(s = ut + \\tfrac{1}{2}at^{2}\\), \\(0.80 = \\tfrac{1}{2} \\times 9.8t^{2}\\), \\(t\\) = 0.40~s (1); \\(2.5 \\times 0.40\\) = **1.0~m** (1). Allow ecf.']
+            },
+            {
+              part: 'Determine the fraction of the kinetic energy of the clay that is transferred to other forms in the collision.',
+              marks: 2, lines: 2,
+              scheme: ['Before \\(\\tfrac{1}{2} \\times 0.020 \\times 15^{2}\\) = 2.25~J; after \\(\\tfrac{1}{2} \\times 0.12 \\times 2.5^{2}\\) = 0.375~J (1)', '\\(\\dfrac{2.25 - 0.375}{2.25}\\) = **0.83** (1). Allow ecf.']
+            }
+          ]
+        },
+        'break',
+        {
+          text: 'A ball of mass 0.080~kg is dropped from rest from a height of 1.25~m onto a force sensor. The graph shows the force of the sensor on the ball during the bounce.',
+          body: [
+            {
+              figure: 'graph', size: [120, 50],
+              x: { min: 0, max: 12, major: 2, minor: 4, label: 'Time / ms', decimals: 0 },
+              y: { min: 0, max: 140, major: 20, minor: 4, label: 'Force / N', decimals: 0 },
+              path: [[0, 0.0], [0.5, 18.8], [1, 37.1], [1.5, 54.5], [2, 70.5], [2.5, 84.9], [3, 97.1], [3.5, 106.9], [4, 114.1], [4.5, 118.5], [5, 120.0], [5.5, 118.5], [6, 114.1], [6.5, 106.9], [7, 97.1], [7.5, 84.9], [8, 70.5], [8.5, 54.5], [9, 37.1], [9.5, 18.8], [10, 0.0], [12, 0]]
+            },
+            {
+              part: 'Estimate the impulse on the ball from the sensor.',
+              marks: 2, lines: 2,
+              scheme: ['Area under the curve, by counting squares: about 19 large squares of \\(0.002 \\times 20\\) = 0.04~N~s (1); **0.76~N~s** (1). Allow 0.70 to 0.82.']
+            },
+            {
+              part: 'Determine the height to which the ball rebounds. Ignore the weight of the ball during the contact.',
+              marks: 4, lines: 5,
+              scheme: ['\\(v^{2} - u^{2} = 2as\\): \\(v = \\sqrt{2 \\times 9.8 \\times 1.25}\\) = 4.95~m~s^{-1} (1); momentum before 0.396~N~s downward (1)', 'Momentum after \\(0.764 - 0.396\\) = 0.37~N~s upward, so \\(v = \\dfrac{0.37}{0.080}\\) = 4.6~m~s^{-1} (1); \\(h = \\dfrac{4.6^{2}}{2 \\times 9.8}\\) = **1.1~m** (1). Allow ecf from (a).']
+            },
+            {
+              part: 'The impulse in (a) is uncertain by about 5%. Explain why the rebound height in (b) is far more uncertain.',
+              marks: 2, lines: 3,
+              scheme: ['The momentum after is the difference of two similar values: 0.04~N~s is about 10% of 0.37~N~s (1)', '\\(h\\) depends on \\(v^{2}\\), so its uncertainty doubles, to about 20% (1)']
             }
           ]
         }

@@ -9,19 +9,19 @@ window.DP_WORKSHEETS = {
       {
         title: 'Describing motion and motion graphs',
         file: 'A.1 - Describing Motion and Motion Graphs',
-        parts: 'Parts 1 and 2', slides: '3–19', marks: 70,
+        parts: 'Parts 1 and 2', slides: '3–19', marks: 87,
         topics: 'Distance and displacement, speed and velocity, acceleration, and reading displacement–time and velocity–time graphs.'
       },
       {
         title: 'Equations of motion',
         file: 'A.1 - Equations of Motion',
-        parts: 'Part 3', slides: '20–31', marks: 74,
+        parts: 'Part 3', slides: '20–31', marks: 90,
         topics: 'The four equations for uniform acceleration, free fall and measuring g.'
       },
       {
         title: 'Projectile motion',
         file: 'A.1 - Projectile Motion',
-        parts: 'Part 4', slides: '32–45', marks: 76,
+        parts: 'Part 4', slides: '32–45', marks: 92,
         topics: 'Launches horizontally and at an angle, fluid resistance and terminal velocity.'
       }
     ]
@@ -33,7 +33,7 @@ window.DP_WORKSHEETS = {
       {
         title: 'Momentum and collisions',
         file: 'A.2 - Momentum and Collisions',
-        parts: 'Parts 3 and 4', slides: '31–46', marks: 78,
+        parts: 'Parts 3 and 4', slides: '31–46', marks: 98,
         topics: 'Momentum, impulse and force, rocket thrust, collisions and explosions.'
       }
     ]
