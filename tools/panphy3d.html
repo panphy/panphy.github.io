@@ -87,10 +87,10 @@
             <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>
             <div class="menu-wrap tool-wide-2">
               <button type="button" id="btn-mirror" class="tool" data-icon="mirror" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mirror" aria-label="Mirror" title="Mirror: a flipped copy beside the selection"></button>
-              <div id="menu-mirror" class="menu menu-left" role="menu" hidden>
-                <button type="button" role="menuitem" data-mirror="x"><strong><span class="axis axis-x">X</span> Mirror left to right</strong><span>The copy goes beside the right side</span></button>
-                <button type="button" role="menuitem" data-mirror="y"><strong><span class="axis axis-y">Y</span> Mirror front to back</strong><span>The copy goes beside the back</span></button>
-                <button type="button" role="menuitem" data-mirror="z"><strong><span class="axis axis-z">Z</span> Mirror top to bottom</strong><span>The copy goes on top</span></button>
+              <div id="menu-mirror" class="menu menu-left menu-tiles" role="menu" hidden>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="x" title="Mirror left to right: the copy goes beside the right side"><span><span class="axis axis-x">X</span> Left–right</span></button>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="y" title="Mirror front to back: the copy goes beside the back"><span><span class="axis axis-y">Y</span> Front–back</span></button>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="z" title="Mirror top to bottom: the copy goes on top"><span><span class="axis axis-z">Z</span> Top–bottom</span></button>
               </div>
             </div>
             <div class="menu-wrap tool-wide">

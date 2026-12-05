@@ -1,4 +1,4 @@
-/* PanPhy3D icons: 24px line icons for the toolbar, small drawings for the shape tiles and 3D art for the Align panel. */
+/* PanPhy3D icons: 24px line icons for the toolbar, small drawings for the shape tiles and 3D art for the Align, Mirror, Repeat, Round edges and Cut panels. */
 
 const ICONS = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
@@ -112,4 +112,175 @@ const SHAPE_ART = {
 
 export function shapeArt(name) {
   return `<svg viewBox="0 0 48 36" aria-hidden="true" focusable="false">${SHAPE_ART[name] || ''}</svg>`;
+}
+
+// Picture tiles for the Mirror, Repeat, Round edges and Cut panels, in the Align art's view and
+// colors: gray is what there is, blue is what the button makes. Solids are convex prisms whose
+// hidden faces are culled; a tile that plays its motion moves the parts marked m-in, m-split,
+// m-before and m-after (app.css).
+const VIEW = [1, -1.923, 0.854]; // toward the viewer, for PROJ
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const mean3 = (ps) => ps.reduce((s, p) => [s[0] + p[0] / ps.length, s[1] + p[1] / ps.length, s[2] + p[2] / ps.length], [0, 0, 0]);
+function normal(ps) {
+  const n = [0, 0, 0];
+  ps.forEach((p, i) => {
+    const q = ps[(i + 1) % ps.length];
+    n[0] += (p[1] - q[1]) * (p[2] + q[2]);
+    n[1] += (p[2] - q[2]) * (p[0] + q[0]);
+    n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+  });
+  const l = Math.hypot(...n) || 1;
+  return n.map((v) => v / l);
+}
+// A convex outline in the plane across an axis, extruded from lo to hi along it. Sides listed in
+// smooth are one curved surface: drawn without seams, outlined only where the surface ends.
+function prism(outline, axis, lo, hi, tone, motion = '', smooth = []) {
+  const at = (u, w, t) => (axis === 'z' ? [u, w, t] : axis === 'y' ? [u, t, w] : [t, u, w]);
+  const a = outline.map(([u, w]) => at(u, w, lo)), b = outline.map(([u, w]) => at(u, w, hi));
+  const sides = outline.map((_, i) => {
+    const j = (i + 1) % outline.length;
+    return { ps: [a[i], a[j], b[j], b[i]], smooth: smooth.includes(i), ends: [[a[i], a[j]], [b[j], b[i]]] };
+  });
+  return { faces: [{ ps: a }, { ps: b }, ...sides], center: mean3([...a, ...b]), tone, motion };
+}
+const cuboid = (x0, x1, y0, y1, z0, z1, tone, motion) => prism([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 'z', z0, z1, tone, motion);
+
+function picture(solids, extras = {}) {
+  const pts = [];
+  const xy = (p) => { const q = proj(...p); pts.push(q); return q.map((v) => +v.toFixed(3)).join(','); };
+  const poly = (ps, cls, style = '') => `<polygon class="${cls}"${style} points="${ps.map(xy).join(' ')}"/>`;
+  const line = (ps, cls) => `<polyline class="${cls}" points="${ps.map(xy).join(' ')}"/>`;
+  const solid = (o) => {
+    const seen = o.faces.map((face) => {
+      let n = normal(face.ps);
+      if (dot3(n, mean3(face.ps).map((v, k) => v - o.center[k])) < 0) n = n.map((v) => -v);
+      return { ...face, n };
+    }).filter((face) => dot3(face.n, VIEW) > 1e-6);
+    const shade = (n) => (n[2] > 0.6 ? 't' : -n[1] > n[0] ? 'f' : 's');
+    const smooth = seen.filter((face) => face.smooth);
+    // The curved surface first, its strips stroked in their own color, then the flat faces with
+    // their outlines over it, then the curve's ends.
+    return `<g class="a3-${o.tone}${o.motion ? ` ${o.motion.cls}` : ''}"${o.motion ? ` style="${o.motion.style}"` : ''}>`
+      + smooth.map((face) => {
+        // Shaded from the top's color to the side's as the surface turns.
+        const paint = `color-mix(in srgb, var(--a3-${o.tone}-t) ${Math.round(Math.max(0, Math.min(1, face.n[2])) * 100)}%, var(--a3-${o.tone}-s))`;
+        return poly(face.ps, '', ` style="fill:${paint};stroke:${paint}"`);
+      }).join('')
+      + seen.filter((face) => !face.smooth).map((face) => poly(face.ps, shade(face.n))).join('')
+      + smooth.map((face) => face.ends.map((end) => line(end, 'a3-edge')).join('')).join('') + '</g>';
+  };
+  const under = extras.under ? extras.under({ poly, line }) : '';
+  const body = solids.slice().sort((p, q) => dot3(p.center, VIEW) - dot3(q.center, VIEW)).map(solid).join('');
+  const over = extras.over ? extras.over({ poly, line }) : '';
+  for (const p of extras.fit || []) xy(p);
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), pad = 0.14;
+  const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad, w = Math.max(...xs) + pad - x, h = Math.max(...ys) + pad - y;
+  return `<svg class="align-art pic-art" viewBox="${[x, y, w, h].map((v) => +v.toFixed(3)).join(' ')}" aria-hidden="true" focusable="false">${under}${body}${over}</svg>`;
+}
+// Where a part starts or ends its motion, as a screen offset from its place.
+const offset = (prop, v) => { const [x, y] = proj(...v); return `--${prop}x:${+x.toFixed(3)}px;--${prop}y:${+y.toFixed(3)}px;`; };
+const appear = (from, delay = 0) => ({ cls: 'm-in', style: offset('f', from) + (delay ? `animation-delay:${delay}s;` : '') });
+
+// A low slab with a post at its left front corner: unlike a box, it looks different mirrored any way.
+function postSlab(x0, y0, z0, flip, tone, motion) {
+  const W = 1.6, D = 1.2, H = 1.5, t = 0.55, low = 0.45;
+  const span = (o, size, a, b, f) => (f ? [o + size - b, o + size - a] : [o + a, o + b]);
+  const [fx, fy, fz] = ['x', 'y', 'z'].map((axis) => flip === axis);
+  return [
+    cuboid(...span(x0, W, 0, t, fx), ...span(y0, D, 0, t, fy), ...span(z0, H, low, H, fz), tone, motion),
+    cuboid(...span(x0, W, 0, W, fx), ...span(y0, D, 0, D, fy), ...span(z0, H, 0, low, fz), tone, motion)
+  ];
+}
+const square = (points) => ({ poly }) => poly(points, 'a3-plane');
+function rowOf(along) {
+  const s = 0.8, step = 1.25;
+  return [0, 1, 2].map((i) => {
+    const at = along === 'x' ? [i * step, 0] : [0, i * step];
+    return cuboid(at[0], at[0] + s, at[1], at[1] + s, 0, s, i ? 'a' : 'g', i ? appear(along === 'x' ? [-step, 0, 0] : [0, -step, 0], (i - 1) * 0.2) : '');
+  });
+}
+// A block with every edge of its top worked the same way, shown on the two that face the viewer:
+// the outline across x is extruded along y.
+function edged(chamfer) {
+  const W = 1.8, D = 1.5, H = 1.2, r = 0.5;
+  const outline = chamfer ? [[0, 0], [W, 0], [W, H - r], [W - r, H], [0, H]] : [[0, 0], [W, 0]];
+  if (!chamfer) {
+    for (let i = 0; i <= 8; i++) outline.push([W - r + r * Math.cos((i / 8) * Math.PI / 2), H - r + r * Math.sin((i / 8) * Math.PI / 2)]);
+    outline.push([0, H]);
+  }
+  const smooth = chamfer ? [] : [2, 3, 4, 5, 6, 7, 8, 9];
+  return picture([
+    prism([[0, 0], [W, 0], [W, H], [0, H]], 'y', 0, D, 'g', { cls: 'm-before', style: '' }),
+    prism(outline, 'y', 0, D, 'a', { cls: 'm-after', style: '' }, smooth)
+  ], { fit: [[0, 0, 0], [W, D, H]] });
+}
+function cutAcross(axis) {
+  const W = 2, D = 1.4, H = 1.4, g = 0.32, c = { x: 1, y: 0.7, z: 0.7 }[axis];
+  const lo = { x: [0, c, 0, D, 0, H], y: [0, W, 0, c, 0, H], z: [0, W, 0, D, 0, c] }[axis];
+  const off = { x: [g, 0, 0], y: [0, g, 0], z: [0, 0, g] }[axis];
+  const hi = { x: [c, W, 0, D, 0, H], y: [0, W, c, D, 0, H], z: [0, W, 0, D, c, H] }[axis]
+    .map((v, k) => v + off[Math.floor(k / 2)]);
+  const e = 0.22;
+  const plane = {
+    x: [[c + g / 2, -e, -e], [c + g / 2, D + e, -e], [c + g / 2, D + e, H + e], [c + g / 2, -e, H + e]],
+    y: [[-e, c + g / 2, -e], [W + e, c + g / 2, -e], [W + e, c + g / 2, H + e], [-e, c + g / 2, H + e]],
+    z: [[-e, -e, c + g / 2], [W + e, -e, c + g / 2], [W + e, D + e, c + g / 2], [-e, D + e, c + g / 2]]
+  }[axis];
+  // The pieces start together and part; the plane sits in the gap they leave.
+  return picture([cuboid(...lo, 'g'), cuboid(...hi, 'a', { cls: 'm-split', style: offset('s', off.map((v) => -v)) })],
+    axis === 'z' ? { over: square(plane) } : { under: square(plane) });
+}
+function cutAlong() {
+  const W = 2.2, D = 1.6, H = 0.7, a = (68 * Math.PI) / 180, cx = W / 2, cy = D / 2, dx = Math.cos(a), dy = Math.sin(a);
+  const rect = [[0, 0], [W, 0], [W, D], [0, D]];
+  const side = (p) => (p[0] - cx) * dy - (p[1] - cy) * dx;
+  const clip = (keep) => {
+    const out = [];
+    rect.forEach((p, i) => {
+      const q = rect[(i + 1) % 4], sp = side(p), sq = side(q);
+      if (keep(sp)) out.push(p);
+      if ((sp > 0) !== (sq > 0)) {
+        const t = sp / (sp - sq);
+        out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      }
+    });
+    return out;
+  };
+  const g = 0.34, n = [dy * g, -dx * g];
+  const moved = clip((s) => s > 0).map(([x, y]) => [x + n[0], y + n[1]]);
+  const l = 1.05;
+  return picture([prism(clip((s) => s <= 0), 'z', 0, H, 'g'), prism(moved, 'z', 0, H, 'a', { cls: 'm-split', style: offset('s', [-n[0], -n[1], 0]) })], {
+    over: ({ line }) => line([[cx - dx * l, cy - dy * l, H], [cx + dx * l, cy + dy * l, H]].map(([x, y, z]) => [x + n[0] / 2, y + n[1] / 2, z]), 'a3-cutline')
+  });
+}
+
+const PIC_ART = {
+  mirrorX: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(1.75, 0, 0, 'x', 'a', appear([-1.2, 0, 0]))],
+    { under: square([[1.675, -0.25, -0.1], [1.675, 1.45, -0.1], [1.675, 1.45, 1.6], [1.675, -0.25, 1.6]]) }),
+  mirrorY: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(0, 1.35, 0, 'y', 'a', appear([0, -1, 0]))],
+    { under: square([[-0.25, 1.275, -0.1], [1.85, 1.275, -0.1], [1.85, 1.275, 1.6], [-0.25, 1.275, 1.6]]) }),
+  mirrorZ: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(0, 0, 1.55, 'z', 'a', appear([0, 0, -1.1]))],
+    { over: square([[-0.25, -0.25, 1.525], [1.85, -0.25, 1.525], [1.85, 1.45, 1.525], [-0.25, 1.45, 1.525]]) }),
+  row: () => picture(rowOf('x')),
+  alongX: () => picture(rowOf('x')),
+  alongY: () => picture(rowOf('y')),
+  ring: () => {
+    const r = 1.25, s = 0.55, count = 6, ring = [];
+    const at = (i) => [r * Math.cos((i / count) * 2 * Math.PI - Math.PI / 2), r * Math.sin((i / count) * 2 * Math.PI - Math.PI / 2)];
+    for (let i = 0; i <= 48; i++) ring.push([r * Math.cos((i / 48) * 2 * Math.PI), r * Math.sin((i / 48) * 2 * Math.PI), 0]);
+    return picture(Array.from({ length: count }, (_, i) => {
+      const [x, y] = at(i), [px, py] = at(i - 1);
+      return cuboid(x - s / 2, x + s / 2, y - s / 2, y + s / 2, 0, s, i ? 'a' : 'g', i ? appear([px - x, py - y, 0], (i - 1) * 0.12) : '');
+    }), { under: ({ line }) => line(ring, 'a3-cutline') });
+  },
+  round: () => edged(false),
+  chamfer: () => edged(true),
+  cutX: () => cutAcross('x'),
+  cutY: () => cutAcross('y'),
+  cutZ: () => cutAcross('z'),
+  cutLine: cutAlong
+};
+const picCache = {};
+export function picArt(name) {
+  return (picCache[name] ||= PIC_ART[name]());
 }

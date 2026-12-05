@@ -282,6 +282,8 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  // Panel tiles hold still, so a picture is never caught part-way through its motion.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   if (CDN_DIR) await send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/*' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { indexedDB.deleteDatabase('panphy3d'); localStorage.removeItem('panphy3d-intro-hidden'); localStorage.setItem('panphy3d-reshaped-told', '1'); localStorage.setItem('panphy-theme', 'light'); } catch (e) {}` });
   const only = process.argv[2];
