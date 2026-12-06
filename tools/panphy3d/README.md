@@ -1,6 +1,6 @@
 # PanPhy3D
 
-A beginner's 3D modeling app for 3D printing, in millimeters: add solids (coil springs among them) and text (in fonts
+A beginner's 3D modeling app for 3D printing, in millimeters: add solids (coils of round, diamond or triangle wire among them) and text (in fonts
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
