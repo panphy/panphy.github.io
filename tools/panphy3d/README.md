@@ -75,6 +75,7 @@ Entry point: `tools/panphy3d.html`.
 | File | Holds |
 | --- | --- |
 | `js/app.js` | Model, history, selection, gestures, inspector, file commands |
+| `js/live.js` | The order of a live pull's, rounding's or drawing pull's kernel steps (tested alone in `tests/live.test.mjs`) |
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
@@ -96,13 +97,18 @@ Entry point: `tools/panphy3d.html`.
   `js/kernel-core.js`): a copy, and the faces a cut or a merge leaves as they were, are not
   triangulated again. A move or turn does not mesh at all: the kernel's `place` only relocates
   the shape, and the app moves the display mesh it already has (`placed` in `js/app.js`).
-- An outward drag on a threaded rod's flat end draws the cap and its straight sides. A push
-  into the thread shows the outline of the cut at the depth the wall allows. Release runs the
-  exact operation. Solids with spline surfaces also use the outline on other flat faces, so
-  the preview works after a thread is merged or imported. `isRodEnd` recognizes an exposed
-  end on a reshaped rod. Section view and overhang inspection use the exact result during a
-  drag. The first inward push measures the wall in the worker. On a rod, the worker uses the
-  CAD surface directions to tell the straight extension's sides from the wall behind the cap.
+- A face pull previews while it is dragged when the kernel is slow to build it: on a threaded
+  rod's flat end (`isRodEnd` also recognizes one on a reshaped rod), on a solid with spline
+  surfaces from the start, and on any solid once one of its pull steps takes longer than
+  `SLOW_STEP_MS` (`js/live.js`); the result of a slow pull stays marked (`slowShapes`). An
+  outward pull on a rod end draws the cap and its straight sides; other previews draw the
+  outline of the cut or extension at the depth the wall allows. Release runs the exact
+  operation. Section view and overhang inspection use the exact result during a drag. The
+  first inward push measures the wall in the worker; on a rod, the worker uses the CAD surface
+  directions to tell the straight extension's sides from the wall behind the cap.
+- `js/live.js` numbers each request and throws away answers older than the newest preview, and
+  every answer once the operation is closed. Only the newest request waits while the kernel
+  works. A released pull runs inside `run`, so Undo, another edit or an export waits for it.
 - The curved faces of coils, threaded rods and revolved solids are not triangulated by the
   kernel, which takes it most of a second. Each is a curve turned about an axis, rising or not (a
   sweep), and `js/sweep.js` works its mesh out directly. The builders say what the sweep is

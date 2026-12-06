@@ -16,6 +16,7 @@ import { svgShape } from './svg.js';
 import { icon, shapeArt, alignArt, picArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 import { createTips } from './tips.js';
+import { createLiveSteps } from './live.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -410,7 +411,7 @@ function refresh() {
     if (state.revolve) showBoard();
     if (state.upright) showUprightBoard();
   }
-  const shown = state.live?.preview != null ? state.live.base : state.doc;
+  const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
   view.setBodies(shown.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setOverhangs(state.overhangs ? unsupported().marks : null);
   showSketches();
@@ -1039,6 +1040,9 @@ function placeBusy() {
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
+// Shapes whose pulls the kernel has been slow to build: the next pull on them previews at once.
+const slowShapes = new Set();
+
 function beginLive() {
   if (state.live?.finishing) return null;
   if (state.live) return state.live;
@@ -1050,7 +1054,7 @@ function beginLive() {
     const prim = body(s.bodyId).prim;
     const mesh = payloads.get(s.key);
     const cap = prim ? prim.kind === 'coil' && threaded(prim.p) : G.isRodEnd(mesh, s.face);
-    live = { kind: 'pull', bodyId: s.bodyId, sel: s, cap, preview: null, freeform: mesh.hasSplineSurface };
+    live = { kind: 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
@@ -1058,8 +1062,12 @@ function beginLive() {
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
-  state.live = { ...live, base: state.doc, value: 0, want: null, busy: false, at: null, waiters: [] };
-  return state.live;
+  live = { ...live, base: state.doc, at: null };
+  // A solid with spline surfaces is slow to cut, so its pulls preview from the first step.
+  const slow = live.kind === 'pull' && (live.freeform || slowShapes.has(s.key));
+  live.steps = createLiveSteps(liveHooks(live), { slow });
+  state.live = live;
+  return live;
 }
 
 function liveCall(live, value) {
@@ -1088,14 +1096,8 @@ function liveLabel(live, value) {
   return `${live && live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
 }
 
-function clearPullPreview(live) {
-  if (live.preview == null) return;
-  live.preview = null;
-  view.previewPull();
-}
-
 function showPullPreview(live, first = false) {
-  const { target, thin, through } = pullStop(live, live.preview);
+  const { target, thin, through } = pullStop(live, live.steps.preview);
   live.thin = thin;
   live.through = through;
   if (first) refresh();
@@ -1117,7 +1119,7 @@ function measurePullWall(live) {
     live.wallReady = kernel.call('wallBehind', { key, mesh: { positions, indices, faceGroups }, face, n, straightCap }).then(({ wall, straight }) => {
       live.wall = wall;
       live.straight = straight;
-      if (state.live === live && live.preview < 0) showPullPreview(live);
+      if (state.live === live && live.steps.preview < 0) showPullPreview(live);
     });
   }
   return live.wallReady;
@@ -1125,28 +1127,26 @@ function measurePullWall(live) {
 
 // Keep an expensive boolean off the pointer path. A cut or a pull into another feature
 // shows the swept outline, since part of that volume may already be outside or inside the body.
+// A threaded rod's end, a solid with spline surfaces, and a solid whose last pull step was slow
+// preview; anything else is built at each step (live.js keeps only the newest request).
 function liveSet(live, value, dragging = false) {
-  if (dragging && (live.freeform || (live.cap && value >= 0)) && !state.section && !state.overhangs) {
-    const first = live.preview == null;
-    live.want = null;
-    live.preview = value;
+  const steps = live.steps;
+  if (dragging && live.kind === 'pull' && (steps.slow || (live.cap && value >= 0)) && !state.section && !state.overhangs) {
+    const first = steps.preview == null;
+    steps.drag(value);
     showPullPreview(live, first);
-    // A measurement failure is reported by pump on release, before any cut can run.
+    // A measurement failure is reported on release, before any cut can run.
     if (value < 0 && !live.wallReady) measurePullWall(live).catch(() => {});
     return;
   }
-  if (live.preview != null) {
-    clearPullPreview(live);
-    refresh();
-  }
-  if (live.kind === 'pull' && !live.busy) {
+  // Held against a stop, a drag asks again and again for the same push.
+  if (live.kind === 'pull' && !steps.busy && steps.preview == null) {
     const stop = pullStop(live, value);
     live.thin = stop.thin;
     live.through = stop.through;
-    if (stop.target === live.value) return;
+    if (stop.target === steps.value) return;
   }
-  live.want = value;
-  if (!live.busy) pump(live);
+  steps.request(value);
 }
 
 // Shorten a straight extension all the way to its base. Beyond it, leave twice the nozzle
@@ -1172,80 +1172,72 @@ const TOO_THIN = 'Too thin to print';
 const THROUGH = 'Through';
 const pullText = (live, value) => (live.thin ? TOO_THIN : live.through ? THROUGH : liveLabel(live, value));
 
-async function pump(live) {
-  live.busy = true;
-  // A slow step says so, as a command does (run), and the label stays up while the drag keeps it busy.
-  busyAt = null;
-  const endNotice = slowNotice();
-  const current = () => state.live === live || Boolean(live.finishing);
-  const stillRequested = (distance) => current() && (live.preview == null || (live.finishing && live.preview === distance));
-  while (live.want !== null && current()) {
-    const requested = live.want;
-    let value = requested;
-    live.want = null;
-    live.failed = false;
-    try {
-      if (live.kind === 'pull') {
-        if (value < 0 && live.wall == null) {
-          await measurePullWall(live);
-          if (!stillRequested(requested) || live.want !== null) continue;
-        }
-        const stop = pullStop(live, value);
-        value = stop.target;
-        live.thin = stop.thin;
-        live.through = stop.through;
-        if (value === live.value) {
-          if (live.preview != null) {
-            clearPullPreview(live);
-            refresh();
-          }
-          if (label.text) setLabel(pullText(live, value), null, live.thin);
-          continue;
-        }
-      }
-      let mesh = null;
-      if (value !== 0) {
-        mesh = await kernel.call(...liveCall(live, value));
-        if (!stillRequested(requested)) {
-          kernel.call('free', { keys: [mesh.key] }).catch(() => {});
-          continue;
-        }
+// What live.js asks of the app while a live operation's steps run.
+function liveHooks(live) {
+  const showLabel = (value) => {
+    if (label.text) setLabel(pullText(live, value), null, live.thin);
+  };
+  return {
+    async resolve(asked) {
+      if (live.kind !== 'pull') return asked;
+      if (asked < 0 && live.wall == null) await measurePullWall(live);
+      const stop = pullStop(live, asked);
+      live.thin = stop.thin;
+      live.through = stop.through;
+      return stop.target;
+    },
+    compute: (value) => kernel.call(...liveCall(live, value)),
+    apply(value, mesh) {
+      if (mesh) {
         payloads.set(mesh.key, mesh);
+        if (live.kind === 'pull' && live.steps.slow) slowShapes.add(mesh.key);
       }
-      clearPullPreview(live);
-      live.value = value;
+      view.previewPull();
       state.doc = liveDoc(live, mesh);
       tellReshaped(live.base, state.doc);
       refresh();
       collect();
-      if (label.text) setLabel(pullText(live, value), null, live.thin);
-    } catch (error) {
-      if (!stillRequested(requested)) continue;
-      if (live.preview != null) {
-        clearPullPreview(live);
+      showLabel(value);
+    },
+    same(value, had) {
+      if (had) {
+        view.previewPull();
         refresh();
       }
+      showLabel(value);
+    },
+    discard(mesh) {
+      if (mesh) kernel.call('free', { keys: [mesh.key] }).catch(() => {});
+    },
+    fail(error, value, had) {
+      if (had) {
+        view.previewPull();
+        refresh();
+      }
+      // Where going through fails, the push stops at the thinnest wall instead.
       if (live.through) {
-        Object.assign(live, { noThrough: true, through: false, thin: true, want: live.want ?? value });
+        Object.assign(live, { noThrough: true, through: false, thin: true });
         if (label.text) setLabel(TOO_THIN, null, true);
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
-        continue;
+        return value;
       }
-      live.failed = true;
       const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick' }[error.message] || 'Not possible here';
       if (label.text && !live.finishing) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
+      return undefined;
+    },
+    // A slow step says so, as a command does (run), and the label stays up while the drag keeps it busy.
+    busy() {
+      busyAt = null;
+      return slowNotice();
     }
-  }
-  endNotice();
-  live.busy = false;
-  for (const done of live.waiters.splice(0)) done();
+  };
 }
 
 // Writes the live result into the history: one undo step, however often it is adjusted.
 function settle(live) {
-  if (live.value === 0 && state.doc === live.base) {
+  if (live.steps.value === 0 && state.doc === live.base) {
     if (live.at !== null) {
       state.history.splice(live.at, 1);
       state.at = live.at - 1;
@@ -1279,23 +1271,15 @@ async function liveCommit() {
   const live = state.live;
   if (!live) return;
   if (live.finishing) return live.finishing;
-  if (live.preview != null) {
-    if (pullStop(live, live.preview).target === live.value && !live.busy) {
-      clearPullPreview(live);
-      refresh();
-    } else {
-      live.want = live.preview;
-      if (!live.busy) pump(live);
-    }
-  }
+  live.steps.release();
   const finish = async () => {
-    if (live.busy) await new Promise((resolve) => live.waiters.push(resolve));
+    await live.steps.idle();
     if (state.live !== live && !live.finishing) return;
     settle(live);
     updateChrome();
   };
   // Once released, a pull must finish before Undo, another edit, or export reads the body.
-  if (live.kind === 'pull' && live.busy) {
+  if (live.kind === 'pull' && live.steps.busy) {
     live.finishing = run(finish).finally(() => { live.finishing = null; });
     return live.finishing;
   }
@@ -1306,12 +1290,12 @@ function endLive() {
   const live = state.live;
   if (!live) return;
   if (!live.finishing) {
-    live.want = null;
-    clearPullPreview(live);
+    live.steps.close();
+    view.previewPull();
     settle(live);
   }
   state.live = null;
-  if (live.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
+  if (live.steps.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
   collect();
 }
 
@@ -3240,7 +3224,7 @@ function rotateGesture(handle, start) {
 function opGesture(handle, start) {
   const live = beginLive();
   if (!live) return idleGesture();
-  const before = live.value;
+  const before = live.steps.value;
   const rounding = state.sel.type === 'edges';
   const stepSize = rounding && state.snap ? Math.min(state.snap, 0.5) : state.snap;
   const from = axisParam(view.ray(start.x, start.y), handle.base, handle.dir);
@@ -4912,7 +4896,7 @@ function groupCards(ids) {
   ];
 }
 
-const liveValue = () => state.live?.preview != null ? pullStop(state.live, state.live.preview).target : state.live?.value ?? 0;
+const liveValue = () => state.live?.steps.preview != null ? pullStop(state.live, state.live.steps.preview).target : state.live?.steps.value ?? 0;
 function liveField(text, min, title) {
   return numField({ label: text, title, min, max: 2000, get: liveValue, set: setLive });
 }
@@ -4933,7 +4917,7 @@ function inspectorCards() {
       state.sel = { ...state.sel, chamfer };
       for (const sync of syncs) sync();
       renderDims();
-      if (state.live && state.live.value) setLive(state.live.value);
+      if (state.live && state.live.steps.value) setLive(state.live.steps.value);
     };
     const size = edgeSize();
     const length = size && numField({
@@ -4986,12 +4970,12 @@ function inspectorCards() {
 function setPullShape(id, name, value) {
   const change = { [name]: value || undefined };
   const live = state.live;
-  if (!(live && live.kind === 'extrude' && live.value !== 0)) return changeSketch(id, change);
+  if (!(live && live.kind === 'extrude' && live.steps.value !== 0)) return changeSketch(id, change);
   const before = live.sketch;
   live.sketch = { ...before, ...change };
-  liveSet(live, live.value);
+  liveSet(live, live.steps.value);
   return liveCommit().then(() => {
-    if (state.live === live && live.failed) live.sketch = before;
+    if (state.live === live && live.steps.failed) live.sketch = before;
     renderInspector();
   });
 }

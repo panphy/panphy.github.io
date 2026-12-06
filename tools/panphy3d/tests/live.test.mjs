@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SLOW_STEP_MS, createLiveSteps } from '../js/live.js';
+
+// A kernel whose answers arrive only when a test says so.
+function fakeKernel({ resolve = (v) => v } = {}) {
+  const calls = [];
+  const log = [];
+  let clock = 0;
+  const hooks = {
+    resolve: async (v) => resolve(v),
+    compute: (value) => new Promise((ok, fail) => calls.push({ value, ok, fail })),
+    apply: (value, result) => log.push(['apply', value, result]),
+    same: (value, had) => log.push(['same', value, had]),
+    discard: (result) => log.push(['discard', result]),
+    fail: (error, value, had) => (log.push(['fail', error.message, value, had]), undefined),
+    busy: () => (log.push(['busy']), () => log.push(['idle'])),
+    now: () => clock
+  };
+  const tick = () => new Promise((r) => setImmediate(r));
+  return {
+    hooks, calls, log, tick,
+    advance: (ms) => { clock += ms; },
+    // Answer the oldest open call and let the loop move on.
+    async answer(result = `mesh${calls[0].value}`) {
+      calls.shift().ok(result);
+      await tick();
+    }
+  };
+}
+
+test('requests made while the kernel works are coalesced to the newest', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(1);
+  await k.tick();
+  steps.request(2);
+  steps.request(3);
+  assert.equal(k.calls.length, 1);
+  await k.answer();
+  assert.deepEqual(k.calls.map((c) => c.value), [3]);
+  await k.answer();
+  await steps.idle();
+  assert.deepEqual(k.log, [['busy'], ['apply', 1, 'mesh1'], ['apply', 3, 'mesh3'], ['idle']]);
+  assert.equal(steps.value, 3);
+  assert.equal(steps.busy, false);
+});
+
+test('a release while a cut is running builds what the preview shows, then idles', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(1);
+  await k.tick();
+  steps.drag(4);
+  steps.drag(5);
+  const released = steps.release();
+  assert.equal(steps.preview, 5, 'the preview stays on screen until its replacement is ready');
+  // The answer for 1 is older than the preview: thrown away, not shown.
+  await k.answer();
+  assert.deepEqual(k.calls.map((c) => c.value), [5]);
+  await k.answer();
+  await released;
+  assert.deepEqual(k.log.filter(([kind]) => kind !== 'busy' && kind !== 'idle'), [['discard', 'mesh1'], ['apply', 5, 'mesh5']]);
+  assert.equal(steps.preview, null);
+  assert.equal(steps.value, 5);
+});
+
+test('a drag that starts after a request supersedes its answer', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(2);
+  await k.tick();
+  steps.drag(3);
+  await k.answer();
+  await steps.idle();
+  assert.deepEqual(k.log, [['busy'], ['discard', 'mesh2'], ['idle']]);
+  assert.equal(steps.value, 0);
+  assert.equal(steps.preview, 3);
+});
+
+test('closing mid-cut (Escape, another selection) shows nothing that arrives later', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.drag(6);
+  steps.release();
+  await k.tick();
+  steps.close();
+  assert.equal(steps.preview, null);
+  await k.answer();
+  await steps.idle();
+  assert.deepEqual(k.log, [['busy'], ['discard', 'mesh6'], ['idle']]);
+  steps.request(7);
+  assert.equal(k.calls.length, 0, 'a closed operation asks for nothing more');
+});
+
+test('a failure after close is not reported', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(2);
+  await k.tick();
+  steps.close();
+  k.calls.shift().fail(new Error('EMPTY'));
+  await steps.idle();
+  assert.deepEqual(k.log, [['busy'], ['idle']]);
+});
+
+test('a release that lands on the shown value only drops the preview', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(2);
+  await k.tick();
+  await k.answer();
+  steps.drag(2);
+  await steps.release();
+  assert.deepEqual(k.log.slice(-3), [['busy'], ['same', 2, true], ['idle']]);
+  assert.equal(k.calls.length, 0);
+});
+
+test('a wall measurement that fails is reported before any cut runs', async () => {
+  const k = fakeKernel({ resolve: (v) => { if (v < 0) throw new Error('MEASURE'); return v; } });
+  const steps = createLiveSteps(k.hooks);
+  steps.drag(-2);
+  await steps.release();
+  assert.equal(k.calls.length, 0);
+  assert.deepEqual(k.log, [['busy'], ['fail', 'MEASURE', -2, true], ['idle']]);
+  assert.equal(steps.failed, true);
+  assert.equal(steps.preview, null);
+});
+
+test('a request made while the wall is measured replaces the measured one', async () => {
+  let measured;
+  const wall = new Promise((r) => { measured = r; });
+  const k = fakeKernel();
+  k.hooks.resolve = async (v) => { await wall; return v; };
+  const steps = createLiveSteps(k.hooks);
+  steps.request(-1);
+  await k.tick();
+  steps.request(-2);
+  measured();
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [-2]);
+  await k.answer();
+  await steps.idle();
+  assert.equal(steps.value, -2);
+});
+
+test('a failed push through is tried again at the value fail offers', async () => {
+  const k = fakeKernel();
+  let tries = 0;
+  k.hooks.fail = (error, value) => (k.log.push(['fail', error.message, value]), tries++ ? undefined : -1);
+  const steps = createLiveSteps(k.hooks);
+  steps.request(-9);
+  await k.tick();
+  k.calls.shift().fail(new Error('EMPTY'));
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [-1]);
+  await k.answer();
+  await steps.idle();
+  assert.equal(steps.value, -1);
+  assert.equal(steps.failed, false);
+});
+
+test('a slow kernel step marks the operation slow; a quick one does not', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(1);
+  await k.tick();
+  k.advance(SLOW_STEP_MS - 1);
+  await k.answer();
+  assert.equal(steps.slow, false);
+  steps.request(2);
+  await k.tick();
+  k.advance(SLOW_STEP_MS + 1);
+  await k.answer();
+  await steps.idle();
+  assert.equal(steps.slow, true);
+  assert.equal(createLiveSteps(k.hooks, { slow: true }).slow, true);
+});
+
+test('going back to zero asks the kernel nothing and applies no result', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(3);
+  await k.tick();
+  await k.answer();
+  steps.request(0);
+  await steps.idle();
+  assert.equal(k.calls.length, 0);
+  assert.deepEqual(k.log.at(-2), ['apply', 0, null]);
+  assert.equal(steps.value, 0);
+});
+
+test('a cancelled drag goes back to where it started, not to the preview', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.drag(5);
+  steps.request(0);
+  const done = steps.release();
+  await k.tick();
+  assert.equal(k.calls.length, 0);
+  await done;
+  assert.equal(steps.value, 0);
+  assert.equal(steps.preview, null);
+  assert.deepEqual(k.log, [['busy'], ['same', 0, true], ['idle']]);
+});
+
+test('a request made as the last step is applied still runs', async () => {
+  const k = fakeKernel();
+  let once = true;
+  const steps = createLiveSteps({
+    ...k.hooks,
+    apply(value, result) {
+      k.log.push(['apply', value, result]);
+      if (once) queueMicrotask(() => steps.request(9));
+      once = false;
+    }
+  });
+  steps.request(1);
+  await k.tick();
+  await k.answer();
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [9]);
+  const done = steps.idle();
+  await k.answer();
+  await done;
+  assert.equal(steps.value, 9);
+});
