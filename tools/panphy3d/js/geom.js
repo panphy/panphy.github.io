@@ -1009,7 +1009,9 @@ export function stretchAt(mesh, axis, by) {
 // ---------- Print checks ----------
 
 // A face that leans more than 45° past upright, facing down, cannot be printed without support
-// under it. The limit sits a little beyond 45° so that a 45° chamfer does not count.
+// under it. The limit sits a little beyond 45° so that a 45° chamfer does not count. Each
+// triangle is judged by its corners' normals, which are the surface's own: a flat triangle
+// across a twisted surface (a threaded rod's 45° sides) can lean a few degrees more.
 const OVERHANG = -0.72;
 
 // The parts of a display mesh that overhang: for each face that has any, their area, the box
@@ -1019,7 +1021,7 @@ const overhangs = new WeakMap();
 export function overhangsOf(mesh) {
   let found = overhangs.get(mesh);
   if (found) return found;
-  const { positions: p, indices, faceGroups } = mesh;
+  const { positions: p, normals, indices, faceGroups } = mesh;
   const faces = [];
   const triangles = [];
   for (let f = 0; f < faceGroups.length / 2; f++) {
@@ -1031,7 +1033,9 @@ export function overhangsOf(mesh) {
       const [a, b, c] = [0, 1, 2].map((k) => at(p, indices[i + k]));
       const n = cross(sub(b, a), sub(c, a));
       const size = len(n);
-      if (size < 1e-12 || n[2] / size > OVERHANG) continue;
+      if (size < 1e-12) continue;
+      const leans = normals ? add(add(at(normals, indices[i]), at(normals, indices[i + 1])), at(normals, indices[i + 2])) : n;
+      if (!(len(leans) > 1e-12) || leans[2] / len(leans) > OVERHANG) continue;
       area += size / 2;
       triangles.push(indices[i], indices[i + 1], indices[i + 2]);
       for (const corner of [a, b, c]) {
