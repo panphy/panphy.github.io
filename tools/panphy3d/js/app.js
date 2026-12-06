@@ -92,7 +92,9 @@ const state = {
   at: 0,
   sel: NONE,
   tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | ruler
-  ruler: null, // the Ruler's measurement: { a, b, size, bodies } (see rulerTap)
+  ruler: null, // the measurement being made with the Ruler: { a, b, size } (see rulerTap)
+  rulers: [], // the measurements made, which stay until deleted: { id, a, b }
+  rulerSel: null, // the id of the measurement selected
   multi: false,
   snap: 1,
   nozzle: 0.4,
@@ -354,9 +356,11 @@ function fixSelection() {
 let shownBed = null;
 function refresh() {
   fixSelection();
-  // A measurement is of the model it was made on; with nothing left to measure the Ruler is put away.
+  // With nothing left to measure the Ruler is put away; the measurements made stay.
   if (state.tool === 'ruler' && !state.doc.bodies.length) setTool('select', false);
-  else if (state.ruler && state.ruler.bodies !== state.doc.bodies) clearRuler();
+  // Selecting anything else lets a measurement go.
+  if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
+  showRuler();
   syncBoards();
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
@@ -412,6 +416,7 @@ function showSelection() {
 function select(sel) {
   endLive();
   state.sel = sel;
+  state.rulerSel = null;
   refresh();
 }
 
@@ -1527,6 +1532,7 @@ function copySelection() {
 const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
 
 function remove() {
+  if (state.rulerSel != null) return void deleteRuler();
   return run(async () => {
     endLive();
     const s = state.sel;
@@ -2003,6 +2009,7 @@ function nudge(dx, dy, dz) {
 function setTool(tool, redraw = true) {
   state.tool = tool;
   if (tool !== 'ruler' && state.ruler) clearRuler();
+  if (tool !== 'select' && tool !== 'ruler') state.rulerSel = null;
   if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
   syncBoards();
   state.poly = null;
@@ -2096,6 +2103,17 @@ function faceSel(b, hit) {
 
 function tap(pos, touch, shift) {
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
+  // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
+  if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut) {
+    if (rulerEndAt(pos, touch)) return undefined;
+    const r = rulerAt(pos, touch);
+    if (r) return void selectRuler(r.id);
+    if (state.rulerSel != null) {
+      state.rulerSel = null;
+      showRuler();
+      updateChrome();
+    }
+  }
   if (state.tool === 'ruler') return rulerTap(pos, touch);
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
@@ -3064,12 +3082,14 @@ function startGesture(pos, event) {
   hoverKey = '';
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
-  return { type: 'pending', start: pos, touch, shift: event.shiftKey, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+  const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
 }
 
 // A press that has started to move: drag the handle under it, slide the selected object, or look
 // around.
 function promote(pending) {
+  if (pending.rulerEnd) return rulerEndGesture(pending);
   const handle = pending.handle;
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
@@ -3228,7 +3248,14 @@ function showHover() {
   let key = '';
   let mark = null;
   let shape = '';
-  if (state.tool === 'select') {
+  const overRuler = (state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut;
+  if (overRuler && rulerEndAt(hoverPos, false)) {
+    shape = 'grab';
+    if (rulerShown) rulerHover(null);
+  } else if (overRuler && rulerAt(hoverPos, false)) {
+    shape = 'pointer';
+    if (rulerShown) rulerHover(null);
+  } else if (state.tool === 'select') {
     if (handles.pick(x, y, false)) shape = 'grab';
     else {
       const target = targetAt(x, y, false, state.multi);
@@ -3260,6 +3287,12 @@ function showHover() {
 }
 
 // ---------- Ruler ----------
+
+// Measurements stay on the model until they are deleted: state.rulers holds them, as
+// { id, a, b }, and state.rulerSel the one selected. state.ruler is the measurement being made.
+let rulerCount = 0;
+const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
+const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
 
 // Where a ruler's end lands under (x, y): a corner, the middle of a straight edge or the center of
 // a round one nearby; else the nearest point of an edge nearby; else the point of the face, or of
@@ -3297,22 +3330,89 @@ function rulerPoint(x, y, touch) {
   return null;
 }
 
+// The end of the selected measurement under (x, y), to be dragged: 'a', 'b' or null.
+function rulerEndAt(pos, touch) {
+  const r = savedRuler(state.rulerSel);
+  if (!r) return null;
+  const reach = touch ? 24 : 12;
+  let best = null;
+  for (const end of ['a', 'b']) {
+    const at = view.toScreen(V(r[end].p));
+    const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+    if (!at.behind && d <= reach && (!best || d < best.d)) best = { d, end };
+  }
+  return best && best.end;
+}
+
+// The measurement whose label or line is under (x, y), or null. With the Ruler, a press near the
+// ends of a line starts a new measurement there instead, so measurements can share a corner.
+function rulerAt(pos, touch) {
+  const reach = touch ? 14 : 7;
+  const ends = state.tool === 'ruler' ? (touch ? 24 : 12) : 0;
+  for (const r of [...state.rulers].reverse()) {
+    const box = rulerLabels.get(r.id);
+    if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
+  }
+  for (const r of [...state.rulers].reverse()) {
+    const p = view.toScreen(V(r.a.p));
+    const q = view.toScreen(V(r.b.p));
+    if (p.behind || q.behind) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) continue;
+    const t = ((pos.x - p.x) * dx + (pos.y - p.y) * dy) / (length * length);
+    const along = t * length;
+    if (t < 0 || t > 1 || along < ends || length - along < ends) continue;
+    if (Math.abs((pos.x - p.x) * dy - (pos.y - p.y) * dx) / length <= reach) return r;
+  }
+  return null;
+}
+
+function selectRuler(id) {
+  endLive();
+  state.sel = NONE;
+  state.rulerSel = id;
+  refresh();
+}
+
+function deleteRuler() {
+  state.rulers = state.rulers.filter((r) => r.id !== state.rulerSel);
+  state.rulerSel = null;
+  refresh();
+}
+
+// Measurements are of the model they were made on: New model and opening a file clear them.
+function clearRulers() {
+  state.rulers = [];
+  state.rulerSel = null;
+  clearRuler();
+}
+
+// A finished measurement joins those that stay.
+function keepRuler(r) {
+  state.rulers.push({ id: ++rulerCount, a: r.a, b: r.b });
+  state.ruler = null;
+  rulerShown = null;
+  showRuler();
+}
+
 // A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
 // first shows its size until the second point is tapped.
 function rulerTap(pos, touch) {
   const point = rulerPoint(pos.x, pos.y, touch);
   if (!point) return;
   const r = state.ruler;
-  if (r && !r.b) {
-    if (G.vec.len(G.vec.sub(point.p, r.a.p)) < 1e-6) return;
+  if (r) {
+    if (!apart(point, r.a)) return;
     r.b = point;
-    r.size = null;
+    keepRuler(r);
   } else {
-    state.ruler = { a: point, b: null, size: null, bodies: state.doc.bodies };
+    state.ruler = { a: point, b: null, size: null };
     rulerSize(state.ruler);
+    rulerShown = null;
+    showRuler();
   }
-  rulerShown = null;
-  showRuler();
   updateChrome();
 }
 
@@ -3321,7 +3421,7 @@ function rulerTap(pos, touch) {
 function rulerDragGesture(pending) {
   const a = rulerPoint(pending.start.x, pending.start.y, pending.touch);
   if (!a) return null;
-  const r = { a, b: null, size: null, bodies: state.doc.bodies };
+  const r = { a, b: null, size: null };
   state.ruler = r;
   return {
     type: 'ruler',
@@ -3333,15 +3433,38 @@ function rulerDragGesture(pending) {
       const end = rulerShown;
       rulerShown = null;
       if (state.ruler !== r) return;
-      if (end && G.vec.len(G.vec.sub(end.p, a.p)) >= 1e-6) {
+      if (end && apart(end, a)) {
         r.b = end;
-        showRuler();
+        keepRuler(r);
       } else clearRuler();
       updateChrome();
     },
     cancel() {
       if (state.ruler === r) clearRuler();
       updateChrome();
+    }
+  };
+}
+
+// Dragging an end of the selected measurement moves it, snapping as a new end does.
+function rulerEndGesture(pending) {
+  const r = savedRuler(state.rulerSel);
+  const end = pending.rulerEnd;
+  const other = end === 'a' ? 'b' : 'a';
+  const was = r[end];
+  return {
+    type: 'ruler',
+    move(pos) {
+      const point = rulerPoint(pos.x, pos.y, pending.touch);
+      if (point && apart(point, r[other])) r[end] = point;
+      showRuler();
+    },
+    end() {
+      updateChrome();
+    },
+    cancel() {
+      r[end] = was;
+      showRuler();
     }
   };
 }
@@ -3371,70 +3494,120 @@ function rulerHover(pos) {
   showRuler();
 }
 
+// The measurement being made is let go; those made stay.
 function clearRuler() {
   state.ruler = null;
   rulerShown = null;
   showRuler();
 }
 
-// The line, from the first point to the second or, with a mouse, to where the pointer is.
+// The line being made, from the first point to the second or, with a mouse, to where the pointer is.
 function rulerEnds() {
   const r = state.ruler;
   if (!r) return null;
   const end = r.b || rulerShown;
-  return end && G.vec.len(G.vec.sub(end.p, r.a.p)) > 1e-6 ? [r.a.p, end.p] : null;
+  return end && apart(end, r.a) ? [r.a.p, end.p] : null;
 }
 
+const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm')];
+
+// Each measurement made has its own two ends and label, kept by its id.
+const rulerLabels = new Map();
+const rulerEndEls = new Map();
+
 function showRuler() {
+  const list = state.rulers.map((r) => ({ ends: [r.a.p, r.b.p], selected: r.id === state.rulerSel }));
   const r = state.ruler;
   const ends = rulerEnds();
-  view.setRuler(ends);
+  if (ends) list.push({ ends, selected: false });
+  view.setRulers(list);
   const label = $('ruler-label');
-  if (ends && (r.b || !r.size)) {
-    label.replaceChildren(h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm'));
-  } else if (r && r.size) {
-    label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, G.fmt(r.size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm'));
-  } else label.replaceChildren();
+  if (ends && !r.size) label.replaceChildren(...lengthLabel(ends));
+  else if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, G.fmt(r.size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+  else label.replaceChildren();
+  // The labels and ends of the measurements made.
+  const root = $('ruler-saved');
+  const ids = new Set(state.rulers.map((one) => one.id));
+  for (const [id, el] of rulerLabels) {
+    if (ids.has(id)) continue;
+    el.remove();
+    for (const end of rulerEndEls.get(id)) end.remove();
+    rulerLabels.delete(id);
+    rulerEndEls.delete(id);
+  }
+  for (const one of state.rulers) {
+    if (!rulerLabels.has(one.id)) {
+      const ends2 = [h('span', { class: 'ruler-end' }), h('span', { class: 'ruler-end' })];
+      const el = h('div', { class: 'dim ruler-label' });
+      root.append(...ends2, el);
+      rulerLabels.set(one.id, el);
+      rulerEndEls.set(one.id, ends2);
+    }
+    const selected = one.id === state.rulerSel;
+    rulerLabels.get(one.id).replaceChildren(...lengthLabel([one.a.p, one.b.p]));
+    rulerLabels.get(one.id).classList.toggle('is-selected', selected);
+    for (const end of rulerEndEls.get(one.id)) end.classList.toggle('is-selected', selected);
+  }
   view.invalidate();
 }
 
-// The ends, the point the pointer would snap to, and the length beside the middle of the line.
-function placeRuler() {
-  const root = $('ruler');
-  root.hidden = state.tool !== 'ruler';
-  if (root.hidden) return;
-  const r = state.ruler;
-  const [first, second, snap] = root.querySelectorAll('.ruler-end');
-  const put = (el, point) => {
-    el.hidden = !point;
-    if (!point) return null;
-    const at = view.toScreen(V(point.p));
-    el.hidden = at.behind;
-    el.dataset.kind = point.kind;
-    el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
-    return at;
-  };
-  const a = put(first, r && r.a);
-  const b = put(second, r && r.b);
-  put(snap, r && r.b ? rulerShown : rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
-  const label = $('ruler-label');
-  label.hidden = !label.childNodes.length || !a;
-  if (label.hidden) return;
-  const ends = rulerEnds();
+// Puts a dot on the screen where a point is: its place, or null where it is hidden.
+function putRulerEnd(el, point) {
+  el.hidden = !point;
+  if (!point) return null;
+  const at = view.toScreen(V(point.p));
+  el.hidden = at.behind;
+  el.dataset.kind = point.kind;
+  el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+  return at;
+}
+
+// A length goes beside the middle of its line, on the side away from it, above it where it is level.
+function placeLengthLabel(label, ends) {
   const w = label.offsetWidth;
   const height = label.offsetHeight;
-  if (!ends || (!r.b && r.size)) {
-    floatAt(label, a.x + 14, a.y - height - 10);
-    return;
-  }
-  // Beside the middle of the line, on the side away from the line, above it where it is level.
   const p = view.toScreen(V(ends[0]));
   const q = view.toScreen(V(ends[1]));
   const length = Math.hypot(q.x - p.x, q.y - p.y);
   let [nx, ny] = length < 2 ? [0, -1] : [(p.y - q.y) / length, (q.x - p.x) / length];
   if (ny > 0) [nx, ny] = [-nx, -ny];
   const reach = 10 + (Math.abs(nx) * w + Math.abs(ny) * height) / 2;
-  floatAt(label, (p.x + q.x) / 2 + nx * reach - w / 2, (p.y + q.y) / 2 + ny * reach - height / 2);
+  placeLabel(label, (p.x + q.x) / 2 + nx * reach - w / 2, (p.y + q.y) / 2 + ny * reach - height / 2);
+}
+
+// floatAt, keeping where the label went so a tap on it can be found.
+function placeLabel(label, x, y) {
+  floatAt(label, x, y);
+  label.place = { x: Math.max(8, Math.min(view.size.w - label.offsetWidth - 8, x)), y: Math.max(8, Math.min(view.size.h - label.offsetHeight - 8, y)), w: label.offsetWidth, h: label.offsetHeight };
+}
+
+// The measurements made, and with the Ruler the one being made, the point the pointer would snap
+// to, and each length beside the middle of its line.
+function placeRuler() {
+  const root = $('ruler');
+  root.hidden = state.tool !== 'ruler' && !state.rulers.length;
+  if (root.hidden) return;
+  for (const one of state.rulers) {
+    const label = rulerLabels.get(one.id);
+    if (!label) continue;
+    const [first, second] = rulerEndEls.get(one.id);
+    const a = putRulerEnd(first, one.a);
+    const b = putRulerEnd(second, one.b);
+    label.hidden = !a || !b || a.behind || b.behind;
+    if (!label.hidden) placeLengthLabel(label, [one.a.p, one.b.p]);
+  }
+  const using = state.tool === 'ruler';
+  const r = using ? state.ruler : null;
+  const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
+  const a = putRulerEnd(first, r && r.a);
+  putRulerEnd(second, null);
+  putRulerEnd(snap, using && rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
+  const label = $('ruler-label');
+  label.hidden = !label.childNodes.length || !a || a.behind;
+  if (label.hidden) return;
+  const ends = rulerEnds();
+  if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
+  else placeLengthLabel(label, ends);
 }
 
 // ---------- Inspector ----------
@@ -4718,7 +4891,7 @@ function updateChrome() {
   $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
-  $('btn-delete').disabled = !(ids.length || selectedSketches().length);
+  $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   $('btn-more').disabled = !foldedTools().some((button) => !button.disabled);
   $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
@@ -4959,6 +5132,7 @@ function cleanModel(data) {
 
 async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
+  clearRulers();
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
   const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
@@ -5024,6 +5198,7 @@ function newModel() {
     endLive();
     setTool('select', false);
     state.sel = NONE;
+    clearRulers();
     setDoc({ ...emptyDoc(), bed: state.doc.bed });
     view.setView('home');
     toast('New model. Undo brings the old one back.');

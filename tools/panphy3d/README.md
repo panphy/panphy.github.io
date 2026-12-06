@@ -61,6 +61,10 @@ Entry point: `tools/panphy3d.html`.
 - **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app.js` list a
   drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
   are both built from them.
+- **Measurements are not part of the model.** The Ruler's measurements (`state.rulers`) stay
+  until deleted, but Undo does not step through them and files do not carry them; New model and
+  opening a file clear them. An end keeps the point it snapped to, so it does not follow the
+  model as it changes.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
   IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.

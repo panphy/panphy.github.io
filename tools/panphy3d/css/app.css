@@ -205,6 +205,10 @@ button, input, select { font: inherit; color: inherit; }
 .ruler-snap[data-kind="face"], .ruler-snap[data-kind="bed"] { left: -5px; top: -5px; width: 10px; height: 10px; }
 .dim.ruler-label { position: absolute; left: 0; top: 0; border-color: var(--p3-ruler); box-shadow: var(--shadow-1); cursor: default; }
 .dim.ruler-label:hover { border-color: var(--p3-ruler); }
+/* The selected measurement: a filled length and ends big enough to grab. */
+.dim.ruler-label.is-selected { background: var(--p3-ruler); color: var(--p3-ruler-halo); }
+.dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
+.ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--p3-ruler), var(--shadow-1); }
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);
