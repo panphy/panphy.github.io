@@ -22,7 +22,7 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['prism', 'Prism'], ['text', 'Text']];
+const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['coil', 'Coil'], ['prism', 'Prism'], ['text', 'Text']];
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
@@ -39,6 +39,7 @@ const PRIM_FIELDS = {
   cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
+  coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
   text: [['size', 'Letter size'], ['h', 'Height']]
 };
 // Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
@@ -1029,13 +1030,13 @@ function liveCall(live, value) {
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
-  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0 }];
+  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
 }
 
 function liveDoc(live, mesh) {
   const base = live.base;
   if (!mesh) {
-    // A drawing's taper changed while it was pulled is kept when it goes back down to nothing.
+    // A drawing's taper or twist changed while it was pulled is kept when it goes back down to nothing.
     const sketch = live.kind === 'extrude' && !base.sketches.includes(live.sketch) ? live.sketch : null;
     return sketch ? { ...base, sketches: base.sketches.map((k) => (k.id === sketch.id ? sketch : k)) } : base;
   }
@@ -1329,6 +1330,10 @@ function setPrim(id, name, value) {
     failText = 'A solid cannot be made with those sizes.';
     if (b.prim.kind === 'torus' && p.tube >= p.dia) {
       toast('The tube must be thinner than the ring.');
+      return renderInspector();
+    }
+    if (b.prim.kind === 'coil' && (p.wire >= p.pitch || p.wire * 2 >= p.dia)) {
+      toast(p.wire >= p.pitch ? 'The wire must be thinner than the pitch, or the turns would touch.' : 'The wire must be less than half the outer diameter.');
       return renderInspector();
     }
     if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
@@ -1629,11 +1634,11 @@ function combineSketches(kind, ids) {
       const profile = shifts[i][0] || shifts[i][1] ? G.movedProfile(b.profile, shifts[i]) : b.profile;
       parts.push(...((kind === 'merge' && joins({ ...b, profile })) || [part(b, profile)]));
     });
-    const { wall, shown, taper, ...rest } = a;
+    const { wall, shown, taper, twist, ...rest } = a;
     failText = 'Those drawings could not be combined.';
     let next;
     try {
-      next = await withShown({ ...rest, ...(taper ? { taper } : {}), profile: { kind: 'combo', op: kind, parts } });
+      next = await withShown({ ...rest, ...(taper ? { taper } : {}), ...(twist ? { twist } : {}), profile: { kind: 'combo', op: kind, parts } });
     } catch (error) {
       if (error.message !== 'EMPTY') throw error;
       return toast(kind === 'intersect' ? 'These drawings do not overlap.' : 'Nothing would be left.');
@@ -1655,7 +1660,7 @@ function separateSketch(id) {
     const sketch = sketchOf(id);
     if (!sketch || sketch.profile.kind !== 'combo') return;
     failText = 'That drawing could not be separated.';
-    const { shown, taper, wall, profile, ...rest } = sketch;
+    const { shown, taper, twist, wall, profile, ...rest } = sketch;
     const parts = [];
     for (const part of profile.parts) parts.push(await withShown({ ...rest, id: newId(), profile: part.profile, ...(part.wall ? { wall: part.wall } : {}) }));
     state.sel = { type: 'sketch', id: parts[0].id };
@@ -4592,16 +4597,21 @@ function bodyCards(id) {
   } else if (b.prim) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
-    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text]) => numField({
+    const counted = (name) => name === 'sides' || name === 'turns';
+    // A coil's length is its pitch times its turns: typing one changes the turns.
+    const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
+      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', value / get().prim.p.pitch) });
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => numField({
       label: text,
-      unit: name === 'sides' ? '' : 'mm',
+      ...(title ? { title } : {}),
+      unit: counted(name) ? '' : 'mm',
       whole: name === 'sides',
       digits: name === 'sides' ? 0 : 2,
-      min: name === 'sides' ? 3 : name === 'top' ? 0 : 0.1,
-      max: name === 'sides' ? 48 : 2000,
+      min: name === 'sides' ? 3 : name === 'top' ? 0 : name === 'turns' ? 0.25 : 0.1,
+      max: name === 'sides' ? 48 : name === 'turns' ? 100 : 2000,
       get: () => get().prim.p[name],
       set: (value) => setPrim(id, name, value)
-    })));
+    })), length || null);
   } else {
     size = linkedCard(scaleFields());
   }
@@ -4719,14 +4729,15 @@ function inspectorCards() {
   ];
 }
 
-// The taper of the drawing being pulled: how far its sides lean in as they rise. A solid already
-// pulled up is made again with it, and keeps the taper it had if that cannot be done.
-function setTaper(id, value) {
-  const taper = value || undefined;
+// The taper or twist of the drawing being pulled (name): how far its sides lean in, or how far it
+// turns, as it rises. A solid already pulled up is made again with it, and keeps the one it had if
+// that cannot be done.
+function setPullShape(id, name, value) {
+  const change = { [name]: value || undefined };
   const live = state.live;
-  if (!(live && live.kind === 'extrude' && live.value !== 0)) return changeSketch(id, { taper });
+  if (!(live && live.kind === 'extrude' && live.value !== 0)) return changeSketch(id, change);
   const before = live.sketch;
-  live.sketch = { ...before, taper };
+  live.sketch = { ...before, ...change };
   liveSet(live.value);
   return liveCommit().then(() => {
     if (state.live === live && live.failed) live.sketch = before;
@@ -4847,7 +4858,8 @@ function sketchCards(id) {
   }
   cards.push(card('Make solid',
     liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
-    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setTaper(id, value) })));
+    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setPullShape(id, 'taper', value) }),
+    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the shape about its middle as it rises; negative turns it clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
 
   // A plain circle on a face can become a hole for a screw, right through the object.
   if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
@@ -5124,7 +5136,7 @@ async function modelData() {
     snap: state.snap,
     nozzle: state.nozzle,
     bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
-    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.axis ? { axis: true } : {}) }))
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}) }))
   };
 }
 
@@ -5238,8 +5250,9 @@ function cleanModel(data) {
     if (!profile) return null;
     const wall = WALLED.includes(profile.kind) ? cleanWall(k.wall) : null;
     const taper = isNumber(k.taper) && k.taper && Math.abs(k.taper) <= 60 ? k.taper : 0;
+    const twist = isNumber(k.twist) && k.twist && Math.abs(k.twist) <= 720 ? k.twist : 0;
     const axis = k.axis === true && isAxisPlane(k.plane);
-    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(axis ? { axis } : {}) };
+    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
   return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };

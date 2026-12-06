@@ -21,7 +21,8 @@ export const PRIM_DEFAULTS = {
   sphere: { dia: 20 },
   cone: { dia: 20, top: 0, h: 20 },
   torus: { dia: 30, tube: 8 },
-  prism: { sides: 6, dia: 20, h: 10 }
+  prism: { sides: 6, dia: 20, h: 10 },
+  coil: { dia: 20, wire: 2, pitch: 5, turns: 6 }
 };
 
 // Whether a drawing has lettering in it, on its own or among the drawings combined into it.
@@ -66,8 +67,23 @@ export function createKernel(r, { font } = {}) {
       case 'revolve': return p.profile ? spun(p) : revolved(p);
       case 'loft': return lofted(p);
       case 'text': return lettering(p);
+      case 'coil': return coiled(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // A coil spring of round wire, dia across the outside, rising by pitch each turn: a circle swept
+  // along a helix. Its ends are ground flat, as a real spring's are, so it stands on z = 0 and
+  // is pitch times turns tall: the helix starts and stops a little beyond, and what lies outside
+  // that height is cut off. A cut through the wire's middle would leave a knife edge.
+  function coiled({ dia, wire, pitch, turns }) {
+    if (!(wire < pitch) || !(wire * 2 < dia) || !(turns > 0)) throw new Error('BAD_COIL');
+    const beyond = wire * 0.4;
+    const height = pitch * turns;
+    const helix = r.makeHelix(pitch, height + 2 * beyond, (dia - wire) / 2, [0, 0, -beyond], [0, 0, 1]);
+    const ring = r.assembleWire([r.makeCircle(wire / 2, tuple(helix.startPoint), tuple(helix.tangentAt(0)))]);
+    const spring = r.genericSweep(ring, helix, { frenet: true });
+    return firm(tidy(spring.intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
@@ -373,9 +389,22 @@ export function createKernel(r, { font } = {}) {
   }
 
   // One area raised to a distance along a direction. A taper leans its sides inward by that many
-  // degrees as they rise: the top is the outline moved in, and each hole moved out.
-  function raised(area, n, dist, taper) {
+  // degrees as they rise: the top is the outline moved in, and each hole moved out. A twist turns
+  // the outline by that many degrees as it rises, about twist.at, the middle of the whole drawing,
+  // so its areas turn together; with a taper as well, the outline shrinks about that middle
+  // instead, by as much as the taper moves in the nearest side (twist.reach away).
+  function raised(area, n, dist, taper, twist) {
     const up = mul(n, dist);
+    if (twist && twist.angle) {
+      const lean = Math.abs(dist) * Math.tan(((taper || 0) * Math.PI) / 180);
+      const end = 1 - lean / twist.reach;
+      if (!(end > 0.01)) throw new Error('NO_TAPER');
+      const law = taper ? { profile: 'linear', endFactor: end } : undefined;
+      const swept = (wire) => firm(r.twistExtrude(wire.clone(), twist.angle, twist.at, up, law));
+      let solid = swept(area.outer);
+      for (const hole of area.holes) solid = solid.cut(swept(hole));
+      return solid;
+    }
     if (!taper) return solidFrom(area, (face) => r.basicFaceExtrusion(face, new r.Vector(up)));
     const lean = Math.abs(dist) * Math.tan((taper * Math.PI) / 180);
     const between = (wire, grow) => {
@@ -507,8 +536,17 @@ export function createKernel(r, { font } = {}) {
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
   // gets one side face and not a facet for every point. An outline that crosses itself, as one from
   // a file can, makes no solid.
-  function pulled(profile, plane, dist, wall, taper) {
-    return firm(together(areasOf(profile, plane, wall).map((area) => raised(area, plane.n, dist, taper))));
+  function pulled(profile, plane, dist, wall, taper, twist) {
+    const areas = areasOf(profile, plane, wall);
+    let turn = null;
+    if (twist) {
+      const pts = areas.flatMap((area) => loopOf(area.outer, plane));
+      const span = (i) => [Math.min(...pts.map((pt) => pt[i])), Math.max(...pts.map((pt) => pt[i]))];
+      const [[x0, x1], [y0, y1]] = [span(0), span(1)];
+      const at = add(plane.o, add(mul(plane.x, (x0 + x1) / 2), mul(cross(plane.n, plane.x), (y0 + y1) / 2)));
+      turn = { angle: twist, at, reach: Math.max(TIGHT, Math.min(x1 - x0, y1 - y0) / 2) };
+    }
+    return firm(together(areas.map((area) => raised(area, plane.n, dist, taper, turn))));
   }
 
   // The points along a closed wire, in order, in the plane's own coordinates.
@@ -923,8 +961,8 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
-    extrude({ profile, plane, dist, host, wall, taper }) {
-      const tool = pulled(profile, plane, dist, wall, taper);
+    extrude({ profile, plane, dist, host, wall, taper, twist }) {
+      const tool = pulled(profile, plane, dist, wall, taper, twist);
       if (host == null) return emit(tool);
       return emit(dist > 0 ? get(host).fuse(tool) : get(host).cut(tool));
     },
