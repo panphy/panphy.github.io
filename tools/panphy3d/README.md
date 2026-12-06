@@ -48,6 +48,8 @@ Entry point: `tools/panphy3d.html`.
   is the bottom and the second is lifted by the height. The toolbar's Loft panel
   (`drawLoftPanel`) sets the order and the height. The solid is made in the drawing's own plane
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
+  A smooth outline lofted to one with corners is first split into one piece per corner
+  (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

@@ -154,6 +154,15 @@ kernelTest('a loft joins two drawings with straight sides', async () => {
   assert.ok((await loft(drawn(rect(0, 0, 30, 30)), drawn(blob))).volume > 0);
 });
 
+kernelTest('a smooth outline lofted to corners gets one side per corner', async () => {
+  // Top, bottom and one side for each corner: no extra side from where the circle starts.
+  const faces = async (a, b) => (await loft(drawn(a), drawn(b))).faceGroups.length / 2;
+  assert.equal(await faces(circle(0, 0, 20), rect(0, 0, 20, 20)), 6);
+  assert.equal(await faces(rect(0, 0, 20, 20), circle(0, 0, 20)), 6);
+  assert.equal(await faces(circle(0, 0, 20, 12), triangle), 5);
+  close((await loft(drawn(circle(0, 0, 20)), drawn(rect(0, 0, 20, 20)))).volume, 15829, 1e-3);
+});
+
 kernelTest('a loft between two walls is hollow, and unlike drawings are refused', async () => {
   const solid = await loft(drawn(circle(0, 0, 10)), drawn(circle(0, 0, 5)), 30);
   const funnel = await loft(drawn(circle(0, 0, 10), { t: 1 }), drawn(circle(0, 0, 5), { t: 1 }), 30);
