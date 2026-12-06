@@ -873,19 +873,40 @@ export function createKernel(r, { font } = {}) {
     };
   }
 
+  // Shapes whose keys never reach the app are freed here, as it cannot free them.
+  function drop(keys) {
+    for (const key of keys) {
+      const shape = shapes.get(key);
+      shapes.delete(key);
+      try { if (shape) shape.delete(); } catch { /* already released */ }
+    }
+  }
+
   function emit(shape) {
     const key = nextKey++;
     shapes.set(key, tidy(shape));
-    return meshOf(key);
+    try {
+      return meshOf(key);
+    } catch (error) {
+      drop([key]);
+      throw error;
+    }
   }
 
   // Several shapes at once: their display meshes, in order.
   function emitAll(list) {
     const out = { result: [], transfer: [] };
-    for (const shape of list) {
-      const one = emit(shape);
-      out.result.push(one.result);
-      out.transfer.push(...one.transfer);
+    const keys = [];
+    try {
+      for (const shape of list) {
+        const one = emit(shape);
+        keys.push(one.result.key);
+        out.result.push(one.result);
+        out.transfer.push(...one.transfer);
+      }
+    } catch (error) {
+      drop(keys);
+      throw error;
     }
     return out;
   }
@@ -1123,7 +1144,13 @@ export function createKernel(r, { font } = {}) {
       const next = nextKey++;
       const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
       shapes.set(next, shape);
-      const bounds = boundsOf(shape);
+      let bounds;
+      try {
+        bounds = boundsOf(shape);
+      } catch (error) {
+        drop([next]);
+        throw error;
+      }
       return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
     },
 

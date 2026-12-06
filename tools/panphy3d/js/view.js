@@ -372,6 +372,8 @@ export function createView(canvas) {
       body.lines.geometry.dispose();
       body.bounds.geometry.dispose();
       if (body.overhang) body.overhang.geometry.dispose();
+      for (const mesh of body.caps || []) mesh.material.dispose();
+      for (const part of body.ghost || []) if (part.material !== mat.ghostEdge) part.material.dispose();
       bodies.delete(id);
     }
     if (section) syncSection();
