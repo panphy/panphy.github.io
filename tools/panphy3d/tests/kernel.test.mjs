@@ -1,6 +1,7 @@
 // Runs the geometry operations in kernel-core.js against the real CAD kernel. It needs the npm
 // packages replicad and replicad-opencascadejs, at the versions kernel.worker.js loads, in a
-// node_modules folder named by CDN_DIR; without them every test here is skipped.
+// node_modules folder named by CDN_DIR. Without CDN_DIR every test here is skipped; with it, missing
+// packages fail the tests. .github/workflows/checks.yml installs them when these tests are chosen.
 //   CDN_DIR=/path/to/node_modules node --test tools/panphy3d/tests/kernel.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import { snapPoints } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
-const have = Boolean(dir) && fs.existsSync(wasm);
+const have = Boolean(dir);
 
 let kernel = null;
 async function run(op, args) {

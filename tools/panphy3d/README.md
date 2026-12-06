@@ -17,7 +17,8 @@ Entry point: `tools/panphy3d.html`.
   a worker (`js/kernel.worker.js`); the operations themselves are in `js/kernel-core.js`, which has
   no CDN imports so it can be run in Node against the npm packages of the same versions:
   `tests/kernel.test.mjs` does, where `CDN_DIR` names a `node_modules` folder that has them, and
-  is skipped elsewhere, as in the pull request checks.
+  is skipped without it. The pull request checks install them (versions read from the worker) and
+  run it.
 - **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
   display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
   `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
