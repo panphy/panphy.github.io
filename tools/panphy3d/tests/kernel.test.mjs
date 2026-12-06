@@ -222,3 +222,35 @@ kernelTest('a twisted drawing keeps its area all the way up', async () => {
   const tilted = { o: [0, 0, 10], x: [1, 0, 0], n: [0, -Math.SQRT1_2, Math.SQRT1_2] };
   close((await run('extrude', { profile: rect(3, 2, 12, 8), plane: tilted, dist: 15, twist: 120 })).volume, 96 * 15, 5e-3);
 });
+
+kernelTest('a coil of diamond or triangle wire is as wide and tall as a round one', async () => {
+  // [shape, area of the wire across the turns, radius of its middle] for wire 2 on a 20 mm coil.
+  for (const [shape, area, middle] of [['diamond', 2, 9], ['triangle', 1, 9 + 1 / 3], ['triangle-in', 1, 10 - 1 / 3]]) {
+    const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6, shape }, steps: [] });
+    close(coil.bbox[3] - coil.bbox[0], 20, 1e-2);
+    close(coil.bbox[5], 30);
+    const ideal = 6 * Math.hypot(2 * Math.PI * middle, 5) * area;
+    assert.ok(coil.volume > ideal * 0.95 && coil.volume < ideal * 1.02, `${shape}: ${coil.volume}`);
+  }
+  // A triangle reaches in half as far, so it fits a coil a diamond does not.
+  await assert.rejects(run('prim', { kind: 'coil', p: { dia: 4, wire: 2, pitch: 5, turns: 2, shape: 'diamond' }, steps: [] }), /BAD_COIL/);
+  assert.ok((await run('prim', { kind: 'coil', p: { dia: 4.1, wire: 2, pitch: 5, turns: 2, shape: 'triangle' }, steps: [] })).volume > 0);
+});
+
+kernelTest('a coil merged with a post shows no seam down the post', async () => {
+  const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 18, h: 30 }, steps: [] });
+  const merged = await run('bool', { op: 'fuse', keys: [post.key, coil.key] });
+  for (let e = 0; e < merged.edgeGroups.length / 2; e++) {
+    if (merged.edgeFaces[e * 2 + 1] === -1 || merged.edgeGroups[e * 2 + 1] < 2) continue;
+    const at = merged.edgeGroups[e * 2] * 3;
+    const span = (k) => {
+      const values = Array.from({ length: merged.edgeGroups[e * 2 + 1] }, (_, i) => merged.edgeLines[at + i * 3 + k]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    assert.ok(!(span(0) < 1e-3 && span(1) < 1e-3 && span(2) > 1), `edge ${e} runs straight up the post`);
+  }
+  // A box keeps all twelve of its edges.
+  const box = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 10 }, steps: [] });
+  assert.equal(Array.from({ length: box.edgeGroups.length / 2 }, (_, e) => box.edgeFaces[e * 2 + 1]).filter((f) => f !== -1).length, 12);
+});

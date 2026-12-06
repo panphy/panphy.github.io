@@ -25,6 +25,17 @@ export const PRIM_DEFAULTS = {
   coil: { dia: 20, wire: 2, pitch: 5, turns: 6 }
 };
 
+// The wires a coil can be made of, as [radial depth, outline]: wire is the size along the axis,
+// and an outline is points [out from the helix, up] about the point the helix passes through.
+// A diamond is a square on its corner and a triangle has 45° sides, so neither needs support to
+// print. A triangle pointing out makes a thread when merged with a post; pointing in, with a tube.
+const COIL_WIRES = {
+  diamond: (w) => [w, [[-w / 2, 0], [0, -w / 2], [w / 2, 0], [0, w / 2]]],
+  triangle: (w) => [w / 2, [[0, -w / 2], [w / 2, 0], [0, w / 2]]],
+  'triangle-in': (w) => [w / 2, [[0, -w / 2], [0, w / 2], [-w / 2, 0]]]
+};
+export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
+
 // Whether a drawing has lettering in it, on its own or among the drawings combined into it.
 const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (profile.kind === 'combo' && (profile.parts || []).some((part) => hasText(part && part.profile))));
 // The drawings a primitive is made from: one for a revolve, two for a loft.
@@ -72,17 +83,28 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
-  // A coil spring of round wire, dia across the outside, rising by pitch each turn: a circle swept
-  // along a helix. Its ends are ground flat, as a real spring's are, so it stands on z = 0 and
+  // A coil spring, dia across the outside, rising by pitch each turn: its wire swept along a
+  // helix. Its ends are ground flat, as a real spring's are, so it stands on z = 0 and
   // is pitch times turns tall: the helix starts and stops a little beyond, and what lies outside
   // that height is cut off. A cut through the wire's middle would leave a knife edge.
-  function coiled({ dia, wire, pitch, turns }) {
-    if (!(wire < pitch) || !(wire * 2 < dia) || !(turns > 0)) throw new Error('BAD_COIL');
+  function coiled({ dia, wire, pitch, turns, shape = 'round' }) {
+    const made = COIL_WIRES[shape] && COIL_WIRES[shape](wire);
+    const depth = made ? made[0] : wire;
+    if (!(wire < pitch) || !(depth * 2 < dia) || !(turns > 0) || !COIL_SHAPES.includes(shape)) throw new Error('BAD_COIL');
     const beyond = wire * 0.4;
     const height = pitch * turns;
-    const helix = r.makeHelix(pitch, height + 2 * beyond, (dia - wire) / 2, [0, 0, -beyond], [0, 0, 1]);
-    const ring = r.assembleWire([r.makeCircle(wire / 2, tuple(helix.startPoint), tuple(helix.tangentAt(0)))]);
-    const spring = r.genericSweep(ring, helix, { frenet: true });
+    // The helix runs through the round or diamond wire's middle, and along a triangle's flat side.
+    const radius = shape === 'triangle' ? dia / 2 - depth : shape === 'triangle-in' ? dia / 2 : (dia - depth) / 2;
+    const helix = r.makeHelix(pitch, height + 2 * beyond, radius, [0, 0, -beyond], [0, 0, 1]);
+    const at = tuple(helix.startPoint);
+    let outline;
+    if (made) {
+      // Drawn in the plane through the axis, so the sizes are those across the turns.
+      const out = unit([at[0], at[1], 0]);
+      const corners = made[1].map(([u, v]) => add(add(at, mul(out, u)), [0, 0, v]));
+      outline = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % corners.length])));
+    } else outline = r.assembleWire([r.makeCircle(wire / 2, at, tuple(helix.tangentAt(0)))]);
+    const spring = r.genericSweep(outline, helix, { frenet: true });
     return firm(tidy(spring.intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
   }
 
@@ -889,6 +911,18 @@ export function createKernel(r, { font } = {}) {
         }
       }
     });
+    // A face cannot wrap round more than once, so where a coil is merged with a post the post's side
+    // is cut into a face for each turn, which meet along the old seam. An edge between two faces
+    // of one round surface is a seam too: it is marked as one, with no face on its other side.
+    const rounds = new Map();
+    const roundAt = (fi) => {
+      if (!rounds.has(fi)) rounds.set(fi, roundOf(faces[fi]));
+      return rounds.get(fi);
+    };
+    for (let ei = 0; ei < edges.length; ei++) {
+      const [a, b] = [edgeFaces[ei * 2], edgeFaces[ei * 2 + 1]];
+      if (b !== -1 && sameRound(roundAt(a), roundAt(b))) edgeFaces[ei * 2 + 1] = -1;
+    }
 
     const bounds = boundsOf(shape);
     const mesh = {
@@ -909,6 +943,38 @@ export function createKernel(r, { font } = {}) {
       transfer: [mesh.positions.buffer, mesh.normals.buffer, mesh.indices.buffer, mesh.faceGroups.buffer, mesh.facePlanar.buffer,
         mesh.edgeLines.buffer, mesh.edgeGroups.buffer, mesh.edgeFaces.buffer]
     };
+  }
+
+  // The round surface a face lies on, { kind, at, dir, size } (a cylinder's axis and radius, a
+  // cone's apex, axis and half angle, a sphere's center and radius), or null for any other face.
+  const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE'];
+  function roundOf(face) {
+    const kind = String(face.geomType);
+    if (!ROUND_KINDS.includes(kind)) return null;
+    const surface = new (r.getOC().BRepAdaptor_Surface)(face.wrapped, true);
+    const point = (p) => [p.X(), p.Y(), p.Z()];
+    try {
+      if (kind === 'SPHERE') {
+        const ball = surface.Sphere();
+        return { kind, at: point(ball.Location()), dir: null, size: ball.Radius() };
+      }
+      const round = kind === 'CONE' ? surface.Cone() : surface.Cylinder();
+      const axis = round.Axis();
+      return { kind, at: point(kind === 'CONE' ? round.Apex() : axis.Location()), dir: point(axis.Direction()), size: kind === 'CONE' ? round.SemiAngle() : round.Radius() };
+    } catch {
+      return null;
+    } finally {
+      surface.delete();
+    }
+  }
+
+  // Whether two faces lie on one round surface: for a cylinder, the same radius about one line.
+  function sameRound(a, b) {
+    if (!a || !b || a.kind !== b.kind || Math.abs(a.size - b.size) > 1e-6 * Math.max(1, Math.abs(a.size))) return false;
+    if (!a.dir) return len(sub(a.at, b.at)) < 1e-6;
+    if (len(cross(a.dir, b.dir)) > 1e-7) return false;
+    if (a.kind === 'CONE') return dot(a.dir, b.dir) > 0 && len(sub(a.at, b.at)) < 1e-6;
+    return len(cross(sub(b.at, a.at), a.dir)) < 1e-6;
   }
 
   // Shapes whose keys never reach the app are freed here, as it cannot free them.

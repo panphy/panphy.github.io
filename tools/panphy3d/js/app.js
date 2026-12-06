@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { createView } from './view.js';
 import { createHandles, axisParam, AXIS_COLORS } from './handles.js';
 import { createKernelClient } from './kernel.js';
-import { PRIM_DEFAULTS } from './kernel-core.js';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js';
 import * as G from './geom.js';
 import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
 import { svgShape } from './svg.js';
@@ -31,6 +31,10 @@ const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free:
 const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
+// A coil's wire shapes, in COIL_SHAPES order, and how deep each reaches in from the outside
+// for a wire of size w along the axis.
+const COIL_WIRE_NAMES = ['Round', 'Diamond', 'Triangle, point out', 'Triangle, point in'];
+const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
@@ -1332,8 +1336,8 @@ function setPrim(id, name, value) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
-    if (b.prim.kind === 'coil' && (p.wire >= p.pitch || p.wire * 2 >= p.dia)) {
-      toast(p.wire >= p.pitch ? 'The wire must be thinner than the pitch, or the turns would touch.' : 'The wire must be less than half the outer diameter.');
+    if (b.prim.kind === 'coil' && (p.wire >= p.pitch || coilDepth(p) * 2 >= p.dia)) {
+      toast(p.wire >= p.pitch ? 'The wire must be thinner than the pitch, or the turns would touch.' : 'The wire reaches past the middle: make it thinner or the coil wider.');
       return renderInspector();
     }
     if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
@@ -4601,9 +4605,20 @@ function bodyCards(id) {
     // A coil's length is its pitch times its turns: typing one changes the turns.
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
       get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / get().prim.p.pitch))) });
-    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => numField({
-      label: text,
-      ...(title ? { title } : {}),
+    const coil = b.prim.kind === 'coil';
+    let wireShape = null;
+    if (coil) {
+      const fid = `field-${++fieldCount}`;
+      const select = h('select', { id: fid, class: 'bed-select' }, ...COIL_SHAPES.map((value, i) => h('option', { value }, COIL_WIRE_NAMES[i])));
+      select.value = b.prim.p.shape || 'round';
+      select.addEventListener('change', () => setPrim(id, 'shape', select.value));
+      wireShape = h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Diamond and triangle wires have 45° sides, so they print without support; a triangle merged with a post or a tube makes a thread' }, 'Wire shape'), select);
+    }
+    // A shaped wire is sized across the turns, along the axis.
+    const across = coil && (b.prim.p.shape || 'round') !== 'round';
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => numField({
+      label: across && name === 'wire' ? 'Wire width' : text,
+      ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
       whole: name === 'sides',
       digits: name === 'sides' ? 0 : 2,
@@ -4919,7 +4934,11 @@ function objectsCard() {
 function renderInspector() {
   const s = state.sel;
   let key = s.type;
-  if (s.type === 'bodies') key += `:${s.ids.join(',')}:${s.ids.length === 1 && body(s.ids[0]).prim ? body(s.ids[0]).prim.kind : ''}`;
+  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently.
+  if (s.type === 'bodies') {
+    const prim = s.ids.length === 1 && body(s.ids[0]).prim;
+    key += `:${s.ids.join(',')}:${prim ? prim.kind : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}`;
+  }
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
   else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;
@@ -5242,6 +5261,7 @@ function cleanModel(data) {
     const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
       prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
+      if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
     }
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
   });
