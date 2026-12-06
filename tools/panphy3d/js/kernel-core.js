@@ -96,7 +96,7 @@ export function createKernel(r, { font } = {}) {
     const height = pitch * turns;
     // The helix runs through the round or diamond wire's middle, and along a triangle's flat side.
     const radius = shape === 'triangle' ? dia / 2 - depth : shape === 'triangle-in' ? dia / 2 : (dia - depth) / 2;
-    const helix = r.makeHelix(pitch, height + 2 * beyond, radius, [0, 0, -beyond], [0, 0, 1]);
+    const helix = turnByTurn(pitch, height + 2 * beyond, radius, -beyond);
     const at = tuple(helix.startPoint);
     let outline;
     if (made) {
@@ -107,6 +107,19 @@ export function createKernel(r, { font } = {}) {
     } else outline = r.assembleWire([r.makeCircle(wire / 2, at, tuple(helix.tangentAt(0)))]);
     const spring = r.genericSweep(outline, helix, { frenet: true });
     return firm(tidy(spring.intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
+  }
+
+  // A helix rising from z0, one edge per turn, so the wire swept along it has a face per turn: a
+  // cut or a merge then works on the turns it meets, not on one face that winds through them all,
+  // which takes several times longer. A last bit under a hundredth of a turn joins the turn before.
+  function turnByTurn(pitch, height, radius, z0) {
+    const n = Math.max(1, Math.ceil(height / pitch - 0.01));
+    const edges = [];
+    for (let k = 0; k < n; k++) {
+      const rise = k < n - 1 ? pitch : height - k * pitch;
+      edges.push(...r.makeHelix(pitch, rise, radius, [0, 0, z0 + k * pitch], [0, 0, 1]).edges);
+    }
+    return r.assembleWire(edges);
   }
 
   // A point-out triangle coil with its middle filled: a threaded rod, as a bolt's. clear grows it
@@ -902,7 +915,63 @@ export function createKernel(r, { font } = {}) {
   // kernel draws the box of a freehand or ring shape 1e-7 too wide, which would put a solid that
   // stands on the bed a hair below it.
   function boundsOf(shape) {
-    return shape.boundingBox.bounds.map((corner) => corner.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+    return exactBox(shape).map((corner) => corner.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+  }
+
+  // The kernel's box of a freeform face is the box of all of its surface that its outline spans,
+  // as if nothing had been cut off it: a coil's end turns, cut flat, reach a millimeter or two
+  // past the cut. So on each side of the box, the faces whose own boxes reach furthest are
+  // measured, furthest first: a freeform one by its distance from a plane just outside the box,
+  // any other by its box. A face whose box does not reach past the furthest point measured so far
+  // (by more than SLACK) cannot change that side, and the rest are left.
+  const SLACK = 1e-6;
+  function exactBox(shape) {
+    const box = shape.boundingBox.bounds;
+    const faces = shape.faces;
+    const free = faces.map((face) => String(face.geomType) === 'BSPLINE_SURFACE');
+    if (!free.includes(true)) return box;
+    const boxes = faces.map((face) => face.boundingBox.bounds);
+    const size = 4 * len(sub(box[1], box[0])) + 10;
+    const middle = mul(add(box[0], box[1]), 0.5);
+    const out = [box[0].slice(), box[1].slice()];
+    const gauge = new (r.getOC().BRepExtrema_DistShapeShape)();
+    try {
+      for (let axis = 0; axis < 3; axis++) {
+        for (const side of [0, 1]) {
+          const sign = side ? 1 : -1;
+          const reach = (i) => sign * boxes[i][side][axis];
+          const order = faces.map((_, i) => i).sort((i, j) => reach(j) - reach(i));
+          let plane = null;
+          let best = -Infinity;
+          for (const i of order) {
+            if (reach(i) <= best + SLACK) break;
+            if (!free[i]) {
+              best = reach(i);
+              continue;
+            }
+            if (!plane) {
+              const n = [0, 0, 0];
+              n[axis] = 1;
+              const across = [0, 0, 0];
+              across[(axis + 1) % 3] = 1;
+              const at = middle.slice();
+              at[axis] = box[side][axis] + sign;
+              plane = r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).face();
+              gauge.LoadS2(plane.wrapped);
+            }
+            gauge.LoadS1(faces[i].wrapped);
+            gauge.Perform();
+            // Where the distance cannot be found, the face's own box is kept.
+            best = Math.max(best, gauge.IsDone() ? sign * box[side][axis] + 1 - gauge.Value() : reach(i));
+          }
+          if (plane) plane.delete();
+          out[side][axis] = sign * best;
+        }
+      }
+    } finally {
+      gauge.delete();
+    }
+    return out;
   }
 
   // ---------- Display mesh ----------
@@ -1188,7 +1257,7 @@ export function createKernel(r, { font } = {}) {
         if (by > 0) for (const face of flatAt(near, 1, at)) out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(along(by))));
         out = out.fuse(base.intersect(beyond(at, BIG)).translate(along(by)));
       } else {
-        const [lo, hi] = base.boundingBox.bounds.map((p) => p[axis]);
+        const [lo, hi] = boundsOf(base).map((p) => p[axis]);
         let faces = flatAt(base, 1, hi);
         if (!faces.length && !keepBottom) {
           faces = flatAt(base, -1, lo);
