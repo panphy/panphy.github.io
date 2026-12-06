@@ -100,9 +100,9 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
 .menu > button strong .axis { display: inline-block; width: 1.2em; margin: 0; font-family: var(--font-mono); font-size: inherit; font-weight: 700; }
 .menu[hidden] { display: none; }
-/* When the toolbar would wrap, its buttons fold into the More menu, a level at a time (fitToolbar). */
-.tool-more, .toolbar.is-compact .tool-wide, .toolbar.is-compact-2 .tool-wide-2, .toolbar.is-compact-3 .tool-wide-3,
-.toolbar.is-compact-4 .tool-wide-4, .toolbar.is-compact-5 .tool-wide-5 { display: none; }
+/* When the toolbar would wrap, its buttons fold into the More menu one at a time, in data-fold
+   order, and a group with nothing left in it goes too (fitToolbar). */
+.tool-more, .toolbar .is-folded { display: none; }
 .toolbar.is-compact .tool-more { display: block; }
 .menu-left { left: 0; right: auto; }
 .draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }

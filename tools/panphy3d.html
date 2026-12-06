@@ -71,25 +71,25 @@
       <section class="pane stage" aria-labelledby="stage-title">
         <h2 id="stage-title" class="sr-only">Model</h2>
         <div class="toolbar" role="toolbar" aria-label="Tools">
-          <div class="tool-group">
+          <div class="tool-group" role="group" aria-label="History">
             <button type="button" id="btn-undo" class="tool" data-icon="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"></button>
             <button type="button" id="btn-redo" class="tool" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
           </div>
-          <div class="tool-group">
+          <div class="tool-group" role="group" aria-label="Select">
             <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (or Shift-click)" title="Select several: tap objects to add them (or Shift-click)"></button>
           </div>
-          <div class="tool-group">
+          <div class="tool-group" role="group" aria-label="Combine">
             <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge: join the selected objects, or drawings, into one"></button>
             <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut the other selected objects, or drawings, out of the one selected first"></button>
             <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the selected objects, or drawings, overlap"></button>
-            <div class="menu-wrap tool-wide-5">
+            <div class="menu-wrap" data-fold="9">
               <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another"></button>
               <div id="menu-loft" class="menu menu-left menu-panel" role="dialog" aria-label="Loft" hidden></div>
             </div>
           </div>
-          <div class="tool-group">
+          <div class="tool-group" role="group" aria-label="Copy">
             <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>
-            <div class="menu-wrap tool-wide-2">
+            <div class="menu-wrap" data-fold="6">
               <button type="button" id="btn-mirror" class="tool" data-icon="mirror" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mirror" aria-label="Mirror" title="Mirror: a flipped copy beside the selection"></button>
               <div id="menu-mirror" class="menu menu-left menu-tiles" role="menu" hidden>
                 <button type="button" role="menuitem" class="pic-tile" data-mirror="x" title="Mirror left to right: the copy goes beside the right side"><span><span class="axis axis-x">X</span> Left–right</span></button>
@@ -97,32 +97,36 @@
                 <button type="button" role="menuitem" class="pic-tile" data-mirror="z" title="Mirror top to bottom: the copy goes on top"><span><span class="axis axis-z">Z</span> Top–bottom</span></button>
               </div>
             </div>
-            <div class="menu-wrap tool-wide">
+            <div class="menu-wrap" data-fold="1">
               <button type="button" id="btn-repeat" class="tool" data-icon="repeat" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-repeat" aria-label="Repeat" title="Repeat: copies in a row or a ring"></button>
               <div id="menu-repeat" class="menu menu-left menu-panel" role="dialog" aria-label="Repeat" hidden></div>
             </div>
-            <div class="menu-wrap tool-wide">
+          </div>
+          <div class="tool-group" role="group" aria-label="Arrange">
+            <div class="menu-wrap" data-fold="4">
               <button type="button" id="btn-align" class="tool" data-icon="align" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-align" aria-label="Align" title="Align: line up the selected objects"></button>
               <div id="menu-align" class="menu menu-left menu-panel" role="dialog" aria-label="Align" hidden></div>
             </div>
-            <div class="menu-wrap tool-wide">
+            <div class="menu-wrap" data-fold="3">
               <button type="button" id="btn-turn" class="tool" data-icon="turn" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-turn" aria-label="Turn" title="Turn by an angle about an axis"></button>
               <div id="menu-turn" class="menu menu-left menu-panel" role="dialog" aria-label="Turn" hidden></div>
             </div>
-            <div class="menu-wrap tool-wide">
+            <button type="button" id="btn-drop" data-fold="8" class="tool" data-icon="drop" aria-label="Place on the bed" title="Place on the bed: lower the object until it rests on the print bed"></button>
+          </div>
+          <div class="tool-group" role="group" aria-label="Reshape">
+            <div class="menu-wrap" data-fold="5">
               <button type="button" id="btn-round" class="tool" data-icon="round" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-round" aria-label="Round edges" title="Round or chamfer every edge of the selection"></button>
               <div id="menu-round" class="menu menu-left menu-panel" role="dialog" aria-label="Round edges" hidden></div>
             </div>
-            <button type="button" id="btn-cut" class="tool tool-wide" data-icon="cut" aria-pressed="false" aria-controls="cut-panel" aria-label="Cut in two" title="Cut in two: split the object across an axis, or along a line drawn on a flat face"></button>
+            <button type="button" id="btn-hollow" data-fold="7" class="tool" data-icon="hollow" aria-pressed="false" aria-label="Hollow" title="Hollow: tap the face to leave open"></button>
+            <button type="button" id="btn-cut" data-fold="2" class="tool" data-icon="cut" aria-pressed="false" aria-controls="cut-panel" aria-label="Cut in two" title="Cut in two: split the object across an axis, or along a line drawn on a flat face"></button>
+          </div>
+          <div class="tool-group" role="group" aria-label="Delete">
+            <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
             <div class="menu-wrap tool-more">
               <button type="button" id="btn-more" class="tool" data-icon="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-more" aria-label="More tools" title="More tools"></button>
               <div id="menu-more" class="menu menu-left" role="menu" hidden></div>
             </div>
-          </div>
-          <div class="tool-group">
-            <button type="button" id="btn-hollow" class="tool tool-wide-3" data-icon="hollow" aria-pressed="false" aria-label="Hollow" title="Hollow: tap the face to leave open"></button>
-            <button type="button" id="btn-drop" class="tool tool-wide-4" data-icon="drop" aria-label="Place on the bed" title="Place on the bed: lower the object until it rests on the print bed"></button>
-            <button type="button" id="btn-delete" class="tool" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
           </div>
           <div class="toolbar-end">
             <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Ruler" title="Ruler: tap two points to measure between them, or a round edge or curved face for its size"></button>
