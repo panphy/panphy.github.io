@@ -96,6 +96,13 @@ Entry point: `tools/panphy3d.html`.
   `js/kernel-core.js`): a copy, and the faces a cut or a merge leaves as they were, are not
   triangulated again. A move or turn does not mesh at all: the kernel's `place` only relocates
   the shape, and the app moves the display mesh it already has (`placed` in `js/app.js`).
+- An outward drag on a threaded rod's flat end draws the cap and its straight sides. A push
+  into the thread shows the outline of the cut at the depth the wall allows. Release runs the
+  exact operation. Solids with spline surfaces also use the outline on other flat faces, so
+  the preview works after a thread is merged or imported. `isRodEnd` recognizes an exposed
+  end on a reshaped rod. Section view and overhang inspection use the exact result during a
+  drag. The first inward push measures the wall in the worker. On a rod, the worker uses the
+  CAD surface directions to tell the straight extension's sides from the wall behind the cap.
 - The curved faces of coils, threaded rods and revolved solids are not triangulated by the
   kernel, which takes it most of a second. Each is a curve turned about an axis, rising or not (a
   sweep), and `js/sweep.js` works its mesh out directly. The builders say what the sweep is

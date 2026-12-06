@@ -70,6 +70,7 @@ export function createView(canvas) {
     sectionFrame: lineMaterial({ linewidth: 1.6, transparent: true, opacity: 0.7, depthWrite: false, dashed: true }),
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
+    pullOutline: lineMaterial({ linewidth: 2, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }),
     sketch: lineMaterial({ linewidth: 2.2 }),
     sketchSelected: lineMaterial({ linewidth: 3.2 }),
     sketchPicked: lineMaterial({ linewidth: 3.6 }),
@@ -106,7 +107,7 @@ export function createView(canvas) {
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
     mat.ruler.color.set(colors.ruler);
     mat.rulerHalo.color.set(colors['ruler-halo']);
     mat.rulerSelected.color.set(colors.ruler);
@@ -431,6 +432,75 @@ export function createView(canvas) {
     if (section) {
       placeFrame();
       emphasizeFrame(Boolean(matrix));
+    }
+    invalidate();
+  }
+
+  // The body stays on screen. The selected triangles and their rim make a unit-height prism
+  // in the face's own plane, so dragging only scales this group along its z.
+  function makePullPreview(body, face, normal) {
+    const { positions, indices, faceGroups, edgeGroups, edgeFaces, edgeLines } = body.payload;
+    const start = faceGroups[face * 2];
+    const end = start + faceGroups[face * 2 + 1];
+    const group = new THREE.Group();
+    group.position.fromArray(positions, indices[start] * 3);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...normal));
+    const inverse = group.quaternion.clone().invert();
+    const local = (array, offset) => {
+      const p = new THREE.Vector3().fromArray(array, offset).sub(group.position).applyQuaternion(inverse);
+      return [p.x, p.y];
+    };
+    const surface = [];
+    const lines = [];
+    const border = new Map();
+    for (let i = start; i < end; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = indices[i + j], b = indices[i + (j + 1) % 3];
+        surface.push(...local(positions, a * 3), 1);
+        // The two triangles of an interior edge visit it in opposite directions.
+        if (!border.delete(b + ',' + a)) border.set(a + ',' + b, [a, b]);
+      }
+    }
+    for (const [a, b] of border.values()) {
+      const p = local(positions, a * 3), q = local(positions, b * 3);
+      surface.push(...p, 0, ...q, 0, ...q, 1, ...p, 0, ...q, 1, ...p, 1);
+      lines.push(...p, 1, ...q, 1);
+    }
+    // Only CAD vertices leave a vertical edge, not each sample of the curved rim.
+    const corners = new Set();
+    for (let e = 0; e < edgeGroups.length / 2; e++) {
+      if (edgeFaces[2 * e] !== face && edgeFaces[2 * e + 1] !== face) continue;
+      const first = edgeGroups[2 * e], count = edgeGroups[2 * e + 1];
+      if (!count) continue;
+      for (const index of [first, first + count - 1]) {
+        const p = local(edgeLines, index * 3);
+        const key = p.join(',');
+        if (!corners.has(key)) lines.push(...p, 0, ...p, 1);
+        corners.add(key);
+      }
+    }
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(surface, 3));
+    geometry.computeVertexNormals();
+    group.add(new THREE.Mesh(geometry, body.mesh.material[0]), new LineSegments2(new LineSegmentsGeometry().setPositions(lines), mat.edge));
+    body.group.add(group);
+    return group;
+  }
+
+  let pullPreview = null;
+  function previewPull(id, face, normal, distance, filled) {
+    if (id == null) {
+      if (!pullPreview) return;
+      pullPreview.removeFromParent();
+      clearGroup(pullPreview);
+      pullPreview = null;
+    } else {
+      if (!pullPreview) pullPreview = makePullPreview(bodies.get(id), face, normal);
+      const [surface, outline] = pullPreview.children;
+      surface.visible = filled;
+      outline.material = filled ? mat.edge : mat.pullOutline;
+      outline.renderOrder = filled ? 0 : 3;
+      pullPreview.visible = distance !== 0;
+      pullPreview.scale.z = distance;
     }
     invalidate();
   }
@@ -1096,7 +1166,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

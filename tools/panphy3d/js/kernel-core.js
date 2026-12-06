@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { vec } from './geom.js';
+import { straightBehind, vec, wallBehind } from './geom.js';
 import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
@@ -1397,9 +1397,12 @@ export function createKernel(r, { font } = {}) {
     const indices = new Uint32Array(corners);
     const faceGroups = new Uint32Array(faces.length * 2);
     const facePlanar = new Uint8Array(faces.length);
+    let hasSplineSurface = false;
     let [pi, ii] = [0, 0];
     parts.forEach(({ face, entry, at, reversed }, f) => {
-      facePlanar[f] = String(face.geomType) === 'PLANE' ? 1 : 0;
+      const type = String(face.geomType);
+      facePlanar[f] = type === 'PLANE' ? 1 : 0;
+      if (type === 'BSPLINE_SURFACE') hasSplineSurface = true;
       faceGroups[f * 2] = ii;
       faceGroups[f * 2 + 1] = entry.indices.length;
       const flip = reversed !== entry.reversed;
@@ -1479,6 +1482,7 @@ export function createKernel(r, { font } = {}) {
       indices,
       faceGroups,
       facePlanar,
+      hasSplineSurface,
       edgeLines: new Float32Array(lines),
       edgeGroups,
       edgeFaces,
@@ -1538,6 +1542,30 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // The display mesh can make a straight side look tilted where curved rims were sampled
+  // independently. The exact extrusion direction tells us a ray along it cannot leave there.
+  function sidesParallelTo(shape, n) {
+    const parallel = new Set();
+    const oc = r.getOC();
+    shape.faces.forEach((face, i) => {
+      const kind = String(face.geomType);
+      if (kind !== 'CYLINDRE' && kind !== 'EXTRUSION_SURFACE') return;
+      const surface = new oc.BRepAdaptor_Surface(face.wrapped, true);
+      const cylinder = kind === 'CYLINDRE' ? surface.Cylinder() : null;
+      const axis = cylinder?.Axis();
+      const dir = axis ? axis.Direction() : surface.Direction();
+      try {
+        if (len(cross(n, [dir.X(), dir.Y(), dir.Z()])) < TIGHT) parallel.add(i);
+      } finally {
+        dir.delete();
+        axis?.delete();
+        cylinder?.delete();
+        surface.delete();
+      }
+    });
+    return parallel;
+  }
+
   // Whether two faces lie on one round surface: for a cylinder, the same radius about one line.
   function sameRound(a, b) {
     if (!a || !b || a.kind !== b.kind || Math.abs(a.size - b.size) > 1e-6 * Math.max(1, Math.abs(a.size))) return false;
@@ -1591,6 +1619,14 @@ export function createKernel(r, { font } = {}) {
 
   const ops = {
     ping: () => ({ result: true }),
+
+    // Use the same display triangles the user picked, including a moved body's placement.
+    wallBehind({ key, mesh, face, n, straightCap }) {
+      const parallel = straightCap ? sidesParallelTo(get(key), n) : null;
+      const wall = wallBehind(mesh, face, n, parallel);
+      const straight = parallel?.size ? straightBehind(mesh, face, n, parallel) : 0;
+      return { result: { wall, straight } };
+    },
 
     // A primitive in its home pose, then placed by the steps.
     prim({ kind, p, steps = [] }) {
