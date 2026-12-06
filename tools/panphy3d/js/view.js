@@ -67,6 +67,7 @@ export function createView(canvas) {
     edgeHover: lineMaterial({ linewidth: 2 }),
     bounds: lineMaterial({ linewidth: 1.1, transparent: true, opacity: 0.55 }),
     ghostEdge: lineMaterial({ linewidth: 1.2, transparent: true, opacity: 0.55, depthWrite: false }),
+    sectionFrame: lineMaterial({ linewidth: 1.6, transparent: true, opacity: 0.7, depthWrite: false, dashed: true }),
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     sketch: lineMaterial({ linewidth: 2.2 }),
@@ -104,6 +105,7 @@ export function createView(canvas) {
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
+    mat.sectionFrame.color.set(colors.ghost);
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
     mat.ruler.color.set(colors.ruler);
     mat.rulerHalo.color.set(colors['ruler-halo']);
@@ -387,6 +389,10 @@ export function createView(canvas) {
       else body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
     }
+    if (section) {
+      placeFrame();
+      emphasizeFrame(Boolean(matrix));
+    }
     invalidate();
   }
 
@@ -403,7 +409,55 @@ export function createView(canvas) {
   const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.hoverFace, mat.overhang,
     ...[...bodies.values()].flatMap((body) => body.mesh.material)];
 
+  // The plane of the cut is outlined, a little beyond the model, so that it shows the cut stays
+  // where it is while objects move through it. It stands out while something moves.
+  const cutFrame = new LineSegments2(new LineSegmentsGeometry(), mat.sectionFrame);
+  cutFrame.visible = false;
+  cutFrame.renderOrder = 2002;
+  scene.add(cutFrame);
+  let cutFrameTimer = 0;
+  function emphasizeFrame(on) {
+    clearTimeout(cutFrameTimer);
+    mat.sectionFrame.opacity = on ? 1 : 0.7;
+    mat.sectionFrame.linewidth = on ? 2.4 : 1.6;
+  }
+  function placeFrame() {
+    const box = new THREE.Box3();
+    for (const body of bodies.values()) {
+      const geometry = body.mesh.geometry;
+      if (!geometry.attributes.position) continue;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      box.union(geometry.boundingBox.clone().applyMatrix4(body.group.matrix));
+    }
+    cutFrame.visible = Boolean(section) && !box.isEmpty();
+    if (!cutFrame.visible) return;
+    const { axis, at } = section;
+    const [u, v] = [0, 1, 2].filter((i) => i !== axis);
+    const extent = Math.max(box.max.getComponent(u) - box.min.getComponent(u), box.max.getComponent(v) - box.min.getComponent(v));
+    const margin = Math.max(4, extent * 0.08);
+    const lowU = box.min.getComponent(u) - margin;
+    const highU = box.max.getComponent(u) + margin;
+    // A frame across the bed stops at the bed, unless the model goes below it.
+    const lowV = v === 2 ? Math.min(box.min.z, Math.max(0, box.min.z - margin)) : box.min.getComponent(v) - margin;
+    const highV = box.max.getComponent(v) + margin;
+    const corner = (a, b) => {
+      const point = [0, 0, 0];
+      point[axis] = at;
+      point[u] = a;
+      point[v] = b;
+      return point;
+    };
+    const corners = [corner(lowU, lowV), corner(highU, lowV), corner(highU, highV), corner(lowU, highV)];
+    cutFrame.geometry.dispose();
+    cutFrame.geometry = new LineSegmentsGeometry().setPositions(corners.flatMap((p, i) => [...p, ...corners[(i + 1) % 4]]));
+    cutFrame.computeLineDistances();
+    const dash = Math.max(1, (extent + 2 * margin) / 60);
+    mat.sectionFrame.dashSize = dash;
+    mat.sectionFrame.gapSize = dash * 0.7;
+  }
+
   function syncSection() {
+    placeFrame();
     for (const body of bodies.values()) {
       for (const mesh of body.caps || []) {
         body.group.remove(mesh);
@@ -467,6 +521,14 @@ export function createView(canvas) {
   function setSection(next) {
     section = next;
     syncSection();
+    // The outline stands out for a moment when the cut moves.
+    emphasizeFrame(Boolean(section));
+    if (section) {
+      cutFrameTimer = setTimeout(() => {
+        emphasizeFrame(false);
+        invalidate();
+      }, 900);
+    }
     invalidate();
   }
 
