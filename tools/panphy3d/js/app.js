@@ -3179,10 +3179,11 @@ function promote(pending) {
   return orbitGesture(pending.start, pending.shift);
 }
 
-// With Pencil only, a finger held still on the model works as Shift does: a tap with another
+// With Pencil only, a finger held still anywhere on the view works as Shift does: a tap with another
 // finger or with the pencil adds to the selection or takes from it. A finger down only a moment
 // before the next is the start of a pinch, and a palm is no finger.
 const FINGER_HOLD_MS = 250;
+const FINGER_LONG_MS = 500;
 let heldFinger = null; // the finger held for the pencil's taps
 let fingerTap = null; // a second finger down beside a held one, which may be a tap: { id, start, at, holder, from }
 const holdGesture = () => ({ type: 'hold', move() {}, end() {}, cancel() {} });
@@ -3275,8 +3276,10 @@ function release(event, cancelled) {
   if (pointers.size) return;
   const done = gesture;
   gesture = null;
-  if (done.type === 'pending') tap(done.start, done.touch, done.shift || done.held, done.finger);
-  else done.end();
+  if (done.type !== 'pending') return void done.end();
+  // A finger held still and lifted is no tap: it may have been held to add to the selection.
+  if (done.finger && performance.now() - done.at > FINGER_LONG_MS) return;
+  tap(done.start, done.touch, done.shift || done.held, done.finger);
 }
 canvas.addEventListener('pointerup', (event) => release(event, false));
 canvas.addEventListener('pointercancel', (event) => release(event, true));
