@@ -39,10 +39,35 @@ jobs:
           else
             node .github/scripts/affected.mjs --all
           fi
+      # The PanPhy3D kernel tests need the CAD kernel packages at the versions kernel.worker.js loads.
+      - name: PanPhy3D kernel versions
+        id: cad
+        if: contains(steps.pick.outputs.tests, 'tools/panphy3d/tests/kernel.test.mjs')
+        run: |
+          worker=tools/panphy3d/js/kernel.worker.js
+          rep=$(grep -o 'npm/replicad@[0-9.]*' "$worker" | head -1 | cut -d@ -f2)
+          occ=$(grep -o 'npm/replicad-opencascadejs@[0-9.]*' "$worker" | head -1 | cut -d@ -f2)
+          [ -n "$rep" ] && [ -n "$occ" ] || { echo "No replicad versions found in $worker"; exit 1; }
+          echo "packages=replicad@$rep replicad-opencascadejs@$occ" >> "$GITHUB_OUTPUT"
+          echo "key=replicad-$rep-occ-$occ" >> "$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/panphy3d-cad/node_modules" >> "$GITHUB_OUTPUT"
+      - name: Cache PanPhy3D kernel packages
+        id: cad-cache
+        if: steps.cad.outputs.key
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/panphy3d-cad
+          key: panphy3d-cad-${{ steps.cad.outputs.key }}
+      - name: Install PanPhy3D kernel packages
+        if: steps.cad.outputs.key && steps.cad-cache.outputs.cache-hit != 'true'
+        env:
+          PACKAGES: ${{ steps.cad.outputs.packages }}
+        run: npm install --prefix "$RUNNER_TEMP/panphy3d-cad" --no-save --no-package-lock --ignore-scripts $PACKAGES
       - name: App tests
         if: steps.pick.outputs.tests != ''
         env:
           TESTS: ${{ steps.pick.outputs.tests }}
+          CDN_DIR: ${{ steps.cad.outputs.dir }}
         run: node --test $TESTS
       - name: Accessibility smoke check
         if: steps.pick.outputs.a11y != 'none'
