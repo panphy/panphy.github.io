@@ -148,7 +148,7 @@ Entry point: `tools/panphy3d.html`.
   more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
   on another object's flat top, and overhangs too short to matter. They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
-- The Ruler (`rulerPoint` and `rulerTap` in `js/app.js`) changes nothing in the document. Its ends
+- The Ruler (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
   reads from the display mesh, then to edges and faces. A round edge's size also comes from the
   mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,

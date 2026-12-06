@@ -2271,7 +2271,7 @@ function drawGesture(start, touch) {
   const holdTimer = even && touch ? setTimeout(() => {
     if (wandered >= 9) return;
     held = true;
-    setLabel(tool === 'rect' ? 'Square' : 'Circle', () => ({ x: at.x, y: at.y - 34 }));
+    gesture.move(at);
   }, HOLD_MS) : 0;
   const onKey = (event) => {
     if (event.key !== 'Shift' || shift === event.shiftKey) return;
@@ -2313,7 +2313,11 @@ function drawGesture(start, touch) {
         const { pts, bulges } = G.spunOutline(profile);
         view.setDraft({ plane, profile: { kind: 'path', pts: G.mixedPoints(pts, [], bulges, false) }, mirror: true });
       } else view.setDraft(profile ? { plane, profile } : null);
-      setLabel(profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null, () => ({ x: at.x, y: at.y - 34 }));
+      // A resting Apple Pencil keeps sending moves, from pressure changes and the slightest drift,
+      // so the hold's label stays until the pencil or finger really moves off.
+      const label = held && wandered < 9 ? (tool === 'rect' ? 'Square' : 'Circle')
+        : profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null;
+      setLabel(label, () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       this.cancel();
@@ -3071,6 +3075,11 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
+  // With the Ruler, a drag from the model or the bed draws the measurement.
+  if (state.tool === 'ruler' && !pending.shift) {
+    const ruler = rulerDragGesture(pending);
+    if (ruler) return ruler;
+  }
   // With the Freehand tool, and beside the Revolve axis, a drag draws a section of the outline.
   const tool = drawTool();
   if ((tool === 'free' || tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
@@ -3305,6 +3314,36 @@ function rulerTap(pos, touch) {
   rulerShown = null;
   showRuler();
   updateChrome();
+}
+
+// A drag measures from where it starts to where it is let go; it starts nowhere off the model and
+// the bed, so a drag from empty space still looks around.
+function rulerDragGesture(pending) {
+  const a = rulerPoint(pending.start.x, pending.start.y, pending.touch);
+  if (!a) return null;
+  const r = { a, b: null, size: null, bodies: state.doc.bodies };
+  state.ruler = r;
+  return {
+    type: 'ruler',
+    move(pos) {
+      rulerShown = rulerPoint(pos.x, pos.y, pending.touch);
+      showRuler();
+    },
+    end() {
+      const end = rulerShown;
+      rulerShown = null;
+      if (state.ruler !== r) return;
+      if (end && G.vec.len(G.vec.sub(end.p, a.p)) >= 1e-6) {
+        r.b = end;
+        showRuler();
+      } else clearRuler();
+      updateChrome();
+    },
+    cancel() {
+      if (state.ruler === r) clearRuler();
+      updateChrome();
+    }
+  };
 }
 
 // The size of the round edge or curved face a measurement starts on.
@@ -4630,7 +4669,7 @@ function toolHint() {
     case 'pick-hollow': return 'Tap the face to leave open.';
     case 'ruler':
       if (state.ruler && !state.ruler.b) return 'Tap the second point.';
-      return 'Tap two points to measure between them, or a round edge or curved face for its size.';
+      return 'Drag, or tap two points, to measure between them. Tap a round edge or curved face for its size.';
     default:
   }
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
