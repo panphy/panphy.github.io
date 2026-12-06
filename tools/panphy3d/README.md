@@ -156,7 +156,9 @@ Entry point: `tools/panphy3d.html`.
   stripes of a fixed width on the screen, so that they show on an object of any color.
 - The Ruler (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
-  reads from the display mesh, then to edges and faces. A round edge's size also comes from the
+  reads from the display mesh, then to edges and faces, those of the object under the pointer
+  first. From a flat face it reads straight across (`across`): an end on a parallel face, or close
+  on the screen to straight out from it, is moved there, so a gap or thickness reads true. A round edge's size also comes from the
   mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,
   so a torus's tube is the circle through three points across it.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
@@ -177,5 +179,11 @@ Entry point: `tools/panphy3d.html`.
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
 - The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
+- Subtract cuts from the object every other one overlaps, by their boxes (`cutFrom`), else from
+  the first picked, so cutters made with Repeat, which are selected first, still cut the object
+  picked after them. The Inspector's Objects list stays under any selection, so an object hidden
+  inside another can be added to it.
+- Wheel zoom keeps the point under the pointer still: the surface there or, in a section, the cut
+  face (`zoomAnchor` in `js/view.js`).
 - The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

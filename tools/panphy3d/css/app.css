@@ -415,6 +415,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .issue { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
 .issue:hover { background: var(--surface-3); }
+.issue[aria-pressed="true"] { background: var(--accent-soft); }
 .issue-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .issue-text { flex: none; color: var(--danger); font-weight: 600; }
 .icard[hidden] { display: none; }
