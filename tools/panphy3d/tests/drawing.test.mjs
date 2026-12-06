@@ -1,10 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn } from '../js/geom.js';
+import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn, wallBehind } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
 const combo = (op, ...profiles) => ({ kind: 'combo', op, parts: profiles.map((profile) => ({ profile })) });
+
+test('the wall check keeps near-rim hits when it skips rays outside each triangle', () => {
+  const cap = [[0, 0, 1], [6, 0, 1], [0, 6, 1]];
+  const farSide = cap.map(([x, y]) => [x, y, -3]);
+  // Only the sample toward the first corner (0.2, 0.2) meets this small ledge. It falls
+  // just outside its nominal bounds and inside the ray/triangle tolerance.
+  const ledge = [[0.15, 0.20000005, 0.75], [0.45, 0.20000005, 0.75], [0.15, 0.5, 0.75]];
+  for (const upright of [true, false]) {
+    const n = upright ? [0, 0, 1] : [1, 0, 0];
+    for (const [points, want] of [[cap, Infinity], [[...cap, ...farSide], 4], [[...cap, ...farSide, ...ledge], 0.25]]) {
+      const positions = points.flatMap(([x, y, z]) => upright ? [x, y, z] : [z, x, y]);
+      const faceGroups = points.flatMap((_, i) => i % 3 === 0 ? [i, 3] : []);
+      assert.equal(wallBehind({ positions, indices: points.map((_, i) => i), faceGroups }, 0, n), want);
+    }
+  }
+});
 
 test('drawings on one face share a plane, and those on another do not', () => {
   const top = planeFrom([3, 4, 20], [0, 0, 1]);

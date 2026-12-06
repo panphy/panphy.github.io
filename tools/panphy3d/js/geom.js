@@ -666,6 +666,27 @@ export function isSeam(mesh, edge) {
 
 const at = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
 
+// A reshaped or imported rod has lost its Coil settings. Recognize a body with two opposed
+// flat ends and check that none of its displayed surface projects past the selected cap.
+export function isRodEnd(mesh, face) {
+  const ends = [];
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    if (mesh.facePlanar[f]) ends.push(f);
+    if (ends.length > 2) return false;
+  }
+  if (ends.length !== 2 || !ends.includes(face)) return false;
+  const first = (f) => mesh.indices[mesh.faceGroups[f * 2]];
+  const n = at(mesh.normals, first(face));
+  const other = ends.find((f) => f !== face);
+  if (dot(n, at(mesh.normals, first(other))) > -0.999999) return false;
+  const p = mesh.positions;
+  const limit = dot(n, at(p, first(face))) + 1e-4;
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2] > limit) return false;
+  }
+  return true;
+}
+
 function pointSegment(p, a, b) {
   const ab = sub(b, a);
   const l2 = dot(ab, ab);
@@ -843,42 +864,77 @@ export function faceBorder(mesh, plane, face) {
 // How much material lies behind a flat face: the shortest distance from the face, straight in
 // against its outward normal n, to where the ray leaves the object. Rays start inside each of
 // the face's triangles; Infinity when none of them meets the far side.
-export function wallBehind(mesh, face, n) {
+export function wallBehind(mesh, face, n, parallel = null) {
   const start = mesh.faceGroups[face * 2];
   const end = start + mesh.faceGroups[face * 2 + 1];
   const back = mul(n, -1);
-  const tris = mesh.indices.length / 3;
   const corners = (t) => [0, 1, 2].map((k) => at(mesh.positions, mesh.indices[t * 3 + k]));
   let best = Infinity;
-  const cast = (from) => {
-    for (let t = 0; t < tris; t++) {
-      if (t * 3 >= start && t * 3 < end) continue;
-      const [a, b, c] = corners(t);
-      const e1 = sub(b, a);
-      const e2 = sub(c, a);
-      const p = cross(back, e2);
-      const det = dot(e1, p);
-      if (Math.abs(det) < 1e-12) continue;
-      const s = sub(from, a);
-      const u = dot(s, p) / det;
-      if (u < -1e-6 || u > 1 + 1e-6) continue;
-      const q = cross(s, e1);
-      const v = dot(back, q) / det;
-      if (v < -1e-6 || u + v > 1 + 1e-6) continue;
-      const d = dot(e2, q) / det;
-      if (d > 1e-4 && d < best) best = d;
-    }
-  };
+  // All rays run in the same direction. Group their origins by position across that
+  // direction so each triangle is tested only against rays that can actually reach it.
+  const across = unit(cross(back, Math.abs(back[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+  const samples = [];
+  const sample = (from) => samples.push({ from, x: dot(from, across) });
   // A face of many triangles is sampled, not cast from every one.
   const step = 3 * Math.max(1, Math.ceil((end - start) / 3 / 100));
   for (let i = start; i < end; i += step) {
     const [a, b, c] = corners(i / 3);
     const mid = mul(add(add(a, b), c), 1 / 3);
-    cast(mid);
+    sample(mid);
     // Toward each corner too, so a narrow part of a large triangle is not missed.
-    for (const corner of [a, b, c]) cast(add(mid, mul(sub(corner, mid), 0.9)));
+    for (const corner of [a, b, c]) sample(add(mid, mul(sub(corner, mid), 0.9)));
+  }
+  samples.sort((a, b) => a.x - b.x);
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) {
+    if (f === face || parallel?.has(f)) continue;
+    const from = mesh.faceGroups[2 * f];
+    const to = from + mesh.faceGroups[2 * f + 1];
+    for (let j = from; j < to; j += 3) {
+      const [a, b, c] = corners(j / 3);
+      const e1 = sub(b, a);
+      const e2 = sub(c, a);
+      const p = cross(back, e2);
+      const det = dot(e1, p);
+      if (Math.abs(det) < 1e-12) continue;
+      const x = dot(a, across), y = dot(b, across), z = dot(c, across);
+      const low = Math.min(x, y, z), high = Math.max(x, y, z);
+      // Include the same tolerance as the barycentric tests below, even at a narrow rim.
+      const pad = 2e-6 * (high - low) + 1e-9;
+      let left = 0, right = samples.length;
+      while (left < right) {
+        const mid = (left + right) >>> 1;
+        if (samples[mid].x < low - pad) left = mid + 1;
+        else right = mid;
+      }
+      for (let i = left; i < samples.length && samples[i].x <= high + pad; i++) {
+        const s = sub(samples[i].from, a);
+        const u = dot(s, p) / det;
+        if (u < -1e-6 || u > 1 + 1e-6) continue;
+        const q = cross(s, e1);
+        const v = dot(back, q) / det;
+        if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+        const d = dot(e2, q) / det;
+        if (d > 1e-4 && d < best) best = d;
+      }
+    }
   }
   return best;
+}
+
+// How far a straight-sided cap can move before it reaches a change in cross-section.
+export function straightBehind(mesh, face, n, parallel) {
+  const level = dot(n, at(mesh.positions, mesh.indices[mesh.faceGroups[2 * face]]));
+  let near = Infinity;
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) {
+    if (f === face || parallel.has(f)) continue;
+    const start = mesh.faceGroups[2 * f];
+    const end = start + mesh.faceGroups[2 * f + 1];
+    for (let j = start; j < end; j++) {
+      const i = 3 * mesh.indices[j], p = mesh.positions;
+      near = Math.min(near, level - (n[0] * p[i] + n[1] * p[i + 1] + n[2] * p[i + 2]));
+    }
+  }
+  return Number.isFinite(near) ? Math.max(0, near) : 0;
 }
 
 // An object's own directions, so a turned object is measured and stretched along itself: the

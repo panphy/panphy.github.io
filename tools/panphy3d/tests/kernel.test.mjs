@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createKernel } from '../js/kernel-core.js';
-import { snapPoints } from '../js/geom.js';
+import { isRodEnd, snapPoints } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -254,11 +254,63 @@ kernelTest('a threaded rod is solid to its thread, and a nut cut with a clearanc
   close(cutter.bbox[3] - cutter.bbox[0], 10 + 0.4 * Math.SQRT2, 1e-2);
   const block = await run('prim', { kind: 'box', p: { w: 16, d: 16, h: 8 }, steps: [] });
   const nut = await run('bool', { op: 'cut', keys: [block.key, cutter.key] });
+  assert.equal(block.hasSplineSurface, false);
+  assert.equal(nut.hasSplineSurface, true);
   await assert.rejects(run('bool', { op: 'intersect', keys: [nut.key, rod.key] }), /EMPTY/);
   // A part turn, and a solid middle on any other wire is ignored.
   close((await run('prim', { kind: 'coil', p: { ...p, turns: 0.5 }, steps: [] })).bbox[5], 0.875);
   const diamond = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6, shape: 'diamond', solid: true }, steps: [] });
   close(diamond.bbox[3] - diamond.bbox[0], 20, 1e-2);
+});
+
+kernelTest('both ends of a pulled, saved rod still accept an outward preview', async () => {
+  const rod = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 2.5, shape: 'triangle', solid: true },
+    steps: [{ r: { angle: 35, center: [0, 0, 0], axis: [1, 0, 0] } }] });
+  const face = rod.facePlanar.indexOf(1);
+  const i = rod.indices[rod.faceGroups[face * 2]] * 3;
+  const n = Array.from(rod.normals.subarray(i, i + 3));
+  const pulled = await run('pushPull', { key: rod.key, face, n, dist: 3 });
+  const [opened] = await run('load', { breps: await run('brep', { keys: [pulled.key] }) });
+  for (const mesh of [rod, pulled, opened]) {
+    assert.equal(mesh.hasSplineSurface, true);
+    assert.equal(mesh.facePlanar.reduce((sum, flat) => sum + flat, 0), 2);
+    mesh.facePlanar.forEach((flat, f) => assert.equal(isRodEnd(mesh, f), Boolean(flat)));
+  }
+  // A surface that projects in front of one cap rules out the visual extrusion there.
+  const positions = Float32Array.from([...rod.positions, ...n.map((v, k) => rod.positions[i + k] + 2 * v)]);
+  assert.equal(isRodEnd({ ...rod, positions }, face), false);
+  await run('free', { keys: [rod.key, pulled.key, opened.key] });
+});
+
+kernelTest('reselecting a rod cap can retract its straight extension all the way to the thread', async () => {
+  const p = { dia: 20, wire: 2, pitch: 5, turns: 6, shape: 'triangle', solid: true };
+  const rod = await run('prim', { kind: 'coil', p });
+  const top = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
+  const n = [0, 0, 1];
+  const clearance = (mesh, face, normal) => run('wallBehind', { key: mesh.key, mesh, face, n: normal, straightCap: true });
+  const original = await clearance(rod, top(rod), n);
+  assert.equal(original.straight, 0);
+  assert.ok(original.wall > 0 && original.wall < 0.1);
+
+  const extended = await run('pushPull', { key: rod.key, face: top(rod), n, dist: 5 });
+  const cap = top(extended);
+  const measured = await clearance(extended, cap, n);
+  assert.equal(measured.straight, 5);
+  close(measured.wall, 5 + original.wall, 1e-5);
+  const restored = await run('pushPull', { key: extended.key, face: cap, n, dist: -measured.straight });
+  assert.equal(restored.bbox[5], rod.bbox[5]);
+  close(restored.volume, rod.volume);
+
+  const tilted = await run('xform', { key: extended.key, steps: [{ r: { angle: 35, center: [0, 0, 0], axis: [1, 0, 0] } }] });
+  const [reopened] = await run('load', { breps: await run('brep', { keys: [tilted.key] }) });
+  const face = top(reopened);
+  const i = 3 * reopened.indices[reopened.faceGroups[2 * face]];
+  const tiltedNormal = Array.from(reopened.normals.subarray(i, i + 3));
+  assert.ok(isRodEnd(reopened, face));
+  const reopenedDepth = await clearance(reopened, face, tiltedNormal);
+  close(reopenedDepth.straight, 5, 1e-5);
+  assert.ok(reopenedDepth.wall >= 5 && reopenedDepth.wall < 5.1);
+  await run('free', { keys: [rod.key, extended.key, restored.key, tilted.key, reopened.key] });
 });
 
 kernelTest('a coil merged with a post shows no seam down the post', async () => {
