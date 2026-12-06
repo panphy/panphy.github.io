@@ -291,6 +291,12 @@ kernelTest('reselecting a rod cap can retract its straight extension all the way
   const original = await clearance(rod, top(rod), n);
   assert.equal(original.straight, 0);
   assert.ok(original.wall > 0 && original.wall < 0.1);
+  // The rim sits on the thread and the middle runs the rod's length: no push opens a hole.
+  assert.ok(original.deepest - original.wall > 0.1);
+  const box = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 8 }, steps: [] });
+  const level = await clearance(box, top(box), n);
+  close(level.wall, 8);
+  close(level.deepest, 8);
 
   const extended = await run('pushPull', { key: rod.key, face: top(rod), n, dist: 5 });
   const cap = top(extended);
@@ -310,7 +316,7 @@ kernelTest('reselecting a rod cap can retract its straight extension all the way
   const reopenedDepth = await clearance(reopened, face, tiltedNormal);
   close(reopenedDepth.straight, 5, 1e-5);
   assert.ok(reopenedDepth.wall >= 5 && reopenedDepth.wall < 5.1);
-  await run('free', { keys: [rod.key, extended.key, restored.key, tilted.key, reopened.key] });
+  await run('free', { keys: [rod.key, extended.key, restored.key, tilted.key, reopened.key, box.key] });
 });
 
 kernelTest('a coil merged with a post shows no seam down the post', async () => {

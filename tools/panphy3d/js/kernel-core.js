@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { straightBehind, vec, wallBehind } from './geom.js';
+import { straightBehind, vec, wallDepths } from './geom.js';
 import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
@@ -1623,9 +1623,9 @@ export function createKernel(r, { font } = {}) {
     // Use the same display triangles the user picked, including a moved body's placement.
     wallBehind({ key, mesh, face, n, straightCap }) {
       const parallel = straightCap ? sidesParallelTo(get(key), n) : null;
-      const wall = wallBehind(mesh, face, n, parallel);
+      const { wall, deepest } = wallDepths(mesh, face, n, parallel);
       const straight = parallel?.size ? straightBehind(mesh, face, n, parallel) : 0;
-      return { result: { wall, straight } };
+      return { result: { wall, deepest, straight } };
     },
 
     // A primitive in its home pose, then placed by the steps.
