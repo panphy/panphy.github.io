@@ -108,9 +108,16 @@ Entry point: `tools/panphy3d.html`.
   of the solid before the drag (`unsupported(shown)`). The first inward push measures the wall
   in the worker; on a rod, the worker uses the CAD surface directions to tell the straight
   extension's sides from the wall behind the cap.
+- Drawing pulls and roundings follow the same rule (`previewsDrag` in `js/live.js`): slow from
+  the start on a solid with spline surfaces or one in `slowShapes`, or once a step is slow. A
+  drawing pull extrudes the drawing's filled areas as a prism (`previewExtrude` in
+  `js/view.js`), solid where it makes or adds to a solid and an outline where it cuts or the
+  view is sectioned; a drawing with taper or twist is built at each step. A rounding shows only
+  its size beside the arrow, over the last shape built.
 - `js/live.js` numbers each request and throws away answers older than the newest preview, and
   every answer once the operation is closed. Only the newest request waits while the kernel
-  works. A released pull runs inside `run`, so Undo, another edit or an export waits for it.
+  works. A released operation still working runs inside `run`, so Undo, another edit or an
+  export waits for it.
 - The curved faces of coils, threaded rods and revolved solids are not triangulated by the
   kernel, which takes it most of a second. Each is a curve turned about an axis, rising or not (a
   sweep), and `js/sweep.js` works its mesh out directly. The builders say what the sweep is

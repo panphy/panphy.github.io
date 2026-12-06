@@ -16,7 +16,7 @@ import { svgShape } from './svg.js';
 import { icon, shapeArt, alignArt, picArt } from './icons.js';
 import { createNumpad } from './numpad.js';
 import { createTips } from './tips.js';
-import { createLiveSteps } from './live.js';
+import { createLiveSteps, previewsDrag } from './live.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -411,7 +411,8 @@ function refresh() {
     if (state.revolve) showBoard();
     if (state.upright) showUprightBoard();
   }
-  const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
+  // A face or drawing preview is drawn over the solids as they were before the drag.
+  const shown = state.live?.steps.preview != null && state.live.kind !== 'fillet' ? state.live.base : state.doc;
   view.setBodies(shown.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
   showSketches();
@@ -1040,7 +1041,8 @@ function placeBusy() {
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
-// Shapes whose pulls the kernel has been slow to build: the next pull on them previews at once.
+// Shapes the kernel has been slow to pull, round or pull a drawing onto: the next such operation
+// on them previews at once.
 const slowShapes = new Set();
 
 function beginLive() {
@@ -1063,8 +1065,11 @@ function beginLive() {
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
   live = { ...live, base: state.doc, at: null };
-  // A solid with spline surfaces is slow to cut, so its pulls preview from the first step.
-  const slow = live.kind === 'pull' && (live.freeform || slowShapes.has(s.key));
+  // A solid with spline surfaces is slow to cut, so its pulls preview from the first step, as do
+  // operations on a solid a slow step made.
+  const host = live.kind === 'extrude' ? (live.isNew ? null : body(live.bodyId)) : body(live.bodyId);
+  const hostMesh = host && meshOf(host);
+  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key)));
   live.steps = createLiveSteps(liveHooks(live), { slow });
   state.live = live;
   return live;
@@ -1096,18 +1101,32 @@ function liveLabel(live, value) {
   return `${live && live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
 }
 
-function showPullPreview(live, first = false) {
+// A rounding's preview is its size alone, beside the arrow: the solid keeps its last built shape.
+function showLivePreview(live, first = false) {
   const { target, thin, through } = pullStop(live, live.steps.preview);
   live.thin = thin;
   live.through = through;
-  if (first) refresh();
+  if (first && live.kind !== 'fillet') refresh();
   else {
     updateHandles();
     renderInspector();
   }
-  view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
+  if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
+  else if (live.kind === 'extrude') {
+    // A new solid takes its name and color now, so the preview shows the color it will have (liveDoc).
+    if (live.isNew && !live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
+    const color = live.isNew ? live.color : bodyIn(live.base, live.bodyId).color;
+    view.previewExtrude(live.sketch, target, color, live.isNew || target > 0);
+  }
   if (label.text) setLabel(pullText(live, target), null, thin);
 }
+
+function clearLivePreview() {
+  view.previewPull();
+  view.previewExtrude();
+}
+
+const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
 
 // A drag and a release can both need the same measurement. The mesh stays on the UI thread
 // for picking while the worker measures its copy, and only this face's gesture uses the answer.
@@ -1119,7 +1138,7 @@ function measurePullWall(live) {
     live.wallReady = kernel.call('wallBehind', { key, mesh: { positions, indices, faceGroups }, face, n, straightCap }).then(({ wall, straight }) => {
       live.wall = wall;
       live.straight = straight;
-      if (state.live === live && live.steps.preview < 0) showPullPreview(live);
+      if (state.live === live && live.steps.preview < 0) showLivePreview(live);
     });
   }
   return live.wallReady;
@@ -1131,12 +1150,12 @@ function measurePullWall(live) {
 // preview; anything else is built at each step (live.js keeps only the newest request).
 function liveSet(live, value, dragging = false) {
   const steps = live.steps;
-  if (dragging && live.kind === 'pull' && (steps.slow || (live.cap && value >= 0))) {
+  if (dragging && previewable(live, value)) {
     const first = steps.preview == null;
     steps.drag(value);
-    showPullPreview(live, first);
+    showLivePreview(live, first);
     // A measurement failure is reported on release, before any cut can run.
-    if (value < 0 && !live.wallReady) measurePullWall(live).catch(() => {});
+    if (live.kind === 'pull' && value < 0 && !live.wallReady) measurePullWall(live).catch(() => {});
     return;
   }
   // Held against a stop, a drag asks again and again for the same push.
@@ -1190,9 +1209,9 @@ function liveHooks(live) {
     apply(value, mesh) {
       if (mesh) {
         payloads.set(mesh.key, mesh);
-        if (live.kind === 'pull' && live.steps.slow) slowShapes.add(mesh.key);
+        if (live.steps.slow) slowShapes.add(mesh.key);
       }
-      view.previewPull();
+      clearLivePreview();
       state.doc = liveDoc(live, mesh);
       tellReshaped(live.base, state.doc);
       refresh();
@@ -1201,7 +1220,7 @@ function liveHooks(live) {
     },
     same(value, had) {
       if (had) {
-        view.previewPull();
+        clearLivePreview();
         refresh();
       }
       showLabel(value);
@@ -1211,7 +1230,7 @@ function liveHooks(live) {
     },
     fail(error, value, had) {
       if (had) {
-        view.previewPull();
+        clearLivePreview();
         refresh();
       }
       // Where going through fails, the push stops at the thinnest wall instead.
@@ -1278,8 +1297,8 @@ async function liveCommit() {
     settle(live);
     updateChrome();
   };
-  // Once released, a pull must finish before Undo, another edit, or export reads the body.
-  if (live.kind === 'pull' && live.steps.busy) {
+  // Once released, an operation must finish before Undo, another edit, or export reads the body.
+  if (live.steps.busy) {
     live.finishing = run(finish).finally(() => { live.finishing = null; });
     return live.finishing;
   }
@@ -1291,7 +1310,7 @@ function endLive() {
   if (!live) return;
   if (!live.finishing) {
     live.steps.close();
-    view.previewPull();
+    clearLivePreview();
     settle(live);
   }
   state.live = null;
