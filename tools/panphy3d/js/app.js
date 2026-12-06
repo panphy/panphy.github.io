@@ -2271,7 +2271,7 @@ function drawGesture(start, touch) {
   const holdTimer = even && touch ? setTimeout(() => {
     if (wandered >= 9) return;
     held = true;
-    setLabel(tool === 'rect' ? 'Square' : 'Circle', () => ({ x: at.x, y: at.y - 34 }));
+    gesture.move(at);
   }, HOLD_MS) : 0;
   const onKey = (event) => {
     if (event.key !== 'Shift' || shift === event.shiftKey) return;
@@ -2313,7 +2313,11 @@ function drawGesture(start, touch) {
         const { pts, bulges } = G.spunOutline(profile);
         view.setDraft({ plane, profile: { kind: 'path', pts: G.mixedPoints(pts, [], bulges, false) }, mirror: true });
       } else view.setDraft(profile ? { plane, profile } : null);
-      setLabel(profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null, () => ({ x: at.x, y: at.y - 34 }));
+      // A resting Apple Pencil keeps sending moves, from pressure changes and the slightest drift,
+      // so the hold's label stays until the pencil or finger really moves off.
+      const label = held && wandered < 9 ? (tool === 'rect' ? 'Square' : 'Circle')
+        : profile ? `${G.profileLabel(profile)}${centered ? ' · centered' : ''}` : null;
+      setLabel(label, () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       this.cancel();
