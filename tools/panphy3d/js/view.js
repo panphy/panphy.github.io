@@ -436,6 +436,8 @@ export function createView(canvas) {
     invalidate();
   }
 
+  let pullPreview = null;
+
   // The body stays on screen. The selected triangles and their rim make a unit-height prism
   // in the face's own plane, so dragging only scales this group along its z.
   function makePullPreview(body, face, normal) {
@@ -451,12 +453,15 @@ export function createView(canvas) {
       return [p.x, p.y];
     };
     const surface = [];
+    const bottom = [];
     const lines = [];
     const border = new Map();
     for (let i = start; i < end; i += 3) {
       for (let j = 0; j < 3; j++) {
         const a = indices[i + j], b = indices[i + (j + 1) % 3];
         surface.push(...local(positions, a * 3), 1);
+        // Wound the other way: the prism's floor, which closes it for a section's stencil.
+        bottom.push(...local(positions, indices[i + 2 - j] * 3), 0);
         // The two triangles of an interior edge visit it in opposite directions.
         if (!border.delete(b + ',' + a)) border.set(a + ',' + b, [a, b]);
       }
@@ -482,21 +487,52 @@ export function createView(canvas) {
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(surface, 3));
     geometry.computeVertexNormals();
     group.add(new THREE.Mesh(geometry, body.mesh.material[0]), new LineSegments2(new LineSegmentsGeometry().setPositions(lines), mat.edge));
+    group.userData = { body, closed: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...surface, ...bottom], 3)), extras: [] };
     body.group.add(group);
     return group;
   }
 
-  let pullPreview = null;
+  // In a section, a solid preview is closed off where it is cut like its body (syncSection): the
+  // body's stencil marks and faint cut-away shell are drawn for the prism too.
+  function syncPullSection() {
+    if (!pullPreview) return;
+    const { body, closed, extras } = pullPreview.userData;
+    for (const part of extras.splice(0)) pullPreview.remove(part);
+    if (!section || !body.caps || !body.ghost) return;
+    for (const cap of body.caps) {
+      const mesh = new THREE.Mesh(closed, cap.material);
+      mesh.renderOrder = cap.renderOrder;
+      extras.push(mesh);
+    }
+    const shell = new THREE.Mesh(closed, body.ghost[0].material);
+    shell.renderOrder = body.ghost[0].renderOrder;
+    extras.push(shell);
+    pullPreview.add(...extras);
+    showPullExtras();
+  }
+
+  // Only a solid prism is capped: an outline of a cut has no inside to close off.
+  function showPullExtras() {
+    for (const part of pullPreview.userData.extras) part.visible = pullPreview.children[0].visible;
+  }
+
   function previewPull(id, face, normal, distance, filled) {
     if (id == null) {
       if (!pullPreview) return;
       pullPreview.removeFromParent();
+      // The section's parts share the closed geometry and the body's materials.
+      for (const part of pullPreview.userData.extras) pullPreview.remove(part);
+      pullPreview.userData.closed.dispose();
       clearGroup(pullPreview);
       pullPreview = null;
     } else {
-      if (!pullPreview) pullPreview = makePullPreview(bodies.get(id), face, normal);
+      if (!pullPreview) {
+        pullPreview = makePullPreview(bodies.get(id), face, normal);
+        syncPullSection();
+      }
       const [surface, outline] = pullPreview.children;
       surface.visible = filled;
+      showPullExtras();
       outline.material = filled ? mat.edge : mat.pullOutline;
       outline.renderOrder = filled ? 0 : 3;
       pullPreview.visible = distance !== 0;
@@ -515,7 +551,7 @@ export function createView(canvas) {
   const capRoot = new THREE.Group();
   scene.add(capRoot);
   let section = null;
-  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.hoverFace, mat.overhang,
+  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.hoverFace, mat.overhang, mat.pullOutline,
     ...[...bodies.values()].flatMap((body) => body.mesh.material)];
 
   // The plane of the cut is outlined, a little beyond the model, so that it shows the cut stays
@@ -590,7 +626,7 @@ export function createView(canvas) {
       material.clippingPlanes = section ? [cut] : null;
       material.needsUpdate = true;
     }
-    if (!section) return;
+    if (!section) return syncPullSection();
     const { axis, at, flip } = section;
     // The far half of the model stays for a cut from front to back, the near (or lower) half otherwise.
     const high = (axis === 1) !== Boolean(flip);
@@ -631,6 +667,7 @@ export function createView(canvas) {
       sheet.onAfterRender = () => renderer.clearStencil();
       capRoot.add(sheet);
     }
+    syncPullSection();
   }
 
   // { axis: 0, 1 or 2, at, flip } cuts the view across that axis at that place; null shows it whole.

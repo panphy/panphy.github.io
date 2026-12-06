@@ -413,7 +413,7 @@ function refresh() {
   }
   const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
   view.setBodies(shown.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
-  view.setOverhangs(state.overhangs ? unsupported().marks : null);
+  view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
   showSketches();
   syncSection();
   syncCut();
@@ -1131,7 +1131,7 @@ function measurePullWall(live) {
 // preview; anything else is built at each step (live.js keeps only the newest request).
 function liveSet(live, value, dragging = false) {
   const steps = live.steps;
-  if (dragging && live.kind === 'pull' && (steps.slow || (live.cap && value >= 0)) && !state.section && !state.overhangs) {
+  if (dragging && live.kind === 'pull' && (steps.slow || (live.cap && value >= 0))) {
     const first = steps.preview == null;
     steps.drag(value);
     showPullPreview(live, first);
@@ -2095,13 +2095,14 @@ function repeatCopies(id) {
 // and from overhangs short enough to print as they are (a small round on a bottom edge, a narrow
 // bridge). Gives each object's area of them, and the triangles to mark.
 let overhangsFound = { doc: null };
-function unsupported() {
-  if (overhangsFound.doc === state.doc) return overhangsFound;
+// doc: the document shown, which during a pull preview is the one from before the drag.
+function unsupported(doc = state.doc) {
+  if (overhangsFound.doc === doc) return overhangsFound;
   const tol = 0.05;
-  const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
+  const boxes = doc.bodies.map((b) => meshOf(b).bbox);
   const areas = new Map();
   const marks = new Map();
-  state.doc.bodies.forEach((b, index) => {
+  doc.bodies.forEach((b, index) => {
     const found = G.overhangsOf(meshOf(b));
     const held = (face) => face.level && (face.box[2] <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
       && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
@@ -2118,7 +2119,7 @@ function unsupported() {
     areas.set(b.id, area);
     marks.set(b.id, triangles);
   });
-  overhangsFound = { doc: state.doc, areas, marks };
+  overhangsFound = { doc, areas, marks };
   return overhangsFound;
 }
 

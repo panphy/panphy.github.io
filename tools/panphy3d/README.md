@@ -103,9 +103,11 @@ Entry point: `tools/panphy3d.html`.
   `SLOW_STEP_MS` (`js/live.js`); the result of a slow pull stays marked (`slowShapes`). An
   outward pull on a rod end draws the cap and its straight sides; other previews draw the
   outline of the cut or extension at the depth the wall allows. Release runs the exact
-  operation. Section view and overhang inspection use the exact result during a drag. The
-  first inward push measures the wall in the worker; on a rod, the worker uses the CAD surface
-  directions to tell the straight extension's sides from the wall behind the cap.
+  operation. In a section the prism is closed off where it is cut, with its body's stencil
+  marks and cut-away shell (`syncPullSection` in `js/view.js`), and overhang marks are those
+  of the solid before the drag (`unsupported(shown)`). The first inward push measures the wall
+  in the worker; on a rod, the worker uses the CAD surface directions to tell the straight
+  extension's sides from the wall behind the cap.
 - `js/live.js` numbers each request and throws away answers older than the newest preview, and
   every answer once the operation is closed. Only the newest request waits while the kernel
   works. A released pull runs inside `run`, so Undo, another edit or an export waits for it.

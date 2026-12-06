@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, textsIn, wallBehind } from '../js/geom.js';
+import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, isRodEnd } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -20,6 +20,60 @@ test('the wall check keeps near-rim hits when it skips rays outside each triangl
       assert.equal(wallBehind({ positions, indices: points.map((_, i) => i), faceGroups }, 0, n), want);
     }
   }
+});
+
+const close = (actual, expected, tol = 1e-5) => assert.ok(Math.abs(actual - expected) <= tol, `${actual} is not ${expected}`);
+
+// A display mesh from faces given as triangles, each face with one normal and a flat flag.
+function meshOf(faces) {
+  const positions = [], normals = [], indices = [], faceGroups = [], facePlanar = [];
+  for (const { tris, n, flat } of faces) {
+    faceGroups.push(indices.length, tris.length * 3);
+    facePlanar.push(flat ? 1 : 0);
+    for (const tri of tris) for (const p of tri) {
+      indices.push(positions.length / 3);
+      positions.push(...p);
+      normals.push(...n);
+    }
+  }
+  return { positions: Float32Array.from(positions), normals: Float32Array.from(normals), indices: Uint32Array.from(indices), faceGroups: Uint32Array.from(faceGroups), facePlanar: Uint8Array.from(facePlanar) };
+}
+const square = (z) => [[[0, 0, z], [10, 0, z], [10, 10, z]], [[0, 0, z], [10, 10, z], [0, 10, z]]];
+// A side band of a 10 mm square rod between two heights, shown as one curved face.
+const band = (z0, z1) => ({ tris: [[[0, 0, z0], [10, 0, z0], [10, 0, z1]], [[10, 10, z0], [0, 10, z0], [0, 10, z1]]], n: [0, -1, 0], flat: false });
+const rod = (extra = []) => meshOf([
+  { tris: square(10), n: [0, 0, 1], flat: true },
+  { tris: square(0), n: [0, 0, -1], flat: true },
+  band(0, 5),
+  band(5, 10),
+  ...extra
+]);
+
+test('a rod end is one of two opposed flat ends with nothing standing past it', () => {
+  const plain = rod();
+  assert.deepEqual([0, 1, 2, 3].map((f) => isRodEnd(plain, f)), [true, true, false, false]);
+  // A spike above the top rules out the top only.
+  const spiked = rod([{ tris: [[[4, 4, 9], [6, 4, 9], [5, 5, 12]]], n: [0, -1, 0], flat: false }]);
+  assert.deepEqual([isRodEnd(spiked, 0), isRodEnd(spiked, 1)], [false, true]);
+  // A third flat face, or ends that do not face apart, are not a rod.
+  assert.equal(isRodEnd(rod([{ tris: square(5), n: [0, 0, 1], flat: true }]), 0), false);
+  const tilted = meshOf([{ tris: square(10), n: [0, 0, 1], flat: true }, { tris: square(0), n: [0, 0.6, -0.8], flat: true }]);
+  assert.equal(isRodEnd(tilted, 0), false);
+});
+
+test('a straight extension can be pushed back to where the sides stop running straight', () => {
+  const mesh = rod();
+  // The band from 5 to 10 runs along the push; the thread band below it does not.
+  assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set([3])), 5);
+  assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set()), 0);
+  assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set([1, 2, 3])), 0, 'nothing else: no straight part to retract');
+});
+
+test('the wall check ignores faces that run along the push', () => {
+  const ledge = { tris: [[[1, 1, 7], [9, 1, 7], [9, 9, 7]], [[1, 1, 7], [9, 9, 7], [1, 9, 7]]], n: [0, 0, 1], flat: false };
+  const mesh = rod([ledge]);
+  close(wallBehind(mesh, 0, [0, 0, 1]), 3);
+  close(wallBehind(mesh, 0, [0, 0, 1], new Set([4])), 10);
 });
 
 test('drawings on one face share a plane, and those on another do not', () => {
