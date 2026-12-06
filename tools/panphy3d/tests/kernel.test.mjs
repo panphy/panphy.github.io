@@ -197,3 +197,28 @@ kernelTest('a ruler snaps to corners, the middles of straight edges and the cent
   const post = snapPoints(await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] }));
   assert.deepEqual(post.map((s) => [s.kind, ...s.p.map((v) => Math.round(v * 1000) / 1000 + 0)]), [['center', 0, 0, 10], ['center', 0, 0, 0]]);
 });
+
+kernelTest('a coil stands on its flat ends, as tall as its pitch times its turns', async () => {
+  const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 }, steps: [] });
+  assert.ok(Math.abs(coil.bbox[2]) < 1e-3, `${coil.bbox[2]}`);
+  close(coil.bbox[5], 30);
+  close(coil.bbox[3] - coil.bbox[0], 20, 1e-2);
+  // About the wire's length times its area, less what the flat ends cut off.
+  const wire = 6 * Math.hypot(2 * Math.PI * 9, 5) * Math.PI;
+  assert.ok(coil.volume > wire * 0.95 && coil.volume < wire, `${coil.volume}`);
+  await assert.rejects(run('prim', { kind: 'coil', p: { dia: 20, wire: 6, pitch: 5, turns: 6 }, steps: [] }), /BAD_COIL/);
+  await assert.rejects(run('prim', { kind: 'coil', p: { dia: 10, wire: 5, pitch: 8, turns: 6 }, steps: [] }), /BAD_COIL/);
+});
+
+kernelTest('a twisted drawing keeps its area all the way up', async () => {
+  close((await run('extrude', { profile: rect(5, 0, 20, 10), plane: FLAT, dist: 30, twist: 90 })).volume, 6000, 5e-3);
+  // A ring stays a ring, and a taper shrinks it as a cone would.
+  const ring = { profile: circle(0, 0, 10), wall: { t: 2, out: false } };
+  close((await run('extrude', { profile: ring.profile, wall: ring.wall, plane: FLAT, dist: 10, twist: 45 })).volume, Math.PI * 36 * 10, 5e-3);
+  const lean = 20 * Math.tan(Math.PI / 18);
+  const cone = (Math.PI * 20 / 3) * (100 + 10 * (10 - lean) + (10 - lean) ** 2);
+  close((await run('extrude', { profile: circle(0, 0, 10), plane: FLAT, dist: 20, twist: 45, taper: 10 })).volume, cone, 5e-3);
+  // On a tilted face it turns about the middle of the drawing, which stays on that face.
+  const tilted = { o: [0, 0, 10], x: [1, 0, 0], n: [0, -Math.SQRT1_2, Math.SQRT1_2] };
+  close((await run('extrude', { profile: rect(3, 2, 12, 8), plane: tilted, dist: 15, twist: 120 })).volume, 96 * 15, 5e-3);
+});
