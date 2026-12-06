@@ -3188,6 +3188,22 @@ function promote(pending) {
 const REST_MS = 400;
 let restTimer = 0;
 let resting = null; // { id, multi }: the resting finger, and whether Select several was on before
+// iPadOS can cancel a resting finger as a palm when the pencil lands, or end it just before, and
+// says nothing when it really lifts. A rest that ends so stays on (kept) until a finger next
+// touches the view; one that ends a moment before the pencil lands is kept too.
+const REST_END_MS = 150;
+let kept = null;
+let restEnding = null; // { rest, timer }: a rest just ended, unless the pencil lands now
+function restOff(rest) {
+  state.multi = rest.multi;
+  updateChrome();
+}
+function restEnd(cancelled) {
+  const rest = resting;
+  resting = null;
+  if (cancelled || [...pointerKinds.values()].includes('pen')) return void (kept = rest);
+  restEnding = { rest, timer: setTimeout(() => { restEnding = null; restOff(rest); }, REST_END_MS) };
+}
 function restWatch(pending, id) {
   clearTimeout(restTimer);
   restTimer = setTimeout(() => {
@@ -3211,6 +3227,15 @@ canvas.addEventListener('pointerdown', (event) => {
   // A pen draws alone: a palm resting on the screen neither joins it as a pinch nor draws before it.
   const pen = (id) => pointerKinds.get(id) === 'pen';
   if (event.pointerType === 'touch' && [...pointers.keys()].some(pen)) return;
+  if (event.pointerType === 'pen' && restEnding) {
+    clearTimeout(restEnding.timer);
+    kept = restEnding.rest;
+    restEnding = null;
+  }
+  if (event.pointerType === 'touch' && kept) {
+    restOff(kept);
+    kept = null;
+  }
   if (event.pointerType === 'pen' && pointers.size) {
     cancelGesture();
     pointers.clear();
@@ -3254,11 +3279,7 @@ canvas.addEventListener('pointermove', (event) => {
 
 function release(event, cancelled) {
   pointerKinds.delete(event.pointerId);
-  if (resting && event.pointerId === resting.id) {
-    state.multi = resting.multi;
-    resting = null;
-    updateChrome();
-  }
+  if (resting && event.pointerId === resting.id) restEnd(cancelled);
   if (!pointers.delete(event.pointerId)) return;
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   if (!gesture) return;
@@ -5470,6 +5491,7 @@ function wireToolbar() {
   $('btn-undo').addEventListener('click', () => step(-1));
   $('btn-redo').addEventListener('click', () => step(1));
   $('btn-multi').addEventListener('click', () => {
+    kept = null;
     state.multi = !state.multi;
     updateChrome();
   });
