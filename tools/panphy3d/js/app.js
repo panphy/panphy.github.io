@@ -282,6 +282,31 @@ function collect() {
   kernel.call('free', { keys: gone }).catch(() => {});
 }
 
+// "Working…" in the status bar and beside what is being worked on, once a step has taken a
+// moment, so it is not taken for a hang. slowNotice starts the wait and returns what ends it;
+// a command and a drag can overlap, so the label stays while either is still slow.
+let slowWaits = 0;
+function slowNotice() {
+  let shown = false;
+  const timer = setTimeout(() => {
+    shown = true;
+    slowWaits++;
+    showBusy();
+  }, 350);
+  return () => {
+    clearTimeout(timer);
+    if (!shown) return;
+    slowWaits--;
+    showBusy();
+  };
+}
+function showBusy() {
+  if (state.busy === slowWaits > 0) return;
+  state.busy = slowWaits > 0;
+  updateChrome();
+  placeBusy();
+}
+
 // Commands run one after another, so two kernel operations never interleave.
 let chain = Promise.resolve();
 let busyAt = null; // where in the model a command is working, if it says so; else the selection
@@ -294,23 +319,14 @@ function run(task) {
     failText = null;
     // Say so when the kernel takes a moment, as the first operation after loading does: in the
     // status bar, and beside what is being worked on, so the app is not taken to have hung.
-    const slow = setTimeout(() => {
-      state.busy = true;
-      updateChrome();
-      placeBusy();
-    }, 350);
+    const done = slowNotice();
     try {
       await task();
     } catch (error) {
       report(error);
       refresh();
     } finally {
-      clearTimeout(slow);
-      if (state.busy) {
-        state.busy = false;
-        updateChrome();
-        placeBusy();
-      }
+      done();
       fresh.clear();
       collect();
       pending--;
@@ -1098,6 +1114,9 @@ const pullText = (live, value) => (live.thin ? TOO_THIN : live.through ? THROUGH
 
 async function pump(live) {
   live.busy = true;
+  // A slow step says so, as a command does (run), and the label stays up while the drag keeps it busy.
+  busyAt = null;
+  const endNotice = slowNotice();
   while (live.want !== null && state.live === live) {
     const value = live.want;
     live.want = null;
@@ -1133,6 +1152,7 @@ async function pump(live) {
       renderInspector();
     }
   }
+  endNotice();
   live.busy = false;
   for (const done of live.waiters.splice(0)) done();
 }
