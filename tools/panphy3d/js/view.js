@@ -281,18 +281,49 @@ export function createView(canvas) {
     return Math.abs(dot) > 1 - 1e-6 && Math.abs(p.d - Math.sign(dot) * q.d) < NEAR && boxesMeet(p.box, q.box);
   };
 
+  // A box [min, max] carried by a matrix, as the box around its moved corners.
+  function movedBox(box, matrix) {
+    const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    const point = new THREE.Vector3();
+    for (let corner = 0; corner < 8; corner++) {
+      point.set(box[corner & 1 ? 3 : 0], box[corner & 2 ? 4 : 1], box[corner & 4 ? 5 : 2]).applyMatrix4(matrix);
+      for (let k = 0; k < 3; k++) {
+        const x = point.getComponent(k);
+        if (x < out[k]) out[k] = x;
+        if (x > out[k + 3]) out[k + 3] = x;
+      }
+    }
+    return out;
+  }
+
+  // An object's box and flat faces where it is shown: carried by its matrix while it is dragged.
+  function placedFaces(item) {
+    const flats = flatFaces(item.payload);
+    if (!item.matrix) return { bbox: item.payload.bbox, flats };
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(item.matrix);
+    return {
+      bbox: movedBox(item.payload.bbox, item.matrix),
+      flats: flats.map(({ face, n, d, box }) => {
+        const normal = new THREE.Vector3(...n).applyMatrix3(normalMatrix).normalize();
+        const point = new THREE.Vector3(...n).multiplyScalar(d).applyMatrix4(item.matrix);
+        return { face, n: normal.toArray(), d: normal.dot(point), box: movedBox(box, item.matrix) };
+      })
+    };
+  }
+
   // For each object, its level (how many steps back its shared faces go) and those faces. A face
   // goes a step behind the level of every later object whose face it shares.
   function sharedFaces(list) {
     const levels = new Array(list.length).fill(0);
     const shared = list.map(() => new Set());
+    const placed = list.map(placedFaces);
     for (let i = list.length - 2; i >= 0; i--) {
-      const own = list[i].payload;
+      const own = placed[i];
       for (let j = i + 1; j < list.length; j++) {
-        const other = list[j].payload;
+        const other = placed[j];
         if (!boxesMeet(own.bbox, other.bbox)) continue;
-        for (const p of flatFaces(own)) {
-          if (!flatFaces(other).some((q) => samePlane(p, q))) continue;
+        for (const p of own.flats) {
+          if (!other.flats.some((q) => samePlane(p, q))) continue;
           shared[i].add(p.face);
           levels[i] = Math.max(levels[i], Math.min(levels[j] + 1, DEPTH_LEVELS));
         }
@@ -319,6 +350,13 @@ export function createView(canvas) {
       }
     }
     if (run) geometry.addGroup(run.start, run.count, run.material);
+  }
+
+  function stepBack(body, level, faces) {
+    const back = body.mesh.material[1];
+    back.polygonOffsetFactor = 1 + level;
+    back.polygonOffsetUnits = 1 + 2 * level;
+    setFaceGroups(body, faces);
   }
 
   function setBodies(list) {
@@ -358,10 +396,7 @@ export function createView(canvas) {
         for (const material of body.mesh.material) material.color.set(item.color);
         body.color = item.color;
       }
-      const back = body.mesh.material[1];
-      back.polygonOffsetFactor = 1 + levels[index];
-      back.polygonOffsetUnits = 1 + 2 * levels[index];
-      setFaceGroups(body, shared[index]);
+      stepBack(body, levels[index], shared[index]);
       body.order = index;
       body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
@@ -382,6 +417,8 @@ export function createView(canvas) {
     invalidate();
   }
 
+  const idOf = (body) => body.mesh.userData.id;
+
   // Shows the bodies under a transform while they are being dragged (null ends the preview).
   function previewTransform(ids, matrix) {
     for (const [id, body] of bodies) {
@@ -389,6 +426,10 @@ export function createView(canvas) {
       else body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
     }
+    // Faces that come to share a plane as an object moves are stepped apart as they are at rest.
+    const shown = [...bodies.values()].sort((a, b) => a.order - b.order);
+    const { levels, shared } = sharedFaces(shown.map((body) => ({ payload: body.payload, matrix: matrix && ids.includes(idOf(body)) ? matrix : null })));
+    shown.forEach((body, index) => stepBack(body, levels[index], shared[index]));
     if (section) {
       placeFrame();
       emphasizeFrame(Boolean(matrix));
