@@ -56,6 +56,13 @@ const HANDLE_COLOR = '#F76808'; // matches --p3-select
 const HISTORY_LIMIT = 80;
 const INTRO_KEY = 'panphy3d-intro-hidden';
 const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
+// Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
+const PEN_SEEN_KEY = 'panphy3d-pen-seen';
+const PENCIL_ONLY_KEY = 'panphy3d-pencil-only';
+const stored = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* kept until the page is reloaded */ } };
+let penSeen = stored(PEN_SEEN_KEY);
+let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 const NONE = { type: 'none' };
 const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
@@ -2101,7 +2108,9 @@ function faceSel(b, hit) {
   return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n };
 }
 
-function tap(pos, touch, shift) {
+function tap(pos, touch, shift, finger = false) {
+  // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
+  if (finger && ['rect', 'circle', 'ellipse', 'poly', 'free', 'revolve'].includes(drawTool())) return undefined;
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
   if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut) {
@@ -2114,7 +2123,7 @@ function tap(pos, touch, shift) {
       updateChrome();
     }
   }
-  if (state.tool === 'ruler') return rulerTap(pos, touch);
+  if (state.tool === 'ruler') return finger ? undefined : rulerTap(pos, touch);
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
@@ -3080,6 +3089,8 @@ function startGesture(pos, event) {
   const touch = event.pointerType !== 'mouse'; // a finger or a pen: wider reach than a mouse pointer
   view.setHover(null);
   hoverKey = '';
+  // With Pencil only, a finger never draws: its drag turns the view and its tap only selects.
+  if (pencilOnly && event.pointerType === 'touch') return { type: 'pending', start: pos, touch, shift: false, finger: true };
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
@@ -3089,6 +3100,7 @@ function startGesture(pos, event) {
 // A press that has started to move: drag the handle under it, slide the selected object, or look
 // around.
 function promote(pending) {
+  if (pending.finger) return orbitGesture(pending.start, false);
   if (pending.rulerEnd) return rulerEndGesture(pending);
   const handle = pending.handle;
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
@@ -3139,6 +3151,10 @@ canvas.addEventListener('pointerdown', (event) => {
     pointers.clear();
   }
   pointerKinds.set(event.pointerId, event.pointerType);
+  if (event.pointerType === 'pen' && !penSeen) {
+    penSeen = true;
+    store(PEN_SEEN_KEY, true);
+  }
   // Capture keeps a drag alive outside the canvas. It can be refused (a pointer that is already
   // gone), and the drag then simply ends at the canvas edge.
   try { canvas.setPointerCapture(event.pointerId); } catch { /* not captured */ }
@@ -3185,7 +3201,7 @@ function release(event, cancelled) {
   if (pointers.size) return;
   const done = gesture;
   gesture = null;
-  if (done.type === 'pending') tap(done.start, done.touch, done.shift);
+  if (done.type === 'pending') tap(done.start, done.touch, done.shift, done.finger);
   else done.end();
 }
 canvas.addEventListener('pointerup', (event) => release(event, false));
@@ -4300,7 +4316,16 @@ function drawSettingsPanel(root = $('menu-settings')) {
       state.snap = value;
       sync();
       scheduleSave();
-    }, 'seg-mono')
+    }, 'seg-mono'),
+    // Only on a device where a pen has been used.
+    ...(penSeen ? [
+      heading('Draw with', 'With Pencil only, a finger turns the view and selects, but never draws'),
+      segmented([[false, 'Pencil or finger'], [true, 'Pencil only']], () => pencilOnly, (value) => {
+        pencilOnly = value;
+        store(PENCIL_ONLY_KEY, value);
+        sync();
+      })
+    ] : [])
   ]);
   root.replaceChildren(...children);
   settingsSync = sync;
