@@ -3624,7 +3624,6 @@ function drawAlignPanel(root = $('menu-align')) {
 function drawMoreMenu() {
   const root = $('menu-more');
   root.classList.remove('menu-panel', 'menu-tiles');
-  const n = selectedIds().length;
   const item = (text, enabled, open) => {
     const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, text));
     button.disabled = !enabled;
@@ -3643,18 +3642,30 @@ function drawMoreMenu() {
       return button;
     }));
   };
-  const folded = (level) => document.querySelector('.toolbar').classList.contains(`is-compact-${level}`);
   const act = (fn) => () => { closeMenus(); fn(); };
-  root.replaceChildren(
-    ...(folded(2) ? [item('Mirror…', n >= 1, mirrors)] : []),
-    item('Repeat…', n === 1, () => { root.classList.add('menu-panel'); drawRepeatPanel(root); }),
-    item('Align…', n >= 2, () => drawAlignPanel(root)),
-    item('Turn…', n >= 1, () => drawTurnPanel(root)),
-    item('Round edges…', n >= 1, () => drawRoundPanel(root)),
-    item('Cut in two', Boolean(cutTarget()), act(toggleCut)),
-    ...(folded(3) ? [item('Hollow', n === 1 || state.sel.type === 'face', act(hollowButton))] : []),
-    ...(folded(4) ? [item('Place on the bed', n >= 1, act(dropToBed))] : []),
-    ...(folded(5) ? [item('Loft…', Boolean(loftPair()), () => { root.classList.add('menu-panel'); drawLoftPanel(root); })] : []));
+  const open = {
+    'btn-loft': () => { root.classList.add('menu-panel'); drawLoftPanel(root); },
+    'btn-mirror': mirrors,
+    'btn-repeat': () => { root.classList.add('menu-panel'); drawRepeatPanel(root); },
+    'btn-align': () => drawAlignPanel(root),
+    'btn-turn': () => drawTurnPanel(root),
+    'btn-drop': act(dropToBed),
+    'btn-round': () => drawRoundPanel(root),
+    'btn-hollow': act(hollowButton),
+    'btn-cut': act(toggleCut)
+  };
+  root.replaceChildren(...foldedTools().map((button) => item(MORE_TEXT[button.id], !button.disabled, open[button.id])));
+}
+
+// What the More menu calls each folded button: panels end in an ellipsis.
+const MORE_TEXT = {
+  'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…', 'btn-turn': 'Turn…',
+  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-hollow': 'Hollow', 'btn-cut': 'Cut in two'
+};
+
+// The toolbar buttons folded into More, in toolbar order.
+function foldedTools() {
+  return [...document.querySelectorAll('.toolbar [data-fold].is-folded')].map((el) => (el.matches('button') ? el : el.querySelector('button')));
 }
 
 // Loft, from the toolbar, for two selected drawings: which is the bottom and which the top, and
@@ -3689,20 +3700,27 @@ function drawLoftPanel(root = $('menu-loft')) {
   draw();
 }
 
-// Folds buttons into More, a level at a time, whenever the toolbar would otherwise wrap: Repeat,
-// Align, Turn, Round edges and Cut first, then Mirror, then Hollow, then Place on the bed, then Loft.
-const FOLDS = ['is-compact', 'is-compact-2', 'is-compact-3', 'is-compact-4', 'is-compact-5'];
+// Folds buttons into More, one at a time in their data-fold order, whenever the toolbar would
+// otherwise wrap; a group left empty is hidden with them.
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
-  const before = bar.className;
-  bar.classList.remove(...FOLDS);
-  for (const level of FOLDS) {
+  const before = foldedTools().map((b) => b.id).join();
+  const foldable = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
+  const groups = [...bar.querySelectorAll('.tool-group')];
+  const tidy = () => {
+    bar.classList.toggle('is-compact', foldable.some((el) => el.classList.contains('is-folded')));
+    for (const group of groups) group.classList.toggle('is-folded', ![...group.children].some((el) => !el.classList.contains('is-folded')));
+  };
+  for (const el of foldable) el.classList.remove('is-folded');
+  tidy();
+  for (const el of foldable) {
     if (tops() <= 1) break;
-    bar.classList.add(level);
+    el.classList.add('is-folded');
+    tidy();
   }
-  // More holds Loft only once it is folded, so whether More can open may have changed.
-  if (bar.className !== before) updateChrome();
+  // Whether More can open depends on what is folded into it.
+  if (foldedTools().map((b) => b.id).join() !== before) updateChrome();
 }
 
 // Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
@@ -4652,7 +4670,6 @@ function updateChrome() {
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
   $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
-  $('btn-more').disabled = !(ids.length || cutTarget() || (loftPair() && document.querySelector('.toolbar').classList.contains('is-compact-5')));
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
@@ -4663,6 +4680,7 @@ function updateChrome() {
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || selectedSketches().length);
+  $('btn-more').disabled = !foldedTools().some((button) => !button.disabled);
   $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-new').disabled = isBlank();

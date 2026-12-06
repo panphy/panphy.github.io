@@ -154,8 +154,9 @@ Entry point: `tools/panphy3d.html`.
   mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,
   so a torus's tube is the circle through three points across it.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
-  holds what makes a solid of it. When the toolbar would wrap, Repeat, Align, Turn, Round edges
-  and Cut in two fold into its More menu, then Mirror, Hollow, Place on the bed and Loft in turn (`fitToolbar`).
+  holds what makes a solid of it. The toolbar groups its tools as Combine, Copy, Arrange, Reshape
+  and Delete. When it would wrap, buttons fold into its More menu one at a time in their
+  `data-fold` order, and a group left empty is hidden (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

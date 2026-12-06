@@ -34,13 +34,13 @@ const ICONS = {
   newModel: '<path d="M9.5 3l6.5 3.2v8.4l-6.5 3.2L3 14.6V6.2z"/><path d="M3 6.2l6.5 3.2L16 6.2M9.5 9.4v8.4"/><path d="M19 14.5v7M15.5 18h7"/>',
   ruler: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7.5 11.5l2 2M10 9l1.5 1.5M12.5 6.5l2 2M5 14l1.5 1.5"/>',
   more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
-  cut: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.5 12h19" stroke-dasharray="2.4 2.4"/>',
+  cut: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.5 12h1.5M8 12h2.5M13.5 12h2.5M20 12h1.5"/>',
   section: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 8.6l5.4-2.5M12 12.8l7.6-3.5M12 17l7.9-3.6"/>',
   overhang: '<path d="M4.5 20.5v-16h15v6.5h-8v9.5z"/><path d="M16.5 13.5v7M14 18l2.5 2.5L19 18"/>',
   text: '<path d="M5 7V5h14v2M12 5v14M9.5 19h5"/>',
   loft: '<ellipse cx="12" cy="18.5" rx="8" ry="2.5"/><path d="M7.5 4.5h9v3h-9z"/><path d="M4 18.5L7.5 6M20 18.5L16.5 6"/>',
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
-  hollow: '<path d="M4.5 5.5h15l-1.6 13.2a2 2 0 01-2 1.8H8.1a2 2 0 01-2-1.8z"/><path d="M8.2 5.8l1.1 10.7h5.4l1.1-10.7"/>'
+  hollow: '<path d="M7.8 5.5H4.5l1.6 13.2a2 2 0 002 1.8h7.8a2 2 0 002-1.8l1.6-13.2h-3.3l-1.2 11h-5.6z"/><path d="M10.9 5.5h2.2"/>'
 };
 
 export function icon(name) {
