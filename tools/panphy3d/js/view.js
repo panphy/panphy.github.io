@@ -81,6 +81,8 @@ export function createView(canvas) {
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
     ruler: lineMaterial({ linewidth: 2.6, depthTest: false }),
     rulerHalo: lineMaterial({ linewidth: 4.2, depthTest: false }),
+    rulerSelected: lineMaterial({ linewidth: 4.2, depthTest: false }),
+    rulerSelectedHalo: lineMaterial({ linewidth: 6.4, depthTest: false }),
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
@@ -105,6 +107,8 @@ export function createView(canvas) {
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
     mat.ruler.color.set(colors.ruler);
     mat.rulerHalo.color.set(colors['ruler-halo']);
+    mat.rulerSelected.color.set(colors.ruler);
+    mat.rulerSelectedHalo.color.set(colors['ruler-halo']);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -687,16 +691,17 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The Ruler's line, drawn over the model so it shows through what it measures across, on a halo
-  // that keeps it clear on an object of any color: its two ends, or null.
+  // The Ruler's lines, drawn over the model so they show through what they measure across, on a
+  // halo that keeps them clear on an object of any color: [{ ends: [a, b], selected }], the
+  // selected one thicker.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
-  function setRuler(ends) {
+  function setRulers(list) {
     clearGroup(rulerRoot);
-    if (ends) {
+    for (const { ends, selected } of list) {
       const geometry = new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]);
-      const halo = new LineSegments2(geometry, mat.rulerHalo);
-      const line = new LineSegments2(geometry, mat.ruler);
+      const halo = new LineSegments2(geometry, selected ? mat.rulerSelectedHalo : mat.rulerHalo);
+      const line = new LineSegments2(geometry, selected ? mat.rulerSelected : mat.ruler);
       halo.renderOrder = 6;
       line.renderOrder = 7;
       rulerRoot.add(halo, line);
@@ -969,7 +974,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRuler, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
