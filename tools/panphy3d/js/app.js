@@ -1103,9 +1103,7 @@ function liveLabel(live, value) {
 
 // A rounding's preview is its size alone, beside the arrow: the solid keeps its last built shape.
 function showLivePreview(live, first = false) {
-  const { target, thin, through } = pullStop(live, live.steps.preview);
-  live.thin = thin;
-  live.through = through;
+  const { target, thin } = noteStop(live, pullStop(live, live.steps.preview));
   if (first && live.kind !== 'fillet') refresh();
   else {
     updateHandles();
@@ -1135,9 +1133,11 @@ function measurePullWall(live) {
     const { key, face, n } = live.sel;
     const { positions, indices, faceGroups } = payloads.get(key);
     const straightCap = live.cap && live.freeform;
-    live.wallReady = kernel.call('wallBehind', { key, mesh: { positions, indices, faceGroups }, face, n, straightCap }).then(({ wall, straight }) => {
+    live.wallReady = kernel.call('wallBehind', { key, mesh: { positions, indices, faceGroups }, face, n, straightCap }).then(({ wall, deepest, straight }) => {
       live.wall = wall;
       live.straight = straight;
+      // A cut just past the wall would leave material behind part of the face: no way through.
+      live.uneven = deepest - wall > THROUGH_PAST;
       if (state.live === live && live.steps.preview < 0) showLivePreview(live);
     });
   }
@@ -1160,9 +1160,7 @@ function liveSet(live, value, dragging = false) {
   }
   // Held against a stop, a drag asks again and again for the same push.
   if (live.kind === 'pull' && !steps.busy && steps.preview == null) {
-    const stop = pullStop(live, value);
-    live.thin = stop.thin;
-    live.through = stop.through;
+    const stop = noteStop(live, pullStop(live, value));
     if (stop.target === steps.value) return;
   }
   steps.request(value);
@@ -1179,17 +1177,31 @@ function pullFloor(live) {
 // A push as deep as the wall behind, or deeper, goes through it: it opens a hole the face's shape,
 // cut a little past the far side and no further. Deeper than the floor but short of that, it
 // stops at the floor. Where going through fails (nothing would be left), only the floor is offered.
+// Where the far side is not level with the face (live.uneven), no cut opens a hole: a push that
+// far stops at the floor and says so (blocked), and the kernel is never asked.
 const THROUGH_PAST = 0.1; // millimeters
 function pullStop(live, value) {
   const floor = pullFloor(live);
-  if (value >= floor) return { target: value, thin: false, through: false };
-  if (!live.noThrough && value <= -live.wall + 1e-6) return { target: -(live.wall + THROUGH_PAST), thin: false, through: true };
-  return { target: floor, thin: true, through: false };
+  if (value >= floor) return { target: value, thin: false, through: false, blocked: false };
+  const deep = value <= -live.wall + 1e-6;
+  if (deep && live.uneven) return { target: floor, thin: true, through: false, blocked: true };
+  if (deep && !live.noThrough) return { target: -(live.wall + THROUGH_PAST), thin: false, through: true, blocked: false };
+  return { target: floor, thin: true, through: false, blocked: false };
+}
+
+// Keeps what a stop says on the live operation, for its label.
+function noteStop(live, stop) {
+  live.thin = stop.thin;
+  live.through = stop.through;
+  live.blocked = stop.blocked;
+  return stop;
 }
 
 const TOO_THIN = 'Too thin to print';
 const THROUGH = 'Through';
-const pullText = (live, value) => (live.thin ? TOO_THIN : live.through ? THROUGH : liveLabel(live, value));
+const NO_THROUGH = 'Cannot go through here';
+const stopText = (stop, live, value) => (stop.blocked ? NO_THROUGH : stop.thin ? TOO_THIN : stop.through ? THROUGH : liveLabel(live, value));
+const pullText = (live, value) => stopText(live, live, value);
 
 // What live.js asks of the app while a live operation's steps run.
 function liveHooks(live) {
@@ -1200,10 +1212,7 @@ function liveHooks(live) {
     async resolve(asked) {
       if (live.kind !== 'pull') return asked;
       if (asked < 0 && live.wall == null) await measurePullWall(live);
-      const stop = pullStop(live, asked);
-      live.thin = stop.thin;
-      live.through = stop.through;
-      return stop.target;
+      return noteStop(live, pullStop(live, asked)).target;
     },
     compute: (value) => kernel.call(...liveCall(live, value)),
     apply(value, mesh) {
@@ -1235,7 +1244,7 @@ function liveHooks(live) {
       }
       // Where going through fails, the push stops at the thinnest wall instead.
       if (live.through) {
-        Object.assign(live, { noThrough: true, through: false, thin: true });
+        Object.assign(live, { noThrough: true, through: false, thin: true, blocked: false });
         if (label.text) setLabel(TOO_THIN, null, true);
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
         return value;
@@ -1282,7 +1291,10 @@ function setLive(value) {
   if (!live) return;
   liveSet(live, value);
   liveCommit().then(() => {
-    if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
+    // A value held at a stop changes nothing, so the field is shown the value kept.
+    renderInspector();
+    if (live.blocked) toast(`${NO_THROUGH}: the solid behind this face is not the same depth all over.`);
+    else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
   });
 }
 
@@ -3260,8 +3272,8 @@ function opGesture(handle, start) {
       if (rounding) next = Math.max(0, next);
       if (next === value) return;
       value = next;
-      const { thin, through } = pullStop(live, next);
-      setLabel(thin ? TOO_THIN : through ? THROUGH : liveLabel(live, value), null, thin);
+      const stop = pullStop(live, next);
+      setLabel(stopText(stop, live, value), null, stop.thin);
       liveSet(live, value, true);
     },
     end() {

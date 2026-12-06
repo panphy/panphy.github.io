@@ -107,7 +107,9 @@ Entry point: `tools/panphy3d.html`.
   marks and cut-away shell (`syncPullSection` in `js/view.js`), and overhang marks are those
   of the solid before the drag (`unsupported(shown)`). The first inward push measures the wall
   in the worker; on a rod, the worker uses the CAD surface directions to tell the straight
-  extension's sides from the wall behind the cap.
+  extension's sides from the wall behind the cap. The measurement (`wallDepths` in
+  `js/geom.js`) also gives the deepest ray: where it is more than `THROUGH_PAST` beyond the
+  wall, as on a rod's end, Through is ruled out before the kernel is asked (`live.uneven`).
 - Drawing pulls and roundings follow the same rule (`previewsDrag` in `js/live.js`): slow from
   the start on a solid with spline surfaces or one in `slowShapes`, or once a step is slow. A
   drawing pull extrudes the drawing's filled areas as a prism (`previewExtrude` in

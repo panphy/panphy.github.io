@@ -865,16 +865,23 @@ export function faceBorder(mesh, plane, face) {
 // against its outward normal n, to where the ray leaves the object. Rays start inside each of
 // the face's triangles; Infinity when none of them meets the far side.
 export function wallBehind(mesh, face, n, parallel = null) {
+  return wallDepths(mesh, face, n, parallel).wall;
+}
+
+// The same rays' shortest (wall) and longest (deepest) way out. Where they differ, the far side
+// is not level with the face: a cut to just past the wall leaves material behind part of it, so
+// pushing through cannot open a hole (a rod's end, whose rim sits on the thread). A ray that
+// meets nothing, from rounding at a rim, does not count toward deepest.
+export function wallDepths(mesh, face, n, parallel = null) {
   const start = mesh.faceGroups[face * 2];
   const end = start + mesh.faceGroups[face * 2 + 1];
   const back = mul(n, -1);
   const corners = (t) => [0, 1, 2].map((k) => at(mesh.positions, mesh.indices[t * 3 + k]));
-  let best = Infinity;
   // All rays run in the same direction. Group their origins by position across that
   // direction so each triangle is tested only against rays that can actually reach it.
   const across = unit(cross(back, Math.abs(back[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
   const samples = [];
-  const sample = (from) => samples.push({ from, x: dot(from, across) });
+  const sample = (from) => samples.push({ from, x: dot(from, across), d: Infinity });
   // A face of many triangles is sampled, not cast from every one.
   const step = 3 * Math.max(1, Math.ceil((end - start) / 3 / 100));
   for (let i = start; i < end; i += step) {
@@ -914,11 +921,12 @@ export function wallBehind(mesh, face, n, parallel = null) {
         const v = dot(back, q) / det;
         if (v < -1e-6 || u + v > 1 + 1e-6) continue;
         const d = dot(e2, q) / det;
-        if (d > 1e-4 && d < best) best = d;
+        if (d > 1e-4 && d < samples[i].d) samples[i].d = d;
       }
     }
   }
-  return best;
+  const out = samples.map((sample) => sample.d).filter(Number.isFinite);
+  return out.length ? { wall: Math.min(...out), deepest: Math.max(...out) } : { wall: Infinity, deepest: Infinity };
 }
 
 // How far a straight-sided cap can move before it reaches a change in cross-section.
