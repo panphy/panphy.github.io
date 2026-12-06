@@ -51,14 +51,15 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
       start();
     },
 
-    // The gesture ended: build what the preview shows. Resolves when the work is done.
+    // The gesture ended: build what the preview shows, unless something was asked after it (a
+    // cancelled drag asks for where it started). Resolves when the work is done.
     release() {
-      if (steps.preview != null) steps.request(steps.preview);
+      if (steps.preview != null && previewSeq === seq) steps.request(steps.preview);
       return steps.idle();
     },
 
-    idle() {
-      return running || Promise.resolve();
+    async idle() {
+      while (running) await running;
     },
 
     // Nothing more is wanted, and nothing still on its way is shown.
@@ -80,6 +81,8 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     if (running) return;
     running = loop().finally(() => {
       running = null;
+      // A request made after the loop's last check, before this ran.
+      if (want && !closed) start();
     });
   }
 

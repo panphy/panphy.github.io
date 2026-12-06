@@ -189,3 +189,39 @@ test('going back to zero asks the kernel nothing and applies no result', async (
   assert.deepEqual(k.log.at(-2), ['apply', 0, null]);
   assert.equal(steps.value, 0);
 });
+
+test('a cancelled drag goes back to where it started, not to the preview', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.drag(5);
+  steps.request(0);
+  const done = steps.release();
+  await k.tick();
+  assert.equal(k.calls.length, 0);
+  await done;
+  assert.equal(steps.value, 0);
+  assert.equal(steps.preview, null);
+  assert.deepEqual(k.log, [['busy'], ['same', 0, true], ['idle']]);
+});
+
+test('a request made as the last step is applied still runs', async () => {
+  const k = fakeKernel();
+  let once = true;
+  const steps = createLiveSteps({
+    ...k.hooks,
+    apply(value, result) {
+      k.log.push(['apply', value, result]);
+      if (once) queueMicrotask(() => steps.request(9));
+      once = false;
+    }
+  });
+  steps.request(1);
+  await k.tick();
+  await k.answer();
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [9]);
+  const done = steps.idle();
+  await k.answer();
+  await done;
+  assert.equal(steps.value, 9);
+});
