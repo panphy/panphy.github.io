@@ -3131,14 +3131,16 @@ function startGesture(pos, event) {
   view.setHover(null);
   hoverKey = '';
   // With Pencil only, a finger never draws: its drag turns the view and its tap only selects.
-  // A palm is told from a finger by its size, where the browser gives one.
   if (pencilOnly && event.pointerType === 'touch') {
-    return { type: 'pending', start: pos, touch, shift: false, finger: true, at: performance.now(), palm: Math.max(event.width || 0, event.height || 0) > 45 };
+    const pending = { type: 'pending', start: pos, touch, shift: false, finger: true };
+    // A palm is told from a finger by its size, where the browser gives one.
+    if (Math.max(event.width || 0, event.height || 0) <= 45) restWatch(pending, event.pointerId);
+    return pending;
   }
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
-  return { type: 'pending', start: pos, touch, shift: event.shiftKey, held: heldFinger != null, rulerEnd, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
 }
 
 // A press that has started to move: drag the handle under it, slide the selected object, or look
@@ -3179,18 +3181,23 @@ function promote(pending) {
   return orbitGesture(pending.start, pending.shift);
 }
 
-// With Pencil only, a finger held still anywhere on the view works as Shift does: a tap with another
-// finger or with the pencil adds to the selection or takes from it. A finger down only a moment
-// before the next is the start of a pinch, and a palm is no finger.
-const FINGER_HOLD_MS = 250;
-const FINGER_LONG_MS = 500;
-let heldFinger = null; // the finger held for the pencil's taps
-let fingerTap = null; // a second finger down beside a held one, which may be a tap: { id, start, at, holder, from }
-const holdGesture = () => ({ type: 'hold', move() {}, end() {}, cancel() {} });
-function fingerHeld() {
-  if (!pencilOnly || !gesture || pointers.size !== 1) return false;
-  if (gesture.type === 'hold') return true;
-  return gesture.type === 'pending' && gesture.finger && !gesture.palm && performance.now() - gesture.at > FINGER_HOLD_MS;
+// With Pencil only, a finger resting still anywhere on the view turns Select several on until it
+// is lifted, so that taps with the pencil or another finger add to the selection. The resting
+// finger then takes no further part: it neither turns the view nor joins a pinch, and lifting it
+// is no tap.
+const REST_MS = 400;
+let restTimer = 0;
+let resting = null; // { id, multi }: the resting finger, and whether Select several was on before
+function restWatch(pending, id) {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => {
+    if (gesture !== pending || pointers.size !== 1 || !pointers.has(id)) return;
+    pointers.delete(id);
+    gesture = null;
+    resting = { id, multi: state.multi };
+    state.multi = true;
+    updateChrome();
+  }, REST_MS);
 }
 
 function cancelGesture() {
@@ -3204,10 +3211,7 @@ canvas.addEventListener('pointerdown', (event) => {
   // A pen draws alone: a palm resting on the screen neither joins it as a pinch nor draws before it.
   const pen = (id) => pointerKinds.get(id) === 'pen';
   if (event.pointerType === 'touch' && [...pointers.keys()].some(pen)) return;
-  const holding = fingerHeld();
-  const holder = holding ? [...pointers.entries()][0] : null;
   if (event.pointerType === 'pen' && pointers.size) {
-    if (holding) heldFinger = holder[0];
     cancelGesture();
     pointers.clear();
   }
@@ -3222,7 +3226,6 @@ canvas.addEventListener('pointerdown', (event) => {
   const pos = local(event);
   pointers.set(event.pointerId, pos);
   if (pointers.size === 2) {
-    fingerTap = holding && event.pointerType === 'touch' ? { id: event.pointerId, start: pos, at: performance.now(), holder: holder[0], from: holder[1] } : null;
     cancelGesture();
     gesture = pinchGesture();
   } else if (pointers.size === 1) {
@@ -3240,10 +3243,6 @@ canvas.addEventListener('pointermove', (event) => {
   const pos = local(event);
   pointers.set(event.pointerId, pos);
   if (!gesture) return;
-  if (fingerTap) {
-    const from = event.pointerId === fingerTap.id ? fingerTap.start : event.pointerId === fingerTap.holder ? fingerTap.from : null;
-    if (from && Math.hypot(pos.x - from.x, pos.y - from.y) >= 9) fingerTap = null;
-  }
   if (gesture.type === 'pinch') return void gesture.move();
   if (pointers.size > 1) return;
   if (gesture.type === 'pending') {
@@ -3255,20 +3254,16 @@ canvas.addEventListener('pointermove', (event) => {
 
 function release(event, cancelled) {
   pointerKinds.delete(event.pointerId);
-  if (event.pointerId === heldFinger) heldFinger = null;
+  if (resting && event.pointerId === resting.id) {
+    state.multi = resting.multi;
+    resting = null;
+    updateChrome();
+  }
   if (!pointers.delete(event.pointerId)) return;
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   if (!gesture) return;
   if (gesture.type === 'pinch' || cancelled) {
-    // A quick tap beside a held finger adds to the selection, and the finger stays held for more.
-    const tapped = !cancelled && fingerTap && fingerTap.id === event.pointerId && pointers.size === 1 && performance.now() - fingerTap.at < 400 ? fingerTap.start : null;
-    fingerTap = null;
     cancelGesture();
-    if (tapped) {
-      gesture = holdGesture();
-      tap(tapped, true, true, true);
-      return;
-    }
     // A finger still down after a pinch must not start dragging things.
     if (pointers.size) gesture = idleGesture();
     return;
@@ -3276,10 +3271,8 @@ function release(event, cancelled) {
   if (pointers.size) return;
   const done = gesture;
   gesture = null;
-  if (done.type !== 'pending') return void done.end();
-  // A finger held still and lifted is no tap: it may have been held to add to the selection.
-  if (done.finger && performance.now() - done.at > FINGER_LONG_MS) return;
-  tap(done.start, done.touch, done.shift || done.held, done.finger);
+  if (done.type === 'pending') tap(done.start, done.touch, done.shift, done.finger);
+  else done.end();
 }
 canvas.addEventListener('pointerup', (event) => release(event, false));
 canvas.addEventListener('pointercancel', (event) => release(event, true));
