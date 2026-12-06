@@ -4600,7 +4600,7 @@ function bodyCards(id) {
     const counted = (name) => name === 'sides' || name === 'turns';
     // A coil's length is its pitch times its turns: typing one changes the turns.
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
-      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', value / get().prim.p.pitch) });
+      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / get().prim.p.pitch))) });
     size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => numField({
       label: text,
       ...(title ? { title } : {}),
