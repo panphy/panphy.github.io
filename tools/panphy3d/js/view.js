@@ -417,8 +417,6 @@ export function createView(canvas) {
     invalidate();
   }
 
-  const idOf = (body) => body.mesh.userData.id;
-
   // Shows the bodies under a transform while they are being dragged (null ends the preview).
   function previewTransform(ids, matrix) {
     for (const [id, body] of bodies) {
@@ -427,9 +425,9 @@ export function createView(canvas) {
       body.group.matrixWorldNeedsUpdate = true;
     }
     // Faces that come to share a plane as an object moves are stepped apart as they are at rest.
-    const shown = [...bodies.values()].sort((a, b) => a.order - b.order);
-    const { levels, shared } = sharedFaces(shown.map((body) => ({ payload: body.payload, matrix: matrix && ids.includes(idOf(body)) ? matrix : null })));
-    shown.forEach((body, index) => stepBack(body, levels[index], shared[index]));
+    const shown = [...bodies].sort(([, a], [, b]) => a.order - b.order);
+    const { levels, shared } = sharedFaces(shown.map(([id, body]) => ({ payload: body.payload, matrix: matrix && ids.includes(id) ? matrix : null })));
+    shown.forEach(([, body], index) => stepBack(body, levels[index], shared[index]));
     if (section) {
       placeFrame();
       emphasizeFrame(Boolean(matrix));
@@ -463,24 +461,26 @@ export function createView(canvas) {
     mat.sectionFrame.linewidth = on ? 2.4 : 1.6;
   }
   function placeFrame() {
-    const box = new THREE.Box3();
-    for (const body of bodies.values()) {
-      const geometry = body.mesh.geometry;
-      if (!geometry.attributes.position) continue;
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      box.union(geometry.boundingBox.clone().applyMatrix4(body.group.matrix));
-    }
-    cutFrame.visible = Boolean(section) && !box.isEmpty();
+    cutFrame.visible = Boolean(section) && bodies.size > 0;
     if (!cutFrame.visible) return;
+    // The box around the model as it is shown, dragged objects where they are dragged to.
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const body of bodies.values()) {
+      const moved = movedBox(body.payload.bbox, body.group.matrix);
+      for (let k = 0; k < 3; k++) {
+        box[k] = Math.min(box[k], moved[k]);
+        box[k + 3] = Math.max(box[k + 3], moved[k + 3]);
+      }
+    }
     const { axis, at } = section;
     const [u, v] = [0, 1, 2].filter((i) => i !== axis);
-    const extent = Math.max(box.max.getComponent(u) - box.min.getComponent(u), box.max.getComponent(v) - box.min.getComponent(v));
+    const extent = Math.max(box[u + 3] - box[u], box[v + 3] - box[v]);
     const margin = Math.max(4, extent * 0.08);
-    const lowU = box.min.getComponent(u) - margin;
-    const highU = box.max.getComponent(u) + margin;
+    const lowU = box[u] - margin;
+    const highU = box[u + 3] + margin;
     // A frame across the bed stops at the bed, unless the model goes below it.
-    const lowV = v === 2 ? Math.min(box.min.z, Math.max(0, box.min.z - margin)) : box.min.getComponent(v) - margin;
-    const highV = box.max.getComponent(v) + margin;
+    const lowV = v === 2 ? Math.min(box[2], Math.max(0, box[2] - margin)) : box[v] - margin;
+    const highV = box[v + 3] + margin;
     const corner = (a, b) => {
       const point = [0, 0, 0];
       point[axis] = at;

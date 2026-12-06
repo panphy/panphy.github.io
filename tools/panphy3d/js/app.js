@@ -3131,12 +3131,7 @@ function startGesture(pos, event) {
   view.setHover(null);
   hoverKey = '';
   // With Pencil only, a finger never draws: its drag turns the view and its tap only selects.
-  if (pencilOnly && event.pointerType === 'touch') {
-    const pending = { type: 'pending', start: pos, touch, shift: false, finger: true };
-    // A palm is told from a finger by its size, where the browser gives one.
-    if (Math.max(event.width || 0, event.height || 0) <= 45) restWatch(pending, event.pointerId);
-    return pending;
-  }
+  if (pencilOnly && event.pointerType === 'touch') return { type: 'pending', start: pos, touch, shift: false, finger: true };
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
@@ -3181,41 +3176,6 @@ function promote(pending) {
   return orbitGesture(pending.start, pending.shift);
 }
 
-// With Pencil only, a finger resting still anywhere on the view turns Select several on until it
-// is lifted, so that taps with the pencil or another finger add to the selection. The resting
-// finger then takes no further part: it neither turns the view nor joins a pinch, and lifting it
-// is no tap.
-const REST_MS = 400;
-let restTimer = 0;
-let resting = null; // { id, multi }: the resting finger, and whether Select several was on before
-// iPadOS can cancel a resting finger as a palm when the pencil lands, or end it just before, and
-// says nothing when it really lifts. A rest that ends so stays on (kept) until a finger next
-// touches the view; one that ends a moment before the pencil lands is kept too.
-const REST_END_MS = 150;
-let kept = null;
-let restEnding = null; // { rest, timer }: a rest just ended, unless the pencil lands now
-function restOff(rest) {
-  state.multi = rest.multi;
-  updateChrome();
-}
-function restEnd(cancelled) {
-  const rest = resting;
-  resting = null;
-  if (cancelled || [...pointerKinds.values()].includes('pen')) return void (kept = rest);
-  restEnding = { rest, timer: setTimeout(() => { restEnding = null; restOff(rest); }, REST_END_MS) };
-}
-function restWatch(pending, id) {
-  clearTimeout(restTimer);
-  restTimer = setTimeout(() => {
-    if (gesture !== pending || pointers.size !== 1 || !pointers.has(id)) return;
-    pointers.delete(id);
-    gesture = null;
-    resting = { id, multi: state.multi };
-    state.multi = true;
-    updateChrome();
-  }, REST_MS);
-}
-
 function cancelGesture() {
   if (gesture && gesture.cancel) gesture.cancel();
   gesture = null;
@@ -3227,15 +3187,6 @@ canvas.addEventListener('pointerdown', (event) => {
   // A pen draws alone: a palm resting on the screen neither joins it as a pinch nor draws before it.
   const pen = (id) => pointerKinds.get(id) === 'pen';
   if (event.pointerType === 'touch' && [...pointers.keys()].some(pen)) return;
-  if (event.pointerType === 'pen' && restEnding) {
-    clearTimeout(restEnding.timer);
-    kept = restEnding.rest;
-    restEnding = null;
-  }
-  if (event.pointerType === 'touch' && kept) {
-    restOff(kept);
-    kept = null;
-  }
   if (event.pointerType === 'pen' && pointers.size) {
     cancelGesture();
     pointers.clear();
@@ -3279,7 +3230,6 @@ canvas.addEventListener('pointermove', (event) => {
 
 function release(event, cancelled) {
   pointerKinds.delete(event.pointerId);
-  if (resting && event.pointerId === resting.id) restEnd(cancelled);
   if (!pointers.delete(event.pointerId)) return;
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   if (!gesture) return;
@@ -5491,7 +5441,6 @@ function wireToolbar() {
   $('btn-undo').addEventListener('click', () => step(-1));
   $('btn-redo').addEventListener('click', () => step(1));
   $('btn-multi').addEventListener('click', () => {
-    kept = null;
     state.multi = !state.multi;
     updateChrome();
   });
