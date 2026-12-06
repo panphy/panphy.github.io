@@ -486,7 +486,7 @@ export function createView(canvas) {
     const normal = new THREE.Vector3().setComponent(axis, high ? 1 : -1);
     // The cut sits a hair inside the half that stays, so that a face lying in its plane is cut
     // away whole rather than speckled, and the cut face shows there evenly.
-    cut.set(normal, (high ? -at : at) - 1e-3);
+    cut.set(normal, (high ? -at : at) - 0.01);
     away.copy(cut).negate();
     mat.ghostEdge.clippingPlanes = [away];
     const marks = (side, op) => new THREE.MeshBasicMaterial({ side, depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true,
@@ -508,6 +508,9 @@ export function createView(canvas) {
       body.ghost = [shell, edges];
       body.group.add(shell, edges);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1e4, 1e4), new THREE.MeshStandardMaterial({ color: new THREE.Color(body.color).multiplyScalar(0.72), roughness: 0.9, metalness: 0,
+        // Set back a little in depth, so that the faint cut-away half, whose faces can lie in the
+        // same plane, is drawn over it evenly from every angle.
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
         side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
         stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }));
       sheet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
