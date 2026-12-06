@@ -1663,10 +1663,19 @@ function separateSketch(id) {
   });
 }
 
+// Subtract cuts from the object that all the others overlap, the first picked of them if several
+// do, so cutters made with Repeat and picked before the object still cut it. Else the first picked.
+function cutFrom(ids) {
+  const boxes = ids.map((id) => meshOf(body(id)).bbox);
+  const meet = (a, c) => [0, 1, 2].every((i) => a[i] < c[i + 3] && c[i] < a[i + 3]);
+  const k = boxes.findIndex((box, i) => boxes.every((other, j) => i === j || meet(box, other)));
+  return k > 0 ? [ids[k], ...ids.filter((_, i) => i !== k)] : ids;
+}
+
 // Merge, Subtract and Intersect act on what is selected: two objects or more, or two drawings or more.
 function boolButton(kind) {
-  const ids = selectedIds();
-  if (ids.length >= 2) combine(kind, ids);
+  const ids = selectedIds().filter(body);
+  if (ids.length >= 2) combine(kind, kind === 'subtract' ? cutFrom(ids) : ids);
   else if (state.sel.type === 'sketches') combineSketches(kind, state.sel.ids);
 }
 
@@ -1740,6 +1749,7 @@ function mirrorCopies(ids, axis) {
 // Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
 // sides (1), within the box around them all.
 function alignBodies(ids, axis, at) {
+  if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   const target = box[i] + at * (box[i + 3] - box[i]);
@@ -2119,6 +2129,9 @@ function targetAt(x, y, touch, additive) {
   const edge = edged != null && view.pickEdge(x, y, edged, touch ? 16 : 9);
   if (edge) return { type: 'edge', id: edged, edge: edge.edge };
   if (focus != null && hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
+  // Added to selected objects, an object wins over a drawing on it, and the other way round.
+  if (additive && hit && s.type === 'bodies') return { type: 'body', id: hit.id };
+  if (additive && sketch && (s.type === 'sketch' || s.type === 'sketches')) return { type: 'sketch', id: sketch.id };
   if (sketch && !(hit && hit.distance < sketch.distance - 0.1)) return { type: 'sketch', id: sketch.id };
   if (hit) return { type: 'body', id: hit.id };
   return NONE;
@@ -2135,7 +2148,9 @@ function tap(pos, touch, shift, finger = false) {
   if (finger && ['rect', 'circle', 'ellipse', 'poly', 'free', 'revolve'].includes(drawTool())) return undefined;
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
-  if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut) {
+  // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
+  const adding = state.tool === 'select' && (shift || state.multi);
+  if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut && !adding) {
     if (rulerEndAt(pos, touch)) return undefined;
     const r = rulerAt(pos, touch);
     if (r) return void selectRuler(r.id);
@@ -2185,7 +2200,8 @@ function tap(pos, touch, shift, finger = false) {
     state.sel = same ? { type: 'bodies', ids: [b.id] } : faceSel(b, target.hit);
   } else if (target.type === 'body') {
     if (additive) {
-      const ids = selectedIds();
+      // With a face of an object selected, that object is one of those selected.
+      const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
       const next = ids.includes(target.id) ? ids.filter((id) => id !== target.id) : [...ids, target.id];
       state.sel = next.length ? { type: 'bodies', ids: next } : NONE;
     } else state.sel = { type: 'bodies', ids: [target.id] };
@@ -3346,27 +3362,60 @@ function rulerPoint(x, y, touch) {
     const front = view.pick(at.x, at.y);
     return !front || front.distance > eye.distanceTo(p) - (view.wpp(p) * 4 + 0.05);
   };
-  let best = null;
-  for (const b of state.doc.bodies) {
-    for (const snap of G.snapPoints(meshOf(b))) {
-      const p = V(snap.p);
-      const at = view.toScreen(p);
-      const d = Math.hypot(at.x - x, at.y - y);
-      if (at.behind || d > reach || (best && d >= best.d) || !seen(p, at)) continue;
-      best = { d, point: { p: snap.p, kind: snap.kind, bodyId: b.id } };
+  // The object under the pointer comes first, so a point beside a narrow gap stays on the side tapped.
+  const under = hit ? state.doc.bodies.filter((b) => b.id === hit.id) : [];
+  const near = (list) => {
+    let best = null;
+    for (const b of list) {
+      for (const snap of G.snapPoints(meshOf(b))) {
+        const p = V(snap.p);
+        const at = view.toScreen(p);
+        const d = Math.hypot(at.x - x, at.y - y);
+        if (at.behind || d > reach || (best && d >= best.d) || !seen(p, at)) continue;
+        best = { d, point: { p: snap.p, kind: snap.kind, bodyId: b.id } };
+      }
     }
-  }
-  if (best) return best.point;
-  for (const b of state.doc.bodies) {
-    const edge = view.pickEdge(x, y, b.id, reach * 0.75);
-    if (edge && (!best || edge.d < best.d)) best = { d: edge.d, point: { p: edge.point.toArray(), kind: 'edge', bodyId: b.id, edge: edge.edge } };
-  }
-  if (best) return best.point;
-  if (hit) return { p: hit.point.toArray(), kind: 'face', bodyId: hit.id, face: hit.face, planar: hit.planar };
+    if (best) return best.point;
+    for (const b of list) {
+      const edge = view.pickEdge(x, y, b.id, reach * 0.75);
+      if (edge && (!best || edge.d < best.d)) best = { d: edge.d, point: { p: edge.point.toArray(), kind: 'edge', bodyId: b.id, edge: edge.edge } };
+    }
+    return best && best.point;
+  };
+  const found = (under.length && near(under)) || (hit ? null : near(state.doc.bodies));
+  if (found) return found;
+  if (hit) return { p: hit.point.toArray(), kind: 'face', bodyId: hit.id, face: hit.face, planar: hit.planar, n: hit.normal.toArray() };
   const bed = view.planePoint(x, y, V([0, 0, 0]), V([0, 0, 1]));
   const { w, d } = state.doc.bed;
-  if (bed && eye.z > 0 && Math.abs(bed.x) <= w / 2 && Math.abs(bed.y) <= d / 2) return { p: bed.toArray(), kind: 'bed' };
+  if (bed && eye.z > 0 && Math.abs(bed.x) <= w / 2 && Math.abs(bed.y) <= d / 2) return { p: bed.toArray(), kind: 'bed', n: [0, 0, 1] };
   return null;
+}
+
+// A measurement from a flat face reads straight across: an end on a face parallel to it, or close
+// on the screen to straight out from it, is put straight out from it, so a gap or a thickness
+// tapped a little off square still reads true. Either end can be the flat one. Corners, middles
+// and centers stay where they snapped.
+const flatEnd = (point) => Boolean(point && point.n && (point.kind === 'bed' || (point.kind === 'face' && point.planar)));
+function across(fixed, point, touch) {
+  if (!fixed || !point || !['face', 'edge', 'bed'].includes(point.kind)) return point;
+  const reach = touch ? 24 : 12;
+  const { sub, add, mul, dot } = G.vec;
+  const close = (p) => {
+    const at = view.toScreen(V(p));
+    const was = view.toScreen(V(point.p));
+    return !at.behind && Math.hypot(at.x - was.x, at.y - was.y) <= reach;
+  };
+  if (flatEnd(fixed)) {
+    const n = fixed.n;
+    const p = add(fixed.p, mul(n, dot(sub(point.p, fixed.p), n)));
+    if ((flatEnd(point) && Math.abs(dot(n, point.n)) > 0.9998) || close(p)) return { ...point, p };
+  }
+  if (flatEnd(point)) {
+    const n = point.n;
+    const p = sub(fixed.p, mul(n, dot(sub(fixed.p, point.p), n)));
+    if (close(p)) return { ...point, p };
+  }
+  return point;
 }
 
 // The end of the selected measurement under (x, y), to be dragged: 'a', 'b' or null.
@@ -3439,9 +3488,9 @@ function keepRuler(r) {
 // A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
 // first shows its size until the second point is tapped.
 function rulerTap(pos, touch) {
-  const point = rulerPoint(pos.x, pos.y, touch);
-  if (!point) return;
   const r = state.ruler;
+  const point = across(r && r.a, rulerPoint(pos.x, pos.y, touch), touch);
+  if (!point) return;
   if (r) {
     if (!apart(point, r.a)) return;
     r.b = point;
@@ -3465,7 +3514,7 @@ function rulerDragGesture(pending) {
   return {
     type: 'ruler',
     move(pos) {
-      rulerShown = rulerPoint(pos.x, pos.y, pending.touch);
+      rulerShown = across(a, rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
       showRuler();
     },
     end() {
@@ -3494,7 +3543,7 @@ function rulerEndGesture(pending) {
   return {
     type: 'ruler',
     move(pos) {
-      const point = rulerPoint(pos.x, pos.y, pending.touch);
+      const point = across(r[other], rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
       if (point && apart(point, r[other])) r[end] = point;
       showRuler();
     },
@@ -3529,7 +3578,7 @@ function rulerSize(r) {
 let rulerShown = null; // the point the pointer is over, with a measurement waiting for its second point
 
 function rulerHover(pos) {
-  rulerShown = pos ? rulerPoint(pos.x, pos.y, false) : null;
+  rulerShown = pos ? across(state.ruler && state.ruler.a, rulerPoint(pos.x, pos.y, false), false) : null;
   showRuler();
 }
 
@@ -4664,8 +4713,7 @@ function inspectorCards() {
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.doc.name, set: setModelName }),
-      readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]])),
-    objectsCard()
+      readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]]))
   ];
 }
 
@@ -4827,18 +4875,25 @@ function sketchCards(id) {
 }
 
 // Every object, each a button that selects it (one inside another cannot be tapped), with what
-// would stop it printing as placed. Hidden on an empty bed.
+// would stop it printing as placed. It stays under whatever is selected, so that with Select
+// several or Shift an object can be added or taken out from here too. Hidden on an empty bed.
 function objectsCard() {
   const list = h('ul', { class: 'issue-list' });
   const section = card('Objects', list);
   const sync = () => {
     const issues = printIssues();
+    const chosen = selectedIds();
     section.hidden = !state.doc.bodies.length;
     list.replaceChildren(...state.doc.bodies.map((b) => {
       const { id } = b;
       const text = issues.get(id);
-      const button = h('button', { type: 'button', class: 'issue' }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
-      button.addEventListener('click', () => select({ type: 'bodies', ids: [id] }));
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(id)) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
+      button.addEventListener('click', (event) => {
+        if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids: [id] });
+        const ids = selectedIds();
+        const next = ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
+        return select(next.length ? { type: 'bodies', ids: next } : NONE);
+      });
       return h('li', {}, button);
     }));
   };
@@ -4864,7 +4919,7 @@ function renderInspector() {
   }
   inspectorKey = key;
   syncs = [];
-  $('inspector-body').replaceChildren(...inspectorCards());
+  $('inspector-body').replaceChildren(...inspectorCards(), objectsCard());
   for (const sync of syncs) sync();
 }
 
@@ -5302,16 +5357,21 @@ function exportModel(kind) {
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings']];
-// Returns whether a menu was open.
-function closeMenus() {
+// Returns whether a menu was open. keep: whether a menu stays open, given its element.
+function closeMenus(keep = () => false) {
   let was = false;
   for (const [button, menu] of MENUS) {
-    was ||= !$(menu).hidden;
+    if ($(menu).hidden || keep($(menu))) continue;
+    was = true;
     $(menu).hidden = true;
     $(button).setAttribute('aria-expanded', 'false');
   }
   return was;
 }
+
+// The Align and Turn panels act on the selection again and again, so they stay open while objects
+// are picked on the model.
+const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid, .turn-axes'));
 
 function wireMenus() {
   const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
@@ -5336,7 +5396,7 @@ function wireMenus() {
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
-    if (!inside('.menu-wrap')) closeMenus();
+    if (!inside('.menu-wrap')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
     if (!inside('#numpad, #dims, #dists')) numpad.close();
   });
   $('menu-file').addEventListener('click', (event) => {
@@ -5515,6 +5575,8 @@ async function start() {
         state.history = [state.doc];
         state.at = 0;
         if (state.doc.bodies.length) view.fit(modelBox(), false);
+        // Said, so the model is not taken for a sample: New model starts a blank one.
+        if (state.doc.bodies.length || state.doc.sketches.length) toast('Your model from last time is back. New model starts a blank one.');
       } catch { /* an unreadable autosave is dropped */ }
     });
   }

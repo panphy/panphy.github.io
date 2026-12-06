@@ -763,13 +763,25 @@ export function createView(canvas) {
   }
 
   // Zooms about the screen point (x, y), which stays put.
+  // Zooming keeps what is under the pointer where it is: the model's surface there or, in a
+  // section, the cut face seen into a solid; else the depth of the point the view turns about.
+  function zoomAnchor(x, y) {
+    const hit = pick(x, y);
+    const line = ray(x, y);
+    if (hit && section && hit.normal.dot(line.direction) > 0) {
+      const inCut = line.intersectPlane(cut, new THREE.Vector3());
+      if (inCut) return inCut;
+    }
+    if (hit) return hit.point;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    return line.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(forward, cam.target), new THREE.Vector3());
+  }
+
   function zoomAt(factor, x, y) {
     cancelTween();
     const next = Math.max(4, Math.min(6000, cam.dist * factor));
     const applied = next / cam.dist;
-    const forward = camera.getWorldDirection(new THREE.Vector3());
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, cam.target);
-    const anchor = ray(x, y).intersectPlane(plane, new THREE.Vector3());
+    const anchor = zoomAnchor(x, y);
     if (anchor) cam.target.lerp(anchor, 1 - applied);
     cam.dist = next;
     invalidate();
