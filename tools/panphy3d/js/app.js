@@ -1034,7 +1034,11 @@ function liveCall(live, value) {
 
 function liveDoc(live, mesh) {
   const base = live.base;
-  if (!mesh) return base;
+  if (!mesh) {
+    // A drawing's taper changed while it was pulled is kept when it goes back down to nothing.
+    const sketch = live.kind === 'extrude' && !base.sketches.includes(live.sketch) ? live.sketch : null;
+    return sketch ? { ...base, sketches: base.sketches.map((k) => (k.id === sketch.id ? sketch : k)) } : base;
+  }
   if (live.kind !== 'extrude') return withBody(base, live.bodyId, { key: mesh.key, prim: null });
   const sketches = base.sketches.filter((k) => k.id !== live.sketch.id);
   if (!live.isNew) return { ...withBody(base, live.bodyId, { key: mesh.key, prim: null }), sketches };
@@ -1127,7 +1131,7 @@ async function pump(live) {
 
 // Writes the live result into the history: one undo step, however often it is adjusted.
 function settle(live) {
-  if (live.value === 0) {
+  if (live.value === 0 && state.doc === live.base) {
     if (live.at !== null) {
       state.history.splice(live.at, 1);
       state.at = live.at - 1;
@@ -1504,10 +1508,12 @@ function stretchBody(id, axis, size) {
 }
 
 // A changed solid has no dimensions of its own left, so it scales as a whole.
-function scaleBody(id, k) {
+// k is the factor, or gives it for the object as it is when the command runs.
+function scaleBody(id, by) {
   return run(async () => {
     endLive();
     const b = body(id);
+    const k = b && (typeof by === 'function' ? by(b) : by);
     if (!b || !(k > 0)) return;
     failText = 'This object cannot be made that size.';
     const box = meshOf(b).bbox;
@@ -3082,7 +3088,8 @@ function opGesture(handle, start) {
       if (next === value) return;
       value = next;
       const live = beginLive();
-      const { thin, through } = live ? pullStop(live, next) : {};
+      if (!live) return;
+      const { thin, through } = pullStop(live, next);
       setLabel(thin ? TOO_THIN : through ? THROUGH : liveLabel(live, value), null, thin);
       liveSet(value);
     },
@@ -3786,7 +3793,12 @@ async function fontChosen(file) {
   if (file.size > FONT_LIMIT) return void toast('That font file is too large (the limit is 10 MB).');
   const data = await file.arrayBuffer();
   let name = file.name.replace(/\.(ttf|otf|woff)$/i, '').trim().slice(0, 40) || 'Font';
-  if (fonts.includes(name) || builtInFont(name)) name = `${name} ${fonts.length + 2}`;
+  const taken = (one) => fonts.includes(one) || builtInFont(one);
+  if (taken(name)) {
+    let n = 2;
+    while (taken(`${name} ${n}`)) n++;
+    name = `${name} ${n}`;
+  }
   const added = await addFont(name, data.slice(0));
   if (!added) return void toast('That file is not a font this app can read. Use a TTF, OTF or WOFF file.');
   const stored = await fontStore.load();
@@ -3978,7 +3990,11 @@ function drawTurnPanel(root = $('menu-turn')) {
         h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()));
       button.addEventListener('click', () => {
         const ids = selectedIds();
-        if (ids.length && turnAngle) transformBodies(ids, turnAbout(centerOf(ids), AXES[axis], turnAngle));
+        if (!ids.length || !turnAngle) return;
+        // About the middle of the objects when the turn runs, after any turn before it.
+        const angle = turnAngle;
+        let matrix = null;
+        transformEach(ids, () => (matrix = matrix || turnAbout(centerOf(ids), AXES[axis], angle)));
       });
       axes.append(button);
     }
@@ -4509,7 +4525,7 @@ function bodyCards(id) {
   const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
     label: text, min: 0.1, max: 2000,
     get: () => ownSizes(get())[axis],
-    set: (value) => (sizesLinked ? scaleBody(id, value / ownSizes(get())[axis]) : stretchBody(id, axis, value))
+    set: (value) => (sizesLinked ? scaleBody(id, (b) => value / ownSizes(b)[axis]) : stretchBody(id, axis, value))
   }));
   if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
@@ -4539,13 +4555,13 @@ function bodyCards(id) {
     size = linkedCard(scaleFields());
   }
 
-  const moveTo = (axis, value) => {
-    const k = box();
-    const now = axis === 2 ? k[2] : (k[axis] + k[axis + 3]) / 2;
+  // Measured from where the object is when the move runs, after any command before it.
+  const moveTo = (axis, value) => transformEach([id], (b) => {
+    const k = meshOf(b).bbox;
     const d = [0, 0, 0];
-    d[axis] = value - now;
-    transformBodies([id], translation(...d));
-  };
+    d[axis] = value - (axis === 2 ? k[2] : (k[axis] + k[axis + 3]) / 2);
+    return translation(...d);
+  });
   const onBed = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('drop')}<span>Place on the bed</span>` });
   onBed.addEventListener('click', dropToBed);
   const issue = h('p', { class: 'print-issue', role: 'status' });
@@ -5174,8 +5190,8 @@ function cleanModel(data) {
 
 async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
-  clearRulers();
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
+  clearRulers(); // only once the file has opened
   const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
@@ -5223,6 +5239,8 @@ function openFile(file) {
     endLive();
     try {
       await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
+      // An outline half drawn on the old model goes with it.
+      setTool('select', false);
       fitView();
     } catch {
       toast('That file could not be opened as a PanPhy3D model.');
