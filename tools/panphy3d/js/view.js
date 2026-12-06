@@ -484,7 +484,9 @@ export function createView(canvas) {
     // The far half of the model stays for a cut from front to back, the near (or lower) half otherwise.
     const high = (axis === 1) !== Boolean(flip);
     const normal = new THREE.Vector3().setComponent(axis, high ? 1 : -1);
-    cut.set(normal, high ? -at : at);
+    // The cut sits a hair inside the half that stays, so that a face lying in its plane is cut
+    // away whole rather than speckled, and the cut face shows there evenly.
+    cut.set(normal, (high ? -at : at) - 1e-3);
     away.copy(cut).negate();
     mat.ghostEdge.clippingPlanes = [away];
     const marks = (side, op) => new THREE.MeshBasicMaterial({ side, depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true,
