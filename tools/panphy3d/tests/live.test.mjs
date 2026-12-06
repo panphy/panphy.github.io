@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SLOW_STEP_MS, createLiveSteps } from '../js/live.js';
+import { SLOW_STEP_MS, createLiveSteps, previewsDrag } from '../js/live.js';
 
 // A kernel whose answers arrive only when a test says so.
 function fakeKernel({ resolve = (v) => v } = {}) {
@@ -224,4 +224,17 @@ test('a request made as the last step is applied still runs', async () => {
   await k.answer();
   await done;
   assert.equal(steps.value, 9);
+});
+
+test('which drags preview: a slow operation, a rod end pulled out, never a leaning drawing', () => {
+  assert.equal(previewsDrag({ kind: 'pull', slow: false }, 3), false);
+  assert.equal(previewsDrag({ kind: 'pull', slow: true }, -3), true);
+  assert.equal(previewsDrag({ kind: 'pull', slow: false, cap: true }, 3), true);
+  assert.equal(previewsDrag({ kind: 'pull', slow: false, cap: true }, -3), false);
+  assert.equal(previewsDrag({ kind: 'extrude', slow: true }, 5), true);
+  assert.equal(previewsDrag({ kind: 'extrude', slow: true, taper: 10 }, 5), false);
+  assert.equal(previewsDrag({ kind: 'extrude', slow: true, twist: 90 }, 5), false);
+  assert.equal(previewsDrag({ kind: 'extrude', slow: false }, 5), false);
+  assert.equal(previewsDrag({ kind: 'fillet', slow: true }, 1), true);
+  assert.equal(previewsDrag({ kind: 'fillet', slow: false }, 1), false);
 });

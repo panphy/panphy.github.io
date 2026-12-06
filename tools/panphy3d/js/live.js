@@ -9,6 +9,15 @@
 
 export const SLOW_STEP_MS = 150; // a kernel step this slow switches the drag to the preview
 
+// Whether a drag step shows a preview instead of asking the kernel: once the operation is slow,
+// and for a threaded rod's end pulled out from the start. A drawing with taper or twist does not
+// pull straight, so no prism shows it, and it is built at each step.
+export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0 }, value) {
+  if (kind === 'pull') return slow || (cap && value >= 0);
+  if (kind === 'extrude') return slow && !taper && !twist;
+  return slow;
+}
+
 /* hooks:
    resolve(value)       → the value to build (a pull stops at a thin wall), awaited; may throw
    compute(value)       → the kernel's result for that value

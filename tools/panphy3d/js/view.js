@@ -848,6 +848,63 @@ export function createView(canvas) {
     return { group, fill };
   }
 
+  // A drawing pulled over a slow solid: its filled areas as a prism of unit height in its plane,
+  // stretched along the plane's normal as it is dragged, as previewPull does for a face. Solid
+  // (color) where the pull makes or adds to a solid, an outline where it cuts into one or the
+  // view is sectioned (the prism has no body to close it off).
+  let extrudePreview = null;
+  function makeExtrudePreview(sketch, color) {
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    const parts = partsOf(sketch).filter((part) => part.outer.length >= 3);
+    const shapes = parts.map((part) => {
+      const shape = new THREE.Shape(part.outer.map((p) => new THREE.Vector2(p[0], p[1])));
+      shape.holes = part.holes.map((hole) => new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], p[1]))));
+      return shape;
+    });
+    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(shapes, { depth: 1, bevelEnabled: false, curveSegments: 1 }), material);
+    // Each loop at both ends, and an upright edge only where the outline turns a corner.
+    const lines = [];
+    for (const loop of parts.flatMap((part) => [part.outer, ...part.holes])) {
+      for (let i = 0; i < loop.length; i++) {
+        const [a, b, c] = [loop[(i + loop.length - 1) % loop.length], loop[i], loop[(i + 1) % loop.length]];
+        lines.push(b[0], b[1], 0, c[0], c[1], 0, b[0], b[1], 1, c[0], c[1], 1);
+        const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+        const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+        if (turn > 0.35) lines.push(b[0], b[1], 0, b[0], b[1], 1);
+      }
+    }
+    const outline = new LineSegments2(new LineSegmentsGeometry().setPositions(lines), mat.edge);
+    group.add(solid, outline);
+    group.userData.base = planeMatrix(sketch.plane, 0);
+    scene.add(group);
+    return group;
+  }
+
+  function previewExtrude(sketch, distance, color, filled) {
+    if (!sketch) {
+      if (!extrudePreview) return;
+      extrudePreview.removeFromParent();
+      const [solid] = extrudePreview.children;
+      solid.material.dispose();
+      clearGroup(extrudePreview);
+      extrudePreview = null;
+    } else {
+      if (!extrudePreview) extrudePreview = makeExtrudePreview(sketch, color);
+      const [solid, outline] = extrudePreview.children;
+      const whole = filled && !section;
+      solid.visible = whole;
+      outline.material = whole ? mat.edge : mat.pullOutline;
+      outline.renderOrder = whole ? 0 : 3;
+      extrudePreview.visible = distance !== 0;
+      // A zero scale would leave the matrix singular for the normals.
+      extrudePreview.matrix.copy(extrudePreview.userData.base).multiply(new THREE.Matrix4().makeScale(1, 1, distance || 1));
+      extrudePreview.matrixWorldNeedsUpdate = true;
+    }
+    invalidate();
+  }
+
   function disposeGroup(group) {
     group.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
     group.removeFromParent();
@@ -1203,7 +1260,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
