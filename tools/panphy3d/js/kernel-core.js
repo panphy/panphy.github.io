@@ -416,6 +416,72 @@ export function createKernel(r, { font } = {}) {
     return mul(add(low, high), 0.5);
   };
 
+  // A loft joins each corner of one outline to a point of the other. Between outlines with different
+  // numbers of corners, OpenCascade splits the one with fewer where it sees fit, from wherever it
+  // starts: a circle starts at its +x point, so a circle lofted to a square gained a fifth side
+  // and a line from there to the middle of a side of the square. A smooth outline (a circle, an
+  // ellipse or a closed freehand curve) is therefore rebuilt in one piece per corner of the other,
+  // split where it lies in the same direction from its middle as that corner does from its own.
+  const tuple = (v) => [v.x, v.y, v.z];
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6;
+  const smoothOutline = (wire) => wire.edges.length === 1 || wire.edges.every((e) => String(e.geomType) === 'ELLIPSE');
+  function cornersOf(wire) {
+    const list = [];
+    for (const e of wire.edges) {
+      for (const p of [tuple(e.startPoint), tuple(e.endPoint)]) if (!list.some((q) => near(p, q))) list.push(p);
+    }
+    return list;
+  }
+  // Points along a closed wire, in order, its first point not repeated at the end.
+  function pointsAround(wire, perEdge = 240) {
+    const edges = wire.edges;
+    const pts = [];
+    edges.forEach((e, i) => {
+      let run = Array.from({ length: perEdge + 1 }, (_, k) => tuple(e.pointAt(k / perEdge)));
+      const [head, tail] = [run[0], run[run.length - 1]];
+      const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      if (pts.length) {
+        if (dist(pts[pts.length - 1], tail) < dist(pts[pts.length - 1], head)) run.reverse();
+        run = run.slice(1);
+      } else if (edges.length > 1) {
+        const next = [tuple(edges[1].startPoint), tuple(edges[1].endPoint)];
+        if (Math.min(...next.map((q) => dist(head, q))) < Math.min(...next.map((q) => dist(tail, q)))) run.reverse();
+      }
+      pts.push(...run);
+    });
+    if (pts.length > 1 && near(pts[0], pts[pts.length - 1])) pts.pop();
+    return pts;
+  }
+  function splitAt(smooth, cornered) {
+    const pts = pointsAround(smooth);
+    const [ms, mc] = [middleOf(smooth), middleOf(cornered)];
+    const angle = (p, m) => Math.atan2(p[1] - m[1], p[0] - m[0]);
+    const turn = (d) => Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+    const at = pts.map((p) => angle(p, ms));
+    const marks = [...new Set(cornersOf(cornered).map((c) => {
+      const want = angle(c, mc);
+      return at.reduce((best, a, i) => (turn(a - want) < turn(at[best] - want) ? i : best), 0);
+    }))].sort((x, y) => x - y);
+    if (marks.length < 2) return smooth;
+    const edges = marks.map((from, k) => {
+      const to = k + 1 < marks.length ? marks[k + 1] : marks[0] + pts.length;
+      const span = [];
+      for (let i = from; i <= to; i++) span.push(pts[i % pts.length]);
+      // Enough points to follow the curve to well within a print's accuracy, and few enough to fit fast.
+      const step = Math.max(1, Math.floor((span.length - 1) / 32));
+      const kept = span.filter((_, i) => i % step === 0);
+      if (!near(kept[kept.length - 1], span[span.length - 1])) kept.push(span[span.length - 1]);
+      return smoothCurve(kept, false);
+    });
+    return r.assembleWire(edges);
+  }
+  function matched(from, to) {
+    const [nf, nt] = [cornersOf(from).length, cornersOf(to).length];
+    if (nf < nt && smoothOutline(from)) return [splitAt(from, to), to];
+    if (nt < nf && smoothOutline(to)) return [from, splitAt(to, from)];
+    return [from, to];
+  }
+
   // Loft: a solid from one drawing (a) on z = 0 to another (b) straight above it at z = h, each
   // { profile, wall }, with straight sides between their outlines. Each must be one area. Holes
   // (a wall makes one) are joined hole to hole, the nearest first, so two walls make a funnel.
@@ -423,7 +489,7 @@ export function createKernel(r, { font } = {}) {
     const [low, ...lowRest] = areasOf(a.profile, HOME, a.wall);
     const [high, ...highRest] = areasOf(b.profile, { ...HOME, o: [0, 0, h] }, b.wall);
     if (lowRest.length || highRest.length || low.holes.length !== high.holes.length) throw new Error('NO_LOFT');
-    const between = (from, to) => r.loft([from, to], { ruled: true });
+    const between = (from, to) => r.loft(matched(from, to), { ruled: true });
     let solid = between(low.outer, high.outer);
     const left = high.holes.slice();
     for (const hole of low.holes) {
