@@ -6,11 +6,13 @@
    what makes undo, redo and live previews cheap. */
 
 import { vec } from './geom.js';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
+const TAU = 2 * Math.PI;
 
 const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
@@ -61,8 +63,16 @@ export function createKernel(r, { font } = {}) {
 
   // ---------- Making shapes ----------
 
+  // The sweep the solid being made is one of (see sweep.js), where it is: its curved faces are
+  // then drawn from that, and not triangulated by the kernel. In the coordinates the solid is
+  // made in, so every move of it from then on must be a new location, never a copy.
+  // unweighed: the solid has not been checked for being inside out or flat (firm), which takes
+  // the kernel a while on such faces: the volume its mesh encloses says as much.
+  let swept = null;
+
   // A primitive in its home pose: centered on the origin in x and y, standing on z = 0.
   function primitive(kind, p) {
+    swept = null;
     switch (kind) {
       case 'box': return r.makeBaseBox(p.w, p.d, p.h);
       case 'cylinder': return r.makeCylinder(p.dia / 2, p.h);
@@ -96,17 +106,44 @@ export function createKernel(r, { font } = {}) {
     const height = pitch * turns;
     // The helix runs through the round or diamond wire's middle, and along a triangle's flat side.
     const radius = shape === 'triangle' ? dia / 2 - depth : shape === 'triangle-in' ? dia / 2 : (dia - depth) / 2;
-    const helix = turnByTurn(pitch, height + 2 * beyond, radius, -beyond);
+    const reach = height + 2 * beyond;
+    const helix = turnByTurn(pitch, reach, radius, -beyond);
     const at = tuple(helix.startPoint);
     let outline;
+    let curves;
     if (made) {
       // Drawn in the plane through the axis, so the sizes are those across the turns.
       const out = unit([at[0], at[1], 0]);
       const corners = made[1].map(([u, v]) => add(add(at, mul(out, u)), [0, 0, v]));
       outline = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % corners.length])));
-    } else outline = r.assembleWire([r.makeCircle(wire / 2, at, tuple(helix.tangentAt(0)))]);
-    const spring = r.genericSweep(outline, helix, { frenet: true });
-    return firm(tidy(spring.intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
+      curves = corners.map((corner, i) => straight(corner, corners[(i + 1) % corners.length]));
+    } else {
+      const along = tuple(helix.tangentAt(0));
+      const ring = r.makeCircle(wire / 2, at, along);
+      curves = [circled(at, tuple(ring.startPoint), unit(along))];
+      outline = r.assembleWire([ring]);
+    }
+    const spring = sound(tidy(r.genericSweep(outline, helix, { frenet: true }).intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
+    // The wire is carried along the helix as it stands to the helix's own directions, which turn
+    // and rise with it: each face is a side of the wire over one turn, cut off at the ends.
+    swept = { k: pitch / TAU, dir: 1, curves, spans: turnSpans((reach / pitch) * TAU), clip: [0, height], unweighed: true };
+    return spring;
+  }
+
+  // The stretches of a turn of `whole` radians that turnByTurn makes an edge for.
+  function turnSpans(whole) {
+    const n = Math.max(1, Math.ceil(whole / TAU - 0.01));
+    return Array.from({ length: n }, (_, i) => [i * TAU, i < n - 1 ? (i + 1) * TAU : whole]);
+  }
+
+  // Curves for a sweep (see sweep.js): a straight side, a circle about a center from a point on
+  // it, turning about an axis, and any curve given by a function of 0 to 1, in `steps` steps.
+  const curveOf = (steps, point, more = {}) => ({ pts: Array.from({ length: steps + 1 }, (_, i) => point(i / steps)), at: (s) => point(s / steps), ...more });
+  const straight = (a, b) => curveOf(1, (t) => add(a, mul(sub(b, a), t)), { smooth: false });
+  function circled(center, start, axis) {
+    const out = sub(start, center);
+    const side = cross(axis, out);
+    return curveOf(stepsRound(len(out)), (t) => add(center, add(mul(out, Math.cos(t * TAU)), mul(side, Math.sin(t * TAU)))));
   }
 
   // A helix rising from z0, one edge per turn, so the wire swept along it has a face per turn: a
@@ -142,6 +179,9 @@ export function createKernel(r, { font } = {}) {
     const at = (a) => [reach(a) * Math.cos(a), reach(a) * Math.sin(a), 0];
     const spiral = (a0, a1) => r.makeBSplineApproximation(Array.from({ length: 25 }, (_, i) => at(a0 + ((a1 - a0) * i) / 24)));
     const foot = 2 * Math.PI * Math.min(tooth / pitch, 0.5);
+    // The same three curves for drawing the rod's sides (see sweep.js).
+    const drawn = (a0, a1) => curveOf(Math.max(2, Math.ceil(((a1 - a0) / TAU) * stepsRound(core + tooth))), (t) => at(a0 + (a1 - a0) * t));
+    const curves = [drawn(0, foot), ...(foot < Math.PI - 1e-9 ? [drawn(foot, TAU - foot)] : []), drawn(TAU - foot, TAU)];
     const section = () => {
       const edges = [spiral(0, foot)];
       if (foot < Math.PI - 1e-9) edges.push(r.makeThreePointArc(at(foot), at(Math.PI), at(2 * Math.PI - foot)));
@@ -162,7 +202,11 @@ export function createKernel(r, { font } = {}) {
         else if (Math.abs(face.center.z - i * pitch) < TIGHT ? i === 0 : i === pieces.length - 1) faces.push(face);
       }
     });
-    return firm(tidy(r.makeSolid(faces)));
+    const solid = sound(tidy(r.makeSolid(faces)));
+    const spans = Array.from({ length: whole }, (_, i) => [i * TAU, (i + 1) * TAU]);
+    if (part) spans.push([whole * TAU, turns * TAU]);
+    swept = { k: pitch / TAU, dir: 1, curves, spans, unweighed: true };
+    return solid;
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
@@ -216,10 +260,21 @@ export function createKernel(r, { font } = {}) {
       line([0, last[1]], [0, first[1]]);
       line([0, first[1]], first);
     }
-    const solid = r.revolution(r.makeFace(r.assembleWire(edges)), [0, 0, 0], [0, 0, 1], Math.max(0.1, Math.min(360, angle)));
+    const turn = Math.max(0.1, Math.min(360, angle));
+    const wire = r.assembleWire(edges);
+    const curves = curvesOf([wire]);
+    const solid = r.revolution(r.makeFace(wire), [0, 0, 0], [0, 0, 1], turn);
+    swept = { k: 0, dir: 1, curves, spans: [[0, (turn * Math.PI) / 180]] };
     // A curve fitted through points on the bed can dip a hair below it.
     const dip = boundsOf(solid)[0][2];
-    return dip < 0 ? solid.translateZ(-dip) : solid;
+    return dip < 0 ? relocated(solid, [{ t: [0, 0, -dip] }]) : solid;
+  }
+
+  // The edges of outlines as curves for a sweep about the z axis (see sweep.js), but for those
+  // that lie along the axis, which sweep no face.
+  function curvesOf(wires) {
+    return wires.flatMap((wire) => wire.edges).map((edge) => ({ pts: sampled(edge.wrapped) }))
+      .filter(({ pts }) => pts.length > 1 && pts.some(([x, y]) => Math.hypot(x, y) > 1e-7));
   }
 
   // Steps: { t: [x, y, z] } moves, { r: { angle, axis, center } } turns, { s: { k, center } } scales,
@@ -236,18 +291,26 @@ export function createKernel(r, { font } = {}) {
     return out;
   }
 
+  // Steps as one move, which the caller deletes.
+  function totalOf(steps) {
+    const total = new (r.getOC().gp_Trsf)();
+    for (const step of steps) {
+      const one = new r.Transformation();
+      if (step.t) one.translate(step.t);
+      else if (step.r) one.rotate(step.r.angle, step.r.center, step.r.axis);
+      else if (step.s) one.scale(step.s.center, step.s.k);
+      else one.mirror(step.m.normal, step.m.origin);
+      total.PreMultiply(one.wrapped);
+      one.delete();
+    }
+    return total;
+  }
+
   // A rigid move (turns and moves only) as a new location on the same geometry, rather than a
   // copy of it.
   function relocated(shape, steps) {
     const oc = r.getOC();
-    const total = new oc.gp_Trsf();
-    for (const step of steps) {
-      const one = new r.Transformation();
-      if (step.t) one.translate(step.t);
-      else one.rotate(step.r.angle, step.r.center, step.r.axis);
-      total.PreMultiply(one.wrapped);
-      one.delete();
-    }
+    const total = totalOf(steps);
     const where = new oc.TopLoc_Location(total);
     try {
       return r.cast(shape.wrapped.Moved(where, false));
@@ -447,9 +510,12 @@ export function createKernel(r, { font } = {}) {
   // axis up through the origin: it starts on the +x side and turns counterclockwise seen from above.
   function spun({ profile, wall, angle }) {
     const turn = Math.max(0.1, Math.min(360, angle));
-    const solid = firm(together(axisAreas(profile, wall).map((area) => solidFrom(area, (face) => r.revolution(face, [0, 0, 0], [0, 0, 1], turn)))));
+    const areas = axisAreas(profile, wall);
+    const curves = curvesOf(areas.flatMap((area) => [area.outer, ...area.holes]));
+    const solid = firm(together(areas.map((area) => solidFrom(area, (face) => r.revolution(face, [0, 0, 0], [0, 0, 1], turn)))));
+    swept = { k: 0, dir: 1, curves, spans: [[0, (turn * Math.PI) / 180]] };
     const low = boundsOf(solid)[0][2];
-    return Math.abs(low) > TIGHT ? solid.translateZ(-low) : solid;
+    return Math.abs(low) > TIGHT ? relocated(solid, [{ t: [0, 0, -low] }]) : solid;
   }
 
   // A solid made from one area by make(face). The kernel sometimes finds fault with a face that has
@@ -658,18 +724,18 @@ export function createKernel(r, { font } = {}) {
   }
 
   // The kernel's volume is exact for flat and round faces but can be several percent out on
-  // freehand ones, where the volume enclosed by the display mesh is closer.
-  function volumeOf(shape, faces, tri) {
+  // freehand ones, where the volume enclosed by the display mesh is closer. Below zero for a
+  // solid that is inside out.
+  function volumeOf(shape, faces, v, triangles) {
     if (faces.every((face) => EXACT_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
-    const v = tri.vertices;
     let six = 0;
-    for (let i = 0; i < tri.triangles.length; i += 3) {
-      const a = tri.triangles[i] * 3;
-      const b = tri.triangles[i + 1] * 3;
-      const c = tri.triangles[i + 2] * 3;
+    for (let i = 0; i < triangles.length; i += 3) {
+      const a = triangles[i] * 3;
+      const b = triangles[i + 1] * 3;
+      const c = triangles[i + 2] * 3;
       six += v[a] * (v[b + 1] * v[c + 2] - v[b + 2] * v[c + 1]) - v[a + 1] * (v[b] * v[c + 2] - v[b + 2] * v[c]) + v[a + 2] * (v[b] * v[c + 1] - v[b + 1] * v[c]);
     }
-    return Math.abs(six) / 6;
+    return six / 6;
   }
 
   function isValid(shape) {
@@ -914,23 +980,34 @@ export function createKernel(r, { font } = {}) {
   // A shape's box as [[min x, y, z], [max x, y, z]], to the nearest millionth of a millimeter. The
   // kernel draws the box of a freehand or ring shape 1e-7 too wide, which would put a solid that
   // stands on the bed a hair below it.
+  const rounded = (corner) => corner.map((value) => Math.round(value * 1e6) / 1e6 + 0);
   function boundsOf(shape) {
-    return exactBox(shape).map((corner) => corner.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+    return exactBox(shape).map(rounded);
   }
 
   // The kernel's box of a freeform face is the box of all of its surface that its outline spans,
   // as if nothing had been cut off it: a coil's end turns, cut flat, reach a millimeter or two
-  // past the cut. So on each side of the box, the faces whose own boxes reach furthest are
-  // measured, furthest first: a freeform one by its distance from a plane just outside the box,
-  // any other by its box. A face whose box does not reach past the furthest point measured so far
-  // (by more than SLACK) cannot change that side, and the rest are left.
+  // past the cut. It is slow to work out, too. So on each side of the box, the faces that reach
+  // furthest are measured, furthest first: a freeform one by its sweep where it is drawn from one
+  // (exact, and quick), or else by its distance from a plane just outside the box, and any other
+  // by its box. A face that cannot reach past the furthest point measured so far (by more than
+  // SLACK) cannot change that side, and the rest are left. How far a face may reach is read from
+  // its triangles where it has them (parts, from partsOf), which lie up to PAD inside it.
   const SLACK = 1e-6;
-  function exactBox(shape) {
-    const box = shape.boundingBox.bounds;
-    const faces = shape.faces;
+  const PAD = 0.06;
+  function exactBox(shape, parts = null) {
+    const faces = parts ? parts.map((part) => part.face) : shape.faces;
     const free = faces.map((face) => String(face.geomType) === 'BSPLINE_SURFACE');
-    if (!free.includes(true)) return box;
-    const boxes = faces.map((face) => face.boundingBox.bounds);
+    if (!free.includes(true)) return shape.boundingBox.bounds;
+    const own = new Map();
+    const ownBox = (i) => {
+      if (!own.has(i)) own.set(i, faces[i].boundingBox.bounds);
+      return own.get(i);
+    };
+    // Each face's furthest reach each way: [[low x, y, z], [high x, y, z]], and whether it is sure.
+    const drawn = faces.map((_, i) => (parts && parts[i].entry.positions && parts[i].entry.positions.length ? meshBox(parts[i]) : null));
+    const reachOn = (i, side, axis) => (drawn[i] ? drawn[i][side][axis] + (side ? PAD : -PAD) : ownBox(i)[side][axis]);
+    const box = [[0, 1, 2].map((axis) => Math.min(...faces.map((_, i) => reachOn(i, 0, axis)))), [0, 1, 2].map((axis) => Math.max(...faces.map((_, i) => reachOn(i, 1, axis))))];
     const size = 4 * len(sub(box[1], box[0])) + 10;
     const middle = mul(add(box[0], box[1]), 0.5);
     const out = [box[0].slice(), box[1].slice()];
@@ -939,16 +1016,24 @@ export function createKernel(r, { font } = {}) {
       for (let axis = 0; axis < 3; axis++) {
         for (const side of [0, 1]) {
           const sign = side ? 1 : -1;
-          const reach = (i) => sign * boxes[i][side][axis];
+          const reach = (i) => sign * reachOn(i, side, axis);
           const order = faces.map((_, i) => i).sort((i, j) => reach(j) - reach(i));
           let plane = null;
           let best = -Infinity;
           for (const i of order) {
             if (reach(i) <= best + SLACK) break;
             if (!free[i]) {
-              best = reach(i);
+              best = Math.max(best, sign * ownBox(i)[side][axis]);
               continue;
             }
+            if (drawn[i] && parts[i].entry.reach) {
+              const way = [0, 0, 0];
+              way[axis] = sign;
+              best = Math.max(best, reachFrom(parts[i], way));
+              continue;
+            }
+            // Its own box, though it can be far too big, is often a close one, and settles it.
+            if (sign * ownBox(i)[side][axis] <= best + SLACK) continue;
             if (!plane) {
               const n = [0, 0, 0];
               n[axis] = 1;
@@ -962,7 +1047,7 @@ export function createKernel(r, { font } = {}) {
             gauge.LoadS1(faces[i].wrapped);
             gauge.Perform();
             // Where the distance cannot be found, the face's own box is kept.
-            best = Math.max(best, gauge.IsDone() ? sign * box[side][axis] + 1 - gauge.Value() : reach(i));
+            best = Math.max(best, gauge.IsDone() ? sign * box[side][axis] + 1 - gauge.Value() : sign * ownBox(i)[side][axis]);
           }
           if (plane) plane.delete();
           out[side][axis] = sign * best;
@@ -976,39 +1061,386 @@ export function createKernel(r, { font } = {}) {
 
   // ---------- Display mesh ----------
 
-  function meshOf(key) {
+  // Triangulating is the slow part of most operations, above all on freeform faces, so it is done
+  // once for each face the kernel holds, however many shapes come to show that face: a shape
+  // that was moved, a copy, the faces a cut or a merge leaves as they were. A face's triangles
+  // (and an edge's points) are kept in the coordinates it was made in, under its hash, along with
+  // a handle on it: while that lasts no other face can take its place in memory, and so its
+  // hash. They go when the last shape that shows them is freed.
+  const HASH_MAX = 2147483647;
+  const faceCache = new Map(); // hash -> [{ local, hash, refs, positions, normals, indices, reversed, reach }]
+  const edgeCache = new Map(); // hash -> [{ local, hash, refs, points }]
+  const shown = new Map(); // a shape's key -> what it shows: { entries, bounds }
+  const made = { drawn: 0, meshed: 0 }; // faces drawn from a sweep, and triangulated by the kernel
+  let nowhere = null;
+
+  function entryFor(cache, shape) {
+    const oc = r.getOC();
+    nowhere ||= new oc.TopLoc_Location();
+    const local = shape.Located(nowhere, false);
+    const hash = oc.ReplicadShapeHasher.HashCode(local, HASH_MAX);
+    let list = cache.get(hash);
+    if (!list) cache.set(hash, (list = []));
+    let entry = list.find((one) => one.local.IsPartner(local));
+    if (entry) local.delete();
+    else {
+      entry = { local, hash, refs: 0, list };
+      list.push(entry);
+    }
+    return entry;
+  }
+
+  function forget(entry) {
+    entry.list.splice(entry.list.indexOf(entry), 1);
+    try { entry.local.delete(); } catch { /* already released */ }
+  }
+
+  // A shape that is shown no longer holds on to its faces and edges.
+  function release(key) {
+    const held = shown.get(key);
+    shown.delete(key);
+    for (const entry of (held && held.entries) || []) if (--entry.refs <= 0) forget(entry);
+  }
+
+  const reversedIn = (shape) => shape.Orientation() === r.getOC().TopAbs_Orientation.TopAbs_REVERSED;
+
+  // Where a shape is, from where it was made: the rows of a matrix, [xx, xy, xz, x, ...], or null
+  // where it has not moved.
+  function placeOf(shape) {
+    const loc = shape.Location();
+    try {
+      if (loc.IsIdentity()) return null;
+      const trsf = loc.Transformation();
+      const m = rowsOf(trsf);
+      trsf.delete();
+      return m;
+    } finally {
+      loc.delete();
+    }
+  }
+  function rowsOf(trsf) {
+    const m = [];
+    for (let i = 1; i <= 3; i++) for (let j = 1; j <= 4; j++) m.push(trsf.Value(i, j));
+    return m;
+  }
+  const movedPoint = (m, [x, y, z]) => (m ? [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]] : [x, y, z]);
+  const turnedWay = (m, [x, y, z]) => (m ? [m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z] : [x, y, z]);
+  // The way back (the matrix is a turn and a move), and one move after another (b, then a).
+  const wayBack = (m) => m && [m[0], m[4], m[8], -(m[0] * m[3] + m[4] * m[7] + m[8] * m[11]), m[1], m[5], m[9], -(m[1] * m[3] + m[5] * m[7] + m[9] * m[11]), m[2], m[6], m[10], -(m[2] * m[3] + m[6] * m[7] + m[10] * m[11])];
+  function oneAfter(a, b) {
+    if (!a || !b) return a || b;
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 4; j++) out.push(a[i * 4] * b[j] + a[i * 4 + 1] * b[4 + j] + a[i * 4 + 2] * b[8 + j] + (j === 3 ? a[i * 4 + 3] : 0));
+    }
+    return out;
+  }
+
+  // Points along an edge, close enough to draw it, in the edge's own direction.
+  function sampled(edge) {
+    const oc = r.getOC();
+    const one = oc.TopoDS.Edge(edge);
+    if (oc.BRep_Tool.Degenerated(one)) return [];
+    const curve = new oc.BRepAdaptor_Curve(one);
+    let walk = null;
+    try {
+      walk = new oc.GCPnts_TangentialDeflection(curve, FINE.angle, FINE.tolerance);
+      const pts = [];
+      for (let i = 1; i <= walk.NbPoints(); i++) {
+        const p = walk.Value(i);
+        pts.push([p.X(), p.Y(), p.Z()]);
+        p.delete();
+      }
+      return pts;
+    } catch {
+      return [];
+    } finally {
+      if (walk) walk.delete();
+      curve.delete();
+    }
+  }
+
+  // Triangulates faces in the kernel, all in one go, and keeps each one's triangles, and for
+  // each of their edges the points the triangles have along it.
+  function triangulate(entries, used) {
+    if (!entries.length) return;
+    const oc = r.getOC();
+    let all = entries[0].local;
+    let builder = null;
+    if (entries.length > 1) {
+      all = new oc.TopoDS_Compound();
+      builder = new oc.TopoDS_Builder();
+      builder.MakeCompound(all);
+      for (const entry of entries) builder.Add(all, entry.local);
+    }
+    const raw = oc.ReplicadMeshExtractor.extract(all, DISPLAY.tolerance, DISPLAY.angularTolerance, false);
+    try {
+      const buffer = oc.wasmMemory.buffer;
+      const read = (Kind, pointer, size) => new Kind(buffer, pointer >>> 0, size);
+      const vertices = read(Float32Array, raw.getVerticesPtr(), raw.getVerticesSize());
+      const normals = read(Float32Array, raw.getNormalsPtr(), raw.getNormalsSize());
+      const triangles = read(Uint32Array, raw.getTrianglesPtr(), raw.getTrianglesSize());
+      const groups = read(Int32Array, raw.getFaceGroupsPtr(), raw.getFaceGroupsSize());
+      // Groups come in face order; a face that could not be meshed has no group.
+      let g = 0;
+      for (const entry of entries) {
+        entry.reversed = reversedIn(entry.local);
+        made.meshed++;
+        if (g * 3 >= groups.length || groups[g * 3 + 2] !== entry.hash) {
+          Object.assign(entry, { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) });
+          continue;
+        }
+        const [start, count] = [groups[g * 3], groups[g * 3 + 1]];
+        g++;
+        let [first, last] = [Infinity, -1];
+        for (let i = start; i < start + count; i++) {
+          first = Math.min(first, triangles[i]);
+          last = Math.max(last, triangles[i]);
+        }
+        if (!count) [first, last] = [0, -1];
+        entry.positions = vertices.slice(first * 3, (last + 1) * 3);
+        entry.normals = normals.slice(first * 3, (last + 1) * 3);
+        entry.indices = triangles.slice(start, start + count);
+        for (let i = 0; i < count; i++) entry.indices[i] -= first;
+      }
+      edgesOf(entries, all, used);
+    } finally {
+      raw.delete();
+      if (builder) {
+        builder.delete();
+        all.delete();
+      }
+    }
+  }
+
+  // The edges of faces just triangulated (all of them together): the kernel's lines along them,
+  // which run through the triangles' points.
+  function edgesOf(entries, all, used) {
+    const oc = r.getOC();
+    const byHash = new Map();
+    for (const entry of entries) for (const edge of r.cast(entry.local).edges) if (!byHash.has(edge.hashCode)) byHash.set(edge.hashCode, edge);
+    const raw = oc.ReplicadEdgeMeshExtractor.extract(all, DISPLAY.tolerance, DISPLAY.angularTolerance);
+    try {
+      const buffer = oc.wasmMemory.buffer;
+      const lines = new Float32Array(buffer, raw.getLinesPtr() >>> 0, raw.getLinesSize());
+      const groups = new Int32Array(buffer, raw.getEdgeGroupsPtr() >>> 0, raw.getEdgeGroupsSize());
+      for (let g = 0; g < groups.length; g += 3) {
+        const [start, count] = [groups[g], groups[g + 1]];
+        const edge = byHash.get(groups[g + 2]);
+        if (!edge || count < 2) continue;
+        const entry = entryFor(edgeCache, edge.wrapped);
+        used.add(entry);
+        if (entry.fit) continue;
+        // The lines are in the face's coordinates, and the edge may have its own in that.
+        const back = wayBack(placeOf(edge.wrapped));
+        const point = (i) => movedPoint(back, [lines[(start + i) * 3], lines[(start + i) * 3 + 1], lines[(start + i) * 3 + 2]]);
+        // A line is a pair of points for each stretch: the first point, then each stretch's end.
+        Object.assign(entry, { points: [point(0), ...Array.from({ length: count / 2 }, (_, i) => point(i * 2 + 1))], fit: 1 });
+      }
+    } finally {
+      raw.delete();
+    }
+  }
+
+  // A face drawn from the sweep it is part of, if it is: the face must lie on one of the sweep's
+  // curves over one of its spans, and every edge of the face on the border of that. sweep is
+  // where frame says (a matrix as from placeOf), and the kernel's own faces may lie SEAM
+  // millimeters from its points, or as many times that as the sweep has grown since it was made.
+  const SEAM = 0.05;
+  function drawFace(part, { sweep, frame, grown = 1 }, used) {
+    const oc = r.getOC();
+    const near = SEAM * Math.max(1, grown);
+    const back = wayBack(frame);
+    const toSweep = oneAfter(back, part.at); // from the face's own coordinates to the sweep's
+    const face = oc.TopoDS.Face(part.entry.local);
+    const surface = new oc.BRepAdaptor_Surface(face, true);
+    const [p, du, dv] = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+    let found = null;
+    let normal = null;
+    try {
+      const [u0, u1, v0, v1] = [surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter()];
+      if (![u0, u1, v0, v1].every(Number.isFinite)) return false;
+      for (const [fu, fv] of [[0.5, 0.5], [0.31, 0.67], [0.73, 0.23]]) {
+        surface.D1(u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, p, du, dv);
+        const at = locate(sweep, movedPoint(toSweep, [p.X(), p.Y(), p.Z()]));
+        if (!at || at.miss > near) return false;
+        const span = spanAt(sweep, at.u, near / Math.hypot(at.rho, sweep.k));
+        if (span < 0 || (found && (found.j !== at.j || found.span !== span))) return false;
+        if (!found) {
+          found = { ...at, span };
+          const n = turnedWay(toSweep, cross([du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]));
+          if (len(n) > 1e-12) normal = mul(n, part.reversed ? -1 : 1);
+        }
+      }
+    } catch {
+      return false;
+    } finally {
+      for (const temp of [p, du, dv, surface]) temp.delete();
+    }
+    if (!normal) return false;
+    // Every edge of the face must run along the border of the curve over the span.
+    const along = [];
+    for (const edge of part.face.edges) {
+      const entry = edgeEntry(edge.wrapped, used);
+      const toHere = oneAfter(back, placeOf(edge.wrapped));
+      const line = entry.points.map((point) => movedPoint(toHere, point));
+      const checked = line.length === 2 ? [line[0], mul(add(line[0], line[1]), 0.5), line[1]] : line;
+      const borders = checked.map((point) => bordersOf(sweep, found.j, found.span, point, near));
+      if (borders.some((on) => !on.length)) return false;
+      // The border the edge runs along is the one all its points are on. Its ends are on two.
+      const same = (a, b) => a.span === b.span && a.end === b.end && a.clip === b.clip;
+      const border = borders.length && borders[0].find((one) => borders.every((on) => on.some((other) => same(one, other))));
+      if (border) along.push({ entry, toHere, line, border });
+    }
+    const mesh = faceMesh(sweep, found.j, found.span);
+    // Each edge is then drawn through the mesh's own points along it, so that it lies on the
+    // mesh. Where the sweep is clipped the edge keeps its own points, which are finer.
+    for (const { entry, toHere, line, border } of along) {
+      if (entry.fit === 2) continue;
+      const fitted = border.clip ? null : borderLine(sweep, found.j, found.span, border, line, mesh.rows);
+      if (fitted) entry.points = fitted.map((point) => movedPoint(wayBack(toHere), point));
+      if (fitted || border.clip) entry.fit = 2;
+    }
+    const flip = dot(normalAt(sweep, found.j, found.s, found.u), normal) < 0;
+    const toFace = wayBack(toSweep);
+    const count = mesh.positions.length / 3;
+    const positions = new Float32Array(count * 3);
+    const normals = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions.set(movedPoint(toFace, [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]]), i * 3);
+      normals.set(mul(turnedWay(toFace, [mesh.normals[i * 3], mesh.normals[i * 3 + 1], mesh.normals[i * 3 + 2]]), flip ? -1 : 1), i * 3);
+    }
+    const indices = mesh.indices.slice();
+    if (flip) for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+    // How far the face reaches along a direction, in its own coordinates: exact where the
+    // sweep's curve is.
+    const reach = sweep.curves[found.j].at
+      ? (way) => reachOf(sweep, found.j, found.span, mesh, turnedWay(toSweep, way)) + (toFace ? way[0] * toFace[3] + way[1] * toFace[7] + way[2] * toFace[11] : 0)
+      : null;
+    Object.assign(part.entry, { positions, normals, indices, reversed: part.reversed, reach });
+    made.drawn++;
+    return true;
+  }
+
+  // The points kept for an edge. fit says where they are from: 2 from the mesh of a face drawn
+  // from a sweep, 1 from the kernel's triangles of a face, and 0 from the edge alone.
+  function edgeEntry(edge, used) {
+    const entry = entryFor(edgeCache, edge);
+    used.add(entry);
+    if (!entry.points) Object.assign(entry, { points: sampled(entry.local), fit: 0 });
+    return entry;
+  }
+
+  // A shape's faces, each with the triangles kept for it, where it is and which way it faces.
+  // hint: the sweep the shape is, where it is one, { sweep, rel, grown }: rel is where the sweep
+  // is from where the shape is, and grown how many times the size it was made.
+  function partsOf(shape, used, hint = null) {
+    const drawn = hint && { ...hint, frame: oneAfter(placeOf(shape.wrapped), hint.rel) };
+    const parts = shape.faces.map((face) => {
+      const entry = entryFor(faceCache, face.wrapped);
+      used.add(entry);
+      return { face, entry, at: placeOf(face.wrapped), reversed: reversedIn(face.wrapped) };
+    });
+    const rest = [];
+    for (const part of parts) {
+      if (part.entry.positions || rest.includes(part.entry)) continue;
+      if (!drawn || !drawFace(part, drawn, used)) rest.push(part.entry);
+    }
+    triangulate(rest, used);
+    return parts;
+  }
+
+  // The box round a face's triangles where the face is now, and how far the face itself reaches
+  // along a direction there.
+  function meshBox({ entry, at }) {
+    const p = entry.positions;
+    const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    for (let i = 0; i < p.length; i += 3) {
+      const point = at ? movedPoint(at, [p[i], p[i + 1], p[i + 2]]) : [p[i], p[i + 1], p[i + 2]];
+      for (let c = 0; c < 3; c++) {
+        if (point[c] < box[0][c]) box[0][c] = point[c];
+        if (point[c] > box[1][c]) box[1][c] = point[c];
+      }
+    }
+    return box;
+  }
+  function reachFrom({ entry, at }, way) {
+    if (!at) return entry.reach(way);
+    return entry.reach(turnedWay(wayBack(at), way)) + way[0] * at[3] + way[1] * at[7] + way[2] * at[11];
+  }
+
+  function meshOf(key, hint = null) {
+    const used = new Set();
+    try {
+      const mesh = meshWith(key, hint, used);
+      for (const entry of used) entry.refs++;
+      return mesh;
+    } catch (error) {
+      for (const entry of used) if (!entry.refs) forget(entry);
+      throw error;
+    }
+  }
+
+  function meshWith(key, hint, used) {
     const shape = get(key);
-    const tri = shape.mesh(DISPLAY);
-    const wire = shape.meshEdges(DISPLAY);
-    const faces = shape.faces;
+    const parts = partsOf(shape, used, hint);
+    const faces = parts.map((part) => part.face);
     const edges = shape.edges;
 
-    // Groups come in face order; a face that could not be meshed has no group.
+    let [points, corners] = [0, 0];
+    for (const { entry } of parts) {
+      points += entry.positions.length;
+      corners += entry.indices.length;
+    }
+    const positions = new Float32Array(points);
+    const normals = new Float32Array(points);
+    const indices = new Uint32Array(corners);
     const faceGroups = new Uint32Array(faces.length * 2);
     const facePlanar = new Uint8Array(faces.length);
-    let g = 0;
-    faces.forEach((face, i) => {
-      facePlanar[i] = String(face.geomType) === 'PLANE' ? 1 : 0;
-      const group = tri.faceGroups[g];
-      if (group && group.faceId === face.hashCode) {
-        faceGroups[i * 2] = group.start;
-        faceGroups[i * 2 + 1] = group.count;
-        g++;
+    let [pi, ii] = [0, 0];
+    parts.forEach(({ face, entry, at, reversed }, f) => {
+      facePlanar[f] = String(face.geomType) === 'PLANE' ? 1 : 0;
+      faceGroups[f * 2] = ii;
+      faceGroups[f * 2 + 1] = entry.indices.length;
+      const flip = reversed !== entry.reversed;
+      const [p, n] = [entry.positions, entry.normals];
+      if (!at && !flip) {
+        positions.set(p, pi);
+        normals.set(n, pi);
+      } else {
+        for (let i = 0; i < p.length; i += 3) {
+          positions.set(movedPoint(at, [p[i], p[i + 1], p[i + 2]]), pi + i);
+          normals.set(mul(turnedWay(at, [n[i], n[i + 1], n[i + 2]]), flip ? -1 : 1), pi + i);
+        }
       }
+      const base = pi / 3;
+      for (let i = 0; i < entry.indices.length; i += 3) {
+        indices[ii + i] = entry.indices[i] + base;
+        indices[ii + i + 1] = entry.indices[i + (flip ? 2 : 1)] + base;
+        indices[ii + i + 2] = entry.indices[i + (flip ? 1 : 2)] + base;
+      }
+      pi += p.length;
+      ii += entry.indices.length;
     });
 
+    // Each edge as a run of line segments: its points in pairs.
+    const lines = [];
     const edgeGroups = new Uint32Array(edges.length * 2);
     const byHash = new Map();
-    g = 0;
     edges.forEach((edge, i) => {
       const hash = edge.hashCode;
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(i);
-      const group = wire.edgeGroups[g];
-      if (group && group.edgeId === hash) {
-        edgeGroups[i * 2] = group.start;
-        edgeGroups[i * 2 + 1] = group.count;
-        g++;
+      const { points: pts } = edgeEntry(edge.wrapped, used);
+      if (pts.length < 2) return;
+      const at = placeOf(edge.wrapped);
+      edgeGroups[i * 2] = lines.length / 3;
+      edgeGroups[i * 2 + 1] = (pts.length - 1) * 2;
+      let last = movedPoint(at, pts[0]);
+      for (let k = 1; k < pts.length; k++) {
+        const next = movedPoint(at, pts[k]);
+        lines.push(...last, ...next);
+        last = next;
       }
     });
 
@@ -1037,19 +1469,21 @@ export function createKernel(r, { font } = {}) {
       if (b !== -1 && (sameRound(roundAt(a), roundAt(b)) || smoothJoin(edges[ei], faces[a], faces[b]))) edgeFaces[ei * 2 + 1] = -1;
     }
 
-    const bounds = boundsOf(shape);
+    const bounds = exactBox(shape, parts).map(rounded);
+    const volume = volumeOf(shape, faces, positions, indices);
+    shown.set(key, { entries: [...used], bounds, hint, volume });
     const mesh = {
       key,
-      positions: new Float32Array(tri.vertices),
-      normals: new Float32Array(tri.normals),
-      indices: new Uint32Array(tri.triangles),
+      positions,
+      normals,
+      indices,
       faceGroups,
       facePlanar,
-      edgeLines: new Float32Array(wire.lines),
+      edgeLines: new Float32Array(lines),
       edgeGroups,
       edgeFaces,
       bbox: [...bounds[0], ...bounds[1]],
-      volume: volumeOf(shape, faces, tri)
+      volume: Math.abs(volume)
     };
     return {
       result: mesh,
@@ -1065,8 +1499,23 @@ export function createKernel(r, { font } = {}) {
   // where they meet: the edge between them is a seam too.
   function smoothJoin(edge, a, b) {
     if (String(a.geomType) !== 'BSPLINE_SURFACE' || String(b.geomType) !== 'BSPLINE_SURFACE') return false;
-    const at = edge.pointAt(0.5);
-    return dot(unit(tuple(a.normalAt(at))), unit(tuple(b.normalAt(at)))) > 1 - 1e-4;
+    return dot(unit(normalBeside(edge, a)), unit(normalBeside(edge, b))) > 1 - 1e-4;
+  }
+  // A face's normal halfway along one of its edges, found from where the edge runs on the face:
+  // looking for the face's point nearest a point in space takes a hundred times longer.
+  function normalBeside(edge, face) {
+    const oc = r.getOC();
+    const curve = new oc.BRepAdaptor_Curve2d(oc.TopoDS.Edge(edge.wrapped), oc.TopoDS.Face(face.wrapped));
+    const props = new oc.BRepGProp_Face(face.wrapped, false);
+    const [p, n] = [new oc.gp_Pnt(), new oc.gp_Vec()];
+    try {
+      const uv = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
+      props.Normal(uv.X(), uv.Y(), p, n);
+      uv.delete();
+      return [n.X(), n.Y(), n.Z()];
+    } finally {
+      for (const temp of [curve, props, p, n]) temp.delete();
+    }
   }
 
   function roundOf(face) {
@@ -1103,15 +1552,17 @@ export function createKernel(r, { font } = {}) {
     for (const key of keys) {
       const shape = shapes.get(key);
       shapes.delete(key);
+      release(key);
       try { if (shape) shape.delete(); } catch { /* already released */ }
     }
   }
 
-  function emit(shape) {
+  // hint: the sweep the shape is, where it is one (see partsOf).
+  function emit(shape, hint = null) {
     const key = nextKey++;
     shapes.set(key, tidy(shape));
     try {
-      return meshOf(key);
+      return meshOf(key, hint);
     } catch (error) {
       drop([key]);
       throw error;
@@ -1142,9 +1593,20 @@ export function createKernel(r, { font } = {}) {
     ping: () => ({ result: true }),
 
     // A primitive in its home pose, then placed by the steps.
-    prim({ kind, p, steps }) {
+    prim({ kind, p, steps = [] }) {
       const home = primitive(kind, p);
-      return emit(steps && steps.length ? transformed(home, steps) : home);
+      const sweep = steps.every((step) => step.t || step.r) ? swept : null;
+      if (!sweep && swept && swept.unweighed) firm(home);
+      swept = null;
+      // The sweep is where the solid was made, and goes where the solid's location does.
+      const hint = sweep && { sweep, rel: null };
+      if (!sweep || !sweep.unweighed) return emit(steps.length ? (sweep ? relocated(home, steps) : transformed(home, steps)) : home, hint);
+      const out = emit(steps.length ? relocated(home, steps) : home, hint);
+      if (!(shown.get(out.result.key).volume > TIGHT)) {
+        drop([out.result.key]);
+        throw new Error('FAILED');
+      }
+      return out;
     },
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
@@ -1358,8 +1820,21 @@ export function createKernel(r, { font } = {}) {
       return { result: name };
     },
 
+    // A sweep that is moved, turned over or made another size is still a sweep.
     xform({ key, steps }) {
-      return emit(transformed(get(key), steps));
+      const from = get(key);
+      const out = tidy(transformed(from, steps));
+      const held = shown.get(key);
+      if (!held || !held.hint) return emit(out);
+      const total = totalOf(steps);
+      const m = oneAfter(rowsOf(total), oneAfter(placeOf(from.wrapped), held.hint.rel));
+      total.delete();
+      const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+      const k = Math.cbrt(Math.abs(det));
+      // What is left of the move once the sweep itself is that much bigger, and turned over.
+      const frame = m.map((value, i) => (i % 4 === 3 ? value : (value / k) * (det < 0 && i % 4 === 0 ? -1 : 1)));
+      const { sweep, grown = 1 } = held.hint;
+      return emit(out, { sweep: scaled(sweep, k, det < 0), rel: oneAfter(wayBack(placeOf(out.wrapped)), frame), grown: grown * k });
     },
 
     // A rigid move that returns only the new key and box: the caller moves the display mesh it
@@ -1369,24 +1844,39 @@ export function createKernel(r, { font } = {}) {
       const next = nextKey++;
       const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
       shapes.set(next, shape);
+      // The moved shape shows the same faces and edges, so it holds on to what is kept for them.
+      // Slid along, its box slides with it; turned, the box is measured again.
+      const held = shown.get(key);
+      const used = new Set(held ? held.entries : []);
       let bounds;
       try {
-        bounds = boundsOf(shape);
+        if (!held) bounds = boundsOf(shape);
+        else if (steps.every((step) => step.t)) {
+          const shift = steps.reduce((sum, step) => add(sum, step.t), [0, 0, 0]);
+          bounds = held.bounds.map((corner) => rounded(add(corner, shift)));
+        } else bounds = exactBox(shape, partsOf(shape, used)).map(rounded);
       } catch (error) {
+        for (const entry of used) if (!entry.refs) forget(entry);
         drop([next]);
         throw error;
+      }
+      if (held) {
+        for (const entry of used) entry.refs++;
+        shown.set(next, { entries: [...used], bounds, hint: held.hint });
       }
       return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
     },
 
     free({ keys }) {
-      for (const key of keys) {
-        const shape = shapes.get(key);
-        if (!shape) continue;
-        shapes.delete(key);
-        try { shape.delete(); } catch { /* already released */ }
-      }
+      drop(keys);
       return { result: true };
+    },
+
+    // How many faces have been drawn from a sweep and how many triangulated by the kernel so far,
+    // and how many faces and edges are kept: for tests.
+    stats() {
+      const kept = (cache) => [...cache.values()].reduce((sum, list) => sum + list.length, 0);
+      return { result: { ...made, faces: kept(faceCache), edges: kept(edgeCache) } };
     },
 
     // Saving and loading: one BREP string per shape.

@@ -81,6 +81,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
+| `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
 | `fonts/` | The built-in text fonts (OFL): Figtree 800, DM Serif Display, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
@@ -90,9 +91,19 @@ Entry point: `tools/panphy3d.html`.
 
 - The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`).
   Keep the manual in step with the interface: its steps name tiles, tools and fields.
-- Meshing is the slow part of most operations, above all for curved solids such as revolves, so a
-  move or turn does not mesh again: the kernel's `place` only relocates the shape, and the app
-  moves the display mesh it already has (`placed` in `js/app.js`).
+- Meshing is the slow part of most operations, above all on freeform faces, so the kernel keeps
+  each face's triangles for as long as a shape shows that face (`faceCache` in
+  `js/kernel-core.js`): a copy, and the faces a cut or a merge leaves as they were, are not
+  triangulated again. A move or turn does not mesh at all: the kernel's `place` only relocates
+  the shape, and the app moves the display mesh it already has (`placed` in `js/app.js`).
+- The curved faces of coils, threaded rods and revolved solids are not triangulated by the
+  kernel, which takes it most of a second. Each is a curve turned about an axis, rising or not (a
+  sweep), and `js/sweep.js` works its mesh out directly. The builders say what the sweep is
+  (`swept`), each face is checked against it before it is drawn (`drawFace`), and it stays with
+  the shape through moves, mirrors and scaling (`xform`). The faces a cut or a merge changes are
+  the kernel's to triangulate again, and so is every export (`fine`). What a coil still waits
+  for is the kernel cutting its ends flat. The kernel's `stats` counts both kinds of face, for
+  the tests; `tests/sweep.test.mjs` tests `js/sweep.js` alone and needs no packages.
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is

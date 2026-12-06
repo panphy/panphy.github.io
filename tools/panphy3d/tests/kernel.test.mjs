@@ -278,3 +278,73 @@ kernelTest('a coil merged with a post shows no seam down the post', async () => 
   const box = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 10 }, steps: [] });
   assert.equal(Array.from({ length: box.edgeGroups.length / 2 }, (_, e) => box.edgeFaces[e * 2 + 1]).filter((f) => f !== -1).length, 12);
 });
+
+// What a command triangulated in the kernel (meshed) and drew from a sweep without it (drawn).
+async function work(command) {
+  const before = await run('stats');
+  const mesh = await command();
+  const after = await run('stats');
+  return { mesh, drawn: after.drawn - before.drawn, meshed: after.meshed - before.meshed, faces: after.faces - before.faces };
+}
+
+kernelTest('the sides of coils, threaded rods and revolved outlines are drawn without the kernel', async () => {
+  const steps = [{ r: { angle: 30, center: [0, 0, 0], axis: [1, 0, 0] } }, { t: [5, 6, 7] }];
+  const coil = (shape, more = {}) => ({ kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 3.3, shape, ...more }, steps });
+  const vase = { kind: 'free', pts: Array.from({ length: 40 }, (_, k) => [15 + 8 * Math.cos((k / 40) * 2 * Math.PI), 20 + 15 * Math.sin((k / 40) * 2 * Math.PI)]) };
+  // [what is made, the faces the kernel still triangulates: the flat ends].
+  const cases = [
+    [coil('round'), 4], [coil('diamond'), 4], [coil('triangle'), 4], [coil('triangle-in'), 4], [coil('triangle', { solid: true }), 2],
+    [{ kind: 'revolve', p: { profile: vase, angle: 360 }, steps }, 0], [{ kind: 'revolve', p: { profile: vase, angle: 200 }, steps }, 1],
+    [{ kind: 'revolve', p: { pts: [[5, 0], [10, 3], [12, 10], [6, 20], [9, 26]], closed: false, smooth: true, angle: 360 }, steps }, 0]
+  ];
+  for (const [args, flat] of cases) {
+    const label = `${args.kind} ${args.p.shape || ''}`;
+    const made = await work(() => run('prim', args));
+    const count = made.mesh.faceGroups.length / 2;
+    assert.ok(made.drawn > 0 && made.meshed <= flat, `${label}: ${made.drawn} drawn, ${made.meshed} triangulated of ${count}`);
+    assert.ok(made.mesh.volume > 0);
+    // Every face has triangles, its normals facing the way they wind.
+    const { positions: p, normals: n, indices } = made.mesh;
+    for (let f = 0; f < count; f++) {
+      assert.ok(made.mesh.faceGroups[f * 2 + 1] > 0, `${label}: face ${f} is empty`);
+      const i = made.mesh.faceGroups[f * 2];
+      const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+      const [ab, ac] = [[0, 1, 2].map((k) => p[b + k] - p[a + k]), [0, 1, 2].map((k) => p[c + k] - p[a + k])];
+      const out = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+      assert.ok(out[0] * n[a] + out[1] * n[a + 1] + out[2] * n[a + 2] > 0, `${label}: face ${f} is inside out`);
+    }
+    // Twice the size and turned over, it is still drawn, and measures up.
+    const twin = await work(() => run('xform', { key: made.mesh.key, steps: [{ m: { normal: [1, 1, 0], origin: [1, 0, 0] } }, { s: { k: 2, center: [0, 0, 5] } }] }));
+    assert.ok(twin.drawn === made.drawn && twin.meshed <= count - made.drawn, `${label}, mirrored: ${twin.drawn} drawn, ${twin.meshed} triangulated`);
+    close(twin.mesh.volume, made.mesh.volume * 8, 5e-3);
+    // Mirrored in x = y, its width and depth change places. (The kernel's box of a revolved
+    // face that is turned is not a close one.)
+    const size = (mesh) => [0, 1, 2].map((k) => mesh.bbox[k + 3] - mesh.bbox[k]);
+    const [w, d, h] = size(made.mesh);
+    if (args.kind === 'coil') size(twin.mesh).forEach((value, k) => close(value, 2 * [d, w, h][k], 1e-4));
+    await run('free', { keys: [made.mesh.key, twin.mesh.key] });
+  }
+});
+
+kernelTest('a moved shape keeps its triangles, which go with the last shape that shows them', async () => {
+  const start = await run('stats');
+  const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 2 }, steps: [] });
+  const moved = await work(() => run('place', { key: coil.key, steps: [{ t: [3, -4, 5] }] }));
+  assert.deepEqual([moved.drawn, moved.meshed, moved.faces], [0, 0, 0]);
+  moved.mesh.bbox.forEach((value, k) => close(value + 100, coil.bbox[k] + [3, -4, 5][k % 3] + 100, 1e-7));
+  // Turned, its box is that of the same coil made there.
+  const turn = [{ r: { angle: 40, center: [1, 2, 3], axis: [1, 1, 0] } }, { t: [3, -4, 5] }];
+  const turned = await work(() => run('place', { key: coil.key, steps: turn }));
+  assert.deepEqual([turned.drawn, turned.meshed, turned.faces], [0, 0, 0]);
+  const there = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 2 }, steps: turn });
+  turned.mesh.bbox.forEach((value, k) => assert.ok(Math.abs(value - there.bbox[k]) < 1e-4, `${value} is not ${there.bbox[k]}`));
+  // A cut leaves the turns it misses as they were, and they are not triangulated again.
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 4 }, steps: [] });
+  const cut = await work(() => run('bool', { op: 'cut', keys: [turned.mesh.key, box.key] }));
+  assert.ok(cut.mesh.volume > 0 && cut.drawn === 0 && cut.meshed < cut.mesh.faceGroups.length / 2, `${cut.meshed} of ${cut.mesh.faceGroups.length / 2}`);
+  await run('free', { keys: [coil.key, there.key, box.key, cut.mesh.key] });
+  assert.ok((await run('stats')).faces > start.faces, 'the moved coils still hold their faces');
+  await run('free', { keys: [moved.mesh.key, turned.mesh.key] });
+  const end = await run('stats');
+  assert.deepEqual([end.faces, end.edges], [start.faces, start.edges]);
+});
