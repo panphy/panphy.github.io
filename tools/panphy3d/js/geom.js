@@ -438,6 +438,7 @@ export function profileLabel(profile) {
   if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${fmt(profile.r * 2)} × ${fmt(profile.ry * 2)} mm` : `⌀ ${fmt(profile.r * 2)} mm`;
   if (profile.kind === 'poly') return `${profile.pts.length} corners`;
   if (profile.kind === 'text') return profile.text;
+  if (profile.kind === 'combo') return '';
   const box = box2d(profile.kind === 'shape' ? profile.parts.flatMap((part) => loopPoints(part.outer)) : profile.pts);
   return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
 }

@@ -281,12 +281,13 @@ export function svgShape(text) {
     const loop = (one.area > 0) === hole ? turnedRound(one.loop) : one.loop;
     return [at(loop.start), ...loop.sides.map((s) => (s.c1 ? [...at(s.c1), ...at(s.c2), ...at(s.to)] : at(s.to)))];
   };
+  // Loops that overlap without nesting can leave a hole whose smallest container is itself a
+  // hole: it goes in the smallest outline around it, or is an outline if there is none.
   const parts = new Map();
   loops.forEach((one, i) => {
-    if (one.around.length % 2 === 0) parts.set(i, { outer: sides(one, false), holes: [] });
-  });
-  loops.forEach((one) => {
-    if (one.around.length % 2 === 1) parts.get(one.around[one.around.length - 1]).holes.push(sides(one, true));
+    const parent = one.around.length % 2 === 1 ? one.around.findLast((j) => parts.has(j)) : undefined;
+    if (parent === undefined) parts.set(i, { outer: sides(one, false), holes: [] });
+    else parts.get(parent).holes.push(sides(one, true));
   });
   return { parts: [...parts.values()], w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }

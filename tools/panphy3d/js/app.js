@@ -278,7 +278,9 @@ function collect() {
 let chain = Promise.resolve();
 let busyAt = null; // where in the model a command is working, if it says so; else the selection
 let failText = null; // what to say if the command in progress fails, if it says so
+let pending = 0; // commands waiting or running: a live operation started meanwhile would undo them
 function run(task) {
+  pending++;
   chain = chain.then(async () => {
     busyAt = null;
     failText = null;
@@ -303,6 +305,7 @@ function run(task) {
       }
       fresh.clear();
       collect();
+      pending--;
     }
   });
   return chain;
@@ -566,7 +569,8 @@ function knobGesture(handle) {
       if (!next) return refresh();
       // A polygon is kept counterclockwise, as it is when it is drawn.
       const turned = next.kind === 'poly' && G.polygonArea(G.outline2d(next)) < 0 ? G.reversedLoop(next) : null;
-      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : next));
+      // next is the whole profile: bulges it no longer has must be taken out, not kept.
+      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges }));
     },
     cancel() {
       stop();
@@ -1005,6 +1009,7 @@ function placeBusy() {
 
 function beginLive() {
   if (state.live) return state.live;
+  if (pending) return null;
   const s = state.sel;
   let live;
   if (s.type === 'face' && s.planar) live = { kind: 'pull', bodyId: s.bodyId, wall: G.wallBehind(payloads.get(s.key), s.face, s.n) };
@@ -1038,7 +1043,7 @@ function liveDoc(live, mesh) {
 }
 
 function liveLabel(live, value) {
-  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
+  return `${live && live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
 }
 
 // Asks for the operation at a new value. Only the newest request is worth running.
@@ -1051,7 +1056,7 @@ function liveSet(value) {
   live.thin = thin;
   live.through = through;
   // Held against a stop, a drag asks again and again for the same push.
-  if ((thin || through) && target === live.value && live.want === null && !live.busy) return true;
+  if ((thin || through) && target === live.value && live.want === null && !live.busy) return live.thin;
   live.want = target;
   if (!live.busy) pump(live);
   return live.thin;
@@ -1139,6 +1144,8 @@ function settle(live) {
 
 // A typed value: set and written into the history.
 function setLive(value) {
+  // A typed value waits for the commands before it.
+  if (pending && !state.live) return run(async () => {}).then(() => setLive(value));
   if (liveSet(value)) toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
   liveCommit();
 }
@@ -1742,17 +1749,24 @@ function alignBodies(ids, axis, at) {
 // it: on its right (x), behind it (y) or on top of it (z). The first stays where it is.
 function touchBodies(ids, axis) {
   const i = 'xyz'.indexOf(axis);
-  const list = ids.map(body).filter(Boolean);
-  if (list.length < 2) return undefined;
-  const shift = new Map();
-  let reach = meshOf(list[0]).bbox[i + 3];
-  for (const b of list.slice(1)) {
-    const own = meshOf(b).bbox;
-    const d = reach - own[i];
-    shift.set(b.id, d);
-    reach = own[i + 3] + d;
-  }
+  if (ids.map(body).filter(Boolean).length < 2) return undefined;
+  // The shifts are worked out when the move runs, from where the objects are then, so a second
+  // tap made before the first has finished does not move them again.
+  let shift = null;
+  const shifts = () => {
+    const list = ids.map(body).filter(Boolean);
+    const map = new Map();
+    let reach = meshOf(list[0]).bbox[i + 3];
+    for (const b of list.slice(1)) {
+      const own = meshOf(b).bbox;
+      const d = reach - own[i];
+      map.set(b.id, d);
+      reach = own[i + 3] + d;
+    }
+    return map;
+  };
   return transformEach(ids, (b) => {
+    shift = shift || shifts();
     const d = [0, 0, 0];
     d[i] = shift.get(b.id) ?? 0;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
@@ -1820,6 +1834,8 @@ function makeHole(id) {
 // Text drawn on a flat face, in the middle of it: pulled out it stands proud of the face, and
 // pushed in it is engraved.
 function addFaceText(s) {
+  // Once the face is pulled, its place and its index in the mesh are those of the old face.
+  if (liveValue() !== 0) return toast('Select the face again to put text on it.');
   return run(async () => {
     endLive();
     setTool('select', false);
@@ -4580,6 +4596,7 @@ function inspectorCards() {
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed or pulled.'))];
     const letters = action('text', 'Text', () => addFaceText(state.sel));
     letters.title = 'Put text on this face, to pull out or push in';
+    syncs.push(() => { letters.disabled = liveValue() !== 0; });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'),
       h('div', { class: 'mini-actions is-split' }, letters))];
   }
