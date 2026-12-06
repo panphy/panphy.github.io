@@ -237,6 +237,29 @@ kernelTest('a coil of diamond or triangle wire is as wide and tall as a round on
   assert.ok((await run('prim', { kind: 'coil', p: { dia: 4.1, wire: 2, pitch: 5, turns: 2, shape: 'triangle' }, steps: [] })).volume > 0);
 });
 
+kernelTest('a threaded rod is solid to its thread, and a nut cut with a clearance clears it', async () => {
+  const p = { dia: 10, wire: 1.5, pitch: 1.75, turns: 8, shape: 'triangle', solid: true };
+  const rod = await run('prim', { kind: 'coil', p, steps: [] });
+  close(rod.bbox[3] - rod.bbox[0], 10, 1e-2);
+  close(rod.bbox[5], 14);
+  // The core, and a triangle of thread 1.5 wide and 0.75 high per turn round its center.
+  const ideal = Math.PI * 4.25 ** 2 * 14 + 0.75 ** 2 * 2 * Math.PI * (4.25 + 0.25) * 8;
+  assert.ok(rod.volume > ideal * 0.98 && rod.volume < ideal * 1.002, `${rod.volume}`);
+  // Where one turn meets the next, nothing is drawn: 7 joins, each of 3 faces.
+  const seams = Array.from({ length: rod.edgeGroups.length / 2 }, (_, e) => rod.edgeFaces[e * 2 + 1]).filter((f) => f === -1).length;
+  assert.ok(seams >= 21, `${seams}`);
+  // Grown by 0.2 all over: the tip moves out by 0.2 * √2.
+  const cutter = await run('prim', { kind: 'coil', p: { ...p, clear: 0.2 }, steps: [] });
+  close(cutter.bbox[3] - cutter.bbox[0], 10 + 0.4 * Math.SQRT2, 1e-2);
+  const block = await run('prim', { kind: 'box', p: { w: 16, d: 16, h: 8 }, steps: [] });
+  const nut = await run('bool', { op: 'cut', keys: [block.key, cutter.key] });
+  await assert.rejects(run('bool', { op: 'intersect', keys: [nut.key, rod.key] }), /EMPTY/);
+  // A part turn, and a solid middle on any other wire is ignored.
+  close((await run('prim', { kind: 'coil', p: { ...p, turns: 0.5 }, steps: [] })).bbox[5], 0.875);
+  const diamond = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6, shape: 'diamond', solid: true }, steps: [] });
+  close(diamond.bbox[3] - diamond.bbox[0], 20, 1e-2);
+});
+
 kernelTest('a coil merged with a post shows no seam down the post', async () => {
   const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 }, steps: [] });
   const post = await run('prim', { kind: 'cylinder', p: { dia: 18, h: 30 }, steps: [] });

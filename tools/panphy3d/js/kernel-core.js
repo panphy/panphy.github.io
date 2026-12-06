@@ -87,7 +87,8 @@ export function createKernel(r, { font } = {}) {
   // helix. Its ends are ground flat, as a real spring's are, so it stands on z = 0 and
   // is pitch times turns tall: the helix starts and stops a little beyond, and what lies outside
   // that height is cut off. A cut through the wire's middle would leave a knife edge.
-  function coiled({ dia, wire, pitch, turns, shape = 'round' }) {
+  function coiled({ dia, wire, pitch, turns, shape = 'round', solid = false, clear = 0 }) {
+    if (solid && shape === 'triangle') return threadedRod({ dia, wire, pitch, turns, clear });
     const made = COIL_WIRES[shape] && COIL_WIRES[shape](wire);
     const depth = made ? made[0] : wire;
     if (!(wire < pitch) || !(depth * 2 < dia) || !(turns > 0) || !COIL_SHAPES.includes(shape)) throw new Error('BAD_COIL');
@@ -106,6 +107,49 @@ export function createKernel(r, { font } = {}) {
     } else outline = r.assembleWire([r.makeCircle(wire / 2, at, tuple(helix.tangentAt(0)))]);
     const spring = r.genericSweep(outline, helix, { frenet: true });
     return firm(tidy(spring.intersect(r.makeBaseBox(dia * 2, dia * 2, height))));
+  }
+
+  // A point-out triangle coil with its middle filled: a threaded rod, as a bolt's. clear grows it
+  // that much all over (the gap a nut cut with it leaves round a rod of the same sizes): the core
+  // by clear, and the thread's 45° sides by clear square to them, which moves its tip out by
+  // clear * √2. Merging a fine thread swept along a helix with a post fails in the kernel, so
+  // the rod is its cross-section twisted once round per pitch on the way up instead: round
+  // where the thread is not, and out to the tip and back where it is, as far from the core at
+  // each angle as the thread there is wide at that height. A thread wider than the pitch
+  // leaves no round part, and the cross-section is two spirals. One twisted face many turns
+  // long is meshed far too finely, so the rod is a turn at a time, sewn into one solid.
+  function threadedRod({ dia, wire, pitch, turns, clear = 0 }) {
+    const core = dia / 2 - wire / 2 + clear;
+    const tooth = wire / 2 + clear * (Math.SQRT2 - 1);
+    if (!(wire < pitch) || !(core > 0) || !(turns > 0) || !(clear >= 0)) throw new Error('BAD_COIL');
+    const reach = (a) => {
+      const along = (a / (2 * Math.PI)) * pitch;
+      return core + Math.max(0, tooth - Math.min(along, pitch - along));
+    };
+    const at = (a) => [reach(a) * Math.cos(a), reach(a) * Math.sin(a), 0];
+    const spiral = (a0, a1) => r.makeBSplineApproximation(Array.from({ length: 25 }, (_, i) => at(a0 + ((a1 - a0) * i) / 24)));
+    const foot = 2 * Math.PI * Math.min(tooth / pitch, 0.5);
+    const section = () => {
+      const edges = [spiral(0, foot)];
+      if (foot < Math.PI - 1e-9) edges.push(r.makeThreePointArc(at(foot), at(Math.PI), at(2 * Math.PI - foot)));
+      edges.push(spiral(2 * Math.PI - foot, 2 * Math.PI));
+      return r.assembleWire(edges);
+    };
+    const whole = Math.floor(turns + 1e-9);
+    const part = turns - whole > 1e-6 ? turns - whole : 0;
+    const pieces = [];
+    const turn = whole && r.twistExtrude(section(), 360, [0, 0, 0], [0, 0, pitch]);
+    for (let k = 0; k < whole; k++) pieces.push(turn.clone().translate([0, 0, k * pitch]));
+    if (part) pieces.push(r.twistExtrude(section(), 360 * part, [0, 0, 0], [0, 0, pitch * part]).translate([0, 0, whole * pitch]));
+    // Each piece's sides, the first one's bottom and the last one's top.
+    const faces = [];
+    pieces.forEach((piece, i) => {
+      for (const face of piece.faces) {
+        if (String(face.geomType) !== 'PLANE') faces.push(face);
+        else if (Math.abs(face.center.z - i * pitch) < TIGHT ? i === 0 : i === pieces.length - 1) faces.push(face);
+      }
+    });
+    return firm(tidy(r.makeSolid(faces)));
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
@@ -921,7 +965,7 @@ export function createKernel(r, { font } = {}) {
     };
     for (let ei = 0; ei < edges.length; ei++) {
       const [a, b] = [edgeFaces[ei * 2], edgeFaces[ei * 2 + 1]];
-      if (b !== -1 && sameRound(roundAt(a), roundAt(b))) edgeFaces[ei * 2 + 1] = -1;
+      if (b !== -1 && (sameRound(roundAt(a), roundAt(b)) || smoothJoin(edges[ei], faces[a], faces[b]))) edgeFaces[ei * 2 + 1] = -1;
     }
 
     const bounds = boundsOf(shape);
@@ -948,6 +992,14 @@ export function createKernel(r, { font } = {}) {
   // The round surface a face lies on, { kind, at, dir, size } (a cylinder's axis and radius, a
   // cone's apex, axis and half angle, a sphere's center and radius), or null for any other face.
   const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE'];
+  // Two curved faces (as a threaded rod's turns) that carry on into each other with no crease
+  // where they meet: the edge between them is a seam too.
+  function smoothJoin(edge, a, b) {
+    if (String(a.geomType) !== 'BSPLINE_SURFACE' || String(b.geomType) !== 'BSPLINE_SURFACE') return false;
+    const at = edge.pointAt(0.5);
+    return dot(unit(tuple(a.normalAt(at))), unit(tuple(b.normalAt(at)))) > 1 - 1e-4;
+  }
+
   function roundOf(face) {
     const kind = String(face.geomType);
     if (!ROUND_KINDS.includes(kind)) return null;

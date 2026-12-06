@@ -34,6 +34,9 @@ const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4
 // A coil's wire shapes, in COIL_SHAPES order, and how deep each reaches in from the outside
 // for a wire of size w along the axis.
 const COIL_WIRE_NAMES = ['Round', 'Diamond', 'Triangle, point out', 'Triangle, point in'];
+const COIL_WIRE_TIPS = ['Round', 'Diamond: its 45° sides print without support', 'Triangle, point out: the thread of a bolt',
+  'Triangle, point in: a thread inside a tube'];
+const threaded = (p) => p.shape === 'triangle' && Boolean(p.solid);
 const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
 const PRIM_FIELDS = {
@@ -4531,6 +4534,67 @@ function linkedCard(fields) {
   return h('section', { class: 'icard' }, h('div', { class: 'icard-head' }, h('h3', { class: 'icard-label' }, 'Size'), button), ...fields);
 }
 
+// The outline of a coil's wire across the turns, about the line the wire follows: [out, up].
+function wireOutline(shape, w) {
+  if (shape === 'diamond') return [[-w / 2, 0], [0, -w / 2], [w / 2, 0], [0, w / 2]];
+  if (shape === 'triangle') return [[0, -w / 2], [w / 2, 0], [0, w / 2]];
+  if (shape === 'triangle-in') return [[0, -w / 2], [0, w / 2], [-w / 2, 0]];
+  return null;
+}
+
+// A picture of a wire shape for its button, with the coil's outside to the right.
+function wireArt(shape) {
+  const outline = wireOutline(shape, 18);
+  const shift = shape === 'triangle' ? -4.5 : shape === 'triangle-in' ? 4.5 : 0;
+  const body = outline ? `<polygon points="${outline.map(([u, v]) => `${13 + u + shift},${13 - v}`).join(' ')}"/>` : '<circle cx="13" cy="13" r="8.5"/>';
+  return `<svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+// A coil cut through its axis, to its own proportions, with the size each field sets marked:
+// the outer diameter above, the length on the left, the pitch on the right and the wire beside
+// one turn. The size whose field is in use (lit()) is in the accent color. At most four turns
+// are drawn, so the wire stays big enough to see; the length is still the whole coil's.
+function coilFigure(get, lit) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'coil-fig');
+  svg.setAttribute('aria-hidden', 'true');
+  const W = 252, H = 150, L = 30, R = 42, T = 20, B = 6;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const redraw = () => {
+    const p = get();
+    const shape = p.shape || 'round';
+    const shown = Math.min(p.turns, 4) * p.pitch;
+    const s = Math.min((W - L - R) / p.dia, (H - T - B) / shown);
+    const cx = L + (W - L - R) / 2;
+    const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
+    const r = shape === 'triangle' ? p.dia / 2 - p.wire / 2 : shape === 'triangle-in' ? p.dia / 2 : (p.dia - p.wire) / 2;
+    const outline = wireOutline(shape, p.wire);
+    const turn = (side, z) => (outline
+      ? `<polygon class="wire" points="${outline.map(([u, v]) => `${X(side * (r + u))},${Y(z + v)}`).join(' ')}"/>`
+      : `<circle class="wire" cx="${X(side * r)}" cy="${Y(z)}" r="${+(p.wire / 2 * s).toFixed(2)}"/>`);
+    let turns = '';
+    for (let k = -1; k <= Math.ceil(shown / p.pitch) + 1; k++) turns += turn(1, (k + 0.5) * p.pitch) + turn(-1, k * p.pitch);
+    const core = threaded(p) ? `<rect class="core" x="${X(-r)}" y="${Y(shown)}" width="${+(2 * r * s).toFixed(2)}" height="${+(shown * s).toFixed(2)}"/>` : '';
+    const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
+    const [left, right, top] = [X(-p.dia / 2), X(p.dia / 2), Y(shown)];
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V6M${right} ${top - 2}V6"/>`
+      + `<path class="dim" d="M${left} 9H${right}M${left + 4} 6L${left} 9l4 3M${right - 4} 6L${right} 9l-4 3"/>${text(cx, 6, p.dia, ' text-anchor="middle"')}`);
+    const length = mark('length', `<path class="dim" d="M12 ${Y(0)}V${top}M9 ${Y(0)}h6M9 ${top}h6"/>`
+      + text(0, 0, p.pitch * p.turns, ` text-anchor="middle" transform="translate(8 ${(Y(0) + top) / 2}) rotate(-90)"`));
+    const [z1, z2, xp] = [Y(0.5 * p.pitch), Y(1.5 * p.pitch), right + 12];
+    const pitch = mark('pitch', `<path class="ext" d="M${right} ${z1}H${xp + 3}M${right} ${z2}H${xp + 3}"/><path class="dim" d="M${xp} ${z1}V${z2}"/>`
+      + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
+    const [w1, w2] = [Y(p.pitch - p.wire / 2), Y(p.pitch + p.wire / 2)];
+    const xw = X(-p.dia / 2 + coilDepth(p)) + 6;
+    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    svg.innerHTML = `<defs><clipPath id="coil-fig-clip"><rect x="0" y="${top}" width="${W}" height="${+(shown * s).toFixed(2)}"/></clipPath></defs>`
+      + `${core}<g clip-path="url(#coil-fig-clip)">${turns}</g><path class="axis" d="M${cx} ${top - 4}V${H - 2}"/>${dia}${length}${pitch}${wire}`;
+  };
+  redraw();
+  return { svg, redraw };
+}
+
 function card(title, ...children) {
   return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
 }
@@ -4606,17 +4670,50 @@ function bodyCards(id) {
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
       get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / get().prim.p.pitch))) });
     const coil = b.prim.kind === 'coil';
+    // A coil's card has a drawing of it cut through the middle, with the size each field sets
+    // marked, and the wire's shape picked from pictures of it.
+    let figure = null;
     let wireShape = null;
+    let middle = null;
+    let lit = '';
+    const light = (name, field) => {
+      if (!coil) return field;
+      const input = field.querySelector('input');
+      input.addEventListener('focus', () => { lit = name; figure.redraw(); field.classList.add('lit'); });
+      input.addEventListener('blur', () => { if (lit === name) lit = ''; figure.redraw(); field.classList.remove('lit'); });
+      return field;
+    };
     if (coil) {
-      const fid = `field-${++fieldCount}`;
-      const select = h('select', { id: fid, class: 'bed-select' }, ...COIL_SHAPES.map((value, i) => h('option', { value }, COIL_WIRE_NAMES[i])));
-      select.value = b.prim.p.shape || 'round';
-      select.addEventListener('change', () => setPrim(id, 'shape', select.value));
-      wireShape = h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Diamond and triangle wires have 45° sides, so they print without support; a triangle merged with a post or a tube makes a thread' }, 'Wire shape'), select);
+      figure = coilFigure(() => get().prim.p, () => lit);
+      syncs.push(figure.redraw);
+      wireShape = h('div', { class: 'field' }, h('div', { class: 'seg wire-seg', style: '--n:4', role: 'group', 'aria-label': 'Wire shape' },
+        ...COIL_SHAPES.map((value, i) => {
+          const button = h('button', { type: 'button', 'aria-label': COIL_WIRE_NAMES[i], title: COIL_WIRE_TIPS[i], html: wireArt(value) });
+          button.addEventListener('click', () => { if ((get().prim.p.shape || 'round') !== value) setPrim(id, 'shape', value); });
+          syncs.push(() => button.setAttribute('aria-pressed', String((get().prim.p.shape || 'round') === value)));
+          return button;
+        })));
+      // A point-out thread can fill its middle to make a threaded rod, and grow by a clearance to
+      // cut a nut for a rod of the same sizes.
+      if (b.prim.p.shape === 'triangle') {
+        const toggle = h('div', { class: 'seg seg-small', style: '--n:2', role: 'group', 'aria-label': 'Solid middle' },
+          ...[['Off', false], ['On', true]].map(([text, on]) => {
+            const button = h('button', { type: 'button' }, text);
+            button.addEventListener('click', () => { if (threaded(get().prim.p) !== on) setPrim(id, 'solid', on); });
+            syncs.push(() => button.setAttribute('aria-pressed', String(threaded(get().prim.p) === on)));
+            return button;
+          }));
+        middle = [h('div', { class: 'field' }, h('div', { class: 'field-row' },
+          h('span', { class: 'field-label', title: 'Fills the middle to make a threaded rod, as a bolt' }, 'Solid middle'), toggle))];
+        if (threaded(b.prim.p)) {
+          middle.push(light('clear', numField({ label: 'Clearance', title: 'Grows the rod this much all over. To make a nut, give a copy of a rod a clearance and Subtract it from a block', min: 0, max: 1,
+            get: () => get().prim.p.clear || 0, set: (value) => setPrim(id, 'clear', value) })));
+        }
+      }
     }
     // A shaped wire is sized across the turns, along the axis.
     const across = coil && (b.prim.p.shape || 'round') !== 'round';
-    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => numField({
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => light(name, numField({
       label: across && name === 'wire' ? 'Wire width' : text,
       ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
@@ -4626,7 +4723,7 @@ function bodyCards(id) {
       max: name === 'sides' ? 48 : name === 'turns' ? 100 : 2000,
       get: () => get().prim.p[name],
       set: (value) => setPrim(id, name, value)
-    })), length || null);
+    }))), length ? light('length', length) : null, ...(middle || []));
   } else {
     size = linkedCard(scaleFields());
   }
@@ -4934,10 +5031,11 @@ function objectsCard() {
 function renderInspector() {
   const s = state.sel;
   let key = s.type;
-  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently.
+  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently,
+  // and so is a solid middle, which adds the clearance.
   if (s.type === 'bodies') {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
-    key += `:${s.ids.join(',')}:${prim ? prim.kind : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}`;
+    key += `:${s.ids.join(',')}:${prim ? prim.kind : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}:${threaded(prim.p)}` : ''}`;
   }
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
@@ -5262,6 +5360,8 @@ function cleanModel(data) {
     if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
       prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
       if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
+      if (b.prim.kind === 'coil' && p.solid === true) prim.p.solid = true;
+      if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
     }
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
   });
