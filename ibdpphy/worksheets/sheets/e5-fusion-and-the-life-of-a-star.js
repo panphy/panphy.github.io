@@ -118,7 +118,7 @@ Worksheet({
           scheme: 'The higher pressure pushes the star outward; expanding cools the core, and the fusion slows again.'
         },
         {
-          text: 'The Sun spends about \\(1 \\times 10^{10}\\) years on the main sequence. A star of 4 solar masses has a luminosity 100 times the Sun’s. What is its main sequence lifetime?',
+          text: 'The main sequence lifetime of a star is proportional to \\(\\frac{M}{L}\\). The Sun spends about \\(1 \\times 10^{10}\\) years on the main sequence. A star of 4 solar masses has a luminosity 100 times the Sun’s. What is its main sequence lifetime?',
           options: ['\\(4 \\times 10^{8}\\) years', '\\(2.5 \\times 10^{9}\\) years', '\\(4 \\times 10^{10}\\) years', '\\(2.5 \\times 10^{11}\\) years'],
           columns: 2,
           answer: 'A',
