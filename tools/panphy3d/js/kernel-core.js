@@ -1566,6 +1566,74 @@ export function createKernel(r, { font } = {}) {
     return parallel;
   }
 
+  // How far a flat face's sides run straight back from it, along -n, to a floor: a flat face
+  // across n (the far side, or the top of what the solid stands on), so the face's own prism
+  // fills it exactly. Measured on the display triangles, as straightBehind does. Only where a
+  // side is a drawn outline's curve swept along n (a freehand or ellipse side), which a fuse
+  // cannot join to the new piece of a pull. 0 where anything else (a rounding, a hole) comes
+  // first: a cut that just touches it is not reliable.
+  function straightRun(key, base, face, n) {
+    const parallel = sidesParallelTo(base, n);
+    if (![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return 0;
+    const across = (f) => {
+      if (String(f.geomType) !== 'PLANE') return null;
+      const [x, y, z] = tuple(f.normalAt());
+      return x * n[0] + y * n[1] + z * n[2];
+    };
+    const used = new Set();
+    try {
+      const parts = partsOf(base, used, shown.get(key)?.hint);
+      const top = (i) => {
+        const { entry, at } = parts[i];
+        const p = entry.positions;
+        let out = -Infinity;
+        for (let j = 0; j < p.length; j += 3) {
+          const q = at ? movedPoint(at, [p[j], p[j + 1], p[j + 2]]) : [p[j], p[j + 1], p[j + 2]];
+          out = Math.max(out, n[0] * q[0] + n[1] * q[1] + n[2] * q[2]);
+        }
+        return out;
+      };
+      const level = top(face);
+      let run = Infinity;
+      let floor = true;
+      for (let i = 0; i < parts.length; i++) {
+        if (i === face || parallel.has(i)) continue;
+        const way = across(base.faces[i]);
+        // A flat side along n changes nothing across the face either.
+        if (way !== null && Math.abs(way) < TIGHT) continue;
+        const gap = level - top(i);
+        const flat = way !== null && Math.abs(way) > 1 - TIGHT;
+        if (gap < run - TIGHT) [run, floor] = [gap, flat];
+        else if (gap < run + TIGHT) floor &&= flat;
+      }
+      return floor && Number.isFinite(run) && run > TIGHT ? run : 0;
+    } finally {
+      for (const entry of used) if (!entry.refs) forget(entry);
+    }
+  }
+
+  // A pull of a face with straight sides, made as one prism from their floor, so each side stays
+  // one face: a new piece fused on would keep a seam where the face was, one more each pull. Null
+  // where there is no such run, or the result is not the solid plus the pull: the pull is then
+  // fused on as before.
+  function pulledStraight(key, base, face, n, dist, along) {
+    let made = null;
+    try {
+      const run = straightRun(key, base, face, n);
+      if (!run) return null;
+      const cap = base.faces[face];
+      const prism = r.basicFaceExtrusion(cap.clone().translate([-run * n[0], -run * n[1], -run * n[2]]), along(run + dist));
+      const rest = base.cut(r.basicFaceExtrusion(cap, along(-run)));
+      made = emit(rest.solids.length ? rest.fuse(prism) : prism);
+      const want = Math.abs(shown.get(key).volume) + r.measureArea(cap.clone()) * dist;
+      if (Math.abs(made.result.volume - want) <= 2e-3 * want) return made;
+    } catch {
+      // Fused on as before.
+    }
+    if (made) drop([made.result.key]);
+    return null;
+  }
+
   // Whether two faces lie on one round surface: for a cylinder, the same radius about one line.
   function sameRound(a, b) {
     if (!a || !b || a.kind !== b.kind || Math.abs(a.size - b.size) > 1e-6 * Math.max(1, Math.abs(a.size))) return false;
@@ -1712,7 +1780,12 @@ export function createKernel(r, { font } = {}) {
     // Push or pull a flat face along its outward normal n.
     pushPull({ key, face, n, dist }) {
       const base = get(key);
-      const tool = r.basicFaceExtrusion(base.faces[face], new r.Vector([n[0] * dist, n[1] * dist, n[2] * dist]));
+      const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
+      if (dist > 0) {
+        const remade = pulledStraight(key, base, face, n, dist, along);
+        if (remade) return remade;
+      }
+      const tool = r.basicFaceExtrusion(base.faces[face], along(dist));
       return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
