@@ -282,7 +282,7 @@ kernelTest('both ends of a pulled, saved rod still accept an outward preview', a
   await run('free', { keys: [rod.key, pulled.key, opened.key] });
 });
 
-kernelTest('pulling a freehand or ellipse solid again and again adds no seams', async () => {
+kernelTest('pulling a freehand, ellipse or rod-end face again and again adds no seams', async () => {
   const wavy = { kind: 'free', pts: Array.from({ length: 40 }, (_, i) => [(15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.cos(i * Math.PI / 20), (15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.sin(i * Math.PI / 20)]) };
   const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
   const faces = (mesh) => mesh.faceGroups.length / 2;
@@ -293,6 +293,13 @@ kernelTest('pulling a freehand or ellipse solid again and again adds no seams', 
     assert.equal(faces(mesh), faces(made));
     close(mesh.volume, (made.volume * 21) / 10, 2e-3);
   }
+  // A threaded rod's end, pulled out from the thread, keeps one seam where the thread ends.
+  const rod = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6, shape: 'triangle', solid: true } });
+  const once = await run('pushPull', { key: rod.key, face: up(rod), n: [0, 0, 1], dist: 5 });
+  let longer = once;
+  for (let i = 0; i < 2; i++) longer = await run('pushPull', { key: longer.key, face: up(longer), n: [0, 0, 1], dist: 5 });
+  assert.equal(faces(longer), faces(once));
+  close(longer.volume - once.volume, 2 * (once.volume - rod.volume), 2e-3);
   // A hole through the side comes first: the pull is fused on as before, and the hole is kept.
   const solid = await run('extrude', { profile: wavy, plane: FLAT, dist: 10 });
   const holed = await run('hole', { key: solid.key, plane: { o: [-30, 0, 5], x: [0, 1, 0], n: [-1, 0, 0] }, at: [0, 0], dia: 4, head: 0, depth: 60 });

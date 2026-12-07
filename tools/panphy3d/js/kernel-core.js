@@ -1566,12 +1566,13 @@ export function createKernel(r, { font } = {}) {
     return parallel;
   }
 
-  // How far a flat face's sides run straight back from it, along -n, to a floor: a flat face
-  // across n (the far side, or the top of what the solid stands on), so the face's own prism
-  // fills it exactly. Measured on the display triangles, as straightBehind does. Only where a
-  // side is a drawn outline's curve swept along n (a freehand or ellipse side), which a fuse
+  // How far a flat face's sides run straight back from it, along -n, so the face's own prism
+  // fills that stretch exactly: to a floor, a flat face across n (the far side, or the top of what
+  // the solid stands on), or to where the straight sides all begin (a rod's end, pulled out from
+  // the thread). Measured on the display triangles, as straightBehind does. Only where a side is a
+  // drawn outline's curve swept along n (a freehand, ellipse or thread-shaped side), which a fuse
   // cannot join to the new piece of a pull. 0 where anything else (a rounding, a hole) comes
-  // first: a cut that just touches it is not reliable.
+  // first and the sides run on past it: a cut that just touches it is not reliable.
   function straightRun(key, base, face, n) {
     const parallel = sidesParallelTo(base, n);
     if (![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return 0;
@@ -1583,16 +1584,17 @@ export function createKernel(r, { font } = {}) {
     const used = new Set();
     try {
       const parts = partsOf(base, used, shown.get(key)?.hint);
-      const top = (i) => {
+      const reach = (i, pick) => {
         const { entry, at } = parts[i];
         const p = entry.positions;
-        let out = -Infinity;
+        let out = pick === Math.max ? -Infinity : Infinity;
         for (let j = 0; j < p.length; j += 3) {
           const q = at ? movedPoint(at, [p[j], p[j + 1], p[j + 2]]) : [p[j], p[j + 1], p[j + 2]];
-          out = Math.max(out, n[0] * q[0] + n[1] * q[1] + n[2] * q[2]);
+          out = pick(out, n[0] * q[0] + n[1] * q[1] + n[2] * q[2]);
         }
         return out;
       };
+      const top = (i) => reach(i, Math.max);
       const level = top(face);
       let run = Infinity;
       let floor = true;
@@ -1606,7 +1608,10 @@ export function createKernel(r, { font } = {}) {
         if (gap < run - TIGHT) [run, floor] = [gap, flat];
         else if (gap < run + TIGHT) floor &&= flat;
       }
-      return floor && Number.isFinite(run) && run > TIGHT ? run : 0;
+      if (!Number.isFinite(run) || run <= TIGHT) return 0;
+      // The straight sides begin where the run ends: the face was pulled out there before.
+      const begun = () => [...parallel].every((i) => reach(i, Math.min) >= level - run - 1e-4);
+      return floor || begun() ? run : 0;
     } finally {
       for (const entry of used) if (!entry.refs) forget(entry);
     }
