@@ -1696,8 +1696,10 @@ export function createKernel(r, { font } = {}) {
         else if (gap < run + TIGHT) floor &&= flat;
       }
       if (!Number.isFinite(run) || run <= TIGHT) return 0;
-      // The straight sides begin where the run ends: the face was pulled out there before.
-      const begun = () => [...parallel].every((i) => reach(i, Math.min) >= level - run - 1e-4);
+      // The straight sides begin where the run ends: the face was pulled out there before. A round
+      // side (a hole through) may run on, since its pieces join up again.
+      const curved = [...parallel].filter((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE');
+      const begun = () => curved.every((i) => reach(i, Math.min) >= level - run - 1e-4);
       return floor || begun() ? run : 0;
     } finally {
       for (const entry of used) if (!entry.refs) forget(entry);
