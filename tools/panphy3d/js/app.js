@@ -414,8 +414,8 @@ function refresh() {
     if (state.revolve) showBoard();
     if (state.upright) showUprightBoard();
   }
-  // A face or drawing preview is drawn over the solids as they were before the drag.
-  const shown = state.live?.steps.preview != null && state.live.kind !== 'fillet' ? state.live.base : state.doc;
+  // A face, rounding or drawing preview is drawn over the solids as they were before the drag.
+  const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
   view.setBodies(shown.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
   showSketches();
@@ -1116,16 +1116,20 @@ function liveLabel(live, value) {
   return `${live && live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
 }
 
-// A rounding's preview is its size alone, beside the arrow: the solid keeps its last built shape.
+// A rounding's preview is its outline on the solid as it was before the drag.
 function showLivePreview(live, first = false) {
   const { target, thin } = noteStop(live, pullStop(live, live.steps.preview));
-  if (first && live.kind !== 'fillet') refresh();
+  if (first) refresh();
   else {
     updateHandles();
     renderInspector();
   }
   if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
-  else if (live.kind === 'extrude') {
+  else if (live.kind === 'fillet') {
+    const s = state.sel;
+    live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
+    view.previewRound(live.bodyId, target > 0 ? G.roundOutline(live.frames, target, s.chamfer) : null);
+  } else if (live.kind === 'extrude') {
     // A new solid takes its name and color now, so the preview shows the color it will have (liveDoc).
     if (live.isNew && !live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
     const color = live.isNew ? live.color : bodyIn(live.base, live.bodyId).color;
@@ -1136,6 +1140,7 @@ function showLivePreview(live, first = false) {
 
 function clearLivePreview() {
   view.previewPull();
+  view.previewRound();
   view.previewExtrude();
 }
 
