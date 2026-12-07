@@ -81,6 +81,7 @@ const MESSAGES = {
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
+  NO_HOLLOW_FACE: 'This object cannot be hollowed with this face left open.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
@@ -667,7 +668,8 @@ function dimList() {
   if (s.type === 'face') {
     const list = s.planar ? [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
     // Hollowing leaves the selected face open; it waits while a pull is being adjusted.
-    if (value === 0) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
+    // It is offered once the kernel has not said that the face cannot be left open.
+    if (value === 0 && [true, null].includes(hollowable(s))) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
     return list;
   }
   // Two drawings that can be lofted have the button that does it beside them.
@@ -1950,6 +1952,24 @@ function touchBodies(ids, axis) {
     d[i] = shift.get(b.id) ?? 0;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
+}
+
+// Whether each face can be left open by a hollow, by solid key and face: true, false, null where
+// the kernel cannot tell quickly, or a promise while it is asked. A key names one solid for good,
+// so an answer never goes stale.
+const hollowChecks = new Map();
+function hollowable(s) {
+  const id = `${s.key}:${s.face}`;
+  if (!hollowChecks.has(id)) {
+    const asked = kernel.call('canHollow', { key: s.key, face: s.face }).catch(() => null).then((ok) => {
+      hollowChecks.set(id, ok);
+      const now = state.sel;
+      if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
+      return ok;
+    });
+    hollowChecks.set(id, asked);
+  }
+  return hollowChecks.get(id);
 }
 
 function hollowBody(s, wall) {
@@ -4614,7 +4634,12 @@ function hollowButton() {
   return undefined;
 }
 
-function openHollowPad() {
+async function openHollowPad() {
+  const s = state.sel;
+  if (s.type !== 'face') return;
+  const ok = await hollowable(s);
+  if (state.sel !== s) return;
+  if (ok === false) return void toast(MESSAGES.NO_HOLLOW_FACE);
   renderDims();
   const dim = dims.find((d) => d.name === 'Hollow');
   if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });

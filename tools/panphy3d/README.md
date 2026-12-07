@@ -214,6 +214,10 @@ Entry point: `tools/panphy3d.html`.
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
+  The same thin walls are tried when a face is selected (`canHollow`, cached by key and face in
+  `hollowable`), so a face that cannot be left open (a cylinder's side, anything on a ball or
+  text) never offers the Hollow chip. Solids with spline faces (coils, threads, lofts) are not
+  tried, since that takes seconds and would hold up the worker: they keep the chip.
 - The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
 - Subtract cuts from the object every other one overlaps, by their boxes (`cutFrom`), else from
   the first picked, so cutters made with Repeat, which are selected first, still cut the object

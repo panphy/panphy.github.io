@@ -13,6 +13,8 @@ const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
+const QUICK_SHELL_FACES = [...EXACT_FACES, 'EXTRUSION_SURFACE', 'REVOLUTION_SURFACE'];
+const THIN_WALL = 0.05; // millimeters: walls thinner than any asked for, to tell whether a solid can be hollowed at all
 
 const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
@@ -787,6 +789,14 @@ export function createKernel(r, { font } = {}) {
   // so it then tries joining every inner face to every other.
   function shelled(base, face, wall) {
     return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
+  }
+
+  // Whether shelled makes walls of this thickness; the walls themselves are let go.
+  function hollowable(base, face, wall) {
+    const out = shelled(base, face, wall);
+    if (!out) return false;
+    out.delete();
+    return true;
   }
 
   // The kernel's walls also fail where an inner face would vanish, as a chamfer narrower than the
@@ -1925,7 +1935,18 @@ export function createKernel(r, { font } = {}) {
       if (out) return emit(out);
       // Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
       // tell those from walls that are too thick.
-      throw new Error(shelled(base, face, Math.min(wall / 4, 0.05)) ? 'FAILED' : 'NO_HOLLOW');
+      throw new Error(hollowable(base, face, Math.min(wall / 4, THIN_WALL)) ? 'FAILED' : 'NO_HOLLOW');
+    },
+
+    // Whether a solid can be hollowed with this face left open, asked when the face is selected
+    // so that Hollow is offered only where it can work. Walls this thin tell it apart from walls
+    // too thick. A solid of one face, a ball, has nothing left to keep. Null where trying would
+    // hold up the worker: walls inside spline faces (a coil, a thread, a loft) take seconds.
+    canHollow({ key, face }) {
+      const base = get(key);
+      if (base.faces.length < 2 || !base.faces[face]) return { result: false };
+      if (base.faces.some((one) => !QUICK_SHELL_FACES.includes(String(one.geomType)))) return { result: null };
+      return { result: hollowable(base, face, THIN_WALL) };
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,

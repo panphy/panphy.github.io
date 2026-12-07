@@ -438,3 +438,20 @@ kernelTest('a moved shape keeps its triangles, which go with the last shape that
   const end = await run('stats');
   assert.deepEqual([end.faces, end.edges], [start.faces, start.edges]);
 });
+
+kernelTest('a face is offered for a hollow only where it can be left open', async () => {
+  const can = (key, face) => run('canHollow', { key, face });
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
+  assert.equal(await can(box.key, 0), true);
+  const cylinder = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 } });
+  const open = await Promise.all([0, 1, 2].map((face) => can(cylinder.key, face)));
+  // Either flat end can be left open; the curved side cannot.
+  assert.deepEqual(open.slice().sort(), [false, true, true]);
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 } });
+  assert.equal(await can(ball.key, 0), false);
+  await assert.rejects(run('hollow', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
+  assert.equal(await can(box.key, 99), false);
+  // A coil's spline faces would take seconds to try: that is left to Hollow itself.
+  const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 } });
+  assert.equal(await can(coil.key, 1), null);
+});
