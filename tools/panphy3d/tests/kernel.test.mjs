@@ -282,6 +282,24 @@ kernelTest('both ends of a pulled, saved rod still accept an outward preview', a
   await run('free', { keys: [rod.key, pulled.key, opened.key] });
 });
 
+kernelTest('pulling a freehand or ellipse solid again and again adds no seams', async () => {
+  const wavy = { kind: 'free', pts: Array.from({ length: 40 }, (_, i) => [(15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.cos(i * Math.PI / 20), (15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.sin(i * Math.PI / 20)]) };
+  const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
+  const faces = (mesh) => mesh.faceGroups.length / 2;
+  for (const profile of [wavy, circle(0, 0, 15, 8)]) {
+    const made = await run('extrude', { profile, plane: FLAT, dist: 10 });
+    let mesh = made;
+    for (const dist of [5, 5, -3, 4]) mesh = await run('pushPull', { key: mesh.key, face: up(mesh), n: [0, 0, 1], dist });
+    assert.equal(faces(mesh), faces(made));
+    close(mesh.volume, (made.volume * 21) / 10, 2e-3);
+  }
+  // A hole through the side comes first: the pull is fused on as before, and the hole is kept.
+  const solid = await run('extrude', { profile: wavy, plane: FLAT, dist: 10 });
+  const holed = await run('hole', { key: solid.key, plane: { o: [-30, 0, 5], x: [0, 1, 0], n: [-1, 0, 0] }, at: [0, 0], dia: 4, head: 0, depth: 60 });
+  const pulled = await run('pushPull', { key: holed.key, face: up(holed), n: [0, 0, 1], dist: 5 });
+  close(pulled.volume, holed.volume + (solid.volume / 10) * 5, 2e-3);
+});
+
 kernelTest('reselecting a rod cap can retract its straight extension all the way to the thread', async () => {
   const p = { dia: 20, wire: 2, pitch: 5, turns: 6, shape: 'triangle', solid: true };
   const rod = await run('prim', { kind: 'coil', p });
