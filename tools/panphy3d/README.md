@@ -214,6 +214,15 @@ Entry point: `tools/panphy3d.html`.
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
+  When a face is selected, a second kernel worker (`hollowCheck` in `js/app.js`) gets a copy of
+  the solid (`brep`, then `adopt`, which keeps face numbers) and asks `canHollow` at the number
+  pad's thinnest wall, then halves its way to the thickest wall that fits, trying the chip's own
+  wall first. The Hollow chip appears only for a face that can be left open, and the pad's limit
+  is that wall. With an object selected, its flat faces are asked about ahead, whether they can
+  be left open only (`checkFlatFaces`); curved faces of lofts and coils never could be. Walls inside spline
+  faces (coils, threads, lofts) take seconds to try, so this never runs on the main worker; a try
+  for a face no longer selected is stopped after a few seconds by restarting the checker, which is
+  also stopped after two idle minutes to free its engine (about 50 to 70 MB).
 - The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
 - Subtract cuts from the object every other one overlaps, by their boxes (`cutFrom`), else from
   the first picked, so cutters made with Repeat, which are selected first, still cut the object

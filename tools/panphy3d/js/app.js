@@ -81,6 +81,7 @@ const MESSAGES = {
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
+  NO_HOLLOW_FACE: 'This object cannot be hollowed with this face left open.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
@@ -452,6 +453,7 @@ function showSelection() {
   else if (s.type === 'face') view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face } });
   else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
   else view.setSelection(null);
+  checkFlatFaces();
   updateHandles();
   renderDims();
   renderInspector();
@@ -667,7 +669,16 @@ function dimList() {
   if (s.type === 'face') {
     const list = s.planar ? [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
     // Hollowing leaves the selected face open; it waits while a pull is being adjusted.
-    if (value === 0) list.push({ name: 'Hollow', value: hollowWall, min: 0.4, max: 100, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
+    // It is offered once the face is known to be one that can be left open, and takes no wall
+    // thicker than fits.
+    const check = hollowCheck(s);
+    if (value === 0 && check.open !== false && check.open !== undefined) {
+      const max = check.max ?? 100;
+      // Until the thickest wall is found, the chip shows the thickest found to fit so far if its
+      // own wall was found not to.
+      const fits = check.max ?? (check.hi == null || hollowWall < check.hi ? hollowWall : check.lo);
+      list.push({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { hollowWall = wall; hollowBody(s, wall, check.open === true); } });
+    }
     return list;
   }
   // Two drawings that can be lofted have the button that does it beside them.
@@ -1952,13 +1963,199 @@ function touchBodies(ids, axis) {
   });
 }
 
-function hollowBody(s, wall) {
+// ---------- Hollow checks ----------
+
+// What a hollow can do with each selected face is asked of a second kernel, on a copy of the
+// solid, because a wall inside spline faces (a coil, a thread, a loft) takes seconds to try and
+// would hold up the first. Answers by solid key and face: open is true or false once known, null
+// if it could not be found out (Hollow is then offered as it would be without the check), and max
+// is the thickest wall that fits, found by halving between walls that fit and walls that do not,
+// starting with the chip's own wall. The flat faces of a selected object are asked about ahead
+// (checkFlatFaces). A key names one solid for good, so an answer never goes stale.
+const HOLLOW_MIN = 0.4; // millimeters: the thinnest wall the number pad takes
+const CHECK_STUCK = 4000; // milliseconds a try for a face no longer selected may run before the checker is restarted
+const CHECK_IDLE = 120000; // milliseconds the checker is kept, with its engine, after its last try
+const hollowChecks = new Map();
+let checker = null; // { kernel, copies: Map(key -> promise of the copy's key), since: when its running try started }
+let checkWanted = null; // the face selection waiting to be asked about
+let checkSoon = { key: null, faces: [] }; // flat faces of the selected object, asked about only whether they can be left open
+let checking = false;
+let checkingId = null; // the face being asked about
+let checkingAhead = false; // it is not selected, so only whether it can be left open is asked
+let checkerIdle = null;
+
+function hollowCheck(s) {
+  const id = `${s.key}:${s.face}`;
+  let check = hollowChecks.get(id);
+  if (!check) {
+    check = newCheck();
+    hollowChecks.set(id, check);
+  }
+  // Back on the face being asked about, a face selected meanwhile need not be. One asked about
+  // ahead of being selected is asked about again, for its thickest wall.
+  if (id === checkingId && !checkingAhead) checkWanted = null;
+  else if (!check.done) {
+    checkWanted = s;
+    // A long try for a face no longer selected is not waited out.
+    if (checker?.since) setTimeout(stopStuckChecker, Math.max(0, checker.since + CHECK_STUCK - Date.now()));
+    runChecks();
+  }
+  return check;
+}
+
+function stopStuckChecker() {
+  if (!checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
+  if (`${checkWanted.key}:${checkWanted.face}` === checkingId) return;
+  checker.kernel.terminate();
+  checker = null;
+}
+
+async function runChecks() {
+  if (checking) return;
+  checking = true;
+  clearTimeout(checkerIdle);
+  try {
+    while (checkWanted || checkSoon.faces.length) {
+      const ahead = !checkWanted;
+      const s = checkWanted || { key: checkSoon.key, face: checkSoon.faces.shift() };
+      checkWanted = null;
+      checkingId = `${s.key}:${s.face}`;
+      checkingAhead = ahead;
+      await checkFace(s, ahead);
+      checkingId = null;
+    }
+  } finally {
+    checking = false;
+    checkingId = null;
+    idleChecker();
+  }
+}
+
+// The checker, started when it is first needed.
+function warmChecker() {
+  if (!checker) {
+    checker = { kernel: createKernelClient(), copies: new Map(), since: 0 };
+    if (!checking) idleChecker();
+  }
+  return checker;
+}
+
+function idleChecker() {
+  clearTimeout(checkerIdle);
+  checkerIdle = setTimeout(() => {
+    if (checking || !checker) return;
+    checker.kernel.terminate();
+    checker = null;
+  }, CHECK_IDLE);
+}
+
+// With an object selected, whether each of its flat faces can be left open is asked while nothing
+// else is, so that Hollow is usually there by the time a face is tapped. A curved face is left to
+// be asked about when it is selected: those of lofts and coils never could be left open in testing.
+function checkFlatFaces() {
+  const s = state.sel;
+  const b = s.type === 'face' ? body(s.bodyId) : s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
+  const payload = b && payloads.get(b.key);
+  if (!payload) {
+    checkSoon = { key: null, faces: [] };
+    return;
+  }
+  if (checkSoon.key === b.key) return;
+  const faces = [];
+  payload.facePlanar.forEach((flat, face) => {
+    if (flat === 1 && !hollowChecks.has(`${b.key}:${face}`)) faces.push(face);
+  });
+  checkSoon = { key: b.key, faces };
+  warmChecker();
+  runChecks();
+}
+
+function newCheck() {
+  let known;
+  const check = { open: undefined, max: undefined, lo: HOLLOW_MIN, hi: null, tried: false, done: false, known: new Promise((resolve) => { known = resolve; }) };
+  check.settle = (open) => {
+    check.open = open;
+    known(open);
+  };
+  return check;
+}
+
+// Asks about one face until it is known, or until another face is waiting. ahead: the face is not
+// selected, so only whether it can be left open is asked.
+async function checkFace(s, ahead = false) {
+  const id = `${s.key}:${s.face}`;
+  if (!hollowChecks.has(id)) hollowChecks.set(id, newCheck());
+  const check = hollowChecks.get(id);
+  if (check.done || (ahead && check.open !== undefined)) return;
+  const shown = () => {
+    const now = state.sel;
+    if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
+  };
+  const own = warmChecker();
+  const ask = async (op, args) => {
+    own.since = Date.now();
+    try {
+      return await own.kernel.call(op, args);
+    } finally {
+      own.since = 0;
+    }
+  };
+  try {
+    if (!own.copies.has(s.key)) {
+      // Only the newest solid's copy is kept: each pull or move makes another.
+      for (const [from, copy] of own.copies) {
+        own.copies.delete(from);
+        copy.then((key) => own.kernel.call('free', { keys: [key] })).catch(() => {});
+      }
+      own.copies.set(s.key, kernel.call('brep', { keys: [s.key] }).then((breps) => ask('adopt', { breps })).then(([key]) => key));
+    }
+    const key = await own.copies.get(s.key);
+    if (check.open === undefined) {
+      check.settle(await ask('canHollow', { key, face: s.face, wall: HOLLOW_MIN }));
+      shown();
+    }
+    if (!check.open) {
+      check.done = true;
+      return;
+    }
+    if (ahead) return;
+    // No wall is as thick as the object is across its least size. (A tray open at the top has
+    // one wall across its height, so half of that would be too little.)
+    if (check.hi == null) {
+      const box = payloads.get(s.key)?.bbox;
+      check.hi = box ? Math.min(100, ...[0, 1, 2].map((i) => box[i + 3] - box[i])) : 100;
+    }
+    // The chip's own wall is tried first: it is the one most often kept.
+    while (check.hi - check.lo > 0.1) {
+      if (checkWanted) return;
+      const first = !check.tried && hollowWall > check.lo && hollowWall < check.hi;
+      const wall = first ? hollowWall : (check.lo + check.hi) / 2;
+      check.tried = true;
+      if (await ask('canHollow', { key, face: s.face, wall })) check.lo = wall;
+      else check.hi = wall;
+      shown();
+    }
+    check.max = Math.max(HOLLOW_MIN, Math.floor(check.lo * 10 + 1e-9) / 10);
+    check.done = true;
+    shown();
+  } catch (error) {
+    if (error.message !== 'STOPPED') own.copies.delete(s.key);
+    // A stopped checker asks again when the face is selected again; any other failure leaves
+    // Hollow offered without the check.
+    if (error.message === 'STOPPED' || check.done) return;
+    if (check.open === undefined) check.settle(null);
+    check.done = true;
+    shown();
+  }
+}
+
+function hollowBody(s, wall, open = false) {
   return run(async () => {
     endLive();
     const b = bodyForFeature(s);
     if (!b) return undefined;
     failText = 'This object cannot be hollowed with walls that thick.';
-    const mesh = await op('hollow', { key: b.key, face: s.face, wall });
+    const mesh = await op('hollow', { key: b.key, face: s.face, wall, open });
     state.sel = { type: 'bodies', ids: [b.id] };
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
     return undefined;
@@ -4614,7 +4811,17 @@ function hollowButton() {
   return undefined;
 }
 
-function openHollowPad() {
+async function openHollowPad() {
+  const s = state.sel;
+  if (s.type !== 'face') return;
+  const check = hollowCheck(s);
+  if (check.open === undefined) {
+    const done = slowNotice();
+    await check.known;
+    done();
+  }
+  if (state.sel !== s) return;
+  if (check.open === false) return void toast(MESSAGES.NO_HOLLOW_FACE);
   renderDims();
   const dim = dims.find((d) => d.name === 'Hollow');
   if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });

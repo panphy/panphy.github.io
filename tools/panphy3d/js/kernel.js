@@ -31,5 +31,13 @@ export function createKernelClient() {
     });
   }
 
-  return { call };
+  // Stops the worker and whatever it is doing: anything still waiting fails as STOPPED.
+  function terminate() {
+    worker.terminate();
+    dead = new Error('STOPPED');
+    for (const waiting of pending.values()) waiting.reject(dead);
+    pending.clear();
+  }
+
+  return { call, terminate };
 }

@@ -13,6 +13,7 @@ const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
+const THIN_WALL = 0.05; // millimeters: walls thinner than any asked for, to tell whether a solid can be hollowed at all
 
 const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
@@ -787,6 +788,14 @@ export function createKernel(r, { font } = {}) {
   // so it then tries joining every inner face to every other.
   function shelled(base, face, wall) {
     return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
+  }
+
+  // Whether shelled makes walls of this thickness; the walls themselves are let go.
+  function hollowable(base, face, wall) {
+    const out = shelled(base, face, wall);
+    if (!out) return false;
+    out.delete();
+    return true;
   }
 
   // The kernel's walls also fail where an inner face would vanish, as a chamfer narrower than the
@@ -1918,14 +1927,26 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
-    hollow({ key, face, wall }) {
+    // open: the face is already known to be one that can be left open, so a failure needs no
+    // second try to tell why.
+    hollow({ key, face, wall, open = false }) {
       const base = get(key).clone();
       if (!base.faces[face]) throw new Error('NO_FACE');
       const out = shelled(base, face, wall);
       if (out) return emit(out);
       // Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
       // tell those from walls that are too thick.
-      throw new Error(shelled(base, face, Math.min(wall / 4, 0.05)) ? 'FAILED' : 'NO_HOLLOW');
+      throw new Error(open || hollowable(base, face, Math.min(wall / 4, THIN_WALL)) ? 'FAILED' : 'NO_HOLLOW');
+    },
+
+    // Whether walls of this thickness can be made with this face left open. The page asks a
+    // second kernel this when a face is selected, so that Hollow is offered only where it can
+    // work and the number pad knows the thickest wall that fits; walls inside spline faces (a
+    // coil, a thread, a loft) take seconds, which would hold up this kernel. A solid of one
+    // face, a ball, has nothing left to keep.
+    canHollow({ key, face, wall }) {
+      const base = get(key);
+      return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall) };
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,
@@ -2003,6 +2024,15 @@ export function createKernel(r, { font } = {}) {
 
     load({ breps }) {
       return emitAll(breps.map((text) => r.deserializeShape(text)));
+    },
+
+    // Shapes kept to be asked about, not shown: their keys, without the triangles load makes.
+    adopt({ breps }) {
+      return { result: breps.map((text) => {
+        const key = nextKey++;
+        shapes.set(key, tidy(r.deserializeShape(text)));
+        return key;
+      }) };
     },
 
     // Fine triangles for printing: one { positions, indices } per shape.

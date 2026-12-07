@@ -438,3 +438,31 @@ kernelTest('a moved shape keeps its triangles, which go with the last shape that
   const end = await run('stats');
   assert.deepEqual([end.faces, end.edges], [start.faces, start.edges]);
 });
+
+kernelTest('a face is offered for a hollow only where it can be left open, with walls that fit', async () => {
+  const can = (key, face, wall = 0.4) => run('canHollow', { key, face, wall });
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
+  assert.equal(await can(box.key, 0), true);
+  assert.equal(await can(box.key, 0, 9), true);
+  assert.equal(await can(box.key, 0, 10.5), false);
+  assert.equal(await can(box.key, 99), false);
+  // A tray open at the top has one wall across its height.
+  const tray = await run('prim', { kind: 'box', p: { w: 60, d: 40, h: 5 } });
+  const top = (await Promise.all(Array.from({ length: 6 }, (_, face) => can(tray.key, face, 3)))).filter(Boolean).length;
+  assert.equal(top, 2);
+  const cylinder = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 } });
+  const open = await Promise.all([0, 1, 2].map((face) => can(cylinder.key, face)));
+  // Either flat end can be left open; the curved side cannot.
+  assert.deepEqual(open.slice().sort(), [false, true, true]);
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 } });
+  assert.equal(await can(ball.key, 0), false);
+  await assert.rejects(run('hollow', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
+  // The page asks a second kernel, about a copy: its faces keep their numbers.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 40 }, steps: [{ t: [5, 0, -5] }] });
+  const cut = await run('bool', { op: 'cut', keys: [box.key, post.key] });
+  const [copy] = await run('adopt', { breps: await run('brep', { keys: [cut.key] }) });
+  const faces = cut.faceGroups.length / 2;
+  const answers = async (key) => Promise.all(Array.from({ length: faces }, (_, face) => can(key, face, 3)));
+  assert.deepEqual(await answers(copy), await answers(cut.key));
+  assert.equal(await can(copy, faces), false);
+});
