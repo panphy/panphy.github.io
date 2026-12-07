@@ -1622,9 +1622,12 @@ export function createKernel(r, { font } = {}) {
 
     // Use the same display triangles the user picked, including a moved body's placement.
     wallBehind({ key, mesh, face, n, straightCap }) {
-      const parallel = straightCap ? sidesParallelTo(get(key), n) : null;
+      // Sides running along the rays are never a way out, but a ray from near the rim can graze
+      // their display triangles (a freehand outline's side is tilted a little at the top), which
+      // would read as a thin wall and an uneven far side.
+      const parallel = sidesParallelTo(get(key), n);
       const { wall, deepest } = wallDepths(mesh, face, n, parallel);
-      const straight = parallel?.size ? straightBehind(mesh, face, n, parallel) : 0;
+      const straight = straightCap && parallel.size ? straightBehind(mesh, face, n, parallel) : 0;
       return { result: { wall, deepest, straight } };
     },
 

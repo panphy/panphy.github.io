@@ -297,6 +297,13 @@ kernelTest('reselecting a rod cap can retract its straight extension all the way
   const level = await clearance(box, top(box), n);
   close(level.wall, 8);
   close(level.deepest, 8);
+  // A freehand outline's curved side does not count as a thin wall near its rim, though its
+  // solid has no spline surface, so the app does not treat its top as a straight cap.
+  const wavy = { kind: 'free', pts: Array.from({ length: 40 }, (_, i) => [(15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.cos(i * Math.PI / 20), (15 + 4 * Math.sin(3 * i * Math.PI / 20)) * Math.sin(i * Math.PI / 20)]) };
+  const freehand = await run('extrude', { profile: wavy, plane: FLAT, dist: 10 });
+  const flat = await run('wallBehind', { key: freehand.key, mesh: freehand, face: top(freehand), n, straightCap: false });
+  close(flat.wall, 10);
+  close(flat.deepest, 10);
 
   const extended = await run('pushPull', { key: rod.key, face: top(rod), n, dist: 5 });
   const cap = top(extended);
