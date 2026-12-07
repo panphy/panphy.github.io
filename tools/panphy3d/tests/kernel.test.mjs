@@ -300,6 +300,13 @@ kernelTest('pulling a freehand, ellipse or rod-end face again and again adds no 
   for (let i = 0; i < 2; i++) longer = await run('pushPull', { key: longer.key, face: up(longer), n: [0, 0, 1], dist: 5 });
   assert.equal(faces(longer), faces(once));
   close(longer.volume - once.volume, 2 * (once.volume - rod.volume), 2e-3);
+  // So does one with a screw hole through it, whose round side runs on past the thread.
+  const high = once.bbox[5];
+  const bored = await run('hole', { key: once.key, plane: { o: [0, 0, high], x: [1, 0, 0], n: [0, 0, 1] }, at: [4, 0], dia: 2, head: 0, depth: high + 1 });
+  let screwed = bored;
+  for (let i = 0; i < 2; i++) screwed = await run('pushPull', { key: screwed.key, face: up(screwed), n: [0, 0, 1], dist: 5 });
+  assert.equal(faces(screwed), faces(bored));
+  close(screwed.volume - bored.volume, 2 * (once.volume - rod.volume - Math.PI * 5), 2e-3);
   // A hole through the side comes first: the pull is fused on as before, and the hole is kept.
   const solid = await run('extrude', { profile: wavy, plane: FLAT, dist: 10 });
   const holed = await run('hole', { key: solid.key, plane: { o: [-30, 0, 5], x: [0, 1, 0], n: [-1, 0, 0] }, at: [0, 0], dia: 4, head: 0, depth: 60 });
