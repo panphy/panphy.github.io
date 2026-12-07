@@ -773,6 +773,22 @@ export function createKernel(r, { font } = {}) {
     return firm(together(areas.map((area) => raised(area, plane.n, dist, taper, turn))));
   }
 
+  // A drawing on a face takes its plane from a point tapped on the display mesh, which can lie a
+  // few microns inside the solid: a cut from there leaves a skin over the hole. The plane is moved
+  // onto the flat face of the solid it lies on, if there is one within ON_FACE.
+  const ON_FACE = 1e-3; // millimeters
+  function onFace(shape, plane) {
+    const n = unit(plane.n);
+    let best = null;
+    for (const face of shape.faces) {
+      if (String(face.geomType) !== 'PLANE') continue;
+      if (Math.abs(dot(unit(tuple(face.normalAt())), n)) < 1 - 1e-9) continue;
+      const gap = dot(sub(tuple(face.center), plane.o), n);
+      if (Math.abs(gap) < ON_FACE && (!best || Math.abs(gap) < Math.abs(best))) best = gap;
+    }
+    return best ? { ...plane, o: add(plane.o, mul(n, best)) } : plane;
+  }
+
   // The points along a closed wire, in order, in the plane's own coordinates.
   function loopOf(wire, plane) {
     const y = cross(plane.n, plane.x);
@@ -1838,9 +1854,10 @@ export function createKernel(r, { font } = {}) {
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
     extrude({ profile, plane, dist, host, wall, taper, twist }) {
-      const tool = pulled(profile, plane, dist, wall, taper, twist);
-      if (host == null) return emit(tool);
-      return emit(dist > 0 ? get(host).fuse(tool) : get(host).cut(tool));
+      if (host == null) return emit(pulled(profile, plane, dist, wall, taper, twist));
+      const base = get(host);
+      const tool = pulled(profile, onFace(base, plane), dist, wall, taper, twist);
+      return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
     // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
@@ -1869,7 +1886,7 @@ export function createKernel(r, { font } = {}) {
     // A hole for a screw, straight down from a point on a flat face: dia wide and depth deep, and
     // with head, countersunk at 90° from that width at the face.
     hole({ key, plane, at, dia, head, depth }) {
-      const from = placeOn(plane)(at);
+      const from = placeOn(onFace(get(key), plane))(at);
       const down = mul(plane.n, -1);
       let tool = r.makeCylinder(dia / 2, depth, from, down);
       if (head > dia) {

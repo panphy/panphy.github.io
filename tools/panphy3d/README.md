@@ -245,5 +245,6 @@ Entry point: `tools/panphy3d.html`.
   inside another can be added to it.
 - Wheel zoom keeps the point under the pointer still: the surface there or, in a section, the cut
   face (`zoomAnchor` in `js/view.js`).
+- A drawing on a face takes its plane from the tapped point on the display mesh, which can lie microns inside the solid, so `extrude` and `hole` first move it onto the flat face it lies on (`onFace` in `js/kernel-core.js`); otherwise a cut leaves a skin over its opening.
 - The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
