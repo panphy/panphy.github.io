@@ -439,10 +439,13 @@ kernelTest('a moved shape keeps its triangles, which go with the last shape that
   assert.deepEqual([end.faces, end.edges], [start.faces, start.edges]);
 });
 
-kernelTest('a face is offered for a hollow only where it can be left open', async () => {
-  const can = (key, face) => run('canHollow', { key, face });
+kernelTest('a face is offered for a hollow only where it can be left open, with walls that fit', async () => {
+  const can = (key, face, wall = 0.4) => run('canHollow', { key, face, wall });
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
   assert.equal(await can(box.key, 0), true);
+  assert.equal(await can(box.key, 0, 9), true);
+  assert.equal(await can(box.key, 0, 10.5), false);
+  assert.equal(await can(box.key, 99), false);
   const cylinder = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 } });
   const open = await Promise.all([0, 1, 2].map((face) => can(cylinder.key, face)));
   // Either flat end can be left open; the curved side cannot.
@@ -450,8 +453,12 @@ kernelTest('a face is offered for a hollow only where it can be left open', asyn
   const ball = await run('prim', { kind: 'sphere', p: { dia: 20 } });
   assert.equal(await can(ball.key, 0), false);
   await assert.rejects(run('hollow', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
-  assert.equal(await can(box.key, 99), false);
-  // A coil's spline faces would take seconds to try: that is left to Hollow itself.
-  const coil = await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 } });
-  assert.equal(await can(coil.key, 1), null);
+  // The page asks a second kernel, about a copy: its faces keep their numbers.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 40 }, steps: [{ t: [5, 0, -5] }] });
+  const cut = await run('bool', { op: 'cut', keys: [box.key, post.key] });
+  const [copy] = await run('adopt', { breps: await run('brep', { keys: [cut.key] }) });
+  const faces = cut.faceGroups.length / 2;
+  const answers = async (key) => Promise.all(Array.from({ length: faces }, (_, face) => can(key, face, 3)));
+  assert.deepEqual(await answers(copy), await answers(cut.key));
+  assert.equal(await can(copy, faces), false);
 });
