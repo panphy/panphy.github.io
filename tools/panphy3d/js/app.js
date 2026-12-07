@@ -82,6 +82,7 @@ const MESSAGES = {
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
   NO_HOLLOW_FACE: 'This object cannot be hollowed with this face left open.',
+  OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
@@ -4821,10 +4822,22 @@ async function openHollowPad() {
     done();
   }
   if (state.sel !== s) return;
-  if (check.open === false) return void toast(MESSAGES.NO_HOLLOW_FACE);
+  if (check.open === false) return void otherHollowFace(s);
   renderDims();
   const dim = dims.find((d) => d.name === 'Hollow');
   if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });
+}
+
+// A face that cannot be left open: while the object has a face not yet found to be one, the
+// object is selected again and the next tap chooses another face, as from the toolbar.
+function otherHollowFace(s) {
+  const b = body(s.bodyId);
+  const faces = b ? payloads.get(b.key)?.facePlanar.length ?? 0 : 0;
+  const other = Array.from({ length: faces }, (_, face) => face).some((face) => face !== s.face && hollowChecks.get(`${b.key}:${face}`)?.open !== false);
+  if (!other) return void toast(MESSAGES.NO_HOLLOW_FACE);
+  select({ type: 'bodies', ids: [b.id] });
+  setTool('pick-hollow');
+  toast(MESSAGES.OTHER_HOLLOW_FACE);
 }
 
 // A menu of common beds; a size typed in that matches none shows as Custom.
