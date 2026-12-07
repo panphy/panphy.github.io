@@ -868,6 +868,17 @@ export function createKernel(r, { font } = {}) {
     return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
   }
 
+  // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
+  // open. Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
+  // tell those (NO_HOLLOW) from walls that are too thick, unless the face is known to open.
+  function hollowed(key, face, wall, open) {
+    const base = get(key).clone();
+    if (!base.faces[face]) throw new Error('NO_FACE');
+    const out = shelled(base, face, wall);
+    if (out) return out;
+    throw new Error(open || hollowable(base, face, Math.min(wall / 4, THIN_WALL)) ? 'FAILED' : 'NO_HOLLOW');
+  }
+
   // Whether shelled makes walls of this thickness; the walls themselves are let go.
   function hollowable(base, face, wall) {
     const out = shelled(base, face, wall);
@@ -2006,17 +2017,17 @@ export function createKernel(r, { font } = {}) {
       return emit(out);
     },
 
-    // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
-    // open: the face is already known to be one that can be left open, so a failure needs no
-    // second try to tell why.
-    hollow({ key, face, wall, open = false }) {
-      const base = get(key).clone();
-      if (!base.faces[face]) throw new Error('NO_FACE');
-      const out = shelled(base, face, wall);
-      if (out) return emit(out);
-      // Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
-      // tell those from walls that are too thick.
-      throw new Error(open || hollowable(base, face, Math.min(wall / 4, THIN_WALL)) ? 'FAILED' : 'NO_HOLLOW');
+    // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.
+    // The page hollows on its second kernel, which it can stop if the walls take too long, and
+    // loads the result into the main one. open: the face is already known to be one that can be
+    // left open, so a failure needs no second try to tell why.
+    hollowBrep({ key, face, wall, open = false }) {
+      const out = hollowed(key, face, wall, open);
+      try {
+        return { result: out.serialize() };
+      } finally {
+        out.delete();
+      }
     },
 
     // Whether walls of this thickness can be made with this face left open. The page asks a

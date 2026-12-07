@@ -674,12 +674,12 @@ function dimList() {
     // It is offered once the face is known to be one that can be left open, and takes no wall
     // thicker than fits.
     const check = hollowCheck(s);
-    if (value === 0 && check.open !== false && check.open !== undefined) {
+    if (value === 0 && check.open === true) {
       const max = check.max ?? 100;
       // Until the thickest wall is found, the chip shows the thickest found to fit so far if its
       // own wall was found not to.
       const fits = check.max ?? (check.hi == null || hollowWall < check.hi ? hollowWall : check.lo);
-      list.push({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { hollowWall = wall; hollowBody(s, wall, check.open === true); } });
+      list.push({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
     }
     return list;
   }
@@ -1971,19 +1971,23 @@ function touchBodies(ids, axis) {
 
 // What a hollow can do with each selected face is asked of a second kernel, on a copy of the
 // solid, because a wall inside spline faces (a coil, a thread, a loft) takes seconds to try and
-// would hold up the first. Answers by solid key and face: open is true or false once known, null
-// if it could not be found out (Hollow is then offered as it would be without the check), and max
-// is the thickest wall that fits, found by halving between walls that fit and walls that do not,
-// starting with the chip's own wall. The flat faces of a selected object are asked about ahead
-// (checkFlatFaces). A key names one solid for good, so an answer never goes stale.
+// would hold up the first; the hollow itself is made there too (hollowBody). Answers by solid key
+// and face: open is true or false once known, and max is the thickest wall that fits, found by
+// halving between walls that fit and walls that do not, starting with the chip's own wall. A try
+// that fails or takes longer than CHECK_LIMIT counts as no (the checker is restarted), so a shape
+// the kernel cannot handle is never offered Hollow. The flat faces of a selected object are asked
+// about ahead (checkFlatFaces). A key names one solid for good, so an answer never goes stale.
 const HOLLOW_MIN = 0.4; // millimeters: the thinnest wall the number pad takes
 const CHECK_STUCK = 4000; // milliseconds a try for a face no longer selected may run before the checker is restarted
+const CHECK_LIMIT = 12000; // milliseconds any one try may take
+const HOLLOW_LIMIT = 20000; // milliseconds a hollow may take
 const CHECK_IDLE = 120000; // milliseconds the checker is kept, with its engine, after its last try
 const hollowChecks = new Map();
 let checker = null; // { kernel, copies: Map(key -> promise of the copy's key), since: when its running try started }
 let checkWanted = null; // the face selection waiting to be asked about
 let checkSoon = { key: null, faces: [] }; // flat faces of the selected object, asked about only whether they can be left open
-let checking = false;
+let checking = null; // the run of tries under way, which settles when it ends
+let hollowing = false; // a hollow is being made on the checker
 let checkingId = null; // the face being asked about
 let checkingAhead = false; // it is not selected, so only whether it can be left open is asked
 let checkerIdle = null;
@@ -1998,7 +2002,7 @@ function hollowCheck(s) {
   // Back on the face being asked about, a face selected meanwhile need not be. One asked about
   // ahead of being selected is asked about again, for its thickest wall.
   if (id === checkingId && !checkingAhead) checkWanted = null;
-  else if (!check.done) {
+  else if (!check.done && !hollowing) {
     checkWanted = s;
     // A long try for a face no longer selected is not waited out.
     if (checker?.since) setTimeout(stopStuckChecker, Math.max(0, checker.since + CHECK_STUCK - Date.now()));
@@ -2008,30 +2012,64 @@ function hollowCheck(s) {
 }
 
 function stopStuckChecker() {
-  if (!checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
+  if (hollowing || !checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
   if (`${checkWanted.key}:${checkWanted.face}` === checkingId) return;
-  checker.kernel.terminate();
-  checker = null;
+  stopChecker(checker);
 }
 
-async function runChecks() {
-  if (checking) return;
-  checking = true;
-  clearTimeout(checkerIdle);
+// Stopping is the only way to end a kernel call: the engine is started again when next needed.
+function stopChecker(own, why = 'STOPPED') {
+  own.why = why;
+  own.kernel.terminate();
+  if (checker === own) checker = null;
+}
+
+// A call to the checker that fails as TOO_SLOW, stopping it, if it runs past limit.
+async function askChecker(own, op, args, limit = CHECK_LIMIT) {
+  own.since = Date.now();
+  const timer = setTimeout(() => stopChecker(own, 'TOO_SLOW'), limit);
   try {
-    while (checkWanted || checkSoon.faces.length) {
-      const ahead = !checkWanted;
-      const s = checkWanted || { key: checkSoon.key, face: checkSoon.faces.shift() };
-      checkWanted = null;
-      checkingId = `${s.key}:${s.face}`;
-      checkingAhead = ahead;
-      await checkFace(s, ahead);
-      checkingId = null;
-    }
+    return await own.kernel.call(op, args);
+  } catch (error) {
+    throw own.why ? new Error(own.why) : error;
   } finally {
-    checking = false;
+    clearTimeout(timer);
+    own.since = 0;
+  }
+}
+
+// The checker's copy of a solid: only the newest solid's is kept, as each pull or move makes another.
+function copyIn(own, key) {
+  if (!own.copies.has(key)) {
+    for (const [from, copy] of own.copies) {
+      own.copies.delete(from);
+      copy.then((other) => own.kernel.call('free', { keys: [other] })).catch(() => {});
+    }
+    own.copies.set(key, kernel.call('brep', { keys: [key] }).then((breps) => askChecker(own, 'adopt', { breps })).then(([copy]) => copy));
+  }
+  return own.copies.get(key);
+}
+
+function runChecks() {
+  checking ||= askAll().finally(() => {
+    checking = null;
     checkingId = null;
     idleChecker();
+  });
+  return checking;
+}
+
+// While a hollow is being made, nothing else is asked.
+async function askAll() {
+  clearTimeout(checkerIdle);
+  while (!hollowing && (checkWanted || checkSoon.faces.length)) {
+    const ahead = !checkWanted;
+    const s = checkWanted || { key: checkSoon.key, face: checkSoon.faces.shift() };
+    checkWanted = null;
+    checkingId = `${s.key}:${s.face}`;
+    checkingAhead = ahead;
+    await checkFace(s, ahead);
+    checkingId = null;
   }
 }
 
@@ -2047,7 +2085,7 @@ function warmChecker() {
 function idleChecker() {
   clearTimeout(checkerIdle);
   checkerIdle = setTimeout(() => {
-    if (checking || !checker) return;
+    if (checking || hollowing || !checker) return;
     checker.kernel.terminate();
     checker = null;
   }, CHECK_IDLE);
@@ -2074,15 +2112,16 @@ function checkFlatFaces() {
   runChecks();
 }
 
+// waiting: those awaiting whenKnown, told when the answer comes or the try is given up.
 function newCheck() {
-  let known;
-  const check = { open: undefined, max: undefined, lo: HOLLOW_MIN, hi: null, tried: false, done: false, known: new Promise((resolve) => { known = resolve; }) };
+  const check = { open: undefined, max: undefined, lo: HOLLOW_MIN, hi: null, tried: false, done: false, waiting: [] };
   check.settle = (open) => {
-    check.open = open;
-    known(open);
+    if (open !== undefined) check.open = open;
+    for (const resolve of check.waiting.splice(0)) resolve(check.open);
   };
   return check;
 }
+const whenKnown = (check) => (check.open !== undefined ? Promise.resolve(check.open) : new Promise((resolve) => check.waiting.push(resolve)));
 
 // Asks about one face until it is known, or until another face is waiting. ahead: the face is not
 // selected, so only whether it can be left open is asked.
@@ -2097,24 +2136,9 @@ async function checkFace(s, ahead = false) {
     updateChrome();
   };
   const own = warmChecker();
-  const ask = async (op, args) => {
-    own.since = Date.now();
-    try {
-      return await own.kernel.call(op, args);
-    } finally {
-      own.since = 0;
-    }
-  };
+  const ask = (op, args) => askChecker(own, op, args);
   try {
-    if (!own.copies.has(s.key)) {
-      // Only the newest solid's copy is kept: each pull or move makes another.
-      for (const [from, copy] of own.copies) {
-        own.copies.delete(from);
-        copy.then((key) => own.kernel.call('free', { keys: [key] })).catch(() => {});
-      }
-      own.copies.set(s.key, kernel.call('brep', { keys: [s.key] }).then((breps) => ask('adopt', { breps })).then(([key]) => key));
-    }
-    const key = await own.copies.get(s.key);
+    const key = await copyIn(own, s.key);
     if (check.open === undefined) {
       check.settle(await ask('canHollow', { key, face: s.face, wall: HOLLOW_MIN }));
       shown();
@@ -2132,7 +2156,7 @@ async function checkFace(s, ahead = false) {
     }
     // The chip's own wall is tried first: it is the one most often kept.
     while (check.hi - check.lo > 0.1) {
-      if (checkWanted) return;
+      if (checkWanted || hollowing) return;
       const first = !check.tried && hollowWall > check.lo && hollowWall < check.hi;
       const wall = first ? hollowWall : (check.lo + check.hi) / 2;
       check.tried = true;
@@ -2140,25 +2164,28 @@ async function checkFace(s, ahead = false) {
       else check.hi = wall;
       shown();
     }
-    check.max = Math.max(HOLLOW_MIN, Math.floor(check.lo * 10 + 1e-9) / 10);
-    check.done = true;
-    shown();
+    finish();
   } catch (error) {
-    if (error.message !== 'STOPPED') own.copies.delete(s.key);
-    // A stopped checker asks again when the face is selected again; any other failure leaves
-    // Hollow offered without the check.
-    if (error.message === 'STOPPED' || check.done) return;
-    if (check.open === undefined) check.settle(null);
+    if (error.message !== 'STOPPED' && error.message !== 'TOO_SLOW') own.copies.delete(s.key);
+    // Stopped for another face: asked again when this one is selected again.
+    if (error.message === 'STOPPED') return void check.settle(undefined);
+    // Too slow or failed: no, or, part way to the thickest wall, the thickest found to fit.
+    if (check.open === undefined) check.settle(false);
+    finish();
+  }
+
+  function finish() {
+    if (check.open) check.max = Math.max(HOLLOW_MIN, Math.floor(check.lo * 10 + 1e-9) / 10);
     check.done = true;
     shown();
   }
 }
 
 // Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
-// has been found to be one that can be left open (or could not be checked).
+// has been found to be one that can be left open.
 function canHollow() {
   const s = state.sel;
-  const ok = (key, face) => [true, null].includes(hollowChecks.get(`${key}:${face}`)?.open);
+  const ok = (key, face) => hollowChecks.get(`${key}:${face}`)?.open === true;
   if (s.type === 'face') return ok(s.key, s.face);
   const ids = selectedIds();
   const b = ids.length === 1 && body(ids[0]);
@@ -2166,13 +2193,41 @@ function canHollow() {
   return Array.from({ length: faces }, (_, face) => face).some((face) => ok(b.key, face));
 }
 
-function hollowBody(s, wall, open = false) {
+// The face is one found to open, so the walls are made on the checker, which is stopped if they
+// take longer than HOLLOW_LIMIT, and loaded into the main kernel.
+function hollowBody(s, wall) {
   return run(async () => {
     endLive();
     const b = bodyForFeature(s);
     if (!b) return undefined;
     failText = 'This object cannot be hollowed with walls that thick.';
-    const mesh = await op('hollow', { key: b.key, face: s.face, wall, open });
+    // Tries waiting are dropped and the one under way is let finish, so that the hollow has the
+    // checker to itself and all of its time.
+    hollowing = true;
+    checkWanted = null;
+    checkSoon.faces = [];
+    let brep;
+    try {
+      await checking;
+      const own = warmChecker();
+      const key = await copyIn(own, b.key);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, open: true }, HOLLOW_LIMIT);
+    } catch (error) {
+      if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
+        checker?.copies.delete(b.key);
+        throw error;
+      }
+      // Walls this thick are not offered again: the same wait would come to the same end.
+      const check = hollowChecks.get(`${s.key}:${s.face}`);
+      if (check && wall <= HOLLOW_MIN + 1e-9) check.open = false;
+      else if (check) check.max = Math.max(HOLLOW_MIN, Math.min(check.max ?? 100, Math.floor(wall * 10 - 1) / 10));
+      if (check) check.done = true;
+      return void toast('Hollowing this shape took too long, so it was stopped. Nothing changed.');
+    } finally {
+      hollowing = false;
+      checkWanted = null;
+    }
+    const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
     state.sel = { type: 'bodies', ids: [b.id] };
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
     return undefined;
@@ -4846,7 +4901,7 @@ async function openHollowPad() {
   const check = hollowCheck(s);
   if (check.open === undefined) {
     const done = slowNotice();
-    await check.known;
+    await whenKnown(check);
     done();
   }
   if (state.sel !== s) return;

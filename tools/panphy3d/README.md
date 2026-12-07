@@ -207,28 +207,29 @@ Entry point: `tools/panphy3d.html`.
 - A reshaped solid's own directions come from its display mesh (`frameOf`), which is single
   precision; turned by them, faces lie about 1e-8 off the bed's directions and a stretch fails, so
   the kernel reads the directions again from the flat faces (`exactFrame`).
-- `hollow` builds the shell itself, not through replicad, because the kernel's answer needs
+- `hollowed` builds the shell itself, not through replicad, because the kernel's answer needs
   checking: walls too thick can return the solid unchanged or a hollow turned inside out, so each
   face that stays must have made an inner face no nearer than the wall. It tries joining inner
   faces to their neighbors, then to every face (needed where four faces meet at a corner, as on a
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
-  When a face is selected, a second kernel worker (`hollowCheck` in `js/app.js`) gets a copy of
-  the solid (`brep`, then `adopt`, which keeps face numbers) and asks `canHollow` at the number
-  pad's thinnest wall, then halves its way to the thickest wall that fits, trying the chip's own
-  wall first. The Hollow chip appears only for a face that can be left open, and the pad's limit
-  is that wall. With an object selected, its flat faces are asked about ahead, whether they can
-  be left open only (`checkFlatFaces`); curved faces of lofts and coils never could be. The
-  toolbar's Hollow is enabled only once a face has been found that can be left open (`canHollow`).
+- Hollow runs on a second kernel worker (the checker, in `js/app.js`), never the main one: walls
+  inside spline faces (coils, threads, lofts) take seconds to try. When an object is selected the
+  checker gets a copy of the solid (`brep`, then `adopt`, which keeps face numbers) and asks
+  `canHollow` of each flat face at the number pad's thinnest wall (`checkFlatFaces`); curved faces
+  of lofts and coils never could be left open. A selected face is also asked for its thickest wall,
+  halving from the chip's own wall (`hollowCheck`), which becomes the pad's limit. The Hollow chip
+  and the toolbar's Hollow are offered only for a face found to open (`canHollow`). The hollow
+  itself is made there too (`hollowBrep`) and loaded into the main kernel. Calls to the checker
+  can only be ended by stopping it, so each try is stopped after `CHECK_LIMIT` (it then counts as
+  no) and a hollow after `HOLLOW_LIMIT`, and a try for a face no longer selected after a few
+  seconds; the checker also stops after two idle minutes to free its engine (about 50 to 70 MB).
 - Offset (`offsetFace` in `js/kernel-core.js`) moves a flat face's outline in its plane with
   `offset2D`, rounded where it grows, and its holes the other way, then turns the result into an
   ordinary `shape` drawing on the face (marked `offset: true`, so it is named Offset outline):
   curved edges become short cubics, which is all a `shape` loop can hold. The number pad for it is
-  not one of the face's chips, so `renderDims` keeps it open while a face is selected. Walls inside spline
-  faces (coils, threads, lofts) take seconds to try, so this never runs on the main worker; a try
-  for a face no longer selected is stopped after a few seconds by restarting the checker, which is
-  also stopped after two idle minutes to free its engine (about 50 to 70 MB).
+  not one of the face's chips, so `renderDims` keeps it open while a face is selected.
 - The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
 - Subtract cuts from the object every other one overlaps, by their boxes (`cutFrom`), else from
   the first picked, so cutters made with Repeat, which are selected first, still cut the object
