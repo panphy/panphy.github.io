@@ -503,3 +503,17 @@ kernelTest('a flat face offsets into a drawing on it, its holes the other way', 
   close(inset.area, 256 - Math.PI * 25, 2e-3);
   await assert.rejects(run('offsetFace', { key: box.key, face: 0, dist: -15, plane: top }), /NO_OFFSET/);
 });
+
+kernelTest('a drawing tapped a hair inside a face cuts through it without leaving a skin', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const top = box.facePlanar.findIndex((_, f) => box.normals[box.indices[box.faceGroups[2 * f]] * 3 + 2] > 0.99);
+  // A point picked on the display mesh can lie microns below the face it was picked on.
+  const plane = { o: [1, 1, 20 - 1e-5], x: [1, 0, 0], n: [0, 0, 1] };
+  const { parts } = await run('offsetFace', { key: box.key, face: top, dist: -3, plane });
+  const cut = await run('extrude', { profile: { kind: 'shape', parts, offset: true }, plane, dist: -5, host: box.key, wall: null, taper: 0, twist: 0 });
+  // The box's six faces and the pocket's five: no sheet left across the opening.
+  assert.equal(cut.facePlanar.length, 11);
+  close(cut.volume, 8000 - 14 * 14 * 5);
+  const hole = await run('hole', { key: box.key, plane, at: [0, 0], dia: 4, head: 0, depth: 30 });
+  assert.equal(hole.facePlanar.length, 7);
+});
