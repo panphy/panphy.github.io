@@ -478,6 +478,23 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.ok(shell.volume > 0 && shell.volume < cut.volume * 0.7, `${shell.volume} of ${cut.volume}`);
 });
 
+kernelTest('merges, subtracts and intersects made on copies load back the same', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 10, h: 30 }, steps: [{ t: [10, 0, 0] }] });
+  const far = await run('prim', { kind: 'sphere', p: { dia: 4 }, steps: [{ t: [50, 0, 0] }] });
+  const copies = await run('adopt', { breps: await run('brep', { keys: [box.key, post.key, far.key] }) });
+  for (const op of ['fuse', 'cut', 'intersect']) {
+    const here = await run('bool', { op, keys: [box.key, post.key] });
+    const [there] = await run('load', { breps: [await run('boolBrep', { op, keys: copies.slice(0, 2) })] });
+    close(there.volume, here.volume);
+    assert.deepEqual(there.bbox, here.bbox);
+  }
+  // Objects apart are refused as on the main kernel, and so is nothing left.
+  await assert.rejects(run('boolBrep', { op: 'fuse', keys: [copies[0], copies[2]] }), /APART/);
+  await assert.rejects(run('boolBrep', { op: 'cut', keys: [copies[0], copies[2]] }), /APART/);
+  await assert.rejects(run('boolBrep', { op: 'intersect', keys: [copies[0], copies[2]] }), /EMPTY/);
+});
+
 kernelTest('a flat face offsets into a drawing on it, its holes the other way', async () => {
   const top = { o: [0, 0, 20], x: [1, 0, 0], n: [0, 0, 1] };
   // The top is the face square to the plane that the drawing fills most.

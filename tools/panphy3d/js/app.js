@@ -1770,8 +1770,11 @@ function combine(kind, ids) {
     failText = `These objects could not be ${{ merge: 'merged', subtract: 'subtracted', intersect: 'intersected' }[kind]}. Faces that only just touch can cause this: overlap the objects a little more.`;
     let mesh;
     try {
-      mesh = await op('bool', { op: BOOL_OPS[kind], keys: list.map((b) => b.key) });
+      mesh = await combined(BOOL_OPS[kind], list.map((b) => b.key));
     } catch (error) {
+      if (error.message === 'TOO_SLOW' || error.message === 'STOPPED') {
+        return toast(`${{ merge: 'Merging', subtract: 'Subtracting', intersect: 'Intersecting' }[kind]} these objects took too long, so it was stopped. Nothing changed.`);
+      }
       if (error.message === 'APART') return toast(kind === 'merge' ? 'These objects do not touch, so they cannot be merged into one.' : 'These objects do not overlap, so there is nothing to cut away.');
       if (error.message !== 'EMPTY') throw error;
       return toast(kind === 'intersect' ? 'These objects do not overlap.' : 'Nothing would be left.');
@@ -1987,7 +1990,7 @@ let checker = null; // { kernel, copies: Map(key -> promise of the copy's key), 
 let checkWanted = null; // the face selection waiting to be asked about
 let checkSoon = { key: null, faces: [] }; // flat faces of the selected object, asked about only whether they can be left open
 let checking = null; // the run of tries under way, which settles when it ends
-let hollowing = false; // a hollow is being made on the checker
+let checkerTaken = false; // a hollow, or a merge, subtract or intersect, is being worked out on the checker
 let checkingId = null; // the face being asked about
 let checkingAhead = false; // it is not selected, so only whether it can be left open is asked
 let checkerIdle = null;
@@ -2002,7 +2005,7 @@ function hollowCheck(s) {
   // Back on the face being asked about, a face selected meanwhile need not be. One asked about
   // ahead of being selected is asked about again, for its thickest wall.
   if (id === checkingId && !checkingAhead) checkWanted = null;
-  else if (!check.done && !hollowing) {
+  else if (!check.done && !checkerTaken) {
     checkWanted = s;
     // A long try for a face no longer selected is not waited out.
     if (checker?.since) setTimeout(stopStuckChecker, Math.max(0, checker.since + CHECK_STUCK - Date.now()));
@@ -2012,7 +2015,7 @@ function hollowCheck(s) {
 }
 
 function stopStuckChecker() {
-  if (hollowing || !checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
+  if (checkerTaken || !checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
   if (`${checkWanted.key}:${checkWanted.face}` === checkingId) return;
   stopChecker(checker);
 }
@@ -2062,7 +2065,7 @@ function runChecks() {
 // While a hollow is being made, nothing else is asked.
 async function askAll() {
   clearTimeout(checkerIdle);
-  while (!hollowing && (checkWanted || checkSoon.faces.length)) {
+  while (!checkerTaken && (checkWanted || checkSoon.faces.length)) {
     const ahead = !checkWanted;
     const s = checkWanted || { key: checkSoon.key, face: checkSoon.faces.shift() };
     checkWanted = null;
@@ -2085,7 +2088,7 @@ function warmChecker() {
 function idleChecker() {
   clearTimeout(checkerIdle);
   checkerIdle = setTimeout(() => {
-    if (checking || hollowing || !checker) return;
+    if (checking || checkerTaken || !checker) return;
     checker.kernel.terminate();
     checker = null;
   }, CHECK_IDLE);
@@ -2094,12 +2097,14 @@ function idleChecker() {
 // With an object selected, whether each of its flat faces can be left open is asked while nothing
 // else is, so that Hollow is usually there by the time a face is tapped. A curved face is left to
 // be asked about when it is selected: those of lofts and coils never could be left open in testing.
+// With several selected, the checker is started for a merge, subtract or intersect (combined).
 function checkFlatFaces() {
   const s = state.sel;
   const b = s.type === 'face' ? body(s.bodyId) : s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
   const payload = b && payloads.get(b.key);
   if (!payload) {
     checkSoon = { key: null, faces: [] };
+    if (s.type === 'bodies' && s.ids.length > 1) warmChecker();
     return;
   }
   if (checkSoon.key === b.key) return;
@@ -2156,7 +2161,7 @@ async function checkFace(s, ahead = false) {
     }
     // The chip's own wall is tried first: it is the one most often kept.
     while (check.hi - check.lo > 0.1) {
-      if (checkWanted || hollowing) return;
+      if (checkWanted || checkerTaken) return;
       const first = !check.tried && hollowWall > check.lo && hollowWall < check.hi;
       const wall = first ? hollowWall : (check.lo + check.hi) / 2;
       check.tried = true;
@@ -2203,7 +2208,7 @@ function hollowBody(s, wall) {
     failText = 'This object cannot be hollowed with walls that thick.';
     // Tries waiting are dropped and the one under way is let finish, so that the hollow has the
     // checker to itself and all of its time.
-    hollowing = true;
+    checkerTaken = true;
     checkWanted = null;
     checkSoon.faces = [];
     let brep;
@@ -2224,7 +2229,7 @@ function hollowBody(s, wall) {
       if (check) check.done = true;
       return void toast('Hollowing this shape took too long, so it was stopped. Nothing changed.');
     } finally {
-      hollowing = false;
+      checkerTaken = false;
       checkWanted = null;
     }
     const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
@@ -2232,6 +2237,48 @@ function hollowBody(s, wall) {
     setDoc(withBody(state.doc, b.id, { key: mesh.key, prim: null }));
     return undefined;
   });
+}
+
+// Merge, subtract or intersect, tried first on the checker: two messy freehand solids can keep the
+// kernel at it for many minutes, and the main kernel, which holds every object, cannot be stopped.
+// Copies of the objects go to the checker, which is stopped if the result takes longer than
+// BOOL_LIMIT (TOO_SLOW). A result that came quickly is made again on the main kernel, which takes
+// about as long and keeps the triangles of the faces left as they were (a coil's or a thread's,
+// drawn without the kernel); a slower one is loaded from the checker's, every face triangulated
+// again. Tries waiting are dropped, and one under way is stopped, since the command comes first.
+// Without a checker, the main kernel does it.
+const COPY_LIMIT = 30000; // milliseconds the copies may take, with the checker's engine starting
+const BOOL_LIMIT = 30000; // milliseconds the result may take
+const REDO_LIMIT = 2000; // milliseconds within which a result is made again on the main kernel
+async function combined(boolOp, keys) {
+  checkerTaken = true;
+  checkWanted = null;
+  checkSoon.faces = [];
+  let brep;
+  let quick = false;
+  try {
+    if (checker?.since) stopChecker(checker);
+    await checking;
+    const own = warmChecker();
+    const copies = await askChecker(own, 'adopt', { breps: await kernel.call('brep', { keys }) }, COPY_LIMIT);
+    try {
+      const start = Date.now();
+      brep = await askChecker(own, 'boolBrep', { op: boolOp, keys: copies }, BOOL_LIMIT);
+      quick = Date.now() - start < REDO_LIMIT;
+    } finally {
+      if (checker === own) own.kernel.call('free', { keys: copies }).catch(() => {});
+    }
+  } catch (error) {
+    if (error.message !== 'ENGINE_UNAVAILABLE') throw error;
+    quick = true;
+  } finally {
+    checkerTaken = false;
+    checkWanted = null;
+    idleChecker();
+  }
+  if (quick) return op('bool', { op: boolOp, keys });
+  const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
+  return mesh;
 }
 
 // ---------- Cut in two, and screw holes ----------
