@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-07T10:16:44Z';
+const BUILD_ID = '2026-12-07T12:02:09Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -49,6 +49,14 @@ const ASSETS_TO_CACHE = [
   '/assets/apple-touch-icon.png',
   '/assets/panphy.png',
   '/assets/panphy-maskable.png',
+  '/assets/labs-icon/v1/apple-touch-icon-180.png',
+  '/assets/labs-icon/v1/apple-touch-icon-167.png',
+  '/assets/labs-icon/v1/apple-touch-icon-152.png',
+  '/assets/labs-icon/v1/icon-192.png',
+  '/assets/labs-icon/v1/icon-512.png',
+  '/assets/labs-icon/v1/icon-1024.png',
+  '/assets/labs-icon/v1/icon-maskable-512.png',
+  '/assets/labs-icon/v1/icon-maskable-1024.png',
   '/assets/theme.js',
   '/assets/manual-overlay.css',
   '/assets/manual-overlay.js',
