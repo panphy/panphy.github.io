@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, wallDepths, isRodEnd } from '../js/geom.js';
+import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -212,4 +212,22 @@ test('any other drawing is scaled from its far corner, and its sizes with it', (
   const plate = scaledProfile(combo('subtract', rect(10, 5, 20, 10), circle(10, 5, 2, 1), { kind: 'poly', pts: [[0, 0], [4, 0], [4, 4]], bulges: [0, 1, 0] }), 2, [0, 0]);
   assert.deepEqual(plate.parts.map((part) => part.profile), [rect(20, 10, 40, 20), circle(20, 10, 4, 2), { kind: 'poly', pts: [[0, 0], [8, 0], [8, 8]], bulges: [0, 2, 0] }]);
   assert.deepEqual(box2d(outline2d(scaledProfile({ kind: 'free', pts: [[0, 0], [4, 0], [4, 4], [0, 4]] }, 0.5, [4, 4]))).map((value) => Math.round(value * 100) / 100), box2d(outline2d({ kind: 'free', pts: [[2, 2], [4, 2], [4, 4], [2, 4]] })).map((value) => Math.round(value * 100) / 100));
+});
+
+test('a rounding outline meets each face r from a square edge and arcs between them', () => {
+  // A top face (z = 0, y from 0 to 10) and a side face (y = 0, z from -10 to 0) meet along x.
+  const mesh = {
+    positions: [0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 10, 0, -10, 0, 0, -10],
+    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0],
+    indices: [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+    faceGroups: [0, 6, 6, 6], edgeGroups: [0, 2], edgeFaces: [0, 1], edgeLines: [0, 0, 0, 10, 0, 0]
+  };
+  const frames = roundFrames(mesh, [0]);
+  const round = roundOutline(frames, 2, false);
+  assert.deepEqual(round.slice(0, 6).map((v) => Math.round(v * 1e6) / 1e6), [0, 2, 0, 10, 2, 0]);
+  assert.deepEqual(round.slice(6, 12).map((v) => Math.round(v * 1e6) / 1e6), [0, 0, -2, 10, 0, -2]);
+  for (let i = 12; i < round.length; i += 3) close(Math.hypot(round[i + 1] - 2, round[i + 2] + 2), 2);
+  const chamfer = roundOutline(frames, 2, true);
+  assert.equal(chamfer.length, 4 * 6);
+  assert.deepEqual(chamfer.slice(12, 18).map((v) => Math.round(v * 1e6) / 1e6), [0, 2, 0, 0, 0, -2]);
 });

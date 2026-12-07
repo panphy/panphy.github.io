@@ -114,8 +114,10 @@ Entry point: `tools/panphy3d.html`.
   the start on a solid with spline surfaces or one in `slowShapes`, or once a step is slow. A
   drawing pull extrudes the drawing's filled areas as a prism (`previewExtrude` in
   `js/view.js`), solid where it makes or adds to a solid and an outline where it cuts or the
-  view is sectioned; a drawing with taper or twist is built at each step. A rounding shows only
-  its size beside the arrow, over the last shape built.
+  view is sectioned; a drawing with taper or twist is built at each step. A rounding or chamfer
+  draws its outline on the solid as it was before the drag (`roundFrames` and `roundOutline` in
+  `js/geom.js`): where it meets each face along the edge, and its section across the edge at
+  the ends and the middle.
 - `js/live.js` numbers each request and throws away answers older than the newest preview, and
   every answer once the operation is closed. Only the newest request waits while the kernel
   works. A released operation still working runs inside `run`, so Undo, another edit or an

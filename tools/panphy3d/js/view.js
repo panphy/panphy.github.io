@@ -541,6 +541,24 @@ export function createView(canvas) {
     invalidate();
   }
 
+  // A rounding's outline, drawn over the body while the kernel is too slow to show each size:
+  // positions are line segments in the body's frame (null ends the preview).
+  let roundPreview = null;
+  function previewRound(id, positions) {
+    if (roundPreview) {
+      roundPreview.removeFromParent();
+      roundPreview.geometry.dispose();
+      roundPreview = null;
+    }
+    const body = id != null && bodies.get(id);
+    if (body && positions?.length) {
+      roundPreview = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.pullOutline);
+      roundPreview.renderOrder = 3;
+      body.group.add(roundPreview);
+    }
+    invalidate();
+  }
+
   // ---------- Section and overhangs ----------
 
   // A section hides everything on one side of a plane, in the view alone, to show the inside of
@@ -1260,7 +1278,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
