@@ -446,6 +446,10 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.equal(await can(box.key, 0, 9), true);
   assert.equal(await can(box.key, 0, 10.5), false);
   assert.equal(await can(box.key, 99), false);
+  // A tray open at the top has one wall across its height.
+  const tray = await run('prim', { kind: 'box', p: { w: 60, d: 40, h: 5 } });
+  const top = (await Promise.all(Array.from({ length: 6 }, (_, face) => can(tray.key, face, 3)))).filter(Boolean).length;
+  assert.equal(top, 2);
   const cylinder = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 } });
   const open = await Promise.all([0, 1, 2].map((face) => can(cylinder.key, face)));
   // Either flat end can be left open; the curved side cannot.

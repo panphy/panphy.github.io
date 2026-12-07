@@ -462,6 +462,7 @@ function showSelection() {
 function select(sel) {
   endLive();
   state.sel = sel;
+  if (sel.type === 'bodies' || sel.type === 'face') warmChecker();
   state.rulerSel = null;
   refresh();
 }
@@ -2021,12 +2022,27 @@ async function runChecks() {
   } finally {
     checking = false;
     checkingId = null;
-    checkerIdle = setTimeout(() => {
-      if (checking || !checker) return;
-      checker.kernel.terminate();
-      checker = null;
-    }, CHECK_IDLE);
+    idleChecker();
   }
+}
+
+// The checker's engine takes a moment to start, so it starts when an object is selected, a tap
+// before any of its faces can be.
+function warmChecker() {
+  if (!checker) {
+    checker = { kernel: createKernelClient(), copies: new Map(), since: 0 };
+    if (!checking) idleChecker();
+  }
+  return checker;
+}
+
+function idleChecker() {
+  clearTimeout(checkerIdle);
+  checkerIdle = setTimeout(() => {
+    if (checking || !checker) return;
+    checker.kernel.terminate();
+    checker = null;
+  }, CHECK_IDLE);
 }
 
 // Asks about one face until it is known, or until another face is waiting.
@@ -2036,8 +2052,7 @@ async function checkFace(s) {
     const now = state.sel;
     if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
   };
-  if (!checker) checker = { kernel: createKernelClient(), copies: new Map(), since: 0 };
-  const own = checker;
+  const own = warmChecker();
   const ask = async (op, args) => {
     own.since = Date.now();
     try {
@@ -2048,6 +2063,11 @@ async function checkFace(s) {
   };
   try {
     if (!own.copies.has(s.key)) {
+      // Only the newest solid's copy is kept: each pull or move makes another.
+      for (const [from, copy] of own.copies) {
+        own.copies.delete(from);
+        copy.then((key) => own.kernel.call('free', { keys: [key] })).catch(() => {});
+      }
       own.copies.set(s.key, kernel.call('brep', { keys: [s.key] }).then((breps) => ask('adopt', { breps })).then(([key]) => key));
     }
     const key = await own.copies.get(s.key);
@@ -2059,10 +2079,11 @@ async function checkFace(s) {
       check.done = true;
       return;
     }
-    // A wall half the object's least size would leave no hollow.
+    // No wall is as thick as the object is across its least size. (A tray open at the top has
+    // one wall across its height, so half of that would be too little.)
     if (check.hi == null) {
       const box = payloads.get(s.key)?.bbox;
-      check.hi = box ? Math.min(100, ...[0, 1, 2].map((i) => (box[i + 3] - box[i]) / 2)) : 100;
+      check.hi = box ? Math.min(100, ...[0, 1, 2].map((i) => box[i + 3] - box[i])) : 100;
     }
     while (check.hi - check.lo > 0.1) {
       if (checkWanted) return;
