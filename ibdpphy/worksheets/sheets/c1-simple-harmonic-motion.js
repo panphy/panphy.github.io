@@ -394,9 +394,9 @@ Worksheet({
               scheme: ['At release all the energy is elastic potential energy in the spring; the kinetic energy is zero (1)', 'Potential energy is transferred to kinetic energy until, at the equilibrium position, all the energy is kinetic (1)', 'Kinetic energy is transferred back to potential energy, all potential at \\(x = -x_{0}\\); the total stays constant (1)']
             },
             {
-              part: 'Sketch, on the same axes, graphs to show how the potential energy and the kinetic energy of the mass vary with its displacement, from \\(-x_{0}\\) to \\(+x_{0}\\). Label each graph.',
+              part: 'Sketch, on the same axes, graphs to show how the potential energy and the kinetic energy of the mass vary with its displacement, from \\(-x_{0}\\) to \\(+x_{0}\\). The exact shape of each curve is not required. Label each graph.',
               marks: 3, box: { height: 40 },
-              scheme: ['Potential energy: a parabola, zero at \\(x = 0\\) and greatest at \\(\\pm x_{0}\\) (1)', 'Kinetic energy: an upside-down parabola, greatest at \\(x = 0\\) and zero at \\(\\pm x_{0}\\) (1)', 'Both with the same greatest value, so their sum is constant at every \\(x\\) (1)']
+              scheme: ['Potential energy: zero at \\(x = 0\\), rising to its greatest value at \\(\\pm x_{0}\\) (1)', 'Kinetic energy: greatest at \\(x = 0\\), falling to zero at \\(\\pm x_{0}\\) (1)', 'Both with the same greatest value, and the potential energy rises as the kinetic energy falls, so their sum is constant (1). Any smooth curves; the shape need not be exact.']
             },
             {
               part: 'Sketch a graph to show how the kinetic energy of the mass varies with time over one period \\(T\\), from \\(t\\) = 0.',
