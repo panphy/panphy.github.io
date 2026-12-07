@@ -421,6 +421,84 @@ export function createKernel(r, { font } = {}) {
     return null;
   }
 
+  // A closed wire grown or shrunk by a distance in its own plane, with rounded corners where it
+  // grows, or null where nothing would be left. Which way offset2D goes depends on the way the
+  // wire runs, so the area tells.
+  function roundOffset(wire, by, grow) {
+    const before = areaIn(wire);
+    for (const d of [by, -by]) {
+      try {
+        const next = wire.clone().offset2D(d, 'arc');
+        const after = areaIn(next);
+        if (after > TIGHT && (grow ? after > before : after < before)) return next;
+      } catch { /* no outline that way */ }
+    }
+    return null;
+  }
+
+  // A closed wire as a loop of a drawing in the plane's own coordinates: [start, ...sides], a side
+  // [u, v] a line and [u1, v1, u2, v2, u, v] a cubic curve. Curved edges are cut into short pieces,
+  // each a cubic with its handles along the edge's tangents, as long as a circular arc needs.
+  function loopCurves(wire, plane) {
+    const y = cross(plane.n, plane.x);
+    const flat = (p) => {
+      const d = sub(p, plane.o);
+      return [dot(d, plane.x), dot(d, y)];
+    };
+    const runs = wire.edges.map((edge) => {
+      const start = tuple(edge.pointAt(0));
+      if (String(edge.geomType) === 'LINE') return { start, sides: [{ to: tuple(edge.pointAt(1)) }] };
+      const count = Math.max(4, Math.min(96, Math.ceil(edge.length / 1.5)));
+      const sides = [];
+      for (let k = 0; k < count; k++) {
+        const [t0, t1] = [k / count, (k + 1) / count];
+        const p0 = tuple(edge.pointAt(t0));
+        const p3 = tuple(edge.pointAt(t1));
+        const a = unit(tuple(edge.tangentAt(t0)));
+        const b = unit(tuple(edge.tangentAt(t1)));
+        // The handle length that makes a cubic follow a circular arc turning through angle.
+        const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+        const chord = len(sub(p3, p0));
+        const reach = angle < 1e-6 ? chord / 3 : ((4 / 3) * Math.tan(angle / 4) * chord) / (2 * Math.sin(angle / 2));
+        sides.push({ c1: add(p0, mul(a, reach)), c2: sub(p3, mul(b, reach)), to: p3 });
+      }
+      return { start, sides };
+    });
+    // The edges in the order they join, each turned to run on from the last.
+    const turned = ({ start, sides }) => {
+      const points = [start, ...sides.map((one) => one.to)];
+      return { start: points[points.length - 1], sides: sides.map((one, i) => ({ c1: one.c2, c2: one.c1, to: points[i] })).reverse() };
+    };
+    const end = (run) => run.sides[run.sides.length - 1].to;
+    const chain = [runs.shift()];
+    while (runs.length) {
+      const at = end(chain[chain.length - 1]);
+      let best = null;
+      runs.forEach((run, i) => {
+        for (const flip of [false, true]) {
+          const d = len(sub(at, flip ? end(run) : run.start));
+          if (!best || d < best.d) best = { i, flip, d };
+        }
+      });
+      const [next] = runs.splice(best.i, 1);
+      chain.push(best.flip ? turned(next) : next);
+    }
+    const start = flat(chain[0].start);
+    // A side that goes nowhere is left out: the kernel cannot draw it.
+    const sides = [];
+    let at = start;
+    for (const { c1, c2, to } of chain.flatMap((run) => run.sides)) {
+      const end = flat(to);
+      if (Math.hypot(end[0] - at[0], end[1] - at[1]) < 1e-6) continue;
+      sides.push(c1 ? [...flat(c1), ...flat(c2), ...end] : end);
+      at = end;
+    }
+    // The drawing closes the loop itself with a line back to its start.
+    const last = sides[sides.length - 1];
+    if (last && last.length === 2 && Math.hypot(last[0] - start[0], last[1] - start[1]) < 1e-6) sides.pop();
+    return [start, ...sides];
+  }
+
   // A drawing as the outlines of its areas, in space: [{ outer, holes }], each a closed wire. A
   // wall { t, out } keeps a band of that thickness along the outline, inside it or (out) outside.
   function areasOf(profile, plane, wall) {
@@ -1947,6 +2025,29 @@ export function createKernel(r, { font } = {}) {
     canHollow({ key, face, wall }) {
       const base = get(key);
       return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall) };
+    },
+
+    // The outline of a flat face grown (dist > 0), shrunk (dist < 0) or as it is (0) in the plane of a
+    // drawing on it, as the parts of that drawing: [{ outer, holes }] of loops. Its holes go the
+    // other way, and those that shrink to nothing are left out.
+    offsetFace({ key, face, dist, plane }) {
+      const target = get(key).faces[face];
+      if (!target || String(target.geomType) !== 'PLANE') throw new Error('NO_OFFSET');
+      if (Math.abs(dot(unit(tuple(target.normalAt())), unit(plane.n))) < 1 - 1e-6) throw new Error('NO_OFFSET');
+      const grow = dist > 0;
+      const by = Math.abs(dist);
+      // No offset at all gives the face's own outline.
+      const moved = (wire, out) => (by > TIGHT ? roundOffset(wire, by, out) : wire);
+      const rim = moved(target.clone().outerWire(), grow);
+      if (!rim) throw new Error('NO_OFFSET');
+      let area = r.makeFace(rim);
+      for (const hole of target.clone().innerWires()) {
+        const gap = moved(hole, !grow);
+        if (gap) area = faceBool('subtract', area, r.makeFace(gap));
+      }
+      const areas = areasIn(area);
+      if (!areas.length) throw new Error('NO_OFFSET');
+      return { result: { parts: areas.map(({ outer, holes }) => ({ outer: loopCurves(outer, plane), holes: holes.map((one) => loopCurves(one, plane)) })) } };
     },
 
     // Adds a font (TTF, OTF or WOFF data) under a name, for text. The built-in font is loaded first,

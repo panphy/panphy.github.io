@@ -4,8 +4,8 @@ A beginner's 3D modeling app for 3D printing, in millimeters: add solids (coils 
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text and screw holes
-on faces, look inside with a section view, measure distances and sizes with a ruler, check what would not print, import STEP and SVG, then
+two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
+and offset outlines on faces, look inside with a section view, measure distances and sizes with a ruler, check what would not print, import STEP and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -219,7 +219,13 @@ Entry point: `tools/panphy3d.html`.
   pad's thinnest wall, then halves its way to the thickest wall that fits, trying the chip's own
   wall first. The Hollow chip appears only for a face that can be left open, and the pad's limit
   is that wall. With an object selected, its flat faces are asked about ahead, whether they can
-  be left open only (`checkFlatFaces`); curved faces of lofts and coils never could be. Walls inside spline
+  be left open only (`checkFlatFaces`); curved faces of lofts and coils never could be. The
+  toolbar's Hollow is enabled only once a face has been found that can be left open (`canHollow`).
+- Offset (`offsetFace` in `js/kernel-core.js`) moves a flat face's outline in its plane with
+  `offset2D`, rounded where it grows, and its holes the other way, then turns the result into an
+  ordinary `shape` drawing on the face (marked `offset: true`, so it is named Offset outline):
+  curved edges become short cubics, which is all a `shape` loop can hold. The number pad for it is
+  not one of the face's chips, so `renderDims` keeps it open while a face is selected. Walls inside spline
   faces (coils, threads, lofts) take seconds to try, so this never runs on the main worker; a try
   for a face no longer selected is stopped after a few seconds by restarting the checker, which is
   also stopped after two idle minutes to free its engine (about 50 to 70 MB).

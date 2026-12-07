@@ -73,6 +73,7 @@ const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } 
 let penSeen = stored(PEN_SEEN_KEY);
 let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 const NONE = { type: 'none' };
+const PICK_TOOLS = ['pick-hollow', 'pick-offset']; // tools whose next tap chooses a face of the selected object
 const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 const MESSAGES = {
@@ -81,8 +82,8 @@ const MESSAGES = {
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
-  NO_HOLLOW_FACE: 'This object cannot be hollowed with this face left open.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
+  NO_OFFSET: 'Nothing of the face is left at that offset.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
@@ -109,7 +110,7 @@ const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | ruler
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | ruler
   ruler: null, // the measurement being made with the Ruler: { a, b, size } (see rulerTap)
   rulers: [], // the measurements made, which stay until deleted: { id, a, b }
   rulerSel: null, // the id of the measurement selected
@@ -927,7 +928,9 @@ function renderDims() {
   }
   [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
   renderDists();
-  if (numpad.isOpen() && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
+  // The pad stays open for one of the values shown, or for an offset of the selected face.
+  const offsetting = numpad.name() === 'Offset' && state.sel.type === 'face';
+  if (numpad.isOpen() && !offsetting && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
   view.invalidate();
 }
 
@@ -2091,6 +2094,7 @@ async function checkFace(s, ahead = false) {
   const shown = () => {
     const now = state.sel;
     if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
+    updateChrome();
   };
   const own = warmChecker();
   const ask = async (op, args) => {
@@ -2148,6 +2152,18 @@ async function checkFace(s, ahead = false) {
     check.done = true;
     shown();
   }
+}
+
+// Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
+// has been found to be one that can be left open (or could not be checked).
+function canHollow() {
+  const s = state.sel;
+  const ok = (key, face) => [true, null].includes(hollowChecks.get(`${key}:${face}`)?.open);
+  if (s.type === 'face') return ok(s.key, s.face);
+  const ids = selectedIds();
+  const b = ids.length === 1 && body(ids[0]);
+  const faces = (b && payloads.get(b.key)?.facePlanar.length) || 0;
+  return Array.from({ length: faces }, (_, face) => face).some((face) => ok(b.key, face));
 }
 
 function hollowBody(s, wall, open = false) {
@@ -2531,6 +2547,16 @@ function tap(pos, touch, shift, finger = false) {
     if (!b) return undefined;
     select(faceSel(b, hit));
     openHollowPad();
+    return undefined;
+  }
+  if (state.tool === 'pick-offset') {
+    const ids = selectedIds();
+    const hit = view.pick(pos.x, pos.y);
+    setTool('select');
+    const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+    if (!b) return undefined;
+    select(faceSel(b, hit));
+    openOffsetPad();
     return undefined;
   }
   if (state.tool !== 'select') return undefined;
@@ -3697,7 +3723,7 @@ function showHover() {
   } else if (state.tool === 'ruler') {
     rulerHover(hoverPos);
     shape = 'draw';
-  } else if (state.tool === 'pick-hollow') {
+  } else if (PICK_TOOLS.includes(state.tool)) {
     const hit = view.pick(x, y);
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
   } else shape = 'draw';
@@ -4324,6 +4350,7 @@ function drawMoreMenu() {
     'btn-drop': act(dropToBed),
     'btn-round': () => drawRoundPanel(root),
     'btn-hollow': act(hollowButton),
+    'btn-offset': act(offsetButton),
     'btn-cut': act(toggleCut)
   };
   root.replaceChildren(...foldedTools().map((button) => item(MORE_TEXT[button.id], !button.disabled, open[button.id])));
@@ -4332,7 +4359,7 @@ function drawMoreMenu() {
 // What the More menu calls each folded button: panels end in an ellipsis.
 const MORE_TEXT = {
   'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…', 'btn-turn': 'Turn…',
-  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-hollow': 'Hollow', 'btn-cut': 'Cut in two'
+  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-hollow': 'Hollow', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
 };
 
 // The toolbar buttons folded into More, in toolbar order.
@@ -4803,7 +4830,8 @@ function roundAll(ids) {
 }
 
 // Hollow from the toolbar: with a face selected, the number pad opens for the wall at once;
-// with one object selected, the next tap chooses the face to leave open.
+// with one object selected, the next tap chooses the face to leave open. It is offered once a
+// face has been found that can be left open (canHollow).
 function hollowButton() {
   const s = state.sel;
   if (s.type === 'face') return openHollowPad();
@@ -4822,22 +4850,60 @@ async function openHollowPad() {
     done();
   }
   if (state.sel !== s) return;
-  if (check.open === false) return void otherHollowFace(s);
+  // A face tapped after Hollow that cannot be left open: the next tap chooses another.
+  if (check.open === false) {
+    select({ type: 'bodies', ids: [s.bodyId] });
+    setTool('pick-hollow');
+    return void toast(MESSAGES.OTHER_HOLLOW_FACE);
+  }
   renderDims();
   const dim = dims.find((d) => d.name === 'Hollow');
   if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });
 }
 
-// A face that cannot be left open: while the object has a face not yet found to be one, the
-// object is selected again and the next tap chooses another face, as from the toolbar.
-function otherHollowFace(s) {
-  const b = body(s.bodyId);
-  const faces = b ? payloads.get(b.key)?.facePlanar.length ?? 0 : 0;
-  const other = Array.from({ length: faces }, (_, face) => face).some((face) => face !== s.face && hollowChecks.get(`${b.key}:${face}`)?.open !== false);
-  if (!other) return void toast(MESSAGES.NO_HOLLOW_FACE);
-  select({ type: 'bodies', ids: [b.id] });
-  setTool('pick-hollow');
-  toast(MESSAGES.OTHER_HOLLOW_FACE);
+// ---------- Offset ----------
+
+// Offset from the toolbar, as Hollow: with a face selected, the number pad opens for the distance
+// at once; with one object selected, the next tap chooses the face.
+let offsetBy = -2; // millimeters: negative is inside the face
+function offsetButton() {
+  const s = state.sel;
+  if (s.type === 'face') return openOffsetPad();
+  if (selectedIds().length !== 1) return undefined;
+  setTool(state.tool === 'pick-offset' ? 'select' : 'pick-offset');
+  return undefined;
+}
+
+// A curved face has no outline in one plane: another face is chosen while the object has a flat one.
+function openOffsetPad() {
+  const s = state.sel;
+  if (s.type !== 'face') return;
+  if (liveValue() !== 0) return void toast('Select the face again to offset it.');
+  if (!s.planar) {
+    const b = body(s.bodyId);
+    if (!b || !payloads.get(b.key)?.facePlanar.includes(1)) return void toast('This object has no flat face to offset.');
+    select({ type: 'bodies', ids: [b.id] });
+    setTool('pick-offset');
+    return void toast('Only a flat face can be offset. Tap a flat face.');
+  }
+  numpad.open({ name: 'Offset', value: offsetBy, min: -1000, max: 1000, apply: (dist) => { offsetBy = dist; offsetFace(s, dist); } });
+}
+
+// The face's outline, moved out (positive) or in (negative) by dist, as a drawing on the face, to
+// pull out or push in like any other.
+function offsetFace(s, dist) {
+  return run(async () => {
+    endLive();
+    const b = bodyForFeature(s);
+    if (!b) return;
+    setTool('select', false);
+    failText = 'That face could not be offset.';
+    const plane = G.planeFrom(s.point, s.n);
+    const { parts } = await kernel.call('offsetFace', { key: b.key, face: s.face, dist, plane });
+    const sketch = { id: newId(), plane, profile: { kind: 'shape', parts, offset: true }, host: b.id };
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
 }
 
 // A menu of common beds; a size typed in that matches none shows as Custom.
@@ -5160,9 +5226,11 @@ function inspectorCards() {
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed or pulled.'))];
     const letters = action('text', 'Text', () => addFaceText(state.sel));
     letters.title = 'Put text on this face, to pull out or push in';
-    syncs.push(() => { letters.disabled = liveValue() !== 0; });
+    const outline = action('offset', 'Offset', () => openOffsetPad());
+    outline.title = 'Draw the outline of this face, smaller or bigger, on the face';
+    syncs.push(() => { letters.disabled = outline.disabled = liveValue() !== 0; });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'),
-      h('div', { class: 'mini-actions is-split' }, letters))];
+      h('div', { class: 'mini-actions is-split' }, letters, outline))];
   }
   if (s.type === 'edges') {
     const setStyle = (chamfer) => {
@@ -5251,7 +5319,7 @@ function arcPatch(f, i, radius) {
   return { bulges };
 }
 
-const drawName = (f) => (f.kind === 'circle' && f.ry ? 'Ellipse' : DRAW_NAMES[f.kind]);
+const drawName = (f) => (f.kind === 'circle' && f.ry ? 'Ellipse' : f.kind === 'shape' && f.offset ? 'Offset outline' : DRAW_NAMES[f.kind]);
 const COMBO_WORDS = { merge: 'Added', subtract: 'Cut away', intersect: 'Overlap with' };
 
 // The fields for a drawing's own sizes (see sizeSpecs). first: its profile as the fields are
@@ -5463,6 +5531,7 @@ function toolHint() {
       if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
       return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
     case 'pick-hollow': return 'Tap the face to leave open.';
+    case 'pick-offset': return 'Tap the flat face to offset.';
     case 'ruler':
       if (state.ruler && !state.ruler.b) return 'Tap the second point.';
       return 'Drag, or tap two points, to measure between them. Tap a round edge or curved face for its size.';
@@ -5504,7 +5573,8 @@ function updateChrome() {
   $('btn-turn').disabled = !ids.length;
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
-  $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
+  $('btn-hollow').disabled = !canHollow();
+  $('btn-offset').disabled = !(ids.length === 1 || state.sel.type === 'face');
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
@@ -5513,6 +5583,7 @@ function updateChrome() {
   $('btn-section').setAttribute('aria-pressed', String(Boolean(state.section)));
   $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
+  $('btn-offset').setAttribute('aria-pressed', String(state.tool === 'pick-offset'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   $('btn-more').disabled = !foldedTools().some((button) => !button.disabled);
@@ -5527,7 +5598,7 @@ function updateChrome() {
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
-  if (state.tool !== 'select') cursor(state.tool === 'pick-hollow' ? 'pointer' : 'draw');
+  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
@@ -5684,7 +5755,7 @@ function cleanProfile(f, depth = 0) {
   if (f.kind === 'shape') {
     const good = Array.isArray(f.parts) && f.parts.length >= 1 && f.parts.length <= 400
       && f.parts.every((part) => part && isLoop(part.outer) && Array.isArray(part.holes) && part.holes.length <= 400 && part.holes.every(isLoop));
-    return good ? { kind: 'shape', parts: f.parts.map((part) => ({ outer: part.outer, holes: part.holes })) } : null;
+    return good ? { kind: 'shape', parts: f.parts.map((part) => ({ outer: part.outer, holes: part.holes })), ...(f.offset === true ? { offset: true } : {}) } : null;
   }
   return null;
 }
@@ -5959,6 +6030,7 @@ function wireToolbar() {
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
   $('btn-duplicate').addEventListener('click', duplicate);
   $('btn-hollow').addEventListener('click', hollowButton);
+  $('btn-offset').addEventListener('click', offsetButton);
   // Checked again a frame later too: the inspector column can still be settling when the size changes.
   const refit = () => {
     fitToolbar();
