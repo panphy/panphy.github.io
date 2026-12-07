@@ -742,6 +742,90 @@ export function edgeFrame(mesh, edge) {
   return { mid, dir: lean <= 0 ? mul(out, -1) : out, length: total };
 }
 
+// Where a rounding of some edges would meet their faces, for an outline shown while the kernel
+// works: at up to ROUND_SAMPLES points along each edge, the point, the direction into each face
+// across the edge, and the angle between those directions. Worked out once per drag (triangleAt
+// scans a face), then roundOutline draws any size from it.
+const ROUND_SAMPLES = 48;
+export function roundFrames(mesh, edges) {
+  const frames = [];
+  for (const edge of edges) {
+    const faces = [mesh.edgeFaces[edge * 2], mesh.edgeFaces[edge * 2 + 1]];
+    if (faces.some((f) => f < 0) || faces[0] === faces[1]) continue;
+    const start = mesh.edgeGroups[edge * 2];
+    const count = mesh.edgeGroups[edge * 2 + 1];
+    if (count < 2) continue;
+    const pts = [at(mesh.edgeLines, start)];
+    for (let i = start + 1; i < start + count; i += 2) pts.push(at(mesh.edgeLines, i));
+    const step = Math.max(1, (pts.length - 1) / (ROUND_SAMPLES - 1));
+    const picked = [];
+    for (let k = 0; k < pts.length - 1 + 1e-9; k += step) picked.push(Math.round(k));
+    if (picked[picked.length - 1] !== pts.length - 1) picked.push(pts.length - 1);
+    const samples = [];
+    for (const [j, i] of picked.entries()) {
+      const p = pts[i];
+      const tangent = unit(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]));
+      if (len(tangent) < 0.5 || j !== picked.indexOf(i)) continue;
+      const across = faces.map((f) => {
+        const tri = triangleAt(mesh, f, p);
+        if (!tri) return null;
+        const u = unit(cross(tri.normal, tangent));
+        return dot(sub(tri.middle, p), u) < 0 ? mul(u, -1) : u;
+      });
+      if (!across[0] || !across[1]) continue;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot(across[0], across[1]))));
+      // Faces that meet smoothly, or fold back on each other, have nothing to round.
+      if (angle < 1e-3 || angle > Math.PI - 1e-3) continue;
+      samples.push({ p, a: across[0], b: across[1], angle });
+    }
+    if (samples.length > 1) frames.push(samples);
+  }
+  return frames;
+}
+
+// The outline of a rounding (or chamfer) of a given size, as line segments: where it meets each
+// face along the edge, and its section across the edge at each end and in the middle.
+export function roundOutline(frames, size, chamfer) {
+  const out = [];
+  const segment = (p, q) => out.push(...p, ...q);
+  for (const samples of frames) {
+    const ends = samples.map(({ p, a, b, angle }) => {
+      // A chamfer cuts the same width from each face; a round of radius r touches each face
+      // r / tan(angle / 2) from the edge.
+      const back = chamfer ? size : size / Math.tan(angle / 2);
+      return [add(p, mul(a, back)), add(p, mul(b, back))];
+    });
+    for (let i = 1; i < ends.length; i++) {
+      segment(ends[i - 1][0], ends[i][0]);
+      segment(ends[i - 1][1], ends[i][1]);
+    }
+    const across = [...new Set([0, Math.floor((samples.length - 1) / 2), samples.length - 1])];
+    for (const i of across) {
+      const [from, to] = ends[i];
+      if (chamfer) {
+        segment(from, to);
+        continue;
+      }
+      const { a, b } = samples[i];
+      // The center is r from both faces, on the side of the first face the second lies on.
+      const w = unit(sub(b, mul(a, dot(a, b))));
+      const center = add(from, mul(w, size));
+      const u = sub(from, center), v = sub(to, center);
+      const turn = Math.acos(Math.max(-1, Math.min(1, dot(u, v) / (size * size || 1))));
+      const perp = unit(sub(v, mul(u, dot(u, v) / (size * size || 1))));
+      let last = from;
+      const n = 12;
+      for (let k = 1; k <= n; k++) {
+        const t = (turn * k) / n;
+        const q = add(center, add(mul(u, Math.cos(t)), mul(perp, size * Math.sin(t))));
+        segment(last, q);
+        last = q;
+      }
+    }
+  }
+  return out;
+}
+
 // What a single edge measures: { kind: 'line', value: length, dir } or { kind: 'circle', value:
 // radius, center }, or null for any other curve. Read from the display mesh, so good to about a micron.
 export function edgeMeasure(mesh, edge) {
