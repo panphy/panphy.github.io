@@ -134,11 +134,11 @@ Worksheet({
         },
         'break',
         {
-          text: 'A cell has an internal resistance of 4.0~Ω. For which external resistance is the power delivered to the external resistance greatest?',
-          options: ['0', '2.0~Ω', '4.0~Ω', '8.0~Ω'],
+          text: 'A battery of emf 12~V and internal resistance 4.0~Ω is connected to an external resistor. Which resistor receives the greatest power?',
+          options: ['1.0~Ω', '2.0~Ω', '4.0~Ω', '8.0~Ω'],
           columns: 2,
           answer: 'C',
-          scheme: 'The power delivered is greatest when the external resistance equals the internal resistance.'
+          scheme: '\\(I = \\frac{\\varepsilon}{R + r}\\) and \\(P = I^{2}R\\): 2.4~A and 5.8~W; 2.0~A and 8.0~W; 1.5~A and 9.0~W; 1.0~A and 8.0~W. The 4.0~Ω resistor receives the most.'
         },
         {
           text: 'A thermistor and a fixed resistor are connected in series to a cell. The thermistor is warmed. What happens to the resistance of the thermistor and to the potential difference across it?',

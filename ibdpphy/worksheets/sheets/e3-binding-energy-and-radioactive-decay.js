@@ -150,23 +150,24 @@ Worksheet({
           scheme: '\\(Z\\) falls by 1, and the positron is emitted with a neutrino.'
         },
         {
-          text: 'Why must a neutrino or an antineutrino be emitted in every beta decay?',
+          text: 'Which particle is emitted with the electron in beta-minus decay, and which with the positron in beta-plus decay?',
+          optionHead: ['Beta-minus', 'Beta-plus'],
           options: [
-            'to conserve charge',
-            'to conserve the nucleon number',
-            'to carry away energy and momentum',
-            'to balance the proton numbers'
+            ['neutrino', 'antineutrino'],
+            ['neutrino', 'neutrino'],
+            ['antineutrino', 'neutrino'],
+            ['antineutrino', 'antineutrino']
           ],
           answer: 'C',
-          scheme: 'It has no charge and is not a nucleon; without it energy and momentum would not be conserved.'
+          scheme: 'An electron is emitted with an antineutrino; a positron with a neutrino.'
         },
         'break',
         {
-          text: 'A positron emitted in beta-plus decay meets an electron. What is produced?',
-          options: ['one gamma photon', 'two gamma photons', 'a neutrino', 'an alpha particle'],
+          text: 'A nucleus decays by beta-plus emission. Which quantity is the same for the parent nucleus and the new nucleus?',
+          options: ['proton number', 'nucleon number', 'neutron number', 'charge'],
           columns: 2,
           answer: 'B',
-          scheme: 'They annihilate; two photons travel in opposite directions to conserve momentum.'
+          scheme: 'A proton changes into a neutron: \\(Z\\) falls by 1 and \\(N\\) rises by 1, so \\(A\\) is unchanged.'
         },
         {
           text: 'Radiation from a source passes through a sheet of paper but is stopped by 5~mm of aluminum. What is the radiation?',
@@ -341,9 +342,9 @@ Worksheet({
               scheme: ['Any two of: no charge (1); almost no mass (1); hardly interacts with matter (1)']
             },
             {
-              part: 'The positron travels less than a millimeter in the material around it. State what happens to it.',
-              marks: 1, lines: 2,
-              scheme: 'It meets an electron and they annihilate, producing two gamma photons (1)'
+              part: 'The positron travels less than a millimeter before it meets an electron. The two particles annihilate, producing two gamma photons of equal energy. Assuming both particles are at rest when they meet, calculate the energy of each photon.',
+              marks: 1, lines: 3,
+              scheme: '\\(E = mc^{2} = (9.11 \\times 10^{-31}) \\times (3.00 \\times 10^{8})^{2}\\) = **\\(8.2 \\times 10^{-14}\\)~J** (1)'
             }
           ]
         },
@@ -358,9 +359,9 @@ Worksheet({
               scheme: ['\\({}^{137}_{55}\\mathrm{Cs} \\rightarrow {}^{137\\mathrm{m}}_{56}\\mathrm{Ba} + {}^{0}_{-1}\\mathrm{e} + \\bar{\\nu}_{\\mathrm{e}}\\)', 'Barium nuclide correct (1); electron and antineutrino (1)']
             },
             {
-              part: 'Explain why the barium nucleus emits a photon of one particular energy.',
+              part: 'Describe what happens to the barium nucleus when it emits the gamma photon.',
               marks: 2, lines: 4,
-              scheme: ['The nucleus has discrete energy levels; it drops from the excited level to its ground state (1)', 'The photon energy equals the difference between the two levels (1)']
+              scheme: ['It moves from the excited state to a lower energy state, its ground state, losing 0.662~MeV (1)', 'Its nucleon number and proton number do not change: it is still barium-137 (1)']
             },
             {
               part: 'Calculate the energy of the photon in joules.',
@@ -397,7 +398,7 @@ Worksheet({
             {
               part: 'A thicker sheet of lead is used. Explain why the corrected count rate never falls exactly to zero.',
               marks: 2, lines: 3,
-              scheme: ['Gamma is uncharged and ionizes weakly, so it is absorbed only when a photon happens to interact (1)', 'Each thickness removes the same fraction, so the intensity is reduced but never reaches zero (1)']
+              scheme: ['Gamma is uncharged and ionizes weakly, so it is absorbed only when a photon happens to interact (1)', 'Absorption happens by chance, so however thick the lead, some photons always pass through (1)']
             },
             {
               part: 'Explain why the source must be placed close to the detector for this experiment.',
@@ -471,9 +472,9 @@ Worksheet({
               scheme: ['Only alpha decay changes \\(A\\): \\(\\frac{232 - 208}{4}\\) = **6 alpha decays** (1)', 'Six alpha decays alone would lower \\(Z\\) by 12, to 78 (1)', '\\(82 - 78\\) = **4 beta-minus decays** (1)']
             },
             {
-              part: 'Thorium-232 has 142 neutrons and 90 protons. Suggest why beta-minus decays are needed in the chain as well as alpha decays.',
+              part: 'The ratio \\(\\frac{N}{Z}\\) of neutron number to proton number is 1.58 for thorium-232 and 1.54 for the stable lead-208. Suggest why beta-minus decays are needed in the chain as well as alpha decays.',
               marks: 2, lines: 3,
-              scheme: ['Each alpha decay removes equal numbers of protons and neutrons, so the ratio of neutrons to protons rises, to \\(\\frac{130}{78}\\) after six (1)', 'The nucleus is left with too many neutrons; beta-minus decay turns neutrons into protons, toward the stable lead-208 (1)']
+              scheme: ['Each alpha decay removes equal numbers of protons and neutrons, so \\(\\frac{N}{Z}\\) rises: six alone would give \\(\\frac{130}{78}\\) = 1.67 (1)', 'That is too many neutrons for stability; beta-minus decay turns neutrons into protons, lowering \\(\\frac{N}{Z}\\) toward 1.54 (1)']
             },
             { p: 'A carbon-12 nucleus has the same nucleons as three alpha particles. The mass of a carbon-12 atom is 12.000000~u and the mass of a helium-4 atom is 4.002603~u.' },
             {

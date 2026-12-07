@@ -328,9 +328,9 @@ Worksheet({
               scheme: '\\(\\dfrac{2.9 \\times 10^{-9}}{80}\\) = **\\(3.7 \\times 10^{-11}\\)~N** (1). Allow ecf.'
             },
             {
-              part: 'Explain how water molecules between the ions reduce the force between them.',
+              part: 'Water molecules are polar: each has a slightly positive end and a slightly negative end. Suggest how water molecules between the ions reduce the force between them.',
               marks: 2, lines: 4,
-              scheme: ['The field of the ions turns the water molecules so their positive and negative ends line up against it (1)', 'The fields of the molecules partly cancel the field of the ions (1)']
+              scheme: ['The molecules turn so their negative ends face the sodium ion and their positive ends face the chloride ion (1)', 'The charges of the molecules partly cancel the field of the ions, so the force is smaller (1)']
             }
           ]
         },

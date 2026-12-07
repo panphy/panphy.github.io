@@ -400,13 +400,13 @@ Worksheet({
       newPage: true,
       items: [
         {
-          text: 'A steel ball of mass 0.10~kg moves at 6.0~m~s^{-1} along a smooth horizontal groove. It collides head-on with a stationary steel ball of mass 0.30~kg. The collision is elastic.',
+          text: 'A steel ball of mass 0.10~kg moves at 6.0~m~s^{-1} along a smooth horizontal groove. It collides head-on with a stationary steel ball of mass 0.30~kg, which moves off at 3.0~m~s^{-1}.',
           schemeBreak: true,
           body: [
             {
-              part: 'Determine the velocity of each ball after the collision.',
+              part: 'Determine the velocity of the 0.10~kg ball, and show that the collision is elastic.',
               marks: 4, lines: 5,
-              scheme: ['Momentum: \\(0.10 \\times 6.0 = 0.10v_{1} + 0.30v_{2}\\) (1); kinetic energy: \\(\\tfrac{1}{2} \\times 0.10 \\times 6.0^{2} = \\tfrac{1}{2} \\times 0.10v_{1}^{2} + \\tfrac{1}{2} \\times 0.30v_{2}^{2}\\) (1)', 'Substituting \\(v_{1} = 6.0 - 3v_{2}\\) gives \\(12v_{2}^{2} = 36v_{2}\\) (1); heavy ball **3.0~m~s^{-1} forward**, light ball **3.0~m~s^{-1} backward** (1)']
+              scheme: ['\\(0.10 \\times 6.0 = 0.10v + 0.30 \\times 3.0\\) (1); \\(v\\) = −3.0~m~s^{-1}, so **3.0~m~s^{-1} backward** (1)', 'Before: \\(E_{\\mathrm{k}} = \\tfrac{1}{2} \\times 0.10 \\times 6.0^{2}\\) = 1.8~J (1)', 'After: \\(\\tfrac{1}{2} \\times 0.10 \\times 3.0^{2} + \\tfrac{1}{2} \\times 0.30 \\times 3.0^{2}\\) = 0.45~J + 1.35~J = 1.8~J; kinetic energy is unchanged, so the collision is elastic (1). Allow ecf.']
             },
             {
               part: 'Explain why the magnitude of the change in momentum of the light ball is greater than its initial momentum.',

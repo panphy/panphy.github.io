@@ -177,7 +177,7 @@ window.DP_WORKSHEETS = {
       {
         title: 'Current, resistance and power',
         file: 'B.5 - Current, Resistance and Power',
-        parts: 'Parts 1 and 2', slides: '3–19', marks: 100,
+        parts: 'Parts 1 and 2', slides: '3–19', marks: 99,
         topics: 'Charge and current, potential difference and emf, resistance and Ohm’s law, I–V characteristics, resistivity, electrical power and energy.'
       },
       {
@@ -214,7 +214,7 @@ window.DP_WORKSHEETS = {
         title: 'The wave model',
         file: 'C.2 - The Wave Model',
         parts: 'Parts 1–3', slides: '3–25', marks: 102,
-        topics: 'Transverse and longitudinal waves, wavelength, frequency, period and amplitude, wave speed, displacement–distance and displacement–time graphs, sound, electromagnetic waves and seismic waves.'
+        topics: 'Transverse and longitudinal waves, wavelength, frequency, period and amplitude, wave speed, displacement–distance and displacement–time graphs, sound and electromagnetic waves.'
       }
     ]
   },

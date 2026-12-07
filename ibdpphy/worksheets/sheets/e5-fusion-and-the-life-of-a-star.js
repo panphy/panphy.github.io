@@ -247,7 +247,7 @@ Worksheet({
               scheme: ['Both are positive, so they repel; kinetic energy becomes electric potential energy as they approach (1)', 'They must get within range of the strong force, about \\(10^{-15}\\)~m, before they are stopped (1)']
             },
             {
-              part: 'Show that the electric potential energy of the two protons at a separation of \\(2.0 \\times 10^{-15}\\)~m is about \\(1.2 \\times 10^{-13}\\)~J.',
+              part: 'The electric potential energy of two point charges is \\(E_{\\mathrm{p}} = \\frac{kq_{1}q_{2}}{r}\\). Show that the electric potential energy of the two protons at a separation of \\(2.0 \\times 10^{-15}\\)~m is about \\(1.2 \\times 10^{-13}\\)~J.',
               marks: 2, lines: 3,
               scheme: ['\\(E_{\\mathrm{p}} = \\dfrac{kq_{1}q_{2}}{r} = \\dfrac{(8.99 \\times 10^{9}) \\times (1.60 \\times 10^{-19})^{2}}{2.0 \\times 10^{-15}}\\) (1)', '= \\(1.15 \\times 10^{-13}\\)~J (1)']
             },
@@ -259,7 +259,7 @@ Worksheet({
             {
               part: 'The core of the Sun is at about \\(1.5 \\times 10^{7}\\)~K. Suggest why fusion still happens there.',
               marks: 2, lines: 4,
-              scheme: ['The protons have a spread of speeds: a small fraction are far faster than average (1)', 'Protons can also cross the barrier without enough energy, by quantum tunneling (1)']
+              scheme: ['Any two of: the protons have a spread of speeds, so a small fraction are far faster than average (1); there are enormous numbers of protons, so even a tiny fraction fusing gives a large rate (1); the core is very dense, so collisions are very frequent (1); protons can cross the barrier without enough energy, by quantum tunneling (1)']
             },
             {
               part: 'Explain why a high density is also needed in the core.',
@@ -308,7 +308,7 @@ Worksheet({
             {
               part: 'Outline how the radiation from the core produces a pressure on the outer layers.',
               marks: 2, lines: 3,
-              scheme: ['Photons carry momentum (1)', 'They are absorbed and re-emitted by the gas on their way out, each time giving it an outward push (1)']
+              scheme: ['The radiation is absorbed by the gas and pushes it outward, transferring momentum to it; allow: photons carry momentum (1)', 'It is absorbed and re-emitted many times on its way out, each time giving the gas an outward push (1)']
             },
             {
               part: 'The rate of fusion in the core falls slightly. Explain how the star returns to equilibrium.',

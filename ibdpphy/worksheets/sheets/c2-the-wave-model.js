@@ -38,10 +38,10 @@ Worksheet({
         },
         {
           text: 'Which wave is longitudinal?',
-          options: ['a radio wave', 'a ripple on water', 'a P-wave of an earthquake', 'an S-wave of an earthquake'],
+          options: ['a radio wave', 'a ripple on water', 'a sound wave in air', 'a wave on a stretched string'],
           columns: 2,
           answer: 'C',
-          scheme: 'In a P-wave the rock oscillates along the direction of travel; the others are transverse.'
+          scheme: 'In a sound wave the air oscillates along the direction of travel; the others are transverse.'
         },
         {
           text: 'What is the wavelength of a wave?',
@@ -452,9 +452,9 @@ Worksheet({
               scheme: 'P-wave: along the direction of travel; S-wave: at right angles to it (1)'
             },
             {
-              part: 'S-waves do not pass through the liquid outer core of the Earth. Explain why.',
+              part: 'A liquid cannot carry transverse waves. Seismometers on the far side of the Earth from an earthquake record P-waves but no S-waves. Explain what this suggests about the inside of the Earth.',
               marks: 2, lines: 4,
-              scheme: ['A transverse wave needs each layer of the medium to drag the next one sideways (1)', 'The layers of a liquid slide freely over each other and cannot do this; a liquid can only be compressed, which carries longitudinal waves (1)']
+              scheme: ['S-waves are transverse, so they cannot pass through a liquid; P-waves are longitudinal and can (1)', 'Part of the inside of the Earth, on the path through its center, is liquid (1)']
             },
             {
               part: 'Show that the seismometer is about 340~km from the earthquake.',
@@ -507,9 +507,9 @@ Worksheet({
               scheme: ['Gradient from a large triangle, such as \\(\\dfrac{1.37}{4.0 \\times 10^{-3}}\\) (1); \\(v\\) = **340~m~s^{-1}**, allow 330 to 355 (1)']
             },
             {
-              part: 'The experiment is repeated in warmer air. State the effect on the gradient of the graph.',
+              part: 'Sound travels faster in warmer air. State the effect of warmer air on the gradient.',
               marks: 1, lines: 1,
-              scheme: 'Greater: sound travels faster in warmer air (1)'
+              scheme: 'Greater: the gradient is the speed of sound, which is greater in warmer air (1)'
             }
           ]
         }
@@ -552,7 +552,7 @@ Worksheet({
             },
             'break',
             {
-              part: 'The amplitude is increased to 0.15~m, with the same frequency and wavelength. Evaluate whether this simple model of a wave on a rope still applies.',
+              part: 'Wave speed on a rope increases with tension. The amplitude is increased to 0.15~m at the same frequency and wavelength. Evaluate whether this simple model still applies.',
               marks: 2, lines: 3,
               scheme: ['Steepest gradient about \\(0.42 \\times \\dfrac{0.15}{0.040}\\) = 1.6, a slope of nearly 60°: the fastest particles now move faster than the wave itself (1)', 'The rope is stretched much longer than its straight length, so the tension, and so the wave speed, would change; the model of small displacements fails (1)']
             }

@@ -44,7 +44,7 @@ Worksheet({
             'an electron and a gamma-ray photon'
           ],
           answer: 'C',
-          scheme: 'Beta-minus decay, with a half-life of about 10 minutes; charge and lepton number are conserved.'
+          scheme: 'Beta-minus decay, with a half-life of about 10 minutes; charge is conserved.'
         },
         'break',
         {

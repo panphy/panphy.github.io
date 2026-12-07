@@ -110,10 +110,10 @@ Worksheet({
             'Its molecules have no natural frequency of vibration.',
             'Its molecules are too heavy to vibrate.',
             'There is too little nitrogen in the atmosphere.',
-            'Its molecules have no separation of charge for the electric field of the radiation to drive.'
+            'The infrared radiation cannot drive the vibrations of its molecules, so they do not resonate.'
           ],
           answer: 'D',
-          scheme: 'Two identical atoms: however the molecule vibrates, there is no separation of charge.'
+          scheme: 'With no driven vibration there is no resonance, so no energy is absorbed. The reason: two identical atoms have no separation of charge for the electric field of the radiation to push on.'
         },
         {
           text: 'Two vibrational energy levels of a water molecule are 0.19~eV apart. What is the wavelength of the photon the molecule absorbs in this transition?',
@@ -246,7 +246,7 @@ Worksheet({
               scheme: ['New albedo \\(0.80 \\times 0.06 + 0.20 \\times 0.85\\) = 0.218 (1)', 'Absorbed \\(0.782 \\times 180\\) = 141~W~m^{-2}; increase **28~W~m^{-2}** (1). Allow ecf.']
             },
             {
-              part: 'Explain why the melting of sea ice is an example of positive feedback.',
+              part: 'Positive feedback is a change that causes effects that increase the original change. Explain why the melting of sea ice is an example of positive feedback.',
               marks: 2, lines: 4,
               scheme: ['Open water has a lower albedo than ice, so more sunlight is absorbed and the region warms (1)', 'The warming melts more ice, which strengthens the original change (1)']
             }
@@ -296,7 +296,7 @@ Worksheet({
             {
               part: 'Explain, using the resonance model, why carbon dioxide absorbs this radiation but nitrogen, N_{2}, does not.',
               marks: 3, lines: 5,
-              scheme: ['Infrared is an oscillating electric field, which exerts forces on charges (1)', 'The oxygen atoms are slightly negative and the carbon slightly positive, so the vibration moves charge and the field drives it, transferring energy when the frequencies match (1)', 'N_{2} has two identical atoms, with no separation of charge, so the field cannot drive its vibration (1)']
+              scheme: ['The infrared drives the CO_{2} vibration at its natural frequency, so the molecule resonates (1)', 'At resonance the amplitude grows, so energy is transferred from the radiation to the molecule: it absorbs (1)', 'Infrared does not drive the vibration of N_{2}, so N_{2} does not resonate and absorbs no energy (1)', 'Accept for any point: infrared is an oscillating electric field that pushes on charges; CO_{2} has charge separation (O slightly negative, C slightly positive) that the field can drive; N_{2} has two identical atoms and no separation of charge.']
             },
             {
               part: 'After absorbing infrared, a molecule re-emits it. Explain how this re-emission makes the surface of the Earth warmer than it would be with no atmosphere.',

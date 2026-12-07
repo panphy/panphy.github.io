@@ -10,7 +10,8 @@ Worksheet({
   endLabel: 'End of practice',
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
-    'You may use a calculator and a clean copy of the DP Physics data booklet.'
+    'You may use a calculator and a clean copy of the DP Physics data booklet.',
+    'The intensity of a wave is proportional to the square of its amplitude.'
   ],
   sections: [
     {
@@ -32,15 +33,10 @@ Worksheet({
         },
         {
           text: 'The width of a single slit is halved. The light is unchanged. What happens to the central maximum?',
-          optionHead: ['Width', 'Intensity at its center'],
-          options: [
-            ['halved', 'doubled'],
-            ['doubled', 'halved'],
-            ['doubled', 'quartered'],
-            ['halved', 'quartered']
-          ],
+          options: ['narrower and brighter', 'narrower and fainter', 'wider and fainter', 'wider and brighter'],
+          columns: 2,
           answer: 'C',
-          scheme: '\\(\\theta = \\frac{\\lambda}{b}\\) doubles; half the light is spread over twice the width.'
+          scheme: '\\(\\theta = \\frac{\\lambda}{b}\\) doubles, so it is wider; less light passes and it is spread more widely, so it is fainter.'
         },
         {
           text: 'In the direction of the first minimum of a single slit, what is the path difference between the wave from the top edge of the slit and the wave from its middle?',
@@ -51,7 +47,7 @@ Worksheet({
         },
         'break',
         {
-          text: 'Light of wavelength \\(\\lambda\\) passes through a single slit of width \\(b\\). At what small angle is the second minimum?',
+          text: 'Light of wavelength \\(\\lambda\\) passes through a single slit of width \\(b\\). Minima occur where \\(b\\sin\\theta = n\\lambda\\). At what small angle is the second minimum?',
           options: ['\\(\\dfrac{\\lambda}{2b}\\)', '\\(\\dfrac{\\lambda}{b}\\)', '\\(\\dfrac{3\\lambda}{2b}\\)', '\\(\\dfrac{2\\lambda}{b}\\)'],
           columns: 2,
           answer: 'D',
@@ -127,7 +123,7 @@ Worksheet({
           scheme: 'The angles depend only on \\(d\\); more slits give sharper, brighter maxima.'
         },
         {
-          text: 'At a main maximum, light from 10 identical slits arrives in phase. How many times greater is the intensity than from one slit alone?',
+          text: 'The intensity of a wave is proportional to the square of its amplitude. At a main maximum, light from 10 identical slits arrives in phase. How many times greater is the intensity than from one slit alone?',
           options: ['10', '20', '100', '1000'],
           columns: 2,
           answer: 'C',
@@ -220,7 +216,7 @@ Worksheet({
               scheme: ['It assumes \\(\\sin\\theta \\approx \\theta\\), true only for small angles (1)', 'Here \\(\\theta = \\frac{\\lambda}{b}\\) = 0.38~rad = 21.6°, about 0.6° short: for light the angles are a few milliradians (1)']
             },
             {
-              part: 'State, with a reason, whether there is a second minimum for this sound.',
+              part: 'Minima occur where \\(b\\sin\\theta = n\\lambda\\). State, with a reason, whether there is a second minimum for this sound.',
               marks: 1, lines: 2,
               scheme: 'Yes: \\(\\sin\\theta = \\dfrac{2\\lambda}{b}\\) = 0.76 is less than 1, so it exists, at 49° (1)'
             }
@@ -370,9 +366,9 @@ Worksheet({
               scheme: ['Amplitudes in the ratio 6 : 2 = 3 (1)', 'Intensity ratio \\(3^{2}\\) = **9** (1)']
             },
             {
-              part: 'State the number of faint maxima between two neighboring main maxima with 6 slits.',
+              part: 'State one other way, apart from their intensity, in which the main maxima with 6 slits differ from those with 2.',
               marks: 1, lines: 1,
-              scheme: '\\(N - 2\\) = **4** (1)'
+              scheme: 'They are narrower, or sharper (1)'
             },
             {
               part: 'Explain why the main maxima of a grating with many slits are very narrow.',

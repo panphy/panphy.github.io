@@ -45,10 +45,10 @@ Worksheet({
         },
         'break',
         {
-          text: 'Water is boiled in a city high in the mountains. Compared with a city at sea level, the water boils',
-          options: ['at a lower temperature, because the air pressure is lower.', 'at a higher temperature, because the air is colder.', 'at the same temperature, because 100 °C is a fixed point.', 'at a lower temperature, because less energy reaches it.'],
+          text: 'The specific latent heat of vaporization of water is about seven times its specific latent heat of fusion. What is the reason?',
+          options: ['Boiling separates the molecules completely, doing work against all the forces between them, while in melting they stay close together.', 'Boiling takes place at a higher temperature than melting.', 'Steam has a greater specific heat capacity than ice.', 'The molecules gain more kinetic energy when water boils than when ice melts.'],
           answer: 'A',
-          scheme: 'Water boils when its vapor pressure equals the air pressure.'
+          scheme: 'At constant temperature the energy goes into potential energy, and boiling separates the molecules far more.'
         },
         {
           text: 'What is −40 °C in kelvin?',

@@ -10,7 +10,8 @@ Worksheet({
   endLabel: 'End of practice',
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
-    'You may use a calculator and a clean copy of the DP Physics data booklet.'
+    'You may use a calculator and a clean copy of the DP Physics data booklet.',
+    'The intensity of a wave is proportional to the square of its amplitude.'
   ],
   sections: [
     {
@@ -62,7 +63,7 @@ Worksheet({
           scheme: 'Crest meets trough: \\(5.0 - 3.0\\) = 2.0~mm.'
         },
         {
-          text: 'The amplitude of a wave is tripled. By what factor does its intensity change?',
+          text: 'The intensity of a wave is proportional to the square of its amplitude. The amplitude of a wave is tripled. By what factor does its intensity change?',
           options: ['3', '6', '9', '27'],
           columns: 2,
           answer: 'C',

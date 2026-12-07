@@ -135,11 +135,11 @@ Worksheet({
           scheme: '\\(\\dfrac{x}{d - x} = \\sqrt{\\dfrac{1}{4}}\\), so \\(x = \\dfrac{d}{3}\\).'
         },
         {
-          text: 'At a point P, body X produces a gravitational field of 3.0~N~kg^{-1} and body Y produces a field of 4.0~N~kg^{-1} at right angles to it. What is the magnitude of the resultant field at P?',
-          options: ['1.0~N~kg^{-1}', '5.0~N~kg^{-1}', '7.0~N~kg^{-1}', '12~N~kg^{-1}'],
+          text: 'Point P lies between two bodies X and Y, on the line joining them. At P, body X produces a gravitational field of 7.0~N~kg^{-1} and body Y produces a field of 3.0~N~kg^{-1}. What is the magnitude of the resultant field at P?',
+          options: ['3.0~N~kg^{-1}', '4.0~N~kg^{-1}', '7.6~N~kg^{-1}', '10~N~kg^{-1}'],
           columns: 2,
           answer: 'B',
-          scheme: 'Fields add as vectors: \\(\\sqrt{3.0^{2} + 4.0^{2}}\\) = 5.0~N~kg^{-1}.'
+          scheme: 'Each field points toward its own body, so between them they are opposite: \\(7.0 - 3.0\\) = 4.0~N~kg^{-1}.'
         },
         {
           text: 'Satellite Q orbits the Earth at four times the orbital radius of satellite P. Both orbits are circular. What is \\(\\dfrac{\\text{speed of Q}}{\\text{speed of P}}\\)?',

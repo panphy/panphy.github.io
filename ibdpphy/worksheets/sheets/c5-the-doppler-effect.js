@@ -143,7 +143,7 @@ Worksheet({
         },
         'break',
         {
-          text: 'A radar sends microwaves of frequency 10.5~GHz toward a car that moves directly away from it at 25~m~s^{-1}. What is the change in frequency of the microwaves reflected back to the radar?',
+          text: 'A radar sends 10.5~GHz microwaves toward a car moving directly away at 25~m~s^{-1}. The change in frequency of a reflected wave is about \\(\\frac{2v}{c}f\\). What is the change in frequency of the echo?',
           options: ['a decrease of 1750~Hz', 'a decrease of 875~Hz', 'an increase of 875~Hz', 'an increase of 1750~Hz'],
           columns: 2,
           answer: 'A',

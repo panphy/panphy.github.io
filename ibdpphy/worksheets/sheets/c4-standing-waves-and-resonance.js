@@ -306,30 +306,29 @@ Worksheet({
         'break',
         {
           schemeBreak: true,
-          text: 'A student measures the shortest length \\(L\\) of an air column, closed at the bottom by water, that resonates with each of five tuning forks of frequency \\(f\\). The model is \\(L = \\dfrac{v}{4f} - e\\), where \\(e\\) is the end correction, the distance the antinode sits above the open end.',
+          text: 'A student measures the shortest length \\(L\\) of an air column, closed at the bottom by water, that resonates with each of five tuning forks of frequency \\(f\\). The model is \\(L = \\frac{v}{4f}\\), where \\(v\\) is the speed of sound.',
           body: [
-            { table: { head: ['\\(f\\) / Hz', '256', '320', '384', '448', '512'], rows: [['\\(\\frac{1}{f}\\) / \\(10^{-3}\\)~s', '3.91', '3.13', '2.60', '2.23', '1.95'], ['\\(L\\) / m', '0.321', '0.252', '0.211', '0.177', '0.155']] } },
+            { table: { head: ['\\(f\\) / Hz', '256', '320', '384', '448', '512'], rows: [['\\(\\frac{1}{f}\\) / \\(10^{-3}\\)~s', '3.91', '3.13', '2.60', '2.23', '1.95'], ['\\(L\\) / m', '0.333', '0.265', '0.222', '0.189', '0.166']] } },
             {
               figure: 'graph', size: [120, 60],
               x: { min: 0, max: 4, major: 0.5, minor: 5, label: '*f*^{-1} / 10^{-3}~s', decimals: 1 },
-              y: { min: -0.04, max: 0.36, major: 0.04, minor: 4, label: '*L* / m', decimals: 2 },
-              line: [[0, 0], [4, 0]],
-              points: [[3.91, 0.321], [2.60, 0.211], [1.95, 0.155]]
+              y: { min: 0, max: 0.36, major: 0.04, minor: 4, label: '*L* / m', decimals: 2 },
+              points: [[3.91, 0.333], [2.60, 0.222], [1.95, 0.166]]
             },
             {
-              part: 'Plot the two missing points and draw the line of best fit. Extend it to meet the vertical axis.',
+              part: 'Plot the two missing points and draw the line of best fit.',
               marks: 2,
-              scheme: ['Both points plotted correctly (1)', 'Straight line through the points, extended to cut the vertical axis just below zero (1)']
+              scheme: ['Both points plotted correctly (1)', 'Straight line of best fit through the points, passing through the origin (1)']
             },
             {
               part: 'Determine the speed of sound from the gradient of the line.',
               marks: 3, lines: 3,
-              scheme: ['Gradient from a large triangle, about \\(\\dfrac{0.321 - 0.155}{(3.91 - 1.95) \\times 10^{-3}}\\) = 85~m~s^{-1} (1)', 'Gradient \\(= \\dfrac{v}{4}\\) (1)', '\\(v = 4 \\times 85\\) = **340~m~s^{-1}** (1). Accept 330–350~m~s^{-1}.']
+              scheme: ['Gradient from a large triangle, about \\(\\dfrac{0.333 - 0.166}{(3.91 - 1.95) \\times 10^{-3}}\\) = 85~m~s^{-1} (1)', 'Gradient \\(= \\dfrac{v}{4}\\) (1)', '\\(v = 4 \\times 85\\) = **340~m~s^{-1}** (1). Accept 330–350~m~s^{-1}.']
             },
             {
-              part: 'Determine the end correction \\(e\\).',
+              part: 'Predict the shortest length that resonates with a tuning fork of frequency 640~Hz.',
               marks: 1, lines: 1,
-              scheme: 'The intercept is \\(-e\\): \\(e\\) = **0.011~m** (1). Accept 0.008–0.014~m.'
+              scheme: '\\(L = \\dfrac{v}{4f} = \\dfrac{340}{4 \\times 640}\\) = **0.133~m** (1). Allow ecf from (b).'
             },
             {
               part: 'Suggest how the student can locate each loudest position more precisely.',
@@ -451,19 +450,19 @@ Worksheet({
               scheme: ['The resonances are 170~Hz apart, so they are two harmonics apart for a closed tube, or one apart for an open tube (1)', 'An open tube with \\(f_{1}\\) = 170~Hz would also resonate at 340~Hz and 510~Hz, which are not observed; the frequencies are in the ratio 3 : 5 : 7 (1)', 'Closed at one end, with \\(f_{1}\\) = **85~Hz** (1)']
             },
             {
-              part: 'Calculate the effective length of the air column.',
+              part: 'Calculate the length of the tube.',
               marks: 1, lines: 2,
               scheme: '\\(L = \\dfrac{v}{4f_{1}} = \\dfrac{340}{4 \\times 85}\\) = **1.00~m** (1). Allow ecf.'
             },
             {
-              part: 'The tube is measured to be 0.980~m long. The antinode at an open end sits about \\(0.3d\\) beyond it, where \\(d\\) is the diameter of the tube. Estimate \\(d\\).',
+              part: 'Determine the wavelength of the sound at the 425~Hz resonance, and state the number of nodes in the air column at this frequency.',
               marks: 2, lines: 3,
-              scheme: ['End correction \\(1.00 - 0.980\\) = 0.020~m (1)', '\\(d = \\dfrac{0.020}{0.3}\\) = **0.067~m** (1)']
+              scheme: ['\\(\\lambda = \\dfrac{v}{f} = \\dfrac{340}{425}\\) = **0.80~m** (1)', '\\(L = \\dfrac{5\\lambda}{4}\\): **3** nodes, one at the closed end (1)']
             },
             {
               part: 'The closed end of the tube is opened. Predict the frequencies of the resonances between 200~Hz and 650~Hz.',
               marks: 3, lines: 6,
-              scheme: ['Two open ends: effective length \\(0.980 + 2 \\times 0.020\\) = 1.02~m (1)', '\\(f_{1} = \\dfrac{v}{2L} = \\dfrac{340}{2 \\times 1.02}\\) = 167~Hz, with every harmonic (1)', '**333~Hz and 500~Hz** (1). Allow 347~Hz and 520~Hz (end correction ignored, \\(L\\) = 0.980~m), or 340~Hz and 510~Hz (\\(L\\) = 1.00~m), for 2 marks.']
+              scheme: ['Open at both ends, so every harmonic is present (1)', '\\(f_{1} = \\dfrac{v}{2L} = \\dfrac{340}{2 \\times 1.00}\\) = 170~Hz (1)', '**340~Hz and 510~Hz** (1). Allow ecf from (b).']
             }
           ]
         },
