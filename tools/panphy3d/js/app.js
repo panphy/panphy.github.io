@@ -1862,8 +1862,9 @@ function boolButton(kind) {
   else if (state.sel.type === 'sketches') combineSketches(kind, state.sel.ids);
 }
 
-function setColor(id, color) {
-  return run(async () => setDoc(withBody(state.doc, id, { color })));
+// record false shows a color while the picker is open without adding an undo step.
+function setColor(id, color, record = true) {
+  return run(async () => setDoc(withBody(state.doc, id, { color }), record));
 }
 
 function setModelName(name) {
@@ -5144,6 +5145,18 @@ function bodyCards(id) {
     syncs.push(() => button.setAttribute('aria-pressed', String(get().color === color)));
     swatches.append(button);
   });
+  // Any other color, from the system color picker: shown while it changes, one undo step when chosen.
+  const picker = h('input', { type: 'color', 'aria-label': 'Custom color' });
+  const custom = h('label', { class: 'swatch swatch-custom', title: 'Custom color' }, picker);
+  picker.addEventListener('input', () => setColor(id, picker.value.toLowerCase(), false));
+  picker.addEventListener('change', () => setColor(id, picker.value.toLowerCase()));
+  syncs.push(() => {
+    const color = get().color;
+    custom.classList.toggle('is-set', !PALETTE.includes(color));
+    custom.style.setProperty('--c', color);
+    if (document.activeElement !== picker) picker.value = color;
+  });
+  swatches.append(custom);
 
   let size;
   // Measured along the object's own directions, so a turned one shows its real sizes.

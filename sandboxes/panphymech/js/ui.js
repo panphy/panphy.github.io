@@ -86,7 +86,7 @@
     const ox = 32 - ((minX + maxX) / 2) * k;
     const oy = 22 + ((minY + maxY) / 2) * k;
     const d = b.paths.map((poly) => poly.map((ring) => 'M' + ring.map(([x, y]) => `${(ox + x * k).toFixed(1)} ${(oy - y * k).toFixed(1)}`).join('L') + 'z').join('')).join('');
-    const col = S.COLORS[b.color] || S.COLORS.blue;
+    const col = S.colorOf(b);
     return `<svg viewBox="0 0 64 44" aria-hidden="true"><path d="${d}" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.4" fill-rule="evenodd" stroke-linejoin="round"/></svg>`;
   }
   const bodyArt = (b) => (b.kind === 'custom' ? customSvg(b) : partSvg(b.kind === 'box' && b.fixed ? 'wall' : b.kind));
@@ -754,9 +754,32 @@
         s.addEventListener('click', () => {
           app.editParam(() => { b().color = name; }, null);
           sw.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-pressed', String(x === s)));
+          custom.classList.remove('is-set');
         });
         sw.appendChild(s);
       });
+      // Any other color, from the system color picker; changes while it is open count as one undo step.
+      const custom = document.createElement('label');
+      custom.className = 'swatch swatch-custom';
+      custom.title = 'Custom color';
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.setAttribute('aria-label', 'Custom color');
+      const showCustom = () => {
+        const on = !S.COLORS[b().color];
+        custom.classList.toggle('is-set', on);
+        custom.style.setProperty('--c', S.colorOf(b()).fill);
+        custom.style.setProperty('--c2', S.colorOf(b()).stroke);
+        picker.value = S.colorOf(b()).fill;
+      };
+      picker.addEventListener('input', () => {
+        app.editParam(() => { b().color = picker.value.toLowerCase(); }, 'color:' + b().id);
+        sw.querySelectorAll('.swatch:not(.swatch-custom)').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        showCustom();
+      });
+      custom.appendChild(picker);
+      sw.appendChild(custom);
+      showCustom();
       main.appendChild(sw);
       main.appendChild(actions([
         ...(b().fixed ? [] : [{ icon: 'graph', label: 'Graph', run: () => app.trackObject({ type: 'body', id: b().id }, true), pressed: app.track.type === 'body' && app.track.id === b().id }]),

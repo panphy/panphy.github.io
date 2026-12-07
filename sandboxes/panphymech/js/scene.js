@@ -20,6 +20,15 @@
     slate: { fill: '#8C96AA', stroke: '#5D667A' }
   };
   const COLOR_CYCLE = ['blue', 'coral', 'amber', 'green', 'violet', 'teal', 'pink'];
+  // An object's color is one of COLORS by name or a custom #rrggbb, outlined in a darker shade.
+  const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+  function colorOf(b) {
+    const c = b && b.color;
+    if (COLORS[c]) return COLORS[c];
+    if (!HEX_COLOR.test(c)) return COLORS.blue;
+    const dark = [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.7).toString(16).padStart(2, '0')).join('');
+    return { fill: c.toLowerCase(), stroke: '#' + dark };
+  }
 
   const BODY_KINDS = {
     ball: { label: 'Ball', size: { r: 0.25 }, mass: 1 },
@@ -1210,7 +1219,7 @@
         linearDragSource: src.linearDragSource === 'stokes' ? 'stokes' : 'coefficient',
         linearDrag: clamp(num(src.linearDrag, 1), ...LIMITS.linearDrag), viscosity: clamp(num(src.viscosity, 0), ...LIMITS.viscosity),
         fixed: !!src.fixed, lockRotation: !!src.lockRotation, flip: !!src.flip,
-        color: COLORS[src.color] ? src.color : 'blue',
+        color: COLORS[src.color] ? src.color : HEX_COLOR.test(src.color) ? src.color.toLowerCase() : 'blue',
         vx: clamp(num(src.vx, 0), ...LIMITS.velocity), vy: clamp(num(src.vy, 0), ...LIMITS.velocity), omega: clamp(num(src.omega, 0), ...LIMITS.omega)
       };
       if (b.kind === 'ball') {
@@ -1269,7 +1278,7 @@
   PPM.scene = {
     DRAG_MODELS, worldDragModel, objectDragModel, effectiveDragModel, dragCoefficients, dragOverrideNote,
     ACCURACY, worldAccuracy, accuracyNote,
-    FORMAT, VERSION, COLORS, COLOR_CYCLE, BODY_KINDS, LINK_KINDS, LIMITS,
+    FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,
     vertices, area, extent, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
     pulleyWinding, pulleyGeometry, pulleyPath, pulleyProblem, PULLEY_CLEARANCE, PULLEY_RADIUS,
