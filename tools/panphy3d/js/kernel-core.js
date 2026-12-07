@@ -2017,15 +2017,10 @@ export function createKernel(r, { font } = {}) {
       return emit(out);
     },
 
-    // Hollows a solid to walls of the given thickness, inside its outer surface, leaving one face open.
-    // open: the face is already known to be one that can be left open, so a failure needs no
-    // second try to tell why.
-    hollow({ key, face, wall, open = false }) {
-      return emit(hollowed(key, face, wall, open));
-    },
-
-    // The same, as a BREP string to copy into another kernel. The page hollows on its second
-    // kernel, which it can stop if the walls take too long, and loads the result into this one.
+    // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.
+    // The page hollows on its second kernel, which it can stop if the walls take too long, and
+    // loads the result into the main one. open: the face is already known to be one that can be
+    // left open, so a failure needs no second try to tell why.
     hollowBrep({ key, face, wall, open = false }) {
       const out = hollowed(key, face, wall, open);
       try {

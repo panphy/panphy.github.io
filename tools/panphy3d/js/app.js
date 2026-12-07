@@ -2002,7 +2002,7 @@ function hollowCheck(s) {
   // Back on the face being asked about, a face selected meanwhile need not be. One asked about
   // ahead of being selected is asked about again, for its thickest wall.
   if (id === checkingId && !checkingAhead) checkWanted = null;
-  else if (!check.done) {
+  else if (!check.done && !hollowing) {
     checkWanted = s;
     // A long try for a face no longer selected is not waited out.
     if (checker?.since) setTimeout(stopStuckChecker, Math.max(0, checker.since + CHECK_STUCK - Date.now()));
@@ -2012,7 +2012,7 @@ function hollowCheck(s) {
 }
 
 function stopStuckChecker() {
-  if (!checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
+  if (hollowing || !checker || !checkWanted || !checker.since || Date.now() - checker.since < CHECK_STUCK) return;
   if (`${checkWanted.key}:${checkWanted.face}` === checkingId) return;
   stopChecker(checker);
 }
@@ -2213,10 +2213,19 @@ function hollowBody(s, wall) {
       const key = await copyIn(own, b.key);
       brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, open: true }, HOLLOW_LIMIT);
     } catch (error) {
-      if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') throw error;
+      if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
+        checker?.copies.delete(b.key);
+        throw error;
+      }
+      // Walls this thick are not offered again: the same wait would come to the same end.
+      const check = hollowChecks.get(`${s.key}:${s.face}`);
+      if (check && wall <= HOLLOW_MIN + 1e-9) check.open = false;
+      else if (check) check.max = Math.max(HOLLOW_MIN, Math.min(check.max ?? 100, Math.floor(wall * 10 - 1) / 10));
+      if (check) check.done = true;
       return void toast('Hollowing this shape took too long, so it was stopped. Nothing changed.');
     } finally {
       hollowing = false;
+      checkWanted = null;
     }
     const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
     state.sel = { type: 'bodies', ids: [b.id] };

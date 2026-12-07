@@ -463,7 +463,7 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.deepEqual(open.slice().sort(), [false, true, true]);
   const ball = await run('prim', { kind: 'sphere', p: { dia: 20 } });
   assert.equal(await can(ball.key, 0), false);
-  await assert.rejects(run('hollow', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
+  await assert.rejects(run('hollowBrep', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
   // The page asks a second kernel, about a copy: its faces keep their numbers.
   const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 40 }, steps: [{ t: [5, 0, -5] }] });
   const cut = await run('bool', { op: 'cut', keys: [box.key, post.key] });

@@ -207,7 +207,7 @@ Entry point: `tools/panphy3d.html`.
 - A reshaped solid's own directions come from its display mesh (`frameOf`), which is single
   precision; turned by them, faces lie about 1e-8 off the bed's directions and a stretch fails, so
   the kernel reads the directions again from the flat faces (`exactFrame`).
-- `hollow` builds the shell itself, not through replicad, because the kernel's answer needs
+- `hollowed` builds the shell itself, not through replicad, because the kernel's answer needs
   checking: walls too thick can return the solid unchanged or a hollow turned inside out, so each
   face that stays must have made an inner face no nearer than the wall. It tries joining inner
   faces to their neighbors, then to every face (needed where four faces meet at a corner, as on a
