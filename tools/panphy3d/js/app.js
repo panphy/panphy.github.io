@@ -82,7 +82,6 @@ const MESSAGES = {
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   NO_HOLLOW: 'This object cannot be hollowed.',
-  NO_HOLLOW_FACE: 'This object cannot be hollowed with this face left open.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
   NO_OFFSET: 'Nothing of the face is left at that offset.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
@@ -2095,6 +2094,7 @@ async function checkFace(s, ahead = false) {
   const shown = () => {
     const now = state.sel;
     if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
+    updateChrome();
   };
   const own = warmChecker();
   const ask = async (op, args) => {
@@ -2152,6 +2152,18 @@ async function checkFace(s, ahead = false) {
     check.done = true;
     shown();
   }
+}
+
+// Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
+// has been found to be one that can be left open (or could not be checked).
+function canHollow() {
+  const s = state.sel;
+  const ok = (key, face) => [true, null].includes(hollowChecks.get(`${key}:${face}`)?.open);
+  if (s.type === 'face') return ok(s.key, s.face);
+  const ids = selectedIds();
+  const b = ids.length === 1 && body(ids[0]);
+  const faces = (b && payloads.get(b.key)?.facePlanar.length) || 0;
+  return Array.from({ length: faces }, (_, face) => face).some((face) => ok(b.key, face));
 }
 
 function hollowBody(s, wall, open = false) {
@@ -4818,7 +4830,8 @@ function roundAll(ids) {
 }
 
 // Hollow from the toolbar: with a face selected, the number pad opens for the wall at once;
-// with one object selected, the next tap chooses the face to leave open.
+// with one object selected, the next tap chooses the face to leave open. It is offered once a
+// face has been found that can be left open (canHollow).
 function hollowButton() {
   const s = state.sel;
   if (s.type === 'face') return openHollowPad();
@@ -4837,22 +4850,15 @@ async function openHollowPad() {
     done();
   }
   if (state.sel !== s) return;
-  if (check.open === false) return void otherHollowFace(s);
+  // A face tapped after Hollow that cannot be left open: the next tap chooses another.
+  if (check.open === false) {
+    select({ type: 'bodies', ids: [s.bodyId] });
+    setTool('pick-hollow');
+    return void toast(MESSAGES.OTHER_HOLLOW_FACE);
+  }
   renderDims();
   const dim = dims.find((d) => d.name === 'Hollow');
   if (dim) numpad.open({ name: dim.name, value: dim.value, min: dim.min, max: dim.max, apply: dim.apply });
-}
-
-// A face that cannot be left open: while the object has a face not yet found to be one, the
-// object is selected again and the next tap chooses another face, as from the toolbar.
-function otherHollowFace(s) {
-  const b = body(s.bodyId);
-  const faces = b ? payloads.get(b.key)?.facePlanar.length ?? 0 : 0;
-  const other = Array.from({ length: faces }, (_, face) => face).some((face) => face !== s.face && hollowChecks.get(`${b.key}:${face}`)?.open !== false);
-  if (!other) return void toast(MESSAGES.NO_HOLLOW_FACE);
-  select({ type: 'bodies', ids: [b.id] });
-  setTool('pick-hollow');
-  toast(MESSAGES.OTHER_HOLLOW_FACE);
 }
 
 // ---------- Offset ----------
@@ -5567,7 +5573,7 @@ function updateChrome() {
   $('btn-turn').disabled = !ids.length;
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
-  $('btn-hollow').disabled = !(ids.length === 1 || state.sel.type === 'face');
+  $('btn-hollow').disabled = !canHollow();
   $('btn-offset').disabled = !(ids.length === 1 || state.sel.type === 'face');
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
