@@ -233,7 +233,7 @@
 
     function drawBody(b) {
       const pose = app.poseOf(b);
-      const col = S.COLORS[b.color] || S.COLORS.blue;
+      const col = S.colorOf(b);
       const s = cam().scale;
       bodyPath(b, pose);
       ctx.fillStyle = col.fill;
@@ -271,7 +271,7 @@
     function drawRings(b) {
       if (!gearWheels.has(b.id) || !(b.rings && b.rings.length)) return;
       const pose = app.poseOf(b);
-      const col = S.COLORS[b.color] || S.COLORS.blue;
+      const col = S.colorOf(b);
       b.rings.forEach((n, i) => {
         ctx.beginPath();
         gearRingPath(pose, S.gearRadius(n), n, ringAngle(b, pose, i + 1));
@@ -654,7 +654,7 @@
         const xs = rec.cols.get(b.id + ':x');
         const ys = rec.cols.get(b.id + ':y');
         if (!xs) return;
-        const col = S.COLORS[b.color] || S.COLORS.blue;
+        const col = S.colorOf(b);
         ctx.strokeStyle = col.stroke;
         ctx.globalAlpha = 0.5;
         ctx.lineWidth = 1.5;
