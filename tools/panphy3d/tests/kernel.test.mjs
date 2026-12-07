@@ -466,3 +466,29 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.deepEqual(await answers(copy), await answers(cut.key));
   assert.equal(await can(copy, faces), false);
 });
+
+kernelTest('a flat face offsets into a drawing on it, its holes the other way', async () => {
+  const top = { o: [0, 0, 20], x: [1, 0, 0], n: [0, 0, 1] };
+  // The top is the face square to the plane that the drawing fills most.
+  const offset = async (m, dist) => {
+    let best = null;
+    for (let face = 0; face < m.faceGroups.length / 2; face++) {
+      const made = await run('offsetFace', { key: m.key, face, dist, plane: top }).catch(() => null);
+      if (!made) continue;
+      const { volume } = await run('extrude', { profile: { kind: 'shape', parts: made.parts }, plane: top, dist: 1 });
+      if (!best || volume > best.area) best = { area: volume, parts: made.parts };
+    }
+    return best;
+  };
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
+  close((await offset(box, -2)).area, 256);
+  close((await offset(box, 0)).area, 400);
+  // Corners round as the outline grows.
+  close((await offset(box, 2)).area, 576 - (4 - Math.PI) * 4, 1e-3);
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 6, h: 40 }, steps: [{ t: [0, 0, -5] }] });
+  const holed = await run('bool', { op: 'cut', keys: [box.key, post.key] });
+  const inset = await offset(holed, -2);
+  assert.equal(inset.parts[0].holes.length, 1);
+  close(inset.area, 256 - Math.PI * 25, 2e-3);
+  await assert.rejects(run('offsetFace', { key: box.key, face: 0, dist: -15, plane: top }), /NO_OFFSET/);
+});
