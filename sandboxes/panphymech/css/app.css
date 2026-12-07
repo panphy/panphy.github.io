@@ -321,6 +321,11 @@ button, input, select { font: inherit; color: inherit; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 2px; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--c2); background: var(--c); cursor: pointer; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+/* Any other color: a hue wheel until one is chosen, then that color. */
+.swatch-custom { position: relative; border-color: var(--line); background: conic-gradient(#f44, #fd4, #4d6, #4cf, #46f, #d4f, #f44); }
+.swatch-custom.is-set { border-color: var(--c2); background: var(--c); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.swatch-custom input { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch-custom:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .mini-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mini-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 6px 0; white-space: nowrap; border: 0; border-radius: 10px; background: none; color: var(--ink-2); font-size: 0.72rem; font-weight: 600; cursor: pointer; }

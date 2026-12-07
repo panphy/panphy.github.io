@@ -452,6 +452,11 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .swatch { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c) 70%, #000); background: var(--c); cursor: pointer; padding: 0; }
 .swatch::before { content: ''; position: absolute; inset: -5px; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+/* Any other color: a hue wheel until one is chosen, then that color. */
+.swatch-custom { border-color: var(--line); background: conic-gradient(#f44, #fd4, #4d6, #4cf, #46f, #d4f, #f44); }
+.swatch-custom.is-set { border-color: color-mix(in srgb, var(--c) 70%, #000); background: var(--c); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.swatch-custom input { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch-custom:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .seg { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); }
 .seg button { min-height: 38px; padding: 2px 4px; border: 1.5px solid transparent; border-radius: 999px; background: transparent; color: var(--ink-2); font-size: 0.8rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
