@@ -472,6 +472,10 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   const answers = async (key) => Promise.all(Array.from({ length: faces }, (_, face) => can(key, face, 3)));
   assert.deepEqual(await answers(copy), await answers(cut.key));
   assert.equal(await can(copy, faces), false);
+  // The hollow is made on the copy and loaded back as a BREP string.
+  const opening = (await answers(copy)).findIndex(Boolean);
+  const [shell] = await run('load', { breps: [await run('hollowBrep', { key: copy, face: opening, wall: 2, open: true })] });
+  assert.ok(shell.volume > 0 && shell.volume < cut.volume * 0.7, `${shell.volume} of ${cut.volume}`);
 });
 
 kernelTest('a flat face offsets into a drawing on it, its holes the other way', async () => {
