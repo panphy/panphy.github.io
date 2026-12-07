@@ -884,6 +884,21 @@ export function createKernel(r, { font } = {}) {
     return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
   }
 
+  // fuse: all together. cut: the first minus the rest. intersect: what they all share.
+  // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
+  // nothing: both are refused (APART), since the others would be used up for nothing.
+  function solidsBool(op, keys) {
+    const parts = keys.map(get);
+    let out = parts[0];
+    for (const other of parts.slice(1)) out = op === 'fuse' ? out.fuse(other) : op === 'cut' ? out.cut(other) : out.intersect(other);
+    if (op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
+    if (op === 'cut') {
+      const before = r.measureVolume(parts[0]);
+      if (!(before - r.measureVolume(out) > before * 1e-9)) throw new Error('APART');
+    }
+    return out;
+  }
+
   // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
   // open. Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
   // tell those (NO_HOLLOW) from walls that are too thick, unless the face is known to open.
@@ -2019,19 +2034,21 @@ export function createKernel(r, { font } = {}) {
       }
     },
 
-    // fuse: all together. cut: the first minus the rest. intersect: what they all share.
-    // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
-    // nothing: both are refused (APART), since the others would be used up for nothing.
+    // Merge, subtract or intersect (see solidsBool).
     bool({ op, keys }) {
-      const parts = keys.map(get);
-      let out = parts[0];
-      for (const other of parts.slice(1)) out = op === 'fuse' ? out.fuse(other) : op === 'cut' ? out.cut(other) : out.intersect(other);
-      if (op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
-      if (op === 'cut') {
-        const before = r.measureVolume(parts[0]);
-        if (!(before - r.measureVolume(out) > before * 1e-9)) throw new Error('APART');
+      return emit(solidsBool(op, keys));
+    },
+
+    // The same as a BREP string. The page combines on its second kernel, which it can stop if
+    // the kernel takes too long (two messy freehand solids can take many minutes), and loads the
+    // result into the main one.
+    boolBrep({ op, keys }) {
+      const out = tidy(solidsBool(op, keys));
+      try {
+        return { result: out.serialize() };
+      } finally {
+        out.delete();
       }
-      return emit(out);
     },
 
     // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.

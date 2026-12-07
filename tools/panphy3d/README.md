@@ -94,7 +94,7 @@ Entry point: `tools/panphy3d.html`.
   Keep the manual in step with the interface: its steps name tiles, tools and fields.
 - Meshing is the slow part of most operations, above all on freeform faces, so the kernel keeps
   each face's triangles for as long as a shape shows that face (`faceCache` in
-  `js/kernel-core.js`): a copy, and the faces a cut or a merge leaves as they were, are not
+  `js/kernel-core.js`): a copy, and the faces a quick cut or merge leaves as they were, are not
   triangulated again. A move or turn does not mesh at all: the kernel's `place` only relocates
   the shape, and the app moves the display mesh it already has (`placed` in `js/app.js`).
 - A face pull previews while it is dragged when the kernel is slow to build it: on a threaded
@@ -227,6 +227,12 @@ Entry point: `tools/panphy3d.html`.
   can only be ended by stopping it, so each try is stopped after `CHECK_LIMIT` (it then counts as
   no) and a hollow after `HOLLOW_LIMIT`, and a try for a face no longer selected after a few
   seconds; the checker also stops after two idle minutes to free its engine (about 50 to 70 MB).
+- Merge, Subtract and Intersect are tried first on the checker too (`combined` in `js/app.js`):
+  two messy freehand solids can keep the kernel at them for minutes. The checker gets copies of
+  the objects and makes the result (`boolBrep`), stopped after `BOOL_LIMIT` with nothing
+  changed. A result that took under `REDO_LIMIT` is made again on the main kernel, which keeps
+  the triangles of unchanged faces (loading a BREP triangulates every face again, three times
+  slower on a threaded rod); a slower one is loaded from the checker's BREP.
 - Offset (`offsetFace` in `js/kernel-core.js`) moves a flat face's outline in its plane with
   `offset2D`, rounded where it grows, and its holes the other way, then turns the result into an
   ordinary `shape` drawing on the face (marked `offset: true`, so it is named Offset outline):
