@@ -169,15 +169,15 @@ Worksheet({
           scheme: '\\(T^{2} = \\dfrac{4\\pi^{2}}{g} l\\), so the gradient is \\(\\dfrac{4\\pi^{2}}{g}\\) and \\(g = \\dfrac{4\\pi^{2}}{4.0}\\) = 9.9~m~s^{-2}.'
         },
         {
-          text: 'A mass on a spring oscillates with simple harmonic motion. Which describes the graph of its potential energy against its displacement?',
+          text: 'A mass on a spring oscillates horizontally with simple harmonic motion on a frictionless surface. Which statement about the energy of the oscillating system is correct?',
           options: [
-            'a straight line through the origin',
-            'a parabola with its lowest point at the equilibrium position',
-            'a parabola with its highest point at the equilibrium position',
-            'a sine curve'
+            'The kinetic energy is greatest at each end of the motion.',
+            'The total energy is constant, and the elastic potential energy is greatest at each end of the motion.',
+            'The elastic potential energy is greatest at the equilibrium position.',
+            'The total energy is greatest at the equilibrium position.'
           ],
           answer: 'B',
-          scheme: 'The elastic potential energy is \\(\\tfrac{1}{2}kx^{2}\\): zero at the center, greatest at each end.'
+          scheme: 'The spring is stretched or compressed most at each end; with no friction the total energy is constant.'
         },
         {
           text: 'A body oscillates with simple harmonic motion at a frequency of 2.5~Hz. What is the period of the variation of its kinetic energy?',
@@ -404,7 +404,7 @@ Worksheet({
               scheme: ['Starts at zero and is never negative (1)', 'Two peaks in one period, at \\(\\frac{T}{4}\\) and \\(\\frac{3T}{4}\\), with zeros at \\(\\frac{T}{2}\\) and \\(T\\) (1)']
             },
             {
-              part: 'The mass is set oscillating again with twice the amplitude. State the factor by which the total energy changes.',
+              part: 'At \\(x = \\pm x_{0}\\) all the energy is elastic potential energy, \\(\\tfrac{1}{2}kx^{2}\\). The mass is set oscillating again with twice the amplitude. State the factor by which the total energy changes.',
               marks: 1, lines: 2,
               scheme: '**4**: the energy stored at the end, \\(\\tfrac{1}{2}kx_{0}^{2}\\), is proportional to the square of the amplitude (1)'
             }

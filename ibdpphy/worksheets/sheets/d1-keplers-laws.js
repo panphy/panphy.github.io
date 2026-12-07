@@ -9,7 +9,7 @@ Worksheet({
   endLabel: 'End of practice',
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
-    'You may use a calculator and a clean copy of the DP Physics data booklet. Take the average radius of the Earth’s orbit as 1.00~AU and its period as 1.00 year.'
+    'You may use a calculator and a clean copy of the DP Physics data booklet. Take the average radius of the Earth’s orbit as 1.00~AU and its period as 1.00 year. For an elliptical orbit, Kepler’s third law uses the average orbital radius, half the sum of the closest and furthest distances from the central body.'
   ],
   sections: [
     {
@@ -316,9 +316,9 @@ Worksheet({
               scheme: ['\\(r_{\\mathrm{d}} = 0.050 \\times \\left(\\dfrac{40}{4.2}\\right)^{\\frac{2}{3}}\\) (1)', '= **0.22~AU** (1)']
             },
             {
-              part: 'Planet d moves in an ellipse. State how its average radius is found from its closest and furthest distances from the star.',
+              part: 'Planet d moves in an ellipse. Its closest distance from the star is 0.18~AU. Determine its furthest distance from the star.',
               marks: 1, lines: 2,
-              scheme: 'Add the closest and furthest distances and divide by two (1)'
+              scheme: 'Furthest distance \\(= 2 \\times 0.22 - 0.18\\) = **0.26~AU** (1). Allow 0.27~AU; allow ecf from (c).'
             }
           ]
         },
@@ -448,7 +448,7 @@ Worksheet({
               scheme: ['Period of Mars \\(1.52^{\\frac{3}{2}}\\) = 1.87 years (1)', 'In 0.707 years Mars moves \\(\\dfrac{0.707}{1.87} \\times 360^{\\circ}\\) = 136° (1)', 'The spacecraft moves 180°, so Mars must be **44°** ahead (1). Allow ecf.']
             },
             {
-              part: 'Determine the ratio \\(\\dfrac{\\text{speed of the spacecraft at E}}{\\text{speed of the spacecraft at M}}\\), and state one assumption you make.',
+              part: 'At the closest and furthest points of an orbit, the product of the speed and the distance from the Sun is the same. Determine the ratio \\(\\dfrac{\\text{speed of the spacecraft at E}}{\\text{speed of the spacecraft at M}}\\), and state one assumption you make.',
               marks: 2, lines: 3,
               scheme: ['\\(v r\\) is the same at E and M: ratio \\(\\dfrac{1.52}{1.00}\\) = **1.52** (1)', 'Assumes the engine is off and only the Sun’s pull acts during the transfer (1)']
             },

@@ -103,15 +103,15 @@ Worksheet({
           scheme: 'Radiation entering the hole is absorbed inside; a black body absorbs all radiation that falls on it.'
         },
         {
-          text: 'Why does every body above absolute zero emit electromagnetic radiation?',
+          text: 'Which statement about the electromagnetic radiation emitted by bodies is correct?',
           options: [
-            'Its charged particles vibrate, and accelerating charges emit electromagnetic waves.',
-            'It reflects radiation from its surroundings.',
-            'Its atoms are always in excited states.',
-            'It is always hotter than its surroundings.'
+            'Every body above absolute zero emits it, and a hotter body emits more, with its peak at a shorter wavelength.',
+            'Only a body that is hotter than its surroundings emits it.',
+            'A body emits it only when it is hot enough to glow.',
+            'A black body absorbs all the radiation falling on it, so it emits none.'
           ],
           answer: 'A',
-          scheme: 'Thermal motion makes the charges in the body accelerate.'
+          scheme: 'A body at the temperature of its surroundings still emits; it absorbs as much as it emits.'
         },
         {
           text: 'The kelvin temperature of a black-body sphere is doubled and its radius is halved. By what factor does its luminosity change?',

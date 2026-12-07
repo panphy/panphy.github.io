@@ -54,12 +54,12 @@ Worksheet({
           text: 'A lamp several meters from a switch lights almost as soon as the switch is closed. What is the reason?',
           options: [
             'Each free electron travels from the switch to the lamp at almost the speed of light.',
-            'The electric field travels along the wire at almost the speed of light, so electrons everywhere start to drift at once.',
+            'Free electrons are already present throughout the wires and the lamp, and they all start to move as soon as the circuit is closed.',
             'The random speed of the free electrons, about \\(10^{6}\\)~m~s^{-1}, carries them to the lamp quickly.',
             'Charge stored in the lamp flows out of it as soon as the switch is closed.'
           ],
           answer: 'B',
-          scheme: 'The drift speed is tiny, but every electron in the circuit starts to drift at once.'
+          scheme: 'The lamp does not wait for electrons from the switch: the charge carriers already in the lamp start to move at the same moment as those everywhere else.'
         },
         {
           text: 'Which property mainly decides whether a material is a good electrical conductor?',
@@ -239,11 +239,6 @@ Worksheet({
               part: 'Discuss the use of solar cells rather than chemical cells alone to power the station. Give two advantages and two disadvantages of solar cells.',
               marks: 4, lines: 7,
               scheme: ['Advantages, any two: no fuel to replace or transport to the hillside (1); no emissions in use (1); last for decades with little maintenance (1)', 'Disadvantages, any two: no output at night or much less in cloud (1); small emf per cell, so many are needed (1); a large area is needed (1)', 'Maximum 4: two of each.']
-            },
-            {
-              part: 'Explain why the battery must be a secondary cell rather than a primary cell.',
-              marks: 1, lines: 2,
-              scheme: 'Its reaction can be reversed: a current from the solar panel recharges it each day, while a primary cell would have to be replaced (1)'
             }
           ]
         },
@@ -386,7 +381,7 @@ Worksheet({
               scheme: ['\\(P = I^{2} R = 37^{2} \\times 0.040\\) (1); = **55~W** (1). Allow ecf.']
             },
             {
-              part: 'The circuit is protected by a 40~A fuse. Explain how the fuse protects the cable, and why its rating is only a little above the working current.',
+              part: 'The circuit is protected by a 40~A fuse, a thin wire that melts when the current exceeds its rating. Explain how the fuse protects the cable, and why its rating is only a little above the working current.',
               marks: 2, lines: 4,
               scheme: ['If the current rises above 40~A the thin fuse wire heats up and melts, breaking the circuit (1)', 'A rating just above the working current lets the shower run but stops a fault current large enough to overheat the cable (1)']
             }

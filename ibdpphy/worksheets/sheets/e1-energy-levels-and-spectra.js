@@ -105,7 +105,7 @@ Worksheet({
           options: ['a hot, low-pressure gas', 'the filament of a lamp', 'a hot, glowing piece of iron', 'the dense interior of a star'],
           columns: 2,
           answer: 'A',
-          scheme: 'The atoms of a low-pressure gas are far apart, so their levels stay sharp.'
+          scheme: 'The atoms of a low-pressure gas are far apart, so they barely interact and each emits its own sharp lines; a hot solid or dense gas gives a continuous spectrum.'
         },
         {
           text: 'White light passes through a cool gas and then into a spectrometer. What is seen?',
@@ -354,7 +354,7 @@ Worksheet({
             {
               part: 'Explain why the gas in the tube must be at low pressure for a line spectrum.',
               marks: 1, lines: 2,
-              scheme: 'The atoms are far apart, so each keeps its own sharp levels; close together they smear into bands (1)'
+              scheme: 'The atoms in a gas are far apart, so they barely interact and each emits its own sharp lines (1)'
             },
             {
               part: 'Explain why a high voltage across the tube is needed for the gas to glow.',
@@ -369,7 +369,7 @@ Worksheet({
             {
               part: 'Describe and explain the spectrum of the filament lamp.',
               marks: 2, lines: 3,
-              scheme: ['A continuous spectrum, every color with no gaps (1)', 'The atoms of a hot solid are packed so close that their levels merge into bands (1)']
+              scheme: ['A continuous spectrum, every color with no gaps (1)', 'The hot solid filament emits thermal (black-body) radiation, spread over a continuous range of wavelengths (1)']
             }
           ]
         },

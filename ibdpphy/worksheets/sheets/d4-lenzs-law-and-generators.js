@@ -12,7 +12,7 @@ Worksheet({
   endLabel: 'End of practice',
   instructions: [
     'Answer all questions. Show your working and include units where appropriate.',
-    'You may use a calculator and a clean copy of the DP Physics data booklet. Use \\(g = 9.8\\)~m~s^{-2}.'
+    'You may use a calculator and a clean copy of the DP Physics data booklet. Use \\(g = 9.8\\)~m~s^{-2}. The peak emf of a coil of \\(N\\) turns and area \\(A\\) rotating at angular speed \\(\\omega\\) in a uniform magnetic field \\(B\\) is \\(\\varepsilon_{0} = NBA\\omega\\).'
   ],
   sections: [
     {
@@ -43,6 +43,7 @@ Worksheet({
           answer: 'B',
           scheme: 'Copper is not magnetic; induced currents oppose the change, by Lenz’s law.'
         },
+        'break',
         {
           text: 'The flux through a closed loop, due to an applied field, is decreasing. What is the direction of the field of the induced current inside the loop?',
           options: [
@@ -54,7 +55,6 @@ Worksheet({
           answer: 'A',
           scheme: 'The induced current opposes the decrease, so its field adds to the applied field.'
         },
-        'break',
         {
           text: 'A rod of length 0.30~m moves at 5.0~m~s^{-1} at right angles to a uniform field of 0.080~T, and to its own length. What is the emf between its ends?',
           options: ['\\(4.8 \\times 10^{-3}\\)~V', '0.12~V', '1.3~V', '1.5~V'],

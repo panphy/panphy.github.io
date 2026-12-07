@@ -383,9 +383,9 @@ Worksheet({
               scheme: 'The left-hand end, where the field lines leave (1). Allow ecf from (b).'
             },
             {
-              part: 'State two changes that would increase the magnetic field strength inside the solenoid.',
+              part: 'The current in the solenoid is reversed. Describe the effect on the magnetic field of the solenoid.',
               marks: 2, lines: 2,
-              scheme: 'A larger current (1); more turns on each meter of length (1)'
+              scheme: ['The field lines keep the same pattern but point the opposite way, from left to right inside (1)', 'The poles swap: the right-hand end becomes the north pole (1). Allow ecf from (b) and (c).']
             }
           ]
         }

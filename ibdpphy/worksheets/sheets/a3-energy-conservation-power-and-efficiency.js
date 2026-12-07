@@ -158,7 +158,7 @@ Worksheet({
           scheme: '\\((3.4 \\times 10^{4}) \\times 0.050\\) = 1700~MJ = \\(1.7 \\times 10^{9}\\)~J.'
         },
         {
-          text: 'Fuel X has a greater specific energy than fuel Y, but a smaller energy density. Which statement is correct?',
+          text: 'Fuel X has a greater specific energy (the energy released per unit mass of fuel) than fuel Y, but a smaller energy density. Which statement is correct?',
           options: [
             'X has a smaller density than Y.',
             'X releases more energy per cubic meter than Y.',
@@ -357,13 +357,13 @@ Worksheet({
         'break',
         {
           schemeBreak: true,
-          text: 'A city bus needs \\(3.6 \\times 10^{9}\\)~J of useful energy at its wheels each day. The bus can be powered either by a diesel engine, with an efficiency of 0.35, or by batteries and an electric motor, with an overall efficiency of 0.90. The table gives data for diesel and for the batteries.',
+          text: 'A city bus needs \\(3.6 \\times 10^{9}\\)~J of useful energy at its wheels each day. The bus can be powered either by a diesel engine, with an efficiency of 0.35, or by batteries and an electric motor, with an overall efficiency of 0.90. The table gives the specific energy, the energy released per unit mass, and the energy density of diesel and of the batteries.',
           body: [
             { table: { head: ['', 'Specific energy / MJ~kg^{-1}', 'Energy density / MJ~m^{-3}'], rows: [['Diesel', '45', '\\(3.8 \\times 10^{4}\\)'], ['Batteries', '0.90', '\\(2.5 \\times 10^{3}\\)']] } },
             {
-              part: 'Distinguish between specific energy and energy density.',
+              part: 'State what is meant by energy density.',
               marks: 1, lines: 2,
-              scheme: 'Specific energy is the energy released per unit mass; energy density is the energy released per unit volume (1)'
+              scheme: 'The energy released per unit volume (1)'
             },
             {
               part: 'Determine the mass of diesel the bus burns each day.',

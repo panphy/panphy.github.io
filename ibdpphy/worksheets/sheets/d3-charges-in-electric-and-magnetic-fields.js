@@ -414,27 +414,27 @@ Worksheet({
       items: [
         {
           schemeBreak: true,
-          text: 'In a cyclotron, protons move in a uniform magnetic field of strength 1.2~T inside two hollow D-shaped electrodes, the dees, of radius 0.40~m. Each time a proton crosses the narrow gap between the dees it is accelerated by a potential difference of 20~kV, which reverses direction at a fixed frequency so that it is always in step with the protons.',
+          text: 'In a cyclotron, protons move in a uniform magnetic field of strength 0.60~T inside two hollow D-shaped electrodes, the dees, of radius 0.40~m. Each time a proton crosses the narrow gap between the dees it is accelerated by a potential difference of 20~kV, which reverses direction at a fixed frequency so that it is always in step with the protons.',
           body: [
             {
               part: 'Show that the time a proton takes for each half-turn does not depend on its speed, and determine the frequency of the alternating potential difference.',
               marks: 3, lines: 5,
-              scheme: ['\\(qvB = \\dfrac{mv^{2}}{r}\\) gives \\(r = \\dfrac{mv}{qB}\\), so \\(T = \\dfrac{2\\pi r}{v} = \\dfrac{2\\pi m}{qB}\\), with no \\(v\\) (1)', 'The potential difference completes one cycle per orbit: \\(f = \\dfrac{qB}{2\\pi m}\\) (1)', '\\(f = \\dfrac{(1.60 \\times 10^{-19}) \\times 1.2}{2\\pi \\times (1.673 \\times 10^{-27})}\\) = **\\(1.8 \\times 10^{7}\\)~Hz** (1)']
+              scheme: ['\\(qvB = \\dfrac{mv^{2}}{r}\\) gives \\(r = \\dfrac{mv}{qB}\\), so \\(T = \\dfrac{2\\pi r}{v} = \\dfrac{2\\pi m}{qB}\\), with no \\(v\\) (1)', 'The potential difference completes one cycle per orbit: \\(f = \\dfrac{qB}{2\\pi m}\\) (1)', '\\(f = \\dfrac{(1.60 \\times 10^{-19}) \\times 0.60}{2\\pi \\times (1.673 \\times 10^{-27})}\\) = **\\(9.1 \\times 10^{6}\\)~Hz** (1)']
             },
             {
               part: 'Determine the kinetic energy, in MeV, of the protons as they leave the cyclotron at the edge of the dees.',
               marks: 3, lines: 5,
-              scheme: ['\\(v = \\dfrac{qBr}{m} = \\dfrac{(1.60 \\times 10^{-19}) \\times 1.2 \\times 0.40}{1.673 \\times 10^{-27}}\\) = \\(4.6 \\times 10^{7}\\)~m~s^{-1} (1)', '\\(E_{\\mathrm{k}} = \\tfrac{1}{2}mv^{2}\\) = \\(1.76 \\times 10^{-12}\\)~J (1)', '\\(\\dfrac{1.76 \\times 10^{-12}}{1.60 \\times 10^{-13}}\\) = **11~MeV** (1)']
+              scheme: ['\\(v = \\dfrac{qBr}{m} = \\dfrac{(1.60 \\times 10^{-19}) \\times 0.60 \\times 0.40}{1.673 \\times 10^{-27}}\\) = \\(2.3 \\times 10^{7}\\)~m~s^{-1} (1)', '\\(E_{\\mathrm{k}} = \\tfrac{1}{2}mv^{2}\\) = \\(4.4 \\times 10^{-13}\\)~J (1)', '\\(\\dfrac{4.4 \\times 10^{-13}}{1.60 \\times 10^{-13}}\\) = **2.8~MeV** (1)']
             },
             {
               part: 'Estimate the number of complete turns a proton makes in the cyclotron.',
               marks: 2, lines: 3,
-              scheme: ['Two crossings per turn: 40~keV per turn (1)', '\\(\\dfrac{11 \\times 10^{6}}{40 \\times 10^{3}}\\) ≈ **280** turns (1). Allow ecf.']
+              scheme: ['Two crossings per turn: 40~keV per turn (1)', '\\(\\dfrac{2.8 \\times 10^{6}}{40 \\times 10^{3}}\\) ≈ **70** turns (1). Allow ecf.']
             },
             {
-              part: 'Suggest why the energy calculated in (b) may be an overestimate.',
-              marks: 1, lines: 3,
-              scheme: 'The exit speed is about 15% of the speed of light; above about 10% the Newtonian equation \\(\\tfrac{1}{2}mv^{2}\\) no longer holds, so the model is unreliable: the momentum \\(qBr\\) is fixed, and the true kinetic energy for that momentum is less than \\(\\dfrac{p^{2}}{2m}\\) (1)'
+              part: 'Explain why the kinetic energy in (b) does not depend on the potential difference across the gap.',
+              marks: 1, lines: 2,
+              scheme: 'The protons leave at the radius of the dees, where \\(v = \\dfrac{qBr}{m}\\) depends only on \\(B\\) and \\(r\\); a larger potential difference only means fewer turns to reach that speed (1)'
             }
           ]
         },
