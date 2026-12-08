@@ -491,6 +491,8 @@ function updateHandles() {
   if (state.ready && state.cut) {
     // While a cut is set up only its line has handles: a knob at each end.
     if (state.cut.line) cutEnds(state.cut.line).forEach((p, i) => list.push({ id: `cut-${'ab'[i]}`, kind: 'knob', origin: V(p), color: HANDLE_COLOR }));
+    // A cut across an axis has a grip on its outline's top corner, to drag it along the axis.
+    if (state.cut.axis !== 'line' && cutTop.length) list.push({ id: 'cut-plane', kind: 'slide', origins: cutTop.map(V), dir: [AXES.x, AXES.y, AXES.z][state.cut.axis], color: guideColor() });
   } else if (state.ready && state.tool === 'select') {
     if (s.type === 'bodies') {
       const center = centerOf(s.ids);
@@ -981,6 +983,20 @@ function placeValues() {
   if (!go.hidden) {
     const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
     floatAt(go, last.x + 22, last.y - go.offsetHeight - 14);
+  }
+  // The Cut button sits beside the outline of the cut, to the right of it on the screen.
+  const cutGo = $('btn-cut-go');
+  cutGo.hidden = !state.cut || !cutGuide.length || Boolean(label.text);
+  if (!cutGo.hidden) {
+    const ring = [];
+    for (let i = 0; i < cutGuide.length; i += 3) ring.push(view.toScreen(new THREE.Vector3(cutGuide[i], cutGuide[i + 1], cutGuide[i + 2])));
+    const seen = ring.filter((p) => !p.behind);
+    if (!seen.length) cutGo.hidden = true;
+    else {
+      const right = Math.max(...seen.map((p) => p.x));
+      const top = Math.min(...seen.map((p) => p.y));
+      floatAt(cutGo, right + 16, top);
+    }
   }
   const s = state.sel;
   // A curved face has no arrow: its chips sit beside the point that was tapped.
@@ -3646,6 +3662,7 @@ function promote(pending) {
   if (pending.rulerEnd) return rulerEndGesture(pending);
   if (pending.sectionFrame) return sectionDragGesture(pending.sectionFrame, pending.start);
   const handle = pending.handle;
+  if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
@@ -3683,6 +3700,35 @@ function promote(pending) {
 function sectionFrameAt(pos, touch) {
   if (!state.section || state.cut || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
   return view.pickSectionFrame(pos.x, pos.y, touch ? 24 : 10);
+}
+
+// Dragging the grip of a cut across an axis slides the cut along it, within the object.
+function cutPlaneGesture(handle, start) {
+  const c = state.cut;
+  const at0 = c.at;
+  const origin = handle.origin.clone();
+  const from = axisParam(view.ray(start.x, start.y), origin, handle.dir);
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, handle.dir);
+      const b = cutTarget();
+      if (now == null || !b || state.cut !== c) return;
+      const box = meshOf(b).bbox;
+      c.at = Math.max(box[c.axis], Math.min(box[c.axis + 3], G.snapTo(at0 + now - from, state.snap)));
+      showCut();
+      cutSync();
+      updateHandles();
+      setLabel(`${'XYZ'[c.axis]} ${G.fmt(c.at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
+    },
+    end: stop,
+    cancel: stop
+  };
 }
 
 // Dragging the section's frame slides the cut along its axis, within the model.
@@ -4606,6 +4652,9 @@ function drawTurnPanel(root = $('menu-turn')) {
 // panel is open the cut is outlined on the model, and the line can be moved and turned.
 let cutAxis = 2; // the axis last cut across
 let cutGuide = []; // the outline of the cut, as the ends of lines in the world
+let cutTop = []; // the top corners of that outline, for a cut across an axis
+// The color the outline is drawn in, for the grip that drags it.
+const guideColor = () => getComputedStyle(document.documentElement).getPropertyValue('--p3-sketch').trim();
 let cutShown = ''; // what the panel was last built for
 let cutSync = () => {};
 
@@ -4672,6 +4721,7 @@ function showCut() {
   const c = state.cut;
   const b = c && cutTarget();
   cutGuide = [];
+  cutTop = [];
   let ends = null;
   if (b && (c.axis !== 'line' || c.line)) {
     const box = meshOf(b).bbox;
@@ -4695,6 +4745,7 @@ function showCut() {
         return p;
       };
       ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+      cutTop = [ring[2], ring[3]];
     }
     cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
   }
@@ -4754,7 +4805,7 @@ function drawCutPanel() {
         ['line', 'Line', 'Cut along a line drawn on a flat face', 'cutLine']], () => state.cut.axis, setCutAxis, 'is-small'),
       prompt,
       line && c.line ? numField({ label: 'Angle', unit: '°', digits: 1, min: 0, max: 180, title: 'Which way the line runs across the face', get: () => cutAngle(state.cut.line), set: turn }) : null,
-      line ? null : numField({ label: 'At', title: 'Where along that axis the cut goes', get: () => state.cut.at, set: (value) => { state.cut.at = value; showCut(); } }),
+      line ? null : numField({ label: 'At', title: 'Where along that axis the cut goes; or drag the arrows on its outline', get: () => state.cut.at, set: (value) => { state.cut.at = value; showCut(); updateHandles(); } }),
       h('div', {}, go)
     ].filter(Boolean);
   });
@@ -6208,6 +6259,7 @@ function wireToolbar() {
   $('btn-ruler').addEventListener('click', () => setTool(state.tool === 'ruler' ? 'select' : 'ruler'));
   // The button beside an outline beside the Revolve axis revolves it at once.
   $('btn-revolve').addEventListener('click', () => polyClose(false, true));
+  $('btn-cut-go').addEventListener('click', applyCut);
   $('btn-back').addEventListener('click', () => {
     polyBack();
     canvas.focus({ preventScroll: true });
@@ -6296,7 +6348,10 @@ async function start() {
   wireToolbar();
   wireKeys();
   createTips();
-  window.addEventListener('panphy:theme-change', () => view.applyTheme());
+  window.addEventListener('panphy:theme-change', () => {
+    view.applyTheme();
+    updateHandles(); // the cut's grip takes the outline's color
+  });
   refresh();
   view.fit(null, false);
   try {

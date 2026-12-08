@@ -183,6 +183,8 @@ Entry point: `tools/panphy3d.html`.
 - Cut in two is a mode (`state.cut`), not a menu, so the model can be worked on while its panel
   is open: it follows the selection (`syncCut`) and ends when no one object is selected. Its line
   lives only in that state, on the selected flat face; it is never a drawing in the document.
+  A cut across an axis has a `slide` handle (`js/handles.js`) on its outline, dragged by
+  `cutPlaneGesture`, and a Cut button floats beside the outline (`placeValues`).
   Files from when lines were drawings, or drawings were revolved about them (`spin`), still open:
   the lines are left out and those solids come in as plain ones.
 - Section view is the view's alone (`setSection` in `js/view.js`): a clipping plane, with each
