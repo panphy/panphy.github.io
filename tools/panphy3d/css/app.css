@@ -546,15 +546,17 @@ button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; u
   .main { gap: 10px; padding: 10px; }
 }
 
-/* Wider screens: the panel button collapses the inspector column. */
-@media not all and (max-width: 900px) {
+/* Wider screens with a mouse or trackpad, and any screen wider than a tablet: the panel button
+   collapses the inspector column. (The query is the opposite of the overlay's below.) */
+@media (min-width: 901px) and (pointer: fine), (min-width: 901px) and (pointer: none), (min-width: 1367px) {
   .tool-panel { display: inline-grid; }
   body.hide-inspector .main { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   body.hide-inspector .inspector { display: none; }
 }
 
-/* Tablets in portrait: the model fills the width and the inspector slides in over it. */
-@media (max-width: 900px) {
+/* Tablets, in portrait and landscape: the model and the whole toolbar fill the width, and the
+   inspector slides in over the model. Keep the query in step with INSPECTOR_OVER in js/app.js. */
+@media (max-width: 900px), (max-width: 1366px) and (pointer: coarse) {
   .main { grid-template-columns: var(--rail-w) minmax(0, 1fr); padding: 8px; gap: 8px; }
   .inspector {
     position: fixed; top: calc(var(--appbar-h) + var(--standalone-top, 0px) + 8px); bottom: calc(var(--statusbar-h) + env(safe-area-inset-bottom, 0px) + 8px); right: 8px; z-index: 30; width: min(320px, 88vw);
@@ -564,6 +566,9 @@ button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; u
   body.show-inspector .inspector { transform: none; visibility: visible; }
   .panel-top { display: flex; }
   .tool-panel { display: inline-grid; }
+}
+
+@media (max-width: 900px) {
   /* A tool's hint does not fit beside the legal line here, so it gets a line of its own. */
   .app { --statusbar-h: 52px; }
   footer.panphy-footer.statusbar { flex-direction: column; align-items: stretch; gap: 2px; }
