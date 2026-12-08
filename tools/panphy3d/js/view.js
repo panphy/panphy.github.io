@@ -6,7 +6,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { isSeam, outline2d, partsOf } from './geom.js';
-import { SLIDE_LENGTH, slideObject } from './handles.js';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -605,12 +605,12 @@ export function createView(canvas) {
     grip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().setComponent(axis, 1));
     overlay.add(grip);
   }
-  // It sits at the top corner of the frame further left on the screen, clear of the object's own
-  // handles and of the Section panel, at the top right.
+  // It sits on the corner of the frame nearest the viewer, and moves to another as the view turns.
+  let gripCorner = -1;
   beforeRender.push(() => {
     if (!grip || !grip.visible || frameCorners.length !== 4) return;
-    const [a, b] = [frameCorners[2], frameCorners[3]];
-    grip.position.copy(toScreen(a).x <= toScreen(b).x ? a : b);
+    gripCorner = nearestCorner(frameCorners, camera.position, gripCorner);
+    grip.position.copy(frameCorners[gripCorner]);
     grip.scale.setScalar(wpp(grip.position));
   });
   function emphasizeFrame(on) {

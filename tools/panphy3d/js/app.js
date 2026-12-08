@@ -491,8 +491,9 @@ function updateHandles() {
   if (state.ready && state.cut) {
     // While a cut is set up only its line has handles: a knob at each end.
     if (state.cut.line) cutEnds(state.cut.line).forEach((p, i) => list.push({ id: `cut-${'ab'[i]}`, kind: 'knob', origin: V(p), color: HANDLE_COLOR }));
-    // A cut across an axis has a grip on its outline's top corner, to drag it along the axis.
-    if (state.cut.axis !== 'line' && cutTop.length) list.push({ id: 'cut-plane', kind: 'slide', origins: cutTop.map(V), dir: [AXES.x, AXES.y, AXES.z][state.cut.axis], color: guideColor() });
+    // A cut across an axis has a grip on the corner of its outline nearest the viewer, to drag
+    // it along the axis.
+    if (state.cut.axis !== 'line' && cutCorners.length) list.push({ id: 'cut-plane', kind: 'slide', origins: cutCorners.map(V), dir: [AXES.x, AXES.y, AXES.z][state.cut.axis], color: guideColor() });
   } else if (state.ready && state.tool === 'select') {
     if (s.type === 'bodies') {
       const center = centerOf(s.ids);
@@ -4652,7 +4653,7 @@ function drawTurnPanel(root = $('menu-turn')) {
 // panel is open the cut is outlined on the model, and the line can be moved and turned.
 let cutAxis = 2; // the axis last cut across
 let cutGuide = []; // the outline of the cut, as the ends of lines in the world
-let cutTop = []; // the top corners of that outline, for a cut across an axis
+let cutCorners = []; // the corners of that outline, for a cut across an axis
 // The color the outline is drawn in, for the grip that drags it.
 const guideColor = () => getComputedStyle(document.documentElement).getPropertyValue('--p3-sketch').trim();
 let cutShown = ''; // what the panel was last built for
@@ -4721,7 +4722,7 @@ function showCut() {
   const c = state.cut;
   const b = c && cutTarget();
   cutGuide = [];
-  cutTop = [];
+  cutCorners = [];
   let ends = null;
   if (b && (c.axis !== 'line' || c.line)) {
     const box = meshOf(b).bbox;
@@ -4745,7 +4746,7 @@ function showCut() {
         return p;
       };
       ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-      cutTop = [ring[2], ring[3]];
+      cutCorners = ring;
     }
     cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
   }
