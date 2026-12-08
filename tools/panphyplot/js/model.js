@@ -147,6 +147,7 @@
 			title: { text: '', automatic: true },
 			fitSeries: null,
 			graphView: {},
+			axisLabels: {},
 			hiddenSeries: [],
 			chartType: 'scatter',
 			valueAxis: { name: '', unit: '' },
@@ -414,6 +415,7 @@
 		sheet.fitSeries = null;
 		sheet.hiddenSeries = [];
 		sheet.graphView = fresh.graphView;
+		sheet.axisLabels = fresh.axisLabels;
 		return sheet;
 	}
 
@@ -590,6 +592,21 @@
 		return clean;
 	}
 
+	// An axis label typed on the graph, with the headers it replaced: { x: { text, key }, y: ... }.
+	// It stands until those headers change (see plot.js).
+	const AXIS_LABEL_MAX_LENGTH = 200;
+
+	function normalizeAxisLabels(labels) {
+		const clean = {};
+		['x', 'y'].forEach(axis => {
+			const entry = labels?.[axis];
+			if (typeof entry?.text === 'string' && entry.text.trim() !== '' && typeof entry.key === 'string') {
+				clean[axis] = { text: entry.text.slice(0, AXIS_LABEL_MAX_LENGTH), key: entry.key };
+			}
+		});
+		return clean;
+	}
+
 	// Repairs anything malformed in saved state so a bad save never stops the app loading.
 	function normalizeState(saved) {
 		if (!saved || typeof saved !== 'object' || !Array.isArray(saved.sheets) || !saved.sheets.length) return createState();
@@ -636,6 +653,7 @@
 				},
 				fitSeries: typeof savedSheet.fitSeries === 'string' ? savedSheet.fitSeries : null,
 				graphView: normalizeGraphView(savedSheet.graphView),
+				axisLabels: normalizeAxisLabels(savedSheet.axisLabels),
 				hiddenSeries: Array.isArray(savedSheet.hiddenSeries) ? savedSheet.hiddenSeries.filter(id => typeof id === 'string') : [],
 				chartType: CHART_TYPES.includes(savedSheet.chartType) ? savedSheet.chartType : 'scatter',
 				valueAxis: {
@@ -1214,6 +1232,8 @@
 		applyPaste,
 		normalizeState,
 		normalizeGraphView,
+		normalizeAxisLabels,
+		AXIS_LABEL_MAX_LENGTH,
 		FORMULA_FUNCTIONS,
 		isFormulaColumn,
 		isPropagatedColumn,

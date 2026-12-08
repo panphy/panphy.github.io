@@ -856,6 +856,146 @@
 		};
 	}
 
+	// The headers an axis label is made from. A label typed on the graph stands until these change,
+	// so renaming a column or its unit (or plotting other columns) brings back the automatic label.
+	function axisHeaderKey(sheet, axis) {
+		if (PlotModel.isBarSheet(sheet)) {
+			return JSON.stringify(axis === 'x'
+				? [String(sheet.categoryTitle || '').trim()]
+				: [String(sheet.valueAxis?.name || '').trim(), String(sheet.valueAxis?.unit || '').trim()]);
+		}
+		const series = PlotModel.getSeries(sheet).filter(entry => entry.xCol);
+		const columns = series.map(entry => (axis === 'x' ? entry.xCol : entry.yCol))
+			.filter((column, index, all) => all.indexOf(column) === index);
+		return JSON.stringify(columns.map(column => [PlotModel.getColumnLabel(sheet, column), String(column.unit || '').trim()]));
+	}
+
+	// The label typed on the graph, or the automatic one; a typed label whose headers changed is dropped.
+	function resolveAxisLabel(sheet, axis, automatic) {
+		const entry = sheet.axisLabels?.[axis];
+		if (!entry) return automatic;
+		if (entry.key === axisHeaderKey(sheet, axis)) return entry.text;
+		delete sheet.axisLabels[axis];
+		if (typeof scheduleSaveState === 'function') scheduleSaveState();
+		return automatic;
+	}
+
+	function automaticAxisLabel(sheet, axis) {
+		if (PlotModel.isBarSheet(sheet)) return axis === 'x' ? barCategoryAxisText(sheet) : barValueAxisText(sheet);
+		return getAxisTitles(sheet)[axis] || axis;
+	}
+
+	function getAxisLabel(sheet, axis) {
+		return resolveAxisLabel(sheet, axis, automaticAxisLabel(sheet, axis));
+	}
+
+	function setAxisLabel(sheet, axis, value) {
+		const text = String(value || '').slice(0, PlotModel.AXIS_LABEL_MAX_LENGTH);
+		sheet.axisLabels ||= {};
+		// Clearing the field, or typing the automatic label, goes back to following the headers.
+		if (text.trim() === '' || text.trim() === automaticAxisLabel(sheet, axis).trim()) delete sheet.axisLabels[axis];
+		else sheet.axisLabels[axis] = { text, key: axisHeaderKey(sheet, axis) };
+	}
+
+	// A tap (or Enter) on an axis label of the main graph opens a field over it to edit the text.
+	let axisLabelEditor = null;
+
+	function closeAxisLabelEditor(commit) {
+		const editor = axisLabelEditor;
+		if (!editor) return;
+		axisLabelEditor = null;
+		const sheet = plotState.sheets.find(entry => entry.id === editor.sheetId);
+		if (commit && sheet && editor.input.value !== editor.initial) {
+			setAxisLabel(sheet, editor.axis, editor.input.value);
+			scheduleSaveState();
+		}
+		editor.input.remove();
+		plotGraph();
+		if (editor.returnFocus) {
+			const title = document.querySelector(`#plot .g-${editor.axis}title`);
+			if (title) title.focus();
+		}
+	}
+
+	function openAxisLabelEditor(axis, title, returnFocus) {
+		const element = document.getElementById('plot');
+		const sheet = getActiveSheet();
+		if (!element || !sheet || axisLabelEditor) return;
+		const area = element.parentElement;
+		const box = title.getBoundingClientRect();
+		const frame = area.getBoundingClientRect();
+		const initial = getAxisLabel(sheet, axis);
+		const input = document.createElement('input');
+		input.type = 'text';
+		input.className = 'neo-axis-label-input';
+		input.value = initial;
+		input.maxLength = PlotModel.AXIS_LABEL_MAX_LENGTH;
+		input.autocomplete = 'off';
+		input.spellcheck = false;
+		input.setAttribute('aria-label', axis === 'x' ? 'X-axis label' : 'Y-axis label');
+		input.title = 'Clear to follow the column headers again';
+		// Centered on the x label; the y label is upright, so its field starts at its left edge.
+		const width = Math.min(Math.max((axis === 'x' ? box.width : box.height) + 60, 200), frame.width - 16);
+		const start = axis === 'x' ? box.left + box.width / 2 - width / 2 : box.left;
+		const left = Math.min(Math.max(start - frame.left, 8), frame.width - width - 8);
+		const top = box.top + box.height / 2 - frame.top;
+		input.style.left = `${left}px`;
+		input.style.top = `${top}px`;
+		input.style.width = `${width}px`;
+		area.appendChild(input);
+		axisLabelEditor = { axis, input, initial, sheetId: sheet.id, returnFocus };
+		input.addEventListener('keydown', (event) => {
+			if (event.key === 'Enter') {
+				event.preventDefault();
+				closeAxisLabelEditor(true);
+			} else if (event.key === 'Escape') {
+				event.preventDefault();
+				event.stopPropagation();
+				closeAxisLabelEditor(false);
+			}
+		});
+		input.addEventListener('blur', () => closeAxisLabelEditor(true));
+		input.focus();
+		input.select();
+	}
+
+	// Plotly redraws its labels, so each drawing makes them focusable again.
+	function markAxisLabelsEditable(element) {
+		['x', 'y'].forEach((axis) => {
+			const title = element.querySelector(`.g-${axis}title`);
+			if (!title) return;
+			title.classList.add('neo-axis-label');
+			title.setAttribute('tabindex', '0');
+			title.setAttribute('role', 'button');
+			title.setAttribute('aria-label', axis === 'x' ? 'Edit the x-axis label' : 'Edit the y-axis label');
+		});
+	}
+
+	function bindAxisLabelEditing(element) {
+		if (element.dataset.axisLabelBound === 'true' || typeof element.on !== 'function' || typeof element.addEventListener !== 'function') return;
+		element.dataset.axisLabelBound = 'true';
+		element.on('plotly_afterplot', () => markAxisLabelsEditable(element));
+		markAxisLabelsEditable(element);
+		const target = event => event.target.closest?.('.g-xtitle, .g-ytitle');
+		// A typeset label ignores the pointer between its glyphs, so a tap is matched to the label's box.
+		const titleAt = (x, y) => [...element.querySelectorAll('.g-xtitle, .g-ytitle')].find((title) => {
+			const box = title.getBoundingClientRect();
+			return box.width > 0 && x >= box.left - 4 && x <= box.right + 4 && y >= box.top - 4 && y <= box.bottom + 4;
+		});
+		element.addEventListener('click', (event) => {
+			const title = target(event) || titleAt(event.clientX, event.clientY);
+			if (!title) return;
+			event.preventDefault();
+			openAxisLabelEditor(title.classList.contains('g-xtitle') ? 'x' : 'y', title, false);
+		});
+		element.addEventListener('keydown', (event) => {
+			const title = target(event);
+			if (!title || (event.key !== 'Enter' && event.key !== ' ')) return;
+			event.preventDefault();
+			openAxisLabelEditor(title.classList.contains('g-xtitle') ? 'x' : 'y', title, true);
+		});
+	}
+
 	// The value axis of a bar sheet, "name / unit"; with a unit but no name it reads "Value / unit".
 	function barValueAxisText(sheet) {
 		const unit = String(sheet.valueAxis?.unit || '').trim();
@@ -1173,7 +1313,7 @@
 		const colors = PlotModel.assignBarColors(sheet).map(entry => entry.color);
 		const data = [barTrace(bars.map(bar => ({ bar, errors: sheet.errorBars })), colors.map(swatchColor), themeSettings,
 			{ print: colors.map(key => SWATCHES[key].print) })];
-		const layout = applyThemeLayout(buildBarLayout(getSheetTitle(sheet), barCategoryAxisText(sheet), barValueAxisText(sheet),
+		const layout = applyThemeLayout(buildBarLayout(getSheetTitle(sheet), getAxisLabel(sheet, 'x'), getAxisLabel(sheet, 'y'),
 			bars.map(bar => barLabel(bar.label)), { showlegend: false }), themeSettings);
 		// An auto-scaled value axis is remembered with the sheet, as a scatter graph's zoom is.
 		const view = PlotModel.normalizeGraphView(sheet.graphView).yaxis;
@@ -1187,6 +1327,7 @@
 		reactIfChanged('plot', data, layout, barConfig());
 		bindLegendToggle('plot');
 		bindGraphView(element);
+		bindAxisLabelEditing(element);
 		const empty = document.getElementById('graph-empty');
 		if (empty) empty.hidden = bars.some(bar => bar.mean !== null);
 		plotResiduals();
@@ -1336,8 +1477,7 @@
 		const xView = PlotModel.normalizeGraphView(sheet.graphView).xaxis || null;
 		const assigned = PlotModel.assignSeriesColors(series.map(entry => entry.yCol));
 		const data = pointsBeforeFits(series.flatMap((entry, index) => seriesTraces(sheet, entry, assigned[index], themeSettings, { xView })));
-		const titles = getAxisTitles(sheet);
-		const layout = applyThemeLayout(buildLayout(getSheetTitle(sheet), titles.x || 'x', titles.y || 'y', { showlegend: data.filter(isShownTrace).length > 1 }), themeSettings);
+		const layout = applyThemeLayout(buildLayout(getSheetTitle(sheet), getAxisLabel(sheet, 'x'), getAxisLabel(sheet, 'y'), { showlegend: data.filter(isShownTrace).length > 1 }), themeSettings);
 		const element = document.getElementById('plot');
 		Object.entries(PlotModel.normalizeGraphView(sheet.graphView)).forEach(([axis, range]) => {
 			layout[axis].autorange = false;
@@ -1348,6 +1488,7 @@
 		reactIfChanged('plot', data, layout, createDownloadImageConfig(sheet.name || 'data_plot'));
 		bindLegendToggle('plot');
 		bindGraphView(element);
+		bindAxisLabelEditing(element);
 		const empty = document.getElementById('graph-empty');
 		if (empty) empty.hidden = data.some(trace => trace.mode === 'markers' && trace.x.length);
 		plotResiduals();
@@ -1487,6 +1628,8 @@
 		safeTypeset,
 		getAutomaticTitle,
 		getSheetTitle,
+		getAxisLabel,
+		setAxisLabel,
 		columnAxisText,
 		plotGraph,
 		plotResiduals,
