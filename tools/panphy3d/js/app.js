@@ -4312,7 +4312,6 @@ function textField({ label: text, get, set, max = TEXT_MAX, title, disabled }) {
 // site's OFL fonts as static TTFs with overlapping outlines removed (see fonts/).
 const BUILT_IN_FONTS = [
   ['', 'Figtree', null],
-  ['DM Serif Display', 'DM Serif Display', 'dm-serif-display-400-latin.ttf'],
   ['IBM Plex Mono', 'IBM Plex Mono', 'ibm-plex-mono-600-latin.ttf'],
   ['Manrope', 'Manrope', 'manrope-800-latin.ttf'],
   ['Unbounded', 'Unbounded', 'unbounded-700-latin.ttf']

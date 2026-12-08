@@ -85,7 +85,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
-| `fonts/` | The built-in text fonts (OFL): Figtree 800, DM Serif Display, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
+| `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
 ## Not obvious
