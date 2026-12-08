@@ -578,3 +578,18 @@ kernelTest('a flat face domes up or dishes in, from its middle or from where all
   const u = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30]] }, plane: FLAT, dist: 5 });
   await assert.rejects(dome(u, 3), /NO_DOME/);
 });
+
+kernelTest('a dome rises to a top chosen on the face, where all of the outline is seen from it', async () => {
+  const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
+  const dome = (mesh, height, top) => run('dome', { key: mesh.key, face: up(mesh), n: [0, 0, 1], height, top });
+  const slab = await run('extrude', { profile: rect(0, 0, 40, 20), plane: FLAT, dist: 5 });
+  const middle = await dome(slab, 4);
+  const aside = await dome(slab, 4, [12, 3, 5]);
+  // The top is where it was put, as high as asked, and the dome leans toward it.
+  assert.ok(Math.abs(aside.bbox[5] - 9) < 1e-3);
+  assert.ok(Math.abs(aside.volume - middle.volume) > 1);
+  // On an L, a top out in one arm cannot see the inside of the other: it is refused.
+  const ell = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30]] }, plane: FLAT, dist: 5 });
+  await assert.rejects(dome(ell, 3, [25, 5, 5]), /NO_DOME_TOP/);
+  assert.ok((await dome(ell, 3, [4, 6, 5])).volume > ell.volume);
+});

@@ -1930,17 +1930,19 @@ export function createKernel(r, { font } = {}) {
 
     // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
     // top is `height` from the face along its outward normal n. The cap is lofted through copies of
-    // the outline shrunk toward its middle (see domeMiddle), at the heights of a sphere's cap, so a
-    // round face gets an exact spherical cap. A raised cap leaves the face's holes open.
-    dome({ key, face, n, height }) {
+    // the outline shrunk toward its middle (see domeMiddle), or toward top where one was chosen on
+    // the face, at the heights of a sphere's cap, so a round face domed from its middle gets an
+    // exact spherical cap. A raised cap leaves the face's holes open.
+    dome({ key, face, n, height, top: want = null }) {
       const base = get(key);
       const target = base.faces[face];
       const rim = target.clone().outerWire();
       const middle = tuple(target.center);
       const [u, v] = acrossOf(n);
       const loop = Array.from({ length: 240 }, (_, k) => sub(tuple(rim.pointAt(k / 240)), middle));
-      const top = domeMiddle(loop.map((p) => [dot(p, u), dot(p, v)]));
-      if (!top) throw new Error('NO_DOME');
+      const flat = (p) => [dot(p, u), dot(p, v)];
+      const top = domeMiddle(loop.map(flat), want && flat(sub(want, middle)));
+      if (!top) throw new Error(want ? 'NO_DOME_TOP' : 'NO_DOME');
       const c = add(middle, add(mul(u, top[0]), mul(v, top[1])));
       const a = loop.reduce((sum, p) => sum + len(sub(add(p, middle), c)), 0) / loop.length;
       const at = (z) => mul(n, z);
