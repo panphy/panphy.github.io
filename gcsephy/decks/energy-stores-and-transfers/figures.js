@@ -41,7 +41,13 @@ window.DeckSvgTex = {
     const v = Math.max(0, Math.min(1, frac)) * h;
     r.setAttribute('y', y0 + h - v); r.setAttribute('height', v);
   }
-  const buttons = list => `<div class="dk-controls">${list.map(([id, label, extra = '']) => `<button type="button" data-act="${id}" ${extra}>${label}</button>`).join('')}</div>`;
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5h3.6v13H7zM13.4 5.5H17v13h-3.6z"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="dk-icon-line" d="M5 12a7 7 0 1 0 2.05-4.95"/><path class="dk-icon-line" d="M5.5 3.5v4.5H10"/></svg>'
+  };
+  // A button whose label changes carries data-alt, its other label, and keeps the width of the longer one.
+  const buttons = list => `<div class="dk-controls">${list.map(([id, label, extra = '']) => `<button type="button" data-act="${id}" ${extra.includes('data-alt') ? `data-label="${label}" ` : ''}${extra}>${label}</button>`).join('')}</div>`;
 
   // ---------- 1. Half-pipe or pendulum, with live energy bars ----------
   // A bob on a circular path of radius R: phi'' = -w² sin(phi) - c phi'. Energies are shown as
@@ -68,7 +74,7 @@ window.DeckSvgTex = {
       ${bars(bx, by, bw, bh, ['G.P.E.', 'kinetic', 'thermal'])}
       <path class="dk-total" d="M${bx} ${by}H${bx + bw}"/>${t(bx + bw, by - 12, 'total energy', 'dk-small', 'end')}
     </svg>`;
-    host.innerHTML = `<div class="dk-stage">${svg}</div>` + buttons([['play', 'Play'], ['loss', pend ? 'Air resistance: off' : 'Friction: off', 'aria-pressed="false"'], ['reset', 'Reset']]);
+    host.innerHTML = `<div class="dk-stage">${svg}</div>` + buttons([['play', ICONS.play, 'class="dk-icon" aria-label="Play" title="Play"'], ['loss', pend ? 'Air resistance: off' : 'Friction: off', `aria-pressed="false" data-alt="${pend ? 'Air resistance' : 'Friction'}: on"`], ['reset', ICONS.reset, 'class="dk-icon" aria-label="Reset" title="Reset"']]);
     const root = host.querySelector('svg'), bob = root.querySelector('.dk-bob'), str = root.querySelector('.dk-string');
     let phi = -phi0, om = 0, c = 0, running = false, last = 0;
     const E0 = 1 - Math.cos(phi0);
@@ -90,7 +96,8 @@ window.DeckSvgTex = {
     }
     const play = host.querySelector('[data-act="play"]');
     play.addEventListener('click', () => {
-      running = !running; play.textContent = running ? 'Pause' : 'Play';
+      running = !running; play.innerHTML = running ? ICONS.pause : ICONS.play;
+      play.setAttribute('aria-label', running ? 'Pause' : 'Play'); play.title = running ? 'Pause' : 'Play';
       if (running) { last = 0; requestAnimationFrame(tick); }
     });
     const loss = host.querySelector('[data-act="loss"]');
@@ -141,7 +148,7 @@ window.DeckSvgTex = {
       </g>
       <path class="dk-dim" d="M150 70H330"/><path class="dk-head" d="M346 70l-18 -10v20Z"/>${t(240, 54, 'direction of travel', 'dk-small')}
       ${bars(x0, y0, w, h, ['10 m/s', '20 m/s', '30 m/s'])}${t(x0 + 6, 36, 'energy in the kinetic store', 'dk-small', 'start')}
-    </svg></div>` + buttons([['v0', '10 m/s'], ['v1', '20 m/s'], ['v2', '30 m/s'], ['m', 'Mass: 1000 kg', 'aria-pressed="false"']]) + '<p class="dk-readout" aria-live="polite"></p>';
+    </svg></div>` + buttons([['v0', '10 m/s'], ['v1', '20 m/s'], ['v2', '30 m/s'], ['m', 'Mass: 1000 kg', 'aria-pressed="false" data-alt="Mass: 2000 kg"']]) + '<p class="dk-readout" aria-live="polite"></p>';
     const root = host.querySelector('svg'), out = host.querySelector('.dk-readout');
     const treeEls = [...root.querySelectorAll('[data-tree]')], dashEls = [...root.querySelectorAll('[data-dash]')];
     let mass = 1000, speed = 0, offset = 0, running = false;
@@ -199,7 +206,7 @@ window.DeckSvgTex = {
       <path class="dk-ink thick" d="M40 ${top}H230M60 ${top}V455M30 455H200"/>
       <rect class="dk-ruler" x="258" y="${top - 10}" width="34" height="${40 * pxcm + 20}"/>${ticks}${t(275, top - 18, 'cm', 'dk-tick')}
       <g class="dk-spring"></g><g class="dk-graph"></g>
-    </svg></div>` + buttons([['minus', '− 100 g'], ['plus', '+ 100 g'], ['swap', 'Show graph 2'], ['fit', 'Best-fit line', 'aria-pressed="false"'], ['clear', 'Clear']]) + '<p class="dk-readout" aria-live="polite"></p>';
+    </svg></div>` + buttons([['minus', '− 100 g'], ['plus', '+ 100 g'], ['swap', 'Show graph 2', 'data-alt="Show graph 1"'], ['fit', 'Best-fit line', 'aria-pressed="false"'], ['clear', 'Clear']]) + '<p class="dk-readout" aria-live="polite"></p>';
     const root = host.querySelector('svg'), sp = root.querySelector('.dk-spring'), gr = root.querySelector('.dk-graph'), out = host.querySelector('.dk-readout');
     const swapBtn = host.querySelector('[data-act="swap"]');
     let n = 0, g1 = true, fit = false;
