@@ -75,6 +75,20 @@ export function createView(canvas) {
     material.onBeforeCompile = pullToEye;
     return material;
   }
+  // Each kind of measurement has its own color: a length, an angle's arc, a size (see app.css).
+  // Each is drawn twice: solid where it is in sight, and faint and dashed where the model hides it.
+  const RULER_COLORS = { length: 'ruler', angle: 'ruler-angle', size: 'ruler-size' };
+  const rulerSet = () => ({
+    line: rulerMaterial({ linewidth: 2.6 }),
+    halo: rulerMaterial({ linewidth: 4.2 }),
+    selected: rulerMaterial({ linewidth: 4.2 }),
+    selectedHalo: rulerMaterial({ linewidth: 6.4 }),
+    hidden: rulerMaterial({ linewidth: 2, hidden: true, opacity: 0.8 }),
+    hiddenHalo: rulerMaterial({ linewidth: 3.6, hidden: true, opacity: 0.45 }),
+    hiddenSelected: rulerMaterial({ linewidth: 3, hidden: true, opacity: 0.85 }),
+    hiddenSelectedHalo: rulerMaterial({ linewidth: 5, hidden: true, opacity: 0.5 })
+  });
+  const rulerSets = { length: rulerSet(), angle: rulerSet(), size: rulerSet() };
   const mat = {
     edge: lineMaterial({ linewidth: 1.3 }),
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
@@ -95,16 +109,6 @@ export function createView(canvas) {
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
-    // Each ruler is drawn twice: solid where it is in sight, and faint and dashed where the
-    // model hides it.
-    ruler: rulerMaterial({ linewidth: 2.6 }),
-    rulerHalo: rulerMaterial({ linewidth: 4.2 }),
-    rulerSelected: rulerMaterial({ linewidth: 4.2 }),
-    rulerSelectedHalo: rulerMaterial({ linewidth: 6.4 }),
-    rulerHidden: rulerMaterial({ linewidth: 2, hidden: true, opacity: 0.8 }),
-    rulerHiddenHalo: rulerMaterial({ linewidth: 3.6, hidden: true, opacity: 0.45 }),
-    rulerHiddenSelected: rulerMaterial({ linewidth: 3, hidden: true, opacity: 0.85 }),
-    rulerHiddenSelectedHalo: rulerMaterial({ linewidth: 5, hidden: true, opacity: 0.5 }),
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
@@ -122,15 +126,17 @@ export function createView(canvas) {
 
   function applyTheme() {
     const css = getComputedStyle(document.documentElement);
-    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch', 'ruler', 'ruler-halo']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
+    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch', 'ruler', 'ruler-angle', 'ruler-size', 'ruler-halo']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
-    for (const key of ['ruler', 'rulerSelected', 'rulerHidden', 'rulerHiddenSelected']) mat[key].color.set(colors.ruler);
-    for (const key of ['rulerHalo', 'rulerSelectedHalo', 'rulerHiddenHalo', 'rulerHiddenSelectedHalo']) mat[key].color.set(colors['ruler-halo']);
+    for (const [kind, set] of Object.entries(rulerSets)) {
+      for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
+      for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
+    }
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -1082,17 +1088,19 @@ export function createView(canvas) {
 
   // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
   // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], or
-  // [{ segments: [x, y, z, ...], selected }] for an angle's arc, two ends to a segment; the
+  // [{ segments: [x, y, z, ...], selected }] for an angle's arc, two ends to a segment; kind:
+  // length (the default), angle or size, which picks the color; the
   // selected one thicker. They are drawn once the model and the bed are: they are transparent.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
   function setRulers(list) {
     clearGroup(rulerRoot);
-    for (const { ends, segments, selected } of list) {
+    for (const { ends, segments, selected, kind = 'length' } of list) {
       const geometry = new LineSegmentsGeometry().setPositions(segments || [...ends[0], ...ends[1]]);
+      const set = rulerSets[kind];
       const parts = selected
-        ? [mat.rulerHiddenSelectedHalo, mat.rulerHiddenSelected, mat.rulerSelectedHalo, mat.rulerSelected]
-        : [mat.rulerHiddenHalo, mat.rulerHidden, mat.rulerHalo, mat.ruler];
+        ? [set.hiddenSelectedHalo, set.hiddenSelected, set.selectedHalo, set.selected]
+        : [set.hiddenHalo, set.hidden, set.halo, set.line];
       parts.forEach((material, i) => {
         const line = new LineSegments2(geometry, material);
         if (material.dashed) line.computeLineDistances();
@@ -1130,9 +1138,11 @@ export function createView(canvas) {
     camera.updateMatrixWorld(true);
     // The hidden part of a ruler keeps dashes about 7 pixels long at the center of the view.
     const dash = wpp(cam.target) * 7;
-    for (const key of ['rulerHidden', 'rulerHiddenHalo', 'rulerHiddenSelected', 'rulerHiddenSelectedHalo']) {
-      mat[key].dashSize = dash;
-      mat[key].gapSize = dash * 0.75;
+    for (const set of Object.values(rulerSets)) {
+      for (const key of ['hidden', 'hiddenHalo', 'hiddenSelected', 'hiddenSelectedHalo']) {
+        set[key].dashSize = dash;
+        set[key].gapSize = dash * 0.75;
+      }
     }
   }
 

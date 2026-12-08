@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push and pull faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, align and repeat objects, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
-and offset outlines on faces, look inside with a section view, measure distances and sizes with a ruler, check what would not print, import STEP and SVG, then
+and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -64,7 +64,7 @@ Entry point: `tools/panphy3d.html`.
 - **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app.js` list a
   drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
   are both built from them.
-- **Measurements are not part of the model.** The Ruler's measurements (`state.rulers`) stay
+- **Measurements are not part of the model.** The Measurement tool's measurements (`state.rulers`) stay
   until deleted, but Undo does not step through them and files do not carry them; New model and
   opening a file clear them. An end keeps the point it snapped to, so it does not follow the
   model as it changes.
@@ -195,7 +195,7 @@ Entry point: `tools/panphy3d.html`.
   more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
   on another object's flat top, and overhangs too short to matter. They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
-- The Ruler (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
+- The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
   reads from the display mesh, then to edges and faces, those of the object under the pointer
   first. From a flat face it reads straight across (`across`): an end on a parallel face, or close
