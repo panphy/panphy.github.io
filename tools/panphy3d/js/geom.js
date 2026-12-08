@@ -219,6 +219,27 @@ export function movedProfile(f, [du, dv], k = 1) {
   return { ...f, cx: f.cx * k + du, cy: f.cy * k + dv };
 }
 
+// A profile reflected in its plane: (u, v) goes to (su u + tu, sv v + tv), where one of su and sv
+// is -1 and the other 1. Outlines are turned back round to run the same way as before, arcs bulge
+// to their mirrored side, and lettering lies along its mirrored line but still reads the right way.
+export function mirroredProfile(f, su, sv, [tu, tv]) {
+  const at = ([u, v]) => [su * u + tu, sv * v + tv];
+  if (f.kind === 'shape') {
+    const loop = (sides) => sides.map((s) => (s.length === 2 ? at(s) : [...at(s), ...at(s.slice(2)), ...at(s.slice(4))]));
+    return { ...f, parts: f.parts.map((part) => ({ outer: loop(part.outer), holes: part.holes.map(loop) })) };
+  }
+  if (f.kind === 'combo') return { ...f, parts: f.parts.map((part) => ({ ...part, profile: mirroredProfile(part.profile, su, sv, [tu, tv]) })) };
+  if (f.pts) {
+    const flipped = { pts: f.pts.map(at), runs: f.runs || [], bulges: f.bulges ? f.bulges.map((b) => -b || 0) : [] };
+    if (f.kind !== 'poly' && f.kind !== 'free') return { ...f, pts: flipped.pts, ...(f.bulges ? { bulges: flipped.bulges } : {}) };
+    const back = reversedLoop(flipped);
+    return { ...f, pts: back.pts, ...(f.runs ? { runs: back.runs } : {}), ...(f.bulges ? { bulges: back.bulges } : {}) };
+  }
+  const [cx, cy] = at([f.cx, f.cy]);
+  if (f.kind === 'text') return { ...f, cx, cy, angle: -(f.angle || 0) + 0 };
+  return { ...f, cx, cy };
+}
+
 // A profile scaled by k about a point: its sizes with it, but not the thickness of a wall.
 export function scaledProfile(f, k, [au, av]) {
   const at = ([u, v]) => [au + (u - au) * k, av + (v - av) * k];
