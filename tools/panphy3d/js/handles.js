@@ -45,6 +45,15 @@ function knobObject(color, radius = KNOB, hollow = false) {
 // as the section's frame does. SLIDE_LENGTH is the reach of each arrow's tip from the dot, in pixels.
 const SLIDE = { dot: 2.6, gap: 5.6, shaft: 14, shaftRadius: 1.1, head: 9, headRadius: 3.8 };
 export const SLIDE_LENGTH = SLIDE.gap + SLIDE.shaft + SLIDE.head;
+// Which of the corners of a plane a grip sits on: the one nearest the eye, so it stays on the
+// side toward the viewer as the view turns. It stays on the corner it was on (index current)
+// where that corner is as near as the nearest, as when the eye is level with the middle.
+export function nearestCorner(corners, eye, current = -1) {
+  const far = corners.map((p) => p.distanceTo(eye));
+  const best = far.indexOf(Math.min(...far));
+  return current >= 0 && current < corners.length && far[current] - far[best] <= 1e-6 * far[best] ? current : best;
+}
+
 export function slideObject(color) {
   const group = new THREE.Group();
   const paint = material(color);
@@ -107,8 +116,8 @@ export function createHandles(view) {
   //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
   //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
   //        is hidden while it is too near one before it in the list to tell them apart, or
-  //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, at whichever
-  //        of the origins is furthest left on the screen (a corner of a plane that slides)
+  //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, on whichever
+  //        of the origins (the corners of a plane that slides) is nearest the viewer
   function set(list) {
     const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot)
       && item.radius === next.radius && Boolean(item.hollow) === Boolean(next.hollow);
@@ -126,7 +135,7 @@ export function createHandles(view) {
     }
     items = list.map((item, i) => {
       const object = kept ? items[i].object : item.kind === 'slide' ? slideObject(item.color) : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
-      if (item.kind === 'slide') item.origin = leftmost(item.origins);
+      if (item.kind === 'slide') placeSlide(item);
       if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
       return { ...item, object };
@@ -147,7 +156,12 @@ export function createHandles(view) {
     }
   }
 
-  const leftmost = (points) => points.reduce((a, b) => (view.toScreen(b).x < view.toScreen(a).x ? b : a));
+  const slideCorner = new Map(); // grip id -> the corner it is on, kept as the handles are set again
+  function placeSlide(item) {
+    const corner = nearestCorner(item.origins, view.camera.position, slideCorner.has(item.id) ? slideCorner.get(item.id) : -1);
+    slideCorner.set(item.id, corner);
+    item.origin = item.origins[corner];
+  }
 
   // While one handle is dragged the others hide.
   function setActive(id) {
@@ -164,7 +178,7 @@ export function createHandles(view) {
   view.onBeforeRender(() => {
     crowd();
     for (const item of items) {
-      if (item.kind === 'slide') item.origin = leftmost(item.origins);
+      if (item.kind === 'slide') placeSlide(item);
       const active = activeId === item.id;
       const scale = view.wpp(item.origin);
       item.object.visible = active || (activeId == null && !item.hidden);
