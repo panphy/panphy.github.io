@@ -207,7 +207,9 @@ button, input, select { font: inherit; color: inherit; }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
 .ruler-snap { background: transparent; border: 2.5px solid var(--p3-ruler); box-shadow: 0 0 0 1.5px var(--p3-ruler-halo); left: -8px; top: -8px; width: 16px; height: 16px; }
 .ruler-snap[data-kind="face"], .ruler-snap[data-kind="bed"] { left: -5px; top: -5px; width: 10px; height: 10px; }
-.dim.ruler-label { position: absolute; left: 0; top: 0; border-color: var(--p3-ruler); box-shadow: var(--shadow-1); cursor: default; }
+.dim.ruler-label { position: absolute; left: 0; top: 0; min-height: 28px; padding: 4px 10px; gap: 4px; border-color: var(--p3-ruler); box-shadow: var(--shadow-1); cursor: default; }
+.dim.ruler-label .dim-value { font-size: 0.8rem; }
+.dim.ruler-label .dim-unit { font-size: 0.68rem; }
 .dim.ruler-label:hover { border-color: var(--p3-ruler); }
 /* The selected measurement: a filled length and ends big enough to grab. */
 .dim.ruler-label.is-selected { background: var(--p3-ruler); color: var(--p3-ruler-halo); }
