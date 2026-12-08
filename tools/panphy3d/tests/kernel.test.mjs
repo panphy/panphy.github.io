@@ -190,6 +190,28 @@ kernelTest('a curved face measures its diameter, or its radius when it is part o
   const rim = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] });
   const soft = await run('fillet', { key: rim.key, edges: [...Array(rim.edgeGroups.length / 2).keys()].filter((e) => rim.edgeFaces[e * 2 + 1] >= 0), radius: 3 });
   assert.ok((await sizes(soft)).includes('radius 3.000'));
+  // Given a point on the face, the center of the round through it: on a cylinder's axis level
+  // with the point, and in the middle of a ring's tube beside it.
+  const centerAt = async (mesh, p) => {
+    for (let face = 0; face < mesh.facePlanar.length; face++) {
+      const size = !mesh.facePlanar[face] && await run('faceSize', { key: mesh.key, face, p });
+      if (size && size.center) return size.center;
+    }
+    return null;
+  };
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 10 }, steps: [] });
+  const [cx, cy] = [(post.bbox[0] + post.bbox[3]) / 2, (post.bbox[1] + post.bbox[4]) / 2];
+  const onPost = await centerAt(post, [cx + 10, cy, post.bbox[2] + 4]);
+  const near = (got, want) => assert.ok(Math.abs(got - want) < 1e-3, `${got} is not ${want}`);
+  [cx, cy, post.bbox[2] + 4].forEach((value, i) => near(onPost[i], value));
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 12 }, steps: [] });
+  const middle = [0, 1, 2].map((i) => (ball.bbox[i] + ball.bbox[i + 3]) / 2);
+  const inBall = await centerAt(ball, [middle[0] + 6, middle[1], middle[2]]);
+  middle.forEach((value, i) => near(inBall[i], value));
+  const ring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 6 }, steps: [] });
+  const [rx, ry, rz] = [(ring.bbox[0] + ring.bbox[3]) / 2, (ring.bbox[1] + ring.bbox[4]) / 2, (ring.bbox[2] + ring.bbox[5]) / 2];
+  const inTube = await centerAt(ring, [rx + 18, ry, rz]);
+  [rx + 15, ry, rz].forEach((value, i) => near(inTube[i], value));
 });
 
 kernelTest('a ruler snaps to corners, the middles of straight edges and the centers of round ones', async () => {
