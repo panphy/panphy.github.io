@@ -188,7 +188,7 @@ Entry point: `tools/panphy3d.html`.
 - Section view is the view's alone (`setSection` in `js/view.js`): a clipping plane, with each
   solid closed off by a sheet drawn where the stencil buffer shows the cut looking into it.
   The half that is cut away is drawn again as a faint shell with its edges, clipped the other way.
-  Dragging its dashed frame (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app.js`) moves the cut along its axis.
+  Dragging its dashed frame, or the grip on the frame's top edge, (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app.js`) moves the cut along its axis.
 - Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
   more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
   on another object's flat top, and overhangs too short to matter. They are hatched in gray
