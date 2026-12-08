@@ -91,7 +91,7 @@ test('scale line and ruler accept a drag or a click on each end', () => {
     run('handleRulerToggle()');
     assert.equal(c.rulerButton['aria-pressed'], 'true'); assert.equal(c.modeCancelButton.textContent, 'Done');
     run("startLineDraw('ruler', {x: 0, y: 0}); updateLineDraw('ruler', {x: 30, y: 40}); endLineDraw('ruler')");
-    assert.equal(c.rulerMode, true); assert.ok(message.startsWith('Length: 25 cm.'));
+    assert.equal(c.rulerMode, true); assert.equal(message, 'Length: 25 cm');
     assert.equal(c.calibrationEnd.x, 110);
     // A right-click abandons a part-drawn line; the finished ruler stays, also after the tool is put away.
     run("startLineDraw('ruler', {x: 200, y: 200}); endLineDraw('ruler')");
@@ -100,7 +100,7 @@ test('scale line and ruler accept a drag or a click on each end', () => {
     assert.equal(c.lineAnchored, false); assert.equal(c.rulerStart, null); assert.equal(c.rulers.length, 1);
     // A click on a finished ruler selects it instead of starting a new one.
     run("startLineDraw('ruler', {x: 15, y: 21}); endLineDraw('ruler')");
-    assert.equal(c.selectedRuler, 0); assert.equal(c.lineAnchored, false); assert.ok(message.startsWith('Selected ruler: 25 cm.'));
+    assert.equal(c.selectedRuler, 0); assert.equal(c.lineAnchored, false); assert.equal(message, 'Selected ruler: 25 cm');
     run('cancelPickMode()');
     assert.equal(c.rulerMode, false); assert.equal(c.rulers.length, 1); assert.equal(c.selectedRuler, null); assert.equal(c.calibrationStart.x, 10);
     assert.equal(run('findRulerAt(100, 100, 10)'), -1);
@@ -114,7 +114,7 @@ test('scale line and ruler accept a drag or a click on each end', () => {
     run('cancelProtractorDraw()');
     assert.equal(c.protractorPoints.length, 0); assert.equal(c.protractors.length, 0);
     run('placeProtractorPoint({x: 100, y: 0}); placeProtractorPoint({x: 0, y: 0}); placeProtractorPoint({x: 50, y: 50})');
-    assert.equal(c.protractors.length, 1); assert.ok(message.startsWith('Angle: 45.0°.'));
+    assert.equal(c.protractors.length, 1); assert.equal(message, 'Angle: 45.0°');
     assert.equal(run('protractorText({a: {x: 0, y: 5}, vertex: {x: 0, y: 0}, b: {x: 0, y: -5}})'), '180.0°');
     // A click on an arm selects it; it stays after the tool is put away.
     run('placeProtractorPoint({x: 60, y: 2})');

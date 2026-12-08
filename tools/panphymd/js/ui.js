@@ -907,9 +907,7 @@ export function updateDirtyIndicator(indicator, dirty) {
   // The status bar repeats the dot in words.
   const saveStatus = document.getElementById('saveStatus');
   if (!saveStatus) return;
-  const input = document.getElementById('markdownInput');
-  const hasContent = Boolean(input && input.value.trim());
-  saveStatus.textContent = dirty ? 'Unsaved changes' : (hasContent ? 'No unsaved changes' : '');
+  saveStatus.textContent = dirty ? 'Unsaved changes' : '';
   saveStatus.classList.toggle('is-dirty', dirty);
 }
 

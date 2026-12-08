@@ -4657,8 +4657,8 @@ function showCut() {
 
 // What to do next for a cut along a line.
 function cutPrompt() {
-  if (!cutFace()) return 'Tap a flat face of the object to draw the line on.';
-  return state.cut.line ? 'Drag the line to move it, or an end to turn it.' : 'Drag across the face to draw the line.';
+  if (!cutFace()) return 'Tap a flat face to draw the line on';
+  return state.cut.line ? '' : 'Drag across the face to draw the line';
 }
 
 function applyCut() {
@@ -5623,54 +5623,52 @@ function renderInspector() {
 
 // ---------- Toolbar, shapes rail and status ----------
 
+// Status-bar text: the next tap an action is waiting for, or what is selected. Empty otherwise.
 function hintText() {
   if (!state.ready) return '';
   if (state.busy) return 'Working…';
   // On an upright board the drawing tools draw on the board alone.
-  return state.upright ? toolHint().replace('on the bed or on a flat face', 'on the board') : toolHint();
+  return state.upright ? toolHint().replace('on the bed or a flat face', 'on the board') : toolHint();
 }
 
 function toolHint() {
   const s = state.sel;
   switch (state.tool) {
-    case 'rect': return 'Drag on the bed or on a flat face to draw a rectangle.';
-    case 'circle': return 'Drag out from the center, on the bed or on a flat face, to draw a circle.';
-    case 'ellipse': return 'Drag out from the center to a corner, on the bed or on a flat face, to draw an ellipse.';
+    case 'rect': return 'Drag on the bed or a flat face';
+    case 'circle': return 'Drag out from the center';
+    case 'ellipse': return 'Drag from the center to a corner';
     case 'poly':
-      if (!state.poly) return 'Tap to place each corner, on the bed or on a flat face.';
-      return state.poly.pts.length >= 3 ? 'Tap the first or last corner again to close the shape. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
-    case 'free': return state.poly ? 'Draw on from the last point, or tap a corner. End on the first point to close the shape.' : 'Draw the outline a section at a time. Hold still at the end of a section to make it a line or an arc.';
+      if (!state.poly) return 'Tap each corner on the bed or a flat face';
+      return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
+    case 'free': return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the outline on the bed or a flat face';
     case 'revolve':
-      if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis: from the axis for a cylinder, clear of it for a tube.';
-      if (state.revolve.shape === 'circle') return 'Drag out from the center: on the axis for a ball, beside it for a ring.';
-      if (state.revolve.shape === 'ellipse') return 'Drag out from the center to a corner: on the axis for an egg, beside it for a ring.';
+      if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis';
+      if (state.revolve.shape === 'circle') return 'Drag out from the center';
+      if (state.revolve.shape === 'ellipse') return 'Drag from the center to a corner';
       if (state.revolve.shape === 'poly') {
-        if (!state.poly) return 'Beside the axis, tap each corner of half the outline.';
-        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish the drawing, or tap Revolve. Drag a side to bend it.' : 'Tap the next corner. Drag a side to bend it into an arc.';
+        if (!state.poly) return 'Tap each corner of half the outline';
+        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish' : 'Tap the next corner';
       }
-      if (state.poly && state.poly.pts.length >= 2) return 'Draw or tap on from the last point. Tap it again to finish the drawing, or tap Revolve.';
-      return state.poly ? 'Draw on from the point, or tap the next corner.' : 'Beside the axis, draw half the outline a section at a time, or tap its corners. Hold still at the end of a section to make it a line or an arc.';
-    case 'pick-hollow': return 'Tap the face to leave open.';
-    case 'pick-offset': return 'Tap the flat face to offset.';
+      if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
+      return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
+    case 'pick-hollow': return 'Tap the face to leave open';
+    case 'pick-offset': return 'Tap the flat face to offset';
     case 'ruler':
-      if (state.ruler && !state.ruler.b) return 'Tap the second point.';
-      return 'Drag, or tap two points, to measure between them. Tap a round edge or curved face for its size.';
+      if (state.ruler && !state.ruler.b) return 'Tap the second point';
+      return 'Tap two points to measure';
     default:
   }
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
-  if (s.type === 'bodies') return `${s.ids.length} objects selected: Merge, Subtract or Intersect makes one of them.`;
-  if (s.type === 'sketches') {
-    return `${s.ids.length} drawings selected: Merge, Subtract or Intersect makes one of them${loftPair() ? ', and Loft makes a solid from the first to the second' : ''}.`;
-  }
-  if (s.type === 'face') return s.planar ? 'Face: drag the arrow to push or pull it.' : 'Curved face';
-  if (s.type === 'edges') return `${s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`}: drag the arrow to round ${s.edges.length === 1 ? 'it' : 'them'}.`;
+  if (s.type === 'bodies') return `${s.ids.length} objects selected`;
+  if (s.type === 'sketches') return `${s.ids.length} drawings selected`;
+  if (s.type === 'face') return s.planar ? 'Flat face' : 'Curved face';
+  if (s.type === 'edges') return s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`;
   if (s.type === 'sketch') {
     const k = activeSketch();
     if (!k) return '';
-    if (s.part != null) return 'Shape in a combined drawing: drag it to move it, or tap it again to let it go.';
-    const make = k.axis ? 'tap Revolve to turn it into a solid' : 'drag the arrow to pull it into a solid';
-    return k.profile.kind === 'combo' ? `Combined drawing: ${make}, or tap one of its shapes to size or move it.` : `Drawing${k.axis ? ' beside the axis' : ''}: ${make}.`;
+    if (s.part != null) return 'Shape in a combined drawing';
+    return k.profile.kind === 'combo' ? 'Combined drawing' : `Drawing${k.axis ? ' beside the axis' : ''}`;
   }
   return '';
 }

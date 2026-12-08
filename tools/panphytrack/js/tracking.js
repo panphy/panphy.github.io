@@ -103,7 +103,7 @@ async function startAutoTrack(canvasX, canvasY) {
 	state.trackRun = { token, count: 1, box: { x: fromWork(center.x, scale), y: fromWork(center.y, scale), half: half / scale } };
 	messageBar.classList.add('is-mode');
 	autoStopButton.hidden = false;
-	setMessage('Auto-tracking... Press Stop, or any key, to stop.');
+	setMessage('Auto-tracking…');
 	renderPointRows();
 	replotCurrentView();
 	showTrackFrame();

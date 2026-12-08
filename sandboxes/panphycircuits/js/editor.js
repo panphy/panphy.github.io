@@ -95,7 +95,7 @@
       ed.wiring = { from, pts: [], mode, cursor: { x: p.x, y: p.y }, start: { x: e.clientX, y: e.clientY }, snapshot: ed.pendingSnapshot || null };
       ed.pendingSnapshot = null;
       app.renderer.renderTerminals();
-      app.setHint('Click another terminal to finish, or click a wire to join it with a junction. Click empty space to add a bend · double-click to end at a free point · Backspace removes a bend · Esc cancels.');
+      app.setHint('Click a terminal or wire to finish');
       host.classList.add('is-wiring');
       drawWirePreview();
     }

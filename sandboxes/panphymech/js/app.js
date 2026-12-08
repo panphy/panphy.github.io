@@ -351,7 +351,7 @@
   app.setMultiMode = function setMultiMode(on) {
     app.multiMode = on;
     app.ui.syncToolbar();
-    app.setHint(on ? 'Select several: click objects or drag a box round them to add them. Drag any selected object to move them all. Two fingers pan.' : app.editor.HINTS.select);
+    app.setHint(on ? 'Selecting several' : app.editor.HINTS.select);
   };
 
   // Add what a selection box caught (S.boxContents) to the selection. Fixed connector ends
@@ -631,7 +631,7 @@
     ((ex.track && ex.track.hide) || []).forEach((q) => app.graph.hidden.add(q));
     ensureGroup();
     app.ui.renderGraphControls();
-    app.setHint(`${ex.title}: press Play.`);
+    app.setHint('');
   };
 
   // ---------- Running ----------

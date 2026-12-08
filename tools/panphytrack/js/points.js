@@ -34,7 +34,7 @@ function undoPoint() {
 	state.redoHistory.push(state.frameData.map(p => ({ ...p })));
 	state.frameData = state.undoHistory.pop();
 	refreshPoints();
-	setMessage('Undone. Redo brings this change back.');
+	setMessage('Undone.');
 }
 
 function redoPoint() {
@@ -99,8 +99,8 @@ function selectMark(point) {
 	// The graph shows which point belongs to the mark.
 	refreshGraphSelection();
 	setMessage(point
-		? `Selected mark: ${getAnalysisTime(point.playbackTime).toFixed(4)} s. Use the cross beside it, or Delete, to remove it.`
-		: 'Nothing here. Click a cross, a ruler or a protractor to select it, or use the Table for overlapping marks.');
+		? `Selected mark: ${getAnalysisTime(point.playbackTime).toFixed(4)} s`
+		: 'Nothing here');
 }
 
 function deleteMark(playbackTime) {
@@ -119,9 +119,9 @@ function setTrackingMode(mode) {
 	state.autoTrackOn = mode === 'auto';
 	setSelectMarksMode(mode === 'edit');
 	const messages = {
-		manual: 'Manual: click the object in each frame.',
-		auto: 'Auto: click the object to track it across frames.',
-		edit: 'Edit: select a cross, a ruler or a protractor to delete it. Use the Table for overlapping marks.'
+		manual: 'Click the object in each frame',
+		auto: 'Click the object to track it',
+		edit: 'Click a cross, ruler or protractor to select it'
 	};
 	setMessage(messages[mode]);
 }

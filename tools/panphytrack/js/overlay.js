@@ -144,7 +144,7 @@ function selectProtractor(index) {
 	if (state.selectedProtractor !== null) {
 		state.selectedMarkTime = null;
 		state.selectedRuler = null;
-		setMessage(`Selected protractor: ${protractorText(state.protractors[index])}. Use the cross beside it, or Delete, to remove it.`);
+		setMessage(`Selected protractor: ${protractorText(state.protractors[index])}`);
 	}
 	updateStatusBar();
 	drawFrame();
@@ -172,9 +172,9 @@ function clearProtractors() {
 }
 
 const PROTRACTOR_PROMPTS = [
-	'Protractor: click the end of one arm, then the vertex, then the end of the other arm.',
-	'First arm set. Now click the vertex of the angle.',
-	'Vertex set. Now click the end of the other arm.'
+	'Click the end of one arm',
+	'Click the vertex',
+	'Click the end of the other arm'
 ];
 
 // Each click places the next point; a first click on a finished protractor selects it instead.
@@ -200,7 +200,7 @@ function placeProtractorPoint(p, hitRadius = 10 * getVisualScale()) {
 	state.protractors.push({ a, vertex, b });
 	updateStatusBar();
 	drawOverlay();
-	setMessage(`Angle: ${protractorText({ a, vertex, b })}. Measure again, or choose Done.`);
+	setMessage(`Angle: ${protractorText({ a, vertex, b })}`);
 }
 
 function cancelProtractorDraw() {
@@ -253,7 +253,7 @@ function selectRuler(index) {
 	if (state.selectedRuler !== null) {
 		state.selectedMarkTime = null;
 		state.selectedProtractor = null;
-		setMessage(`Selected ruler: ${rulerText(state.rulers[index])}. Use the cross beside it, or Delete, to remove it.`);
+		setMessage(`Selected ruler: ${rulerText(state.rulers[index])}`);
 	}
 	updateStatusBar();
 	drawFrame();
@@ -594,14 +594,14 @@ function endLineDraw(tool, hitRadius = 10 * getVisualScale()) {
 		if (hit >= 0) {
 			setLine(tool, null, null);
 			selectRuler(hit === state.selectedRuler ? -1 : hit);
-			if (state.selectedRuler === null) setMessage('Ruler: drag along a length, or click one end and then the other.');
+			if (state.selectedRuler === null) setMessage('Drag along a length, or click each end');
 			return;
 		}
 		if (tool === 'ruler') state.selectedRuler = null;
 		state.lineAnchored = true;
 		setLine(tool, start, start);
 		drawOverlay();
-		setMessage("First end set. Click the other end.");
+		setMessage('Click the other end');
 		return;
 	}
 	state.lineAnchored = false;
@@ -611,7 +611,7 @@ function endLineDraw(tool, hitRadius = 10 * getVisualScale()) {
 		setLine(tool, null, null);
 		updateStatusBar();
 		drawOverlay();
-		setMessage(`Length: ${formatNumber(pxLen * state.scaleFactor)} ${unitLabel()}.${isCalibrated() ? '' : ' Set the scale to measure in real units.'} Measure again, or choose Done.`);
+		setMessage(`Length: ${formatNumber(pxLen * state.scaleFactor)} ${unitLabel()}`);
 		return;
 	}
 	state.calibrationMode = false;
@@ -654,7 +654,7 @@ function handleCalibrationStart() {
 	state.lineAnchored = false;
 	overlayCanvas.style.pointerEvents = "auto";
 	drawOverlay();
-	showPickMode("Drag along something of known length, such as a meter rule, or click one end and then the other.");
+	showPickMode('Drag along a known length, or click each end');
 }
 
 function handleProtractorToggle() {
@@ -688,7 +688,7 @@ function handleRulerToggle() {
 	state.lineAnchored = false;
 	overlayCanvas.style.pointerEvents = "auto";
 	drawOverlay();
-	showPickMode(`Ruler: drag along a length, or click one end and then the other.${isCalibrated() ? '' : ' Lengths are in pixels until you set the scale.'}`);
+	showPickMode('Drag along a length, or click each end');
 }
 
 function initializeOverlay() {
@@ -775,7 +775,7 @@ function initializeOverlay() {
 		if (!tool || (!state.isDrawingLine && !state.lineAnchored)) return;
 		event.preventDefault();
 		cancelLineDraw(tool);
-		setMessage(tool === 'ruler' ? 'Line canceled. Drag along a length, or click one end and then the other.' : 'Line canceled. Drag along the known length, or click one end and then the other.');
+		setMessage(tool === 'ruler' ? 'Line canceled. Drag along a length, or click each end' : 'Line canceled. Drag along a known length, or click each end');
 	});
 
 	stageDeleteButton.addEventListener('click', () => {
@@ -845,7 +845,7 @@ function initializeOverlay() {
 		state.originGuide = null;
 		overlayCanvas.style.pointerEvents = "auto";
 		drawOverlay();
-		showPickMode("Click where x and y should be zero. On a touch screen, slide to the spot and let go.");
+		showPickMode('Click where x and y should be zero');
 	});
 
 	hideCrossesToggle.addEventListener('click', toggleCrossesVisibility);
