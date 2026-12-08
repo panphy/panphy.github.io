@@ -296,7 +296,7 @@ async function loft() {
   await capture('loft');
 }
 
-// The reference: the Ruler from the center of a post's top to a corner of a box beside it.
+// The reference: the Measurement tool from the center of a post's top to a corner of a box beside it.
 async function measure() {
   await open();
   await press('#btn-hide-intro');

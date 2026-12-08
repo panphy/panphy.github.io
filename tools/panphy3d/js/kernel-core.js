@@ -13,7 +13,6 @@ const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
-const THIN_WALL = 0.05; // millimeters: walls thinner than any asked for, to tell whether a solid can be hollowed at all
 
 const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
@@ -784,7 +783,7 @@ export function createKernel(r, { font } = {}) {
       if (String(face.geomType) !== 'PLANE') continue;
       if (Math.abs(dot(unit(tuple(face.normalAt())), n)) < 1 - 1e-9) continue;
       const gap = dot(sub(tuple(face.center), plane.o), n);
-      if (Math.abs(gap) < ON_FACE && (!best || Math.abs(gap) < Math.abs(best))) best = gap;
+      if (Math.abs(gap) < ON_FACE && (best === null || Math.abs(gap) < Math.abs(best))) best = gap;
     }
     return best ? { ...plane, o: add(plane.o, mul(n, best)) } : plane;
   }
@@ -900,14 +899,17 @@ export function createKernel(r, { font } = {}) {
   }
 
   // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
-  // open. Some solids cannot be hollowed however thin the walls (text, a ball): walls far thinner
-  // tell those (NO_HOLLOW) from walls that are too thick, unless the face is known to open.
-  function hollowed(key, face, wall, open) {
+  // open. Only faces found to open (canHollow) are asked for, so a failure is walls too thick.
+  function hollowed(key, face, wall) {
     const base = get(key).clone();
-    if (!base.faces[face]) throw new Error('NO_FACE');
-    const out = shelled(base, face, wall);
-    if (out) return out;
-    throw new Error(open || hollowable(base, face, Math.min(wall / 4, THIN_WALL)) ? 'FAILED' : 'NO_HOLLOW');
+    try {
+      if (!base.faces[face]) throw new Error('NO_FACE');
+      const out = shelled(base, face, wall);
+      if (out) return out;
+      throw new Error('FAILED');
+    } finally {
+      base.delete();
+    }
   }
 
   // Whether shelled makes walls of this thickness; the walls themselves are let go.
@@ -2018,24 +2020,27 @@ export function createKernel(r, { font } = {}) {
       if (!target) return { result: null };
       const kind = String(target.geomType);
       const surface = new (r.getOC().BRepAdaptor_Surface)(target.wrapped, true);
+      // OpenCascade values made along the way, deleted at the end.
+      const made = [];
+      const keep = (value) => (made.push(value), value);
       try {
         const whole = (from, to) => to - from > 2 * Math.PI - 1e-6;
         const xyz = (g) => [g.X(), g.Y(), g.Z()];
         // The point of an axis nearest p.
         const nearAxis = (axis) => {
-          const o = xyz(axis.Location());
-          const d = xyz(axis.Direction());
+          const o = xyz(keep(axis.Location()));
+          const d = xyz(keep(axis.Direction()));
           return add(o, mul(d, dot(sub(p, o), d)));
         };
         const size = (round, radius, center) => ({ result: { ...(round ? { kind: 'diameter', value: radius * 2 } : { kind: 'radius', value: radius }), ...(center ? { center } : {}) } });
         const roundU = whole(surface.FirstUParameter(), surface.LastUParameter());
         if (kind === 'CYLINDRE') {
-          const cylinder = surface.Cylinder();
-          return size(roundU, cylinder.Radius(), p && nearAxis(cylinder.Axis()));
+          const cylinder = keep(surface.Cylinder());
+          return size(roundU, cylinder.Radius(), p && nearAxis(keep(cylinder.Axis())));
         }
         if (kind === 'SPHERE') {
-          const sphere = surface.Sphere();
-          return size(roundU, sphere.Radius(), p && xyz(sphere.Location()));
+          const sphere = keep(surface.Sphere());
+          return size(roundU, sphere.Radius(), p && xyz(keep(sphere.Location())));
         }
         if (kind === 'TORUS') {
           const tube = circleThrough(...[0.15, 0.5, 0.85].map((v) => tuple(target.pointOnSurface(0.5, v))));
@@ -2053,6 +2058,7 @@ export function createKernel(r, { font } = {}) {
         }
         return { result: null };
       } finally {
+        for (const value of made) value.delete();
         surface.delete();
       }
     },
@@ -2076,10 +2082,9 @@ export function createKernel(r, { font } = {}) {
 
     // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.
     // The page hollows on its second kernel, which it can stop if the walls take too long, and
-    // loads the result into the main one. open: the face is already known to be one that can be
-    // left open, so a failure needs no second try to tell why.
-    hollowBrep({ key, face, wall, open = false }) {
-      const out = hollowed(key, face, wall, open);
+    // loads the result into the main one.
+    hollowBrep({ key, face, wall }) {
+      const out = hollowed(key, face, wall);
       try {
         return { result: out.serialize() };
       } finally {

@@ -485,7 +485,6 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.deepEqual(open.slice().sort(), [false, true, true]);
   const ball = await run('prim', { kind: 'sphere', p: { dia: 20 } });
   assert.equal(await can(ball.key, 0), false);
-  await assert.rejects(run('hollowBrep', { key: ball.key, face: 0, wall: 2 }), /NO_HOLLOW/);
   // The page asks a second kernel, about a copy: its faces keep their numbers.
   const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 40 }, steps: [{ t: [5, 0, -5] }] });
   const cut = await run('bool', { op: 'cut', keys: [box.key, post.key] });
@@ -496,7 +495,7 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.equal(await can(copy, faces), false);
   // The hollow is made on the copy and loaded back as a BREP string.
   const opening = (await answers(copy)).findIndex(Boolean);
-  const [shell] = await run('load', { breps: [await run('hollowBrep', { key: copy, face: opening, wall: 2, open: true })] });
+  const [shell] = await run('load', { breps: [await run('hollowBrep', { key: copy, face: opening, wall: 2 })] });
   assert.ok(shell.volume > 0 && shell.volume < cut.volume * 0.7, `${shell.volume} of ${cut.volume}`);
 });
 
