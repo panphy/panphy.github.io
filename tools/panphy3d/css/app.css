@@ -14,7 +14,7 @@
   --p3-solid: #0B8F7A;
   --p3-new: #0B6B44;
   --p3-ruler: #B5127A;
-  --p3-ruler-angle: #B45309;
+  --p3-ruler-angle: #4D7C0F;
   --p3-ruler-size: #0E7490;
   --p3-ruler-halo: #FFFFFF;
   --appbar-h: 56px;
@@ -37,7 +37,7 @@
   --p3-solid: #2DD4BF;
   --p3-new: var(--good);
   --p3-ruler: #FF6BD2;
-  --p3-ruler-angle: #FBBF24;
+  --p3-ruler-angle: #A3E635;
   --p3-ruler-size: #22D3EE;
   --p3-ruler-halo: #0E1118;
   --paper-minor: rgba(150, 175, 255, 0.03);
@@ -206,7 +206,7 @@ button, input, select { font: inherit; color: inherit; }
 /* The number being dragged, beside its handle. */
 /* The Measurement tool: its ends, the point a tap would snap to, and its values. Each end is
    placed by its center; a snapped point is a ring, a point on a face or the bed a dot. Each kind
-   has its color (--rc): pink for a length, amber for an angle, cyan for a size. */
+   has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .ruler-end, .ruler-label { --rc: var(--p3-ruler); }
 .ruler-end.is-angle, .ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
