@@ -134,7 +134,7 @@
             </div>
           </div>
           <div class="toolbar-end">
-            <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Ruler" title="Ruler: drag, or tap two points, to measure between them; tap a round edge or curved face for its size"></button>
+            <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Ruler" title="Ruler: drag, or tap two points, to measure between them; start on the end of one for the angle between them; tap a round edge or curved face for its size, and again to keep it"></button>
             <button type="button" id="btn-fit" class="tool" data-icon="fit" aria-label="Fit the model in view (F)" title="Fit the model in view (F)"></button>
             <div class="menu-wrap">
               <button type="button" id="btn-settings" class="tool" data-icon="settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"></button>
@@ -158,6 +158,7 @@
             <span class="ruler-end" hidden></span>
             <span class="ruler-end ruler-snap" hidden></span>
             <div id="ruler-label" class="dim ruler-label" hidden></div>
+            <div id="ruler-angle" class="dim ruler-label" hidden></div>
             <div id="ruler-saved"></div>
           </div>
           <output id="value-label" class="value-label ds-readout" hidden></output>

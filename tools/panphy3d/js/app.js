@@ -112,7 +112,7 @@ const state = {
   sel: NONE,
   tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | ruler
   ruler: null, // the measurement being made with the Ruler: { a, b, size } (see rulerTap)
-  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size? } (size: see keepSize)
+  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size?, angle? } (size: see keepSize; angle: see angleOf)
   rulerSel: null, // the id of the measurement selected
   multi: false,
   snap: 1,
@@ -4171,8 +4171,9 @@ function rulerAt(pos, touch) {
   const reach = touch ? 14 : 7;
   const ends = state.tool === 'ruler' ? (touch ? 24 : 12) : 0;
   for (const r of [...shownRulers()].reverse()) {
-    const box = rulerLabels.get(r.id);
-    if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
+    for (const box of [rulerLabels.get(r.id), angleLabels.get(r.id)]) {
+      if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
+    }
   }
   for (const r of [...shownRulers()].reverse()) {
     const p = view.toScreen(V(r.a.p));
@@ -4227,7 +4228,7 @@ function keepSize(r) {
 
 // A finished measurement joins those that stay.
 function keepRuler(r) {
-  state.rulers.push({ id: ++rulerCount, a: r.a, b: r.b });
+  state.rulers.push({ id: ++rulerCount, a: r.a, b: r.b, ...(r.from ? { angle: r.from } : {}) });
   state.ruler = null;
   rulerShown = null;
   showRuler();
@@ -4235,8 +4236,34 @@ function keepRuler(r) {
 
 // A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
 // first shows its size until the second point is tapped.
+// The end of a measurement made under (x, y), to start a new one exactly there: { id, point }, or
+// null. The new one then shows the angle between the two (see angleOf).
+function endUnder(pos, touch) {
+  const reach = touch ? 24 : 12;
+  let best = null;
+  for (const one of shownRulers()) {
+    if (one.size) continue;
+    for (const end of [one.a, one.b]) {
+      const at = view.toScreen(V(shownAt(end)));
+      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+      if (at.behind || d > reach || (best && d >= best.d)) continue;
+      const { spots, misses, on, stale, ...point } = end;
+      best = { d, id: one.id, point: { ...point, p: [...end.p] } };
+    }
+  }
+  return best;
+}
+
 function rulerTap(pos, touch) {
   const r = state.ruler;
+  const from = !r && endUnder(pos, touch);
+  if (from) {
+    state.ruler = { a: from.point, b: null, size: null, from: from.id };
+    rulerShown = null;
+    showRuler();
+    updateChrome();
+    return;
+  }
   // A second tap on a round edge or curved face whose size is showing keeps the size.
   if (r && r.size && r.size.center) {
     const at = view.toScreen(V(r.a.p));
@@ -4270,9 +4297,10 @@ function rulerTap(pos, touch) {
 // A drag measures from where it starts to where it is let go; it starts only on the model, so a
 // drag from the bed or from empty space still looks around.
 function rulerDragGesture(pending) {
-  const a = rulerPoint(pending.start.x, pending.start.y, pending.touch);
-  if (!a || a.kind === 'bed') return null;
-  const r = { a, b: null, size: null };
+  const from = endUnder(pending.start, pending.touch);
+  const a = from ? from.point : rulerPoint(pending.start.x, pending.start.y, pending.touch);
+  if (!a || (a.kind === 'bed' && !from)) return null;
+  const r = { a, b: null, size: null, ...(from ? { from: from.id } : {}) };
   state.ruler = r;
   return {
     type: 'ruler',
@@ -4367,20 +4395,64 @@ function rulerEnds() {
   return end && apart(end, r.a) ? [r.a.p, end.p] : null;
 }
 
+// The angle a measurement started on an end of another makes with it, at that end: { vertex,
+// segments (its arc), mid (the arc's middle), deg }, or null while the two no longer meet there
+// (an end was moved, or the objects under them were). to: where the new line ends.
+function angleOf(fromId, start, to) {
+  const o = savedRuler(fromId);
+  if (!o || o.gone || !to) return null;
+  const { sub, add, mul, dot, len } = G.vec;
+  const vertex = start;
+  const [oa, ob] = [shownAt(o.a), shownAt(o.b)];
+  const slack = 1e-3 * (1 + len(sub(oa, ob)));
+  const other = len(sub(oa, vertex)) < slack ? ob : len(sub(ob, vertex)) < slack ? oa : null;
+  if (!other) return null;
+  const [d1, d2] = [sub(other, vertex), sub(to, vertex)];
+  const [l1, l2] = [len(d1), len(d2)];
+  if (l1 < 1e-6 || l2 < 1e-6) return null;
+  const [u, w] = [mul(d1, 1 / l1), mul(d2, 1 / l2)];
+  const theta = Math.acos(Math.max(-1, Math.min(1, dot(u, w))));
+  const radius = 0.3 * Math.min(l1, l2);
+  const at = (t) => {
+    if (theta < 1e-3) return add(vertex, mul(u, radius));
+    const k1 = Math.sin((1 - t) * theta) / Math.sin(theta);
+    const k2 = Math.sin(t * theta) / Math.sin(theta);
+    return add(vertex, mul(add(mul(u, k1), mul(w, k2)), radius));
+  };
+  // A straight angle has no plane of its own to draw its arc in; its value still shows.
+  const steps = theta > Math.PI - 1e-3 ? 0 : 24;
+  const segments = [];
+  for (let i = 0; i < steps; i++) segments.push(...at(i / steps), ...at((i + 1) / steps));
+  return { vertex, segments, mid: at(0.5), deg: (theta * 180) / Math.PI };
+}
+
+const angleLabel = (angle) => [h('span', { class: 'dim-value' }, `${G.fmt(angle.deg, 1)}°`)];
+
 // A size kept: Ø for a diameter, R for a radius.
 const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, G.fmt(size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm')];
 const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm')];
 
 // Each measurement made has its own two ends and label, kept by its id.
 const rulerLabels = new Map();
+const angleLabels = new Map(); // the angle each measurement started on another's end makes with it
+let liveAngle = null; // the angle of the line being drawn, while it starts on another's end
 const rulerEndEls = new Map();
 
 function showRuler() {
   placeRulerEnds();
   const list = shownRulers().map((r) => ({ ends: [shownAt(r.a), shownAt(r.b)], selected: r.id === state.rulerSel }));
+  for (const one of shownRulers()) {
+    one.shownAngle = one.angle != null ? angleOf(one.angle, shownAt(one.a), shownAt(one.b)) : null;
+    if (one.shownAngle && one.shownAngle.segments.length) list.push({ segments: one.shownAngle.segments, selected: one.id === state.rulerSel });
+  }
   const r = state.ruler;
   const ends = rulerEnds();
   if (ends) list.push({ ends, selected: false });
+  // The angle the line being drawn makes with the one it starts on.
+  liveAngle = r && r.from != null && ends ? angleOf(r.from, ends[0], ends[1]) : null;
+  if (liveAngle && liveAngle.segments.length) list.push({ segments: liveAngle.segments, selected: false });
+  const live = $('ruler-angle');
+  live.replaceChildren(...(liveAngle ? angleLabel(liveAngle) : []));
   view.setRulers(list);
   const label = $('ruler-label');
   if (ends && !r.size) label.replaceChildren(...lengthLabel(ends));
@@ -4389,6 +4461,24 @@ function showRuler() {
   // The labels and ends of the measurements made.
   const root = $('ruler-saved');
   const ids = new Set(state.rulers.map((one) => one.id));
+  for (const [id, el] of angleLabels) {
+    const one = ids.has(id) && savedRuler(id);
+    if (one && one.shownAngle) continue;
+    el.remove();
+    angleLabels.delete(id);
+  }
+  for (const one of state.rulers) {
+    if (!one.shownAngle) continue;
+    if (!angleLabels.has(one.id)) {
+      const el = h('div', { class: 'dim ruler-label' });
+      root.append(el);
+      angleLabels.set(one.id, el);
+    }
+    const el = angleLabels.get(one.id);
+    el.replaceChildren(...angleLabel(one.shownAngle));
+    el.classList.toggle('is-selected', one.id === state.rulerSel);
+    el.classList.toggle('is-stale', Boolean(one.stale));
+  }
   for (const [id, el] of rulerLabels) {
     if (ids.has(id)) continue;
     el.remove();
@@ -4507,6 +4597,12 @@ function placeRuler() {
     label.hidden = !a || !b || a.behind || b.behind;
     if (!label.hidden) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)], taken);
   }
+  for (const one of order) {
+    const el = angleLabels.get(one.id);
+    if (!el) continue;
+    el.hidden = one.gone || !one.shownAngle || rulerLabels.get(one.id).hidden;
+    if (!el.hidden) placeAngleLabel(el, one.shownAngle, taken);
+  }
   const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
   const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
@@ -4515,10 +4611,31 @@ function placeRuler() {
   putRulerEnd(snap, using && rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
   const label = $('ruler-label');
   label.hidden = !label.childNodes.length || !a || a.behind;
+  const live = $('ruler-angle');
+  live.hidden = label.hidden || !using || !liveAngle;
   if (label.hidden) return;
   const ends = rulerEnds();
   if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
   else placeLengthLabel(label, ends, taken);
+  if (!live.hidden) placeAngleLabel(live, liveAngle, taken);
+}
+
+// An angle goes just outside the middle of its arc, keeping clear of the labels already placed.
+function placeAngleLabel(el, angle, taken) {
+  const w = el.offsetWidth;
+  const height = el.offsetHeight;
+  const v = view.toScreen(V(angle.vertex));
+  const m = view.toScreen(V(angle.mid));
+  let [dx, dy] = [m.x - v.x, m.y - v.y];
+  const d = Math.hypot(dx, dy);
+  [dx, dy] = d < 1 ? [0, -1] : [dx / d, dy / d];
+  const gap = 4;
+  const clear = ([x, y]) => !taken.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + height + gap);
+  const reach = 6 + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
+  const at = (out) => [Math.max(8, Math.min(view.size.w - w - 8, m.x + dx * (reach + out) - w / 2)), Math.max(8, Math.min(view.size.h - height - 8, m.y + dy * (reach + out) - height / 2))];
+  const spot = [0, height, 2 * height, 3 * height].map(at).find(clear) || at(0);
+  placeLabel(el, spot[0], spot[1]);
+  taken.push(el.place);
 }
 
 // ---------- Inspector ----------
