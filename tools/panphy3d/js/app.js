@@ -6303,7 +6303,7 @@ function updateChrome() {
   $('btn-hollow').disabled = !canHollow();
   $('btn-offset').disabled = !(ids.length === 1 || state.sel.type === 'face');
   $('btn-dome').disabled = !(ids.length === 1 || state.sel.type === 'face');
-  $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && Boolean(state.sel.dome))));
+  $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
