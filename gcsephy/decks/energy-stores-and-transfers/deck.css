@@ -63,6 +63,12 @@
 .dk-controls button { min-height: 52px; padding: 8px 20px; border: 2px solid var(--ink); background: var(--card); font: 900 24px Arial, sans-serif; box-shadow: 4px 4px 0 rgba(7, 22, 47, .15); }
 .dk-controls button:hover { background: var(--accent); }
 .dk-controls button[aria-pressed="true"] { background: var(--accent); }
+.dk-controls button[data-alt]::before, .dk-controls button[data-alt]::after { display: block; height: 0; overflow: hidden; visibility: hidden; }
+.dk-controls button[data-alt]::before { content: attr(data-label); }
+.dk-controls button[data-alt]::after { content: attr(data-alt); }
+.dk-controls button.dk-icon { display: inline-grid; place-items: center; width: 52px; padding: 0; }
+.dk-controls .dk-icon svg { width: 28px; height: 28px; fill: currentColor; }
+.dk-controls .dk-icon .dk-icon-line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .dk-readout { min-height: 46px; margin: 0; padding: 8px 14px; border-left: 6px solid var(--accent); background: var(--note); font-size: 25px; font-weight: 700; line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) {
   .dk .dk-bar { transition: none; }
@@ -136,6 +142,7 @@
 .dk-controls { flex: none; }
 .dk-readout { flex: none; height: 84px; overflow: hidden; display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
 .case-card .widget .dk-controls button { min-height: 48px; font-size: 22px; padding: 6px 14px; }
+.case-card .widget .dk-controls button.dk-icon { width: 48px; padding: 0; }
 .dk .dk-sky { fill: #e3f1f8; }
 .dk .dk-trunk { fill: #8a5a35; stroke: var(--ink); stroke-width: 2.5; }
 .dk .dk-canopy { fill: #6fae4f; stroke: var(--ink); stroke-width: 3; }
