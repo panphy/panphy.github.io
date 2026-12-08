@@ -2,7 +2,7 @@
 
 A slide deck showing where the recall (AO1) marks were in AQA GCSE Physics (8463) and Combined Science: Trilogy (8464) Higher papers, from November 2020 onwards. It is linked from the Do Now top bar and uses the shared teaching-deck layout (`/gcsephy/decks/assets/`) in the Do Now colours.
 
-The deck shows one course at a time, each counted from its own papers: `?course=physics` (the default) or `?course=trilogy`. The switch is in the top bar, the last choice is remembered, and the Do Now link opens the Trilogy view when "Combined only" is selected there. The Trilogy view leaves out the Separate Physics topics. The repeated-facts slides use both courses' papers, because the shared content is the same; a ring marks a series in which only the other course's paper asked the fact.
+The deck shows one course at a time, each counted from its own papers: `?course=physics` (the default) or `?course=trilogy`. The switch is in the top bar, the last choice is remembered, and the Do Now link opens the Combined view when "Combined only" is selected there. The Combined view leaves out the Separate Physics topics. The repeated-facts slides use both courses' papers, because the shared content is the same; a ring marks a series in which only the other course's paper asked the fact.
 
 Every slide is drawn from the CSV files below when the page loads, so updating the files updates the deck. Nothing of a paper's wording is stored.
 
