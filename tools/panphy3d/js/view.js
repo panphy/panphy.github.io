@@ -1081,14 +1081,15 @@ export function createView(canvas) {
   }
 
   // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
-  // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], the
+  // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], or
+  // [{ segments: [x, y, z, ...], selected }] for an angle's arc, two ends to a segment; the
   // selected one thicker. They are drawn once the model and the bed are: they are transparent.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
   function setRulers(list) {
     clearGroup(rulerRoot);
-    for (const { ends, selected } of list) {
-      const geometry = new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]);
+    for (const { ends, segments, selected } of list) {
+      const geometry = new LineSegmentsGeometry().setPositions(segments || [...ends[0], ...ends[1]]);
       const parts = selected
         ? [mat.rulerHiddenSelectedHalo, mat.rulerHiddenSelected, mat.rulerSelectedHalo, mat.rulerSelected]
         : [mat.rulerHiddenHalo, mat.rulerHidden, mat.rulerHalo, mat.ruler];
