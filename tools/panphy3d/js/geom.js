@@ -1241,12 +1241,9 @@ export const DOME_SECTIONS = 8;
 
 // How far a dome of the given height has risen (or sunk, for a negative height) where its outline
 // is shrunk by s (1 at the rim, 0 at the top), for an outline an average a from its middle: the
-// heights of a sphere's cap, so a round face gets an exact spherical cap. A dome taller than a would
-// be more than half a sphere, wider than its own outline, which copies of the outline shrunk toward
-// the top cannot follow: it is half an ellipsoid instead, which is half a sphere at a height of a.
+// heights of a sphere's cap, so a round face gets an exact spherical cap.
 export function domeRise(a, height, s) {
   const rise = Math.abs(height);
-  if (rise >= a) return height * Math.sqrt(Math.max(0, 1 - s * s));
   const sphere = (a * a + rise * rise) / (2 * rise);
   return Math.sign(height) * (Math.sqrt(Math.max(0, sphere * sphere - s * s * a * a)) - (sphere - rise));
 }
