@@ -1320,6 +1320,20 @@ export function domeTop(mesh, face, n, want = null) {
   return top && { top: add(rim.middle, add(mul(u, top[0]), mul(v, top[1]))), middle: rim.middle, outer: rim.outer };
 }
 
+// Whether a face of a mesh can be domed: it is flat and some point of it sees all of its outline.
+const domeable = new WeakMap();
+export function canDome(mesh, face) {
+  if (!mesh || !mesh.facePlanar[face]) return false;
+  if (!domeable.has(mesh)) domeable.set(mesh, new Map());
+  const known = domeable.get(mesh);
+  if (!known.has(face)) {
+    const start = mesh.faceGroups[face * 2];
+    const ok = mesh.faceGroups[face * 2 + 1] > 0 && Boolean(domeTop(mesh, face, at(mesh.normals, mesh.indices[start])));
+    known.set(face, ok);
+  }
+  return known.get(face);
+}
+
 // The outline of a dome on a flat face of a mesh, drawn while the kernel is too slow to show each
 // height: line segments (as previewRound takes them) for the shrunk copies of the face's outer
 // outline and for lines from its corners up to the top (want, or the one domeTop finds). null

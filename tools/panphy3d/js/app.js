@@ -2257,6 +2257,27 @@ async function checkFace(s, ahead = false) {
   }
 }
 
+// Whether Dome can be offered: the selected flat face can be domed (or is being domed), or with one
+// object, or a curved face of it, selected, one of its faces can.
+function canDome() {
+  const s = state.sel;
+  if (s.type === 'face' && s.planar) return Boolean(s.dome) || G.canDome(payloads.get(s.key), s.face);
+  const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
+  const b = ids.length === 1 && body(ids[0]);
+  const mesh = b && payloads.get(b.key);
+  return Boolean(mesh) && Array.from(mesh.facePlanar, (_, face) => face).some((face) => G.canDome(mesh, face));
+}
+
+// Whether Offset can be offered: the selected face is flat, or with one object, or a curved face of
+// it, selected, it has a flat face.
+function canOffset() {
+  const s = state.sel;
+  if (s.type === 'face' && s.planar) return true;
+  const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
+  const b = ids.length === 1 && body(ids[0]);
+  return Boolean(b && payloads.get(b.key)?.facePlanar.includes(1));
+}
+
 // Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
 // has been found to be one that can be left open.
 function canHollow() {
@@ -2692,9 +2713,11 @@ function targetAt(x, y, touch, additive) {
 
 // The selection of the face of a body that a pick hit.
 // A face picked after another keeps its choice of Pull or Dome, unless dome says which.
+// A face that cannot be domed is pulled.
 function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
   const point = hit.point.toArray();
-  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n, dome };
+  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n,
+    dome: Boolean(dome) && G.canDome(payloads.get(b.key), hit.face) };
 }
 
 function tap(pos, touch, shift, finger = false) {
@@ -2735,6 +2758,7 @@ function tap(pos, touch, shift, finger = false) {
     }
     // A curved face leaves the tool on, for the next tap to choose a flat one.
     if (!hit.planar) return void toast('Only a flat face can be domed. Tap a flat face.');
+    if (!G.canDome(payloads.get(b.key), hit.face)) return void toast('This outline cannot be domed. Tap another face.');
     setTool('select');
     select(faceSel(b, hit, true));
     return undefined;
@@ -2742,9 +2766,14 @@ function tap(pos, touch, shift, finger = false) {
   if (state.tool === 'pick-offset') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
-    setTool('select');
     const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
-    if (!b) return undefined;
+    if (!b) {
+      setTool('select');
+      return undefined;
+    }
+    // A curved face leaves the tool on, for the next tap to choose a flat one.
+    if (!hit.planar) return void toast('Only a flat face can be offset. Tap a flat face.');
+    setTool('select');
     select(faceSel(b, hit));
     openOffsetPad();
     return undefined;
@@ -5957,11 +5986,11 @@ function inspectorCards() {
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
   if (s.type === 'face') {
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'))];
-    const mode = segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
+    const mode = (s.dome || G.canDome(payloads.get(s.key), s.face)) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
       () => state.sel.dome === true, setFaceMode);
     const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
       : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), mode, size)];
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size)];
   }
   if (s.type === 'edges') {
     const setStyle = (chamfer) => {
@@ -6304,8 +6333,8 @@ function updateChrome() {
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
   $('btn-hollow').disabled = !canHollow();
-  $('btn-offset').disabled = !(ids.length === 1 || state.sel.type === 'face');
-  $('btn-dome').disabled = !(ids.length === 1 || state.sel.type === 'face');
+  $('btn-offset').disabled = !canOffset();
+  $('btn-dome').disabled = !canDome();
   $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
   $('btn-round').disabled = !ids.length;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
