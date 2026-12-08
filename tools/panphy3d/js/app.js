@@ -126,6 +126,7 @@ const state = {
   overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
   previewM: null, // the transform shown while objects are dragged
+  previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
   clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
   ready: false
@@ -252,15 +253,27 @@ function keep(mesh) {
 
 const op = async (name, args) => keep(await kernel.call(name, args));
 
+// How each shape that is another moved was made from it: its key -> { from, matrix }. A ruler
+// end follows its object through these, and back again on Undo.
+const keyMoves = new Map();
+const keyMovedTo = new Map(); // the other way: a key -> [{ to, matrix }]
+// The objects cut from each object: its id -> their ids. A ruler end on the part cut away goes with it.
+const pieces = new Map();
+function moved(mesh, from, matrix) {
+  keyMoves.set(mesh.key, { from, matrix: matrix.clone() });
+  keyMovedTo.set(from, [...(keyMovedTo.get(from) || []), { to: mesh.key, matrix: matrix.clone() }]);
+  return mesh;
+}
+
 // A shape moved by a rigid matrix. The kernel only relocates it; its display mesh is the one it
 // already has, moved here, since meshing a curved solid such as a revolve again is slow.
 async function placed(key, matrix) {
   const from = payloads.get(key);
   const steps = stepsFromMatrix(matrix);
-  if (!from || matrix.determinant() < 0) return op('xform', { key, steps });
+  if (!from || matrix.determinant() < 0) return moved(await op('xform', { key, steps }), key, matrix);
   const { key: next, bbox } = await kernel.call('place', { key, steps });
   const e = matrix.elements;
-  const moved = (list, shift) => {
+  const shifted = (list, shift) => {
     const out = new Float32Array(list.length);
     for (let i = 0; i < list.length; i += 3) {
       const [x, y, z] = [list[i], list[i + 1], list[i + 2]];
@@ -270,7 +283,7 @@ async function placed(key, matrix) {
     }
     return out;
   };
-  return keep({ ...from, key: next, bbox, positions: moved(from.positions, true), normals: moved(from.normals, false), edgeLines: moved(from.edgeLines, true) });
+  return moved(keep({ ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true) }), key, matrix);
 }
 
 // Frees every shape that no document in the history still shows.
@@ -1496,10 +1509,20 @@ function transformEach(ids, matrixFor) {
   });
 }
 
+// Objects shown where a drag has them go, and the measurements on them with them.
+function showPreview(ids, matrix) {
+  state.previewM = matrix;
+  state.previewIds = ids;
+  view.previewTransform(ids, matrix);
+  showRuler();
+}
+
 // Objects shown where a drag has them go back to where they are.
 function endPreview() {
   state.previewM = null;
+  state.previewIds = [];
   view.previewTransform([], null);
+  showRuler();
   updateHandles();
 }
 
@@ -1717,7 +1740,9 @@ function scaleBody(id, by) {
     if (!b || !(k > 0)) return;
     failText = 'This object cannot be made that size.';
     const box = meshOf(b).bbox;
-    const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center: [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]] } }] });
+    const center = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]];
+    const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center } }] });
+    moved(mesh, b.key, translation(...center).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(translation(-center[0], -center[1], -center[2])));
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
   });
 }
@@ -2322,6 +2347,7 @@ function cutBody(id, o, n) {
     }
     parts.forEach(keep);
     const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null };
+    pieces.set(id, [...(pieces.get(id) || []), other.id]);
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
     setDoc({ ...doc, bodies: [...doc.bodies, other] });
@@ -3496,8 +3522,7 @@ function bodyDragGesture(hit) {
       at = pos;
       dx = G.snapTo(to.x - from.x, state.snap);
       dy = G.snapTo(to.y - from.y, state.snap);
-      state.previewM = translation(dx, dy, 0);
-      view.previewTransform(ids, state.previewM);
+      showPreview(ids, translation(dx, dy, 0));
       updateHandles();
       setLabel(`${G.fmt(dx)}, ${G.fmt(dy)} mm`, () => ({ x: at.x, y: at.y - 40 }));
     },
@@ -3529,8 +3554,7 @@ function moveGesture(handle, start) {
       const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, dir);
       if (now == null) return;
       d = G.snapTo(now - from, state.snap);
-      state.previewM = translation(dir.x * d, dir.y * d, dir.z * d);
-      view.previewTransform(ids, state.previewM);
+      showPreview(ids, translation(dir.x * d, dir.y * d, dir.z * d));
       updateHandles();
       setLabel(`${G.fmt(d)} mm`);
     },
@@ -3572,8 +3596,7 @@ function rotateGesture(handle, start) {
   };
   const show = () => {
     angle = turnStep((swept * facing * 180) / Math.PI, coarse);
-    state.previewM = turnAbout(center, axis, angle);
-    view.previewTransform(ids, state.previewM);
+    showPreview(ids, turnAbout(center, axis, angle));
     setLabel(`${G.fmt(angle)}°`);
   };
   return {
@@ -3945,6 +3968,119 @@ let rulerCount = 0;
 const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
 const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
 
+// Each end on an object stays on it: end.spots holds where the end is on each shape the object
+// has been, by key. A moved shape takes the place of the end on the shape it was moved from; a
+// reshaped one keeps the end where it was while that is still on its surface. An end with no
+// place on the object as it is now is out of date and shown faintly where it last was; a ruler
+// on an object that is gone is not shown, and comes back with it on Undo.
+function onSurface(mesh, p) {
+  const { positions: at, indices } = mesh;
+  const point = V(p);
+  const tri = new THREE.Triangle();
+  const near = new THREE.Vector3();
+  const reach = 1e-3 + 1e-6 * Math.max(...mesh.bbox.map(Math.abs));
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+    let outside = false;
+    for (let k = 0; k < 3 && !outside; k++) outside = Math.min(at[a + k], at[b + k], at[c + k]) - reach > p[k] || Math.max(at[a + k], at[b + k], at[c + k]) + reach < p[k];
+    if (outside) continue;
+    tri.a.fromArray(at, a);
+    tri.b.fromArray(at, b);
+    tri.c.fromArray(at, c);
+    if (tri.closestPointToPoint(point, near).distanceTo(point) <= reach) return true;
+  }
+  return false;
+}
+
+function spotOn(end, key) {
+  if (end.spots.has(key)) return end.spots.get(key);
+  if (end.misses.has(key)) return null;
+  // Through the moves between shapes, either way (Undo goes back to the shape moved from), to a
+  // shape the end has a place on: m takes a point there to this shape.
+  const seen = new Set([key]);
+  const queue = [{ k: key, m: new THREE.Matrix4() }];
+  for (let i = 0; i < queue.length; i++) {
+    const { k, m } = queue[i];
+    const was = end.spots.get(k);
+    if (was) {
+      const spot = { p: V(was.p).applyMatrix4(m).toArray(), n: was.n && V(was.n).transformDirection(m).toArray() };
+      end.spots.set(key, spot);
+      return spot;
+    }
+    const back = keyMoves.get(k);
+    const ways = [...(back ? [{ k: back.from, m: m.clone().multiply(back.matrix) }] : []),
+      ...(keyMovedTo.get(k) || []).map(({ to, matrix }) => ({ k: to, m: m.clone().multiply(matrix.clone().invert()) }))];
+    for (const way of ways) {
+      if (seen.has(way.k)) continue;
+      seen.add(way.k);
+      queue.push(way);
+    }
+  }
+  const mesh = payloads.get(key);
+  if (mesh && onSurface(mesh, end.p)) {
+    const spot = { p: end.p, n: end.n };
+    end.spots.set(key, spot);
+    return spot;
+  }
+  end.misses.add(key);
+  return null;
+}
+
+// The object an end was put on, then those cut from it, and from them in turn.
+function piecesOf(id) {
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) ids.push(...(pieces.get(ids[i]) || []));
+  return ids.map(body).filter(Boolean);
+}
+
+// Puts each end of the measurements made where it is on its object now: end.on is the object
+// it is on, which is one cut from the object it was put on when it lies on that piece.
+function placeRulerEnds() {
+  for (const r of state.rulers) {
+    r.gone = false;
+    for (const end of [r.a, r.b]) {
+      if (end.bodyId == null) continue;
+      const list = piecesOf(end.bodyId);
+      if (!list.length) {
+        r.gone = true;
+        continue;
+      }
+      if (!end.spots) {
+        end.spots = new Map([[list[0].key, { p: end.p, n: end.n }]]);
+        end.misses = new Set();
+      }
+      const was = end.on;
+      let spot = null;
+      for (const b of list) {
+        spot = spotOn(end, b.key);
+        end.on = b.id;
+        if (spot) break;
+      }
+      // An end on a piece that has been deleted goes with it.
+      if (!spot && was != null && !body(was)) {
+        end.on = was;
+        r.gone = true;
+        continue;
+      }
+      end.stale = !spot;
+      if (!spot) {
+        end.on = list[0].id;
+        continue;
+      }
+      end.p = spot.p;
+      if (spot.n) end.n = spot.n;
+    }
+    r.stale = Boolean(r.a.stale || r.b.stale);
+  }
+}
+
+// Where an end is shown: where it is, or where a drag has its object go.
+function shownAt(end) {
+  if (!state.previewM || end.on == null || !state.previewIds.includes(end.on)) return end.p;
+  return V(end.p).applyMatrix4(state.previewM).toArray();
+}
+const shownRulers = () => state.rulers.filter((r) => !r.gone);
+
 // A point is in sight when nothing of the model lies in front of it. at: where it is on the screen.
 function inSight(p, at) {
   const front = view.pick(at.x, at.y);
@@ -4018,7 +4154,7 @@ function across(fixed, point, touch) {
 // The end of the selected measurement under (x, y), to be dragged: 'a', 'b' or null.
 function rulerEndAt(pos, touch) {
   const r = savedRuler(state.rulerSel);
-  if (!r) return null;
+  if (!r || r.gone) return null;
   const reach = touch ? 24 : 12;
   let best = null;
   for (const end of ['a', 'b']) {
@@ -4034,11 +4170,11 @@ function rulerEndAt(pos, touch) {
 function rulerAt(pos, touch) {
   const reach = touch ? 14 : 7;
   const ends = state.tool === 'ruler' ? (touch ? 24 : 12) : 0;
-  for (const r of [...state.rulers].reverse()) {
+  for (const r of [...shownRulers()].reverse()) {
     const box = rulerLabels.get(r.id);
     if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
   }
-  for (const r of [...state.rulers].reverse()) {
+  for (const r of [...shownRulers()].reverse()) {
     const p = view.toScreen(V(r.a.p));
     const q = view.toScreen(V(r.b.p));
     if (p.behind || q.behind) continue;
@@ -4207,7 +4343,8 @@ const rulerLabels = new Map();
 const rulerEndEls = new Map();
 
 function showRuler() {
-  const list = state.rulers.map((r) => ({ ends: [r.a.p, r.b.p], selected: r.id === state.rulerSel }));
+  placeRulerEnds();
+  const list = shownRulers().map((r) => ({ ends: [shownAt(r.a), shownAt(r.b)], selected: r.id === state.rulerSel }));
   const r = state.ruler;
   const ends = rulerEnds();
   if (ends) list.push({ ends, selected: false });
@@ -4235,9 +4372,16 @@ function showRuler() {
       rulerEndEls.set(one.id, ends2);
     }
     const selected = one.id === state.rulerSel;
-    rulerLabels.get(one.id).replaceChildren(...lengthLabel([one.a.p, one.b.p]));
-    rulerLabels.get(one.id).classList.toggle('is-selected', selected);
-    for (const end of rulerEndEls.get(one.id)) end.classList.toggle('is-selected', selected);
+    const label = rulerLabels.get(one.id);
+    label.replaceChildren(...lengthLabel([shownAt(one.a), shownAt(one.b)]));
+    label.classList.toggle('is-selected', selected);
+    label.classList.toggle('is-stale', one.stale);
+    if (one.stale) label.title = 'The object has changed here: drag the faint end to measure again';
+    else label.removeAttribute('title');
+    rulerEndEls.get(one.id).forEach((el, i) => {
+      el.classList.toggle('is-selected', selected);
+      el.classList.toggle('is-stale', Boolean([one.a, one.b][i].stale));
+    });
   }
   view.invalidate();
 }
@@ -4246,12 +4390,13 @@ function showRuler() {
 function putRulerEnd(el, point) {
   el.hidden = !point;
   if (!point) return null;
-  const at = view.toScreen(V(point.p));
+  const p = V(shownAt(point));
+  const at = view.toScreen(p);
   el.hidden = at.behind;
   el.dataset.kind = point.kind;
   el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
   // An end the model hides is drawn faintly, as the hidden part of its line is.
-  el.classList.toggle('is-hidden', !at.behind && !inSight(V(point.p), at));
+  el.classList.toggle('is-hidden', !at.behind && !state.previewM && !inSight(p, at));
   return at;
 }
 
@@ -4284,10 +4429,10 @@ function placeRuler() {
     const label = rulerLabels.get(one.id);
     if (!label) continue;
     const [first, second] = rulerEndEls.get(one.id);
-    const a = putRulerEnd(first, one.a);
-    const b = putRulerEnd(second, one.b);
+    const a = putRulerEnd(first, !one.gone && one.a);
+    const b = putRulerEnd(second, !one.gone && one.b);
     label.hidden = !a || !b || a.behind || b.behind;
-    if (!label.hidden) placeLengthLabel(label, [one.a.p, one.b.p]);
+    if (!label.hidden) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)]);
   }
   const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
