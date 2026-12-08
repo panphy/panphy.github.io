@@ -27,7 +27,7 @@
   // The deck shows one course at a time: ?course=physics or ?course=trilogy.
   const COURSES = {
     physics: { code: "8463", name: "Physics", full: "GCSE Physics (8463)", papers: "Physics (8463) Higher papers", paperMarks: 100, other: "trilogy" },
-    trilogy: { code: "8464", name: "Trilogy", full: "Combined Science: Trilogy (8464)", papers: "Trilogy (8464) Physics Higher papers", paperMarks: 70, other: "physics" },
+    trilogy: { code: "8464", name: "Combined", full: "Combined Science (8464)", papers: "Combined Science (8464) Physics Higher papers", paperMarks: 70, other: "physics" },
   };
   const COURSE_KEY = "do-now-exam-stats-course";
 
@@ -171,7 +171,7 @@
     const perPaper = (what) => `Average recall marks on the paper that examines the ${what} (Paper 1 or Paper 2, ${course.paperMarks} marks each), over ${series.length} series.`;
     const separateNote = () => {
       const note = el("p", "note");
-      note.append(el("span", "sep", "S"), " Separate Physics only: not examined in the Trilogy papers.");
+      note.append(el("span", "sep", "S"), " Separate Physics only: not examined in the Combined papers.");
       note.firstChild.style.marginLeft = "0";
       return note;
     };
@@ -259,7 +259,7 @@
         bar.style.width = `${row.rate / most * 86}%`;
         bars.append(el("div", "bar-row", [el("span", "name", row.unit), el("div", "track", [bar, el("b", "", rate(row.rate))])]));
       }
-      section.append(bars, el("p", "note", `${perPaper("unit")}${isTrilogy ? " Space physics is not part of Trilogy." : ""}`));
+      section.append(bars, el("p", "note", `${perPaper("unit")}${isTrilogy ? " Space physics is not part of Combined Science." : ""}`));
       finish(section);
     }
 
