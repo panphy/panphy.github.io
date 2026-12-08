@@ -675,6 +675,49 @@
 		openDialog('export-dialog');
 		input.focus();
 		input.select();
+		renderExportThumbnails(dialog, gd);
+	}
+
+	const EXPORT_THUMB_WIDTH = 320;
+	let exportThumbToken = 0;
+
+	// Small images of the graph in each style, drawn the same way as the download.
+	async function renderExportThumbnails(dialog, gd) {
+		const token = ++exportThumbToken;
+		const boxes = [...dialog.querySelectorAll('[data-export-thumb]')];
+		boxes.forEach((box) => {
+			box.replaceChildren();
+			box.classList.add('is-loading');
+		});
+		for (const box of boxes) {
+			const style = box.dataset.exportThumb;
+			let holder = null;
+			let src = '';
+			try {
+				const options = exportOptions(gd, style, 'png');
+				if (style === 'publication') holder = await drawPublicationFigure(options.figure);
+				src = await Plotly.toImage(holder || options.figure, {
+					format: 'png',
+					width: options.width,
+					height: options.height,
+					scale: Math.min(1, (EXPORT_THUMB_WIDTH * 2) / options.width)
+				});
+			} catch (error) {
+				console.warn('Download preview failed.', error);
+			} finally {
+				if (holder) {
+					Plotly.purge(holder);
+					holder.remove();
+				}
+			}
+			if (token !== exportThumbToken) return;
+			box.classList.remove('is-loading');
+			if (!src) continue;
+			const img = document.createElement('img');
+			img.alt = '';
+			img.src = src;
+			box.replaceChildren(img);
+		}
 	}
 
 	function submitExportDialog(event) {

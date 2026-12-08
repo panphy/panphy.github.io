@@ -505,28 +505,26 @@
 			<h2 id="export-dialog-title">Download graph</h2>
 			<fieldset class="neo-option-group">
 				<legend>Style</legend>
-				<label class="neo-option">
-					<input type="radio" name="export-style" value="publication">
+				<label class="neo-option neo-style-option">
+					<input type="radio" name="export-style" value="publication" class="neo-visually-hidden">
+					<span class="neo-style-thumb" data-export-thumb="publication"></span>
 					<span class="neo-choice-title">Publication</span>
 				</label>
-				<label class="neo-option">
-					<input type="radio" name="export-style" value="screen">
+				<label class="neo-option neo-style-option">
+					<input type="radio" name="export-style" value="screen" class="neo-visually-hidden">
+					<span class="neo-style-thumb" data-export-thumb="screen"></span>
 					<span class="neo-choice-title">Screen</span>
 				</label>
 			</fieldset>
-			<fieldset class="neo-option-group">
-				<legend>Format</legend>
-				<label class="neo-option">
-					<input type="radio" name="export-format" value="png">
-					<span class="neo-choice-title">PNG</span>
-				</label>
-				<label class="neo-option">
-					<input type="radio" name="export-format" value="svg">
-					<span class="neo-choice-title">SVG</span>
-				</label>
-			</fieldset>
 			<label for="export-filename">Filename</label>
-			<input type="text" id="export-filename" autocomplete="off" spellcheck="false">
+			<div class="neo-export-name-row">
+				<input type="text" id="export-filename" autocomplete="off" spellcheck="false">
+				<fieldset class="neo-pill-toggle">
+					<legend class="neo-visually-hidden">Format</legend>
+					<label><input type="radio" name="export-format" value="png" class="neo-visually-hidden"><span>PNG</span></label>
+					<label><input type="radio" name="export-format" value="svg" class="neo-visually-hidden"><span>SVG</span></label>
+				</fieldset>
+			</div>
 			<div class="neo-dialog-actions">
 				<button type="button" class="neo-dialog-cancel" data-close>Cancel</button>
 				<button type="submit" class="neo-dialog-confirm" id="export-apply">Download</button>
