@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH } from './storyteller.js?v=41';
+import { LEG_LENGTH } from './storyteller.js?v=42';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;

@@ -9,9 +9,10 @@
    statistics data is consistent, every script parses, and the agent instructions hang together (each
    AGENTS.md matches its CLAUDE.md, the skills are well formed and linked, and the root index lists
    them all). It also enforces page wiring: the copyright line on new pages; theme.js placement and
-   scope; canonical, description, standalone-top.css, status-bar style, font order and <lastmod> on
-   sitemap pages; section sw-register.js, deck readable.css and matching section workers; the beta
-   and misc inventories; no root worker in network-only sections; getAssetGroup matching getAppGroup;
+   scope; theme.js or standalone-top.js beside standalone-top.css; canonical, description,
+   standalone-top.css, status-bar style, font order and <lastmod> on sitemap pages; section
+   sw-register.js, deck readable.css and matching section workers; the beta and misc inventories;
+   no root worker in network-only sections; getAssetGroup matching getAppGroup;
    no CanvasTexture beside createRadialGradient in simulation and shared modules; compound units
    joined by &nbsp; in decks; bracketed scientific notation in deck calculations and an Equation row
    before any Rearrange row in GCSE worked examples; and settled wording in gcsephy/ and ibdpphy/ (terminal velocity,
@@ -287,6 +288,19 @@ check("Theme script");
     }
     if (scope && tagScope !== scope) fail(`${file}: theme.js needs data-theme-scope="${scope}"`);
     if (!scope && tagScope) fail(`${file}: data-theme-scope is only for gcsephy/ and ibdpphy/ pages`);
+  }
+}
+
+check("Standalone strip");
+{
+  // Without a manifest iOS reports display-mode "browser" in a home-screen app, so the strip
+  // also needs the .is-standalone class that theme.js or standalone-top.js sets.
+  for (const file of pages) {
+    const head = headOf(read(file));
+    if (!/<link\b[^>]*\/assets\/standalone-top\.css/.test(head)) continue;
+    if (!/<script\b[^>]*\/assets\/(theme|standalone-top)\.js/.test(head)) {
+      fail(`${file}: links /assets/standalone-top.css without /assets/theme.js or /assets/standalone-top.js in the head`);
+    }
   }
 }
 
