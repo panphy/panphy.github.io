@@ -14,6 +14,7 @@ The editor and preview sit side by side with a draggable divider. At 900px and b
 | `js/state.js` | Browser storage: draft, snapshots, preferences and unsaved-change tracking |
 | `js/ui.js` | Theme, text size and dialogs; image link normalization and local image reading |
 | `js/copy.js` | Copying equations and tables from the preview |
+| `js/image-actions.js` | The image layout menu: click a picture in the preview to change its alignment and width |
 | `js/embedded-images.js` | Folding embedded image data in the editor; `#import=` and `#open=` links |
 | `js/page-preview.js` | Page Preview and print layout with Paged.js |
 | `css/panphymd.css` | App, preview, print and Present styles |
@@ -34,6 +35,8 @@ Print / PDF opens Page Preview, where Paged.js lays the document out on A4 or Le
 
 An image can come from a URL or a local file. Dropbox and Google Drive share links are rewritten to direct image links. Local files are embedded as data URLs. The editor folds that data into short placeholders, while saved documents, copies and exports keep the full bytes; Show image data reveals it.
 
+Clicking a picture that stands alone in its paragraph opens a small menu for alignment and width, which rewrites that image's tag in the editor at once. `js/image-actions.js` finds the tag by the picture's original address and its order among pictures with the same address, skipping code and comments. A Markdown image becomes the inserted `<p style="text-align: …"><img …></p>` form, keeping its alt text; an inserted tag changes only its `text-align` and width.
+
 PanPhyMech and PanPhyCircuits send images through `panphymd.html#import=<JSON>`. The data travels in the link, so it also reaches a tab with separate storage. `parseLinkedImageImport` accepts only one Markdown image of SVG, PNG or JPEG data, which is appended to the current draft after a snapshot.
 
 A whole document can be sent through `panphymd.html#open=<JSON>` with `{"markdown": "..."}`, as the IA Feedback Desk does. `parseLinkedDocumentOpen` accepts non-empty text up to 500,000 characters, and the page then opens it like the Open button: it asks before replacing a non-empty draft (the same suppressible warning) and takes a snapshot first. Unlike Open, the result counts as unsaved.
@@ -48,4 +51,4 @@ The draft, preferences and snapshots live in `localStorage` under the `markdown*
 node --test tools/panphymd/tests/*.test.cjs
 ```
 
-`images.test.cjs` covers share-link rewriting, image checks and local image reading. `embedded-images.test.cjs` covers folding, caret positions, copy and cut, and `#import=` and `#open=` validation.
+`image-actions.test.cjs` covers finding and rewriting image tags. `images.test.cjs` covers share-link rewriting, image checks and local image reading. `embedded-images.test.cjs` covers folding, caret positions, copy and cut, and `#import=` and `#open=` validation.

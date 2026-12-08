@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-08T08:06:51Z';
+const BUILD_ID = '2026-12-08T08:23:55Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -105,6 +105,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphymd/js/ui.js',
   '/tools/panphymd/js/main.js',
   '/tools/panphymd/js/embedded-images.js',
+  '/tools/panphymd/js/image-actions.js',
   '/tools/panphymd/js/page-preview.js',
   '/tools/panphymd/sample_doc.md',
   '/tools/panphymd/templates/math-basic.md',

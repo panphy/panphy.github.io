@@ -58,6 +58,7 @@ import {
 
 import { createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen } from './embedded-images.js';
 import { initPagePreview } from './page-preview.js';
+import { createImageActions, rememberImageSource } from './image-actions.js';
 
 // DOM element references
 const markdownInput = document.getElementById('markdownInput');
@@ -70,6 +71,18 @@ const sourceEditor = createEmbeddedImageEditor(
 const inputPane = document.getElementById('inputPane');
 const outputPane = document.getElementById('outputPane');
 const renderedOutput = document.getElementById('renderedOutput');
+const imageActions = createImageActions({
+  output: renderedOutput,
+  input: markdownInput,
+  fold: text => sourceEditor.displayText(text),
+  // Same path as typing: render on the next frame, save after a pause.
+  onChange: () => {
+    previewLeadsNextRender = true;
+    markdownInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+});
+// Edits made from the preview keep the preview still and move the editor to follow.
+let previewLeadsNextRender = false;
 const clearButton = document.getElementById('clearButton');
 const insertMenu = document.getElementById('insertMenu');
 const insertButton = document.getElementById('insertButton');
@@ -363,7 +376,7 @@ function buildSyncAnchorMap(content, cycleId = renderCycleId) {
   syncAnchorMap = normalizedPairs;
 }
 
-function scheduleSyncAnchorMapRebuild(content, cycleId = renderCycleId, { resync = false } = {}) {
+function scheduleSyncAnchorMapRebuild(content, cycleId = renderCycleId, { resync = false, from = 'input' } = {}) {
   if (!state.isSyncScrollEnabled) {
     clearPendingSyncAnchorRebuild();
     clearSyncAnchorMap();
@@ -374,7 +387,7 @@ function scheduleSyncAnchorMapRebuild(content, cycleId = renderCycleId, { resync
   syncAnchorRebuildTimeoutId = window.setTimeout(() => {
     syncAnchorRebuildTimeoutId = 0;
     buildSyncAnchorMap(content, cycleId);
-    if (resync) syncInputToOutput();
+    if (resync) (from === 'output' ? syncOutputToInput : syncInputToOutput)();
   }, SYNC_ANCHOR_REBUILD_DELAY_MS);
 }
 
@@ -551,6 +564,7 @@ function commitPreviewBuffer(buffer) {
   renderedOutput.replaceChildren(content);
   renderedOutput.scrollTop = scrollTop;
   buffer.remove();
+  imageActions.refresh();
 }
 
 // Initialize UI module with DOM references
@@ -1008,6 +1022,7 @@ function normalizeRenderedImageSources(container) {
   imageNodes.forEach((imageNode) => {
     const rawSrc = imageNode.getAttribute('src');
     if (!rawSrc) return;
+    rememberImageSource(imageNode, rawSrc);
     imageNode.setAttribute('src', normalizeCloudImageUrl(rawSrc));
   });
 }
@@ -1059,6 +1074,8 @@ function renderContent() {
   updateWordCount();
   const currentRenderCycle = ++renderCycleId;
   const inputText = sourceEditor.value;
+  const syncFrom = previewLeadsNextRender ? 'output' : 'input';
+  previewLeadsNextRender = false;
   if (!markedLib || typeof DOMPurify === 'undefined') {
     clearSyncAnchorMap();
     renderedOutput.innerHTML = `
@@ -1076,8 +1093,8 @@ function renderContent() {
   const isCurrentRender = () => currentRenderCycle === renderCycleId;
   const finalizeRender = () => {
     if (!isCurrentRender()) return;
-    scheduleSyncAnchorMapRebuild(inputText, currentRenderCycle, { resync: true });
-    if (state.isSyncScrollEnabled) syncInputToOutput();
+    scheduleSyncAnchorMapRebuild(inputText, currentRenderCycle, { resync: true, from: syncFrom });
+    if (state.isSyncScrollEnabled) (syncFrom === 'output' ? syncOutputToInput : syncInputToOutput)();
   };
 
   const hasMath = Boolean(buffer.querySelector('.math-inline, .math-display'));
@@ -1125,6 +1142,7 @@ function hasFullscreenSupport() {
 async function togglePresentMode() {
   const fullscreen = isInFullscreen();
   dismissTableCopyActions();
+  imageActions.dismiss();
 
   if (!fullscreen) {
     if (hasFullscreenSupport()) {
@@ -1887,9 +1905,14 @@ renderedOutput.addEventListener('mouseout', event => {
 renderedOutput.addEventListener('click', event => {
   // Disable click-to-copy while presenting
   if (!isInFullscreen()) {
+    if (imageActions.handleClick(event)) {
+      dismissTableCopyActions();
+      return;
+    }
     handleCopyClick(event);
   } else {
     dismissTableCopyActions();
+    imageActions.dismiss();
   }
 });
 
