@@ -73,6 +73,9 @@ const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } 
 let penSeen = stored(PEN_SEEN_KEY);
 let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 const NONE = { type: 'none' };
+// Where the inspector slides over the model instead of standing beside it: narrow screens, and
+// touch tablets in landscape, so their toolbar has the whole width. As in css/app.css.
+const INSPECTOR_OVER = '(max-width: 900px), (max-width: 1366px) and (pointer: coarse)';
 const PICK_TOOLS = ['pick-hollow', 'pick-offset', 'pick-dome']; // tools whose next tap chooses a face of the selected object
 const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
 const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
@@ -6793,8 +6796,9 @@ function wireToolbar() {
     if (state.overhangs && !unsupported().marks.size) toast('Nothing overhangs: every face can be printed without support.');
   });
 
-  // The inspector is a column on wide screens and slides over the model on narrow ones.
-  const narrow = matchMedia('(max-width: 900px)');
+  // The inspector is a column on wide screens and slides over the model on tablets and narrow
+  // screens (the same query as in css/app.css).
+  const narrow = matchMedia(INSPECTOR_OVER);
   const toggle = $('btn-show-inspector');
   const shown = () => (narrow.matches ? document.body.classList.contains('show-inspector') : !document.body.classList.contains('hide-inspector'));
   const sync = () => {
