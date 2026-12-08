@@ -41,6 +41,7 @@ const ICONS = {
   loft: '<ellipse cx="12" cy="18.5" rx="8" ry="2.5"/><path d="M7.5 4.5h9v3h-9z"/><path d="M4 18.5L7.5 6M20 18.5L16.5 6"/>',
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
   offset: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><rect x="8" y="8" width="8" height="8" rx="0.5" stroke-dasharray="2 2"/>',
+  dome: '<path d="M5.5 15.5v5h13v-5"/><path d="M5.5 15.5a6.5 6.5 0 0113 0"/><path d="M5.5 15.5h13" stroke-dasharray="2 2.2"/>',
   hollow: '<path d="M7.8 5.5H4.5l1.6 13.2a2 2 0 002 1.8h7.8a2 2 0 002-1.8l1.6-13.2h-3.3l-1.2 11h-5.6z"/><path d="M10.9 5.5h2.2"/>'
 };
 

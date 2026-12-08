@@ -224,8 +224,8 @@ Entry point: `tools/panphy3d.html`.
   checker gets a copy of the solid (`brep`, then `adopt`, which keeps face numbers) and asks
   `canHollow` of each flat face at the number pad's thinnest wall (`checkFlatFaces`); curved faces
   of lofts and coils never could be left open. A selected face is also asked for its thickest wall,
-  halving from the chip's own wall (`hollowCheck`), which becomes the pad's limit. The Hollow chip
-  and the toolbar's Hollow are offered only for a face found to open (`canHollow`). The hollow
+  halving from the last wall typed (`hollowCheck`), which becomes the pad's limit. The toolbar's
+  Hollow is offered only for a face found to open (`canHollow`). The hollow
   itself is made there too (`hollowBrep`) and loaded into the main kernel. Calls to the checker
   can only be ended by stopping it, so each try is stopped after `CHECK_LIMIT` (it then counts as
   no) and a hollow after `HOLLOW_LIMIT`, and a try for a face no longer selected after a few
