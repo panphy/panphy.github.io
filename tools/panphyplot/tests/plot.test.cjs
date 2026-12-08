@@ -67,3 +67,24 @@ test('one visible fitted series keeps its legend, with stale and LaTeX fit label
 	context.plotGraph();
 	assert.equal(elements.plot.layout.showlegend, false);
 });
+
+test('an axis label typed on the graph stands until its column headers change', () => {
+	const { context, run } = harness();
+	context.scheduleSaveState = () => {};
+	run(`setAxisLabel(getActiveSheet(), 'x', 'Time since release / s'); setAxisLabel(getActiveSheet(), 'y', 'Height');`);
+	assert.equal(run(`getAxisLabel(getActiveSheet(), 'x')`), 'Time since release / s');
+	// Data and visibility changes keep it.
+	run(`getActiveSheet().columns[0].cells[0] = '9'; getActiveSheet().hiddenSeries = [];`);
+	assert.equal(run(`getAxisLabel(getActiveSheet(), 'x')`), 'Time since release / s');
+	// A renamed header brings back the automatic label, on that axis only.
+	run(`getActiveSheet().columns[0].name = 'time';`);
+	assert.equal(run(`getAxisLabel(getActiveSheet(), 'x')`), 'time');
+	assert.equal(run(`getActiveSheet().axisLabels.x`), undefined);
+	assert.equal(run(`getAxisLabel(getActiveSheet(), 'y')`), 'Height');
+	// Clearing the field also follows the headers again.
+	run(`setAxisLabel(getActiveSheet(), 'y', '  ')`);
+	assert.equal(run(`getActiveSheet().axisLabels.y`), undefined);
+	// Saved labels survive a project round trip.
+	const saved = model.normalizeState({ sheets: [{ columns: [], axisLabels: { x: { text: 'd / m', key: 'k' }, y: { text: 1 } } }] });
+	assert.deepEqual(saved.sheets[0].axisLabels, { x: { text: 'd / m', key: 'k' } });
+});
