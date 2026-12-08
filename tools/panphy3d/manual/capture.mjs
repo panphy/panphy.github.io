@@ -323,7 +323,7 @@ async function dome() {
   await zoom(-150);
   const top = await canvasPoint(0.5, 0.42);
   await clickAt(top.x, top.y);
-  await press('.seg button', 'Dome');
+  await press('#btn-dome');
   await field('Dome', 8);
   // From a little above the front, where the dome's curve shows against the bed.
   await cube('front');
