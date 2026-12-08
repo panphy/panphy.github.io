@@ -2185,6 +2185,137 @@ mjx-container.copy-failed::after {
   opacity: 0;
 }
 
+/* Image layout menu: click a picture alone in its paragraph */
+#renderedOutput img.image-edit-hover,
+#renderedOutput img.image-edit-selected {
+  cursor: pointer;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--copy-hint-outline);
+}
+
+.image-edit-actions {
+  position: absolute;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--pane-background);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.image-edit-actions[hidden] {
+  display: none;
+}
+
+.image-edit-actions.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.image-edit-align {
+  display: flex;
+  gap: 2px;
+}
+
+.image-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+}
+
+.image-edit-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.image-edit-btn:hover {
+  background: var(--copy-hint-chip-bg);
+  color: var(--copy-hint-text);
+}
+
+.image-edit-btn[aria-pressed="true"] {
+  border-color: var(--copy-hint-outline);
+  background: var(--copy-hint-chip-bg);
+  color: var(--copy-hint-text);
+}
+
+.image-edit-btn:focus-visible,
+.image-edit-width input:focus-visible {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 2px;
+}
+
+.image-edit-width {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-color);
+}
+
+.image-edit-width input[type="range"] {
+  width: 120px;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.image-edit-width input[type="number"] {
+  width: 52px;
+  height: 36px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-color);
+  font: 600 0.9rem var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.image-edit-width input[type="number"]::-webkit-inner-spin-button,
+.image-edit-width input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.image-edit-unit {
+  color: var(--text-muted);
+  font: 600 0.9rem var(--font-mono, ui-monospace, monospace);
+}
+
+@media print {
+  .image-edit-actions {
+    display: none !important;
+  }
+
+  #renderedOutput img.image-edit-selected {
+    box-shadow: none;
+  }
+}
+
 /* Math table quick-copy actions */
 .table-copy-actions {
   position: absolute;
