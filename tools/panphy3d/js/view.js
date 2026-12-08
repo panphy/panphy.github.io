@@ -6,6 +6,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { isSeam, outline2d, partsOf } from './geom.js';
+import { SLIDE_LENGTH, slideObject } from './handles.js';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -107,6 +108,7 @@ export function createView(canvas) {
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
+    if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
     mat.ruler.color.set(colors.ruler);
     mat.rulerHalo.color.set(colors['ruler-halo']);
@@ -581,6 +583,36 @@ export function createView(canvas) {
   let cutFrameTimer = 0;
   let frameCorners = []; // the frame's corners, for picking it to drag the cut
   let frameHeld = false; // the frame stands out while it is hovered or dragged
+  // A slim double arrow along the cut's axis, on a top corner of the frame, shows that the frame
+  // can be dragged. It is in the frame's own color, so that it is not taken for a move arrow.
+  let grip = null;
+  let gripAxis = -1;
+  let gripKey = '';
+  function setGrip(axis) {
+    const key = `${axis}:${colors.ghost}`;
+    if (key === gripKey) return;
+    if (grip) {
+      overlay.remove(grip);
+      grip.traverse((child) => {
+        if (!child.geometry) return;
+        child.geometry.dispose();
+        child.material.dispose();
+      });
+    }
+    gripKey = key;
+    gripAxis = axis;
+    grip = slideObject(colors.ghost);
+    grip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().setComponent(axis, 1));
+    overlay.add(grip);
+  }
+  // It sits at the top corner of the frame further left on the screen, clear of the object's own
+  // handles and of the Section panel, at the top right.
+  beforeRender.push(() => {
+    if (!grip || !grip.visible || frameCorners.length !== 4) return;
+    const [a, b] = [frameCorners[2], frameCorners[3]];
+    grip.position.copy(toScreen(a).x <= toScreen(b).x ? a : b);
+    grip.scale.setScalar(wpp(grip.position));
+  });
   function emphasizeFrame(on) {
     on ||= frameHeld;
     clearTimeout(cutFrameTimer);
@@ -590,6 +622,7 @@ export function createView(canvas) {
   function placeFrame() {
     cutFrame.visible = Boolean(section) && bodies.size > 0;
     frameCorners = [];
+    if (grip) grip.visible = cutFrame.visible;
     if (!cutFrame.visible) return;
     // The box around the model as it is shown, dragged objects where they are dragged to.
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -618,6 +651,8 @@ export function createView(canvas) {
     };
     const corners = [corner(lowU, lowV), corner(highU, lowV), corner(highU, highV), corner(lowU, highV)];
     frameCorners = corners.map((p) => new THREE.Vector3(...p));
+    setGrip(axis);
+    grip.visible = true;
     cutFrame.geometry.dispose();
     cutFrame.geometry = new LineSegmentsGeometry().setPositions(corners.flatMap((p, i) => [...p, ...corners[(i + 1) % 4]]));
     cutFrame.computeLineDistances();
@@ -712,6 +747,17 @@ export function createView(canvas) {
   // to drag the cut along its axis.
   function pickSectionFrame(x, y, maxPx) {
     if (!cutFrame.visible || frameCorners.length !== 4) return null;
+    settle(); // the grip is placed as the frame is drawn
+    // The grip's arrows first, with a reach as wide as the move arrows'.
+    const reach = SLIDE_LENGTH * wpp(grip.position);
+    const ends = [1, -1].map((side) => toScreen(grip.position.clone().addScaledVector(new THREE.Vector3().setComponent(gripAxis, side), reach)));
+    if (!ends.some((end) => end.behind)) {
+      const dx = ends[1].x - ends[0].x;
+      const dy = ends[1].y - ends[0].y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - ends[0].x) * dx + (y - ends[0].y) * dy) / len2)) : 0.5;
+      if (Math.hypot(x - (ends[0].x + dx * t), y - (ends[0].y + dy * t)) <= Math.max(maxPx, 12)) return { point: grip.position.clone() };
+    }
     let best = null;
     for (let i = 0; i < 4; i++) {
       const a = frameCorners[i];

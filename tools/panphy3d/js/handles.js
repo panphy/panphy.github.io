@@ -41,6 +41,27 @@ function knobObject(color, radius = KNOB, hollow = false) {
   return group;
 }
 
+// A slim double arrow along its axis (its y axis) about a small dot: something slides that way,
+// as the section's frame does. SLIDE_LENGTH is the reach of each arrow's tip from the dot, in pixels.
+const SLIDE = { dot: 2.6, gap: 5.6, shaft: 14, shaftRadius: 1.1, head: 9, headRadius: 3.8 };
+export const SLIDE_LENGTH = SLIDE.gap + SLIDE.shaft + SLIDE.head;
+export function slideObject(color) {
+  const group = new THREE.Group();
+  const paint = material(color);
+  for (const side of [1, -1]) {
+    const arrow = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(SLIDE.shaftRadius, SLIDE.shaftRadius, SLIDE.shaft, 12), paint);
+    shaft.position.y = SLIDE.gap + SLIDE.shaft / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(SLIDE.headRadius, SLIDE.head, 20), paint);
+    head.position.y = SLIDE.gap + SLIDE.shaft + SLIDE.head / 2;
+    arrow.add(shaft, head);
+    if (side < 0) arrow.rotation.z = Math.PI;
+    group.add(arrow);
+  }
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(SLIDE.dot, 16, 12), paint));
+  return group;
+}
+
 // The ball where the move arrows start: it marks the middle they turn about. It is not a handle
 // of its own: a drag on it slides the object, as a drag on the object does (see onPivot).
 function pivotObject() {
