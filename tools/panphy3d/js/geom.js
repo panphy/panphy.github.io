@@ -1237,15 +1237,23 @@ export function unionBox(boxes) {
 
 // A dome over a flat face is lofted through copies of the face's outline shrunk toward a middle
 // point, DOME_SECTIONS of them counting the outline itself (kernel-core.js, dome).
-export const DOME_SECTIONS = 8;
+export const DOME_SECTIONS = 16;
 
-// How far a dome of the given height has risen (or sunk, for a negative height) where its outline
-// is shrunk by s (1 at the rim, 0 at the top), for an outline an average a from its middle: the
-// heights of a sphere's cap, so a round face gets an exact spherical cap.
-export function domeRise(a, height, s) {
+// A copy of a dome's outline a fraction t of the way along its curve from the rim (t = 0) to the
+// top (t = 1), for an outline an average a from its middle: how much it is shrunk toward the top
+// (s, 1 at the rim) and how far it has risen (or sunk, for a negative height). Up to a height of a
+// the dome is a sphere's cap, so a round face gets an exact one; taller, it is half an ellipsoid,
+// as a sphere's cap would be wider than its own outline. The copies are spaced evenly along the
+// curve, so none is far from the next and the kernel's surface through them stays between them.
+export function domeSection(a, height, t) {
   const rise = Math.abs(height);
+  if (rise >= a) {
+    const angle = (t * Math.PI) / 2;
+    return [Math.cos(angle), height * Math.sin(angle)];
+  }
   const sphere = (a * a + rise * rise) / (2 * rise);
-  return Math.sign(height) * (Math.sqrt(Math.max(0, sphere * sphere - s * s * a * a)) - (sphere - rise));
+  const angle = Math.asin(Math.min(1, a / sphere)) * (1 - t);
+  return [(sphere * Math.sin(angle)) / a, Math.sign(height) * (sphere * Math.cos(angle) - (sphere - rise))];
 }
 
 // The point a dome rises to, for an outline pts ([u, v], in order, either way round) about the
@@ -1364,19 +1372,20 @@ export function domeOutline(mesh, face, n, height, want = null) {
   if (!found) return null;
   const { top, outer } = found;
   const a = outer.reduce((sum, p) => sum + len(sub(p, top)), 0) / outer.length;
-  // The rim stays on the face, as the kernel's cap starts from it: a dome taller than a sphere's
-  // half rises from it straight to the first shrunk copy, which domeRise lifts off the face.
-  const point = (p, s) => add(add(top, mul(sub(p, top), s)), mul(n, s === 1 ? 0 : domeRise(a, height, s)));
+  const point = (p, t) => {
+    const [s, z] = domeSection(a, height, t);
+    return add(add(top, mul(sub(p, top), s)), mul(n, z));
+  };
   const lines = [];
   for (let k = 1; k < DOME_SECTIONS; k++) {
-    const s = 1 - k / DOME_SECTIONS;
-    outer.forEach((p, i) => lines.push(...point(p, s), ...point(outer[(i + 1) % outer.length], s)));
+    const t = k / DOME_SECTIONS;
+    outer.forEach((p, i) => lines.push(...point(p, t), ...point(outer[(i + 1) % outer.length], t)));
   }
   // Lines up from about a dozen points of the outline, evenly spaced along it.
   const ribs = Math.min(outer.length, 12);
   for (let r = 0; r < ribs; r++) {
     const p = outer[Math.floor((r * outer.length) / ribs)];
-    for (let k = 0; k < DOME_SECTIONS * 2; k++) lines.push(...point(p, 1 - k / (DOME_SECTIONS * 2)), ...point(p, 1 - (k + 1) / (DOME_SECTIONS * 2)));
+    for (let k = 0; k < DOME_SECTIONS * 2; k++) lines.push(...point(p, k / (DOME_SECTIONS * 2)), ...point(p, (k + 1) / (DOME_SECTIONS * 2)));
   }
   return lines;
 }
