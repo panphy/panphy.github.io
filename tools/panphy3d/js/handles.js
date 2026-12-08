@@ -106,7 +106,9 @@ export function createHandles(view) {
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
   //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
   //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
-  //        is hidden while it is too near one before it in the list to tell them apart
+  //        is hidden while it is too near one before it in the list to tell them apart, or
+  //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, at whichever
+  //        of the origins is furthest left on the screen (a corner of a plane that slides)
   function set(list) {
     const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot)
       && item.radius === next.radius && Boolean(item.hollow) === Boolean(next.hollow);
@@ -123,8 +125,9 @@ export function createHandles(view) {
       }
     }
     items = list.map((item, i) => {
-      const object = kept ? items[i].object : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
-      if (item.kind === 'arrow') object.quaternion.setFromUnitVectors(UP, item.dir);
+      const object = kept ? items[i].object : item.kind === 'slide' ? slideObject(item.color) : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
+      if (item.kind === 'slide') item.origin = leftmost(item.origins);
+      if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
       return { ...item, object };
     });
@@ -144,6 +147,8 @@ export function createHandles(view) {
     }
   }
 
+  const leftmost = (points) => points.reduce((a, b) => (view.toScreen(b).x < view.toScreen(a).x ? b : a));
+
   // While one handle is dragged the others hide.
   function setActive(id) {
     activeId = id;
@@ -159,6 +164,7 @@ export function createHandles(view) {
   view.onBeforeRender(() => {
     crowd();
     for (const item of items) {
+      if (item.kind === 'slide') item.origin = leftmost(item.origins);
       const active = activeId === item.id;
       const scale = view.wpp(item.origin);
       item.object.visible = active || (activeId == null && !item.hidden);
@@ -215,6 +221,10 @@ export function createHandles(view) {
         }
         distance = distanceToPath(x, y, points);
         reach = touch ? 22 : 10;
+      } else if (item.kind === 'slide') {
+        const ends = [1, -1].map((side) => view.toScreen(item.origin.clone().addScaledVector(item.dir, side * SLIDE_LENGTH * scale)));
+        distance = distanceToPath(x, y, ends);
+        reach = touch ? 24 : 12;
       } else if (item.kind === 'knob') {
         const at = view.toScreen(item.origin);
         distance = at.behind ? Infinity : Math.hypot(x - at.x, y - at.y) - 6; // a knob wins a tie
