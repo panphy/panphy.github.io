@@ -583,9 +583,8 @@ export function createView(canvas) {
   let cutFrameTimer = 0;
   let frameCorners = []; // the frame's corners, for picking it to drag the cut
   let frameHeld = false; // the frame stands out while it is hovered or dragged
-  // A knob with arrows along the cut's axis, on a top corner of the frame, shows that
-  // the frame can be dragged. It is drawn as the move arrows are, but in the frame's own color,
-  // so that it is not taken for one of them.
+  // A slim double arrow along the cut's axis, on a top corner of the frame, shows that the frame
+  // can be dragged. It is in the frame's own color, so that it is not taken for a move arrow.
   let grip = null;
   let gripAxis = -1;
   let gripKey = '';
@@ -749,7 +748,7 @@ export function createView(canvas) {
   function pickSectionFrame(x, y, maxPx) {
     if (!cutFrame.visible || frameCorners.length !== 4) return null;
     settle(); // the grip is placed as the frame is drawn
-    // The knob and its arrows first, with a reach as wide as the move arrows'.
+    // The grip's arrows first, with a reach as wide as the move arrows'.
     const reach = SLIDE_LENGTH * wpp(grip.position);
     const ends = [1, -1].map((side) => toScreen(grip.position.clone().addScaledVector(new THREE.Vector3().setComponent(gripAxis, side), reach)));
     if (!ends.some((end) => end.behind)) {
