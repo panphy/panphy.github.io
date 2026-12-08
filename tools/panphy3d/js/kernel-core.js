@@ -2010,23 +2010,44 @@ export function createKernel(r, { font } = {}) {
     // (a post, a hole, a ball), { kind: 'tube', value } for the tube of a whole ring, { kind:
     // 'radius', value } for part of a round (a rounded edge or corner), or null for a face that is
     // flat or has no single size. The kernel offers no torus,
-    // so a torus's tube is the circle through three points across it.
-    faceSize({ key, face }) {
+    // so a torus's tube is the circle through three points across it. p: a point on the face;
+    // center is then the center of the round through it (on a cylinder's axis, a ball's center,
+    // or the middle of a ring's tube), so the size can be drawn across or out from there.
+    faceSize({ key, face, p = null }) {
       const target = get(key).faces[face];
       if (!target) return { result: null };
       const kind = String(target.geomType);
       const surface = new (r.getOC().BRepAdaptor_Surface)(target.wrapped, true);
       try {
         const whole = (from, to) => to - from > 2 * Math.PI - 1e-6;
-        const size = (round, radius) => ({ result: round ? { kind: 'diameter', value: radius * 2 } : { kind: 'radius', value: radius } });
+        const xyz = (g) => [g.X(), g.Y(), g.Z()];
+        // The point of an axis nearest p, or, out by ring from it, of the circle round it.
+        const nearAxis = (axis, ring = 0) => {
+          const o = xyz(axis.Location());
+          const d = xyz(axis.Direction());
+          const v = sub(p, o);
+          const along = add(o, mul(d, dot(v, d)));
+          if (!ring) return along;
+          const out = sub(p, along);
+          return len(out) < 1e-9 ? null : add(along, mul(out, ring / len(out)));
+        };
+        const size = (round, radius, center) => ({ result: { ...(round ? { kind: 'diameter', value: radius * 2 } : { kind: 'radius', value: radius }), ...(center ? { center } : {}) } });
         const roundU = whole(surface.FirstUParameter(), surface.LastUParameter());
-        if (kind === 'CYLINDRE') return size(roundU, surface.Cylinder().Radius());
-        if (kind === 'SPHERE') return size(roundU, surface.Sphere().Radius());
+        if (kind === 'CYLINDRE') {
+          const cylinder = surface.Cylinder();
+          return size(roundU, cylinder.Radius(), p && nearAxis(cylinder.Axis()));
+        }
+        if (kind === 'SPHERE') {
+          const sphere = surface.Sphere();
+          return size(roundU, sphere.Radius(), p && xyz(sphere.Location()));
+        }
         if (kind === 'TORUS') {
           const tube = circleThrough(...[0.15, 0.5, 0.85].map((v) => tuple(target.pointOnSurface(0.5, v))));
           if (!tube) return { result: null };
-          if (whole(surface.FirstVParameter(), surface.LastVParameter())) return { result: { kind: 'tube', value: tube.radius * 2 } };
-          return size(false, tube.radius);
+          const torus = surface.Torus();
+          const center = p && nearAxis(torus.Axis(), torus.MajorRadius());
+          if (whole(surface.FirstVParameter(), surface.LastVParameter())) return { result: { kind: 'tube', value: tube.radius * 2, ...(center ? { center } : {}) } };
+          return size(false, tube.radius, center);
         }
         return { result: null };
       } finally {

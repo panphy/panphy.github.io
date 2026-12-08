@@ -112,7 +112,7 @@ const state = {
   sel: NONE,
   tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | ruler
   ruler: null, // the measurement being made with the Ruler: { a, b, size } (see rulerTap)
-  rulers: [], // the measurements made, which stay until deleted: { id, a, b }
+  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size? } (size: see keepSize)
   rulerSel: null, // the id of the measurement selected
   multi: false,
   snap: 1,
@@ -4017,7 +4017,7 @@ function spotOn(end, key) {
     }
   }
   const mesh = payloads.get(key);
-  if (mesh && onSurface(mesh, end.p)) {
+  if (mesh && (end.free || onSurface(mesh, end.p))) {
     const spot = { p: end.p, n: end.n };
     end.spots.set(key, spot);
     return spot;
@@ -4210,6 +4210,21 @@ function clearRulers() {
   clearRuler();
 }
 
+// A size kept: drawn across the round through its center, from the point tapped, or out from the
+// center to it for a radius. The far end of a diameter lies on the round too, so a change of size
+// takes it off the surface and the measurement fades; a radius's center is off the surface, so it
+// stays where it was (free) and only the point tapped tells.
+function keepSize(r) {
+  const { kind, value, center } = r.size;
+  const across = kind !== 'radius';
+  const far = across ? G.vec.sub(G.vec.mul(center, 2), r.a.p) : center;
+  const b = { p: far, kind: 'size', bodyId: r.a.bodyId, ...(across ? {} : { free: true }) };
+  state.rulers.push({ id: ++rulerCount, a: r.a, b, size: { kind, value } });
+  state.ruler = null;
+  rulerShown = null;
+  showRuler();
+}
+
 // A finished measurement joins those that stay.
 function keepRuler(r) {
   state.rulers.push({ id: ++rulerCount, a: r.a, b: r.b });
@@ -4222,6 +4237,15 @@ function keepRuler(r) {
 // first shows its size until the second point is tapped.
 function rulerTap(pos, touch) {
   const r = state.ruler;
+  // A second tap on a round edge or curved face whose size is showing keeps the size.
+  if (r && r.size && r.size.center) {
+    const at = view.toScreen(V(r.a.p));
+    if (!at.behind && Math.hypot(at.x - pos.x, at.y - pos.y) <= (touch ? 24 : 12)) {
+      keepSize(r);
+      updateChrome();
+      return;
+    }
+  }
   const point = across(r && r.a, rulerPoint(pos.x, pos.y, touch), touch);
   // A tap off the model with no measurement started puts the Ruler away; the bed can still be
   // the second point of one.
@@ -4279,11 +4303,15 @@ function rulerEndGesture(pending) {
   const end = pending.rulerEnd;
   const other = end === 'a' ? 'b' : 'a';
   const was = r[end];
+  const size = r.size;
   return {
     type: 'ruler',
     move(pos) {
       const point = across(r[other], rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
-      if (point && apart(point, r[other])) r[end] = point;
+      if (point && apart(point, r[other])) {
+        r[end] = point;
+        delete r.size; // a size whose end is moved is a length
+      }
       showRuler();
     },
     end() {
@@ -4291,6 +4319,7 @@ function rulerEndGesture(pending) {
     },
     cancel() {
       r[end] = was;
+      if (size) r.size = size;
       showRuler();
     }
   };
@@ -4303,14 +4332,16 @@ function rulerSize(r) {
   if (!b) return;
   if (point.kind === 'edge') {
     const round = G.roundEdge(meshOf(b), point.edge);
-    if (round) r.size = round.whole ? { name: 'Diameter', value: round.radius * 2 } : { name: 'Radius', value: round.radius };
+    if (round) r.size = round.whole ? { kind: 'diameter', name: 'Diameter', value: round.radius * 2, center: round.center } : { kind: 'radius', name: 'Radius', value: round.radius, center: round.center };
+    if (r.size) updateChrome();
     return;
   }
   if (point.kind !== 'face' || point.planar) return;
-  kernel.call('faceSize', { key: b.key, face: point.face }).then((size) => {
+  kernel.call('faceSize', { key: b.key, face: point.face, p: point.p }).then((size) => {
     if (!size || state.ruler !== r || r.b) return;
-    r.size = { name: { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' }[size.kind], value: size.value };
+    r.size = { kind: size.kind, name: { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' }[size.kind], value: size.value, center: size.center };
     showRuler();
+    updateChrome();
   }).catch(() => { /* no size is shown */ });
 }
 
@@ -4336,6 +4367,8 @@ function rulerEnds() {
   return end && apart(end, r.a) ? [r.a.p, end.p] : null;
 }
 
+// A size kept: Ø for a diameter, R for a radius.
+const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, G.fmt(size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm')];
 const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm')];
 
 // Each measurement made has its own two ends and label, kept by its id.
@@ -4373,7 +4406,7 @@ function showRuler() {
     }
     const selected = one.id === state.rulerSel;
     const label = rulerLabels.get(one.id);
-    label.replaceChildren(...lengthLabel([shownAt(one.a), shownAt(one.b)]));
+    label.replaceChildren(...(one.size ? sizeLabel(one.size) : lengthLabel([shownAt(one.a), shownAt(one.b)])));
     label.classList.toggle('is-selected', selected);
     label.classList.toggle('is-stale', one.stale);
     if (one.stale) label.title = 'The object has changed here: drag the faint end to measure again';
@@ -5937,7 +5970,7 @@ function toolHint() {
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'pick-offset': return 'Tap the flat face to offset';
     case 'ruler':
-      if (state.ruler && !state.ruler.b) return 'Tap the second point';
+      if (state.ruler && !state.ruler.b) return state.ruler.size && state.ruler.size.center ? 'Tap it again to keep its size' : 'Tap the second point';
       return 'Tap two points to measure';
     default:
   }
