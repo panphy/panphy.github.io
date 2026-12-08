@@ -264,7 +264,7 @@ function handleClearVideo() {
 	videoName.textContent = 'No video open';
 	slider.min = slider.max = slider.value = '0';
 	updateTimeDisplay(0);
-	setMessage('Video cleared. Import a video or try the sample to start again.');
+	setMessage('Video cleared.');
 	openVideoButton.focus();
 }
 

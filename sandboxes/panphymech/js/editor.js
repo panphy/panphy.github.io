@@ -10,16 +10,17 @@
   const SNAP_ANGLE = Math.PI / 12; // 15°
   const DRAG_START_PX = 4;
 
+  // Status-bar prompts for the next click; selecting shows none.
   const HINTS = {
-    select: 'Drag an object or a connector to move it; a selected connector has end handles. While the simulation runs, drag to pull. Drag empty space to pan; Shift-drag to select a group.',
-    spring: 'Spring: click the first end on an object or the background, then the second end. Right-click or Esc cancels.',
-    rod: 'Rod: click the first end on an object or the background, then the second end. A rod keeps its length. Right-click or Esc cancels.',
-    rope: 'Rope: click the first end on an object or the background, then the second end. A rope can go slack. Right-click or Esc cancels.',
-    hinge: 'Hinge: click where two objects overlap to pin them together, or on one object to pin it to the background. Click a motor to replace it with a hinge. Right-click or Esc cancels.',
-    motor: 'Motor: click on a wheel where it overlaps another object, or on one object to keep it spinning about its center. Click a hinge to replace it with a motor on a fixed axle. Right-click or Esc cancels.',
-    weld: 'Glue: click where two objects overlap to join them rigidly, or on one object to fix it to the background. Right-click or Esc cancels.',
-    pulley: 'Pulley: click where the wheel goes, then the first end of the rope, then the second end. Right-click or Esc cancels.',
-    gear: 'Gear: click a ball, then a second ball to mesh with it. Each turns on a hinge at its center (added if missing), and the second slides into mesh. Right-click or Esc cancels.'
+    select: '',
+    spring: 'Click the first end',
+    rod: 'Click the first end',
+    rope: 'Click the first end',
+    hinge: 'Click where two objects overlap, or on one object',
+    motor: 'Click a wheel, or where it overlaps an object',
+    weld: 'Click where two objects overlap, or on one object',
+    pulley: 'Click where the wheel goes',
+    gear: 'Click a ball'
   };
 
   // Connectors whose length follows their ends when the setup changes.
@@ -317,7 +318,7 @@
       ed.armed = type;
       app.ui.syncTools();
       canvas.dataset.tool = type ? 'place' : 'select';
-      app.setHint(type ? `Click the canvas to place the ${S.BODY_KINDS[type].label.toLowerCase()}. Hold Shift to place several. Right-click or Esc cancels.` : HINTS.select);
+      app.setHint(type ? `Click to place the ${S.BODY_KINDS[type].label.toLowerCase()}` : HINTS.select);
       app.requestDraw();
     };
 
@@ -504,7 +505,7 @@
       const t = endTarget(w, kind);
       if (!ed.pending) {
         ed.pending = { a: t.body ? t.body.id : null, la: t.local, world: t.world, join: t.join || null };
-        app.setHint(t.join ? `Joined to ${t.join.link.name}. Now click the second end. Right-click or Esc cancels.` : 'Now click the second end. Right-click or Esc cancels.');
+        app.setHint(t.join ? `Joined to ${t.join.link.name}. Click the second end` : 'Click the second end');
         return;
       }
       if (!makeLinkBetween(kind, ed.pending, t)) return;
@@ -562,14 +563,14 @@
         const problem = S.pulleyProblem(app.scene, probe, app.poseOf);
         if (problem) { app.toast(problem); return; }
         ed.pending = { c };
-        app.setHint('Now click the first end of the rope, on an object or the background. Right-click or Esc cancels.');
+        app.setHint('Click the first end of the rope');
         return;
       }
       const t = endTarget(w, 'pulley');
       if (!outsideWheel(t.world, p.c, PULLEY_R)) { app.toast('Put the end of the rope outside the wheel.'); return; }
       if (!p.world) {
         Object.assign(p, { a: t.body ? t.body.id : null, la: t.local, world: t.world, join: t.join || null });
-        app.setHint(t.join ? `Joined to ${t.join.link.name}. Now click the second end of the rope. Right-click or Esc cancels.` : 'Now click the second end of the rope. Right-click or Esc cancels.');
+        app.setHint(t.join ? `Joined to ${t.join.link.name}. Click the second end` : 'Click the second end of the rope');
         return;
       }
       const b = t.body ? t.body.id : null;
@@ -672,7 +673,7 @@
       const first = ed.pending && S.bodyById(app.scene, ed.pending.a);
       if (!first) {
         ed.pending = { a: ball.id };
-        app.setHint(`Now click the ball to mesh with ${ball.name}. Right-click or Esc cancels.`);
+        app.setHint(`Click the ball to mesh with ${ball.name}`);
         return;
       }
       const problem = S.gearPairProblem(app.scene, first, ball);

@@ -859,10 +859,10 @@
       $('hint').textContent = text || defaultHint();
     };
     function defaultHint() {
-      if (app.placing) return `Click in the workspace to place a ${registry.get(app.placing).name.toLowerCase()} (Shift-click to place several) · Esc to stop.`;
-      if (app.tool === 'wire') return 'Wire tool: click a terminal to start a wire, or click a wire to branch from it with a junction.';
-      if (app.tool === 'pan') return 'Pan tool: drag to move around the workspace.';
-      return 'Drag parts to move them · click a terminal to start a wire · R rotates 45° · scroll or pinch to zoom.';
+      // Status-bar prompts for the next click; selecting and panning show none.
+      if (app.placing) return `Click to place the ${registry.get(app.placing).name.toLowerCase()}`;
+      if (app.tool === 'wire') return 'Click a terminal or wire to start';
+      return '';
     }
 
     let toastTimer = null;
