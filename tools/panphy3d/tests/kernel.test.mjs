@@ -204,6 +204,10 @@ kernelTest('a curved face measures its diameter, or its radius when it is part o
   const onPost = await centerAt(post, [cx + 10, cy, post.bbox[2] + 4]);
   const near = (got, want) => assert.ok(Math.abs(got - want) < 1e-3, `${got} is not ${want}`);
   [cx, cy, post.bbox[2] + 4].forEach((value, i) => near(onPost[i], value));
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 12 }, steps: [] });
+  const middle = [0, 1, 2].map((i) => (ball.bbox[i] + ball.bbox[i + 3]) / 2);
+  const inBall = await centerAt(ball, [middle[0] + 6, middle[1], middle[2]]);
+  middle.forEach((value, i) => near(inBall[i], value));
   const ring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 6 }, steps: [] });
   const [rx, ry, rz] = [(ring.bbox[0] + ring.bbox[3]) / 2, (ring.bbox[1] + ring.bbox[4]) / 2, (ring.bbox[2] + ring.bbox[5]) / 2];
   const inTube = await centerAt(ring, [rx + 18, ry, rz]);

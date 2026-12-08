@@ -2021,15 +2021,11 @@ export function createKernel(r, { font } = {}) {
       try {
         const whole = (from, to) => to - from > 2 * Math.PI - 1e-6;
         const xyz = (g) => [g.X(), g.Y(), g.Z()];
-        // The point of an axis nearest p, or, out by ring from it, of the circle round it.
-        const nearAxis = (axis, ring = 0) => {
+        // The point of an axis nearest p.
+        const nearAxis = (axis) => {
           const o = xyz(axis.Location());
           const d = xyz(axis.Direction());
-          const v = sub(p, o);
-          const along = add(o, mul(d, dot(v, d)));
-          if (!ring) return along;
-          const out = sub(p, along);
-          return len(out) < 1e-9 ? null : add(along, mul(out, ring / len(out)));
+          return add(o, mul(d, dot(sub(p, o), d)));
         };
         const size = (round, radius, center) => ({ result: { ...(round ? { kind: 'diameter', value: radius * 2 } : { kind: 'radius', value: radius }), ...(center ? { center } : {}) } });
         const roundU = whole(surface.FirstUParameter(), surface.LastUParameter());
@@ -2044,8 +2040,14 @@ export function createKernel(r, { font } = {}) {
         if (kind === 'TORUS') {
           const tube = circleThrough(...[0.15, 0.5, 0.85].map((v) => tuple(target.pointOnSurface(0.5, v))));
           if (!tube) return { result: null };
-          const torus = surface.Torus();
-          const center = p && nearAxis(torus.Axis(), torus.MajorRadius());
+          // The ring's middle line is the circle through the middles of three of its tube's circles.
+          let center = null;
+          if (p) {
+            const middles = [0.15, 0.5, 0.85].map((u) => circleThrough(...[0.15, 0.5, 0.85].map((v) => tuple(target.pointOnSurface(u, v))))?.center);
+            const ring = middles.every(Boolean) ? circleThrough(...middles) : null;
+            const out = ring && sub(sub(p, ring.center), mul(ring.axis, dot(sub(p, ring.center), ring.axis)));
+            if (out && len(out) > 1e-9) center = add(ring.center, mul(out, ring.radius / len(out)));
+          }
           if (whole(surface.FirstVParameter(), surface.LastVParameter())) return { result: { kind: 'tube', value: tube.radius * 2, ...(center ? { center } : {}) } };
           return size(false, tube.radius, center);
         }
