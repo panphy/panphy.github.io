@@ -3634,7 +3634,9 @@ function startGesture(pos, event) {
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
-  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle: selecting ? handles.pick(pos.x, pos.y, touch) : null, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+  const handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
+  const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
 }
 
 // A press that has started to move: drag the handle under it, slide the selected object, or look
@@ -3642,6 +3644,7 @@ function startGesture(pos, event) {
 function promote(pending) {
   if (pending.finger) return orbitGesture(pending.start, false);
   if (pending.rulerEnd) return rulerEndGesture(pending);
+  if (pending.sectionFrame) return sectionDragGesture(pending.sectionFrame, pending.start);
   const handle = pending.handle;
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
@@ -3673,6 +3676,45 @@ function promote(pending) {
     if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);
+}
+
+// The section's frame, where a press near it grabs it: { point } on the frame, or null. A tool
+// that draws keeps its presses, and so does a cut being set up.
+function sectionFrameAt(pos, touch) {
+  if (!state.section || state.cut || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
+  return view.pickSectionFrame(pos.x, pos.y, touch ? 24 : 10);
+}
+
+// Dragging the section's frame slides the cut along its axis, within the model.
+function sectionDragGesture(grab, start) {
+  const { axis } = state.section;
+  const at0 = state.section.at;
+  const dir = [AXES.x, AXES.y, AXES.z][axis];
+  const from = axisParam(view.ray(start.x, start.y), grab.point, dir);
+  view.holdSectionFrame(true);
+  cursor('dragging');
+  const stop = () => {
+    view.holdSectionFrame(false);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), grab.point, dir);
+      if (now == null || !state.section) return;
+      const box = modelBox();
+      if (!box) return;
+      const at = Math.max(box[axis], Math.min(box[axis + 3], G.snapTo(at0 + now - from, 0.5)));
+      if (at !== state.section.at) {
+        state.section.at = at;
+        syncSection();
+      }
+      setLabel(`${'XYZ'[axis]} ${G.fmt(at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
+    },
+    end: stop,
+    cancel: stop
+  };
 }
 
 function cancelGesture() {
@@ -3756,6 +3798,7 @@ canvas.addEventListener('pointerleave', () => {
   hoverPos = null;
   if (hoverKey) view.setHover(null);
   hoverKey = '';
+  if (!gesture) view.holdSectionFrame(false);
   // Nor does the side to the next corner follow the pointer off the model, to the Revolve button.
   polyDraft(null);
 });
@@ -3805,7 +3848,12 @@ function showHover() {
   let mark = null;
   let shape = '';
   const overRuler = (state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut;
-  if (overRuler && rulerEndAt(hoverPos, false)) {
+  const overFrame = !(overRuler && rulerEndAt(hoverPos, false)) && !(state.tool === 'select' && handles.pick(x, y, false)) && Boolean(sectionFrameAt(hoverPos, false));
+  view.holdSectionFrame(overFrame);
+  if (overFrame) {
+    shape = 'grab';
+    if (rulerShown) rulerHover(null);
+  } else if (overRuler && rulerEndAt(hoverPos, false)) {
     shape = 'grab';
     if (rulerShown) rulerHover(null);
   } else if (overRuler && rulerAt(hoverPos, false)) {
@@ -4827,27 +4875,17 @@ function drawSectionPanel() {
   sectionSync = () => {};
   if (!state.section) return root.replaceChildren();
   const { children, sync } = panel(() => {
-    const slider = h('input', { type: 'range', class: 'slider', step: 'any', 'aria-label': 'Where the model is cut open' });
     const span = () => { const box = modelBox(); const { axis } = state.section; return box ? [box[axis], box[axis + 3]] : [0, 0]; };
     const move = (at) => {
       state.section.at = at;
       syncSection();
       sync();
     };
-    slider.addEventListener('input', () => move(G.snapTo(Number(slider.value), 0.5)));
-    slider.addEventListener('keydown', (event) => event.stopPropagation());
-    syncs.push(() => {
-      const [low, high] = span();
-      slider.min = String(low);
-      slider.max = String(high);
-      slider.value = String(state.section.at);
-    });
     const flip = h('button', { type: 'button', class: 'btn-secondary' }, 'Show the other side');
     flip.addEventListener('click', () => setSection({ ...state.section, flip: !state.section.flip }));
     return [
       segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut the view open across the ${name} axis`]), () => state.section.axis, (axis) => setSection({ axis })),
-      numField({ label: 'At', title: 'Where along that axis the view is cut open', get: () => state.section.at, set: (value) => move(Math.max(span()[0], Math.min(span()[1], value))) }),
-      slider,
+      numField({ label: 'At', title: 'Where along that axis the view is cut open; or drag the dashed frame', get: () => state.section.at, set: (value) => move(Math.max(span()[0], Math.min(span()[1], value))) }),
       h('div', {}, flip)
     ];
   });
