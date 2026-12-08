@@ -1364,7 +1364,9 @@ export function domeOutline(mesh, face, n, height, want = null) {
   if (!found) return null;
   const { top, outer } = found;
   const a = outer.reduce((sum, p) => sum + len(sub(p, top)), 0) / outer.length;
-  const point = (p, s) => add(add(top, mul(sub(p, top), s)), mul(n, domeRise(a, height, s)));
+  // The rim stays on the face, as the kernel's cap starts from it: a dome taller than a sphere's
+  // half rises from it straight to the first shrunk copy, which domeRise lifts off the face.
+  const point = (p, s) => add(add(top, mul(sub(p, top), s)), mul(n, s === 1 ? 0 : domeRise(a, height, s)));
   const lines = [];
   for (let k = 1; k < DOME_SECTIONS; k++) {
     const s = 1 - k / DOME_SECTIONS;
