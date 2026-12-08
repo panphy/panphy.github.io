@@ -3668,7 +3668,7 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
-  // With the Ruler, a drag from the model or the bed draws the measurement.
+  // With the Ruler, a drag from the model draws the measurement.
   if (state.tool === 'ruler' && !pending.shift) {
     const ruler = rulerDragGesture(pending);
     if (ruler) return ruler;
@@ -3945,6 +3945,12 @@ let rulerCount = 0;
 const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
 const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
 
+// A point is in sight when nothing of the model lies in front of it. at: where it is on the screen.
+function inSight(p, at) {
+  const front = view.pick(at.x, at.y);
+  return !front || front.distance > view.camera.position.distanceTo(p) - (view.wpp(p) * 4 + 0.05);
+}
+
 // Where a ruler's end lands under (x, y): a corner, the middle of a straight edge or the center of
 // a round one nearby; else the nearest point of an edge nearby; else the point of the face, or of
 // the bed, under the pointer. { p: [x, y, z], kind, bodyId?, edge?, face? }, or null.
@@ -3952,12 +3958,7 @@ function rulerPoint(x, y, touch) {
   const reach = touch ? 24 : 12;
   const eye = view.camera.position;
   const hit = view.pick(x, y);
-  // A point is seen when nothing of the model lies in front of it.
-  const seen = (p, at) => {
-    if (view.isHidden(p)) return false;
-    const front = view.pick(at.x, at.y);
-    return !front || front.distance > eye.distanceTo(p) - (view.wpp(p) * 4 + 0.05);
-  };
+  const seen = (p, at) => !view.isHidden(p) && inSight(p, at);
   // The object under the pointer comes first, so a point beside a narrow gap stays on the side tapped.
   const under = hit ? state.doc.bodies.filter((b) => b.id === hit.id) : [];
   const near = (list) => {
@@ -4086,6 +4087,12 @@ function keepRuler(r) {
 function rulerTap(pos, touch) {
   const r = state.ruler;
   const point = across(r && r.a, rulerPoint(pos.x, pos.y, touch), touch);
+  // A tap off the model with no measurement started puts the Ruler away; the bed can still be
+  // the second point of one.
+  if (!r && (!point || point.kind === 'bed')) {
+    setTool('select');
+    return;
+  }
   if (!point) return;
   if (r) {
     if (!apart(point, r.a)) return;
@@ -4100,11 +4107,11 @@ function rulerTap(pos, touch) {
   updateChrome();
 }
 
-// A drag measures from where it starts to where it is let go; it starts nowhere off the model and
-// the bed, so a drag from empty space still looks around.
+// A drag measures from where it starts to where it is let go; it starts only on the model, so a
+// drag from the bed or from empty space still looks around.
 function rulerDragGesture(pending) {
   const a = rulerPoint(pending.start.x, pending.start.y, pending.touch);
-  if (!a) return null;
+  if (!a || a.kind === 'bed') return null;
   const r = { a, b: null, size: null };
   state.ruler = r;
   return {
@@ -4243,6 +4250,8 @@ function putRulerEnd(el, point) {
   el.hidden = at.behind;
   el.dataset.kind = point.kind;
   el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+  // An end the model hides is drawn faintly, as the hidden part of its line is.
+  el.classList.toggle('is-hidden', !at.behind && !inSight(V(point.p), at));
   return at;
 }
 
