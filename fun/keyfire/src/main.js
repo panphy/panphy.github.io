@@ -1,25 +1,25 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=41';
-import { createSeasonalEffects } from './seasonal-effects.js?v=41';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=41';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=41';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=41';
-import { createLeaderboard } from './leaderboard.js?v=41';
-import { createEnemyMesh } from './enemy-meshes.js?v=41';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=41';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=41';
-import { createLowPolyCloud } from './lowpoly.js?v=41';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=41';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=41';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=41';
-import { createWordDeck } from './word-decks.js?v=41';
-import { createStage } from './stages.js?v=41';
-import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=41';
-import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=41';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=41';
-import { createStoryteller, settleLantern } from './storyteller.js?v=41';
-import { createPlasmaCannon } from './plasma-cannon.js?v=41';
-import { createRideCart } from './ride-cart.js?v=41';
+import { createKeyFireAudio } from './audio.js?v=42';
+import { createSeasonalEffects } from './seasonal-effects.js?v=42';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=42';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=42';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=42';
+import { createLeaderboard } from './leaderboard.js?v=42';
+import { createEnemyMesh } from './enemy-meshes.js?v=42';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=42';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=42';
+import { createLowPolyCloud } from './lowpoly.js?v=42';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=42';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=42';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=42';
+import { createWordDeck } from './word-decks.js?v=42';
+import { createStage } from './stages.js?v=42';
+import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=42';
+import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=42';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=42';
+import { createStoryteller, settleLantern } from './storyteller.js?v=42';
+import { createPlasmaCannon } from './plasma-cannon.js?v=42';
+import { createRideCart } from './ride-cart.js?v=42';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1589,7 +1589,9 @@ const statusBarPixel = new Uint8Array(4);
 let statusBarSyncedAt = -Infinity;
 
 function syncStatusBarColor(frameTime) {
-  if (!webGLAvailable || !statusBarMeta || !statusBarStandalone.matches) return;
+  // A page added to the Home Screen on its own has no manifest, so iOS reports display-mode
+  // "browser" there; navigator.standalone still says it runs as a home-screen app.
+  if (!webGLAvailable || !statusBarMeta || !(statusBarStandalone.matches || navigator.standalone === true)) return;
   if (frameTime - statusBarSyncedAt < STATUS_BAR_SYNC_MS) return;
   statusBarSyncedAt = frameTime;
   const gl = renderer.getContext();

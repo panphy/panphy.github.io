@@ -7,6 +7,11 @@
  * in-flow elements are already pushed down by the body border, so they must
  * not add it again.
  *
+ * A page added to the Home Screen on its own has no manifest, so iOS reports
+ * display-mode "browser" there although it opens without browser chrome;
+ * /assets/theme.js then marks the root with .is-standalone from
+ * navigator.standalone, and the same rules apply.
+ *
  * Pages use var(--standalone-top) to offset anything pinned to the top edge
  * (sticky headers, fixed buttons, fullscreen panes). It is 0px elsewhere.
  */
@@ -19,16 +24,44 @@
   --standalone-top-bg: #111110;
 }
 
-@media (display-mode: standalone) {
-  /* -webkit-touch-callout is only supported by iOS/iPadOS WebKit. */
-  @supports (-webkit-touch-callout: none) {
+/* -webkit-touch-callout is only supported by iOS/iPadOS WebKit. */
+@supports (-webkit-touch-callout: none) {
+  :root.is-standalone {
+    --standalone-top: max(env(safe-area-inset-top, 0px), 24px);
+  }
+
+  /* iPad: the reported safe area also leaves room for the window controls,
+     which only appear on demand, so reserve just the status bar. iPhones
+     keep the full inset, which clears the notch or Dynamic Island. */
+  @media (min-width: 744px) and (min-height: 600px) {
+    :root.is-standalone {
+      --standalone-top: 24px;
+    }
+  }
+
+  :root.is-standalone body {
+    box-sizing: border-box;
+    border-top: var(--standalone-top) solid var(--standalone-top-bg);
+  }
+
+  :root.is-standalone::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--standalone-top);
+    background: var(--standalone-top-bg);
+    z-index: 999;
+    pointer-events: none;
+  }
+
+  /* Pages without theme.js rely on the manifest's display mode alone. */
+  @media (display-mode: standalone) {
     :root {
       --standalone-top: max(env(safe-area-inset-top, 0px), 24px);
     }
 
-    /* iPad: the reported safe area also leaves room for the window controls,
-       which only appear on demand, so reserve just the status bar. iPhones
-       keep the full inset, which clears the notch or Dynamic Island. */
     @media (min-width: 744px) and (min-height: 600px) {
       :root {
         --standalone-top: 24px;

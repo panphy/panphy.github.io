@@ -1,5 +1,8 @@
 (function () {
   const root = document.documentElement;
+  // iOS reports display-mode "browser" for a page added to the Home Screen without a
+  // manifest, though it opens without browser chrome; standalone-top.css keys off this.
+  if (window.navigator?.standalone === true) root.classList.add('is-standalone');
   const legacy = document.currentScript ? document.currentScript.dataset : {};
   // The landing page and the apps it lists share one preference. A section outside that
   // catalog names itself with data-theme-scope on this script tag and keeps its own.
