@@ -4401,7 +4401,9 @@ function putRulerEnd(el, point) {
 }
 
 // A length goes beside the middle of its line, on the side away from it, above it where it is level.
-function placeLengthLabel(label, ends) {
+// taken: the boxes of the lengths already placed, which it keeps clear of: it moves along its line,
+// to the other side, then further out, and stays in the middle only when there is no room anywhere.
+function placeLengthLabel(label, ends, taken = []) {
   const w = label.offsetWidth;
   const height = label.offsetHeight;
   const p = view.toScreen(V(ends[0]));
@@ -4409,8 +4411,30 @@ function placeLengthLabel(label, ends) {
   const length = Math.hypot(q.x - p.x, q.y - p.y);
   let [nx, ny] = length < 2 ? [0, -1] : [(p.y - q.y) / length, (q.x - p.x) / length];
   if (ny > 0) [nx, ny] = [-nx, -ny];
-  const reach = 10 + (Math.abs(nx) * w + Math.abs(ny) * height) / 2;
-  placeLabel(label, (p.x + q.x) / 2 + nx * reach - w / 2, (p.y + q.y) / 2 + ny * reach - height / 2);
+  const reach = 8 + (Math.abs(nx) * w + Math.abs(ny) * height) / 2;
+  const at = (t, side, out) => {
+    const x = p.x + (q.x - p.x) * t + nx * side * (reach + out) - w / 2;
+    const y = p.y + (q.y - p.y) * t + ny * side * (reach + out) - height / 2;
+    return [Math.max(8, Math.min(view.size.w - w - 8, x)), Math.max(8, Math.min(view.size.h - height - 8, y))];
+  };
+  const gap = 4;
+  const clear = ([x, y]) => !taken.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + height + gap);
+  let spot = at(0.5, 1, 0);
+  if (!clear(spot)) {
+    search: for (const out of [0, height + gap, 2 * (height + gap)]) {
+      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+        for (const side of [1, -1]) {
+          const there = at(t, side, out);
+          if (clear(there)) {
+            spot = there;
+            break search;
+          }
+        }
+      }
+    }
+  }
+  placeLabel(label, spot[0], spot[1]);
+  taken.push(label.place);
 }
 
 // floatAt, keeping where the label went so a tap on it can be found.
@@ -4425,14 +4449,17 @@ function placeRuler() {
   const root = $('ruler');
   root.hidden = state.tool !== 'ruler' && !state.rulers.length;
   if (root.hidden) return;
-  for (const one of state.rulers) {
+  // The selected length is placed first, so it stays beside the middle of its line.
+  const taken = [];
+  const order = [...state.rulers].sort((x, y) => (y.id === state.rulerSel) - (x.id === state.rulerSel));
+  for (const one of order) {
     const label = rulerLabels.get(one.id);
     if (!label) continue;
     const [first, second] = rulerEndEls.get(one.id);
     const a = putRulerEnd(first, !one.gone && one.a);
     const b = putRulerEnd(second, !one.gone && one.b);
     label.hidden = !a || !b || a.behind || b.behind;
-    if (!label.hidden) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)]);
+    if (!label.hidden) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)], taken);
   }
   const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
@@ -4445,7 +4472,7 @@ function placeRuler() {
   if (label.hidden) return;
   const ends = rulerEnds();
   if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
-  else placeLengthLabel(label, ends);
+  else placeLengthLabel(label, ends, taken);
 }
 
 // ---------- Inspector ----------
