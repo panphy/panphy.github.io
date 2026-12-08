@@ -81,7 +81,6 @@ const MESSAGES = {
   EMPTY: 'Nothing would be left.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
-  NO_HOLLOW: 'This object cannot be hollowed.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
   NO_OFFSET: 'Nothing of the face is left at that offset.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
@@ -420,6 +419,8 @@ function refresh() {
   // Selecting anything else lets a measurement go.
   if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
   showRuler();
+  // One hidden with its object (an Undo, a delete) cannot stay selected, or Delete would remove it unseen.
+  if (savedRuler(state.rulerSel)?.gone) state.rulerSel = null;
   syncBoards();
   if (shownBed !== state.doc.bed) {
     shownBed = state.doc.bed;
@@ -2043,6 +2044,12 @@ let checkingId = null; // the face being asked about
 let checkingAhead = false; // it is not selected, so only whether it can be left open is asked
 let checkerIdle = null;
 
+// A face no longer waiting to be asked about lets go of anyone awaiting its answer (whenKnown).
+function dropWanted() {
+  if (checkWanted) hollowChecks.get(`${checkWanted.key}:${checkWanted.face}`)?.settle(undefined);
+  checkWanted = null;
+}
+
 function hollowCheck(s) {
   const id = `${s.key}:${s.face}`;
   let check = hollowChecks.get(id);
@@ -2052,8 +2059,9 @@ function hollowCheck(s) {
   }
   // Back on the face being asked about, a face selected meanwhile need not be. One asked about
   // ahead of being selected is asked about again, for its thickest wall.
-  if (id === checkingId && !checkingAhead) checkWanted = null;
+  if (id === checkingId && !checkingAhead) dropWanted();
   else if (!check.done && !checkerTaken) {
+    if (checkWanted && `${checkWanted.key}:${checkWanted.face}` !== id) dropWanted();
     checkWanted = s;
     // A long try for a face no longer selected is not waited out.
     if (checker?.since) setTimeout(stopStuckChecker, Math.max(0, checker.since + CHECK_STUCK - Date.now()));
@@ -2090,15 +2098,20 @@ async function askChecker(own, op, args, limit = CHECK_LIMIT) {
 }
 
 // The checker's copy of a solid: only the newest solid's is kept, as each pull or move makes another.
+// Adopting may wait for the checker's engine to start, so it has COPY_LIMIT.
 function copyIn(own, key) {
   if (!own.copies.has(key)) {
-    for (const [from, copy] of own.copies) {
-      own.copies.delete(from);
-      copy.then((other) => own.kernel.call('free', { keys: [other] })).catch(() => {});
-    }
-    own.copies.set(key, kernel.call('brep', { keys: [key] }).then((breps) => askChecker(own, 'adopt', { breps })).then(([copy]) => copy));
+    for (const from of [...own.copies.keys()]) dropCopy(own, from);
+    own.copies.set(key, kernel.call('brep', { keys: [key] }).then((breps) => askChecker(own, 'adopt', { breps }, COPY_LIMIT)).then(([copy]) => copy));
   }
   return own.copies.get(key);
+}
+
+// Lets go of the checker's copy of a solid.
+function dropCopy(own, key) {
+  const copy = own.copies.get(key);
+  own.copies.delete(key);
+  copy?.then((other) => own.kernel.call('free', { keys: [other] })).catch(() => {});
 }
 
 function runChecks() {
@@ -2219,7 +2232,14 @@ async function checkFace(s, ahead = false) {
     }
     finish();
   } catch (error) {
-    if (error.message !== 'STOPPED' && error.message !== 'TOO_SLOW') own.copies.delete(s.key);
+    // A checker whose engine could not start is let go, with the faces waiting to be asked
+    // ahead; this face is asked again when it is selected again.
+    if (error.message === 'ENGINE_UNAVAILABLE') {
+      stopChecker(own);
+      checkSoon = { key: null, faces: [] };
+      return void check.settle(undefined);
+    }
+    if (error.message !== 'STOPPED' && error.message !== 'TOO_SLOW') dropCopy(own, s.key);
     // Stopped for another face: asked again when this one is selected again.
     if (error.message === 'STOPPED') return void check.settle(undefined);
     // Too slow or failed: no, or, part way to the thickest wall, the thickest found to fit.
@@ -2257,17 +2277,17 @@ function hollowBody(s, wall) {
     // Tries waiting are dropped and the one under way is let finish, so that the hollow has the
     // checker to itself and all of its time.
     checkerTaken = true;
-    checkWanted = null;
+    dropWanted();
     checkSoon.faces = [];
     let brep;
     try {
       await checking;
       const own = warmChecker();
       const key = await copyIn(own, b.key);
-      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, open: true }, HOLLOW_LIMIT);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall }, HOLLOW_LIMIT);
     } catch (error) {
       if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
-        checker?.copies.delete(b.key);
+        if (checker) dropCopy(checker, b.key);
         throw error;
       }
       // Walls this thick are not offered again: the same wait would come to the same end.
@@ -2275,6 +2295,7 @@ function hollowBody(s, wall) {
       if (check && wall <= HOLLOW_MIN + 1e-9) check.open = false;
       else if (check) check.max = Math.max(HOLLOW_MIN, Math.min(check.max ?? 100, Math.floor(wall * 10 - 1) / 10));
       if (check) check.done = true;
+      updateChrome();
       return void toast('Hollowing this shape took too long, so it was stopped. Nothing changed.');
     } finally {
       checkerTaken = false;
@@ -2300,7 +2321,7 @@ const BOOL_LIMIT = 30000; // milliseconds the result may take
 const REDO_LIMIT = 2000; // milliseconds within which a result is made again on the main kernel
 async function combined(boolOp, keys) {
   checkerTaken = true;
-  checkWanted = null;
+  dropWanted();
   checkSoon.faces = [];
   let brep;
   let quick = false;
@@ -3751,7 +3772,15 @@ function cutPlaneGesture(handle, start) {
       setLabel(`${'XYZ'[c.axis]} ${G.fmt(c.at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
     },
     end: stop,
-    cancel: stop
+    // A drag given up (a second finger, say) puts the cut back where it was.
+    cancel() {
+      stop();
+      if (state.cut !== c || c.at === at0) return;
+      c.at = at0;
+      showCut();
+      cutSync();
+      updateHandles();
+    }
   };
 }
 
@@ -3783,7 +3812,12 @@ function sectionDragGesture(grab, start) {
       setLabel(`${'XYZ'[axis]} ${G.fmt(at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
     },
     end: stop,
-    cancel: stop
+    cancel() {
+      stop();
+      if (!state.section || state.section.axis !== axis || state.section.at === at0) return;
+      state.section.at = at0;
+      syncSection();
+    }
   };
 }
 
@@ -4247,8 +4281,9 @@ function endUnder(pos, touch) {
       const at = view.toScreen(V(shownAt(end)));
       const d = Math.hypot(at.x - pos.x, at.y - pos.y);
       if (at.behind || d > reach || (best && d >= best.d)) continue;
+      // A new line starts on the piece the end lies on now, which may have been cut from its object.
       const { spots, misses, on, stale, ...point } = end;
-      best = { d, id: one.id, point: { ...point, p: [...end.p] } };
+      best = { d, id: one.id, point: { ...point, bodyId: on ?? point.bodyId, p: [...end.p] } };
     }
   }
   return best;
@@ -5393,7 +5428,7 @@ async function openHollowPad() {
     await whenKnown(check);
     done();
   }
-  if (state.sel !== s) return;
+  if (state.sel !== s || check.open === undefined) return;
   // A face tapped after Hollow that cannot be left open: the next tap chooses another.
   if (check.open === false) {
     select({ type: 'bodies', ids: [s.bodyId] });
@@ -5631,8 +5666,10 @@ function bodyCards(id) {
   // Any other color, from the system color picker: shown while it changes, one undo step when chosen.
   const picker = h('input', { type: 'color', 'aria-label': 'Custom color' });
   const custom = h('label', { class: 'swatch swatch-custom', title: 'Custom color' }, picker);
-  picker.addEventListener('input', () => setColor(id, picker.value.toLowerCase(), false));
-  picker.addEventListener('change', () => setColor(id, picker.value.toLowerCase()));
+  // A palette color chosen here is that swatch's own.
+  const picked = () => PALETTE.find((c) => c.toLowerCase() === picker.value.toLowerCase()) || picker.value.toLowerCase();
+  picker.addEventListener('input', () => setColor(id, picked(), false));
+  picker.addEventListener('change', () => setColor(id, picked()));
   syncs.push(() => {
     const color = get().color;
     custom.classList.toggle('is-set', !PALETTE.includes(color));

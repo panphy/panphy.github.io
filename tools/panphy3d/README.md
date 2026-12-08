@@ -218,7 +218,7 @@ Entry point: `tools/panphy3d.html`.
   faces to their neighbors, then to every face (needed where four faces meet at a corner, as on a
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
-  hollowed at all: walls far thinner are tried to tell that (`NO_HOLLOW`) from walls too thick.
+  hollowed at all; `canHollow` finds that first, so Hollow is never offered there.
 - Hollow runs on a second kernel worker (the checker, in `js/app.js`), never the main one: walls
   inside spline faces (coils, threads, lofts) take seconds to try. When an object is selected the
   checker gets a copy of the solid (`brep`, then `adopt`, which keeps face numbers) and asks
