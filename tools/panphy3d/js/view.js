@@ -62,6 +62,18 @@ export function createView(canvas) {
     lineMaterials.push(material);
     return material;
   }
+  // A ruler often lies on the face it measures along, so it is drawn a little nearer the eye than
+  // it is: scaling the point toward the camera keeps it where it is on the screen. hidden: the
+  // part that the model hides, drawn where the ruler is behind what is already drawn.
+  const pullToEye = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
+      '$&\n\t\t\tstart.xyz *= 0.992;\n\t\t\tend.xyz *= 0.992;');
+  };
+  function rulerMaterial({ hidden = false, opacity = 1, ...options }) {
+    const material = lineMaterial({ ...options, depthWrite: false, transparent: hidden, opacity, dashed: hidden, depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth });
+    material.onBeforeCompile = pullToEye;
+    return material;
+  }
   const mat = {
     edge: lineMaterial({ linewidth: 1.3 }),
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
@@ -82,10 +94,16 @@ export function createView(canvas) {
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
-    ruler: lineMaterial({ linewidth: 2.6, depthTest: false }),
-    rulerHalo: lineMaterial({ linewidth: 4.2, depthTest: false }),
-    rulerSelected: lineMaterial({ linewidth: 4.2, depthTest: false }),
-    rulerSelectedHalo: lineMaterial({ linewidth: 6.4, depthTest: false }),
+    // Each ruler is drawn twice: solid where it is in sight, and faint and dashed where the
+    // model hides it.
+    ruler: rulerMaterial({ linewidth: 2.6 }),
+    rulerHalo: rulerMaterial({ linewidth: 4.2 }),
+    rulerSelected: rulerMaterial({ linewidth: 4.2 }),
+    rulerSelectedHalo: rulerMaterial({ linewidth: 6.4 }),
+    rulerHidden: rulerMaterial({ linewidth: 2, hidden: true, opacity: 0.8 }),
+    rulerHiddenHalo: rulerMaterial({ linewidth: 3.6, hidden: true, opacity: 0.45 }),
+    rulerHiddenSelected: rulerMaterial({ linewidth: 3, hidden: true, opacity: 0.85 }),
+    rulerHiddenSelectedHalo: rulerMaterial({ linewidth: 5, hidden: true, opacity: 0.5 }),
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
@@ -110,10 +128,8 @@ export function createView(canvas) {
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
-    mat.ruler.color.set(colors.ruler);
-    mat.rulerHalo.color.set(colors['ruler-halo']);
-    mat.rulerSelected.color.set(colors.ruler);
-    mat.rulerSelectedHalo.color.set(colors['ruler-halo']);
+    for (const key of ['ruler', 'rulerSelected', 'rulerHidden', 'rulerHiddenSelected']) mat[key].color.set(colors.ruler);
+    for (const key of ['rulerHalo', 'rulerSelectedHalo', 'rulerHiddenHalo', 'rulerHiddenSelectedHalo']) mat[key].color.set(colors['ruler-halo']);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
     buildBed();
     invalidate();
@@ -1063,20 +1079,24 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The Ruler's lines, drawn over the model so they show through what they measure across, on a
-  // halo that keeps them clear on an object of any color: [{ ends: [a, b], selected }], the
-  // selected one thicker.
+  // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
+  // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], the
+  // selected one thicker. The hidden parts are drawn once the model is: they are transparent.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
   function setRulers(list) {
     clearGroup(rulerRoot);
     for (const { ends, selected } of list) {
       const geometry = new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]);
-      const halo = new LineSegments2(geometry, selected ? mat.rulerSelectedHalo : mat.rulerHalo);
-      const line = new LineSegments2(geometry, selected ? mat.rulerSelected : mat.ruler);
-      halo.renderOrder = 6;
-      line.renderOrder = 7;
-      rulerRoot.add(halo, line);
+      const parts = selected
+        ? [mat.rulerHiddenSelectedHalo, mat.rulerHiddenSelected, mat.rulerSelectedHalo, mat.rulerSelected]
+        : [mat.rulerHiddenHalo, mat.rulerHidden, mat.rulerHalo, mat.ruler];
+      parts.forEach((material, i) => {
+        const line = new LineSegments2(geometry, material);
+        if (material.dashed) line.computeLineDistances();
+        line.renderOrder = 6 + i;
+        rulerRoot.add(line);
+      });
     }
     invalidate();
   }
@@ -1106,6 +1126,12 @@ export function createView(canvas) {
     camera.lookAt(cam.target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
+    // The hidden part of a ruler keeps dashes about 7 pixels long at the center of the view.
+    const dash = wpp(cam.target) * 7;
+    for (const key of ['rulerHidden', 'rulerHiddenHalo', 'rulerHiddenSelected', 'rulerHiddenSelectedHalo']) {
+      mat[key].dashSize = dash;
+      mat[key].gapSize = dash * 0.75;
+    }
   }
 
   // World length of one CSS pixel at a point.
@@ -1333,8 +1359,12 @@ export function createView(canvas) {
     resize();
     applyCamera();
     for (const callback of beforeRender) callback();
+    // A clear leaves depth alone while writing to it is off, as the last line drawn (a ruler's) left it.
+    const depth = renderer.state.buffers.depth;
+    depth.setMask(true);
     renderer.clear();
     renderer.render(scene, camera);
+    depth.setMask(true);
     renderer.clearDepth();
     renderer.render(overlay, camera);
     rendering = false;
