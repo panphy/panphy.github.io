@@ -1211,3 +1211,116 @@ export function unionBox(boxes) {
   }
   return boxes.length ? out : null;
 }
+
+// ---------- Domes ----------
+
+// A dome over a flat face is lofted through copies of the face's outline shrunk toward a middle
+// point, DOME_SECTIONS of them counting the outline itself (kernel-core.js, dome).
+export const DOME_SECTIONS = 8;
+
+// How far a dome of the given height has risen (or sunk, for a negative height) where its outline
+// is shrunk by s (1 at the rim, 0 at the top), for an outline an average a from its middle: the
+// heights of a sphere's cap, so a round face gets an exact spherical cap.
+export function domeRise(a, height, s) {
+  const rise = Math.abs(height);
+  const sphere = (a * a + rise * rise) / (2 * rise);
+  return Math.sign(height) * (Math.sqrt(Math.max(0, sphere * sphere - s * s * a * a)) - (sphere - rise));
+}
+
+// The point a dome rises to, for an outline pts ([u, v], in order, either way round) about the
+// face's middle [0, 0]. Shrunk toward it, the outline must stay inside itself, so every point of
+// the outline has to be seen from it across the face. That is the middle where it can be;
+// otherwise, as for an L, the point farthest from the outline of those that see all of it. null
+// for an outline no point sees all of, as a U.
+export function domeMiddle(loop) {
+  const pts = polygonArea(loop) < 0 ? [...loop].reverse() : loop;
+  const size = Math.max(...pts.map((p) => Math.hypot(p[0], p[1])));
+  const slack = 1e-4 * size;
+  // How far inside every side's line a point is: negative where some side faces away from it.
+  const inside = ([x, y]) => {
+    let least = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > 1e-12) least = Math.min(least, ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l);
+    }
+    return least;
+  };
+  if (inside([0, 0]) > slack) return [0, 0];
+  const [x0, y0, x1, y1] = box2d(pts);
+  let best = null;
+  let clear = slack;
+  for (let i = 1; i < 40; i++) {
+    for (let j = 1; j < 40; j++) {
+      const p = [x0 + ((x1 - x0) * i) / 40, y0 + ((y1 - y0) * j) / 40];
+      const d = inside(p);
+      if (d > clear) [best, clear] = [p, d];
+    }
+  }
+  return best;
+}
+
+// Two directions across a plane with normal n.
+export function acrossOf(n) {
+  const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
+  return [u, cross(n, u)];
+}
+
+// The outline of a dome on a flat face of a mesh, drawn while the kernel is too slow to show each
+// height: line segments (as previewRound takes them) for the shrunk copies of the face's outer
+// outline and for lines from its corners up to the top. null where the face cannot be domed.
+export function domeOutline(mesh, face, n, height) {
+  const { positions, indices, faceGroups } = mesh;
+  const start = faceGroups[face * 2];
+  const end = start + faceGroups[face * 2 + 1];
+  // The face's border: the edges of its triangles that only one of them has.
+  const border = new Map();
+  let middle = [0, 0, 0];
+  let area = 0;
+  for (let i = start; i < end; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(positions, indices[i + k]));
+    const size = len(cross(sub(b, a), sub(c, a))) / 2;
+    middle = add(middle, mul(add(add(a, b), c), size / 3));
+    area += size;
+    for (let j = 0; j < 3; j++) {
+      const [p, q] = [indices[i + j], indices[i + (j + 1) % 3]];
+      if (!border.delete(`${q},${p}`)) border.set(`${p},${q}`, q);
+    }
+  }
+  if (!(area > 0)) return null;
+  middle = mul(middle, 1 / area);
+  // The border's loops, by following each edge to the next; the outer one encloses the most.
+  const next = new Map([...border].map(([pair, q]) => [Number(pair.split(',')[0]), q]));
+  const [u, v] = acrossOf(n);
+  const flat = (p) => [dot(sub(p, middle), u), dot(sub(p, middle), v)];
+  let outer = null;
+  const seen = new Set();
+  for (const first of next.keys()) {
+    if (seen.has(first)) continue;
+    const loop = [];
+    for (let at0 = first; at0 != null && !seen.has(at0); at0 = next.get(at0)) {
+      seen.add(at0);
+      loop.push(at(positions, at0));
+    }
+    if (loop.length > 2 && (!outer || Math.abs(polygonArea(loop.map(flat))) > Math.abs(polygonArea(outer.map(flat))))) outer = loop;
+  }
+  if (!outer) return null;
+  const top2 = domeMiddle(outer.map(flat));
+  if (!top2) return null;
+  const top = add(middle, add(mul(u, top2[0]), mul(v, top2[1])));
+  const a = outer.reduce((sum, p) => sum + len(sub(p, top)), 0) / outer.length;
+  const point = (p, s) => add(add(top, mul(sub(p, top), s)), mul(n, domeRise(a, height, s)));
+  const lines = [];
+  for (let k = 1; k < DOME_SECTIONS; k++) {
+    const s = 1 - k / DOME_SECTIONS;
+    outer.forEach((p, i) => lines.push(...point(p, s), ...point(outer[(i + 1) % outer.length], s)));
+  }
+  // Lines up from about a dozen points of the outline, evenly spaced along it.
+  const ribs = Math.min(outer.length, 12);
+  for (let r = 0; r < ribs; r++) {
+    const p = outer[Math.floor((r * outer.length) / ribs)];
+    for (let k = 0; k < DOME_SECTIONS * 2; k++) lines.push(...point(p, 1 - k / (DOME_SECTIONS * 2)), ...point(p, 1 - (k + 1) / (DOME_SECTIONS * 2)));
+  }
+  return lines;
+}

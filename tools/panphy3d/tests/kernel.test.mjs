@@ -555,3 +555,26 @@ kernelTest('a drawing tapped a hair inside a face cuts through it without leavin
   const hole = await run('hole', { key: box.key, plane, at: [0, 0], dia: 4, head: 0, depth: 30 });
   assert.equal(hole.facePlanar.length, 7);
 });
+
+kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {
+  const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
+  const dome = (mesh, height) => run('dome', { key: mesh.key, face: up(mesh), n: [0, 0, 1], height });
+  // A round face gets a spherical cap: π h (3 a² + h²) / 6.
+  const post = await run('extrude', { profile: circle(0, 0, 10), plane: FLAT, dist: 5 });
+  const cap = (Math.PI * 3 * (3 * 100 + 9)) / 6;
+  close((await dome(post, 3)).volume - post.volume, cap, 2e-2);
+  close(post.volume - (await dome(post, -3)).volume, cap, 2e-2);
+  // An L rises toward its corner square, and a raised dome leaves a hole through the face open.
+  const ell = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30]] }, plane: FLAT, dist: 5 });
+  const raised = await dome(ell, 3);
+  assert.ok(raised.volume > ell.volume + 100);
+  assert.ok(Math.abs(raised.bbox[5] - 8) < 1e-3);
+  const plate = await run('extrude', { profile: combo('subtract', rect(0, 0, 30, 20), circle(5, 0, 3)), plane: FLAT, dist: 5 });
+  const holed = await dome(plate, 3);
+  const solid = await dome(await run('extrude', { profile: rect(0, 0, 30, 20), plane: FLAT, dist: 5 }), 3);
+  // Open, the hole loses the dome over it as well as its own prism (a capped one would lose the prism alone).
+  assert.ok(holed.volume > plate.volume && solid.volume - holed.volume > 9 * Math.PI * 5 + 30);
+  // A U has no point that sees all of its outline.
+  const u = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30]] }, plane: FLAT, dist: 5 });
+  await assert.rejects(dome(u, 3), /NO_DOME/);
+});

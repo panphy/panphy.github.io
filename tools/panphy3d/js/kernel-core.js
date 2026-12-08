@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { straightBehind, vec, wallDepths } from './geom.js';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeRise, straightBehind, vec, wallDepths } from './geom.js';
 import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
@@ -1926,6 +1926,41 @@ export function createKernel(r, { font } = {}) {
       }
       const tool = r.basicFaceExtrusion(base.faces[face], along(dist));
       return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
+    },
+
+    // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
+    // top is `height` from the face along its outward normal n. The cap is lofted through copies of
+    // the outline shrunk toward its middle (see domeMiddle), at the heights of a sphere's cap, so a
+    // round face gets an exact spherical cap. A raised cap leaves the face's holes open.
+    dome({ key, face, n, height }) {
+      const base = get(key);
+      const target = base.faces[face];
+      const rim = target.clone().outerWire();
+      const middle = tuple(target.center);
+      const [u, v] = acrossOf(n);
+      const loop = Array.from({ length: 240 }, (_, k) => sub(tuple(rim.pointAt(k / 240)), middle));
+      const top = domeMiddle(loop.map((p) => [dot(p, u), dot(p, v)]));
+      if (!top) throw new Error('NO_DOME');
+      const c = add(middle, add(mul(u, top[0]), mul(v, top[1])));
+      const a = loop.reduce((sum, p) => sum + len(sub(add(p, middle), c)), 0) / loop.length;
+      const at = (z) => mul(n, z);
+      const wires = [rim];
+      for (let k = 1; k < DOME_SECTIONS; k++) {
+        const s = 1 - k / DOME_SECTIONS;
+        wires.push(rim.clone().scale(s, c).translate(at(domeRise(a, height, s))));
+      }
+      // A loft to a point fails over some outlines with inward corners; those end instead on a
+      // copy of the outline too small to see.
+      let cap;
+      try {
+        cap = r.loft(wires.map((w) => w.clone()), { ruled: false, endPoint: add(c, at(height)) });
+      } catch {
+        cap = r.loft([...wires, rim.clone().scale(0.005, c).translate(at(height))], { ruled: false });
+      }
+      if (height > 0) {
+        for (const hole of target.clone().innerWires()) cap = cap.cut(r.basicFaceExtrusion(r.makeFace(hole), new r.Vector(at(height * 1.01))));
+      }
+      return emit(sound(height > 0 ? base.fuse(cap) : base.cut(cap)));
     },
 
     // Stretch by `by` millimeters along one of the object's own directions: frame holds them

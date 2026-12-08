@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -311,6 +311,31 @@ async function measure() {
   await capture('measure');
 }
 
+// The reference: the top of a post 40 mm across, domed 8 mm.
+async function dome() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Cylinder');
+  await field('Diameter', 40);
+  await field('Height', 10);
+  await press('#btn-fit');
+  await idle();
+  await zoom(-150);
+  const top = await canvasPoint(0.5, 0.42);
+  await clickAt(top.x, top.y);
+  await press('.seg button', 'Dome');
+  await field('Dome', 8);
+  // From a little above the front, where the dome's curve shows against the bed.
+  await cube('front');
+  await idle();
+  const side = await canvasPoint(0.12, 0.85);
+  await drag(side.x, side.y, side.x, side.y + 22);
+  await press('#btn-fit');
+  await idle();
+  await zoom(-200);
+  await capture('dome');
+}
+
 try {
   await connect();
   await send('Page.enable');
@@ -325,6 +350,7 @@ try {
   if (!only || only === 'pot') await pot();
   if (!only || only === 'loft') await loft();
   if (!only || only === 'measure') await measure();
+  if (!only || only === 'dome') await dome();
 } finally {
   try { ws && ws.close(); } catch (e) {}
   chrome.kill();
