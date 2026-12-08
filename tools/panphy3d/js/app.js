@@ -5423,6 +5423,8 @@ async function openHollowPad() {
   const s = state.sel;
   if (s.type !== 'face') return;
   const check = hollowCheck(s);
+  // While the checker is busy with a hollow or a merge the face is not asked about yet.
+  if (check.open === undefined && checkerTaken) return;
   if (check.open === undefined) {
     const done = slowNotice();
     await whenKnown(check);
