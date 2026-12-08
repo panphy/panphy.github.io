@@ -579,13 +579,17 @@ export function createView(canvas) {
   cutFrame.renderOrder = 2002;
   scene.add(cutFrame);
   let cutFrameTimer = 0;
+  let frameCorners = []; // the frame's corners, for picking it to drag the cut
+  let frameHeld = false; // the frame stands out while it is hovered or dragged
   function emphasizeFrame(on) {
+    on ||= frameHeld;
     clearTimeout(cutFrameTimer);
     mat.sectionFrame.opacity = on ? 1 : 0.7;
     mat.sectionFrame.linewidth = on ? 2.4 : 1.6;
   }
   function placeFrame() {
     cutFrame.visible = Boolean(section) && bodies.size > 0;
+    frameCorners = [];
     if (!cutFrame.visible) return;
     // The box around the model as it is shown, dragged objects where they are dragged to.
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -613,6 +617,7 @@ export function createView(canvas) {
       return point;
     };
     const corners = [corner(lowU, lowV), corner(highU, lowV), corner(highU, highV), corner(lowU, highV)];
+    frameCorners = corners.map((p) => new THREE.Vector3(...p));
     cutFrame.geometry.dispose();
     cutFrame.geometry = new LineSegmentsGeometry().setPositions(corners.flatMap((p, i) => [...p, ...corners[(i + 1) % 4]]));
     cutFrame.computeLineDistances();
@@ -700,6 +705,35 @@ export function createView(canvas) {
         invalidate();
       }, 900);
     }
+    invalidate();
+  }
+
+  // The point of the cut's frame nearest to (x, y) within maxPx, or null. The frame is grabbed
+  // to drag the cut along its axis.
+  function pickSectionFrame(x, y, maxPx) {
+    if (!cutFrame.visible || frameCorners.length !== 4) return null;
+    let best = null;
+    for (let i = 0; i < 4; i++) {
+      const a = frameCorners[i];
+      const b = frameCorners[(i + 1) % 4];
+      const sa = toScreen(a);
+      const sb = toScreen(b);
+      if (sa.behind || sb.behind) continue;
+      const dx = sb.x - sa.x;
+      const dy = sb.y - sa.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - sa.x) * dx + (y - sa.y) * dy) / len2)) : 0;
+      const d = Math.hypot(x - (sa.x + dx * t), y - (sa.y + dy * t));
+      if (d <= maxPx && (!best || d < best.d)) best = { d, point: a.clone().lerp(b, t) };
+    }
+    return best && { point: best.point };
+  }
+
+  // Holds the frame's emphasis while it is hovered or dragged.
+  function holdSectionFrame(on) {
+    if (frameHeld === on) return;
+    frameHeld = on;
+    emphasizeFrame(on);
     invalidate();
   }
 
@@ -1278,7 +1312,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs,
+    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
