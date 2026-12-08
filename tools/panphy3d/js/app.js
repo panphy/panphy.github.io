@@ -516,7 +516,10 @@ function updateHandles() {
       for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
       list.push({ id: 'pivot', kind: 'pivot', origin: center });
     } else if (s.type === 'face' && s.planar) {
-      list.push(opHandle(V(s.point), V(s.n)));
+      // A dome rises from its top, which a knob at the arrow's foot moves about the face.
+      const top = s.dome && domeTopOf(s);
+      list.push(opHandle(V(top || s.point), V(s.n)));
+      if (top) list.push({ id: 'dome-top', kind: 'knob', origin: V(top), color: HANDLE_COLOR, hollow: true });
     } else if (s.type === 'edges') {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
@@ -1005,7 +1008,10 @@ function placeValues() {
   }
   const s = state.sel;
   // A curved face has no arrow: its chips sit beside the point that was tapped.
-  const item = handles.items().find((it) => it.id === 'op')
+  // A dome's chips go beside the knob at its top, which they would otherwise cover once the arrow rises.
+  const knob = handles.items().find((it) => it.id === 'dome-top');
+  const op = handles.items().find((it) => it.id === 'op');
+  const item = (op && knob ? { origin: knob.origin, dir: op.dir } : op)
     || (s.type === 'face' && !s.planar && dims.length ? { origin: V(s.point), dir: V(s.n) } : null);
   // Nor has a drawing beside the Revolve axis, or two drawings to loft: the
   // button sits by the outer side, at the top, of the one furthest right on the screen.
@@ -1114,7 +1120,7 @@ function beginLive() {
 function liveCall(live, value) {
   const s = live.sel || state.sel;
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
-  if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value }];
+  if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
   return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
@@ -1148,7 +1154,7 @@ function showLivePreview(live, first = false) {
   }
   if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
-  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target) : null);
+  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null);
   else if (live.kind === 'fillet') {
     const s = state.sel;
     live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
@@ -1293,7 +1299,7 @@ function liveHooks(live) {
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
         return value;
       }
-      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed' }[error.message] || 'Not possible here';
+      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
       if (label.text && !live.finishing) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
@@ -3716,6 +3722,7 @@ function promote(pending) {
   if (pending.sectionFrame) return sectionDragGesture(pending.sectionFrame, pending.start);
   const handle = pending.handle;
   if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
+  if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
@@ -5868,6 +5875,75 @@ function setFaceMode(dome) {
   renderDims();
   updateHandles();
   updateChrome();
+}
+
+// Where the selected face's dome rises to: the top chosen with its knob, or the one the face's
+// outline gives (G.domeTop). null where there is none.
+function domeTopOf(s) {
+  const mesh = payloads.get(s.key);
+  const found = mesh && G.domeTop(mesh, s.face, s.n, s.top || null);
+  return found ? found.top : null;
+}
+
+// Dragging the dome's top knob about the face, in Snap steps, and back onto the top the outline
+// gives when it comes near. A place the whole outline cannot be seen from is passed over. A face
+// already domed is domed again from the new top when the knob is let go.
+function domeTopGesture() {
+  const s = state.sel;
+  const mesh = payloads.get(s.key);
+  const home = mesh && G.domeTop(mesh, s.face, s.n);
+  if (!home) return idleGesture();
+  const plane = G.planeFrom(s.point, s.n);
+  const homeAt = view.toScreen(V(home.top));
+  const before = s.top;
+  let at = null;
+  handles.setActive('dome-top');
+  cursor('dragging');
+  const place = (top) => {
+    state.sel = { ...state.sel, top: top || undefined };
+    if (state.live && state.live.kind === 'dome') {
+      state.live.sel = state.sel;
+      const value = state.live.steps.value;
+      view.previewRound(state.live.bodyId, value ? G.domeOutline(mesh, s.face, s.n, value, top) : null);
+    }
+    updateHandles();
+  };
+  const finish = () => {
+    handles.setActive(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      at = pos;
+      const uv = planeUV(plane, pos);
+      if (!uv) return;
+      const near = Math.hypot(pos.x - homeAt.x, pos.y - homeAt.y) < 14;
+      const want = near ? null : G.fromPlane(plane, ...uv);
+      const found = want && G.domeTop(mesh, s.face, s.n, want);
+      if (want && !found) return void setLabel('The whole outline must be seen from the top', () => ({ x: at.x, y: at.y - 34 }), true);
+      place(want);
+      const off = want ? G.vec.len(G.vec.sub(want, home.top)) : 0;
+      setLabel(off ? `${G.fmt(off)} mm from the middle` : 'Middle', () => ({ x: at.x, y: at.y - 34 }));
+    },
+    end() {
+      finish();
+      const live = state.live;
+      if (live && live.kind === 'dome' && live.steps.value && !live.finishing) {
+        // The value is the same, so the steps would keep the solid they have: they are told it is new.
+        const value = live.steps.value;
+        live.steps.value = null;
+        liveSet(live, value);
+        liveCommit();
+      }
+      updateChrome();
+    },
+    cancel() {
+      finish();
+      place(before);
+    }
+  };
 }
 
 function inspectorCards() {

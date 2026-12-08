@@ -1232,7 +1232,7 @@ export function domeRise(a, height, s) {
 // the outline has to be seen from it across the face. That is the middle where it can be;
 // otherwise, as for an L, the point farthest from the outline of those that see all of it. null
 // for an outline no point sees all of, as a U.
-export function domeMiddle(loop) {
+export function domeMiddle(loop, want = null) {
   const pts = polygonArea(loop) < 0 ? [...loop].reverse() : loop;
   const size = Math.max(...pts.map((p) => Math.hypot(p[0], p[1])));
   const slack = 1e-4 * size;
@@ -1247,6 +1247,8 @@ export function domeMiddle(loop) {
     }
     return least;
   };
+  // A top chosen by hand is kept if it sees all of the outline, and refused otherwise.
+  if (want) return inside(want) > slack ? want : null;
   if (inside([0, 0]) > slack) return [0, 0];
   const [x0, y0, x1, y1] = box2d(pts);
   let best = null;
@@ -1267,10 +1269,9 @@ export function acrossOf(n) {
   return [u, cross(n, u)];
 }
 
-// The outline of a dome on a flat face of a mesh, drawn while the kernel is too slow to show each
-// height: line segments (as previewRound takes them) for the shrunk copies of the face's outer
-// outline and for lines from its corners up to the top. null where the face cannot be domed.
-export function domeOutline(mesh, face, n, height) {
+// The outer outline of a flat face of a mesh, with normal n: its points, in order, and the middle
+// of the face's area. null for a face with no area.
+function faceRim(mesh, face, n) {
   const { positions, indices, faceGroups } = mesh;
   const start = faceGroups[face * 2];
   const end = start + faceGroups[face * 2 + 1];
@@ -1305,10 +1306,28 @@ export function domeOutline(mesh, face, n, height) {
     }
     if (loop.length > 2 && (!outer || Math.abs(polygonArea(loop.map(flat))) > Math.abs(polygonArea(outer.map(flat))))) outer = loop;
   }
-  if (!outer) return null;
-  const top2 = domeMiddle(outer.map(flat));
-  if (!top2) return null;
-  const top = add(middle, add(mul(u, top2[0]), mul(v, top2[1])));
+  return outer && { outer, middle };
+}
+
+// Where a dome on a flat face of a mesh rises to: the point want (on the face) if it sees all of
+// the outline, or else, with no want, the point domeMiddle finds. null where there is none.
+export function domeTop(mesh, face, n, want = null) {
+  const rim = faceRim(mesh, face, n);
+  if (!rim) return null;
+  const [u, v] = acrossOf(n);
+  const flat = (p) => [dot(sub(p, rim.middle), u), dot(sub(p, rim.middle), v)];
+  const top = domeMiddle(rim.outer.map(flat), want && flat(want));
+  return top && { top: add(rim.middle, add(mul(u, top[0]), mul(v, top[1]))), middle: rim.middle, outer: rim.outer };
+}
+
+// The outline of a dome on a flat face of a mesh, drawn while the kernel is too slow to show each
+// height: line segments (as previewRound takes them) for the shrunk copies of the face's outer
+// outline and for lines from its corners up to the top (want, or the one domeTop finds). null
+// where the face cannot be domed.
+export function domeOutline(mesh, face, n, height, want = null) {
+  const found = domeTop(mesh, face, n, want);
+  if (!found) return null;
+  const { top, outer } = found;
   const a = outer.reduce((sum, p) => sum + len(sub(p, top)), 0) / outer.length;
   const point = (p, s) => add(add(top, mul(sub(p, top), s)), mul(n, domeRise(a, height, s)));
   const lines = [];
