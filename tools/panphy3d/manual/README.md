@@ -1,6 +1,6 @@
 # PanPhy3D manual screenshots
 
-Eleven light/dark WebP pairs illustrate `../manual.html`: five for the name tag walkthrough (`box`, `hole`, `round`, `text`, `export`), three for the Tip: revolve a pot section (`pot-outline`, `pot-solid`, `pot-hollow`) and three in the reference (`pot-pad`, the number pad; `loft`, two drawings with the Loft panel open; `measure`, the Measurement tool from a box to a post). The local CSS and script follow the PanPhyMech manual: Spectrum surfaces, Contents, expandable reference topics and theme-aware screenshot zoom with focus restoration.
+Twelve light/dark WebP pairs illustrate `../manual.html`: five for the name tag walkthrough (`box`, `hole`, `round`, `text`, `export`), three for the Tip: revolve a pot section (`pot-outline`, `pot-solid`, `pot-hollow`) and four in the reference (`pot-pad`, the number pad; `loft`, two drawings with the Loft panel open; `measure`, the Measurement tool from a box to a post; `dome`, a post's top domed). The local CSS and script follow the PanPhyMech manual: Spectrum surfaces, Contents, expandable reference topics and theme-aware screenshot zoom with focus restoration.
 
 Retake all of them whenever the app’s interface changes (a new tile, tool or panel) with `capture.mjs`, which drives the real app in headless Chrome at 1440 × 960 with the pointer and keyboard, and writes the WebP files here (quality 90). It needs Chrome and `cwebp`; serve the repository root first, then run it from there:
 

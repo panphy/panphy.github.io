@@ -686,12 +686,12 @@ function dimList() {
     ];
   }
   if (s.type === 'face') {
-    const list = s.planar ? [{ name: 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
+    const list = s.planar ? [{ name: s.dome ? 'Dome' : 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
     // Hollowing leaves the selected face open; it waits while a pull is being adjusted.
     // It is offered once the face is known to be one that can be left open, and takes no wall
     // thicker than fits.
     const check = hollowCheck(s);
-    if (value === 0 && check.open === true) {
+    if (value === 0 && !s.dome && check.open === true) {
       const max = check.max ?? 100;
       // Until the thickest wall is found, the chip shows the thickest found to fit so far if its
       // own wall was found not to.
@@ -1102,7 +1102,7 @@ function beginLive() {
     const prim = body(s.bodyId).prim;
     const mesh = payloads.get(s.key);
     const cap = prim ? prim.kind === 'coil' && threaded(prim.p) : G.isRodEnd(mesh, s.face);
-    live = { kind: 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
+    live = s.dome ? { kind: 'dome', bodyId: s.bodyId, sel: s } : { kind: 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
@@ -1124,6 +1124,7 @@ function beginLive() {
 function liveCall(live, value) {
   const s = live.sel || state.sel;
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
+  if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
   return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
@@ -1156,6 +1157,8 @@ function showLivePreview(live, first = false) {
     renderInspector();
   }
   if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
+  // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
+  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target) : null);
   else if (live.kind === 'fillet') {
     const s = state.sel;
     live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
@@ -1300,7 +1303,7 @@ function liveHooks(live) {
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
         return value;
       }
-      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick' }[error.message] || 'Not possible here';
+      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed' }[error.message] || 'Not possible here';
       if (label.text && !live.finishing) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
@@ -2688,9 +2691,11 @@ function targetAt(x, y, touch, additive) {
 }
 
 // The selection of the face of a body that a pick hit.
+// A face picked after another keeps its choice of Pull or Dome.
 function faceSel(b, hit) {
   const point = hit.point.toArray();
-  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n };
+  const dome = state.sel.type === 'face' && state.sel.dome;
+  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n, dome };
 }
 
 function tap(pos, touch, shift, finger = false) {
@@ -5814,17 +5819,51 @@ function liveField(text, min, title) {
   return numField({ label: text, title, min, max: 2000, get: liveValue, set: setLive });
 }
 
+// Pull or Dome for the selected face. A face already pulled or domed is made again the other way,
+// and goes back to the way it was if that cannot be done.
+function setFaceMode(dome) {
+  if (state.sel.type !== 'face' || Boolean(state.sel.dome) === dome) return;
+  const before = state.sel;
+  state.sel = { ...before, dome };
+  const live = state.live;
+  if (live && (live.kind === 'pull' || live.kind === 'dome') && !live.finishing) {
+    clearLivePreview();
+    const was = { kind: live.kind, sel: live.sel, value: live.steps.value };
+    Object.assign(live, { kind: dome ? 'dome' : 'pull', sel: state.sel });
+    if (was.value) {
+      // The value is the same, so the steps would keep the solid they have: they are told it is new.
+      live.steps.value = null;
+      liveSet(live, was.value);
+      liveCommit().then(() => {
+        if (state.live !== live || !live.steps.failed) return;
+        Object.assign(live, { kind: was.kind, sel: was.sel });
+        live.steps.value = was.value;
+        if (state.sel === live.sel || state.sel.dome === dome) state.sel = before;
+        renderInspector();
+        renderDims();
+      });
+    }
+  }
+  renderInspector();
+  renderDims();
+  updateHandles();
+}
+
 function inspectorCards() {
   const s = state.sel;
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
   if (s.type === 'face') {
-    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed or pulled.'))];
+    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'))];
     const letters = action('text', 'Text', () => addFaceText(state.sel));
     letters.title = 'Put text on this face, to pull out or push in';
     const outline = action('offset', 'Offset', () => openOffsetPad());
     outline.title = 'Draw the outline of this face, smaller or bigger, on the face';
     syncs.push(() => { letters.disabled = outline.disabled = liveValue() !== 0; });
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in'),
+    const mode = segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
+      () => state.sel.dome === true, setFaceMode);
+    const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
+      : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), mode, size,
       h('div', { class: 'mini-actions is-split' }, letters, outline))];
   }
   if (s.type === 'edges') {
@@ -6079,7 +6118,7 @@ function renderInspector() {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
     key += `:${s.ids.join(',')}:${prim ? prim.kind : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}:${threaded(prim.p)}` : ''}`;
   }
-  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}`;
+  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
   else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;
   else if (s.type === 'sketch') {
