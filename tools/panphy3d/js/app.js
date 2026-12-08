@@ -519,10 +519,11 @@ function updateHandles() {
       for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
       list.push({ id: 'pivot', kind: 'pivot', origin: center });
     } else if (s.type === 'face' && s.planar) {
-      // A dome rises from its top, which a knob at the arrow's foot moves about the face.
+      // A dome rises from its top, which a knob at the arrow's foot moves about the face. Until the
+      // dome is settled the knob rides on its vertex.
       const top = s.dome && domeTopOf(s);
       list.push(opHandle(V(top || s.point), V(s.n)));
-      if (top) list.push({ id: 'dome-top', kind: 'knob', origin: V(top), color: HANDLE_COLOR, hollow: true });
+      if (top) list.push({ id: 'dome-top', kind: 'knob', origin: V(top).addScaledVector(V(s.n), liveValue()), color: HANDLE_COLOR, hollow: true });
     } else if (s.type === 'edges') {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
@@ -5896,8 +5897,10 @@ function domeTopGesture() {
   const mesh = payloads.get(s.key);
   const home = mesh && G.domeTop(mesh, s.face, s.n);
   if (!home) return idleGesture();
-  const plane = G.planeFrom(s.point, s.n);
-  const homeAt = view.toScreen(V(home.top));
+  // The knob is dragged across the plane of the vertex it rides on, and the top is on the face below it.
+  const lift = G.vec.mul(s.n, liveValue());
+  const plane = G.planeFrom(G.vec.add(s.point, lift), s.n);
+  const homeAt = view.toScreen(V(G.vec.add(home.top, lift)));
   const before = s.top;
   let at = null;
   handles.setActive('dome-top');
@@ -5923,7 +5926,7 @@ function domeTopGesture() {
       const uv = planeUV(plane, pos);
       if (!uv) return;
       const near = Math.hypot(pos.x - homeAt.x, pos.y - homeAt.y) < 14;
-      const want = near ? null : G.fromPlane(plane, ...uv);
+      const want = near ? null : G.vec.sub(G.fromPlane(plane, ...uv), lift);
       const found = want && G.domeTop(mesh, s.face, s.n, want);
       if (want && !found) return void setLabel('The whole outline must be seen from the top', () => ({ x: at.x, y: at.y - 34 }), true);
       place(want);
