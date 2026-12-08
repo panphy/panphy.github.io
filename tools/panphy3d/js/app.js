@@ -1769,7 +1769,28 @@ function placeCopies(list) {
   });
 }
 
-const duplicate = () => placeCopies(selectedIds().map(body));
+// Copies of the selected drawings, kept in their arrangement, slid along their planes to beside them.
+// A copy on the face of an object stays on it.
+function copySketches(ids) {
+  return run(async () => {
+    endLive();
+    const list = ids.map(sketchOf).filter(Boolean);
+    if (!list.length) return;
+    failText = 'The copy could not be made.';
+    const boxes = list.map((k) => G.box2d(G.rimOf(k))).filter((b) => b.every(Number.isFinite));
+    const width = boxes.length ? Math.max(...boxes.map((b) => b[2])) - Math.min(...boxes.map((b) => b[0])) : 10;
+    const step = G.snapTo(width + 5, 1);
+    const made = [];
+    for (const k of list) {
+      const moved = shiftedSketch({ ...k, id: newId() }, [step, 0]);
+      made.push(k.axis ? await withShown(moved) : moved);
+    }
+    state.sel = sketchSel(made.map((k) => k.id));
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, ...made] });
+  });
+}
+
+const duplicate = () => (selectedSketches().length ? copySketches(selectedSketches()) : placeCopies(selectedIds().map(body)));
 
 // Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
 // originals are changed or deleted.
@@ -1978,6 +1999,41 @@ function mirrorCopies(ids, axis) {
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
   });
 }
+
+// Mirrored copies of the selected drawings, beside them across their right, back or top side, as
+// mirrorCopies does for objects. Each copy keeps its own drawing plane's way of measuring, so its
+// outline is reflected in the plane (G.mirroredProfile). A copy stays on the face of an object only
+// where it lies in the same plane; one beside the Revolve axis stays on the bed, beside its own axis.
+function mirrorSketches(ids, axis) {
+  return run(async () => {
+    endLive();
+    const list = ids.map(sketchOf).filter(Boolean);
+    if (!list.length) return;
+    failText = 'The mirrored copy could not be made.';
+    const i = 'xyz'.indexOf(axis);
+    const edge = Math.max(...list.flatMap((k) => G.rimOf(k).map(([u, v]) => G.fromPlane(k.plane, u, v)[i])));
+    const across = (p) => p.map((value, c) => (c === i ? 2 * edge - value : value));
+    const turn = (d) => d.map((value, c) => (c === i ? -value : value));
+    const made = [];
+    for (const k of list) {
+      const { plane } = k;
+      const at = across(plane.o);
+      const next = k.axis ? { o: [at[0], at[1], 0], x: plane.x, n: plane.n } : G.planeFrom(at, turn(plane.n));
+      const y = G.vec.cross(plane.n, plane.x);
+      const su = Math.sign(G.vec.dot(turn(plane.x), next.x)) || 1;
+      const sv = Math.sign(G.vec.dot(turn(y), G.vec.cross(next.n, next.x))) || 1;
+      const { shown, host, ...rest } = k;
+      const copy = { ...rest, id: newId(), plane: next, profile: G.mirroredProfile(k.profile, su, sv, G.toPlane(next, at)),
+        host: host != null && G.planeShift(plane, next) ? host : null, ...(k.twist && !k.axis ? { twist: -k.twist } : {}) };
+      made.push(await withShown(copy));
+    }
+    state.sel = sketchSel(made.map((k) => k.id));
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, ...made] });
+  });
+}
+
+// Objects or drawings, whichever are selected, mirrored.
+const mirrorSelection = (axis) => (selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis));
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
 // sides (1), within the box around them all.
@@ -4968,7 +5024,7 @@ function drawMoreMenu() {
       const button = source.cloneNode(true);
       button.addEventListener('click', () => {
         closeMenus();
-        mirrorCopies(selectedIds(), button.dataset.mirror);
+        mirrorSelection(button.dataset.mirror);
       });
       return button;
     }));
@@ -6327,8 +6383,8 @@ function updateChrome() {
   // Two objects or more are combined, or two drawings or more.
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
   $('btn-loft').disabled = !loftPair();
-  $('btn-duplicate').disabled = !ids.length;
-  $('btn-mirror').disabled = !ids.length;
+  $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
+  $('btn-mirror').disabled = !(ids.length || selectedSketches().length);
   $('btn-turn').disabled = !ids.length;
   $('btn-repeat').disabled = ids.length !== 1;
   $('btn-align').disabled = ids.length < 2;
@@ -6737,7 +6793,7 @@ function wireMenus() {
     const item = event.target.closest('[data-mirror]');
     if (!item) return;
     closeMenus();
-    mirrorCopies(selectedIds(), item.dataset.mirror);
+    mirrorSelection(item.dataset.mirror);
   });
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
