@@ -4440,21 +4440,22 @@ const rulerEndEls = new Map();
 
 function showRuler() {
   placeRulerEnds();
-  const list = shownRulers().map((r) => ({ ends: [shownAt(r.a), shownAt(r.b)], selected: r.id === state.rulerSel }));
+  const list = shownRulers().map((r) => ({ ends: [shownAt(r.a), shownAt(r.b)], selected: r.id === state.rulerSel, kind: r.size ? 'size' : 'length' }));
   for (const one of shownRulers()) {
     one.shownAngle = one.angle != null ? angleOf(one.angle, shownAt(one.a), shownAt(one.b)) : null;
-    if (one.shownAngle && one.shownAngle.segments.length) list.push({ segments: one.shownAngle.segments, selected: one.id === state.rulerSel });
+    if (one.shownAngle && one.shownAngle.segments.length) list.push({ segments: one.shownAngle.segments, selected: one.id === state.rulerSel, kind: 'angle' });
   }
   const r = state.ruler;
   const ends = rulerEnds();
   if (ends) list.push({ ends, selected: false });
   // The angle the line being drawn makes with the one it starts on.
   liveAngle = r && r.from != null && ends ? angleOf(r.from, ends[0], ends[1]) : null;
-  if (liveAngle && liveAngle.segments.length) list.push({ segments: liveAngle.segments, selected: false });
+  if (liveAngle && liveAngle.segments.length) list.push({ segments: liveAngle.segments, selected: false, kind: 'angle' });
   const live = $('ruler-angle');
   live.replaceChildren(...(liveAngle ? angleLabel(liveAngle) : []));
   view.setRulers(list);
   const label = $('ruler-label');
+  label.classList.toggle('is-size', Boolean(r && r.size));
   if (ends && !r.size) label.replaceChildren(...lengthLabel(ends));
   else if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, G.fmt(r.size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm'));
   else label.replaceChildren();
@@ -4470,7 +4471,7 @@ function showRuler() {
   for (const one of state.rulers) {
     if (!one.shownAngle) continue;
     if (!angleLabels.has(one.id)) {
-      const el = h('div', { class: 'dim ruler-label' });
+      const el = h('div', { class: 'dim ruler-label is-angle' });
       root.append(el);
       angleLabels.set(one.id, el);
     }
@@ -4498,11 +4499,13 @@ function showRuler() {
     const label = rulerLabels.get(one.id);
     label.replaceChildren(...(one.size ? sizeLabel(one.size) : lengthLabel([shownAt(one.a), shownAt(one.b)])));
     label.classList.toggle('is-selected', selected);
+    label.classList.toggle('is-size', Boolean(one.size));
     label.classList.toggle('is-stale', one.stale);
     if (one.stale) label.title = 'The object has changed here: drag the faint end to measure again';
     else label.removeAttribute('title');
     rulerEndEls.get(one.id).forEach((el, i) => {
       el.classList.toggle('is-selected', selected);
+      el.classList.toggle('is-size', Boolean(one.size));
       el.classList.toggle('is-stale', Boolean([one.a, one.b][i].stale));
     });
   }

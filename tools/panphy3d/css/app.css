@@ -14,6 +14,8 @@
   --p3-solid: #0B8F7A;
   --p3-new: #0B6B44;
   --p3-ruler: #B5127A;
+  --p3-ruler-angle: #4D7C0F;
+  --p3-ruler-size: #0E7490;
   --p3-ruler-halo: #FFFFFF;
   --appbar-h: 56px;
   --rail-w: 96px;
@@ -35,6 +37,8 @@
   --p3-solid: #2DD4BF;
   --p3-new: var(--good);
   --p3-ruler: #FF6BD2;
+  --p3-ruler-angle: #A3E635;
+  --p3-ruler-size: #22D3EE;
   --p3-ruler-halo: #0E1118;
   --paper-minor: rgba(150, 175, 255, 0.03);
   --paper-major: rgba(150, 175, 255, 0.065);
@@ -200,26 +204,30 @@ button, input, select { font: inherit; color: inherit; }
 .scene-canvas[data-cursor="dragging"] { cursor: grabbing; }
 
 /* The number being dragged, beside its handle. */
-/* The Ruler: its ends, the point a tap would snap to, and its length. Each end is placed by its
-   center; a snapped point is a ring, a point on a face or the bed a dot. */
+/* The Measurement tool: its ends, the point a tap would snap to, and its values. Each end is
+   placed by its center; a snapped point is a ring, a point on a face or the bed a dot. Each kind
+   has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--p3-ruler); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--p3-ruler); }
+.ruler-end, .ruler-label { --rc: var(--p3-ruler); }
+.ruler-end.is-angle, .ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
+.ruler-end.is-size, .ruler-label.is-size { --rc: var(--p3-ruler-size); }
+.ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--rc); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--rc); }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
 .ruler-snap { background: transparent; border: 2.5px solid var(--p3-ruler); box-shadow: 0 0 0 1.5px var(--p3-ruler-halo); left: -8px; top: -8px; width: 16px; height: 16px; }
 .ruler-snap[data-kind="face"], .ruler-snap[data-kind="bed"] { left: -5px; top: -5px; width: 10px; height: 10px; }
-.dim.ruler-label { position: absolute; left: 0; top: 0; min-height: 28px; padding: 4px 10px; gap: 4px; border-color: var(--p3-ruler); box-shadow: var(--shadow-1); cursor: default; }
+.dim.ruler-label { position: absolute; left: 0; top: 0; min-height: 28px; padding: 4px 10px; gap: 4px; border-color: var(--rc); box-shadow: var(--shadow-1); cursor: default; }
 .dim.ruler-label .dim-value { font-size: 0.8rem; }
 .dim.ruler-label .dim-unit { font-size: 0.68rem; }
-.dim.ruler-label:hover { border-color: var(--p3-ruler); }
+.dim.ruler-label:hover { border-color: var(--rc); }
 /* The selected measurement: a filled length and ends big enough to grab. */
-.dim.ruler-label.is-selected { background: var(--p3-ruler); color: var(--p3-ruler-halo); }
+.dim.ruler-label.is-selected { background: var(--rc); color: var(--p3-ruler-halo); }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
 /* An end hidden behind the model, as the dashed part of its line. */
 .ruler-end.is-hidden { opacity: 0.45; }
 /* A measurement whose object has changed under an end: kept where it was, faintly, to measure again. */
 .dim.ruler-label.is-stale { opacity: 0.55; border-style: dashed; }
 .ruler-end.is-stale { opacity: 0.4; background: transparent; }
-.ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--p3-ruler), var(--shadow-1); }
+.ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--rc), var(--shadow-1); }
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);
@@ -509,8 +517,8 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 
 /* What a long press on a titled control shows (tips.js). */
 .tip {
-  position: fixed; left: 0; top: 0; z-index: 210; max-width: min(300px, calc(100vw - 16px)); padding: 7px 12px; border-radius: 10px; pointer-events: none;
-  background: var(--ink); color: var(--bg); box-shadow: var(--shadow-2); font-size: 0.84rem; font-weight: 500; line-height: 1.35;
+  position: fixed; left: 0; top: 0; z-index: 210; max-width: min(330px, calc(100vw - 16px)); padding: 7px 12px; border-radius: 10px; pointer-events: none;
+  background: var(--ink); color: var(--bg); box-shadow: var(--shadow-2); font-size: 0.84rem; font-weight: 500; line-height: 1.35; white-space: pre-line;
 }
 /* A long press shows the tooltip, not the system's menu or a text selection. A disabled button
    lets the press through on a touch screen, so that it is still heard and its tooltip can be shown. */

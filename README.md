@@ -14,7 +14,7 @@ Here are a few places to start. The [homepage](https://panphy.app/) has the full
 
 - **Work with real data.** Plot graphs and fit curves in [PanPhyPlot](tools/panphyplot.html), track motion from video in [PanPhyTrack](tools/panphytrack.html), or explore microphone signals in [Sound Analyzer](tools/sound_analyzer.html).
 - **Build an experiment.** Create circuits in [PanPhyCircuits](sandboxes/panphycircuits.html) or mechanical systems in [PanPhyMech](sandboxes/panphymech.html). Both live in the homepage’s Sandboxes group.
-- **Make something to print.** Model a part in [PanPhy3D](tools/panphy3d.html) from solids and drawings, measure it with the Ruler, and export STL, 3MF or STEP for a 3D printer.
+- **Make something to print.** Model a part in [PanPhy3D](tools/panphy3d.html) from solids and drawings, measure it with the Measurement tool, and export STL, 3MF or STEP for a 3D printer.
 - **Try out the physics.** Make waves in the [Virtual Ripple Tank](simulations/ripple_tank.html), investigate collisions in [Collision Lab](simulations/collision.html), or see how [Electric Motors](simulations/electric_motors.html) work.
 - **Make lessons a little easier.** Put an [Exam Timer](for_teachers/timer.html) on the board, turn a camera into a [Visualizer](for_teachers/visualizer.html), mix waves with the [Tone Generator](tools/tone_generator.html), or write notes in [PanPhyMD](tools/panphymd.html).
 - **Take a break.** Try the typing game [KeyFire](fun/keyfire.html), test your reactions across the solar system in [Worldfall](fun/worldfall.html), or survive the pixel-art [Asteroid Storm](fun/asteroid_storm.html).
