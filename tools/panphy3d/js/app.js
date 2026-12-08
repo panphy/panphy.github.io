@@ -4400,9 +4400,10 @@ function putRulerEnd(el, point) {
   return at;
 }
 
-// A length goes beside the middle of its line, on the side away from it, above it where it is level.
-// taken: the boxes of the lengths already placed, which it keeps clear of: it moves along its line,
-// to the other side, then further out, and stays in the middle only when there is no room anywhere.
+// A length goes on its line, at the middle or slid along it to keep clear of the lengths already
+// placed (taken: their boxes). On a line too short to show past it, or with no room along it, it
+// goes beside the line, on either side, then further out; it stays by the middle only when there
+// is no room anywhere.
 function placeLengthLabel(label, ends, taken = []) {
   const w = label.offsetWidth;
   const height = label.offsetHeight;
@@ -4419,7 +4420,19 @@ function placeLengthLabel(label, ends, taken = []) {
   };
   const gap = 4;
   const clear = ([x, y]) => !taken.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + height + gap);
-  let spot = at(0.5, 1, 0);
+  // On the line, at its middle or slid along it, where at least 12 pixels of the line show on
+  // each side of it. half: how far along the line its box reaches from its center.
+  const ux = Math.abs(q.x - p.x) / Math.max(length, 1);
+  const uy = Math.abs(q.y - p.y) / Math.max(length, 1);
+  const half = Math.min(ux > 1e-6 ? w / 2 / ux : Infinity, uy > 1e-6 ? height / 2 / uy : Infinity);
+  const onLine = (t) => {
+    if (Math.min(t, 1 - t) * length - half < 12) return null;
+    const x = p.x + (q.x - p.x) * t - w / 2;
+    const y = p.y + (q.y - p.y) * t - height / 2;
+    return x >= 8 && y >= 8 && x + w <= view.size.w - 8 && y + height <= view.size.h - 8 ? [x, y] : null;
+  };
+  let spot = [0.5, 0.35, 0.65, 0.25, 0.75].map(onLine).find((one) => one && clear(one));
+  if (!spot) spot = at(0.5, 1, 0);
   if (!clear(spot)) {
     search: for (const out of [0, height + gap, 2 * (height + gap)]) {
       for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
