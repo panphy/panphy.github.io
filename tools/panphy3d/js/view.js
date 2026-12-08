@@ -64,13 +64,14 @@ export function createView(canvas) {
   }
   // A ruler often lies on the face it measures along, so it is drawn a little nearer the eye than
   // it is: scaling the point toward the camera keeps it where it is on the screen. hidden: the
-  // part that the model hides, drawn where the ruler is behind what is already drawn.
+  // part that the model hides, drawn where the ruler is behind what is already drawn. Every part
+  // is drawn among the transparent things, after the bed, which would otherwise cover it.
   const pullToEye = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
       '$&\n\t\t\tstart.xyz *= 0.992;\n\t\t\tend.xyz *= 0.992;');
   };
   function rulerMaterial({ hidden = false, opacity = 1, ...options }) {
-    const material = lineMaterial({ ...options, depthWrite: false, transparent: hidden, opacity, dashed: hidden, depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth });
+    const material = lineMaterial({ ...options, depthWrite: false, transparent: true, opacity, dashed: hidden, depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth });
     material.onBeforeCompile = pullToEye;
     return material;
   }
@@ -1081,7 +1082,7 @@ export function createView(canvas) {
 
   // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
   // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], the
-  // selected one thicker. The hidden parts are drawn once the model is: they are transparent.
+  // selected one thicker. They are drawn once the model and the bed are: they are transparent.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);
   function setRulers(list) {

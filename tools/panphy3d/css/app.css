@@ -214,6 +214,9 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
 /* An end hidden behind the model, as the dashed part of its line. */
 .ruler-end.is-hidden { opacity: 0.45; }
+/* A measurement whose object has changed under an end: kept where it was, faintly, to measure again. */
+.dim.ruler-label.is-stale { opacity: 0.55; border-style: dashed; }
+.ruler-end.is-stale { opacity: 0.4; background: transparent; }
 .ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--p3-ruler), var(--shadow-1); }
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
