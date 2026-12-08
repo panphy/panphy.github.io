@@ -7,6 +7,10 @@
  * in-flow elements are already pushed down by the body border, so they must
  * not add it again.
  *
+ * Fullscreen (the Fullscreen API) on iPadOS 26+ keeps the status bar and its
+ * blur over the page too, so the same strip is reserved there: the whole page
+ * when the root is fullscreen, or the top edge of a fullscreen element.
+ *
  * Pages use var(--standalone-top) to offset anything pinned to the top edge
  * (sticky headers, fixed buttons, fullscreen panes). It is 0px elsewhere.
  */
@@ -51,5 +55,36 @@
       z-index: 999;
       pointer-events: none;
     }
+  }
+}
+
+/* Fullscreen on iPad (-webkit-touch-callout is iOS/iPadOS only, and only iPad
+   offers element fullscreen): reserve just the status bar, as above. */
+@supports (-webkit-touch-callout: none) {
+  :root:fullscreen {
+    --standalone-top: 24px;
+  }
+
+  :root:fullscreen body {
+    box-sizing: border-box;
+    border-top: var(--standalone-top) solid var(--standalone-top-bg);
+  }
+
+  :root:fullscreen::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--standalone-top);
+    background: var(--standalone-top-bg);
+    z-index: 999;
+    pointer-events: none;
+  }
+
+  /* An element in fullscreen sits in the top layer, above the body border and
+     the strip, so it carries its own. */
+  :not(:root):fullscreen {
+    border-top: 24px solid var(--standalone-top-bg) !important;
   }
 }
