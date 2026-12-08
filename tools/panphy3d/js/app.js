@@ -3696,9 +3696,9 @@ function promote(pending) {
 }
 
 // The section's frame, where a press near it grabs it: { point } on the frame, or null. A tool
-// that draws keeps its presses, and so does a cut being set up.
+// that draws keeps its presses. While a cut is set up, its own grip and line come first.
 function sectionFrameAt(pos, touch) {
-  if (!state.section || state.cut || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
+  if (!state.section || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
   return view.pickSectionFrame(pos.x, pos.y, touch ? 24 : 10);
 }
 
