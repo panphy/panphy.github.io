@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-09T09:39:44Z';
+const BUILD_ID = '2026-12-09T13:41:08Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -375,7 +375,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/fission_fusion/app.js?v=20261130e',
   '/simulations/fission_fusion/content.js',
   '/simulations/electric_motors.html',
-  '/simulations/electric_motors/style.css?v=20261130e',
+  '/simulations/electric_motors/style.css?v=20261209a',
   '/simulations/electric_motors/app.js?v=20261130f',
   '/simulations/electric_motors/content.js',
   '/simulations/charges_in_fields.html',
