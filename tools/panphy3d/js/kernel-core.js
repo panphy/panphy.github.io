@@ -5,7 +5,7 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeRise, straightBehind, vec, wallDepths } from './geom.js';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js';
 import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
@@ -1931,7 +1931,7 @@ export function createKernel(r, { font } = {}) {
     // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
     // top is `height` from the face along its outward normal n. The cap is lofted through copies of
     // the outline shrunk toward its middle (see domeMiddle), or toward top where one was chosen on
-    // the face, at the heights of a sphere's cap, so a round face domed from its middle gets an
+    // the face, along the curve domeSection gives, so a round face domed from its middle gets an
     // exact spherical cap. A raised cap leaves the face's holes open.
     dome({ key, face, n, height, top: want = null }) {
       const base = get(key);
@@ -1948,8 +1948,8 @@ export function createKernel(r, { font } = {}) {
       const at = (z) => mul(n, z);
       const wires = [rim];
       for (let k = 1; k < DOME_SECTIONS; k++) {
-        const s = 1 - k / DOME_SECTIONS;
-        wires.push(rim.clone().scale(s, c).translate(at(domeRise(a, height, s))));
+        const [s, z] = domeSection(a, height, k / DOME_SECTIONS);
+        wires.push(rim.clone().scale(s, c).translate(at(z)));
       }
       // A loft to a point fails over some outlines with inward corners; those end instead on a
       // copy of the outline too small to see.
