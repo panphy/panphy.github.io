@@ -53,7 +53,7 @@ const PRIM_FIELDS = {
   sphere: [['dia', 'Diameter']],
   cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
-  prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
+  prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners: 0 makes a pyramid, and a size other than the base a frustum'], ['h', 'Height']],
   coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
   gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', 'The hole through the middle; 0 for none']],
   rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'From the bottom to the tips of the teeth']],
@@ -1617,7 +1617,14 @@ function primSize(prim, size) {
   const along = V(size.dir).transformDirection(new THREE.Matrix4().fromArray(prim.m).invert());
   const upright = Math.abs(along.z) > 0.999;
   if (kind === 'box') return upright ? ['h', same] : Math.abs(along.x) > 0.999 ? ['w', same] : Math.abs(along.y) > 0.999 ? ['d', same] : null;
-  if (kind === 'prism') return upright ? ['h', same] : ['dia', (side) => side / Math.sin(Math.PI / p.sides)];
+  if (kind === 'prism') {
+    // Upright edges are a prism's; a level one is round the base or the top, whichever it matches.
+    if (upright) return ['h', same];
+    if (Math.abs(along.z) > 1e-6) return null;
+    const corners = (side) => side / Math.sin(Math.PI / p.sides);
+    const top = p.top ?? p.dia;
+    return [top > 0 && Math.abs(corners(size.value) - top) < Math.abs(corners(size.value) - p.dia) ? 'top' : 'dia', corners];
+  }
   return null;
 }
 
@@ -5937,7 +5944,8 @@ function bodyCards(id) {
       digits: WHOLE.includes(name) ? 0 : 2,
       min: counted(name) ? COUNTS[name][0] : name === 'top' || name === 'bore' ? 0 : 0.1,
       max: counted(name) ? COUNTS[name][1] : 2000,
-      get: () => get().prim.p[name],
+      // A prism's unset top follows its base.
+      get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
     }))), length ? light('length', length) : null, ...(middle || []), gearReadings(b.prim.kind, () => get().prim.p));
   } else {
@@ -6554,7 +6562,10 @@ function buildShapes() {
         tile.setAttribute('aria-controls', 'menu-gears');
         grid.append(h('div', { class: 'menu-wrap' }, tile));
         continue;
-      } else tile.addEventListener('click', () => addSolid(kind));
+      } else {
+        if (kind === 'prism') tile.title = 'Prism, or a pyramid with a top diameter of 0';
+        tile.addEventListener('click', () => addSolid(kind));
+      }
       grid.append(tile);
     }
     return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);

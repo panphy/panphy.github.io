@@ -94,7 +94,7 @@ export function createKernel(r, { font } = {}) {
       }
       case 'torus':
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
-      case 'prism': return r.drawPolysides(p.dia / 2, Math.round(p.sides)).sketchOnPlane('XY').extrude(p.h);
+      case 'prism': return prismOf(p);
       case 'revolve': return p.profile ? spun(p) : revolved(p);
       case 'loft': return lofted(p);
       case 'text': return lettering(p);
@@ -104,6 +104,18 @@ export function createKernel(r, { font } = {}) {
       case 'worm': return worm(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // A regular polygon base, sides across dia's circle, and a top of the same polygon across top
+  // (dia when it is unset): a prism, a pyramid with a top of 0, or a frustum between. Each side
+  // runs straight from a corner of the base to the matching corner of the top.
+  function prismOf(p) {
+    const sides = Math.round(p.sides);
+    const top = p.top ?? p.dia;
+    const base = () => r.drawPolysides(p.dia / 2, sides).sketchOnPlane('XY');
+    if (Math.abs(top - p.dia) < 1e-9) return base().extrude(p.h);
+    if (top <= 0) return firm(base().loftWith([], { ruled: true, endPoint: [0, 0, p.h] }));
+    return firm(base().loftWith(r.drawPolysides(top / 2, sides).sketchOnPlane('XY', p.h), { ruled: true }));
   }
 
   // A coil spring, dia across the outside, rising by pitch each turn: its wire swept along a
