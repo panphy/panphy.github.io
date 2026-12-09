@@ -952,15 +952,36 @@ function insertTextAtCursor(textToInsert, { insertAtCursorOnBlankLine = false } 
     }
   }
 
-  markdownInput.value = `${inputValue.slice(0, insertionPoint)}${insertionText}${inputValue.slice(insertionPoint)}`;
-  sourceEditor.compactInput();
-
+  // Replacing the whole value moves the caret to the end, and focusing the
+  // editor afterwards (the Insert panel or image dialog had focus) scrolled
+  // there. Edit in place, keep the scroll position, then reveal the caret.
+  const scrollTop = markdownInput.scrollTop;
   const cursorPosition = insertionPoint + insertionText.length;
-  markdownInput.focus();
-  markdownInput.selectionStart = cursorPosition;
-  markdownInput.selectionEnd = cursorPosition;
+  markdownInput.setRangeText(insertionText, insertionPoint, insertionPoint, 'end');
+  markdownInput.setSelectionRange(cursorPosition, cursorPosition);
+  markdownInput.focus({ preventScroll: true });
+  markdownInput.scrollTop = scrollTop;
+  sourceEditor.compactInput();
+  revealInputCaret();
 
   renderAndPersistDraft();
+}
+
+function revealInputCaret() {
+  const caret = markdownInput.selectionEnd;
+  const [textTop, caretTop] = measureInputAnchorOffsets(markdownInput.value, [0, caret]) || [];
+  if (!Number.isFinite(textTop) || !Number.isFinite(caretTop)) return;
+  const style = window.getComputedStyle(markdownInput);
+  const paddingTop = parseFloat(style.paddingTop) || 0;
+  const paddingBottom = parseFloat(style.paddingBottom) || 0;
+  const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 16) * 1.5;
+  const visibleTop = markdownInput.scrollTop;
+  const visibleBottom = visibleTop + markdownInput.clientHeight - paddingTop - paddingBottom;
+  if (caretTop < visibleTop) {
+    markdownInput.scrollTop = caretTop;
+  } else if (caretTop + lineHeight > visibleBottom) {
+    markdownInput.scrollTop = caretTop + lineHeight - (markdownInput.clientHeight - paddingTop - paddingBottom);
+  }
 }
 
 let isInsertingTemplate = false;
