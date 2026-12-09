@@ -648,19 +648,18 @@ a.mt-tool { text-decoration: none; }
   padding-block: 2px;
 }
 
-/* Touch: 48px tabs inside a padded pill, with both pane heads kept level. */
+/* Touch: the head keeps its compact pill; each tab's touch area extends
+   invisibly above and below it to 48px. */
 @media (pointer: coarse) {
-  .pane-head {
-    min-height: 67px;
-    padding-block: 6px;
-  }
-
-  .pane-head .mt-segmented {
-    padding: 2px;
-  }
-
   .pane-head .mt-segment {
-    min-height: 48px;
+    position: relative;
+    min-height: 28px;
+  }
+
+  .pane-head .mt-segment::before {
+    content: "";
+    position: absolute;
+    inset: -10px 0;
   }
 }
 
