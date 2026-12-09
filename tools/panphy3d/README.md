@@ -209,6 +209,7 @@ Entry point: `tools/panphy3d.html`.
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.
+- A face's outward normal comes from the display mesh too, so `pushPull` replaces it with the face's exact one (`exactNormal`): pushed in along a normal a few 1e-7 off, a turned cylinder's end was cut into slivers.
 - A reshaped solid's own directions come from its display mesh (`frameOf`), which is single
   precision; turned by them, faces lie about 1e-8 off the bed's directions and a stretch fails, so
   the kernel reads the directions again from the flat faces (`exactFrame`).
