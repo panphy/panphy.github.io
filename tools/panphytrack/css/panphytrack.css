@@ -648,13 +648,15 @@ a.mt-tool { text-decoration: none; }
   padding-block: 2px;
 }
 
+/* Touch: 48px tabs inside a padded pill, with both pane heads kept level. */
 @media (pointer: coarse) {
-  #graphPane > .pane-head {
-    padding-block: 0;
+  .pane-head {
+    min-height: 67px;
+    padding-block: 6px;
   }
 
   .pane-head .mt-segmented {
-    padding: 0;
+    padding: 2px;
   }
 
   .pane-head .mt-segment {
