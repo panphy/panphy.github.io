@@ -28,6 +28,8 @@ jobs:
           else
             node .github/scripts/check.mjs
           fi
+      - name: App update behavior
+        run: node .github/scripts/update-check.mjs
       # Pull requests run only the tests and pages their changes can affect; other runs check everything.
       - name: Choose tests and pages
         id: pick

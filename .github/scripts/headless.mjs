@@ -21,8 +21,8 @@ const TYPES = {
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function startServer() {
-  const server = createServer((req, res) => {
+function startServer(serve) {
+  const server = createServer(serve ?? ((req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (path.endsWith('/')) path += 'index.html';
     const file = normalize(join(ROOT, path));
@@ -30,7 +30,7 @@ function startServer() {
     if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(readFileSync(file));
-  });
+  }));
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
 }
 
@@ -174,13 +174,13 @@ async function makeTab(socket, base) {
 // fixed time, so pages that keep animating (decks) need one tab; a few suit lighter pages. `setup(tab)` runs once per tab (viewport and the like);
 // `check(tab, item)` returns that item's result; `report(item, result)` is called in the items'
 // order, whichever finishes first. Exits 2 when Chrome is missing or fails.
-export async function checkPages(items, { tabs: wanted = 1, setup = async () => {}, check, report }) {
+export async function checkPages(items, { tabs: wanted = 1, setup = async () => {}, check, report, serve }) {
   const chromePath = findChrome();
   if (!chromePath) {
     console.error('Chrome was not found. Set CHROME to the browser binary.');
     process.exit(2);
   }
-  const server = await startServer();
+  const server = await startServer(serve);
   const base = `http://127.0.0.1:${server.address().port}`;
 
   // Chrome occasionally fails to come up on a busy CI runner; a fresh launch usually works.

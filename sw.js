@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-09T09:12:36Z';
+const BUILD_ID = '2026-12-09T09:39:44Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -493,13 +493,39 @@ async function cachePrecacheAssets(onlyMissing = false) {
 }
 
 // Which app a precached same-origin file belongs to. Keep in step with
-// getAppGroup in assets/sw-register.js. 'shared' files count towards every app.
+// getAppGroup in assets/sw-register.js. shared dependencies are assigned below.
 function getAssetGroup(pathname) {
   if (pathname === '/' || pathname === '/index.html') return 'core';
   if (pathname.startsWith('/assets/') || pathname === '/manifest.json') return 'shared';
   if (pathname.startsWith('/simulations/lorentz')) return 'lorentz';
   const match = pathname.match(/^\/[^/]+\/([^/.]+)/);
   return match ? match[1] : 'core';
+}
+
+// Shared files used by a subset of apps. Other shared files (theme, design,
+// fonts, favicon, logo and registration script) are used throughout the site.
+const SHELL_APPS = ['atomic_models', 'charges_in_fields', 'electric_motors', 'fission_fusion', 'nuclear_decay'];
+const MANUAL_APPS = ['panphy3d', 'panphycircuits', 'panphymech', 'panphyplot', 'panphytrack'];
+const SHARED_FILE_APPS = {
+  '/assets/sim-shell.css': SHELL_APPS,
+  '/assets/sim-shell.js': SHELL_APPS,
+  '/assets/apple-touch-icon.png': [...SHELL_APPS, 'star_life_cycle'],
+  '/assets/three-textures.js': [...SHELL_APPS, 'star_life_cycle', 'collision'],
+  '/assets/math.js': [...SHELL_APPS, 'star_life_cycle', 'lorentz', 'panphymech', 'ripple_tank', 'superposition'],
+  '/assets/graph-range.js': ['panphycircuits', 'panphymech'],
+  '/assets/manual-overlay.css': MANUAL_APPS,
+  '/assets/manual-overlay.js': MANUAL_APPS,
+  '/assets/panphy-maskable.png': [],
+  '/manifest.json': ['core']
+};
+
+function appUsesFile(group, pathname) {
+  const owner = getAssetGroup(pathname);
+  if (owner !== 'shared') return owner === group;
+  if (pathname.startsWith('/assets/labs-icon/')) return group === 'core';
+  if (pathname === '/assets/footer.css') return group !== 'core';
+  if (pathname === '/assets/fullscreen-button.js') return group !== 'collision';
+  return SHARED_FILE_APPS[pathname]?.includes(group) ?? true;
 }
 
 async function sha256Hex(data) {
@@ -526,25 +552,26 @@ async function contentHash(response, pathname) {
 // Stable files count by STABLE_CACHE_VERSION, which changes with their content.
 async function computeAppVersions() {
   const [cache, stableCache] = await Promise.all([caches.open(PRECACHE_NAME), caches.open(STABLE_CACHE)]);
-  const groups = {};
-  await Promise.all(ASSETS_TO_CACHE.map(async (url) => {
-    const resolvedUrl = new URL(url, self.location.origin);
-    if (resolvedUrl.origin !== self.location.origin) return;
+  const local = ASSETS_TO_CACHE.map((url) => new URL(url, self.location.origin))
+    .filter((url) => url.origin === self.location.origin);
+  const files = await Promise.all(local.map(async (resolvedUrl) => {
+    const key = resolvedUrl.pathname + resolvedUrl.search;
     let hash;
-    if (STABLE_ASSET_SET.has(url)) {
+    if (STABLE_ASSET_SET.has(key)) {
       hash = await stableCache.match(resolvedUrl.href) ? STABLE_CACHE_VERSION : 'missing';
     } else {
       const cached = await cache.match(resolvedUrl.href);
       hash = cached ? await contentHash(cached, resolvedUrl.pathname) : 'missing';
     }
-    const group = getAssetGroup(resolvedUrl.pathname);
-    (groups[group] = groups[group] || []).push(`${resolvedUrl.pathname}${resolvedUrl.search}=${hash}`);
+    return { pathname: resolvedUrl.pathname, line: `${key}=${hash}` };
   }));
 
-  const shared = groups.shared || [];
+  const groups = new Set(local.map((url) => getAssetGroup(url.pathname)));
+  groups.delete('shared');
   const appVersions = {};
-  await Promise.all(Object.keys(groups).filter((group) => group !== 'shared').map(async (group) => {
-    const lines = [...groups[group], ...shared].sort().join('\n');
+  await Promise.all([...groups].map(async (group) => {
+    const lines = files.filter(({ pathname }) => appUsesFile(group, pathname))
+      .map(({ line }) => line).sort().join('\n');
     appVersions[group] = (await sha256Hex(new TextEncoder().encode(lines))).slice(0, 16);
   }));
   return appVersions;
@@ -564,7 +591,7 @@ async function storeAppVersions() {
   }
 }
 
-// An app missing from the map falls back to BUILD_ID in sw-register.js.
+// Serve the saved per-app versions even after the worker restarts.
 async function getAppVersions() {
   try {
     const cache = await caches.open(PRECACHE_NAME);
@@ -610,7 +637,7 @@ async function verifyAppFilesNow(group) {
     .filter((url) => !STABLE_ASSET_SET.has(url))
     .map((url) => new URL(url, self.location.origin))
     .filter((url) => url.origin === self.location.origin)
-    .filter((url) => [group, 'shared'].includes(getAssetGroup(url.pathname)))
+    .filter((url) => appUsesFile(group, url.pathname))
     // A versioned shared file belongs to the apps' cached pages that name that version. Replacing its content while
     // checking one app would give every other app's older pages and scripts a newer stylesheet.
     .filter((url) => !(url.search && getAssetGroup(url.pathname) === 'shared'));

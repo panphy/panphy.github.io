@@ -11,8 +11,7 @@
     });
   }
 
-  // Update check: compare the content of the page, its /ibdpphy/ and shared /assets/
-  // scripts, stylesheets and images and any data-watch files with what they were
+  // Compare the page, its same-origin resources and any data-watch files with what they were
   // when the page opened (or, for an image added later, when it was first seen).
   // Several deployments since then still make one banner, and Reload loads the
   // latest of everything. It never reloads by itself, so a lesson in progress is
@@ -21,14 +20,30 @@
   const MIN_GAP_MS = 60 * 1000;
   const state = { baseline: null, lastCheck: 0, checking: false, dismissed: '', banner: null };
 
+  // Resource Timing also records nested module imports, CSS @imports, fonts
+  // and CSS images. Keep entries as they arrive, before the timing buffer fills.
+  const loadedAssets = new Set();
+  const recordResources = (entries) => {
+    for (const entry of entries) {
+      const url = new URL(entry.name, location.href);
+      if (url.protocol !== location.protocol || url.origin !== location.origin) continue;
+      if (!/\.(?:m?js|css|woff2?|ttf|otf|svg|png|webp|jpe?g|gif|avif)$/i.test(url.pathname)) continue;
+      if (url.searchParams.has('__deploy')) url.searchParams.delete('__deploy');
+      loadedAssets.add(url.href);
+    }
+  };
+  if (window.PerformanceObserver?.supportedEntryTypes?.includes('resource')) {
+    new PerformanceObserver((list) => recordResources(list.getEntries())).observe({ type: 'resource', buffered: true });
+  }
+
   function watchedUrls() {
     const urls = new Set([location.origin + location.pathname + location.search]);
+    recordResources(performance.getEntriesByType('resource'));
+    loadedAssets.forEach((url) => urls.add(url));
     const add = (value) => {
       if (!value) return;
       const url = new URL(value, location.href);
-      if (url.origin === location.origin && (url.pathname.startsWith('/ibdpphy/') || url.pathname.startsWith('/assets/'))) {
-        urls.add(url.origin + url.pathname + url.search);
-      }
+      if (url.protocol === location.protocol && url.origin === location.origin) urls.add(url.origin + url.pathname + url.search);
     };
     document.querySelectorAll('script[src]').forEach((el) => add(el.getAttribute('src')));
     document.querySelectorAll('link[rel~="stylesheet"][href]').forEach((el) => add(el.getAttribute('href')));
@@ -82,7 +97,7 @@
       // A file first seen now (an image the page added after it opened) is watched from here on.
       Object.keys(now).forEach((url) => { if (!state.baseline[url]) state.baseline[url] = now[url]; });
       if (!changed.length) return;
-      const signature = changed.map((url) => url + '=' + now[url]).join('|');
+      const signature = changed.sort().map((url) => url + '=' + now[url]).join('|');
       if (signature !== state.dismissed) showBanner(signature);
     } finally {
       state.checking = false;
