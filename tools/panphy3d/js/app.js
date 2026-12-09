@@ -23,7 +23,10 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['coil', 'Coil'], ['prism', 'Prism'], ['text', 'Text']];
+const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['coil', 'Coil'], ['prism', 'Prism'], ['gears', 'Gear'], ['text', 'Text']];
+// The Gear tile opens these; any two of one module mesh.
+const GEARS = [['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
+const solidName = (kind) => [...SOLIDS, ...GEARS].find(([k]) => k === kind)[1];
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
@@ -40,6 +43,10 @@ const COIL_WIRE_TIPS = ['Round', 'Diamond: its 45° sides print without support'
 const threaded = (p) => p.shape === 'triangle' && Boolean(p.solid);
 const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
+const MODULE_TIP = 'Tooth size: the pitch diameter over the number of teeth. Gears, racks and worms mesh when their modules match';
+// What the gears' sizes may be, and the counts among them. Others: 0.1 to 2000 mm.
+const COUNTS = { sides: [3, 48], turns: [0.25, 100], teeth: [6, 300], starts: [1, 6] };
+const WHOLE = ['sides', 'teeth', 'starts'];
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
   cylinder: [['dia', 'Diameter'], ['h', 'Height']],
@@ -48,11 +55,15 @@ const PRIM_FIELDS = {
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Diameter'], ['h', 'Height']],
   coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
+  gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', 'The hole through the middle; 0 for none']],
+  rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'From the bottom to the tips of the teeth']],
+  worm: [['module', 'Module', MODULE_TIP], ['starts', 'Starts', 'How many threads wind round it side by side: a gear turns one tooth per start for each turn of the worm'],
+    ['dia', 'Outer diameter'], ['length', 'Length'], ['bore', 'Bore', 'The hole along its middle; 0 for none']],
   text: [['size', 'Letter size'], ['h', 'Height']]
 };
 // Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
 // sizes (a partial revolve is not, nor is text).
-const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism'];
+const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism', 'rack'];
 const SNAPS = [0, 0.1, 0.5, 1, 5];
 // Nozzle widths in millimeters. A wall needs about two lines of plastic, so a push into a face
 // stops when twice the nozzle is left behind it.
@@ -174,7 +185,7 @@ const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const kindName = (b) => (!b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || SOLIDS.find(([kind]) => kind === b.prim.kind)[1]);
+const kindName = (b) => (!b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(b.prim.kind));
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
 // The drawings that are selected: one, or several picked with Select several or Shift.
 function selectedSketches() {
@@ -1097,10 +1108,10 @@ function beginLive() {
   const s = state.sel;
   let live;
   if (s.type === 'face' && s.planar) {
-    // The two caps are the only flat faces of a solid-middle, point-out coil.
+    // The two caps are the only flat faces of a solid-middle, point-out coil, or of a worm.
     const prim = body(s.bodyId).prim;
     const mesh = payloads.get(s.key);
-    const cap = prim ? prim.kind === 'coil' && threaded(prim.p) : G.isRodEnd(mesh, s.face);
+    const cap = prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(mesh, s.face);
     live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
@@ -1390,6 +1401,8 @@ const LANDING_GAP = 5; // millimeters kept between a new solid and what is alrea
 // Half the width and depth of a primitive's footprint.
 function primHalf(kind, p) {
   if (kind === 'box') return [p.w / 2, p.d / 2];
+  if (kind === 'rack') return [(Math.round(p.teeth) * Math.PI * p.module) / 2, p.w / 2];
+  if (kind === 'gear') return Array(2).fill((p.module * (Math.round(p.teeth) + 2)) / 2);
   const r = kind === 'torus' ? (p.dia + p.tube) / 2 : p.dia / 2;
   return [r, r];
 }
@@ -1443,7 +1456,7 @@ function addSolid(kind) {
     busyAt = [x, y, 10];
     const m = translation(x, y, 0);
     const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
-    const made = { id: newId(), name: nextName(SOLIDS.find(([k]) => k === kind)[1]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
+    const made = { id: newId(), name: nextName(solidName(kind)), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
   });
@@ -1540,6 +1553,14 @@ function dropToBed() {
   return transformEach(selectedIds(), (b) => translation(0, 0, -meshOf(b).bbox[2]));
 }
 
+// Why a gear cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
+// 1.25 modules in below the pitch line).
+const GEAR_ISSUES = {
+  gear: (p) => (p.bore / 2 >= (p.module * Math.round(p.teeth)) / 2 - 1.25 * p.module - 0.5 ? 'The bore reaches the teeth: make it smaller, or the gear bigger.' : ''),
+  rack: (p) => (p.h - 2.25 * p.module < 0.5 ? `The teeth are ${G.fmt(2.25 * p.module)} mm deep: make the rack taller, or the module smaller.` : ''),
+  worm: (p) => (p.bore / 2 >= p.dia / 2 - 2.25 * p.module - 0.5 ? (p.bore > 0 ? 'The bore reaches the thread: make it smaller, or the worm wider.' : 'The thread is too deep for this diameter: make the worm wider, or the module smaller.') : '')
+};
+
 function setPrim(id, name, value, edge = null) {
   return run(async () => {
     endLive();
@@ -1553,6 +1574,11 @@ function setPrim(id, name, value, edge = null) {
     }
     if (b.prim.kind === 'coil' && (p.wire >= p.pitch || coilDepth(p) * 2 >= p.dia)) {
       toast(p.wire >= p.pitch ? 'The wire must be thinner than the pitch, or the turns would touch.' : 'The wire reaches past the middle: make it thinner or the coil wider.');
+      return renderInspector();
+    }
+    const gearIssue = GEAR_ISSUES[b.prim.kind] && GEAR_ISSUES[b.prim.kind](p);
+    if (gearIssue) {
+      toast(gearIssue);
       return renderInspector();
     }
     if (b.prim.kind === 'text' && fontKnown(p.font) && !(await fontReady(p.font))) {
@@ -5762,6 +5788,19 @@ function card(title, ...children) {
   return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
 }
 
+// What a gear's sizes come to: where it meshes, and how long a rack is.
+function gearReadings(kind, p) {
+  if (kind === 'gear') return readings([['Pitch diameter', () => `${G.fmt(p().module * Math.round(p().teeth))} mm`]]);
+  if (kind === 'worm') {
+    const lead = () => (Math.atan((Math.round(p().starts) * p().module) / (p().dia - 2 * p().module)) * 180) / Math.PI;
+    const list = readings([['Pitch diameter', () => `${G.fmt(p().dia - 2 * p().module)} mm`], ['Lead angle', () => `${G.fmt(lead(), 1)}°`]]);
+    list.lastChild.title = 'How far the thread leans: turn the worm this far from square to a spur gear, so its straight teeth fit the thread';
+    return list;
+  }
+  if (kind === 'rack') return readings([['Length', () => `${G.fmt(Math.round(p().teeth) * Math.PI * p().module)} mm`]]);
+  return null;
+}
+
 function readings(rows) {
   const list = h('dl', { class: 'readings' });
   for (const [name, get] of rows) {
@@ -5842,7 +5881,7 @@ function bodyCards(id) {
   } else if (b.prim) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
-    const counted = (name) => name === 'sides' || name === 'turns';
+    const counted = (name) => name in COUNTS;
     // A coil's length is its pitch times its turns: typing one changes the turns.
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
       get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / get().prim.p.pitch))) });
@@ -5894,13 +5933,13 @@ function bodyCards(id) {
       label: across && name === 'wire' ? 'Wire width' : text,
       ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
-      whole: name === 'sides',
-      digits: name === 'sides' ? 0 : 2,
-      min: name === 'sides' ? 3 : name === 'top' ? 0 : name === 'turns' ? 0.25 : 0.1,
-      max: name === 'sides' ? 48 : name === 'turns' ? 100 : 2000,
+      whole: WHOLE.includes(name),
+      digits: WHOLE.includes(name) ? 0 : 2,
+      min: counted(name) ? COUNTS[name][0] : name === 'top' || name === 'bore' ? 0 : 0.1,
+      max: counted(name) ? COUNTS[name][1] : 2000,
       get: () => get().prim.p[name],
       set: (value) => setPrim(id, name, value)
-    }))), length ? light('length', length) : null, ...(middle || []));
+    }))), length ? light('length', length) : null, ...(middle || []), gearReadings(b.prim.kind, () => get().prim.p));
   } else {
     size = linkedCard(scaleFields());
   }
@@ -6507,6 +6546,23 @@ function buildShapes() {
           } else setTool(state.tool === kind ? 'select' : kind, false);
           refresh();
         });
+      } else if (kind === 'gears') {
+        // The Gear tile opens a row of the gears under it, and closes it again.
+        const row = h('div', { class: 'shape-grid gear-grid', id: 'gear-list', hidden: true });
+        for (const [gear, name] of GEARS) {
+          const choice = h('button', { type: 'button', class: 'part part-gear', disabled: true, html: `${shapeArt(gear)}<span class="part-name">${name}</span>` });
+          choice.addEventListener('click', () => addSolid(gear));
+          row.append(choice);
+        }
+        Object.assign(tile, { title: 'Spur gear, rack or worm' });
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', 'gear-list');
+        tile.addEventListener('click', () => {
+          row.hidden = !row.hidden;
+          tile.setAttribute('aria-expanded', String(!row.hidden));
+        });
+        grid.append(tile, row);
+        continue;
       } else tile.addEventListener('click', () => addSolid(kind));
       grid.append(tile);
     }
