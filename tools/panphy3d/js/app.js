@@ -945,9 +945,9 @@ function renderDims() {
   }
   [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
   renderDists();
-  // The pad stays open for one of the values shown, or for an offset of the selected face.
-  const offsetting = numpad.name() === 'Offset' && state.sel.type === 'face';
-  if (numpad.isOpen() && !offsetting && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
+  // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
+  const facePad = ['Offset', 'Hollow'].includes(numpad.name()) && state.sel.type === 'face';
+  if (numpad.isOpen() && !facePad && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
   view.invalidate();
 }
 
@@ -1014,14 +1014,10 @@ function placeValues() {
     }
   }
   const s = state.sel;
-  // A curved face has no arrow: its chips sit beside the point that was tapped.
-  // A dome's chips go beside the knob at its top, which they would otherwise cover once the arrow rises.
-  const knob = handles.items().find((it) => it.id === 'dome-top');
-  const op = handles.items().find((it) => it.id === 'op');
-  const item = (op && knob ? { origin: knob.origin, dir: op.dir } : op)
-    || (s.type === 'face' && !s.planar && dims.length ? { origin: V(s.point), dir: V(s.n) } : null);
-  // Nor has a drawing beside the Revolve axis, or two drawings to loft: the
-  // button sits by the outer side, at the top, of the one furthest right on the screen.
+  // A curved face has no arrow. Anchor its Hollow pad at the point that was tapped.
+  const item = handles.items().find((it) => it.id === 'op')
+    || (s.type === 'face' && !s.planar && numpad.isOpen() ? { origin: V(s.point), dir: V(s.n) } : null);
+  // A Revolve or Loft button sits beside the drawing.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;
   const chips = $('dims');
   if (!item && !spun && numpad.isOpen()) numpad.close();
@@ -1105,7 +1101,7 @@ function beginLive() {
     const prim = body(s.bodyId).prim;
     const mesh = payloads.get(s.key);
     const cap = prim ? prim.kind === 'coil' && threaded(prim.p) : G.isRodEnd(mesh, s.face);
-    live = s.dome ? { kind: 'dome', bodyId: s.bodyId, sel: s } : { kind: 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
+    live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
@@ -1300,7 +1296,7 @@ function liveHooks(live) {
         refresh();
       }
       // Where going through fails, the push stops at the thinnest wall instead.
-      if (live.through) {
+      if (live.kind === 'pull' && live.through) {
         Object.assign(live, { noThrough: true, through: false, thin: true, blocked: false });
         if (label.text) setLabel(TOO_THIN, null, true);
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
@@ -2014,14 +2010,19 @@ function mirrorSketches(ids, axis) {
     if (!list.length) return;
     failText = 'The mirrored copy could not be made.';
     const i = 'xyz'.indexOf(axis);
-    const edge = Math.max(...list.flatMap((k) => G.rimOf(k).map(([u, v]) => G.fromPlane(k.plane, u, v)[i])));
+    let edge = -Infinity;
+    for (const k of list) {
+      for (const [u, v] of G.rimOf(k)) edge = Math.max(edge, G.fromPlane(k.plane, u, v)[i]);
+    }
     const across = (p) => p.map((value, c) => (c === i ? 2 * edge - value : value));
     const turn = (d) => d.map((value, c) => (c === i ? -value : value));
     const made = [];
     for (const k of list) {
       const { plane } = k;
       const at = across(plane.o);
-      const next = k.axis ? { o: [at[0], at[1], 0], x: plane.x, n: plane.n } : G.planeFrom(at, turn(plane.n));
+      // The Revolve board clips negative radii. Reflect the drawing across its right
+      // edge on that board, keeping its axis to the left of the reflected outline.
+      const next = k.axis ? { ...plane, o: [plane.o[0], at[1], 0] } : G.planeFrom(at, turn(plane.n));
       const y = G.vec.cross(plane.n, plane.x);
       const su = Math.sign(G.vec.dot(turn(plane.x), next.x)) || 1;
       const sv = Math.sign(G.vec.dot(turn(y), G.vec.cross(next.n, next.x))) || 1;
@@ -5017,7 +5018,8 @@ function drawMoreMenu() {
   root.classList.add('menu-icons');
   const item = (source, open) => {
     const button = h('button', { type: 'button', role: 'menuitem', class: 'tool', 'aria-label': MORE_TEXT[source.id], title: source.title, html: icon(source.dataset.icon) });
-    button.disabled = source.disabled;
+    button.dataset.source = source.id;
+    syncMoreTool(button);
     button.addEventListener('click', () => {
       root.classList.remove('menu-icons');
       open();
@@ -5053,6 +5055,16 @@ function drawMoreMenu() {
   const folded = foldedTools();
   root.style.setProperty('--cols', Math.min(folded.length, 5));
   root.replaceChildren(...folded.map((button) => item(button, open[button.id])));
+}
+
+// Keep the open menu in step with the toolbar, including asynchronous Hollow checks.
+function syncMoreTool(button) {
+  const source = $(button.dataset.source);
+  button.disabled = source.disabled;
+  if (source.hasAttribute('aria-pressed')) {
+    button.setAttribute('role', 'menuitemcheckbox');
+    button.setAttribute('aria-checked', source.getAttribute('aria-pressed'));
+  }
 }
 
 // What the More menu's icons are called: panels end in an ellipsis.
@@ -5102,13 +5114,14 @@ function drawLoftPanel(root = $('menu-loft')) {
 // otherwise wrap; a group left empty is hidden with them.
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
-  const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
+  const tops = () => new Set([...bar.querySelectorAll('.tool:not(.menu .tool)')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
   const foldable = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
   const groups = [...bar.querySelectorAll('.tool-group')];
   const tidy = () => {
     bar.classList.toggle('is-compact', foldable.some((el) => el.classList.contains('is-folded')));
     for (const group of groups) group.classList.toggle('is-folded', ![...group.children].some((el) => !el.classList.contains('is-folded')));
   };
+  const wasFolded = !$('menu-more').hidden && foldedTools();
   for (const el of foldable) el.classList.remove('is-folded');
   tidy();
   for (const el of foldable) {
@@ -5116,6 +5129,7 @@ function fitToolbar() {
     el.classList.add('is-folded');
     tidy();
   }
+  if (wasFolded && wasFolded.length !== foldedTools().length) closeMenus((menu) => menu.id !== 'menu-more');
 }
 
 // Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
@@ -5946,23 +5960,23 @@ function liveField(text, min, title) {
 function setFaceMode(dome) {
   if (state.sel.type !== 'face' || Boolean(state.sel.dome) === dome) return;
   const before = state.sel;
-  state.sel = { ...before, dome };
   const live = state.live;
-  if (live && (live.kind === 'pull' || live.kind === 'dome') && !live.finishing) {
+  if (live?.finishing) {
+    live.finishing.then(() => { if (state.sel === before) setFaceMode(dome); });
+    return;
+  }
+  state.sel = { ...before, dome };
+  if (live && (live.kind === 'pull' || live.kind === 'dome')) {
     clearLivePreview();
     const was = { kind: live.kind, sel: live.sel, value: live.steps.value };
     Object.assign(live, { kind: dome ? 'dome' : 'pull', sel: state.sel });
     if (was.value) {
-      // The value is the same, so the steps would keep the solid they have: they are told it is new.
-      live.steps.value = null;
-      liveSet(live, was.value);
+      live.steps.request(was.value, true);
       liveCommit().then(() => {
         if (state.live !== live || !live.steps.failed) return;
         Object.assign(live, { kind: was.kind, sel: was.sel });
-        live.steps.value = was.value;
-        if (state.sel === live.sel || state.sel.dome === dome) state.sel = before;
-        renderInspector();
-        renderDims();
+        state.sel = before;
+        showSelection();
       });
     }
   }
@@ -5987,7 +6001,7 @@ function domeTopGesture() {
   const s = state.sel;
   const mesh = payloads.get(s.key);
   const home = mesh && G.domeTop(mesh, s.face, s.n);
-  if (!home) return idleGesture();
+  if (!home || state.live?.finishing) return idleGesture();
   // The knob is dragged across the plane of the vertex it rides on, and the top is on the face below it.
   const lift = G.vec.mul(s.n, liveValue());
   const plane = G.planeFrom(G.vec.add(s.point, lift), s.n);
@@ -6028,17 +6042,25 @@ function domeTopGesture() {
       finish();
       const live = state.live;
       if (live && live.kind === 'dome' && live.steps.value && !live.finishing) {
-        // The value is the same, so the steps would keep the solid they have: they are told it is new.
-        const value = live.steps.value;
-        live.steps.value = null;
-        liveSet(live, value);
-        liveCommit();
+        clearLivePreview();
+        if (state.sel.top !== before) {
+          live.steps.request(live.steps.value, true);
+          liveCommit().then(() => {
+            if (state.live === live && live.steps.failed) {
+              live.sel = state.sel = s;
+              showSelection();
+            }
+          });
+        }
       }
       updateChrome();
     },
     cancel() {
       finish();
-      place(before);
+      if (state.live?.kind === 'dome') state.live.sel = s;
+      state.sel = s;
+      clearLivePreview();
+      updateHandles();
     }
   };
 }
@@ -6056,10 +6078,22 @@ function inspectorCards() {
   }
   if (s.type === 'edges') {
     const setStyle = (chamfer) => {
-      state.sel = { ...state.sel, chamfer };
+      const before = state.sel;
+      if (Boolean(before.chamfer) === chamfer) return;
+      const live = state.live;
+      if (live?.finishing) {
+        live.finishing.then(() => { if (state.sel === before) setStyle(chamfer); });
+        return;
+      }
+      state.sel = { ...before, chamfer };
       for (const sync of syncs) sync();
       renderDims();
-      if (state.live && state.live.steps.value) setLive(state.live.steps.value);
+      if (live && live.steps.value) {
+        live.steps.request(live.steps.value, true);
+        liveCommit().then(() => {
+          if (state.live === live && live.steps.failed) { state.sel = before; showSelection(); }
+        });
+      }
     };
     const size = edgeSize();
     const length = size && numField({
@@ -6112,10 +6146,13 @@ function inspectorCards() {
 function setPullShape(id, name, value) {
   const change = { [name]: value || undefined };
   const live = state.live;
+  if (live?.finishing && live.kind === 'extrude') {
+    return live.finishing.then(() => { if (state.live === live) setPullShape(id, name, value); });
+  }
   if (!(live && live.kind === 'extrude' && live.steps.value !== 0)) return changeSketch(id, change);
   const before = live.sketch;
   live.sketch = { ...before, ...change };
-  liveSet(live, live.steps.value);
+  live.steps.request(live.steps.value, true);
   return liveCommit().then(() => {
     if (state.live === live && live.steps.failed) live.sketch = before;
     renderInspector();
@@ -6408,6 +6445,7 @@ function updateChrome() {
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-offset').setAttribute('aria-pressed', String(state.tool === 'pick-offset'));
   $('btn-drop').disabled = !ids.length;
+  if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
@@ -6770,6 +6808,7 @@ function closeMenus(keep = () => false) {
   for (const [button, menu] of MENUS) {
     if ($(menu).hidden || keep($(menu))) continue;
     was = true;
+    if ($(menu).contains(document.activeElement)) $(button).focus({ preventScroll: true });
     $(menu).hidden = true;
     $(button).setAttribute('aria-expanded', 'false');
   }

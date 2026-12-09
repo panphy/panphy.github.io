@@ -54,9 +54,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     },
 
     // Ask for a value. A preview on screen stays until its replacement is ready.
-    request(v) {
+    request(v, rebuild = false) {
       if (closed) return;
-      want = { value: v, seq: ++seq };
+      want = { value: v, seq: ++seq, rebuild };
       start();
     },
 
@@ -99,7 +99,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     const done = hooks.busy?.();
     try {
       while (want && !closed) {
-        const { value: asked, seq: n } = want;
+        const { value: asked, seq: n, rebuild } = want;
         want = null;
         steps.failed = false;
         let target = asked;
@@ -107,7 +107,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
           target = await hooks.resolve(asked);
           // A newer request made while the wall was measured is the one to build.
           if (stale(n) || want) continue;
-          if (target === steps.value) {
+          if (target === steps.value && !rebuild) {
             hooks.same(target, dropPreview());
             continue;
           }

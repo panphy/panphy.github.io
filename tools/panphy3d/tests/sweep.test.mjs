@@ -2,7 +2,7 @@
 //   node --test tools/panphy3d/tests/sweep.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { faceMesh, locate, normalAt, onBorder, reachOf, scaled, spanAt, stepsRound, sweptPoint } from '../js/sweep.js';
+import { bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound, sweptPoint } from '../js/sweep.js';
 
 const TAU = 2 * Math.PI;
 const near = (got, want, by = 1e-6) => assert.ok(Math.abs(got - want) <= by, `${got} is not ${want}`);
@@ -62,11 +62,11 @@ test('a point is found on the face it lies on, and on that face\'s border', () =
   assert.equal(spanAt(sweep, 16), -1);
   assert.ok(locate(sweep, [on[0] * 1.05, on[1] * 1.05, on[2]]).miss > 0.3);
   // The border: either end of the span, and where the curve's ends go.
-  assert.ok(!onBorder(sweep, 0, 1, on, 0.01));
-  assert.ok(onBorder(sweep, 0, 1, sweptPoint(sweep, side.at(0.6), TAU), 0.01));
-  assert.ok(onBorder(sweep, 0, 1, sweptPoint(sweep, side.at(0.6), 2 * TAU), 0.01));
-  assert.ok(onBorder(sweep, 0, 1, sweptPoint(sweep, side.at(1), 9), 0.01));
-  assert.ok(!onBorder(sweep, 0, 1, sweptPoint(sweep, side.at(1), 3), 0.01), 'in another span');
+  assert.equal(bordersOf(sweep, 0, 1, on, 0.01).length, 0);
+  assert.equal(bordersOf(sweep, 0, 1, sweptPoint(sweep, side.at(0.6), TAU), 0.01).length, 1);
+  assert.equal(bordersOf(sweep, 0, 1, sweptPoint(sweep, side.at(0.6), 2 * TAU), 0.01).length, 1);
+  assert.equal(bordersOf(sweep, 0, 1, sweptPoint(sweep, side.at(1), 9), 0.01).length, 1);
+  assert.equal(bordersOf(sweep, 0, 1, sweptPoint(sweep, side.at(1), 3), 0.01).length, 0, 'in another span');
   // The normal faces the same way as the triangles wind, wherever on the face.
   const mesh = faceMesh(sweep, 0, 1);
   assert.ok(measure([mesh]).outward);

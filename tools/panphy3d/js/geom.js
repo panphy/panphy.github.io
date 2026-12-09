@@ -202,9 +202,14 @@ export function rimOf(sketch) {
 
 // The box around points: [min x, min y, max x, max y].
 export function box2d(pts) {
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return [x0, y0, x1, y1];
 }
 
 // A profile slid by (du, dv), and scaled by k about the origin first.
@@ -223,6 +228,8 @@ export function movedProfile(f, [du, dv], k = 1) {
 // is -1 and the other 1. Outlines are turned back round to run the same way as before, arcs bulge
 // to their mirrored side, and lettering lies along its mirrored line but still reads the right way.
 export function mirroredProfile(f, su, sv, [tu, tv]) {
+  // A front–back mirror of an upright Revolve board only moves the board.
+  if (su === 1 && sv === 1) return movedProfile(f, [tu, tv]);
   const at = ([u, v]) => [su * u + tu, sv * v + tv];
   if (f.kind === 'shape') {
     const loop = (sides) => sides.map((s) => (s.length === 2 ? at(s) : [...at(s), ...at(s.slice(2)), ...at(s.slice(4))]));
@@ -1263,33 +1270,55 @@ export function domeSection(a, height, t) {
 // for an outline no point sees all of, as a U.
 export function domeMiddle(loop, want = null) {
   const pts = polygonArea(loop) < 0 ? [...loop].reverse() : loop;
-  const size = Math.max(...pts.map((p) => Math.hypot(p[0], p[1])));
-  const slack = 1e-4 * size;
-  // How far inside every side's line a point is: negative where some side faces away from it.
-  const inside = ([x, y]) => {
-    let least = Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l > 1e-12) least = Math.min(least, ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l);
-    }
-    return least;
-  };
-  // A top chosen by hand is kept if it sees all of the outline, and refused otherwise.
-  if (want) return inside(want) > slack ? want : null;
-  if (inside([0, 0]) > slack) return [0, 0];
   const [x0, y0, x1, y1] = box2d(pts);
-  let best = null;
-  let clear = slack;
-  for (let i = 1; i < 40; i++) {
-    for (let j = 1; j < 40; j++) {
-      const p = [x0 + ((x1 - x0) * i) / 40, y0 + ((y1 - y0) * j) / 40];
-      const d = inside(p);
-      if (d > clear) [best, clear] = [p, d];
-    }
+  const size = Math.hypot(x1 - x0, y1 - y0);
+  const slack = 1e-4 * size;
+  const sides = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    const [bx, by] = pts[(i + 1) % pts.length];
+    const length = Math.hypot(bx - x, by - y);
+    if (length > 1e-12) sides.push({ x, y, nx: (y - by) / length, ny: (bx - x) / length });
   }
-  return best;
+  if (sides.length < 3) return null;
+  const distance = ([x, y], side) => (x - side.x) * side.nx + (y - side.y) * side.ny;
+  const point = want || [0, 0];
+  if (sides.every((side) => distance(point, side) > slack)) return point;
+  if (want) return null;
+
+  // Intersect the inward half-planes. Even a very narrow arm of an L can contain a
+  // valid top. Moving each side inward finds the point with the greatest clearance.
+  function region(margin) {
+    let polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    for (const side of sides) {
+      const clipped = [];
+      let a = polygon[polygon.length - 1];
+      let da = distance(a, side) - margin;
+      for (const b of polygon) {
+        const db = distance(b, side) - margin;
+        if ((da > 0) !== (db > 0)) {
+          const t = da / (da - db);
+          clipped.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+        }
+        if (db > 0) clipped.push(b);
+        a = b;
+        da = db;
+      }
+      if (!clipped.length) return null;
+      polygon = clipped;
+    }
+    return polygon;
+  }
+  let lo = slack, hi = size;
+  let best = region(lo);
+  if (!best) return null;
+  while (hi - lo > slack) {
+    const margin = (lo + hi) / 2;
+    const possible = region(margin);
+    if (possible) { best = possible; lo = margin; }
+    else hi = margin;
+  }
+  return [0, 1].map((c) => best.reduce((sum, p) => sum + p[c], 0) / best.length);
 }
 
 // Two directions across a plane with normal n.
@@ -1346,7 +1375,7 @@ export function domeTop(mesh, face, n, want = null) {
   const [u, v] = acrossOf(n);
   const flat = (p) => [dot(sub(p, rim.middle), u), dot(sub(p, rim.middle), v)];
   const top = domeMiddle(rim.outer.map(flat), want && flat(want));
-  return top && { top: add(rim.middle, add(mul(u, top[0]), mul(v, top[1]))), middle: rim.middle, outer: rim.outer };
+  return top && { top: add(rim.middle, add(mul(u, top[0]), mul(v, top[1]))), outer: rim.outer };
 }
 
 // Whether a face of a mesh can be domed: it is flat and some point of it sees all of its outline.

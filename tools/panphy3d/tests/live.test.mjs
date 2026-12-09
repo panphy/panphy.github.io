@@ -238,3 +238,21 @@ test('which drags preview: a slow operation, a rod end pulled out, never a leani
   assert.equal(previewsDrag({ kind: 'fillet', slow: true }, 1), true);
   assert.equal(previewsDrag({ kind: 'fillet', slow: false }, 1), false);
 });
+
+test('a changed profile rebuilds at the same height and keeps the last successful value on failure', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(5);
+  await k.tick();
+  await k.answer();
+  steps.request(5, true);
+  await k.tick();
+  k.calls.shift().fail(new Error('NO_DOME_TOP'));
+  await steps.idle();
+  assert.equal(steps.value, 5);
+  assert.equal(steps.failed, true);
+  steps.request(5, true);
+  await k.tick();
+  await k.answer('new profile');
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'apply'), [['apply', 5, 'mesh5'], ['apply', 5, 'new profile']]);
+});
