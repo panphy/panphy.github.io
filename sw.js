@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-09T23:12:50Z';
+const BUILD_ID = '2026-12-09T23:23:49Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -707,10 +707,28 @@ function repairPrecache() {
   return precacheRepairPromise;
 }
 
+// Cloudflare can keep an older sw.js at its edge for hours, so an update check can
+// fetch a build older than the one already installed. Installing it would offer an
+// "update" that goes backwards, and the next check, getting the newer sw.js, would
+// offer another, again and again. A build older than any installed one gives up.
+const BUILD_ID_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+async function newerBuildInstalled() {
+  if (!BUILD_ID_PATTERN.test(BUILD_ID)) return false;
+  const prefix = `${CACHE_PREFIX}-precache-`;
+  return (await caches.keys()).some((name) => {
+    const build = name.startsWith(prefix) ? name.slice(prefix.length) : '';
+    return BUILD_ID_PATTERN.test(build) && build > BUILD_ID;
+  });
+}
+
 // Install: pre-cache your core pages. Individual failures do not block the
 // worker; the landing page can ask it to repair only the missing entries.
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    if (await newerBuildInstalled()) {
+      throw new Error(`Build ${BUILD_ID} is older than an installed build; not installing it.`);
+    }
     await cachePrecacheAssets();
     await storeAppVersions();
     await writePrecacheMeta(await caches.open(PRECACHE_NAME), { installedAt: Date.now(), verified: {} });

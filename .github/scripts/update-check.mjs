@@ -12,6 +12,8 @@ const rootClient = '/assets/sw-register.js';
 const cached = [timer, collision, textures, rootClient];
 const rootWorker = read('sw.js');
 let build = 1;
+// Builds are named by their time, as in sw.js.
+const buildId = (n) => new Date(Date.UTC(2025, 0, 1, 0, n)).toISOString().replace('.000Z', 'Z');
 let appRevision = 1;
 let textureRevision = 1;
 let moduleRevision = 1;
@@ -20,7 +22,7 @@ let failCheck = false;
 
 function fixture(path) {
   if (path === '/sw.js') return rootWorker
-    .replace(/^const BUILD_ID = .*?;/m, `const BUILD_ID = '${build}';`)
+    .replace(/^const BUILD_ID = .*?;/m, `const BUILD_ID = '${buildId(build)}';`)
     .replace(/const ASSETS_TO_CACHE = \[[\s\S]*?\n\];/, `const ASSETS_TO_CACHE = ${JSON.stringify(cached)};`);
   if (path === rootClient || /^\/(gcsephy|ibdpphy)\/sw(-register)?\.js$/.test(path)) return read(path);
   if (path === textures) return `window.textureRevision = ${textureRevision}`;
@@ -48,10 +50,10 @@ function serve(req, res) {
     'Last-Modified': new Date(Date.UTC(2025, 0, 1, 0, build)).toUTCString() }).end(body);
 }
 
-async function waitFor(tab, predicate) {
+async function waitFor(tab, predicate, arg) {
   const deadline = Date.now() + 15000;
   do {
-    if (await tab.evaluate(predicate)) return;
+    if (await tab.evaluate(predicate, arg)) return;
     await sleep(75);
   } while (Date.now() < deadline);
   throw new Error(`Timed out waiting for ${predicate}`);
@@ -67,7 +69,7 @@ const clickUpdate = (tab) => tab.evaluate(() => document.querySelector('.panphy-
 
 async function checkPublished(tab) {
   await tab.open(timer.slice(1), 100);
-  await waitFor(tab, () => navigator.serviceWorker.controller && window.__BUILD_ID__ === '1');
+  await waitFor(tab, (id) => navigator.serviceWorker.controller && window.__BUILD_ID__ === id, buildId(1));
   build++;
   textureRevision++;
   await update(tab);
@@ -77,18 +79,18 @@ async function checkPublished(tab) {
 
   // A waiting worker with temporarily unavailable versions supplies no evidence
   // that this app changed. Its map must be checked again on a later focus.
-  await tab.evaluate(async () => {
-    const cache = await caches.open('panphy-labs-precache-2');
+  await tab.evaluate(async (id) => {
+    const cache = await caches.open(`panphy-labs-precache-${id}`);
     const saved = await cache.match('/__app-versions__');
     await cache.put('/saved-versions', saved);
     await cache.put('/__app-versions__', new Response('{}'));
-  });
+  }, buildId(2));
   await tab.open(collision.slice(1), 250);
   assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.panphy-update'))), false);
-  await tab.evaluate(async () => {
-    const cache = await caches.open('panphy-labs-precache-2');
+  await tab.evaluate(async (id) => {
+    const cache = await caches.open(`panphy-labs-precache-${id}`);
     await cache.put('/__app-versions__', await cache.match('/saved-versions'));
-  });
+  }, buildId(2));
   await focus(tab);
   await waitFor(tab, () => Boolean(document.querySelector('.panphy-update-action')));
   assert.equal(await tab.evaluate(() => window.textureRevision), 1);
@@ -105,7 +107,7 @@ async function checkPublished(tab) {
   build += 2;
   appRevision = build;
   await clickUpdate(tab);
-  await waitFor(tab, () => document.querySelector('#revision')?.textContent === '4' && window.__BUILD_ID__ === '4');
+  await waitFor(tab, (id) => document.querySelector('#revision')?.textContent === '4' && window.__BUILD_ID__ === id, buildId(4));
   assert.equal(await tab.evaluate(() => window.textureRevision), 2);
   await tab.send('Runtime.evaluate', { expression: "window.otherApp = window.open('', 'otherApp')", userGesture: true });
   assert.equal(await tab.evaluate(() => Boolean(window.otherApp.unsaved && window.otherApp.document.querySelector('.panphy-update'))), true);
@@ -114,6 +116,36 @@ async function checkPublished(tab) {
   await tab.evaluate(() => window.otherApp.close());
   await update(tab);
   assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.panphy-update'))), false);
+
+  // Cloudflare can serve an older sw.js, with older files, after a newer one. It must
+  // not be installed or offered; otherwise Update goes back and the next check
+  // offers the newer build again, round and round.
+  const latest = build;
+  build = latest - 1;
+  appRevision = build;
+  await update(tab);
+  await sleep(500);
+  assert.equal(await tab.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting)), false);
+  assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.panphy-update'))), false);
+  build = latest;
+  appRevision = build;
+  await focus(tab);
+  await sleep(500);
+  assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.panphy-update'))), false);
+  assert.equal(await tab.evaluate(() => window.__BUILD_ID__), buildId(latest));
+
+  // An older sw.js fetched by the click's own check still applies the newer waiting build.
+  build = latest + 1;
+  appRevision = build;
+  await focus(tab);
+  await waitFor(tab, () => Boolean(document.querySelector('.panphy-update-action')));
+  build = latest - 1;
+  await clickUpdate(tab);
+  await waitFor(tab, (id) => window.__BUILD_ID__ === id && document.readyState === 'complete', buildId(latest + 1));
+  assert.equal(await tab.evaluate(() => document.querySelector('#revision')?.textContent), String(latest + 1));
+  await sleep(500);
+  assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.panphy-update'))), false);
+  build = latest + 1;
 }
 
 async function checkSection(tab, scope) {

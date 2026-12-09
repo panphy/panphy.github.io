@@ -69,6 +69,12 @@
   };
   readRunningVersion();
 
+  // Cloudflare can serve an older sw.js than the one running (sw.js refuses to
+  // install it, but a worker left from before may still be waiting). Never offer to go back.
+  const BUILD_ID_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+  const isOlderBuild = (buildId) => BUILD_ID_PATTERN.test(buildId || '')
+    && BUILD_ID_PATTERN.test(window.__BUILD_ID__ || '') && buildId < window.__BUILD_ID__;
+
   let comparison = 0;
   const compareVersions = async () => {
     const sequence = ++comparison;
@@ -77,7 +83,7 @@
     const [running, latest] = await Promise.all([readRunningVersion(), getVersion(worker)]);
     if (sequence !== comparison || !running || !latest || applying || worker !== (registration.waiting || registration.active)) return;
     const version = latest.appVersions[currentAppGroup];
-    if (version === running || version === dismissedVersion) {
+    if (version === running || version === dismissedVersion || isOlderBuild(latest.buildId)) {
       removeUpdateBanner();
     } else {
       offeredVersion = version;
@@ -89,7 +95,6 @@
   // releases behind. Only finish when the newest worker controls this document.
   const applyLatest = (registration) => new Promise((resolve, reject) => {
     const previousActive = registration.active;
-    const previousWaiting = registration.waiting;
     let poll;
     let target;
     let requested;
@@ -103,10 +108,11 @@
     };
     const deadline = setTimeout(() => finish(new Error('Update timed out')), 120000);
     const advance = () => {
-      // A failed install can leave the older worker waiting. Keep the tab open
-      // for Retry unless another new worker has actually taken its place.
+      // A failed install with nothing else to apply leaves the tab open for Retry.
+      // An install also fails when the check fetched an older sw.js than one
+      // already installed (see sw.js); then the waiting worker is applied.
       if (target?.state === 'redundant' && !registration.installing && registration.active === previousActive
-          && (!registration.waiting || registration.waiting === previousWaiting)) {
+          && !registration.waiting) {
         finish(new Error('Update installation was interrupted'));
         return;
       }
