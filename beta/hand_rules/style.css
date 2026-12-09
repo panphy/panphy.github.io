@@ -1,0 +1,84 @@
+:root {
+  /* Names used by the shared sim layout (/assets/sim-shell.css), mapped onto the design system. */
+  --brand-accent: var(--accent);
+  --brand-accent-strong: var(--accent-hover);
+  --bg-color: var(--bg);
+  --bg-pattern: var(--bg-grid);
+  --text-main: var(--ink);
+  --text-secondary: var(--ink-2);
+  --brand-primary: var(--accent);
+  --card-bg: var(--surface);
+  --card-border: var(--line);
+  --card-shadow: var(--shadow-1);
+  --soft-shadow: var(--shadow-1);
+  --muted-bg: var(--surface-3);
+  --input-border: var(--line-strong);
+  --nav-bg: var(--surface);
+  --nav-border: var(--line);
+  --viewer-bg: var(--surface-3);
+  --focus: var(--accent);
+  /* Physics colors, shared by the camera overlay, the 3D model and the legend (as in Electric Motors). */
+  --north: #D45132;
+  --south: #1675BB;
+  --field: #0D9488;
+  --current: #E07A10;
+  --force: #B5179E;
+  --motion: #6D3FD8;
+  --copper: #B8733D;
+  --good: #3F7A55;
+  --warn: #9E6B27;
+}
+
+[data-theme="dark"] {
+  --north: #EF6A48;
+  --south: #4BA3E3;
+  --field: #2DD4BF;
+  --current: #FBA43C;
+  --force: #E879F9;
+  --motion: #A78BFA;
+  --copper: #D08A50;
+  --good: #4ADE80;
+  --warn: #F0A64A;
+}
+
+/* The camera and the 3D model side by side, stacked when the workspace is narrow. */
+.split { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; }
+.cam-pane, .scene-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.cam-pane { background: #151820; border-right: 1px solid var(--card-border); }
+.cam-pane canvas, .scene-pane canvas, .scene-labels { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene-pane canvas { touch-action: pan-y; }
+.workspace.is-fullscreen .scene-pane canvas { touch-action: none; }
+.scene-labels { pointer-events: none; }
+#camera { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.cam-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #c9cfda; }
+.cam-off svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; opacity: .7; }
+.cam-off p { margin: 0; font-size: .9rem; max-width: 26em; }
+.view-tools { top: 8px; right: 10px; }
+
+.scene-label { font: italic 700 1.05rem/1 var(--font-body); text-shadow: 0 0 3px var(--viewer-bg), 0 0 6px var(--viewer-bg); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 18px; font-size: .76rem; border-top: 1px solid var(--card-border); }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { font-style: italic; }
+
+.deck .fire { --fire-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M4 7h3l2-2h6l2 2h3v12H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E"); }
+.deck #hold { margin-left: auto; border-radius: 50%; background: var(--muted-bg); color: var(--text-main); }
+.deck #hold:disabled { opacity: .45; }
+.deck #hold ~ #reset { margin-left: 0; }
+
+.status-line { min-height: 3em; margin: 0; font-size: .95rem; font-weight: 600; line-height: 1.45; color: var(--text-main); }
+.status-line.good { color: var(--good); }
+.status-line.warn { color: var(--warn); }
+.directions { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 6px; font-size: .88rem; }
+.directions:empty { display: none; }
+.directions dt { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.directions dd { margin: 0; font-family: var(--font-mono); font-size: .84rem; color: var(--text-main); }
+.chip { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; font-size: .72rem; font-style: italic; font-weight: 800; color: #fff; }
+
+body:not([data-rule="grip"]) #variant-section { display: none; }
+
+@media (max-width: 899px) {
+  .split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .cam-pane { border-right: 0; border-bottom: 1px solid var(--card-border); }
+  #viewer { height: clamp(560px, calc(100dvh - 240px), 900px); }
+}
