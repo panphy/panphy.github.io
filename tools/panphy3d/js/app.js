@@ -6547,21 +6547,12 @@ function buildShapes() {
           refresh();
         });
       } else if (kind === 'gears') {
-        // The Gear tile opens a row of the gears under it, and closes it again.
-        const row = h('div', { class: 'shape-grid gear-grid', id: 'gear-list', hidden: true });
-        for (const [gear, name] of GEARS) {
-          const choice = h('button', { type: 'button', class: 'part part-gear', disabled: true, html: `${shapeArt(gear)}<span class="part-name">${name}</span>` });
-          choice.addEventListener('click', () => addSolid(gear));
-          row.append(choice);
-        }
-        Object.assign(tile, { title: 'Spur gear, rack or worm' });
+        // The Gear tile opens the gears in a menu beside the rail (MENUS, placeGearMenu).
+        Object.assign(tile, { id: 'btn-gears', title: 'Spur gear, rack or worm' });
+        tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
-        tile.setAttribute('aria-controls', 'gear-list');
-        tile.addEventListener('click', () => {
-          row.hidden = !row.hidden;
-          tile.setAttribute('aria-expanded', String(!row.hidden));
-        });
-        grid.append(tile, row);
+        tile.setAttribute('aria-controls', 'menu-gears');
+        grid.append(h('div', { class: 'menu-wrap' }, tile));
         continue;
       } else tile.addEventListener('click', () => addSolid(kind));
       grid.append(tile);
@@ -6857,8 +6848,17 @@ function exportModel(kind) {
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
-  ['btn-settings', 'menu-settings']];
+  ['btn-settings', 'menu-settings'], ['btn-gears', 'menu-gears']];
 // Returns whether a menu was open. keep: whether a menu stays open, given its element.
+// Beside the Gear tile, its middle level with the tile's, kept on the screen.
+function placeGearMenu() {
+  const tile = $('btn-gears').getBoundingClientRect();
+  const menu = $('menu-gears');
+  const top = tile.top + tile.height / 2 - menu.offsetHeight / 2;
+  menu.style.left = `${tile.right + 10}px`;
+  menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
+}
+
 function closeMenus(keep = () => false) {
   let was = false;
   for (const [button, menu] of MENUS) {
@@ -6885,8 +6885,28 @@ function wireMenus() {
       if (open && fill[menu]) fill[menu]();
       $(menu).hidden = !open;
       $(button).setAttribute('aria-expanded', String(open));
+      if (open && menu === 'menu-gears') placeGearMenu();
     });
   }
+  // The gears' menu lies over the stage, beside the Gear tile, since the rail scrolls and clips.
+  for (const [gear, name] of GEARS) {
+    const choice = h('button', { type: 'button', role: 'menuitem', class: 'part', html: `${shapeArt(gear)}<span class="part-name">${name}</span>` });
+    choice.addEventListener('click', () => {
+      closeMenus();
+      addSolid(gear);
+    });
+    $('menu-gears').append(choice);
+  }
+  // It follows the tile as the rail scrolls or the window changes, and closes once the tile is out of sight.
+  const follow = () => {
+    if ($('menu-gears').hidden) return;
+    const tile = $('btn-gears').getBoundingClientRect();
+    const list = $('shape-list').getBoundingClientRect();
+    if (tile.bottom < list.top || tile.top > list.bottom) closeMenus((menu) => menu.id !== 'menu-gears');
+    else placeGearMenu();
+  };
+  $('shape-list').addEventListener('scroll', follow, { passive: true });
+  window.addEventListener('resize', follow);
   for (const el of document.querySelectorAll('.axis[class*="axis-"]')) el.style.color = AXIS_COLORS[el.className.match(/axis-([xyz])/)[1]];
   for (const el of $('menu-mirror').querySelectorAll('[data-mirror]')) el.insertAdjacentHTML('afterbegin', picArt(`mirror${el.dataset.mirror.toUpperCase()}`));
   $('menu-mirror').addEventListener('click', (event) => {
@@ -6898,7 +6918,7 @@ function wireMenus() {
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
-    if (!inside('.menu-wrap')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
+    if (!inside('.menu-wrap, #menu-gears')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
     if (!inside('#numpad, #dims, #dists')) numpad.close();
   });
   $('menu-file').addEventListener('click', (event) => {

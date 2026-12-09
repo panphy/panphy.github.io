@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|gears|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -338,6 +338,47 @@ async function dome() {
   await capture('dome');
 }
 
+// Two spur gears and a rack in mesh, with the Gear menu open. A gear has a tooth along +x, so the
+// gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
+// gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
+async function gears() {
+  await open();
+  await press('#btn-hide-intro');
+  const add = async (name) => {
+    await press('#btn-gears');
+    await press('#menu-gears .part', name);
+    await idle();
+  };
+  await add('Spur gear');
+  await field('X', -15);
+  await field('Y', -10);
+  await add('Spur gear');
+  await field('Teeth', 12);
+  await press('#btn-turn');
+  await field('Angle', 15);
+  await press('.turn-axes button', 'Z');
+  await idle();
+  await key('Escape');
+  await field('X', 17);
+  await field('Y', -10);
+  await add('Rack');
+  await press('#btn-turn');
+  await field('Angle', 90);
+  await press('.turn-axes button', 'X');
+  await idle();
+  await key('Escape');
+  await field('X', -15);
+  await field('Y', 13);
+  await field('Z', 0);
+  await key('Escape');
+  await idle();
+  await press('#btn-fit');
+  await idle();
+  await zoom(-120);
+  await press('#btn-gears');
+  await capture('gears');
+}
+
 // The folded toolbar on a portrait tablet, with an object selected.
 async function more() {
   const width = 768, height = 1024;
@@ -371,6 +412,7 @@ try {
   if (!only || only === 'loft') await loft();
   if (!only || only === 'measure') await measure();
   if (!only || only === 'dome') await dome();
+  if (!only || only === 'gears') await gears();
   if (!only || only === 'more') await more();
 } finally {
   try { ws && ws.close(); } catch (e) {}

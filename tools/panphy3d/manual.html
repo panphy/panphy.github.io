@@ -301,6 +301,25 @@
 </figure>
 </div>
 </details>
+<details class="reference-item" id="gears">
+<summary>Gears</summary>
+<div class="reference-body">
+<ul>
+<li>Tap <strong>Gear</strong> in the Solids list, then <strong>Spur gear</strong>, <strong>Rack</strong> or <strong>Worm</strong> in the menu beside it.</li>
+<li>Every gear has a <strong>Module</strong>, its tooth size: the pitch diameter divided by the number of teeth. Spur gears, racks and worms with the same module mesh. Their teeth are 0.1 mm thinner than an exact tooth, so printed gears turn freely.</li>
+<li>A <strong>Spur gear</strong> has <strong>Teeth</strong>, <strong>Thickness</strong> and a <strong>Bore</strong>, the hole through its middle (0 for none). Its card shows its <strong>Pitch diameter</strong>. Two gears mesh with their centers half the sum of their pitch diameters apart: gears of 20 and 12 teeth of module 2 (40 and 24 mm) sit 32 mm apart. Where tooth meets tooth, <strong>Turn</strong> one gear about Z by half a tooth, 180° divided by its number of teeth.</li>
+<li>A <strong>Rack</strong> is a straight bar of teeth, set by <strong>Teeth</strong>, <strong>Width</strong> and <strong>Height</strong> (from its bottom to the tips of its teeth). Its card shows its <strong>Length</strong>. Its pitch line is one module below the tips. To mesh it with a gear lying on the bed, turn it 90° about X so its teeth face the gear, and put its pitch line on the gear’s pitch circle.</li>
+<li>A <strong>Worm</strong> is a screw that turns a gear one tooth per turn for each of its <strong>Starts</strong>. Set its <strong>Outer diameter</strong>, <strong>Length</strong> and <strong>Bore</strong>. Its card shows its <strong>Pitch diameter</strong> and <strong>Lead angle</strong>. A worm and a gear mesh with their centers half the sum of their pitch diameters apart. The worm’s thread leans by the lead angle and a spur gear’s teeth are straight, so turn the worm that far from square to the gear for its thread to fit the teeth.</li>
+<li>Stood upright, a worm’s thread overhangs: lay it on its side to print, or print it with supports.</li>
+<li>Sizes that cannot be made say why: a bore that reaches the teeth, a rack too low for its teeth, or a worm too thin for its thread.</li>
+</ul>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/gears-light.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Gear menu open beside the Solids list offering Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/gears-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Gear menu open beside the Solids list offering Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Gears in mesh.</strong> Two spur gears and a rack of module 2, with the Gear menu open.</figcaption>
+</figure>
+</div>
+</details>
 <details class="reference-item" id="measure">
 <summary>Measure</summary>
 <div class="reference-body">
@@ -493,6 +512,7 @@
 <li><a href="#look">Look around</a></li>
 <li><a href="#select">Select, move and turn</a></li>
 <li><a href="#sizes">Sizes and the number pad</a></li>
+<li><a href="#gears">Gears</a></li>
 <li><a href="#measure">Measure</a></li>
 <li><a href="#draw">Draw a shape and pull it up</a></li>
 <li><a href="#loft">Loft</a></li>
