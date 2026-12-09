@@ -68,6 +68,9 @@ const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
 // Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
 const PEN_SEEN_KEY = 'panphy3d-pen-seen';
 const PENCIL_ONLY_KEY = 'panphy3d-pencil-only';
+// Whether the inspector was last shown ('1') or hidden ('0'); with none kept, it starts shown where
+// it is a column and hidden where it slides over the model.
+const INSPECTOR_KEY = 'panphy3d-inspector-shown';
 const stored = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* kept until the page is reloaded */ } };
 let penSeen = stored(PEN_SEEN_KEY);
@@ -6889,21 +6892,38 @@ function wireToolbar() {
   const narrow = matchMedia(INSPECTOR_OVER);
   const toggle = $('btn-show-inspector');
   const shown = () => (narrow.matches ? document.body.classList.contains('show-inspector') : !document.body.classList.contains('hide-inspector'));
+  let kept = null;
+  try { kept = localStorage.getItem(INSPECTOR_KEY); } catch { /* the defaults */ }
+  const show = (on) => {
+    document.body.classList.toggle('show-inspector', on);
+    document.body.classList.toggle('hide-inspector', !on);
+  };
+  const remember = () => {
+    kept = shown() ? '1' : '0';
+    store(INSPECTOR_KEY, kept === '1');
+  };
   const sync = () => {
     toggle.setAttribute('aria-expanded', String(shown()));
     toggle.setAttribute('aria-label', shown() ? 'Hide inspector' : 'Show inspector');
     toggle.title = shown() ? 'Hide inspector' : 'Show inspector';
   };
   toggle.addEventListener('click', () => {
-    document.body.classList.toggle(narrow.matches ? 'show-inspector' : 'hide-inspector');
+    show(!shown());
+    remember();
     sync();
   });
   $('btn-close-inspector').addEventListener('click', () => {
-    document.body.classList.remove('show-inspector');
+    show(false);
+    remember();
     sync();
   });
-  narrow.addEventListener('change', sync);
-  sync();
+  // The kept choice holds as the screen turns between a column and a sliding inspector.
+  const apply = () => {
+    if (kept === '1' || kept === '0') show(kept === '1');
+    sync();
+  };
+  narrow.addEventListener('change', apply);
+  apply();
 }
 
 function wireKeys() {
