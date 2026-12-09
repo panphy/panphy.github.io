@@ -34,6 +34,18 @@ const close = (got, want, by = 1e-3) => assert.ok(Math.abs(got - want) <= by * M
 const spin = (p) => run('prim', { kind: 'revolve', p: { angle: 360, ...p }, steps: [] });
 const kernelTest = (name, body) => test(name, { skip: !have && 'set CDN_DIR to run it' }, body);
 
+kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async () => {
+  const prism = (p) => run('prim', { kind: 'prism', p, steps: [] });
+  // A square across 20 mm corners has an area of 200 mm².
+  close((await prism({ sides: 4, dia: 20, h: 10 })).volume, 2000);
+  close((await prism({ sides: 4, dia: 20, top: 20, h: 10 })).volume, 2000);
+  const pyramid = await prism({ sides: 4, dia: 20, top: 0, h: 10 });
+  close(pyramid.volume, 2000 / 3);
+  close(pyramid.bbox[5], 10);
+  // A frustum: h/3 (A + a + √(Aa)), with the top's area a quarter of the base's.
+  close((await prism({ sides: 4, dia: 20, top: 10, h: 10 })).volume, (10 / 3) * (200 + 50 + 100));
+});
+
 kernelTest('combined drawings are pulled into one solid', async () => {
   const plate = combo('subtract', rect(0, 0, 40, 20), circle(-10, 0, 3), circle(10, 0, 3));
   const { parts } = await run('outline', { profile: plate });
