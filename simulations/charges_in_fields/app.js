@@ -174,16 +174,19 @@ function faceLabel(text, color, size = 0.6) {
   mesh.raycast = () => {};
   return mesh;
 }
-// A row of charge signs along a plate.
-function signTexture(symbol, background) {
-  const texture = canvasTexture(512, 64, (ctx, w, h) => {
+// A row of charge signs along a plate, sized to the face so each sign keeps its shape.
+function signTexture(symbol, background, length, depth) {
+  const count = Math.max(4, Math.round(length / (depth * 0.45)));
+  const cell = 64;
+  const height = Math.max(cell, Math.round(cell * depth / (length / count)));
+  const texture = canvasTexture(count * cell, height, (ctx, w, h) => {
     ctx.fillStyle = `#${background.getHexString()}`;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.font = '700 46px Figtree, system-ui, sans-serif';
+    ctx.font = `700 ${cell}px Figtree, system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (let x = 32; x < w; x += 64) ctx.fillText(symbol, x, h / 2 + 2);
+    for (let x = cell / 2; x < w; x += cell) ctx.fillText(symbol, x, h / 2 + 2);
   });
   return texture;
 }
@@ -485,8 +488,9 @@ function plates(group, halfGap, length, { swap = false } = {}) {
   const make = (sign, y) => {
     const isPlus = sign > 0;
     const color = isPlus ? palette.positive : palette.negative;
-    const texture = signTexture(isPlus ? '+' : '−', color);
-    const mesh = part(new THREE.Mesh(new THREE.BoxGeometry(length, 0.16, 3.2), [
+    const depth = 3.2;
+    const texture = signTexture(isPlus ? '+' : '−', color, length, depth);
+    const mesh = part(new THREE.Mesh(new THREE.BoxGeometry(length, 0.16, depth), [
       material(color), material(color), material(0xffffff, { map: texture }), material(0xffffff, { map: texture }), material(color), material(color)
     ]), isPlus ? 'plus' : 'minus');
     mesh.position.y = y;
