@@ -5009,15 +5009,19 @@ function drawAlignPanel(root = $('menu-align')) {
       ['On top', 'Put each object on top of the one selected before it'])));
 }
 
-// The More menu, when the toolbar is too narrow for all its buttons: a list of what is folded into
-// it, and then the chosen one's panel in the same place.
+// The More menu, when the toolbar is too narrow for all its buttons: the icons of what is folded
+// into it, and then the chosen one's panel in the same place.
 function drawMoreMenu() {
   const root = $('menu-more');
   root.classList.remove('menu-panel', 'menu-tiles');
-  const item = (text, enabled, open) => {
-    const button = h('button', { type: 'button', role: 'menuitem' }, h('strong', {}, text));
-    button.disabled = !enabled;
-    button.addEventListener('click', open);
+  root.classList.add('menu-icons');
+  const item = (source, open) => {
+    const button = h('button', { type: 'button', role: 'menuitem', class: 'tool', 'aria-label': MORE_TEXT[source.id], title: source.title, html: icon(source.dataset.icon) });
+    button.disabled = source.disabled;
+    button.addEventListener('click', () => {
+      root.classList.remove('menu-icons');
+      open();
+    });
     return button;
   };
 
@@ -5046,10 +5050,12 @@ function drawMoreMenu() {
     'btn-offset': act(offsetButton),
     'btn-cut': act(toggleCut)
   };
-  root.replaceChildren(...foldedTools().map((button) => item(MORE_TEXT[button.id], !button.disabled, open[button.id])));
+  const folded = foldedTools();
+  root.style.setProperty('--cols', Math.min(folded.length, 5));
+  root.replaceChildren(...folded.map((button) => item(button, open[button.id])));
 }
 
-// What the More menu calls each folded button: panels end in an ellipsis.
+// What the More menu's icons are called: panels end in an ellipsis.
 const MORE_TEXT = {
   'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…', 'btn-turn': 'Turn…',
   'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Hollow', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
