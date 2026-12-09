@@ -1772,6 +1772,16 @@ export function createKernel(r, { font } = {}) {
     return null;
   }
 
+  // The exact outward normal of a flat face, for n read from its display mesh. That is single
+  // precision, a few 1e-7 off: a face pushed in along it is cut by a prism whose sides run a
+  // hair off the solid's own (a turned cylinder's end), which leaves a mess of slivers.
+  function exactNormal(face, n) {
+    if (String(face.geomType) !== 'PLANE') return n;
+    const exact = unit(tuple(face.normalAt()));
+    const way = dot(exact, n);
+    return Math.abs(way) > 1 - 1e-4 ? mul(exact, Math.sign(way)) : n;
+  }
+
   // Whether two faces lie on one round surface: for a cylinder, the same radius about one line.
   function sameRound(a, b) {
     if (!a || !b || a.kind !== b.kind || Math.abs(a.size - b.size) > 1e-6 * Math.max(1, Math.abs(a.size))) return false;
@@ -1917,8 +1927,9 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Push or pull a flat face along its outward normal n.
-    pushPull({ key, face, n, dist }) {
+    pushPull({ key, face, n: rough, dist }) {
       const base = get(key);
+      const n = exactNormal(base.faces[face], rough);
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
       if (dist > 0) {
         const remade = pulledStraight(key, base, face, n, dist, along);

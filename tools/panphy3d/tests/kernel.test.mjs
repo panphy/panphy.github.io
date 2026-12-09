@@ -593,3 +593,14 @@ kernelTest('a dome rises to a top chosen on the face, where all of the outline i
   await assert.rejects(dome(ell, 3, [25, 5, 5]), /NO_DOME_TOP/);
   assert.ok((await dome(ell, 3, [4, 6, 5])).volume > ell.volume);
 });
+
+kernelTest('a turned cylinder\'s end is pushed in along its exact axis, not the display normal', async () => {
+  // The steps and normal the app sends after two turns about Y: the normal, read from the single
+  // precision display mesh, is a few 1e-7 off the axis.
+  let post = await run('prim', { kind: 'cylinder', p: { dia: 10, h: 20 }, steps: [] });
+  post = await run('place', { key: post.key, steps: [{ r: { angle: 90, axis: [0, 1, 0], center: [0, 0, 0] } }, { t: [-10, 0, 10] }] });
+  post = await run('place', { key: post.key, steps: [{ r: { angle: 15.999999999999961, axis: [0, -1.0000000000000024, 0], center: [0, 0, 0] } }, { t: [2.7563735581699915, 0, 0.38738304061681106] }] });
+  const pushed = await run('pushPull', { key: post.key, face: 1, n: [0.9612618133167258, 0, 0.2756369464695186], dist: -3 });
+  close(pushed.volume, Math.PI * 25 * 17);
+  assert.equal(pushed.faceGroups.length / 2, 3);
+});
