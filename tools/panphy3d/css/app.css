@@ -178,6 +178,10 @@ button, input, select { font: inherit; color: inherit; }
 .part .s-coil-back { stroke: color-mix(in srgb, var(--group) 45%, var(--surface-2)); stroke-width: 3.4; }
 .part .s-coil-edge { stroke-width: 4.2; }
 .part .s-coil-tube { stroke: color-mix(in srgb, var(--group) 30%, var(--surface-2)); stroke-width: 1.3; }
+/* The Gear tile opens the gears under it, set in a little. */
+.part[aria-expanded="true"] { border-color: var(--line-strong); background: var(--surface); }
+.gear-grid { padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--p3-solid) 10%, transparent); }
+.gear-grid[hidden] { display: none; }
 .part-name { font-size: 0.7rem; font-weight: 650; text-align: center; line-height: 1.15; color: var(--ink); }
 
 /* ---------- Stage ---------- */

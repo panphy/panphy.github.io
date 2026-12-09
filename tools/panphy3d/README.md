@@ -1,6 +1,6 @@
 # PanPhy3D
 
-A beginner's 3D modeling app for 3D printing, in millimeters: add solids (coils of round, diamond or triangle wire and threaded rods among them) and text (in fonts
+A beginner's 3D modeling app for 3D printing, in millimeters: add solids (coils of round, diamond or triangle wire, threaded rods, and spur gears, racks and worms among them) and text (in fonts
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
@@ -135,6 +135,7 @@ Entry point: `tools/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
+- Gears are primitives of kinds `gear` (spur), `rack` and `worm`, under one Gear tile that opens a row of the three (`GEARS` in `js/app.js`). Each takes a module, and any two of one module mesh: teeth with 20° involute sides (straight on a rack and a worm's thread), a module above the pitch line and 1.25 below, and `BACKLASH` thinner at it, so printed teeth do not bind (`js/kernel-core.js`). A worm is the rack's tooth wound round its axis, built as a threaded rod is (`twisted`); a spur gear's straight teeth fit it only once one of the two is turned by the worm's lead angle, which its card shows.
 - A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
   angle are kept, with the axis at the origin of its matrix, so its angle can be changed until it
   is reshaped or scaled. The kernel leaves out what lies across the axis (`axisAreas`), so a

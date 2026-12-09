@@ -24,8 +24,18 @@ export const PRIM_DEFAULTS = {
   cone: { dia: 20, top: 0, h: 20 },
   torus: { dia: 30, tube: 8 },
   prism: { sides: 6, dia: 20, h: 10 },
-  coil: { dia: 20, wire: 2, pitch: 5, turns: 6 }
+  coil: { dia: 20, wire: 2, pitch: 5, turns: 6 },
+  gear: { teeth: 20, module: 2, h: 8, bore: 5 },
+  rack: { teeth: 10, module: 2, w: 8, h: 10 },
+  worm: { module: 2, starts: 1, dia: 20, length: 30, bore: 5 }
 };
+
+// Gears: a tooth is module (m) deep above the pitch line and 1.25 m below it, its sides at
+// PRESSURE_ANGLE, and BACKLASH millimeters thinner at the pitch line than the gap it meets, so
+// printed teeth do not bind. Gears, racks and worms of one module mesh.
+const PRESSURE_ANGLE = (20 * Math.PI) / 180;
+const BACKLASH = 0.1;
+const involute = (a) => Math.tan(a) - a;
 
 // The wires a coil can be made of, as [radial depth, outline]: wire is the size along the axis,
 // and an outline is points [out from the helix, up] about the point the helix passes through.
@@ -89,6 +99,9 @@ export function createKernel(r, { font } = {}) {
       case 'loft': return lofted(p);
       case 'text': return lettering(p);
       case 'coil': return coiled(p);
+      case 'gear': return spurGear(p);
+      case 'rack': return rack(p);
+      case 'worm': return worm(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
   }
@@ -188,25 +201,147 @@ export function createKernel(r, { font } = {}) {
       edges.push(spiral(2 * Math.PI - foot, 2 * Math.PI));
       return r.assembleWire(edges);
     };
+    return twisted(section, curves, pitch, turns);
+  }
+
+  // A cross-section (section() makes its wire on z = 0) twisted once round for each lead it rises,
+  // turns times. One twisted face many turns long is meshed far too finely, so the solid is a turn
+  // at a time, sewn into one. curves: the section's edges, for drawing its sides (see sweep.js).
+  function twisted(section, curves, lead, turns) {
     const whole = Math.floor(turns + 1e-9);
     const part = turns - whole > 1e-6 ? turns - whole : 0;
     const pieces = [];
-    const turn = whole && r.twistExtrude(section(), 360, [0, 0, 0], [0, 0, pitch]);
-    for (let k = 0; k < whole; k++) pieces.push(turn.clone().translate([0, 0, k * pitch]));
-    if (part) pieces.push(r.twistExtrude(section(), 360 * part, [0, 0, 0], [0, 0, pitch * part]).translate([0, 0, whole * pitch]));
+    const turn = whole && r.twistExtrude(section(), 360, [0, 0, 0], [0, 0, lead]);
+    for (let k = 0; k < whole; k++) pieces.push(turn.clone().translate([0, 0, k * lead]));
+    if (part) pieces.push(r.twistExtrude(section(), 360 * part, [0, 0, 0], [0, 0, lead * part]).translate([0, 0, whole * lead]));
     // Each piece's sides, the first one's bottom and the last one's top.
     const faces = [];
     pieces.forEach((piece, i) => {
       for (const face of piece.faces) {
         if (String(face.geomType) !== 'PLANE') faces.push(face);
-        else if (Math.abs(face.center.z - i * pitch) < TIGHT ? i === 0 : i === pieces.length - 1) faces.push(face);
+        else if (Math.abs(face.center.z - i * lead) < TIGHT ? i === 0 : i === pieces.length - 1) faces.push(face);
       }
     });
     const solid = sound(tidy(r.makeSolid(faces)));
     const spans = Array.from({ length: whole }, (_, i) => [i * TAU, (i + 1) * TAU]);
     if (part) spans.push([whole * TAU, turns * TAU]);
-    swept = { k: pitch / TAU, dir: 1, curves, spans, unweighed: true };
+    swept = { k: lead / TAU, dir: 1, curves, spans, unweighed: true };
     return solid;
+  }
+
+  // A hole of diameter bore down the z axis, through a solid h tall; none for a bore of 0.
+  const bored = (solid, bore, h) => (bore > 0 ? solid.cut(r.makeCylinder(bore / 2, h + 2, [0, 0, -1])) : solid);
+
+  // A spur gear of `teeth` teeth of module m, h thick, centered on the z axis and standing on
+  // z = 0, with a tooth along +x. Its sides are involutes of the base circle, joined to the root
+  // circle by a straight line where that is the smaller. bore: a hole through its middle.
+  function spurGear({ teeth, module: m, h, bore }) {
+    const z = Math.round(teeth);
+    const pitch = (m * z) / 2;
+    const base = pitch * Math.cos(PRESSURE_ANGLE);
+    const root = pitch - 1.25 * m;
+    if (!(z >= 6 && z <= 300) || !(m > 0) || !(h > 0) || !(root > 0) || !(bore >= 0) || !(bore / 2 < root - 0.5)) throw new Error('BAD_GEAR');
+    // Half a tooth's angle at radius rr: from its middle out to its side.
+    const half = (Math.PI * m / 2 - BACKLASH) / 2 / pitch + involute(PRESSURE_ANGLE);
+    const halfAt = (rr) => half - involute(Math.acos(Math.min(1, base / rr)));
+    // A tooth with a sharp tip is cut back to where it is still 0.2 m wide.
+    let tip = pitch + m;
+    while (halfAt(tip) * tip < 0.1 * m && tip > pitch) tip -= 0.01 * m;
+    const low = Math.max(base, root);
+    const step = (2 * Math.PI) / z;
+    if (!(halfAt(low) < step / 2)) throw new Error('BAD_GEAR');
+    const polar = (rr, a) => [rr * Math.cos(a), rr * Math.sin(a), 0];
+    const side = (c, sign) => {
+      const pts = Array.from({ length: 12 }, (_, i) => {
+        const rr = low + ((tip - low) * i) / 11;
+        return polar(rr, c + sign * halfAt(rr));
+      });
+      return r.makeBSplineApproximation(sign < 0 ? pts : pts.reverse());
+    };
+    const edges = [];
+    for (let i = 0; i < z; i++) {
+      const c = i * step;
+      if (root < low) edges.push(r.makeLine(polar(root, c - halfAt(low)), polar(low, c - halfAt(low))));
+      edges.push(side(c, -1));
+      edges.push(r.makeThreePointArc(polar(tip, c - halfAt(tip)), polar(tip, c), polar(tip, c + halfAt(tip))));
+      edges.push(side(c, 1));
+      if (root < low) edges.push(r.makeLine(polar(low, c + halfAt(low)), polar(root, c + halfAt(low))));
+      edges.push(r.makeThreePointArc(polar(root, c + halfAt(low)), polar(root, c + step / 2), polar(root, c + step - halfAt(low))));
+    }
+    const solid = r.basicFaceExtrusion(r.makeFace(r.assembleWire(edges)), new r.Vector([0, 0, h]));
+    return sound(tidy(bored(solid, bore, h)));
+  }
+
+  // A rack: `teeth` straight teeth of module m along x, centered on the origin, w wide in y and h
+  // tall to the tips of its teeth, standing on z = 0. It ends half a gap past its end teeth.
+  function rack({ teeth, module: m, w, h }) {
+    const n = Math.round(teeth);
+    const step = Math.PI * m;
+    const line = h - m; // the pitch line
+    const foot = line - 1.25 * m;
+    if (!(n >= 1 && n <= 500) || !(m > 0) || !(w > 0) || !(foot >= 0.5)) throw new Error('BAD_GEAR');
+    const slope = Math.tan(PRESSURE_ANGLE);
+    const halfAt = (zz) => (step / 2 - BACKLASH) / 2 - (zz - line) * slope;
+    const length = n * step;
+    const pts = [[length / 2, 0], [length / 2, foot]];
+    for (let i = n - 1; i >= 0; i--) {
+      const c = -length / 2 + step / 2 + i * step;
+      pts.push([c + halfAt(foot), foot], [c + halfAt(h), h], [c - halfAt(h), h], [c - halfAt(foot), foot]);
+    }
+    pts.push([-length / 2, foot], [-length / 2, 0]);
+    const corners = pts.map(([x, zz]) => [x, -w / 2, zz]);
+    const wire = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % corners.length])));
+    return sound(tidy(r.basicFaceExtrusion(r.makeFace(wire), new r.Vector([0, w, 0]))));
+  }
+
+  // A worm: the rack's tooth wound round the z axis, `starts` threads at once, so it meshes with a
+  // gear of the same module. dia across the tips of its thread, length long, standing on z = 0. Its
+  // cross-section, twisted once round for each lead, is out to the thread where the thread is and
+  // round where it is not: arcs, and the sides between them, which are spirals.
+  function worm({ module: m, starts, dia, length, bore }) {
+    const n = Math.round(starts);
+    const step = Math.PI * m;
+    const lead = n * step;
+    const tip = dia / 2;
+    const line = tip - m;
+    const root = line - 1.25 * m;
+    if (!(n >= 1 && n <= 6) || !(m > 0) || !(length > 0) || !(root > 0) || !(bore >= 0) || !(bore / 2 < root - 0.5)) throw new Error('BAD_GEAR');
+    const slope = Math.tan(PRESSURE_ANGLE);
+    const halfAt = (rr) => (step / 2 - BACKLASH) / 2 - (rr - line) * slope;
+    // Where the thread's sides begin and end along one pitch, from the middle of a gap.
+    const u = [step / 2 - halfAt(root), step / 2 - halfAt(tip), step / 2 + halfAt(tip), step / 2 + halfAt(root)];
+    const angle = (along) => (along / lead) * TAU; // the angle at which the section is that far along
+    const reach = (a) => {
+      const along = ((((a / TAU) * lead) % step) + step) % step;
+      if (along <= u[0] || along >= u[3]) return root;
+      if (along >= u[1] && along <= u[2]) return tip;
+      return along < u[1] ? root + ((along - u[0]) / (u[1] - u[0])) * (tip - root) : tip - ((along - u[2]) / (u[3] - u[2])) * (tip - root);
+    };
+    const at = (a) => [reach(a) * Math.cos(a), reach(a) * Math.sin(a), 0];
+    // One start's pieces, as angles: the gap before it, its rising side, its tip and its falling side.
+    const pieces = [];
+    for (let k = 0; k < n; k++) {
+      const a0 = (k * TAU) / n;
+      const [b0, b1, b2, b3] = u.map((along) => a0 + angle(along));
+      pieces.push(['arc', a0 - angle(step - u[3]), b0], ['side', b0, b1], ['arc', b1, b2], ['side', b2, b3]);
+    }
+    // The first gap begins before 0: the section starts with it all the same.
+    const section = () => r.assembleWire(pieces.map(([kind, a0, a1]) => {
+      if (kind === 'side') return r.makeBSplineApproximation(Array.from({ length: 13 }, (_, i) => at(a0 + ((a1 - a0) * i) / 12)));
+      const rr = reach((a0 + a1) / 2);
+      return r.makeThreePointArc([rr * Math.cos(a0), rr * Math.sin(a0), 0], [rr * Math.cos((a0 + a1) / 2), rr * Math.sin((a0 + a1) / 2), 0], [rr * Math.cos(a1), rr * Math.sin(a1), 0]);
+    }));
+    const curves = pieces.map(([kind, a0, a1]) => {
+      const rr = kind === 'arc' ? reach((a0 + a1) / 2) : 0;
+      const point = kind === 'arc' ? (t) => { const a = a0 + (a1 - a0) * t; return [rr * Math.cos(a), rr * Math.sin(a), 0]; } : (t) => at(a0 + (a1 - a0) * t);
+      return curveOf(kind === 'arc' ? Math.max(2, Math.ceil(((a1 - a0) / TAU) * stepsRound(rr))) : 12, point);
+    });
+    const solid = twisted(section, curves, lead, length / lead);
+    if (!(bore > 0)) return solid;
+    const sweep = swept;
+    const out = sound(tidy(bored(solid, bore, length)));
+    swept = sweep;
+    return out;
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the

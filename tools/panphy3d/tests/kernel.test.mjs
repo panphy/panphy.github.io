@@ -604,3 +604,37 @@ kernelTest('a turned cylinder\'s end is pushed in along its exact axis, not the 
   close(pushed.volume, Math.PI * 25 * 17);
   assert.equal(pushed.faceGroups.length / 2, 3);
 });
+
+kernelTest('gears, racks and worms of one module mesh without touching', async () => {
+  const m = 2;
+  const meet = async (a, b) => {
+    try {
+      return (await run('bool', { op: 'intersect', keys: [a.key, b.key] })).volume;
+    } catch (error) {
+      if (/EMPTY|APART/.test(error.message)) return 0;
+      throw error;
+    }
+  };
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 20, module: m, h: 8, bore: 5 }, steps: [] });
+  assert.deepEqual(gear.bbox, [-22, -22, 0, 22, 22, 8]); // tips at m (z + 2) across
+  // A gear of 12 at the pitch radii's sum, turned half a tooth so a tooth meets a gap, and
+  // turned 3° on, where the teeth meet.
+  const other = (turn) => run('prim', { kind: 'gear', p: { teeth: 12, module: m, h: 8, bore: 0 }, steps: [{ r: { angle: turn, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [m * 16, 0, 0] }] });
+  assert.equal(await meet(gear, await other(15)), 0);
+  assert.ok((await meet(gear, await other(18))) > 1);
+  // A rack under the gear, its pitch line on the gear's pitch circle and a gap under the tooth that points down.
+  const rack = await run('prim', { kind: 'rack', p: { teeth: 8, module: m, w: 8, h: 10 }, steps: [{ r: { angle: -90, axis: [1, 0, 0], center: [0, 0, 0] } }, { t: [0, -20 - (10 - m), 4] }] });
+  close(rack.bbox[3] - rack.bbox[0], 8 * Math.PI * m);
+  assert.equal(await meet(gear, rack), 0);
+  // A worm beside it, turned from square by its lead angle, with its thread turned to meet a gap.
+  const lead = (Math.atan(m / (20 - 2 * m)) * 180) / Math.PI;
+  const worm = await run('prim', { kind: 'worm', p: { module: m, starts: 1, dia: 20, length: 30, bore: 0 },
+    steps: [{ r: { angle: 40, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [0, 0, -15] }, { r: { angle: 90 + lead, axis: [1, 0, 0], center: [0, 0, 0] } }, { t: [28, 0, 4] }] });
+  assert.equal(await meet(gear, worm), 0);
+});
+
+kernelTest('a gear whose bore reaches its teeth is refused', async () => {
+  await assert.rejects(run('prim', { kind: 'gear', p: { teeth: 10, module: 2, h: 5, bore: 16 }, steps: [] }), /BAD_GEAR/);
+  await assert.rejects(run('prim', { kind: 'worm', p: { module: 3, starts: 1, dia: 12, length: 10, bore: 0 }, steps: [] }), /BAD_GEAR/);
+  await assert.rejects(run('prim', { kind: 'rack', p: { teeth: 5, module: 2, w: 5, h: 4 }, steps: [] }), /BAD_GEAR/);
+});
