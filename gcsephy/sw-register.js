@@ -11,10 +11,12 @@
     });
   }
 
-  // Update check: compare the content of the page, its own /gcsephy/ scripts,
-  // stylesheets and images and any data-watch files with what they were when the
-  // page opened (or, for an image added later, when it was first seen).
-  // It never reloads by itself, so a lesson in progress is not interrupted.
+  // Update check: compare the content of the page, its /gcsephy/ and shared /assets/
+  // scripts, stylesheets and images and any data-watch files with what they were
+  // when the page opened (or, for an image added later, when it was first seen).
+  // Several deployments since then still make one banner, and Reload loads the
+  // latest of everything. It never reloads by itself, so a lesson in progress is
+  // not interrupted.
   const CHECK_INTERVAL_MS = 5 * 60 * 1000;
   const MIN_GAP_MS = 60 * 1000;
   const state = { baseline: null, lastCheck: 0, checking: false, dismissed: '', banner: null };
@@ -24,7 +26,7 @@
     const add = (value) => {
       if (!value) return;
       const url = new URL(value, location.href);
-      if (url.origin === location.origin && url.pathname.startsWith('/gcsephy/')) {
+      if (url.origin === location.origin && (url.pathname.startsWith('/gcsephy/') || url.pathname.startsWith('/assets/'))) {
         urls.add(url.origin + url.pathname + url.search);
       }
     };
@@ -55,9 +57,12 @@
     }
   }
 
+  // The page goes first: the worker learns the latest deployment from it and asks
+  // for the other files under that deployment's URLs (see sw.js).
   async function snapshot() {
     const urls = watchedUrls();
-    const tags = await Promise.all(urls.map(fingerprint));
+    const first = await fingerprint(urls[0]);
+    const tags = [first, ...await Promise.all(urls.slice(1).map(fingerprint))];
     const map = {};
     urls.forEach((url, i) => { if (tags[i]) map[url] = tags[i]; });
     return map;

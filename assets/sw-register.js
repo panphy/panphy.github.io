@@ -11,6 +11,9 @@
   let currentRegistration = null;
   let updateFallbackTimer = 0;
   let updateNeeded = false;
+  // Set only in the tab whose Update button was pressed: that tab reloads when the
+  // new worker takes over; other tabs keep their banner, so no work is lost.
+  let updateRequested = false;
   const UPDATE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
   const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
 
@@ -39,7 +42,15 @@
     });
   };
 
-  const getWorkerVersions = (worker) => askWorker(worker, { type: 'GET_VERSION_MAP' }, 3000);
+  // A busy worker can take a while to answer, so ask again with longer to wait
+  // before giving up; no answer would mean a prompt even in an unchanged app.
+  const getWorkerVersions = async (worker) => {
+    for (const timeoutMs of [3000, 10000]) {
+      const info = await askWorker(worker, { type: 'GET_VERSION_MAP' }, timeoutMs);
+      if (info) return info;
+    }
+    return null;
+  };
 
   let waitingBuild = '';
 
@@ -54,13 +65,13 @@
         getWorkerVersions(waitingWorker)
       ]);
 
-      if (!newInfo) {
+      if (!newInfo || !activeInfo) {
         return true;
       }
       waitingBuild = newInfo.buildId || '';
 
-      const activeVersions = activeInfo ? activeInfo.appVersions : {};
-      const activeBuild = activeInfo ? activeInfo.buildId : '';
+      const activeVersions = activeInfo.appVersions || {};
+      const activeBuild = activeInfo.buildId;
 
       const newVersions = newInfo.appVersions || {};
       const newBuild = newInfo.buildId;
@@ -194,9 +205,24 @@
       button.disabled = true;
       closeButton.disabled = true;
       button.textContent = 'Updating...';
+      updateRequested = true;
 
+      // Always apply the newest worker: one that arrived after the banner
+      // appeared replaces the worker the banner was shown for.
       const waitingWorker = (currentRegistration && currentRegistration.waiting) || newWorker;
-      if (!waitingWorker) {
+      if (!waitingWorker || waitingWorker.state === 'redundant') {
+        const installing = currentRegistration && currentRegistration.installing;
+        if (installing) {
+          // A newer worker is still downloading: wait for it, then apply it.
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed') {
+              installing.postMessage({ type: 'SKIP_WAITING' });
+            } else if (installing.state === 'activated' || installing.state === 'redundant') {
+              completeRefresh();
+            }
+          });
+          return;
+        }
         completeRefresh();
         return;
       }
@@ -300,8 +326,12 @@
       // When the new worker takes over (activation completes and it claims clients),
       // we reload the page if this specific app needs the update.
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (updateNeeded) {
+        if (updateRequested) {
           completeRefresh();
+        } else if (updateNeeded) {
+          // Another tab applied the update. Keep the banner; Update now only reloads.
+          newWorker = null;
+          console.info(`[PanPhy Labs] Update applied in another tab; reload to use it: ${currentAppGroup}`);
         } else {
           console.info(`[PanPhy Labs] Service Worker updated in background. No reload needed for app: ${currentAppGroup}`);
         }
