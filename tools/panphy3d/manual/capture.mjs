@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -64,6 +64,8 @@ async function connect() {
         await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
         ws.onmessage = (m) => {
           const msg = JSON.parse(m.data);
+          if (msg.method === 'Runtime.exceptionThrown') console.error(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+          if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') console.error(msg.params.entry.text, msg.params.entry.url);
           if (msg.method === 'Fetch.requestPaused') return void serveLocal(msg.params);
           if (msg.id && pending.has(msg.id)) {
             const p = pending.get(msg.id); pending.delete(msg.id);
@@ -106,9 +108,9 @@ async function open() {
 
 const hideToast = () => evaluate(`(() => { document.getElementById('toast').hidden = true; return true; })()`);
 
-async function capture(name) {
+async function capture(name, width = W, height = H) {
   // Park the pointer on the status bar, so nothing in the picture is hovered.
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: W / 2, y: H - 4 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width / 2, y: height - 4 });
   for (const theme of ['light', 'dark']) {
     await evaluate(`PanPhyTheme.set('${theme}'); true`);
     await hideToast();
@@ -336,9 +338,27 @@ async function dome() {
   await capture('dome');
 }
 
+// The folded toolbar on a portrait tablet, with an object selected.
+async function more() {
+  const width = 768, height = 1024;
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Cylinder');
+  await press('#btn-fit');
+  await idle();
+  await press('#btn-more');
+  await capture('more', width, height);
+}
+
 try {
   await connect();
   await send('Page.enable');
+  await send('Log.enable');
+  // Capture the running source in a clean profile, without an offline update banner.
+  await send('Network.enable');
+  await send('Network.setBlockedURLs', { urls: [BASE + '/assets/sw-register.js'] });
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   // Panel tiles hold still, so a picture is never caught part-way through its motion.
@@ -351,6 +371,7 @@ try {
   if (!only || only === 'loft') await loft();
   if (!only || only === 'measure') await measure();
   if (!only || only === 'dome') await dome();
+  if (!only || only === 'more') await more();
 } finally {
   try { ws && ws.close(); } catch (e) {}
   chrome.kill();

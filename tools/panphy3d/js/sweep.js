@@ -148,7 +148,6 @@ export function bordersOf(sweep, j, span, point, tol) {
   }
   return on;
 }
-export const onBorder = (...args) => bordersOf(...args).length > 0;
 
 // An edge along a border of a face, drawn through the points of the face's mesh there, so that
 // the line lies on the mesh and not a hair under it: from the first of the edge's own points to

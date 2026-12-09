@@ -122,6 +122,7 @@ summary::marker { color: var(--accent); }
 .reference-body > :first-child { margin-top: 4px; }
 .reference-body .screenshot { max-width: 820px; margin: 18px auto; }
 .reference { margin-top: 36px; }
+.reference-body .tablet-toolbar { max-width: 420px; }
 .reference-body { max-width: 850px; }
 .reference-body h3 { margin-top: 20px; }
 code, kbd { font-family: var(--font-mono); font-size: 0.85em; background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }

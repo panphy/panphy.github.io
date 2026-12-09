@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
+import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -230,4 +230,19 @@ test('a rounding outline meets each face r from a square edge and arcs between t
   const chamfer = roundOutline(frames, 2, true);
   assert.equal(chamfer.length, 4 * 6);
   assert.deepEqual(chamfer.slice(12, 18).map((v) => Math.round(v * 1e6) / 1e6), [0, 2, 0, 0, 0, -2]);
+});
+
+test('a narrow L can be domed from the overlap of its two arms', () => {
+  const outline = [[-25, -25], [75, -25], [75, -24], [-24, -24], [-24, 75], [-25, 75]];
+  for (const loop of [outline, [...outline].reverse()]) {
+    const top = domeMiddle(loop);
+    assert.ok(top && top.every((v) => v > -25 && v < -24));
+    assert.deepEqual(domeMiddle(loop, top), top);
+    assert.equal(domeMiddle(loop, [0, 0]), null);
+  }
+});
+
+test('a front–back mirror on the Revolve board preserves curved sides', () => {
+  const profile = { kind: 'poly', pts: [[2, 0], [5, 3], [2, 3]], bulges: [1, 0, 0] };
+  assert.deepEqual(mirroredProfile(profile, 1, 1, [0, 0]), profile);
 });
