@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
   <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130g">
-  <link rel="stylesheet" href="electric_motors/style.css?v=20261130e">
+  <link rel="stylesheet" href="electric_motors/style.css?v=20261209a">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -89,6 +89,12 @@
         <div id="viewer" tabindex="0" role="group" aria-label="Interactive 3D motor. Drag or use arrow keys to rotate; pinch or plus and minus keys to zoom.">
           <p id="load-status" role="status">Loading the 3D model…</p>
           <div class="view-tools"><button id="fullscreen" class="panphy-fullscreen-button" type="button" aria-controls="workspace" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg class="panphy-fs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+          <div class="endview" id="endview" role="group" aria-labelledby="endview-title" hidden>
+            <h3 id="endview-title" title="A and B name the two sides of the coil. Each half-ring takes the color of the brush it touches: yellow for +, gray for −. The + / − badges show supply connections, not charge stored on the wire. With the split ring, these connections swap every half-turn.">End view, from the rings</h3>
+            <canvas id="endview-canvas" role="img" aria-label="End view of the coil and commutator"></canvas>
+            <p id="endview-contact"></p>
+            <p id="endview-rule"></p>
+          </div>
           <p class="scale" id="scale-note">Motion slowed, not to scale</p>
         </div>
         <div class="legend" aria-label="Legend">
@@ -130,13 +136,6 @@
             </div>
           <div class="equation" id="equation" aria-live="off"></div>
           <div class="graph" id="graph"><canvas id="graph-canvas" role="img" aria-label="Graph"></canvas></div>
-          <div class="endview" id="endview" hidden>
-            <h3>End view, from the rings</h3>
-            <canvas id="endview-canvas" role="img" aria-label="End view of the coil and commutator"></canvas>
-                    <p id="endview-contact"></p>
-                    <p id="endview-rule"></p>
-                    <p>A and B name the two sides of the coil. Each half-ring takes the color of the brush it touches: yellow for +, gray for −. The + / − badges show supply connections, not charge stored on the wire. With the split ring, these connections swap every half-turn.</p>
-          </div>
         </div>
         <div class="panel" id="physics-panel" role="tabpanel" aria-labelledby="tab-physics" aria-live="polite" hidden>
           <h2 id="mode-heading">A current in a magnetic field feels a force.</h2>

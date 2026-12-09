@@ -90,9 +90,12 @@ body[data-mode="ac"] .equation .status { min-height: 3em; }
 .turning-display p { height: 4.6em; overflow-y: auto; scrollbar-width: thin; margin: 4px 0 0; font-size: .8rem; line-height: 1.5; }
 .equation { margin: 8px 0 14px; font-family: var(--font-mono); font-size: .8rem; line-height: 1.6; }
 .graph canvas { display: block; width: 100%; height: auto; aspect-ratio: 300 / 170; }
-.endview { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--card-border); }
-.endview canvas { display: block; width: min(100%, 190px); height: auto; aspect-ratio: 1; margin: 8px auto; }
-.endview p { margin: 0 0 8px; font-size: .8rem; line-height: 1.45; }
+/* DC end view: a solid card in the top-left corner of the 3D view. */
+.endview { position: absolute; z-index: 2; top: 10px; left: 10px; width: 176px; padding: 8px 10px 6px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card-bg); box-shadow: var(--card-shadow); }
+.endview h3 { margin: 0; font-size: .74rem; line-height: 1.3; cursor: help; }
+.endview canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; margin: 4px 0; }
+.endview p { margin: 0 0 4px; font-size: .7rem; line-height: 1.4; }
+#endview-rule { min-height: 4.2em; }
 @media (max-width: 760px) {
   .models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .legend { padding: 6px 12px; }
