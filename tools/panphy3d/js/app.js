@@ -5097,7 +5097,6 @@ function drawLoftPanel(root = $('menu-loft')) {
 function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
-  const before = foldedTools().map((b) => b.id).join();
   const foldable = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
   const groups = [...bar.querySelectorAll('.tool-group')];
   const tidy = () => {
@@ -5111,8 +5110,6 @@ function fitToolbar() {
     el.classList.add('is-folded');
     tidy();
   }
-  // Whether More can open depends on what is folded into it.
-  if (foldedTools().map((b) => b.id).join() !== before) updateChrome();
 }
 
 // Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
@@ -6406,7 +6403,6 @@ function updateChrome() {
   $('btn-offset').setAttribute('aria-pressed', String(state.tool === 'pick-offset'));
   $('btn-drop').disabled = !ids.length;
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
-  $('btn-more').disabled = !foldedTools().some((button) => !button.disabled);
   $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-new').disabled = isBlank();
