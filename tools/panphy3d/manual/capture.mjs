@@ -407,9 +407,7 @@ async function objects() {
   await press('#inspector-body .issue', 'Cylinder 1');
   const cone = await spot('#inspector-body .issue', 'Cone 1');
   await clickAt(cone.x, cone.y, 8); // with Shift
-  // At this width Group is folded into More.
-  await press('#btn-more');
-  await press('#menu-more [data-source="btn-group"]');
+  await press('#btn-group');
   await press('#btn-fit');
   await idle();
   await capture('objects');

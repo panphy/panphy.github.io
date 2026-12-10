@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-10T23:26:30Z';
+const BUILD_ID = '2026-12-10T23:41:41Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -214,7 +214,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphytrack/manual/results-dark.webp',
   // PanPhy3D
   '/tools/panphy3d.html',
-  '/tools/panphy3d/css/app.css?v=20261210i',
+  '/tools/panphy3d/css/app.css?v=20261210j',
   '/tools/panphy3d/js/app.js?v=20261210zg',
   '/tools/panphy3d/js/files.js?v=20261210zg',
   '/tools/panphy3d/js/geom.js?v=20261210zg',

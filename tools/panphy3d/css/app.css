@@ -335,11 +335,15 @@ button, input, select { font: inherit; color: inherit; }
 .cube-face::before { content: ''; position: absolute; inset: -4px; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .cube-home + .cube-home { margin-top: 4px; }
+/* Undo and Redo sit on the canvas, in its top left corner, so the toolbar has room for its tools. */
+.history { position: absolute; top: 10px; left: 10px; z-index: 4; display: flex; gap: 6px; }
+.history-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
+.history-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
 /* Section view: its settings sit beside the view cube while the view is cut open. */
 .section-panel, .cut-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }
 /* Cut in two: its settings sit in the other top corner while a cut is set up. */
-.cut-panel { left: 10px; right: auto; }
+.cut-panel { left: 114px; right: auto; } /* beside Undo and Redo */
 .panel-prompt { margin: 4px 0; color: var(--ink-2); font-size: 0.86rem; line-height: 1.35; }
 /* Below the choice of where to draw, when a drawing tool is in use as well. */
 .workspace:has(.draw-on:not([hidden])) .section-panel { top: 66px; }

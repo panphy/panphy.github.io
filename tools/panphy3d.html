@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210i">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210j">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -77,18 +77,14 @@
       <section class="pane stage" aria-labelledby="stage-title">
         <h2 id="stage-title" class="sr-only">Model</h2>
         <div class="toolbar" role="toolbar" aria-label="Tools">
-          <div class="tool-group" role="group" aria-label="History">
-            <button type="button" id="btn-undo" class="tool" data-icon="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"></button>
-            <button type="button" id="btn-redo" class="tool" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
-          </div>
           <div class="tool-group" role="group" aria-label="Select">
             <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (or Shift-click)" title="Select several: tap objects to add them (or Shift-click)"></button>
+            <button type="button" id="btn-group" data-fold="2.5" class="tool" data-icon="group" aria-label="Group (Ctrl+G)"></button>
           </div>
           <div class="tool-group" role="group" aria-label="Combine">
             <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge: join the selected objects, or drawings, into one"></button>
             <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut the other selected objects out of the one they all overlap, or the drawings out of the one selected first"></button>
             <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the selected objects, or drawings, overlap"></button>
-            <button type="button" id="btn-group" data-fold="2.5" class="tool" data-icon="group" aria-label="Group (Ctrl+G)"></button>
             <div class="menu-wrap" data-fold="10">
               <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another"></button>
               <div id="menu-loft" class="menu menu-left menu-panel" role="dialog" aria-label="Loft" hidden></div>
@@ -149,6 +145,10 @@
         </div>
         <div class="workspace">
           <canvas id="scene-canvas" class="scene-canvas" tabindex="0" role="application" aria-label="3D model. Drag to look around; arrow keys move the selected object."></canvas>
+          <div class="history" role="group" aria-label="History">
+            <button type="button" id="btn-undo" class="tool history-btn" data-icon="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"></button>
+            <button type="button" id="btn-redo" class="tool history-btn" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
+          </div>
           <div id="viewcube" class="viewcube" role="group" aria-label="View">
             <div class="cube-stage"><div id="cube" class="cube"></div></div>
             <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view"></button>
