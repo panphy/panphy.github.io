@@ -4768,8 +4768,6 @@ function keepRuler(r) {
   showRuler();
 }
 
-// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
-// first shows its size until the second point is tapped.
 // The end of a measurement made under (x, y), to start a new one exactly there: { id, point }, or
 // null. The new one then shows the angle between the two (see angleOf).
 function endUnder(pos, touch) {
@@ -4789,6 +4787,8 @@ function endUnder(pos, touch) {
   return best;
 }
 
+// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
+// first shows its size until the second point is tapped.
 function rulerTap(pos, touch) {
   const r = state.ruler;
   const from = !r && endUnder(pos, touch);
@@ -5065,7 +5065,7 @@ function putRulerEnd(el, point) {
 // placed (taken: their boxes). On a line too short to show past it, or with no room along it, it
 // goes beside the line, on either side, then further out; it stays by the middle only when there
 // is no room anywhere.
-function placeLengthLabel(label, ends, taken = []) {
+function placeLengthLabel(label, ends, taken) {
   const w = label.offsetWidth;
   const height = label.offsetHeight;
   const p = view.toScreen(V(ends[0]));
@@ -5143,10 +5143,9 @@ function placeRuler() {
   }
   const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
-  const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
+  const [first, snap] = root.querySelectorAll(':scope > .ruler-end');
   const a = putRulerEnd(first, r && r.a);
-  putRulerEnd(second, null);
-  putRulerEnd(snap, using && rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
+  putRulerEnd(snap, using ? rulerShown : null);
   const label = $('ruler-label');
   label.hidden = !label.childNodes.length || !a || a.behind;
   const live = $('ruler-angle');
@@ -5200,8 +5199,10 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
       return input.setAttribute('aria-invalid', 'true');
     }
     input.removeAttribute('aria-invalid');
-    waiting = true;
-    return set(whole ? Math.round(value) : value);
+    // A setter that only keeps the value returns nothing, and the field shows it as kept on blur.
+    const done = set(whole ? Math.round(value) : value);
+    waiting = Boolean(done);
+    return done;
   });
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
@@ -5215,9 +5216,9 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
 }
 
-function textField({ label: text, get, set, max = TEXT_MAX, title, disabled }) {
+function textField({ label: text, get, set, title, disabled }) {
   const id = `field-${++fieldCount}`;
-  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const sync = () => {
     if (disabled) input.disabled = disabled();
     if (document.activeElement !== input) input.value = get();
@@ -5884,7 +5885,8 @@ function drawRoundPanel(root = $('menu-round')) {
 
 // Settings that belong to the printer and the workspace rather than to what is selected.
 let settingsSync = () => {};
-function drawSettingsPanel(root = $('menu-settings')) {
+function drawSettingsPanel() {
+  const root = $('menu-settings');
   const heading = (html, title) => h('h3', { class: 'icard-label', html, title });
   const { children, sync } = panel(() => [
     heading('Print bed'),
@@ -6905,8 +6907,7 @@ function toolHint() {
 
 // The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
 // (a private window), it stays away until the page is reloaded.
-let introHidden = false;
-try { introHidden = localStorage.getItem(INTRO_KEY) === '1'; } catch { /* shown */ }
+let introHidden = stored(INTRO_KEY);
 
 function updateChrome() {
   const ids = selectedIds();
@@ -7000,7 +7001,7 @@ function buildShapes() {
           refresh();
         });
       } else if (kind === 'parts') {
-        // The Parts tile opens its menu beside the rail (MENUS, placeRailMenu); a chevron marks it.
+        // The Parts tile opens its menu beside the rail (RAIL_MENUS, placeRailMenu); a chevron marks it.
         Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, threaded hole, spur gear, rack or worm' });
         tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
@@ -7010,12 +7011,13 @@ function buildShapes() {
         grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
         continue;
       } else if (kind === 'text') {
-        // The Text tile asks for the words in a box beside the rail (MENUS, placeRailMenu).
+        // The Text tile asks for the words in a box beside the rail (RAIL_MENUS, placeRailMenu).
         tile.id = 'btn-text';
         tile.setAttribute('aria-haspopup', 'dialog');
         tile.setAttribute('aria-expanded', 'false');
         tile.setAttribute('aria-controls', 'menu-text');
-        grid.append(h('div', { class: 'menu-wrap' }, tile));
+        tile.classList.remove('family-start');
+        grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
         continue;
       } else {
         tile.addEventListener('click', () => addSolid(kind));
@@ -7254,7 +7256,7 @@ function openFile(file) {
     try {
       await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
       // An outline half drawn on the old model goes with it.
-      setTool('select', false);
+      setTool('select');
       fitView();
     } catch {
       toast('That file could not be opened as a PanPhy3D model.');
@@ -7281,9 +7283,7 @@ function newModel() {
 
 // New model asks first, until the person ticks Don't show again.
 function newButton() {
-  let skip = false;
-  try { skip = localStorage.getItem(NEW_WARN_KEY) === '1'; } catch { /* asks */ }
-  if (skip) {
+  if (stored(NEW_WARN_KEY)) {
     newModel();
     return;
   }
@@ -7317,7 +7317,6 @@ const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-l
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
 const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
-// Returns whether a menu was open. keep: whether a menu stays open, given its element.
 // Beside its rail tile, its middle level with the tile's, kept on the screen.
 function placeRailMenu(id) {
   const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
@@ -7327,6 +7326,7 @@ function placeRailMenu(id) {
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
 }
 
+// Returns whether a menu was open. keep: whether a menu stays open, given its element.
 function closeMenus(keep = () => false) {
   let was = false;
   for (const [button, menu] of MENUS) {
@@ -7457,7 +7457,7 @@ function wireMenus() {
 function wireToolbar() {
   $('btn-hide-intro').addEventListener('click', () => {
     introHidden = true;
-    try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* hidden until the page is reloaded */ }
+    store(INTRO_KEY, true);
     updateChrome();
     canvas.focus({ preventScroll: true });
   });
@@ -7485,9 +7485,7 @@ function wireToolbar() {
   $('btn-new').addEventListener('click', newButton);
   $('new-dialog').addEventListener('close', () => {
     if ($('new-dialog').returnValue !== 'new') return;
-    if ($('new-skip').checked) {
-      try { localStorage.setItem(NEW_WARN_KEY, '1'); } catch { /* asks again after a reload */ }
-    }
+    if ($('new-skip').checked) store(NEW_WARN_KEY, true);
     newModel();
   });
   $('btn-fit').addEventListener('click', fitView);

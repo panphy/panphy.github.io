@@ -237,7 +237,7 @@ button, input, select { font: inherit; color: inherit; }
    has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .ruler-end, .ruler-label { --rc: var(--p3-ruler); }
-.ruler-end.is-angle, .ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
+.ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
 .ruler-end.is-size, .ruler-label.is-size { --rc: var(--p3-ruler-size); }
 .ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--rc); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--rc); }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
@@ -535,8 +535,6 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .field.lit .field-row > label { color: var(--accent); }
 .wire-seg button { min-height: 44px; display: grid; place-items: center; }
 .wire-seg svg { width: 26px; height: 26px; fill: color-mix(in srgb, var(--p3-solid) 30%, transparent); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.field-row > .field-label { font-size: 0.86rem; font-weight: 600; line-height: 1.25; color: var(--ink); }
-.seg-small { width: 120px; }
 
 .mini-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; }
 .mini-actions.is-split { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

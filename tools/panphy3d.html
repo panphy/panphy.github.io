@@ -32,7 +32,7 @@
 </head>
 
 <body>
-  <div id="app" class="app">
+  <div class="app">
     <header class="appbar">
       <div class="brand">
         <a href="/" aria-label="PanPhy Labs home" title="PanPhy Labs home"><img src="/assets/panphy.png" alt="PanPhy logo" width="30" height="30"></a>
@@ -59,13 +59,13 @@
           </div>
         </div>
         <a href="panphy3d/manual.html" class="atool atool-quiet" data-icon="guide" title="Open the PanPhy3D manual" data-manual-overlay="PanPhy3D"><span>Manual</span></a>
-        <button id="theme-button" type="button" data-panphy-theme-toggle="auto" aria-label="Toggle light/dark theme" title="Toggle light/dark theme"></button>
+        <button type="button" data-panphy-theme-toggle="auto" aria-label="Toggle light/dark theme" title="Toggle light/dark theme"></button>
         <button type="button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
       </div>
     </header>
 
     <main class="main">
-      <aside id="shapes" class="pane shapes" aria-labelledby="shapes-title">
+      <aside class="pane shapes" aria-labelledby="shapes-title">
         <h2 id="shapes-title" class="sr-only">Shapes</h2>
         <div id="shape-list" class="shape-list fades"></div>
         <button type="button" class="more-btn more-up" data-dir="-1" aria-label="Scroll up for more shapes" title="More shapes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -146,7 +146,7 @@
             <button type="button" id="btn-show-inspector" class="tool tool-panel" data-icon="panelRight" aria-label="Show inspector" title="Show inspector" aria-controls="inspector" aria-expanded="false"></button>
           </div>
         </div>
-        <div id="workspace" class="workspace">
+        <div class="workspace">
           <canvas id="scene-canvas" class="scene-canvas" tabindex="0" role="application" aria-label="3D model. Drag to look around; arrow keys move the selected object."></canvas>
           <div id="viewcube" class="viewcube" role="group" aria-label="View">
             <div class="cube-stage"><div id="cube" class="cube"></div></div>
@@ -157,7 +157,6 @@
           <div id="section-panel" class="section-panel menu-panel" role="group" aria-label="Section view" hidden></div>
           <div id="cut-panel" class="cut-panel menu-panel" role="group" aria-label="Cut in two" hidden></div>
           <div id="ruler" class="ruler" hidden>
-            <span class="ruler-end" hidden></span>
             <span class="ruler-end" hidden></span>
             <span class="ruler-end ruler-snap" hidden></span>
             <div id="ruler-label" class="dim ruler-label" hidden></div>
