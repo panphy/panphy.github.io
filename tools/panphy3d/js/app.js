@@ -2140,11 +2140,11 @@ function scaleBody(id, by, about = null) {
 
 // Copies of bodies, kept in their arrangement, landing together beside where they are (or were),
 // clear of everything.
-// from: the bodies, or what gives them when the command runs.
-function placeCopies(from) {
+// bodies: the bodies, or what gives them when the command runs.
+function placeCopies(bodies) {
   return run(async () => {
     endLive();
-    const list = (typeof from === 'function' ? from() : from).filter(Boolean);
+    const list = (typeof bodies === 'function' ? bodies() : bodies).filter(Boolean);
     if (!list.length) return;
     failText = 'The copy could not be made.';
     const box = G.unionBox(list.map((b) => meshOf(b).bbox));
@@ -2803,7 +2803,7 @@ async function combined(boolOp, keys) {
   dropWanted();
   checkSoon.faces = [];
   let brep;
-  let quick = false;
+  let quick;
   try {
     if (checker?.since) stopChecker(checker);
     await checking;
