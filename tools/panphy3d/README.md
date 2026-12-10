@@ -74,7 +74,7 @@ Entry point: `tools/panphy3d.html`.
   its attachment point and returns if Undo restores it.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
-  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh; STEP comes from the kernel.
+  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages); STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
 
 | File | Holds |
 | --- | --- |
