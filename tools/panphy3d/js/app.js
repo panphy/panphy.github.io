@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zc';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zc';
-import { createKernelClient } from './kernel.js?v=20261210zc';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zc';
-import * as G from './geom.js?v=20261210zc';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zc';
-import { svgShape } from './svg.js?v=20261210zc';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zc';
-import { createNumpad } from './numpad.js?v=20261210zc';
-import { createTips } from './tips.js?v=20261210zc';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zc';
+import { createView } from './view.js?v=20261210zd';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zd';
+import { createKernelClient } from './kernel.js?v=20261210zd';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zd';
+import * as G from './geom.js?v=20261210zd';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zd';
+import { svgShape } from './svg.js?v=20261210zd';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zd';
+import { createNumpad } from './numpad.js?v=20261210zd';
+import { createTips } from './tips.js?v=20261210zd';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210zd';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -361,7 +361,9 @@ function moved(mesh, from, matrix) {
 async function placed(key, matrix) {
   const from = payloads.get(key);
   const steps = stepsFromMatrix(matrix);
-  if (!from || matrix.determinant() < 0) return moved(await op('xform', { key, steps }), key, matrix);
+  // A mirror is not a move: steps cannot say it, so it is refused, not made wrongly (see copiesOf).
+  if (matrix.determinant() < 0) throw new Error('NOT_RIGID');
+  if (!from) return moved(await op('xform', { key, steps }), key, matrix);
   const { key: next, bbox } = await kernel.call('place', { key, steps });
   const e = matrix.elements;
   const shifted = (list, shift) => {
