@@ -747,3 +747,52 @@ kernelTest('pulling the letters of text, one at a time and again, adds no seams'
   }
 });
 
+
+kernelTest('pulling the face of turned text adds no seams, turned when made or moved after', async () => {
+  const faces = (mesh) => mesh.faceGroups.length / 2;
+  // The flat face facing n with the largest area, and that area.
+  const front = (mesh, n) => {
+    let [best, most] = [-1, 0];
+    for (let f = 0; f < faces(mesh); f++) {
+      if (!mesh.facePlanar[f]) continue;
+      const [start, count] = [mesh.faceGroups[2 * f], mesh.faceGroups[2 * f + 1]];
+      let [area, facing] = [0, true];
+      for (let i = start; i < start + count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => Array.from(mesh.positions.subarray(3 * mesh.indices[i + k], 3 * mesh.indices[i + k] + 3)));
+        const [u, v] = [b.map((x, j) => x - a[j]), c.map((x, j) => x - a[j])];
+        const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const size = Math.hypot(...w);
+        if (size < 1e-9) continue;
+        if ((w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / size < 0.999) facing = false;
+        area += size / 2;
+      }
+      if (facing && area > most) [best, most] = [f, area];
+    }
+    return { face: best, area: most };
+  };
+  const turn = (angle, axis) => ({ r: { angle, axis, center: [0, 0, 0] } });
+  const poses = [
+    { steps: [turn(90, [1, 0, 0]), { t: [0, 0, 6] }], n: [0, -1, 0] },
+    { steps: [turn(30, [0, 0, 1])], n: [0, 0, 1] },
+  ];
+  for (const [text, font] of [['Spring', ''], ['屌', 'Noto Sans HK']]) {
+    for (const { steps, n } of poses) {
+      // Turned as it is made, or made flat and then moved as the app moves a solid: the move keeps
+      // the faces in order, so the flat mesh still names the face.
+      const made = await run('prim', { kind: 'text', p: { text, size: 10, h: 3, font }, steps });
+      const flat = await run('prim', { kind: 'text', p: { text, size: 10, h: 3, font }, steps: [] });
+      const moved = await run('place', { key: flat.key, steps });
+      for (const [start, key] of [[made, made.key], [made, moved.key]]) {
+        let [mesh, at] = [start, key];
+        for (let i = 0; i < 3; i++) {
+          const { face, area } = front(mesh, n);
+          const before = mesh.volume;
+          mesh = await run('pushPull', { key: at, face, n, dist: 4 });
+          at = mesh.key;
+          assert.equal(faces(mesh), faces(made), `${text} ${JSON.stringify(steps)} pull ${i + 1}`);
+          close(mesh.volume - before, area * 4, 1e-2);
+        }
+      }
+    }
+  }
+});

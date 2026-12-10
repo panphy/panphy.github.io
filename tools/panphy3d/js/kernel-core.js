@@ -2463,7 +2463,8 @@ export function createKernel(r, { font } = {}) {
       const next = nextKey++;
       const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
       shapes.set(next, shape);
-      // The moved shape shows the same faces and edges, so it holds on to what is kept for them.
+      // The moved shape shows the same faces and edges, so it holds on to what is kept for them,
+      // and its volume, which a pull with straight sides is checked against (see pulledStraight).
       // Slid along, its box slides with it; turned, the box is measured again.
       const held = shown.get(key);
       const used = new Set(held ? held.entries : []);
@@ -2481,7 +2482,7 @@ export function createKernel(r, { font } = {}) {
       }
       if (held) {
         for (const entry of used) entry.refs++;
-        shown.set(next, { entries: [...used], bounds, hint: held.hint });
+        shown.set(next, { entries: [...used], bounds, hint: held.hint, volume: held.volume });
       }
       return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
     },
