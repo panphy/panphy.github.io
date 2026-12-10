@@ -6,18 +6,18 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zg';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zg';
-import { createKernelClient } from './kernel.js?v=20261210zg';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zg';
-import * as G from './geom.js?v=20261210zg';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zg';
-import * as O from './objects.js?v=20261210zg';
-import { svgShape } from './svg.js?v=20261210zg';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zg';
-import { createNumpad } from './numpad.js?v=20261210zg';
-import { createTips } from './tips.js?v=20261210zg';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zg';
+import { createView } from './view.js?v=20261210zh';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zh';
+import { createKernelClient } from './kernel.js?v=20261210zh';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261210zh';
+import * as G from './geom.js?v=20261210zh';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zh';
+import * as O from './objects.js?v=20261210zh';
+import { svgShape } from './svg.js?v=20261210zh';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zh';
+import { createNumpad } from './numpad.js?v=20261210zh';
+import { createTips } from './tips.js?v=20261210zh';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210zh';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -176,6 +176,9 @@ const MESSAGES = {
   NO_GLYPH: 'This font does not have every letter of these words. Choose another font: Noto Sans HK has Chinese.',
   BAD_STEP: 'That file could not be read as a STEP file.',
   TOO_MANY: 'That file has more than 200 parts.',
+  BAD_STL: 'That file could not be read as an STL file.',
+  STL_TOO_BIG: `That STL has more than ${STL_LIMIT.toLocaleString('en-US')} triangles, which is too many to make solid here. Reduce its triangles in a mesh editor first.`,
+  OPEN_STL: 'That STL is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
 };
 
@@ -214,7 +217,7 @@ const state = {
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
-  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group? }
+  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh? }
   ready: false
 };
 state.history = [state.doc];
@@ -271,7 +274,7 @@ const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const kindName = (b) => (!b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
+const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
 // The drawings that are selected: one, or several picked with Select several or Shift.
 function selectedSketches() {
@@ -539,7 +542,7 @@ function refresh() {
   }
   // A face, rounding or drawing preview is drawn over the solids as they were before the drag.
   const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
-  view.setBodies(O.shownBodies(shown).map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
+  view.setBodies(O.shownBodies(shown).map((b) => ({ id: b.id, color: b.color, payload: meshOf(b), soft: Boolean(b.mesh) })));
   view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
   showSketches();
   syncSection();
@@ -1100,7 +1103,7 @@ function sizeList() {
   // Any other solid: its own width, depth and height, linked or not as in the Inspector.
   return [['Width', 'W', 'x'], ['Depth', 'D', 'y'], ['Height', 'H', 'z']].map(([name, short, slot], axis) => ({
     name, short, slot, value: ownSizes(b)[axis], min: 0.1, max: 2000,
-    apply: (value) => (sizesLinked ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
+    apply: (value) => (sizesLinked || b.mesh ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
   }));
 }
 
@@ -2279,7 +2282,7 @@ function duplicate() {
 // originals are changed or deleted.
 function copySelection() {
   const list = selectedIds().map(body);
-  if (list.length) state.clipboard = list.map(({ key, prim, color, group }) => ({ key, prim, color, ...(group ? { group } : {}) }));
+  if (list.length) state.clipboard = list.map(({ key, prim, color, group, mesh }) => ({ key, prim, color, ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
 }
 
 const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
@@ -2343,7 +2346,8 @@ function combine(kind, ids) {
     state.multi = false;
     state.sel = { type: 'bodies', ids: [first.id] };
     // The result stays in a group only when every object it was made from was in that group.
-    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null });
+    // What is made with a mesh has the mesh's triangles for faces, so it is a mesh too.
+    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null, ...(list.some((b) => b.mesh) ? { mesh: true } : {}) });
     const doc = list.every((b) => b.group === first.group) ? kept : O.alone(kept, first.id);
     // Drawings on the objects that were taken in now belong to the one that is kept.
     setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)), sketches: doc.sketches.map((k) => (gone.has(k.host) ? { ...k, host: first.id } : k)) });
@@ -2457,7 +2461,7 @@ async function copiesOf(list, matrixFor, stepsFor) {
   for (const [index, b] of list.entries()) {
     const matrix = matrixFor(b, index);
     const mesh = stepsFor ? await op('xform', { key: b.key, steps: stepsFor(b, matrix) }) : await placed(b.key, matrix);
-    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix) });
+    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix), ...(b.mesh ? { mesh: true } : {}) });
   }
   // Copies of objects that were grouped together are a group of their own.
   return O.copyGroups(state.doc, list, made);
@@ -2713,7 +2717,8 @@ function idleChecker() {
 function checkFlatFaces() {
   const s = state.sel;
   const b = s.type === 'face' ? body(s.bodyId) : s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
-  const payload = b && payloads.get(b.key);
+  // A mesh is never hollowed, and has a flat face for every triangle: none is asked about.
+  const payload = b && !b.mesh && payloads.get(b.key);
   if (!payload) {
     checkSoon = { key: null, faces: [] };
     if (s.type === 'bodies' && s.ids.length > 1) warmChecker();
@@ -2812,7 +2817,7 @@ function canDome() {
   if (s.type === 'face' && s.planar) return Boolean(s.dome) || G.canDome(payloads.get(s.key), s.face);
   const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
   const b = ids.length === 1 && body(ids[0]);
-  const mesh = b && payloads.get(b.key);
+  const mesh = b && !b.mesh && payloads.get(b.key);
   return Boolean(mesh) && Array.from(mesh.facePlanar, (_, face) => face).some((face) => G.canDome(mesh, face));
 }
 
@@ -2823,7 +2828,7 @@ function canOffset() {
   if (s.type === 'face' && s.planar) return true;
   const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
   const b = ids.length === 1 && body(ids[0]);
-  return Boolean(b && payloads.get(b.key)?.facePlanar.includes(1));
+  return Boolean(b && !b.mesh && payloads.get(b.key)?.facePlanar.includes(1));
 }
 
 // Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
@@ -2939,7 +2944,7 @@ function cutBody(id, o, n) {
       return toast('The cut misses the object.');
     }
     parts.forEach(keep);
-    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}) }; // the piece stays in its object's group
+    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}) }; // the piece stays in its object's group
     pieces.set(id, [...(pieces.get(id) || []), other.id]);
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
@@ -3005,7 +3010,7 @@ const SVG_ERRORS = {
 
 function importFile(file) {
   if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
-  return /\.svg$/i.test(file.name) ? importSvg(file) : importStep(file);
+  return /\.svg$/i.test(file.name) ? importSvg(file) : /\.stl$/i.test(file.name) ? importStl(file) : importStep(file);
 }
 
 // The parts of a STEP file become objects, standing together in a clear spot on the bed.
@@ -3023,6 +3028,30 @@ function importStep(file) {
     for (const mesh of meshes) {
       const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
       made.push({ id: newId(), name: nextName('Part'), color: nextColor(), key, prim: null });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+    fitView();
+  });
+}
+
+// The closed surfaces of an STL file become objects, standing together in a clear spot on the bed.
+// Each is a mesh (`mesh` on the body): a solid with a flat face for every triangle, which can be
+// moved, turned, scaled, cut and combined, but whose faces and edges are not there to pull or round.
+const MESH_TEXT = 'came from an STL mesh, so its faces cannot be pulled and its edges cannot be rounded. It can be moved, scaled, cut and combined.';
+function importStl(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    failText = MESSAGES.BAD_STL;
+    const meshes = await kernel.call('importStl', { data: await file.arrayBuffer() });
+    meshes.forEach(keep);
+    const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
+    const made = [];
+    for (const mesh of meshes) {
+      const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
+      made.push({ id: newId(), name: nextName('Mesh'), color: nextColor(), key, prim: null, mesh: true });
     }
     state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
@@ -3259,8 +3288,10 @@ function targetAt(x, y, touch, additive) {
   if (hit && locked(hit.id) && !(sketch && sketch.distance < hit.distance - 0.1)) return { type: 'locked', id: hit.id };
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
   // With edges selected, Select several or Shift adds an edge of that object too, as a plain tap does.
+  // A mesh's faces and edges are its triangles: a tap on the selected mesh selects none of them.
+  if (focus != null && hit && hit.id === focus && body(focus)?.mesh && !(sketch && sketch.distance < hit.distance)) return { type: 'mesh', id: focus };
   const edged = focus ?? (s.type === 'edges' ? s.bodyId : null);
-  const edge = edged != null && view.pickEdge(x, y, edged, touch ? 16 : 9);
+  const edge = edged != null && !body(edged)?.mesh && view.pickEdge(x, y, edged, touch ? 16 : 9);
   if (edge) return { type: 'edge', id: edged, edge: edge.edge };
   if (focus != null && hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
   // Added to selected objects, an object wins over a drawing on it, and the other way round.
@@ -3377,6 +3408,8 @@ function tap(pos, touch, shift, finger = false) {
     // With Select several on, or Shift, a tap adds a drawing to those selected, or takes it out.
     const had = selectedSketches();
     state.sel = sketchSel(!additive ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
+  } else if (target.type === 'mesh') {
+    toast(`${body(target.id).name} ${MESH_TEXT}`);
   } else if (target.type === 'locked') {
     if (!additive) state.sel = NONE;
     toast(`${body(target.id).name} is locked. Unlock it in the Objects list to change it.`);
@@ -4587,7 +4620,7 @@ function showHover() {
       if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
       else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
       else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
-      if (target.type !== 'none' && target.type !== 'locked') shape = 'pointer';
+      if (!['none', 'locked', 'mesh'].includes(target.type)) shape = 'pointer';
       // The selected drawing can be dragged across its plane.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
       // A line to cut along is drawn on the selected face.
@@ -6046,7 +6079,7 @@ function roundAll(ids) {
     let doc = state.doc;
     for (const id of ids) {
       const b = bodyIn(doc, id);
-      if (!b) continue;
+      if (!b || b.mesh) continue;
       const payload = meshOf(b);
       const edges = Array.from({ length: payload.edgeGroups.length / 2 }, (_, e) => e).filter((e) => !G.isSeam(payload, e));
       let mesh;
@@ -6422,7 +6455,7 @@ function bodyCards(id) {
   const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
     label: text, min: 0.1, max: 2000,
     get: () => ownSizes(get())[axis],
-    set: (value) => (sizesLinked ? scaleBody(id, (b) => value / ownSizes(b)[axis]) : stretchBody(id, axis, value))
+    set: (value) => (sizesLinked || get().mesh ? scaleBody(id, (b) => value / ownSizes(b)[axis]) : stretchBody(id, axis, value))
   }));
   if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
@@ -6514,7 +6547,8 @@ function bodyCards(id) {
       head.append(label, button);
     }
   } else {
-    size = linkedCard(scaleFields());
+    // A mesh has no end faces to move, so its sizes are always linked: it scales as a whole.
+    size = b.mesh ? card('Size', ...scaleFields()) : linkedCard(scaleFields());
   }
 
   // Measured from where the object is when the move runs, after any command before it.
@@ -7101,7 +7135,7 @@ function updateChrome() {
   $('btn-offset').disabled = !canOffset();
   $('btn-dome').disabled = !canDome();
   $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
-  $('btn-round').disabled = !ids.length;
+  $('btn-round').disabled = !ids.length || ids.some((id) => body(id)?.mesh); // a mesh's edges are its triangles'
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
   $('btn-cut').disabled = !cutTarget();

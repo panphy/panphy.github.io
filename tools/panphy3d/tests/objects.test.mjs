@@ -95,6 +95,10 @@ test('files keep the marks, and marks from a file are checked', () => {
   assert.deepEqual(O.savedMarks(b(1, { hidden: true, locked: true, group: 2 })), { hidden: true, locked: true, group: 2 });
   assert.deepEqual(O.cleanMarks({ hidden: 'yes', locked: 1, group: '2' }), {});
   assert.deepEqual(O.cleanMarks({ hidden: true, locked: true, group: 3 }), { hidden: true, locked: true, group: 3 });
+  // A solid from an STL file is marked as a mesh, and stays one in a file.
+  assert.deepEqual(O.savedMarks(b(1, { mesh: true })), { mesh: true });
+  assert.deepEqual(O.cleanMarks({ mesh: true }), { mesh: true });
+  assert.deepEqual(O.cleanMarks({ mesh: 1 }), {});
   assert.deepEqual(O.cleanMarks({ group: -1 }), {});
   assert.deepEqual(O.cleanMarks({ group: 1.5 }), {});
 });

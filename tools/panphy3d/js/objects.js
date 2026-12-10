@@ -1,7 +1,7 @@
 /* PanPhy3D objects: hiding, locking and grouping, and the rows of the Objects list.
 
    An object (a body of the document) may carry `hidden`, `locked` and `group`, each left out when
-   it does not apply. A hidden object is not drawn, checked or exported; a locked one is drawn but
+   it does not apply (and `mesh`, for one from an STL file, which files keep with these). A hidden object is not drawn, checked or exported; a locked one is drawn but
    cannot be selected, so nothing changes it; neither can be tapped, so the Objects list brings
    them back. Objects with the same `group` number are selected together by a tap. A group is
    hidden or locked as a whole, and one left with a single object is no longer a group (tidied).
@@ -138,8 +138,8 @@ export function listRows(doc) {
 }
 
 // What a saved file keeps of these, and what is taken from one: files can come from anywhere.
-export const savedMarks = (b) => ({ ...(b.hidden ? { hidden: true } : {}), ...(b.locked ? { locked: true } : {}), ...(b.group ? { group: b.group } : {}) });
+export const savedMarks = (b) => ({ ...(b.hidden ? { hidden: true } : {}), ...(b.locked ? { locked: true } : {}), ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}) });
 export const cleanMarks = (b) => ({
-  ...(b.hidden === true ? { hidden: true } : {}), ...(b.locked === true ? { locked: true } : {}),
+  ...(b.hidden === true ? { hidden: true } : {}), ...(b.locked === true ? { locked: true } : {}), ...(b.mesh === true ? { mesh: true } : {}),
   ...(Number.isInteger(b.group) && b.group > 0 && b.group <= 1e6 ? { group: b.group } : {})
 });

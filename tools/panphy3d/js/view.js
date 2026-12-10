@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261210zg';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210zg';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261210zh';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210zh';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -301,10 +301,21 @@ export function createView(canvas) {
   const bodies = new Map(); // id -> { group, mesh, lines, bounds, payload, color }
 
   // Edge segments without the seams of round faces, which are not real edges.
-  function visibleEdgeLines(payload) {
+  const CREASE = Math.cos((30 * Math.PI) / 180);
+  // soft: the body is a mesh (a solid from an STL file), with an edge round every triangle. Only
+  // its creases are drawn: the edges whose two faces lean more than CREASE apart.
+  function visibleEdgeLines(payload, soft = false) {
     const out = [];
+    const normal = (face) => {
+      const v = payload.indices[payload.faceGroups[face * 2]] * 3;
+      return [payload.normals[v], payload.normals[v + 1], payload.normals[v + 2]];
+    };
+    const smooth = (e) => {
+      const [a, b] = [normal(payload.edgeFaces[e * 2]), normal(payload.edgeFaces[e * 2 + 1])];
+      return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > CREASE;
+    };
     for (let e = 0; e < payload.edgeGroups.length / 2; e++) {
-      if (isSeam(payload, e)) continue;
+      if (isSeam(payload, e) || (soft && smooth(e))) continue;
       const start = payload.edgeGroups[e * 2] * 3;
       const end = start + payload.edgeGroups[e * 2 + 1] * 3;
       for (let i = start; i < end; i++) out.push(payload.edgeLines[i]);
@@ -495,7 +506,7 @@ export function createView(canvas) {
         geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
         geometry.setIndex(new THREE.BufferAttribute(payload.indices, 1));
         body.mesh.geometry = geometry;
-        setLines(body.lines, visibleEdgeLines(payload));
+        setLines(body.lines, visibleEdgeLines(payload, item.soft));
         body.bounds.geometry.dispose();
         body.bounds.geometry = new LineSegmentsGeometry().setPositions(boxLines(payload.bbox));
         body.payload = payload;

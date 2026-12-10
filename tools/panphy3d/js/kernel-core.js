@@ -5,8 +5,8 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261210zg';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261210zg';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261210zh';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261210zh';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -57,7 +57,66 @@ const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (pr
 const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] : []);
 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
+// The most triangles an STL may have to be brought in (see importStl).
+export const STL_LIMIT = 10000;
+
+// How many triangles an STL file holds: a binary one says, and a text one has a line for each.
+// 0 for a file that is neither.
+export function stlTriangles(data) {
+  const bytes = new Uint8Array(data);
+  if (bytes.length >= 84) {
+    const count = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true);
+    if (count > 0 && bytes.length === 84 + count * 50) return count;
+  }
+  const text = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 256)));
+  if (!/^\s*solid\b/.test(text)) return 0;
+  // Counted through the bytes, since a large text file need not be made one string.
+  const word = new TextEncoder().encode('endfacet');
+  let count = 0;
+  for (let i = 0; i + word.length <= bytes.length; i++) {
+    if (bytes[i] !== word[0]) continue;
+    let k = 1;
+    while (k < word.length && bytes[i + k] === word[k]) k++;
+    if (k === word.length) { count++; i += word.length - 1; }
+  }
+  return count;
+}
+
+// replicad lists a shape's faces, or its edges, by comparing each with every one listed before
+// it, so the time goes up with the square of their number: seconds on a solid of thousands of
+// faces (lettering, a gear, an imported mesh), each time a list is asked for. These list the
+// same faces and edges in the same order, finding those met before by their hash. They take the
+// place of replicad's own getters, so its own code is quicker by them too.
+function quickLists(r) {
+  const proto = r.Shape.prototype;
+  if (proto.quickLists) return;
+  const list = (shape, kind, Made) => {
+    const oc = r.getOC();
+    const explorer = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum[kind === 'Face' ? 'TopAbs_FACE' : 'TopAbs_EDGE'], oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const seen = new Map();
+    const out = [];
+    try {
+      for (; explorer.More(); explorer.Next()) {
+        const item = explorer.Current();
+        const hash = oc.ReplicadShapeHasher.HashCode(item, 2147483647);
+        const alike = seen.get(hash);
+        if (alike && alike.some((one) => one.IsSame(item))) continue;
+        if (alike) alike.push(item);
+        else seen.set(hash, [item]);
+        out.push(new Made(oc.TopoDS[kind](item)));
+      }
+    } finally {
+      explorer.delete();
+    }
+    return out;
+  };
+  Object.defineProperty(proto, 'faces', { configurable: true, get() { return list(this.wrapped, 'Face', r.Face); } });
+  Object.defineProperty(proto, 'edges', { configurable: true, get() { return list(this.wrapped, 'Edge', r.Edge); } });
+  Object.defineProperty(proto, 'quickLists', { value: true });
+}
+
 export function createKernel(r, { font } = {}) {
+  quickLists(r);
   const shapes = new Map();
   let nextKey = 1;
 
@@ -65,6 +124,19 @@ export function createKernel(r, { font } = {}) {
     const shape = shapes.get(key);
     if (!shape) throw new Error('UNKNOWN_SHAPE');
     return shape;
+  }
+
+  // The shells of a compound, in order.
+  function shellsOf(compound) {
+    const oc = r.getOC();
+    const explorer = new oc.TopExp_Explorer(compound.wrapped, oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const out = [];
+    try {
+      for (; explorer.More(); explorer.Next()) out.push(new r.Shell(oc.TopoDS.Shell(explorer.Current())));
+    } finally {
+      explorer.delete();
+    }
+    return out;
   }
 
   // A boolean result can come back as a compound: use the single solid when there is one.
@@ -2162,6 +2234,60 @@ export function createKernel(r, { font } = {}) {
       const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
       const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
       return emitAll(solids.map((solid) => solid.clone().translate(shift)));
+    },
+
+    // The closed surfaces of an STL file, each made a solid, moved together so that they stand on
+    // the middle of the bed. An STL is triangles with no units: they are read as millimeters.
+    // Every triangle becomes a face, flat neighbors are joined into one, and the faces are sewn
+    // into shells; a surface with a gap in it is no solid (OPEN_STL). Meshes of more than
+    // STL_LIMIT triangles are refused before any of that, since a face for every triangle makes
+    // each later step slow.
+    importStl({ data }) {
+      const count = stlTriangles(data);
+      if (!count) throw new Error('BAD_STL');
+      if (count > STL_LIMIT) throw new Error('STL_TOO_BIG');
+      const oc = r.getOC();
+      const temps = [];
+      const kept = (value) => { temps.push(value); return value; };
+      const name = `/import-${nextKey}.stl`;
+      oc.FS.writeFile(name, new Uint8Array(data));
+      try {
+        const read = kept(new oc.TopoDS_Shell());
+        let ok = false;
+        try {
+          ok = kept(new oc.StlAPI_Reader()).Read(read, name);
+        } catch { /* not an STL */ }
+        if (!ok) throw new Error('BAD_STL');
+        // Corners that should meet can be a rounding error apart, so a mesh with gaps is sewn
+        // once more with more room before it is given up as open.
+        let sewn = null;
+        for (const reach of [1e-4, 1e-2]) {
+          const sewer = kept(new oc.BRepBuilderAPI_Sewing(reach, true, true, true, false));
+          sewer.Add(read);
+          sewer.Perform();
+          if (sewer.NbFreeEdges() > 0) continue;
+          sewn = kept(sewer.SewedShape());
+          break;
+        }
+        if (!sewn || sewn.IsNull()) throw new Error('OPEN_STL');
+        const unifier = kept(new oc.ShapeUpgrade_UnifySameDomain(sewn, true, true, false));
+        unifier.Build();
+        const whole = r.cast(unifier.Shape());
+        const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
+        if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
+        const fixer = kept(new oc.ShapeFix_Solid());
+        const solids = shells.map((shell) => {
+          const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
+          if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
+          return solid;
+        });
+        const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
+        const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
+        return emitAll(solids.map((solid) => solid.translate(shift)));
+      } finally {
+        try { oc.FS.unlink(name); } catch { /* never written */ }
+        for (const temp of temps) temp.delete();
+      }
     },
 
     // Push or pull a flat face along its outward normal n.
