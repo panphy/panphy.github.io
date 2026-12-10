@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210za';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210za';
-import { createKernelClient } from './kernel.js?v=20261210za';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210za';
-import * as G from './geom.js?v=20261210za';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210za';
-import { svgShape } from './svg.js?v=20261210za';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210za';
-import { createNumpad } from './numpad.js?v=20261210za';
-import { createTips } from './tips.js?v=20261210za';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210za';
+import { createView } from './view.js?v=20261210zb';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zb';
+import { createKernelClient } from './kernel.js?v=20261210zb';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zb';
+import * as G from './geom.js?v=20261210zb';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zb';
+import { svgShape } from './svg.js?v=20261210zb';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zb';
+import { createNumpad } from './numpad.js?v=20261210zb';
+import { createTips } from './tips.js?v=20261210zb';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210zb';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -1256,7 +1256,7 @@ function scaleFromCorner(ids, k, anchor) {
       const shift = V(anchor).sub(origin).multiplyScalar(1 - k);
       const next = translation(shift.x, shift.y, shift.z).multiply(m);
       const mesh = await op('prim', { kind: one.prim.kind, p, steps: stepsFromMatrix(next) });
-      doc = withBody(doc, one.id, { key: mesh.key, prim: { ...one.prim, p, m: next.toArray() } });
+      doc = await scaledHosted(withBody(doc, one.id, { key: mesh.key, prim: { ...one.prim, p, m: next.toArray() } }), one.id, k, anchor);
     }
     setDoc(doc);
   }).finally(endPreview);
@@ -1851,7 +1851,7 @@ function transformEach(ids, matrixFor) {
       const mesh = await placed(b.key, matrix);
       doc = withBody(doc, id, { key: mesh.key, prim: movedPrim(b, matrix) });
       // A drawing on one of the object's faces goes with it.
-      doc = { ...doc, sketches: doc.sketches.map((k) => (k.host === id ? { ...k, plane: movedPlane(k.plane, matrix) } : k)) };
+      doc = withHosted(doc, id, (k) => ({ ...k, plane: movedPlane(k.plane, matrix) }));
     }
     if (doc !== state.doc) setDoc(doc);
   }).finally(() => {
@@ -2099,6 +2099,33 @@ function frameOfBody(b) {
   return frames.get(mesh);
 }
 const ownSizes = (b) => G.sizesIn(meshOf(b), frameOfBody(b));
+// How far an object reaches along one of its own directions.
+function ownTop(b, frame, axis) {
+  const { positions } = G.inFrame(meshOf(b), frame);
+  let top = -Infinity;
+  for (let i = axis; i < positions.length; i += 3) top = Math.max(top, positions[i]);
+  return top;
+}
+
+// The document with the drawings on an object's faces changed as the object was: change(k) gives
+// the drawing's new plane and profile.
+const withHosted = (doc, id, change) => ({ ...doc, sketches: doc.sketches.map((k) => (k.host === id ? change(k) : k)) });
+
+// The drawings on an object's faces scaled with it, by k about a point. One that cannot be drawn
+// again at the new size (its font is not here) keeps its size and only moves.
+async function scaledHosted(doc, id, k, center) {
+  const scaled = new Map();
+  for (const sketch of doc.sketches) {
+    if (sketch.host !== id) continue;
+    const plane = { ...sketch.plane, o: sketch.plane.o.map((value, i) => center[i] + (value - center[i]) * k) };
+    try {
+      scaled.set(sketch.id, await withShown({ ...sketch, plane, profile: G.scaledProfile(sketch.profile, k, [0, 0]) }));
+    } catch {
+      scaled.set(sketch.id, { ...sketch, plane });
+    }
+  }
+  return withHosted(doc, id, (sketch) => scaled.get(sketch.id));
+}
 
 // Unlinked, a size stretches a reshaped solid along that one of its own directions: across a
 // part with the same cross-section all along where it has one, so holes and rounds keep their
@@ -2116,7 +2143,16 @@ function stretchBody(id, axis, size) {
     const keepBottom = axis === 2 && (!frame || Math.abs(frame[2][2]) > 1 - 1e-6);
     failText = 'This size cannot change on its own here: the object has no part of even cross-section and no flat end that way.';
     const next = await op('stretch', { key: b.key, frame, axis, at, by, keepBottom });
-    setDoc(withBody(state.doc, id, { key: next.key, prim: null }));
+    // A drawing on a face past where the object was stretched goes with that end, as the kernel
+    // moves it: the far part by `by`, and all of it half way back unless the bottom stays down.
+    const along = frame ? frame[axis] : [0, 1, 2].map((i) => Number(i === axis));
+    const past = at ?? ownTop(b, frame, axis) - 1e-3;
+    const shifted = (sketch) => {
+      const level = G.vec.dot(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch)), along);
+      const d = (level > past ? by : 0) - (keepBottom ? 0 : by / 2);
+      return d ? { ...sketch, plane: { ...sketch.plane, o: sketch.plane.o.map((value, i) => value + along[i] * d) } } : sketch;
+    };
+    setDoc(withHosted(withBody(state.doc, id, { key: next.key, prim: null }), id, shifted));
   });
 }
 
@@ -2134,7 +2170,7 @@ function scaleBody(id, by, about = null) {
     const center = about || [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]];
     const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center } }] });
     moved(mesh, b.key, translation(...center).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(translation(-center[0], -center[1], -center[2])));
-    setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
+    setDoc(await scaledHosted(withBody(state.doc, id, { key: mesh.key, prim: null }), id, k, center));
   });
 }
 
