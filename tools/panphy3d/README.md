@@ -207,7 +207,8 @@ Entry point: `tools/panphy3d.html`.
   Dragging its dashed frame, or the grip (a slim double arrow in the frame's color) on its corner nearest the viewer (`nearestCorner` in `js/handles.js`), (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app.js`) moves the cut along its axis.
 - Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
   more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
-  on another object's flat top, and overhangs too short to matter. They are hatched in gray
+  on another object's flat top, flat overhangs under 2 mm wide (level or leaning, as Chinese
+  strokes do) and curved ones that drop under 1 mm (a small round). They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
 - The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
