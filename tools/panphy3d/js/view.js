@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261210v';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210v';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261210w';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210w';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -22,6 +22,9 @@ const VIEWS = {
 };
 
 const AXIS_DIRS = [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]];
+// The bed axes' cone tips and right-angle marks, as fractions of an axis's length.
+const AXIS_HEAD = { length: 0.2, radius: 0.07 };
+const AXIS_CORNER = 0.18;
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
@@ -105,6 +108,9 @@ export function createView(canvas) {
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     pullOutline: lineMaterial({ linewidth: 2, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }),
+    bedAxisCorner: lineMaterial({ color: 0x8B93A7, linewidth: 1.2, transparent: true, opacity: 0.8, depthWrite: false }),
+    bedAxisHead: Object.fromEntries([['x', 0xE5484D], ['y', 0x2FA36B], ['z', 0x3B82F6]].map(([name, color]) =>
+      [name, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })])),
     bedAxis: Object.fromEntries([['x', 0xE5484D], ['y', 0x2FA36B], ['z', 0x3B82F6]].map(([name, color]) =>
       [name, lineMaterial({ color, linewidth: 2, transparent: true, opacity: 0.8, depthWrite: false })])),
     sketch: lineMaterial({ linewidth: 2.2 }),
@@ -193,13 +199,26 @@ export function createView(canvas) {
     for (const line of [minor, major, border]) line.renderOrder = -2;
     bedRoot.add(plate, minor, major, border, axis(14, 0, 0xE5484D), axis(0, 14, 0x2FA36B));
     // X, Y and Z along the bed's front and left edges and up, as on the view cube: lines of unit
-    // length, scaled and placed each frame (placeBedAxes).
+    // length with a cone at each tip, and a small right-angle mark in each of the three planes
+    // between them, so they read as the corner of a box; scaled and placed each frame
+    // (placeBedAxes).
     clearGroup(bedAxes);
-    for (const [name, d] of AXIS_DIRS) {
-      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([0, 0, 0, ...d]), mat.bedAxis[name]);
+    const corner = [];
+    AXIS_DIRS.forEach(([name, d], i) => {
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([0, 0, 0, ...d.map((c) => c * (1 - AXIS_HEAD.length))]), mat.bedAxis[name]);
       line.renderOrder = -1;
-      bedAxes.add(line);
-    }
+      const head = new THREE.Mesh(new THREE.ConeGeometry(AXIS_HEAD.radius, AXIS_HEAD.length, 16), mat.bedAxisHead[name]);
+      head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...d));
+      head.position.set(...d.map((c) => c * (1 - AXIS_HEAD.length / 2)));
+      bedAxes.add(line, head);
+      const [, e] = AXIS_DIRS[(i + 1) % 3];
+      const a = d.map((c) => c * AXIS_CORNER);
+      const b = e.map((c) => c * AXIS_CORNER);
+      corner.push(...a, ...a.map((c, k) => c + b[k]), ...a.map((c, k) => c + b[k]), ...b);
+    });
+    const marks = new LineSegments2(new LineSegmentsGeometry().setPositions(corner), mat.bedAxisCorner);
+    marks.renderOrder = -1;
+    bedAxes.add(marks);
   }
 
   // The bed axes stay AXES_PX long on the screen as the view zooms, on the bed under a point near
@@ -236,7 +255,7 @@ export function createView(canvas) {
     AXIS_DIRS.forEach(([, d], i) => {
       const label = axisLabels[i];
       label.hidden = false;
-      const tip = toScreen(at.clone().add(new THREE.Vector3(...d).multiplyScalar(scale * 1.25)));
+      const tip = toScreen(at.clone().add(new THREE.Vector3(...d).multiplyScalar(scale * 1.3)));
       label.style.left = `${canvas.offsetLeft + tip.x}px`;
       label.style.top = `${canvas.offsetTop + tip.y}px`;
     });
