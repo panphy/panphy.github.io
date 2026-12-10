@@ -61,7 +61,20 @@ function weld({ positions, indices }) {
 const xmlText = (text) => String(text).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (value) => String(Number(value.toFixed(5)));
 
-export async function threeMf(parts, names) {
+// Each object's color is written as a color group of the materials extension, one group for each
+// color with that color alone in it, named by the object's pid. That is the form the slicers that
+// read colors from other programs' files take (Bambu Studio and OrcaSlicer, which gives each color
+// its own filament); the core format's basematerials is read by fewer. A slicer that reads neither
+// ignores it. A group must come before the objects that name it.
+const MATERIALS = 'http://schemas.microsoft.com/3dmanufacturing/material/2015/02';
+const colorOf = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? `${value.toUpperCase()}FF` : null);
+
+export async function threeMf(parts, names, colors = []) {
+  const groups = new Map(); // color -> the id of its group
+  for (const value of colors) {
+    const color = colorOf(value);
+    if (color && !groups.has(color)) groups.set(color, groups.size + 1);
+  }
   const objects = [];
   const items = [];
   parts.forEach((part, index) => {
@@ -70,10 +83,13 @@ export async function threeMf(parts, names) {
     for (let i = 0; i < vertices.length; i += 3) v.push(`<vertex x="${num(vertices[i])}" y="${num(vertices[i + 1])}" z="${num(vertices[i + 2])}"/>`);
     const t = [];
     for (let i = 0; i < triangles.length; i += 3) t.push(`<triangle v1="${triangles[i]}" v2="${triangles[i + 1]}" v3="${triangles[i + 2]}"/>`);
-    objects.push(`<object id="${index + 1}" type="model" name="${xmlText(names[index] || 'Object')}"><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`);
-    items.push(`<item objectid="${index + 1}"/>`);
+    const id = groups.size + index + 1;
+    const group = groups.get(colorOf(colors[index]));
+    objects.push(`<object id="${id}" type="model" name="${xmlText(names[index] || 'Object')}"${group ? ` pid="${group}" pindex="0"` : ''}><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`);
+    items.push(`<item objectid="${id}"/>`);
   });
-  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">PanPhy3D</metadata><resources>${objects.join('')}</resources><build>${items.join('')}</build></model>`;
+  const colorGroups = [...groups].map(([color, id]) => `<m:colorgroup id="${id}"><m:color color="${color}"/></m:colorgroup>`);
+  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"${groups.size ? ` xmlns:m="${MATERIALS}"` : ''}><metadata name="Application">PanPhy3D</metadata><resources>${colorGroups.join('')}${objects.join('')}</resources><build>${items.join('')}</build></model>`;
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
   return new Blob([await zip([['[Content_Types].xml', types], ['_rels/.rels', rels], ['3D/3dmodel.model', model]])], { type: 'model/3mf' });
