@@ -604,6 +604,20 @@ kernelTest('a flat face domes up or dishes in, from its middle or from where all
   await assert.rejects(dome(u, 3), /NO_DOME/);
 });
 
+kernelTest('the ridges of a dome over corners are refused at once, and round every edge leaves them out', async () => {
+  const box = await run('extrude', { profile: rect(0, 0, 30, 20), plane: FLAT, dist: 20 });
+  const up = box.facePlanar.findIndex((flat, f) => flat && box.normals[3 * box.indices[box.faceGroups[2 * f]] + 2] > 0.5);
+  const domed = await run('dome', { key: box.key, face: up, n: [0, 0, 1], height: 10 });
+  const edges = Array.from({ length: domed.edgeGroups.length / 2 }, (_, e) => e);
+  const z = (e, end) => domed.edgeLines[3 * (domed.edgeGroups[2 * e] + (end ? domed.edgeGroups[2 * e + 1] - 1 : 0)) + 2];
+  // A ridge runs from a corner of the outline, 20 mm up, to the top, 30 mm up.
+  const ridge = edges.find((e) => Math.abs(z(e, 0) - 20) < 1e-6 && Math.abs(z(e, 1) - 30) < 1e-6);
+  const started = Date.now();
+  await assert.rejects(run('fillet', { key: domed.key, edges: [ridge], radius: 2 }), /NO_ROUND/);
+  assert.ok(Date.now() - started < 1000);
+  assert.ok((await run('fillet', { key: domed.key, edges, radius: 1 })).volume < domed.volume);
+});
+
 kernelTest('a dome rises to a top chosen on the face, where all of the outline is seen from it', async () => {
   const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
   const dome = (mesh, height, top) => run('dome', { key: mesh.key, face: up(mesh), n: [0, 0, 1], height, top });
