@@ -114,8 +114,9 @@ export function createHandles(view) {
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
   //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
-  //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
-  //        is hidden while it is too near one before it in the list to tell them apart, or
+  //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd, clear }], where crowd says that
+  //        it is hidden while it is too near one before it in the list to tell them apart, and clear
+  //        ({ origin, px }) while it is within px of that point on the screen, or
   //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, on whichever
   //        of the origins (the corners of a plane that slides) is nearest the viewer
   function set(list) {
@@ -151,7 +152,9 @@ export function createHandles(view) {
       item.hidden = false;
       if (!item.crowd) continue;
       const at = view.toScreen(item.origin);
-      item.hidden = at.behind || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
+      // clear: { origin, px }, a point (the middle of the move arrows) the knob hides within px of.
+      const near = item.clear && (() => { const c = view.toScreen(item.clear.origin); return Math.hypot(c.x - at.x, c.y - at.y) < item.clear.px; })();
+      item.hidden = at.behind || near || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
       if (!item.hidden) shown.push(at);
     }
   }

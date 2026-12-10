@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210c">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210d">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -167,6 +167,8 @@
           <output id="value-label" class="value-label ds-readout" hidden></output>
           <div id="dims" class="dims" hidden></div>
           <div id="dists" class="dists" hidden></div>
+          <svg id="size-lines" class="size-lines" aria-hidden="true" focusable="false"></svg>
+          <div id="sizes" class="sizes" hidden></div>
           <button type="button" id="btn-revolve" class="dim dim-go" hidden>Revolve</button>
           <button type="button" id="btn-cut-go" class="dim dim-go" title="Cut the object in two here" hidden>Cut</button>
           <button type="button" id="btn-back" class="dim draw-back" data-icon="backspace" title="Clear the last section drawn (Backspace, or a right-click)" hidden>Clear last</button>
@@ -231,7 +233,7 @@
   <input type="file" id="import-input" accept=".step,.stp,.svg,image/svg+xml" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261210c"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261210d"></script>
 </body>
 
 </html>

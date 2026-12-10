@@ -36,6 +36,27 @@ const PRESETS = {
   rod: ['coil', { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true }],
   pyramid: ['prism', { sides: 4, dia: 20, top: 0, h: 20 }]
 };
+// The sizes a selected solid shows beside it, as [field, chip name]: each sits on the edge of its
+// box that it measures (SIZE_SLOT). A coil's or worm's Length is its pitch times turns, or its own.
+const SIZE_CHIPS = {
+  box: [['w', 'W'], ['d', 'D'], ['h', 'H']],
+  cylinder: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  cone: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  prism: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  sphere: [['dia', 'Ø']],
+  torus: [['dia', 'Ø'], ['tube', 'Tube']],
+  coil: [['dia', 'Ø'], ['length', 'L']],
+  gear: [['h', 'H']],
+  rack: [['w', 'W'], ['h', 'H']],
+  worm: [['dia', 'Ø'], ['length', 'L']],
+  text: [['size', 'Size'], ['h', 'H']]
+};
+const SIZE_SLOT = { w: 'x', dia: 'x', size: 'x', d: 'y', tube: 'y', h: 'z', length: 'z', top: 'top' };
+// What grows when a corner knob scales a primitive (counts, a wire's shape and a clearance do not).
+// Gears are left out: a new module would no longer mesh with gears of the old one.
+const SCALED = { box: ['w', 'd', 'h'], cylinder: ['dia', 'top', 'h'], cone: ['dia', 'top', 'h'], prism: ['dia', 'top', 'h'], sphere: ['dia'],
+  torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'] };
+const NO_CORNERS = ['gear', 'rack', 'worm'];
 const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
 // What a primitive is now, for its name: a cylinder or prism with another top is a cone, a
 // pyramid or a frustum, and a coil with a solid middle a threaded rod.
@@ -556,6 +577,7 @@ function updateHandles() {
       for (const axis of ['x', 'y', 'z']) list.push({ id: `m${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
       for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
       list.push({ id: 'pivot', kind: 'pivot', origin: center });
+      list.push(...cornerKnobs(center));
     } else if (s.type === 'face' && s.planar) {
       // A dome rises from its top, which a knob at the arrow's foot moves about the face. Until the
       // dome is settled the knob rides on its vertex.
@@ -982,8 +1004,211 @@ function renderDims() {
   renderDists();
   // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
   const facePad = ['Offset', 'Hollow'].includes(numpad.name()) && state.sel.type === 'face';
-  if (numpad.isOpen() && !facePad && ![...dims, ...dists].some((dim) => dim.name === numpad.name())) numpad.close();
+  renderSizes();
+  if (numpad.isOpen() && !facePad && ![...dims, ...dists, ...sizes].some((dim) => dim.name === numpad.name())) numpad.close();
   view.invalidate();
+}
+
+// ---------- Sizes and corner knobs on a selected solid ----------
+
+// A single selected solid shows its sizes beside it, each tied by a short line to the edge of its
+// box that it measures; tapping one opens the number pad. Each changes the object as its field in
+// the Inspector does.
+let sizes = []; // [{ name, short, slot, value, min, max, apply }]
+let sizeAt = null; // where the chip whose number pad is open was, on the screen
+
+function soleBody() {
+  const s = state.sel;
+  return s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
+}
+
+function sizeList() {
+  const b = state.tool === 'select' ? soleBody() : null;
+  if (!b) return [];
+  const id = b.id;
+  const chips = b.prim && SIZE_CHIPS[b.prim.kind];
+  if (chips) {
+    const p = b.prim.p;
+    // A primitive turned a quarter about Z measures its own width along Y: its chips swap sides.
+    const m = new THREE.Matrix4().fromArray(b.prim.m).elements;
+    const swapped = Math.abs(m[1]) > Math.abs(m[0]);
+    return chips.map(([field, short]) => {
+      const named = (PRIM_FIELDS[b.prim.kind].find(([f]) => f === field) || [field, 'Length'])[1];
+      let slot = SIZE_SLOT[field];
+      if (swapped && (slot === 'x' || slot === 'y')) slot = slot === 'x' ? 'y' : 'x';
+      if (field === 'length') {
+        const length = b.prim.kind === 'coil' ? p.pitch * p.turns : p.length;
+        const apply = b.prim.kind === 'coil' ? (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / p.pitch))) : (value) => setPrim(id, 'length', value);
+        return { name: named, short, slot, value: length, min: 0.1, max: 2000, apply };
+      }
+      return { name: named, short, slot, value: p[field] ?? (field === 'top' ? p.dia : 0), min: field === 'top' ? 0 : 0.1, max: 2000, apply: (value) => setPrim(id, field, value) };
+    });
+  }
+  // Any other solid: its own width, depth and height, linked or not as in the Inspector.
+  return [['Width', 'W', 'x'], ['Depth', 'D', 'y'], ['Height', 'H', 'z']].map(([name, short, slot], axis) => ({
+    name, short, slot, value: ownSizes(b)[axis], min: 0.1, max: 2000,
+    apply: (value) => (sizesLinked ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
+  }));
+}
+
+const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === numpad.name());
+
+function renderSizes() {
+  sizes = sizeList();
+  const root = $('sizes');
+  if (root.children.length !== sizes.length || [...root.children].some((chip, i) => chip.dataset.name !== sizes[i].name)) {
+    root.replaceChildren(...sizes.map((size, i) => {
+      const chip = h('button', { type: 'button', class: 'dim', 'data-name': size.name, 'aria-label': size.name },
+        h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+      chip.addEventListener('click', () => {
+        const now = sizes[i];
+        if (!now) return;
+        const r = chip.getBoundingClientRect();
+        const origin = canvas.getBoundingClientRect();
+        sizeAt = { x: r.right - origin.left, y: r.top - origin.top };
+        numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+      });
+      return chip;
+    }));
+  }
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(sizes[i].value); });
+}
+
+// Each chip sits out from the middle of its edge: a width or diameter on the bottom edge nearest the
+// viewer that runs along X, a depth on the one along Y, a height on the upright edge furthest right,
+// and a top diameter over the top's furthest edge. They hide while anything is dragged or worked
+// on, and when the object is too small on the screen to tell them apart.
+function placeSizes() {
+  const root = $('sizes');
+  const lines = $('size-lines');
+  const b = soleBody();
+  const open = sizePad();
+  const show = b && sizes.length && state.ready && !state.busy && !label.text && !state.previewM && !state.live && !open;
+  if (open && sizeAt) floatAt($('numpad'), sizeAt.x + 8, sizeAt.y - 20);
+  if (!show) {
+    root.hidden = true;
+    lines.replaceChildren();
+    return;
+  }
+  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
+  const at = (x, y, z) => view.toScreen(new THREE.Vector3(x, y, z));
+  const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const bottom = cols.map(([x, y]) => at(x, y, z0));
+  const top = cols.map(([x, y]) => at(x, y, z1));
+  const middle = at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  const span = Math.max(...[...bottom, ...top].map((p) => Math.hypot(p.x - middle.x, p.y - middle.y)));
+  root.hidden = span < 30 || middle.behind;
+  if (root.hidden) {
+    lines.replaceChildren();
+    return;
+  }
+  // The two bottom edges at the bottom corner lowest on the screen: corners 0-1 and 2-3 run along X.
+  const low = bottom.reduce((best, p, i) => (p.y > bottom[best].y ? i : best), 0);
+  const edgeTo = (j) => [bottom[low], bottom[j]];
+  const [prev, next] = [(low + 3) % 4, (low + 1) % 4];
+  const alongX = (i, j) => Math.min(i, j) % 2 === 0 && Math.abs(i - j) === 1;
+  const xEdge = alongX(low, next) ? edgeTo(next) : edgeTo(prev);
+  const yEdge = alongX(low, next) ? edgeTo(prev) : edgeTo(next);
+  const right = top.reduce((best, p, i) => (p.x > top[best].x ? i : best), 0);
+  const high = top.reduce((best, p, i) => (p.y < top[best].y ? i : best), 0);
+  const edges = { x: xEdge, y: yEdge, z: [bottom[right], top[right]], top: [top[high], top[high]] };
+  const parts = [];
+  sizes.forEach((size, i) => {
+    const chip = root.children[i];
+    const [a, c] = edges[size.slot];
+    const mid = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
+    let out = [mid.x - middle.x, mid.y - middle.y];
+    if (size.slot === 'z') out = [1, 0];
+    if (size.slot === 'top') out = [0, -1];
+    const length = Math.hypot(...out) || 1;
+    const [dx, dy] = [out[0] / length, out[1] / length];
+    const reach = 18 + (Math.abs(dx) * chip.offsetWidth + Math.abs(dy) * chip.offsetHeight) / 2;
+    const to = { x: mid.x + dx * reach, y: mid.y + dy * reach };
+    floatAt(chip, to.x - chip.offsetWidth / 2, to.y - chip.offsetHeight / 2);
+    parts.push(`M${mid.x.toFixed(1)} ${mid.y.toFixed(1)}L${(mid.x + dx * 16).toFixed(1)} ${(mid.y + dy * 16).toFixed(1)}`);
+  });
+  lines.innerHTML = `<path d="${parts.join('')}"/>`;
+}
+
+// Knobs on the top corners of a single selected solid's box, to scale it by dragging. Those too near
+// the move arrows and turning arcs on the screen, or one another, are hidden.
+function cornerKnobs(center) {
+  const b = soleBody();
+  if (!b || (b.prim && NO_CORNERS.includes(b.prim.kind))) return [];
+  const [x0, y0, , x1, y1, z1] = meshOf(b).bbox;
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
+    const origin = V([x, y, z1]);
+    if (state.previewM) origin.applyMatrix4(state.previewM);
+    return { id: `s-${i}`, kind: 'knob', origin, color: HANDLE_COLOR, radius: 3.25, crowd: true, clear: { origin: center, px: 78 } };
+  });
+}
+
+// Dragging a corner knob scales the object evenly about the bottom corner across from it, which
+// stays put, in Snap steps of its largest size. A primitive keeps its own sizes, each grown by
+// the same factor; any other solid is scaled as a whole.
+function cornerGesture(handle) {
+  const b = soleBody();
+  if (!b) return idleGesture();
+  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
+  const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const i = Number(handle.id.slice(2));
+  const corner = [...cols[i], z1];
+  const anchor = [...cols[(i + 2) % 4], z0];
+  const a = view.toScreen(V(anchor));
+  const c = view.toScreen(V(corner));
+  const span = [c.x - a.x, c.y - a.y];
+  const span2 = span[0] ** 2 + span[1] ** 2;
+  const sizes3 = [x1 - x0, y1 - y0, z1 - z0];
+  const largest = Math.max(...sizes3);
+  let k = 1;
+  handles.setActive(handle.id);
+  cursor('dragging');
+  const about = (f) => translation(...anchor).multiply(new THREE.Matrix4().makeScale(f, f, f)).multiply(translation(-anchor[0], -anchor[1], -anchor[2]));
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      if (span2 < 1) return;
+      let f = Math.max(0.05, ((pos.x - a.x) * span[0] + (pos.y - a.y) * span[1]) / span2);
+      if (state.snap > 0) f = Math.max(state.snap, G.snapTo(largest * f, state.snap)) / largest;
+      k = f;
+      showPreview([b.id], about(k));
+      setLabel(sizes3.map((v) => G.fmt(v * k, 1)).join(' × ') + ' mm', () => ({ x: pos.x, y: pos.y - 40 }));
+      updateHandles();
+    },
+    end() {
+      stop();
+      if (Math.abs(k - 1) < 1e-6) return endPreview();
+      return scaleFromCorner(b.id, k, anchor);
+    },
+    cancel() {
+      stop();
+      endPreview();
+    }
+  };
+}
+
+function scaleFromCorner(id, k, anchor) {
+  const b = body(id);
+  const grows = b && b.prim && SCALED[b.prim.kind];
+  if (!grows) return scaleBody(id, k, anchor).finally(endPreview);
+  return run(async () => {
+    endLive();
+    const p = { ...b.prim.p };
+    for (const field of grows) if (typeof p[field] === 'number') p[field] *= k;
+    // A primitive grows about its own origin (the middle of its base): moved so the anchor stays put.
+    const m = new THREE.Matrix4().fromArray(b.prim.m);
+    const origin = new THREE.Vector3().setFromMatrixPosition(m);
+    const shift = V(anchor).sub(origin).multiplyScalar(1 - k);
+    const next = translation(shift.x, shift.y, shift.z).multiply(m);
+    failText = 'A solid cannot be made with those sizes.';
+    const mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(next) });
+    setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m: next.toArray() } }));
+  }).finally(endPreview);
 }
 
 // Puts a floating element's top left corner at (x, y), or as near as keeps it inside the workspace.
@@ -1055,7 +1280,8 @@ function placeValues() {
   // A Revolve or Loft button sits beside the drawing.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;
   const chips = $('dims');
-  if (!item && !spun && numpad.isOpen()) numpad.close();
+  placeSizes();
+  if (!item && !spun && numpad.isOpen() && !sizePad()) numpad.close();
   chips.hidden = !(item || spun) || !dims.length || Boolean(label.text) || numpad.isOpen();
   if (item && !chips.hidden) besideShape(item, chips);
   if (item && numpad.isOpen()) besideShape(item, $('numpad'));
@@ -1796,7 +2022,8 @@ function stretchBody(id, axis, size) {
 
 // A changed solid has no dimensions of its own left, so it scales as a whole.
 // k is the factor, or gives it for the object as it is when the command runs.
-function scaleBody(id, by) {
+// about: the point that stays put, or the middle of the object's base.
+function scaleBody(id, by, about = null) {
   return run(async () => {
     endLive();
     const b = body(id);
@@ -1804,7 +2031,7 @@ function scaleBody(id, by) {
     if (!b || !(k > 0)) return;
     failText = 'This object cannot be made that size.';
     const box = meshOf(b).bbox;
-    const center = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]];
+    const center = about || [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]];
     const mesh = await op('xform', { key: b.key, steps: [{ s: { k, center } }] });
     moved(mesh, b.key, translation(...center).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(translation(-center[0], -center[1], -center[2])));
     setDoc(withBody(state.doc, id, { key: mesh.key, prim: null }));
@@ -3877,6 +4104,7 @@ function promote(pending) {
   const handle = pending.handle;
   if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
   if (handle && handle.id === 'dome-top') return domeTopGesture();
+  if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
