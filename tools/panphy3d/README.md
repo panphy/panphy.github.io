@@ -19,6 +19,10 @@ Entry point: `tools/panphy3d.html`.
   `tests/kernel.test.mjs` does, where `CDN_DIR` names a `node_modules` folder that has them, and
   is skipped without it. The pull request checks install them (versions read from the worker) and
   run it.
+- **One version for every module.** The modules import each other with the `?v=` query the page
+  loads `js/app.js` with, so a deploy never pairs a new module with an old one kept at the CDN's
+  edge. Change it everywhere at once (`tools/panphy3d.html`, every import, `sw.js`, `index.html`)
+  whenever any module changes; `tests/versions.test.mjs` checks that they agree.
 - **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
   display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
   `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
