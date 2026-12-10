@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210w';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210w';
-import { createKernelClient } from './kernel.js?v=20261210w';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210w';
-import * as G from './geom.js?v=20261210w';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210w';
-import { svgShape } from './svg.js?v=20261210w';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210w';
-import { createNumpad } from './numpad.js?v=20261210w';
-import { createTips } from './tips.js?v=20261210w';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210w';
+import { createView } from './view.js?v=20261210x';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210x';
+import { createKernelClient } from './kernel.js?v=20261210x';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210x';
+import * as G from './geom.js?v=20261210x';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210x';
+import { svgShape } from './svg.js?v=20261210x';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210x';
+import { createNumpad } from './numpad.js?v=20261210x';
+import { createTips } from './tips.js?v=20261210x';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210x';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -208,6 +208,22 @@ state.history = [state.doc];
 
 const canvas = $('scene-canvas');
 const view = createView(canvas);
+// The bed axes show only while something on the page names an axis, so its X, Y and Z can be
+// matched to the view: a panel's axis choice (Mirror, Repeat, Cut in two: span.axis; Turn; Align;
+// Section view), or a Position field being typed in. Checked once a frame after the page changes.
+const AXIS_NAMERS = 'span.axis, .turn-axes, .align-grid, #section-panel';
+let axesCheck = 0;
+function checkBedAxes() {
+  axesCheck = 0;
+  const shown = (el) => el.getClientRects().length > 0;
+  const field = document.activeElement && document.activeElement.closest('.icard');
+  const typing = Boolean(field) && field.querySelector('.icard-label')?.textContent.trim() === 'Position';
+  view.setBedAxesShown(typing || [...document.querySelectorAll(AXIS_NAMERS)].some(shown));
+}
+const queueBedAxes = () => { if (!axesCheck) axesCheck = requestAnimationFrame(checkBedAxes); };
+new MutationObserver(queueBedAxes).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+document.addEventListener('focusin', queueBedAxes);
+document.addEventListener('focusout', queueBedAxes);
 const handles = createHandles(view);
 const kernel = createKernelClient();
 const payloads = new Map(); // shape key -> display mesh

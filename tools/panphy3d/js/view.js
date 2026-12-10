@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261210w';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210w';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261210x';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210x';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -223,8 +223,14 @@ export function createView(canvas) {
 
   // The bed axes stay AXES_PX long on the screen as the view zooms, on the bed under a point near
   // the bottom left of the view (kept on the bed), with a letter at each tip; they hide where no
-  // part of the bed is there.
+  // part of the bed is there, and whenever nothing on the page names an axis (setBedAxesShown).
   const AXES_PX = 56;
+  let bedAxesShown = false;
+  function setBedAxesShown(on) {
+    if (bedAxesShown === Boolean(on)) return;
+    bedAxesShown = Boolean(on);
+    invalidate();
+  }
   const axisLabels = AXIS_DIRS.map(([name]) => {
     const label = document.createElement('span');
     label.className = 'bed-axis-label';
@@ -242,7 +248,7 @@ export function createView(canvas) {
     const edge = 24;
     const inView = ({ x, y, behind }) => !behind && x >= edge && x <= size.w - edge && y >= edge && y <= size.h - edge;
     const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
-    let at = hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
+    let at = bedAxesShown && hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
     if (at && !inView(toScreen(at))) at = null;
     bedAxes.visible = Boolean(at);
     if (!at) {
@@ -1476,7 +1482,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
