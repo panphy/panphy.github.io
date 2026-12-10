@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js';
-import { createKernelClient } from './kernel.js';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js';
-import * as G from './geom.js';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js';
-import { svgShape } from './svg.js';
-import { icon, shapeArt, alignArt, picArt } from './icons.js';
-import { createNumpad } from './numpad.js';
-import { createTips } from './tips.js';
-import { createLiveSteps, previewsDrag } from './live.js';
+import { createView } from './view.js?v=20261210t';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210t';
+import { createKernelClient } from './kernel.js?v=20261210t';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210t';
+import * as G from './geom.js?v=20261210t';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210t';
+import { svgShape } from './svg.js?v=20261210t';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210t';
+import { createNumpad } from './numpad.js?v=20261210t';
+import { createTips } from './tips.js?v=20261210t';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210t';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
