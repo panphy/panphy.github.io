@@ -380,6 +380,7 @@ export function createKernel(r, { font } = {}) {
   // height of a capital letter in millimeters, h the height of the letters.
   // font: the name of a font added with the font operation; the built-in one by default.
   function lettering({ text, size, h, font }) {
+    hasLetters(text, font);
     const solid = r.textBlueprints(text, lettersIn(font, size)).sketchOnPlane('XY').extrude(h);
     // A letter drawn as outlines that overlap or cross themselves (common in variable fonts, where
     // screens fill them anyway) cannot be a solid. The built-in font has its overlaps removed.
@@ -395,6 +396,11 @@ export function createKernel(r, { font } = {}) {
     if (!f) throw new Error('NO_FONT');
     const cap = (f.tables.os2 && f.tables.os2.sCapHeight) / f.unitsPerEm || 0.7;
     return { fontSize: size / cap, fontFamily };
+  }
+  // A letter the font does not have would be drawn as an empty box: such text is refused.
+  function hasLetters(text, family) {
+    const f = r.getFont(family ? `user:${family}` : 'default');
+    if (f && [...text].some((ch) => ch.trim() && !f.charToGlyphIndex(ch))) throw new Error('NO_GLYPH');
   }
   let fontLoad = null;
   function loadFont() {
@@ -526,6 +532,7 @@ export function createKernel(r, { font } = {}) {
 
   // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle.
   function textDrawing({ text, size, font, cx, cy, angle }) {
+    hasLetters(text, font);
     const flat = r.textBlueprints(text, lettersIn(font, size));
     const [[x0, y0], [x1, y1]] = flat.boundingBox.bounds;
     const centered = flat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);

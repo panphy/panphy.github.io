@@ -21,7 +21,9 @@ async function run(op, args) {
     const { default: opencascade } = await import(pathToFileURL(path.join(dir, 'replicad-opencascadejs/dist/replicad_single.js')).href);
     const replicad = await import(pathToFileURL(path.join(dir, 'replicad/dist/replicad.js')).href);
     replicad.setOC(await opencascade({ wasmBinary: fs.readFileSync(wasm), print() {}, printErr() {} }));
-    kernel = createKernel(replicad);
+    const fontFile = (name) => { const b = fs.readFileSync(new URL(`../fonts/${name}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+    kernel = createKernel(replicad, { font: fontFile('figtree-800-latin.ttf') });
+    await kernel.run('font', { name: 'Noto Sans HK', data: fontFile('noto-sans-hk-700-common.ttf') });
   }
   return (await kernel.run(op, args)).result;
 }
@@ -715,4 +717,11 @@ kernelTest('a gear whose bore reaches its teeth is refused', async () => {
   await assert.rejects(run('prim', { kind: 'gear', p: { teeth: 10, module: 2, h: 5, bore: 16 }, steps: [] }), /BAD_GEAR/);
   await assert.rejects(run('prim', { kind: 'worm', p: { module: 3, starts: 1, dia: 12, length: 10, bore: 0 }, steps: [] }), /BAD_GEAR/);
   await assert.rejects(run('prim', { kind: 'rack', p: { teeth: 5, module: 2, w: 5, h: 4 }, steps: [] }), /BAD_GEAR/);
+});
+
+kernelTest('Chinese text is made in Noto Sans HK, and a letter a font lacks is refused', async () => {
+  const text = (words, font) => run('prim', { kind: 'text', p: { text: words, size: 10, h: 2, font }, steps: [] });
+  // Characters whose outlines touched themselves until they were grown a little (see fonts/).
+  for (const words of ['物理實驗室', '統議飯破暖援', '卸受鬱擒齒']) assert.ok((await text(words, 'Noto Sans HK')).volume > 0, words);
+  await assert.rejects(text('物理', ''), /NO_GLYPH/);
 });

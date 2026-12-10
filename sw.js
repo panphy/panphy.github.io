@@ -1,14 +1,14 @@
-const BUILD_ID = '2026-12-10T12:31:04Z';
+const BUILD_ID = '2026-12-10T13:09:05Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
 // Large files that rarely change (Collision Lab hand tracking, about 30 MB, and
-// PanPhy3D's CAD kernel, about 24 MB). They stay in ASSETS_TO_CACHE but are
-// stored in their own cache, kept across builds, so a new build downloads them
-// only when they are missing. Change
+// PanPhy3D's CAD kernel, about 24 MB, and its Chinese font, 2 MB). They stay in
+// ASSETS_TO_CACHE but are stored in their own cache, kept across builds, so a
+// new build downloads them only when they are missing. Change
 // STABLE_CACHE_VERSION whenever any of them changes; the repository checker
 // enforces this.
-const STABLE_CACHE_VERSION = 'mediapipe-0.10.32-replicad-1.2.1-1';
+const STABLE_CACHE_VERSION = 'mediapipe-0.10.32-replicad-1.2.1-notohk-1';
 const STABLE_CACHE = `${CACHE_PREFIX}-stable-${STABLE_CACHE_VERSION}`;
 const STABLE_ASSETS = [
   '/simulations/collision/collision_assets/models/hand_landmarker.task',
@@ -20,7 +20,8 @@ const STABLE_ASSETS = [
   'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js',
   'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm',
   'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js',
-  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js'
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js',
+  '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf'
 ];
 const STABLE_ASSET_SET = new Set(STABLE_ASSETS);
 // Per-app content versions, stored in the precache so they survive worker restarts.
@@ -206,7 +207,7 @@ const ASSETS_TO_CACHE = [
   // PanPhy3D
   '/tools/panphy3d.html',
   '/tools/panphy3d/css/app.css?v=20261210d',
-  '/tools/panphy3d/js/app.js?v=20261210l',
+  '/tools/panphy3d/js/app.js?v=20261210o',
   '/tools/panphy3d/js/files.js',
   '/tools/panphy3d/js/geom.js',
   '/tools/panphy3d/js/handles.js',
@@ -224,6 +225,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphy3d/fonts/ibm-plex-mono-600-latin.ttf',
   '/tools/panphy3d/fonts/manrope-800-latin.ttf',
   '/tools/panphy3d/fonts/unbounded-700-latin.ttf',
+  '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf',
   '/tools/panphy3d/manual.html',
   '/tools/panphy3d/manual/manual.css',
   '/tools/panphy3d/manual/manual.js',
