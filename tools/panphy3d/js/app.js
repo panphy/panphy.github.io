@@ -23,14 +23,35 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-const SOLIDS = [['box', 'Box'], ['cylinder', 'Cylinder'], ['sphere', 'Sphere'], ['cone', 'Cone'], ['torus', 'Torus'], ['coil', 'Coil'], ['prism', 'Prism'], ['gears', 'Gear'], ['text', 'Text']];
-// The Gear tile opens these; any two of one module mesh.
-const GEARS = [['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
-const solidName = (kind) => [...SOLIDS, ...GEARS].find(([k]) => k === kind)[1];
+// The common solids, then the two made from your own outline or words, then the Parts menu.
+// Cylinder, Cone, Prism and Pyramid all have a Top diameter: a pyramid is a prism with a top of 0.
+const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
+  ['revolve', 'Revolve'], ['text', 'Text'], ['parts', 'Parts']];
+const FAMILY_STARTS = ['revolve', 'parts']; // a small gap above each
+// The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle;
+// gears, racks and worms of one module mesh.
+const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
+// Tiles that make a primitive of another kind: [kind, its sizes].
+const PRESETS = {
+  rod: ['coil', { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true }],
+  pyramid: ['prism', { sides: 4, dia: 20, top: 0, h: 20 }]
+};
+const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
+// What a primitive is now, for its name: a cylinder or prism with another top is a cone, a
+// pyramid or a frustum, and a coil with a solid middle a threaded rod.
+function shapeOf({ kind, p }) {
+  if (kind === 'coil') return threaded(p) ? 'rod' : 'coil';
+  if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'prism') return kind;
+  const top = p.top ?? (kind === 'cone' ? 0 : p.dia);
+  if (Math.abs(top - p.dia) < 1e-9) return kind === 'prism' ? 'prism' : 'cylinder';
+  if (top <= 0) return kind === 'prism' ? 'pyramid' : 'cone';
+  return 'frustum';
+}
 const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand'], ['revolve', 'Revolve']];
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
+const TOOL_TILES = [...DRAWS.map(([kind]) => kind), 'revolve']; // tiles that choose a drawing tool
 const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
@@ -49,9 +70,9 @@ const COUNTS = { sides: [3, 48], turns: [0.25, 100], teeth: [6, 300], starts: [1
 const WHOLE = ['sides', 'teeth', 'starts'];
 const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
-  cylinder: [['dia', 'Diameter'], ['h', 'Height']],
+  cylinder: [['dia', 'Base diameter'], ['top', 'Top diameter', '0 makes a cone, and a size other than the base a frustum'], ['h', 'Height']],
   sphere: [['dia', 'Diameter']],
-  cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
+  cone: [['dia', 'Base diameter'], ['top', 'Top diameter', 'A size other than 0 makes a frustum'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners: 0 makes a pyramid, and a size other than the base a frustum'], ['h', 'Height']],
   coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
@@ -185,7 +206,7 @@ const meshOf = (b) => payloads.get(b.key);
 const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-const kindName = (b) => (!b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(b.prim.kind));
+const kindName = (b) => (!b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
 const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
 // The drawings that are selected: one, or several picked with Select several or Shift.
 function selectedSketches() {
@@ -1446,29 +1467,32 @@ function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
   return off ? [off.x, off.y] : [cx, cy];
 }
 
-function addSolid(kind) {
-  if (kind === 'text') return addText();
+function addSolid(part) {
+  const [kind, sizes] = PRESETS[part] || [part, PRIM_DEFAULTS[part]];
   return run(async () => {
     endLive();
     setTool('select', false);
-    const p = { ...PRIM_DEFAULTS[kind] };
+    const p = { ...sizes };
     const [x, y] = landingSpot(...primHalf(kind, p));
     busyAt = [x, y, 10];
     const m = translation(x, y, 0);
     const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
-    const made = { id: newId(), name: nextName(solidName(kind)), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
+    const made = { id: newId(), name: nextName(solidName(part)), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
   });
 }
 
 // Text is made first, since its footprint depends on the words, then moved to a clear spot.
-function addText() {
-  if (state.sel.type === 'face' && state.sel.planar) return addFaceText(state.sel);
+// words: what the Text box asked for; new text starts with the last words typed there.
+let lastWords = TEXT_DEFAULT.text;
+function addText(words = lastWords) {
+  lastWords = words;
+  if (state.sel.type === 'face' && state.sel.planar) return addFaceText(state.sel, words);
   return run(async () => {
     endLive();
     setTool('select', false);
-    const p = { ...TEXT_DEFAULT, font: lastFont };
+    const p = { ...TEXT_DEFAULT, text: words, font: lastFont };
     if (!(await fontReady(p.font))) p.font = '';
     let mesh;
     try {
@@ -1610,9 +1634,10 @@ function primSize(prim, size) {
   const { kind, p } = prim;
   const same = (value) => value;
   if (size.kind === 'circle') {
-    if (kind === 'cylinder') return ['dia', (radius) => radius * 2];
-    if (kind === 'cone') return [p.top > 0 && Math.abs(size.value - p.top / 2) < Math.abs(size.value - p.dia / 2) ? 'top' : 'dia', (radius) => radius * 2];
-    return null;
+    // A round edge is the base's or the top's, whichever it matches; an unset top follows the base.
+    if (kind !== 'cylinder' && kind !== 'cone') return null;
+    const top = p.top ?? p.dia;
+    return [top > 0 && Math.abs(size.value - top / 2) < Math.abs(size.value - p.dia / 2) ? 'top' : 'dia', (radius) => radius * 2];
   }
   const along = V(size.dir).transformDirection(new THREE.Matrix4().fromArray(prim.m).invert());
   const upright = Math.abs(along.z) > 0.999;
@@ -2515,7 +2540,7 @@ function makeHole(id) {
 
 // Text drawn on a flat face, in the middle of it: pulled out it stands proud of the face, and
 // pushed in it is engraved.
-function addFaceText(s) {
+function addFaceText(s, words) {
   // Once the face is pulled, its place and its index in the mesh are those of the old face.
   if (liveValue() !== 0) return toast('Select the face again to put text on it.');
   return run(async () => {
@@ -2526,7 +2551,7 @@ function addFaceText(s) {
     failText = 'The lettering could not be made.';
     const plane = G.planeFrom(s.point, s.n);
     const border = G.faceBorder(meshOf(b), plane, s.face);
-    const profile = { kind: 'text', text: TEXT_DEFAULT.text, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: border.middle[0], cy: border.middle[1], angle: 0 };
+    const profile = { kind: 'text', text: words, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: border.middle[0], cy: border.middle[1], angle: 0 };
     let sketch = await withShown({ id: newId(), plane, profile, host: b.id });
     // Letters too wide for the face are made smaller, to reach across most of it.
     const box = G.box2d(G.rimOf(sketch));
@@ -6388,7 +6413,8 @@ function renderInspector() {
   // and so is a solid middle, which adds the clearance.
   if (s.type === 'bodies') {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
-    key += `:${s.ids.join(',')}:${prim ? prim.kind : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}:${threaded(prim.p)}` : ''}`;
+    // What the primitive now is (a cone, a frustum, a threaded rod) names the card, so a change redraws it.
+    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}`;
   }
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
@@ -6540,8 +6566,10 @@ function buildShapes() {
   $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
     const grid = h('div', { class: 'shape-grid' });
     for (const [kind, text] of items) {
-      const tile = h('button', { type: 'button', class: `part${draws ? ' part-draw' : ''}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
-      if (draws) {
+      const starts = FAMILY_STARTS.includes(kind) ? ' family-start' : '';
+      const tile = h('button', { type: 'button', class: `part${draws ? ' part-draw' : starts}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
+      // Revolve sits among the solids it makes, but chooses its board and drawing tool as these do.
+      if (TOOL_TILES.includes(kind)) {
         tile.dataset.draw = kind;
         tile.setAttribute('aria-pressed', 'false');
         tile.addEventListener('click', () => {
@@ -6554,16 +6582,25 @@ function buildShapes() {
           } else setTool(state.tool === kind ? 'select' : kind, false);
           refresh();
         });
-      } else if (kind === 'gears') {
-        // The Gear tile opens the gears in a menu beside the rail (MENUS, placeGearMenu).
-        Object.assign(tile, { id: 'btn-gears', title: 'Spur gear, rack or worm' });
+      } else if (kind === 'parts') {
+        // The Parts tile opens its menu beside the rail (MENUS, placeRailMenu); a chevron marks it.
+        Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, spur gear, rack or worm' });
         tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
-        tile.setAttribute('aria-controls', 'menu-gears');
+        tile.setAttribute('aria-controls', 'menu-parts');
+        tile.insertAdjacentHTML('beforeend', '<svg class="part-more" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>');
+        tile.classList.remove('family-start');
+        grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
+        continue;
+      } else if (kind === 'text') {
+        // The Text tile asks for the words in a box beside the rail (MENUS, placeRailMenu).
+        tile.id = 'btn-text';
+        tile.setAttribute('aria-haspopup', 'dialog');
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', 'menu-text');
         grid.append(h('div', { class: 'menu-wrap' }, tile));
         continue;
       } else {
-        if (kind === 'prism') tile.title = 'Prism, or a pyramid with a top diameter of 0';
         tile.addEventListener('click', () => addSolid(kind));
       }
       grid.append(tile);
@@ -6592,7 +6629,7 @@ function buildCube() {
   for (const [name, n, x, y] of faces) {
     // Each face is placed by where its right, down and outward directions point on the cube.
     const corner = [0, 1, 2].map((i) => (n[i] - x[i] - y[i]) * (size / 2));
-    const face = h('button', { type: 'button', class: 'cube-face', style: `transform: matrix3d(${[...x, 0, ...y, 0, ...n, 0, ...corner, 1].join(',')})` }, name);
+    const face = h('button', { type: 'button', class: `cube-face cube-${name}`, style: `transform: matrix3d(${[...x, 0, ...y, 0, ...n, 0, ...corner, 1].join(',')})` }, name);
     face.addEventListener('click', () => view.setView(name));
     cube.append(face);
   }
@@ -6729,6 +6766,8 @@ function cleanModel(data) {
       prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
       if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
       if (b.prim.kind === 'coil' && p.solid === true) prim.p.solid = true;
+      // A cylinder's or prism's top is kept once it is set.
+      if ((b.prim.kind === 'cylinder' || b.prim.kind === 'prism') && isNumber(p.top) && p.top >= 0) prim.p.top = p.top;
       if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
     }
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
@@ -6859,12 +6898,13 @@ function exportModel(kind) {
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
-  ['btn-settings', 'menu-settings'], ['btn-gears', 'menu-gears']];
+  ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
+const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
 // Returns whether a menu was open. keep: whether a menu stays open, given its element.
-// Beside the Gear tile, its middle level with the tile's, kept on the screen.
-function placeGearMenu() {
-  const tile = $('btn-gears').getBoundingClientRect();
-  const menu = $('menu-gears');
+// Beside its rail tile, its middle level with the tile's, kept on the screen.
+function placeRailMenu(id) {
+  const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
+  const menu = $(id);
   const top = tile.top + tile.height / 2 - menu.offsetHeight / 2;
   menu.style.left = `${tile.right + 10}px`;
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
@@ -6888,7 +6928,7 @@ const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid, .turn
 
 function wireMenus() {
   const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
-    'menu-settings': () => drawSettingsPanel() };
+    'menu-settings': () => drawSettingsPanel(), 'menu-text': () => { $('text-words').value = lastWords; } };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {
       const open = $(menu).hidden;
@@ -6896,25 +6936,44 @@ function wireMenus() {
       if (open && fill[menu]) fill[menu]();
       $(menu).hidden = !open;
       $(button).setAttribute('aria-expanded', String(open));
-      if (open && menu === 'menu-gears') placeGearMenu();
+      if (open && RAIL_MENUS[menu]) placeRailMenu(menu);
+      if (open && menu === 'menu-text') $('text-words').select();
     });
   }
-  // The gears' menu lies over the stage, beside the Gear tile, since the rail scrolls and clips.
-  for (const [gear, name] of GEARS) {
-    const choice = h('button', { type: 'button', role: 'menuitem', class: 'part', html: `${shapeArt(gear)}<span class="part-name">${name}</span>` });
+  // The Parts menu lies over the stage, beside its tile, since the rail scrolls and clips.
+  for (const [part, name] of PARTS) {
+    const choice = h('button', { type: 'button', role: 'menuitem', class: 'part', 'data-part': part, html: `${shapeArt(part)}<span class="part-name">${name}</span>` });
     choice.addEventListener('click', () => {
       closeMenus();
-      addSolid(gear);
+      addSolid(part);
     });
-    $('menu-gears').append(choice);
+    $('menu-parts').append(choice);
   }
-  // It follows the tile as the rail scrolls or the window changes, and closes once the tile is out of sight.
+  // The Text box: one line for the words, added with its button or Enter.
+  const words = h('input', { id: 'text-words', type: 'text', class: 'text-entry-input', 'aria-label': 'Words', maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const addWords = () => {
+    const text = words.value.trim();
+    if (!text) return;
+    closeMenus();
+    addText(text);
+  };
+  words.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') event.stopPropagation();
+    // Kept from the Text tile, which takes the focus back and would open the box again.
+    if (event.key === 'Enter') { event.preventDefault(); addWords(); }
+  });
+  const ok = h('button', { type: 'button', class: 'text-entry-ok', 'aria-label': 'Add text', title: 'Add text', html: icon('check') });
+  ok.addEventListener('click', addWords);
+  $('menu-text').append(words, ok);
+  // Each follows its tile as the rail scrolls or the window changes, and closes once the tile is out of sight.
   const follow = () => {
-    if ($('menu-gears').hidden) return;
-    const tile = $('btn-gears').getBoundingClientRect();
-    const list = $('shape-list').getBoundingClientRect();
-    if (tile.bottom < list.top || tile.top > list.bottom) closeMenus((menu) => menu.id !== 'menu-gears');
-    else placeGearMenu();
+    for (const id of Object.keys(RAIL_MENUS)) {
+      if ($(id).hidden) continue;
+      const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
+      const list = $('shape-list').getBoundingClientRect();
+      if (tile.bottom < list.top || tile.top > list.bottom) closeMenus((menu) => menu.id !== id);
+      else placeRailMenu(id);
+    }
   };
   $('shape-list').addEventListener('scroll', follow, { passive: true });
   window.addEventListener('resize', follow);
@@ -6929,7 +6988,7 @@ function wireMenus() {
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
-    if (!inside('.menu-wrap, #menu-gears')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
+    if (!inside('.menu-wrap, #menu-parts, #menu-text')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
     if (!inside('#numpad, #dims, #dists')) numpad.close();
   });
   $('menu-file').addEventListener('click', (event) => {

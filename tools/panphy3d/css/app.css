@@ -121,7 +121,7 @@ button, input, select { font: inherit; color: inherit; }
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
 .menu-panel .seg { margin: 4px 0; }
 .menu-panel .icard-label:not(:first-child) { margin-top: 10px; }
-.btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.88rem; cursor: pointer; }
+.btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
 .btn-primary:hover { filter: brightness(1.06); }
 #menu-export { min-width: 250px; }
 
@@ -160,12 +160,13 @@ button, input, select { font: inherit; color: inherit; }
 .more-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .shape-group h3 { margin: 10px 0 6px; text-align: center; }
 .shape-grid { display: grid; gap: 6px; }
+.shape-grid > .family-start { margin-top: 8px; }
 .part {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 2px 4px; min-height: 56px; width: 100%;
-  border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; user-select: none; -webkit-user-select: none;
+  border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; user-select: none; -webkit-user-select: none;
   transition: border-color 0.12s, background-color 0.12s;
 }
-.part:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); }
+.part:hover:not(:disabled) { background: var(--surface-3); }
 .part[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .part:disabled { opacity: 0.45; cursor: default; }
 /* Each group of tiles draws in its own color: violet for Draw (the sketch color), teal for Solids. */
@@ -178,12 +179,24 @@ button, input, select { font: inherit; color: inherit; }
 .part .s-coil-back { stroke: color-mix(in srgb, var(--group) 45%, var(--surface-2)); stroke-width: 3.4; }
 .part .s-coil-edge { stroke-width: 4.2; }
 .part .s-coil-tube { stroke: color-mix(in srgb, var(--group) 30%, var(--surface-2)); stroke-width: 1.3; }
-/* The Gear tile opens its menu of gears beside the rail (placeGearMenu). */
+/* The Parts and Text tiles open beside the rail (placeRailMenu): the Parts menu has springs and rods
+   on one row and gears on the next, and a chevron marks its tile. */
+.part { position: relative; }
 .part[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
-.menu.gear-menu { position: fixed; right: auto; z-index: 60; }
-.menu.gear-menu > button.part { display: flex; width: 88px; min-height: 72px; padding: 6px 2px 5px; text-align: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.menu.gear-menu > button.part .part-name { margin: 0; font-size: 0.7rem; color: var(--ink); }
-.menu.gear-menu > button.part:hover, .menu.gear-menu > button.part:focus-visible { border-color: var(--line-strong); background: var(--accent-soft); }
+.part svg.part-more { position: absolute; right: 3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; stroke: var(--ink-3); stroke-width: 2.4; }
+.menu.parts-menu, .menu.text-entry { position: fixed; right: auto; z-index: 60; }
+.menu.parts-menu > button.part { display: flex; width: 88px; min-height: 72px; padding: 6px 2px 5px; text-align: center; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); }
+.menu.parts-menu > button.part[data-part="gear"] { grid-column: 1; }
+.menu.parts-menu > button.part .part-name { margin: 0; font-size: 0.7rem; color: var(--ink); }
+.menu.parts-menu > button.part:hover, .menu.parts-menu > button.part:focus-visible { background: var(--surface-3); }
+/* The Text box: the number pad's display and Apply key, for words. */
+.menu.text-entry { display: flex; align-items: center; gap: 6px; width: 260px; min-width: 0; padding: 8px; }
+.menu.text-entry[hidden] { display: none; }
+.text-entry-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 1rem; }
+.text-entry-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
+.menu > button.text-entry-ok { display: grid; place-items: center; width: 48px; min-height: 48px; height: 48px; flex: none; padding: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
+.menu > button.text-entry-ok:hover { background: var(--accent); filter: brightness(1.06); }
+.text-entry-ok .icon { width: 22px; height: 22px; stroke-width: 2.4; }
 .part-name { font-size: 0.7rem; font-weight: 650; text-align: center; line-height: 1.15; color: var(--ink); }
 
 /* ---------- Stage ---------- */
@@ -266,7 +279,7 @@ button, input, select { font: inherit; color: inherit; }
 .dim-value { font-family: var(--font-mono); font-size: 0.92rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .dim-unit { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-3); }
 
-.numpad { position: absolute; left: 0; top: 0; z-index: 7; width: 232px; padding: 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); outline: none; }
+.numpad { position: absolute; left: 0; top: 0; z-index: 7; width: 232px; padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); outline: none; }
 .numpad-display { display: flex; align-items: center; gap: 6px; min-height: 48px; margin-bottom: 8px; padding: 2px 2px 2px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); }
 .numpad.is-invalid .numpad-display { border-color: var(--danger); background: var(--danger-soft); }
 .numpad.is-invalid .numpad-name { color: var(--danger); white-space: nowrap; }
@@ -275,7 +288,7 @@ button, input, select { font: inherit; color: inherit; }
 /* The value as it was, which the first digit replaces: marked like selected text. */
 .numpad-value.is-fresh { background: var(--accent-soft); }
 .numpad-unit { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-3); }
-.numpad-close { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.numpad-close { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; }
 .numpad-close:hover { background: var(--surface-3); color: var(--ink); }
 .numpad-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .numpad-keys button {
@@ -298,6 +311,13 @@ button, input, select { font: inherit; color: inherit; }
   font: 700 0.5rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
 .cube-face:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* The three edges that meet at the front, right, bottom corner run along X, Y and Z, in the
+   colors of the move arrows (AXIS_COLORS in js/handles.js). */
+.viewcube { --cube-x: #E5484D; --cube-y: #2FA36B; --cube-z: #3B82F6; }
+.cube-front { border-bottom: 2px solid var(--cube-x); border-right: 2px solid var(--cube-z); }
+.cube-right { border-bottom: 2px solid var(--cube-y); border-left: 2px solid var(--cube-z); }
+.cube-bottom { border-top: 2px solid var(--cube-x); border-right: 2px solid var(--cube-y); }
+.cube-face:hover { border-color: var(--accent); }
 .cube-face::before { content: ''; position: absolute; inset: -4px; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .cube-home + .cube-home { margin-top: 4px; }
@@ -369,11 +389,11 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 }
 .insp-title:hover { border-color: var(--line-strong); }
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
-.text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
+.text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px) 1px 54px; gap: 4px; align-items: center; justify-content: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
-.align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
+.align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 .align-btn:hover { background: var(--surface-3); }
 .align-btn .align-art { display: block; width: 44px; height: 44px; }
 .align-art { --a3-edge: rgba(11, 13, 20, 0.55); --a3-g-t: #E9ECF2; --a3-g-f: #C9CED9; --a3-g-s: #A9B0BF; --a3-a-t: #8FB5F2; --a3-a-f: #3A7BE3; --a3-a-s: #1C58BE; }
@@ -392,7 +412,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .pic-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
 .pic-tile, .menu > button.pic-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 5px 2px 4px;
-  border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); text-align: center;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); text-align: center;
   font-size: 0.7rem; font-weight: 650; line-height: 1.15; cursor: pointer;
 }
 .pic-tile:hover, .menu > button.pic-tile:hover { background: var(--surface-3); }
@@ -437,11 +457,12 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.issue { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
+/* An object's name stays whole on one line; what is wrong with it goes underneath. */
+.issue { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 8px; width: 100%; min-height: 40px; padding: 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
 .issue:hover { background: var(--surface-3); }
 .issue[aria-pressed="true"] { background: var(--accent-soft); }
-.issue-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.issue-text { flex: none; color: var(--danger); font-weight: 600; }
+.issue-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.issue-text { grid-column: 2; color: var(--danger); font-size: 0.76rem; font-weight: 600; }
 .icard[hidden] { display: none; }
 
 .field { padding: 7px 0; }
@@ -449,12 +470,12 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .field-row > label { min-width: 0; font-size: 0.86rem; font-weight: 600; line-height: 1.25; color: var(--ink); }
 .num { flex: 0 0 128px; display: flex; align-items: center; position: relative; }
-.num input { width: 100%; min-height: 40px; padding: 6px 40px 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.num input { width: 100%; min-height: 44px; padding: 6px 40px 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .num input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .num input[aria-invalid="true"] { border-color: var(--danger); }
 .field-stack-label { display: block; margin-bottom: 6px; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
 .bed-select {
-  width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2);
+  width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2);
   font-size: 0.86rem; text-overflow: ellipsis; cursor: pointer;
 }
 .bed-select:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
@@ -510,8 +531,9 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .mini-tool:disabled { opacity: 0.4; cursor: default; }
 .mini-tool.danger, .mini-tool.danger .icon { color: var(--danger); }
 .mini-tool.danger:hover { background: var(--danger-soft); }
-.btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 42px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: 0.84rem; cursor: pointer; }
-.btn-secondary:hover { border-color: var(--accent); background: var(--surface-3); }
+/* The secondary button, as a dialog's Cancel is too. */
+.btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
+.btn-secondary:hover { background: var(--surface-3); }
 .btn-secondary .axis { font-family: var(--font-mono); font-weight: 700; }
 .field + .btn-secondary { margin-top: 8px; }
 .multi-list { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 2px; }
@@ -539,8 +561,8 @@ button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; u
 .confirm-skip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.88rem; cursor: pointer; }
 .confirm-skip input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.confirm-actions button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 650; font-size: 0.88rem; cursor: pointer; }
-.confirm-cancel { border: 1px solid var(--line-strong); background: var(--surface); }
+.confirm-actions button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 650; font-size: 0.86rem; cursor: pointer; }
+.confirm-cancel { border: 1px solid var(--line-strong); background: var(--surface-2); }
 .confirm-cancel:hover { background: var(--surface-3); }
 .confirm-go { border: 1px solid var(--p3-new); background: var(--p3-new); color: var(--surface); }
 .confirm-go:hover { filter: brightness(1.08); }

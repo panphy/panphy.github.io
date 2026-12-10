@@ -85,13 +85,8 @@ export function createKernel(r, { font } = {}) {
     swept = null;
     switch (kind) {
       case 'box': return r.makeBaseBox(p.w, p.d, p.h);
-      case 'cylinder': return r.makeCylinder(p.dia / 2, p.h);
+      case 'cylinder': case 'cone': return taperedOf(p);
       case 'sphere': return r.makeSphere(p.dia / 2).translateZ(p.dia / 2);
-      case 'cone': {
-        const pen = r.draw([0, 0]).lineTo([p.dia / 2, 0]);
-        if (p.top > 0) pen.lineTo([p.top / 2, p.h]);
-        return pen.lineTo([0, p.h]).close().sketchOnPlane('XZ').revolve([0, 0, 1]);
-      }
       case 'torus':
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return prismOf(p);
@@ -104,6 +99,16 @@ export function createKernel(r, { font } = {}) {
       case 'worm': return worm(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // A round base across dia and a top across top (dia when it is unset): a cylinder, a cone with
+  // a top of 0, or a frustum between.
+  function taperedOf(p) {
+    const top = p.top ?? p.dia;
+    if (Math.abs(top - p.dia) < 1e-9) return r.makeCylinder(p.dia / 2, p.h);
+    const pen = r.draw([0, 0]).lineTo([p.dia / 2, 0]);
+    if (top > 0) pen.lineTo([top / 2, p.h]);
+    return pen.lineTo([0, p.h]).close().sketchOnPlane('XZ').revolve([0, 0, 1]);
   }
 
   // A regular polygon base, sides across dia's circle, and a top of the same polygon across top

@@ -46,6 +46,19 @@ kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async (
   close((await prism({ sides: 4, dia: 20, top: 10, h: 10 })).volume, (10 / 3) * (200 + 50 + 100));
 });
 
+kernelTest('a cylinder or cone with a top diameter becomes a cone, a frustum or a cylinder', async () => {
+  const round = (kind, p) => run('prim', { kind, p, steps: [] });
+  const tube = 100 * Math.PI * 10;
+  close((await round('cylinder', { dia: 20, h: 10 })).volume, tube, 1e-2);
+  close((await round('cylinder', { dia: 20, top: 20, h: 10 })).volume, tube, 1e-2);
+  close((await round('cylinder', { dia: 20, top: 0, h: 10 })).volume, tube / 3, 1e-2);
+  // A frustum: πh/3 (R² + Rr + r²).
+  const frustum = (Math.PI * 10 / 3) * (100 + 50 + 25);
+  close((await round('cylinder', { dia: 20, top: 10, h: 10 })).volume, frustum, 1e-2);
+  close((await round('cone', { dia: 20, top: 10, h: 10 })).volume, frustum, 1e-2);
+  close((await round('cone', { dia: 20, top: 20, h: 10 })).volume, tube, 1e-2);
+});
+
 kernelTest('combined drawings are pulled into one solid', async () => {
   const plate = combo('subtract', rect(0, 0, 40, 20), circle(-10, 0, 3), circle(10, 0, 3));
   const { parts } = await run('outline', { profile: plate });
