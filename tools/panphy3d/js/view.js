@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261210u';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210u';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261210v';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210v';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -204,11 +204,8 @@ export function createView(canvas) {
 
   // The bed axes stay AXES_PX long on the screen as the view zooms, on the bed under a point near
   // the bottom left of the view (kept on the bed), with a letter at each tip; they hide where no
-  // part of the bed is there. An axis pointing within END_ON of straight at the viewer or away is
-  // hidden: seen end on it would be a dot, but so far from the middle of a perspective view it is
-  // drawn as a line leaning out to the corner, as Z in the top view.
+  // part of the bed is there.
   const AXES_PX = 56;
-  const END_ON = Math.cos((15 * Math.PI) / 180);
   const axisLabels = AXIS_DIRS.map(([name]) => {
     const label = document.createElement('span');
     label.className = 'bed-axis-label';
@@ -236,13 +233,9 @@ export function createView(canvas) {
     const scale = AXES_PX * wpp(at);
     bedAxes.position.copy(at);
     bedAxes.scale.setScalar(scale);
-    const toEye = new THREE.Vector3().subVectors(camera.position, at).normalize();
     AXIS_DIRS.forEach(([, d], i) => {
       const label = axisLabels[i];
-      const endOn = Math.abs(toEye.dot(new THREE.Vector3(...d))) > END_ON;
-      bedAxes.children[i].visible = !endOn;
-      label.hidden = endOn;
-      if (endOn) return;
+      label.hidden = false;
       const tip = toScreen(at.clone().add(new THREE.Vector3(...d).multiplyScalar(scale * 1.25)));
       label.style.left = `${canvas.offsetLeft + tip.x}px`;
       label.style.top = `${canvas.offsetTop + tip.y}px`;
