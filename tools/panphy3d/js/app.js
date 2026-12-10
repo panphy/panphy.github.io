@@ -160,6 +160,7 @@ const MESSAGES = {
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
   NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
+  NO_GLYPH: 'This font does not have every letter of these words. Choose another font: Noto Sans HK has Chinese.',
   BAD_STEP: 'That file could not be read as a STEP file.',
   TOO_MANY: 'That file has more than 200 parts.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
@@ -1783,9 +1784,10 @@ function addText(words = lastWords) {
     if (!(await fontReady(p.font))) p.font = '';
     let mesh;
     try {
-      mesh = await op('prim', { kind: 'text', p, steps: [] });
+      mesh = await textOp(p, (q) => op('prim', { kind: 'text', p: q, steps: [] }));
     } catch (error) {
       if (error.message === 'BAD_TEXT') return toast('Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.');
+      if (error.message === 'NO_GLYPH') return toast(MESSAGES.NO_GLYPH);
       return toast('The lettering could not be loaded. Check the connection and try again.');
     }
     const box = mesh.bbox;
@@ -1914,7 +1916,8 @@ function setPrim(id, name, value, edge = null) {
     }
     let mesh;
     try {
-      mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
+      const make = (q) => op('prim', { kind: b.prim.kind, p: q, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
+      mesh = await (b.prim.kind === 'text' ? textOp(p, make) : make(p));
     } catch (error) {
       if (b.prim.kind === 'loft') {
         toast((error.message !== 'FAILED' && MESSAGES[error.message]) || 'This loft cannot be made that size.');
@@ -1923,6 +1926,7 @@ function setPrim(id, name, value, edge = null) {
       if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
       const missing = b.prim.kind === 'text' && !fontKnown(p.font);
       toast(missing ? `Add the font ${p.font} to change this text.`
+        : error.message === 'NO_GLYPH' ? MESSAGES.NO_GLYPH
         : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
           : 'That angle cannot be made from this outline.');
       return renderInspector();
@@ -2856,7 +2860,8 @@ function addFaceText(s, words) {
     const plane = G.planeFrom(s.point, s.n);
     const border = G.faceBorder(meshOf(b), plane, s.face);
     const profile = { kind: 'text', text: words, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: border.middle[0], cy: border.middle[1], angle: 0 };
-    let sketch = await withShown({ id: newId(), plane, profile, host: b.id });
+    const id = newId();
+    let sketch = await textOp(profile, (q) => withShown({ id, plane, profile: q, host: b.id }));
     // Letters too wide for the face are made smaller, to reach across most of it.
     const box = G.box2d(G.rimOf(sketch));
     const room = 0.8 * (border.box[2] - border.box[0]);
@@ -5211,11 +5216,14 @@ function textField({ label: text, get, set, max = TEXT_MAX, title, disabled }) {
 // Fonts for text: the built-in ones, those added, and a way to add another. Figtree is the
 // kernel's own; the other built-in fonts are fetched the first time they are used. All are the
 // site's OFL fonts as static TTFs with overlapping outlines removed (see fonts/).
+const CJK_FONT = 'Noto Sans HK';
 const BUILT_IN_FONTS = [
   ['', 'Figtree', null],
   ['IBM Plex Mono', 'IBM Plex Mono', 'ibm-plex-mono-600-latin.ttf'],
   ['Manrope', 'Manrope', 'manrope-800-latin.ttf'],
-  ['Unbounded', 'Unbounded', 'unbounded-700-latin.ttf']
+  ['Unbounded', 'Unbounded', 'unbounded-700-latin.ttf'],
+  // Chinese: the common Traditional characters (Big5 level 1), about 2 MB (see fonts/).
+  [CJK_FONT, 'Noto Sans HK (中文)', 'noto-sans-hk-700-common.ttf']
 ];
 const fonts = []; // names of the fonts added, in the order they were added
 const builtInLoads = new Map(); // name -> promise of whether the kernel has it
@@ -5238,6 +5246,18 @@ function fontReady(name) {
       }));
   }
   return builtInLoads.get(name);
+}
+
+// Makes text with make(p). Words with a character the font lacks (typed in Chinese, say) are
+// made in the Chinese font instead, p.font changed to it, when that has them all.
+async function textOp(p, make) {
+  try {
+    return await make(p);
+  } catch (error) {
+    if (error.message !== 'NO_GLYPH' || p.font === CJK_FONT || !(await fontReady(CJK_FONT))) throw error;
+    p.font = CJK_FONT;
+    return make(p);
+  }
 }
 
 // target: what a font added from the menu is for, { body: id } or { sketch: id }.

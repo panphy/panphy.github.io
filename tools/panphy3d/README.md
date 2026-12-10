@@ -85,7 +85,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
-| `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700 |
+| `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700, and Noto Sans HK 700 for Chinese |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
 ## Not obvious
@@ -150,7 +150,13 @@ Entry point: `tools/panphy3d.html`.
   subsets of the site's own OFL fonts as static TTFs with their overlaps removed: fontTools'
   `instantiateVariableFont(..., overlap=OverlapMode.REMOVE)` for variable ones, `removeOverlaps`
   for static ones (both need skia-pathops). Figtree is the kernel's own; the others are fetched
-  the first time they are used (`fontReady`).
+  the first time they are used (`fontReady`). Noto Sans HK is Google's variable font at weight
+  700 with its overlaps removed, cut to the common Traditional characters (Big5 level 1, about
+  2 MB). Overlap removal leaves some outlines touching themselves at a point or along an edge,
+  which the kernel cannot make solid: each such glyph is grown by 1 font unit all round
+  (unioned with its outline stroked 2 units wide) until it can, so every character is checked
+  by building it. Text with a character its font lacks is refused (`NO_GLYPH`) instead of
+  showing an empty box.
 - A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
