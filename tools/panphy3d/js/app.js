@@ -1157,11 +1157,12 @@ function cornerKnobs(center) {
 // Dragging a corner knob scales the object evenly about the bottom corner across from it, which
 // stays put, in Snap steps of its largest size, or of its module or pitch (snapSize). A primitive
 // keeps its own sizes, each grown by the same factor; any other solid is scaled as a whole. The
-// gears that mesh with a gear grow with it, and move with it, so they still mesh.
+// gears that mesh with a gear, and a threaded rod and the holes it is in, grow with it, and move
+// with it, so they still fit.
 function cornerGesture(handle) {
   const b = soleBody();
   if (!b) return idleGesture();
-  const ids = b.prim && GEAR_KINDS.includes(b.prim.kind) && gearsLinked ? meshingSet(b).map((g) => g.id) : [b.id];
+  const ids = b.prim && fitKind(b.prim) && fitsLinked ? fittingSet(b).map((g) => g.id) : [b.id];
   const snaps = b.prim && snapSize(b.prim);
   const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -1195,7 +1196,7 @@ function cornerGesture(handle) {
       } else if (state.snap > 0) f = Math.max(state.snap, G.snapTo(largest * f, state.snap)) / largest;
       k = f;
       showPreview(ids, about(k));
-      const text = snaps ? `${snaps[1]} ${G.fmt(b.prim.p[snaps[0]] * k)} mm${ids.length > 1 ? ` · ${ids.length} gears` : ''}`
+      const text = snaps ? `${snaps[1]} ${G.fmt(b.prim.p[snaps[0]] * k)} mm${ids.length > 1 ? ` · ${ids.length} ${fitKind(b.prim) === 'gear' ? 'gears' : 'parts'}` : ''}`
         : sizes3.map((v) => G.fmt(v * k, 1)).join(' × ') + ' mm';
       setLabel(text, () => ({ x: pos.x, y: pos.y - 40 }));
       updateHandles();
@@ -1237,17 +1238,31 @@ function scaleFromCorner(ids, k, anchor) {
   }).finally(endPreview);
 }
 
-// The gears, racks and worms that mesh with b, b first, and those that mesh with them in turn:
-// of its module, with boxes that overlap, since meshed teeth reach into each other's boxes.
-let gearsLinked = true;
-function meshingSet(b) {
+// Parts that fit others: 'gear' for gears, racks and worms, 'rod' and 'hole' for threads.
+function fitKind(prim) {
+  if (GEAR_KINDS.includes(prim.kind)) return 'gear';
+  if (prim.kind === 'coil' && threaded(prim.p)) return 'rod';
+  return prim.kind === 'tapped' ? 'hole' : null;
+}
+// Whether two parts fit: gears of one module, or a threaded rod and a hole of its thread.
+function fits(a, b) {
+  const same = (x, y) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x));
+  const [ka, kb] = [fitKind(a), fitKind(b)];
+  if (ka === 'gear' && kb === 'gear') return same(a.p.module, b.p.module);
+  const [rod, hole] = ka === 'rod' && kb === 'hole' ? [a, b] : ka === 'hole' && kb === 'rod' ? [b, a] : [];
+  return Boolean(rod) && same(rod.p.dia, hole.p.thread) && same(rod.p.wire, hole.p.wire) && same(rod.p.pitch, hole.p.pitch);
+}
+// The parts that fit b, b first, and those that fit them in turn: their boxes overlap, since
+// meshed teeth reach into each other's boxes and a rod runs into its hole.
+let fitsLinked = true;
+function fittingSet(b) {
   const found = [b];
   const overlap = (p, q) => [0, 1, 2].every((i) => Math.min(p[i + 3], q[i + 3]) - Math.max(p[i], q[i]) > 1e-3);
   for (let i = 0; i < found.length; i++) {
     const box = meshOf(found[i]).bbox;
     for (const other of state.doc.bodies) {
-      if (found.includes(other) || !other.prim || !GEAR_KINDS.includes(other.prim.kind)) continue;
-      if (Math.abs(other.prim.p.module - b.prim.p.module) < 1e-9 && overlap(box, meshOf(other).bbox)) found.push(other);
+      if (found.includes(other) || !other.prim || !fitKind(other.prim)) continue;
+      if (fits(found[i].prim, other.prim) && overlap(box, meshOf(other).bbox)) found.push(other);
     }
   }
   return found;
@@ -6091,6 +6106,61 @@ function coilFigure(get, lit) {
   return { svg, redraw };
 }
 
+// A threaded hole cut through its axis, to its own proportions, with the size each field sets
+// marked as on a coil's figure: the outer diameter above, the height on the left, the pitch on
+// the right, the thread width beside one groove and the thread diameter below. Each wall is the
+// block out to where the rod grown by the clearance reaches (threadedRod in kernel-core.js), and
+// the two walls are half a pitch apart in height.
+function holeFigure(get, lit) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'coil-fig');
+  svg.setAttribute('aria-hidden', 'true');
+  const W = 252, H = 168, L = 30, R = 42, T = 20, B = 24;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const redraw = () => {
+    const p = get();
+    const clear = p.clear || 0;
+    const core = p.thread / 2 - p.wire / 2 + clear;
+    const tooth = p.wire / 2 + clear * (Math.SQRT2 - 1);
+    const reach = (z) => {
+      const along = ((z % p.pitch) + p.pitch) % p.pitch;
+      return core + Math.max(0, tooth - Math.min(along, p.pitch - along));
+    };
+    const s = Math.min((W - L - R) / p.dia, (H - T - B) / p.h);
+    const cx = L + (W - L - R) / 2;
+    const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
+    // The groove's corners, between the flat lands, so the outline is exact.
+    const zs = [0, p.h];
+    for (let k = -1; k * p.pitch <= p.h + p.pitch; k++) for (const u of [-tooth, 0, tooth]) zs.push(k * p.pitch + u, k * p.pitch + p.pitch / 2 + u);
+    const heights = [...new Set(zs.filter((z) => z >= 0 && z <= p.h).map((z) => +z.toFixed(6)))].sort((a, b) => a - b);
+    const wall = (side, shift) => `<polygon class="core" points="${[[p.dia / 2, 0], ...heights.map((z) => [reach(z + shift), z]), [p.dia / 2, p.h]]
+      .map(([r, z]) => `${X(side * r)},${Y(z)}`).join(' ')}"/>`;
+    const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
+    const [left, right, top, bottom] = [X(-p.dia / 2), X(p.dia / 2), Y(p.h), Y(0)];
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V6M${right} ${top - 2}V6"/>`
+      + `<path class="dim" d="M${left} 9H${right}M${left + 4} 6L${left} 9l4 3M${right - 4} 6L${right} 9l-4 3"/>${text(cx, 6, p.dia, ' text-anchor="middle"')}`);
+    const height = mark('h', `<path class="dim" d="M12 ${bottom}V${top}M9 ${bottom}h6M9 ${top}h6"/>`
+      + text(0, 0, p.h, ` text-anchor="middle" transform="translate(8 ${(bottom + top) / 2}) rotate(-90)"`));
+    // The pitch from one groove's middle to the next, on the right wall, where its grooves are.
+    const first = Math.min(p.pitch, Math.max(0, p.h - p.pitch));
+    const [z1, z2, xp, xg] = [Y(first), Y(first + p.pitch), right + 12, X(core + tooth)];
+    const pitch = mark('pitch', `<path class="ext" d="M${xg} ${z1}H${xp + 3}M${xg} ${z2}H${xp + 3}"/><path class="dim" d="M${xp} ${z1}V${z2}"/>`
+      + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
+    // The left wall's grooves are half a pitch from the right's: the width across one of them.
+    const zw = first + p.pitch / 2 <= p.h ? first + p.pitch / 2 : first - p.pitch / 2;
+    const [w1, w2, xw] = [Y(zw - p.wire / 2), Y(zw + p.wire / 2), X(-core) + 6];
+    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    // The thread diameter: across the rod's thread, which the grooves clear by the clearance.
+    const [t1, t2, yt] = [X(-p.thread / 2), X(p.thread / 2), H - 9];
+    const thread = mark('thread', `<path class="ext" d="M${t1} ${bottom + 2}V${yt + 3}M${t2} ${bottom + 2}V${yt + 3}"/>`
+      + `<path class="dim" d="M${t1} ${yt}H${t2}M${t1 + 4} ${yt - 3}L${t1} ${yt}l4 3M${t2 - 4} ${yt - 3}L${t2} ${yt}l-4 3"/>${text(cx, H - 1, p.thread, ' text-anchor="middle"')}`);
+    svg.innerHTML = `${wall(1, 0)}${wall(-1, p.pitch / 2)}<path class="axis" d="M${cx} ${top - 4}V${bottom + 4}"/>${dia}${height}${pitch}${wire}${thread}`;
+  };
+  redraw();
+  return { svg, redraw };
+}
+
 function card(title, ...children) {
   return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
 }
@@ -6200,12 +6270,16 @@ function bodyCards(id) {
     let wireShape = null;
     let lit = '';
     const light = (name, field) => {
-      if (!coil) return field;
+      if (!figure) return field;
       const input = field.querySelector('input');
       input.addEventListener('focus', () => { lit = name; figure.redraw(); field.classList.add('lit'); });
       input.addEventListener('blur', () => { if (lit === name) lit = ''; figure.redraw(); field.classList.remove('lit'); });
       return field;
     };
+    if (b.prim.kind === 'tapped') {
+      figure = holeFigure(() => get().prim.p, () => lit);
+      syncs.push(figure.redraw);
+    }
     if (coil) {
       figure = coilFigure(() => get().prim.p, () => lit);
       syncs.push(figure.redraw);
@@ -6234,18 +6308,22 @@ function bodyCards(id) {
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
     }))), length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
-    // A gear that meshes with others has a link for scaling them with it by a corner knob.
-    if (GEAR_KINDS.includes(b.prim.kind)) {
-      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': 'Link meshing gears' });
+    // A gear that meshes with others, or a threaded rod in a hole, has a link for scaling them
+    // with it by a corner knob.
+    const fitting = fitKind(b.prim);
+    if (fitting) {
+      const gears = fitting === 'gear';
+      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': gears ? 'Link meshing gears' : 'Link threaded parts' });
       const sync = () => {
         const b2 = get();
-        button.hidden = !b2 || meshingSet(b2).length < 2;
-        button.innerHTML = icon(gearsLinked ? 'link' : 'unlink');
-        button.setAttribute('aria-pressed', String(gearsLinked));
-        button.title = gearsLinked ? 'Meshing gears linked: a corner knob scales the gears this one meshes with too' : 'Meshing gears unlinked: a corner knob scales this one only';
+        button.hidden = !b2 || fittingSet(b2).length < 2;
+        button.innerHTML = icon(fitsLinked ? 'link' : 'unlink');
+        button.setAttribute('aria-pressed', String(fitsLinked));
+        button.title = fitsLinked ? `${gears ? 'Meshing gears' : 'Threaded parts'} linked: a corner knob scales the ${gears ? 'gears this one meshes with' : 'rod and holes that fit this one'} too`
+          : `${gears ? 'Meshing gears' : 'Threaded parts'} unlinked: a corner knob scales this one only`;
       };
       button.addEventListener('click', () => {
-        gearsLinked = !gearsLinked;
+        fitsLinked = !fitsLinked;
         sync();
       });
       syncs.push(sync);
