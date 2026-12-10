@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261210t';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210t';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261210u';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261210u';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -43,12 +43,15 @@ export function createView(canvas) {
   camera.add(sun, sun.target);
 
   const bedRoot = new THREE.Group();
-  const bedAxes = new THREE.Group(); // X, Y and Z, AXES_PX long on the screen: see placeBedAxes
+  // X, Y and Z, AXES_PX long on the screen (see placeBedAxes): drawn over the model, as their
+  // letters are, since they show directions on the screen rather than a place on the bed.
+  const bedAxes = new THREE.Group();
   const boardRoot = new THREE.Group();
   const bodyRoot = new THREE.Group();
   const sketchRoot = new THREE.Group();
   const markRoot = new THREE.Group();
-  scene.add(bedRoot, bedAxes, boardRoot, bodyRoot, sketchRoot, markRoot);
+  scene.add(bedRoot, boardRoot, bodyRoot, sketchRoot, markRoot);
+  overlay.add(bedAxes);
 
   const size = { w: 1, h: 1 };
   const cam = { target: new THREE.Vector3(0, 0, 8), yaw: HOME.yaw, pitch: HOME.pitch, dist: 420 };
