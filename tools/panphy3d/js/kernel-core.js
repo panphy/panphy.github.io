@@ -2187,11 +2187,17 @@ export function createKernel(r, { font } = {}) {
       return emit(sound(turn(out, back)));
     },
 
-    // Round (or chamfer) the chosen edges.
+    // Round (or chamfer) the chosen edges. Edges that run into a point where a surface closes up,
+    // as the ridges of a dome over an outline with corners meet at its top, are left out:
+    // OpenCascade fails on them, or works for minutes first. With nothing else chosen: NO_ROUND.
     fillet({ key, edges, radius, chamfer }) {
       const base = get(key);
       const all = base.edges;
-      const picked = edges.map((i) => all[i]);
+      const oc = r.getOC();
+      const tips = all.filter((edge) => oc.BRep_Tool.Degenerated(edge.wrapped)).map((edge) => tuple(edge.startPoint));
+      const pointed = (edge) => tips.some((tip) => [edge.startPoint, edge.endPoint].some((end) => len(sub(tuple(end), tip)) < TIGHT));
+      const picked = edges.map((i) => all[i]).filter((edge) => !pointed(edge));
+      if (!picked.length) throw new Error('NO_ROUND');
       const size = (edge) => (picked.some((p) => p.isSame(edge)) ? radius : null);
       return emit(sound(chamfer ? base.chamfer(size) : base.fillet(size)));
     },

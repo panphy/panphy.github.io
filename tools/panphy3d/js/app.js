@@ -117,6 +117,7 @@ const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 const MESSAGES = {
   FAILED: 'That did not work on this shape.',
   EMPTY: 'Nothing would be left.',
+  NO_ROUND: 'This edge runs into a point and cannot be rounded.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
@@ -1334,7 +1335,7 @@ function liveHooks(live) {
         else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
         return value;
       }
-      const why = live.kind === 'fillet' ? 'Too large for this edge' : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
+      const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
       if (label.text && !live.finishing) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
