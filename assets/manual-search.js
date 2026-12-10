@@ -28,7 +28,7 @@
   dialog.innerHTML = `<div class="manual-search-field">${ICON}
     <input type="search" role="combobox" aria-label="Search the manual" aria-autocomplete="list" aria-expanded="false" aria-controls="manual-search-results" autocomplete="off" spellcheck="false" enterkeyhint="go">
     <span class="manual-search-count" aria-live="polite"></span>
-    <button type="button" class="manual-search-close">Close</button></div>
+    <button type="button" class="manual-search-close" aria-label="Close search" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <ul class="manual-search-results" id="manual-search-results" role="listbox" aria-label="Matching sections"></ul>`;
   document.body.append(dialog);
   const input = dialog.querySelector('input');
