@@ -4,7 +4,7 @@ A beginner's 3D modeling app for 3D printing, in millimeters: add solids (spring
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
+two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
 and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
@@ -88,6 +88,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/objects.js` | Hiding, locking and grouping objects, as changes to a document (tested alone in `tests/objects.test.mjs`) |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
 | `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700, and Noto Sans HK 700 for Chinese |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
@@ -262,6 +263,14 @@ Entry point: `tools/panphy3d.html`.
   the first picked, so cutters made with Repeat, which are selected first, still cut the object
   picked after them. The Inspector's Objects list stays under any selection, so an object hidden
   inside another can be added to it.
+- An object may be hidden, locked or in a group (`hidden`, `locked` and `group` on a body; `js/objects.js`). Neither a hidden
+  nor a locked object can be selected (`fixSelection`, `targetAt`), which is what keeps every command off them, so the Objects
+  list's eye and padlock bring them back (`objectsCard`, `setMark`). A hidden object is not drawn, checked for printing or
+  exported (`O.shownBodies`), and a drawing or measurement on it is hidden with it; a locked one is still drawn, measured and
+  in the way of a tap, but cannot be drawn on (`drawSurface`). A tap selects a group, then the tapped object alone
+  (`O.tapped`). A group is hidden or locked as a whole and one left with a single object is no group: `setDoc` tidies every
+  document (`O.tidied`). Copies of grouped objects make a group of their own (`O.copyGroups`), a piece cut from a grouped
+  object stays in its group, and a merge keeps the group only when everything merged was in it.
 - Wheel zoom keeps the point under the pointer still: the surface there or, in a section, the cut
   face (`zoomAnchor` in `js/view.js`).
 - A drawing on a face takes its plane from the tapped point on the display mesh, which can lie microns inside the solid, so `extrude` and `hole` first move it onto the flat face it lies on (`onFace` in `js/kernel-core.js`); otherwise a cut leaves a skin over its opening.

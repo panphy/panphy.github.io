@@ -286,6 +286,24 @@
 </ul>
 </div>
 </details>
+<details class="reference-item" id="objects">
+<summary>Hide, lock and group</summary>
+<div class="reference-body">
+<ul>
+<li>In the Inspector’s <strong>Objects</strong> list, each object has an eye and a padlock. The eye hides the object: it is not drawn, not checked for printing and not exported, and a drawing on one of its faces is hidden with it. Tap the eye again to show it. Hide an object to work behind it, or to export the others without it.</li>
+<li>The padlock locks the object: it stays in view and can be measured, but a tap does not select it, so it cannot be moved, reshaped, drawn on or deleted by mistake. Tap the padlock again to unlock it.</li>
+<li><strong>Group</strong>, on the toolbar beside Merge, Subtract and Intersect, makes the selected objects a group; unless the screen is wide, it is under <strong>More tools</strong>. They stay separate objects, each with its own color and sizes, but a tap on one selects them all, so they move, turn and copy together. Tap an object of the selected group to select it alone, and then a face or an edge of it as usual.</li>
+<li>While a group, or an object of one, is selected, the button reads <strong>Ungroup</strong> and takes the group apart.</li>
+<li>The list shows a group with its objects under it. The group’s row selects them together, and its eye and padlock hide or lock them together; an object’s own row selects it alone.</li>
+<li>Saved files keep what is hidden, locked and grouped.</li>
+</ul>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/objects-light.webp" target="_blank" rel="noopener" aria-label="Enlarge objects list screenshot"><img src="manual/objects-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder and a cone selected together as a group on a locked plate, with the Objects list showing the group, a hidden sphere and the locked plate."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/objects-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge objects list screenshot"><img src="manual/objects-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder and a cone selected together as a group on a locked plate, with the Objects list showing the group, a hidden sphere and the locked plate."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A group on a locked plate.</strong> The Objects list shows the group, a hidden sphere and the locked plate.</figcaption>
+</figure>
+</div>
+</details>
 <details class="reference-item" id="sizes">
 <summary>Sizes and the number pad</summary>
 <div class="reference-body">
@@ -437,6 +455,7 @@
 <li>Set your printer’s nozzle there too: 0.4 mm unless you have changed it. Pushing a face in leaves a wall at least twice the nozzle thick, or goes right through.</li>
 <li>An object prints only if it rests on the bed, or on something that does, and lies within the bed. The <strong>Objects</strong> list, and each object’s Position card, say when one is off the bed, below it or floating.</li>
 <li>A face that leans more than 45° with nothing under it needs support when printed. <strong>Show overhangs</strong>, under the view cube, marks such faces with gray stripes, and the Objects list says so for an object that has them. Short overhangs that print as they are, such as a small round on a bottom edge, are not marked.</li>
+<li>A hidden object is left out of these checks and of the exported file.</li>
 <li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, each with its color, so a slicer that prints in several colors can give each its own filament. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
 <li>Apart from these checks, the app does not check wall thickness. Preview the layers in your slicer before printing.</li>
 </ul>
@@ -470,6 +489,7 @@
 <tr><td><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd></td><td>Undo / redo; Ctrl+Y also redoes (Command also works on Mac)</td></tr>
 <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selection</td></tr>
 <tr><td><kbd>Ctrl+C / Ctrl+V</kbd></td><td>Copy / paste the selection</td></tr>
+<tr><td><kbd>Ctrl+G / Ctrl+Shift+G</kbd></td><td>Group the selected objects / take their group apart</td></tr>
 <tr><td><kbd>Del / Backspace</kbd></td><td>Delete the selection; while drawing an outline, remove its last section</td></tr>
 <tr><td><kbd>Arrow keys</kbd></td><td>Move the selection one snap step left, right, back or forward</td></tr>
 <tr><td><kbd>Page Up / Page Down</kbd></td><td>Move the selection one snap step up or down</td></tr>
@@ -516,6 +536,7 @@
 <ul>
 <li><a href="#look">Look around</a></li>
 <li><a href="#select">Select, move and turn</a></li>
+<li><a href="#objects">Hide, lock and group</a></li>
 <li><a href="#sizes">Sizes and the number pad</a></li>
 <li><a href="#gears">Gears</a></li>
 <li><a href="#measure">Measure</a></li>

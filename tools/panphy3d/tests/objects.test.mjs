@@ -1,0 +1,100 @@
+// Hiding, locking and grouping objects, as objects.js does them to a document: no packages needed.
+//   node --test tools/panphy3d/tests/objects.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as O from '../js/objects.js';
+
+const doc = (...bodies) => ({ bodies, sketches: [] });
+const b = (id, marks = {}) => ({ id, name: `Box ${id}`, ...marks });
+const marksOf = (d) => d.bodies.map(({ id, name, ...marks }) => marks);
+
+test('grouping gives the objects one number, and a group of one is no group', () => {
+  const start = doc(b(1), b(2), b(3), b(4));
+  assert.equal(O.grouped(start, [1]), start);
+  const first = O.grouped(start, [1, 3]);
+  assert.deepEqual(marksOf(first), [{ group: 1 }, {}, { group: 1 }, {}]);
+  assert.deepEqual(O.matesOf(first, 3), [1, 3]);
+  assert.deepEqual(O.matesOf(first, 2), [2]);
+  // An object taken into a new group leaves its old one, which with one object left is no group.
+  const second = O.grouped(first, [3, 4]);
+  assert.deepEqual(marksOf(second), [{}, {}, { group: 2 }, { group: 2 }]);
+  // Deleting all but one of a group leaves an object alone.
+  assert.deepEqual(marksOf(O.tidied({ ...second, bodies: second.bodies.slice(0, 3) })), [{}, {}, {}]);
+  assert.equal(O.tidied(second), second);
+});
+
+test('ungrouping takes the whole group apart, from any of its objects', () => {
+  const start = O.grouped(O.grouped(doc(b(1), b(2), b(3), b(4), b(5)), [1, 2, 3]), [4, 5]);
+  assert.deepEqual(marksOf(O.ungrouped(start, [2])), [{}, {}, {}, { group: 2 }, { group: 2 }]);
+  assert.equal(O.ungrouped(start, []), start);
+  assert.deepEqual(marksOf(O.alone(start, 1)), [{}, { group: 1 }, { group: 1 }, { group: 2 }, { group: 2 }]);
+  assert.deepEqual(marksOf(O.alone(start, 4)), [{ group: 1 }, { group: 1 }, { group: 1 }, {}, {}]);
+});
+
+test('the Group button groups two or more, and ungroups a group or part of one', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 2, 3]);
+  assert.equal(O.groupAction(start, []), null);
+  assert.equal(O.groupAction(start, [4]), null);
+  assert.equal(O.groupAction(start, [1]), 'ungroup');
+  assert.equal(O.groupAction(start, [1, 2]), 'ungroup');
+  assert.equal(O.groupAction(start, [1, 2, 3]), 'ungroup');
+  assert.equal(O.groupAction(start, [1, 4]), 'group');
+  assert.equal(O.groupAction(O.ungrouped(start, [1]), [1, 2]), 'group');
+});
+
+test('hiding or locking one object of a group does it to the group, and leaves no false marks', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3)), [1, 2]);
+  const hidden = O.flagged(start, 2, 'hidden', true);
+  assert.deepEqual(marksOf(hidden), [{ group: 1, hidden: true }, { group: 1, hidden: true }, {}]);
+  assert.deepEqual(O.shownBodies(hidden).map((one) => one.id), [3]);
+  assert.equal(O.shownBodies(start), start.bodies);
+  assert.deepEqual(marksOf(O.flagged(hidden, 1, 'hidden', false)), marksOf(start));
+  const locked = O.flagged(start, 3, 'locked', true);
+  assert.deepEqual(marksOf(locked), [{ group: 1 }, { group: 1 }, { locked: true }]);
+  assert.equal(O.isFree(locked.bodies[2]), false);
+  assert.equal(O.isShown(locked.bodies[2]), true);
+  assert.equal(O.flagged(locked, 3, 'locked', true), locked);
+  // A file that has only part of a group hidden opens with the whole group hidden.
+  assert.deepEqual(marksOf(O.tidied(doc(b(1, { group: 7, locked: true }), b(2, { group: 7 })))), [{ group: 7, locked: true }, { group: 7, locked: true }]);
+});
+
+test('a tap selects the group, then the object alone; Select several adds or takes out the group', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 2, 3]);
+  assert.deepEqual(O.tapped(start, [], 2), [1, 2, 3]);
+  assert.deepEqual(O.tapped(start, [4], 2), [1, 2, 3]);
+  assert.deepEqual(O.tapped(start, [3, 1, 2], 2), [2]);
+  assert.deepEqual(O.tapped(start, [2], 1), [1, 2, 3]);
+  assert.deepEqual(O.tapped(start, [1, 2, 3], 4), [4]);
+  assert.deepEqual(O.toggled(start, [4], 1), [4, 1, 2, 3]);
+  assert.deepEqual(O.toggled(start, [4, 1, 2, 3], 2), [4]);
+  // An object selected alone from the list, then Shift-tapped on the model: its group leaves.
+  assert.deepEqual(O.toggled(start, [2, 4], 2), [4]);
+  assert.deepEqual(O.tapped(O.flagged(start, 4, 'locked', true), [], 4), []);
+});
+
+test('copies of grouped objects are a new group; repeats of one object are not', () => {
+  const start = O.grouped(O.grouped(doc(b(1), b(2), b(3), b(4), b(5)), [1, 2]), [3, 4]);
+  const list = start.bodies;
+  const made = O.copyGroups(start, list, list.map((one) => b(one.id + 10)));
+  assert.deepEqual(marksOf({ bodies: made }), [{ group: 3 }, { group: 3 }, { group: 4 }, { group: 4 }, {}]);
+  // One object of a group copied alone, or several times over, joins no group.
+  assert.deepEqual(marksOf({ bodies: O.copyGroups(start, [list[0]], [b(11)]) }), [{}]);
+  assert.deepEqual(marksOf({ bodies: O.copyGroups(start, [list[0], list[0]], [b(11), b(12)]) }), [{}, {}]);
+  // Copies are shown and unlocked whatever they were copied from: they carry no marks of their own.
+  const hidden = O.flagged(start, 1, 'hidden', true);
+  assert.deepEqual(marksOf({ bodies: O.copyGroups(hidden, hidden.bodies.slice(0, 2), [b(11), b(12)]) }), [{ group: 3 }, { group: 3 }]);
+});
+
+test('the list shows a group where its first object is, with its objects together', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [2, 4]);
+  assert.deepEqual(O.listRows(start).map((row) => [row.group, row.bodies.map((one) => one.id)]), [[null, [1]], [1, [2, 4]], [null, [3]]]);
+});
+
+test('files keep the marks, and marks from a file are checked', () => {
+  assert.deepEqual(O.savedMarks(b(1)), {});
+  assert.deepEqual(O.savedMarks(b(1, { hidden: true, locked: true, group: 2 })), { hidden: true, locked: true, group: 2 });
+  assert.deepEqual(O.cleanMarks({ hidden: 'yes', locked: 1, group: '2' }), {});
+  assert.deepEqual(O.cleanMarks({ hidden: true, locked: true, group: 3 }), { hidden: true, locked: true, group: 3 });
+  assert.deepEqual(O.cleanMarks({ group: -1 }), {});
+  assert.deepEqual(O.cleanMarks({ group: 1.5 }), {});
+});

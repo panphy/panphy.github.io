@@ -477,6 +477,18 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .issue[aria-pressed="true"] { background: var(--accent-soft); }
 .issue-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .issue-text { grid-column: 2; color: var(--danger); font-size: 0.76rem; font-weight: 600; }
+/* An object's row ends in its eye and its padlock; a group's row is followed by its objects, set in. */
+.obj-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; align-items: center; gap: 2px; }
+.issue:disabled { cursor: default; }
+.issue:disabled:hover { background: none; }
+.is-hidden .issue > * { opacity: 0.45; }
+.obj-mark { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
+.obj-mark .icon { width: 18px; height: 18px; }
+.obj-mark:hover { background: var(--surface-3); color: var(--ink); }
+.obj-mark[aria-pressed="true"] { color: var(--accent); }
+.obj-group-name { color: var(--ink-2); }
+.obj-group-name .icon { width: 16px; height: 16px; margin-left: -1px; }
+.obj-members { margin-left: 13px; padding-left: 7px; border-left: 1.5px solid var(--line); }
 .icard[hidden] { display: none; }
 
 .field { padding: 7px 0; }
