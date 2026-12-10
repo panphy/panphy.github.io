@@ -1,7 +1,7 @@
 /* Main-thread side of the geometry worker: call(op, args) returns a promise for the result. */
 
 export function createKernelClient() {
-  const worker = new Worker(new URL('./kernel.worker.js?v=20261210zg', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./kernel.worker.js?v=20261210zh', import.meta.url), { type: 'module' });
   const pending = new Map();
   let seq = 0;
   let dead = null;

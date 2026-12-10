@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
-and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP and SVG, then
+and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -277,4 +277,17 @@ Entry point: `tools/panphy3d.html`.
 - A drawing on a face takes its plane from the tapped point on the display mesh, which can lie microns inside the solid, so `extrude` and `hole` first move it onto the flat face it lies on (`onFace` in `js/kernel-core.js`); otherwise a cut leaves a skin over its opening.
 - The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid.
 - A drawing on a face goes with its object: moved and turned with it (`transformEach`), scaled with it about the same point (`scaledHosted`), moved with the end it lies on when the object is stretched (`stretchBody`), carried by a face that is pulled (`ridersOf`), and kept on an outermost face that moves when one of the object's sizes is typed (`reseated`). Other changes (a dome, a cut, a merge) leave it where it was.
+- replicad lists a shape's faces or edges by comparing each with all before it, which took seconds on a solid of thousands of
+  faces (6.6 of the 8.5 s to show a 3,700-face solid). `quickLists` in `js/kernel-core.js` replaces its two getters with ones
+  that find repeats by hash, in the same order; a kernel test compares the two. Keep it when replicad is updated, or check
+  that replicad's own are no longer slow.
+- An STL comes in through `importStl` in `js/kernel-core.js`: OpenCascade's reader makes a face of each triangle, the faces
+  are sewn into shells (`BRepBuilderAPI_Sewing`), flat neighbors are joined (`ShapeUpgrade_UnifySameDomain`) and each closed
+  shell is made a solid (`ShapeFix_Solid`); replicad's own `importSTL` fails on this build, which reads a compound, not a
+  shell. Every later step costs in proportion to the faces: on a desktop, 5,000 triangles of a curved mesh import in about
+  1.1 s, cut in 0.8 s and save as 7 MB of BREP; 20,000 take 5.2 s, 2.8 s and 28 MB. `STL_LIMIT` (10,000) is set from that,
+  with a tablet in mind. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
+  a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
+  offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
+  creases (`visibleEdgeLines`), not the edge round every triangle.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.

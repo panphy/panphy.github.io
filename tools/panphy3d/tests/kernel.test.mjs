@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createKernel } from '../js/kernel-core.js';
+import { createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
+import { stlBinary } from '../js/files.js';
 import { isRodEnd, snapPoints } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
@@ -16,6 +17,7 @@ const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
 const have = Boolean(dir);
 
 let kernel = null;
+let engine = null; // replicad itself, once the kernel has started
 async function run(op, args) {
   if (!kernel) {
     const { default: opencascade } = await import(pathToFileURL(path.join(dir, 'replicad-opencascadejs/dist/replicad_single.js')).href);
@@ -23,6 +25,7 @@ async function run(op, args) {
     replicad.setOC(await opencascade({ wasmBinary: fs.readFileSync(wasm), print() {}, printErr() {} }));
     const fontFile = (name) => { const b = fs.readFileSync(new URL(`../fonts/${name}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
     kernel = createKernel(replicad, { font: fontFile('figtree-800-latin.ttf') });
+    engine = replicad;
     await kernel.run('font', { name: 'Noto Sans HK', data: fontFile('noto-sans-hk-700-common.ttf') });
   }
   return (await kernel.run(op, args)).result;
@@ -794,5 +797,114 @@ kernelTest('pulling the face of turned text adds no seams, turned when made or m
         }
       }
     }
+  }
+});
+
+// ---------- STL import ----------
+
+// A box of the given size with a corner at [x0, y0, z0], as triangles facing outward.
+function boxMesh(w, d, h, [x0, y0, z0] = [0, 0, 0]) {
+  const at = (x, y, z) => [x0 + x * w, y0 + y * d, z0 + z * h];
+  const quads = [
+    [at(0, 0, 0), at(0, 1, 0), at(1, 1, 0), at(1, 0, 0)], [at(0, 0, 1), at(1, 0, 1), at(1, 1, 1), at(0, 1, 1)],
+    [at(0, 0, 0), at(1, 0, 0), at(1, 0, 1), at(0, 0, 1)], [at(0, 1, 0), at(0, 1, 1), at(1, 1, 1), at(1, 1, 0)],
+    [at(0, 0, 0), at(0, 0, 1), at(0, 1, 1), at(0, 1, 0)], [at(1, 0, 0), at(1, 1, 0), at(1, 1, 1), at(1, 0, 1)]
+  ];
+  const positions = [];
+  const indices = [];
+  quads.forEach((corners, i) => {
+    positions.push(...corners.flat());
+    indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
+}
+const stlOf = (...parts) => stlBinary(parts).arrayBuffer();
+// The same triangles as a text STL.
+function stlText({ positions: p, indices }) {
+  const lines = ['solid test'];
+  for (let i = 0; i < indices.length; i += 3) {
+    lines.push(' facet normal 0 0 0', '  outer loop');
+    for (let k = 0; k < 3; k++) lines.push(`   vertex ${[0, 1, 2].map((c) => p[indices[i + k] * 3 + c]).join(' ')}`);
+    lines.push('  endloop', ' endfacet');
+  }
+  lines.push('endsolid test');
+  return new TextEncoder().encode(lines.join('\n')).buffer;
+}
+const fails = (work, code) => assert.rejects(work, (error) => error.message === code);
+
+test('an STL file says how many triangles it holds, binary or text', async () => {
+  assert.equal(stlTriangles(await stlOf(boxMesh(1, 2, 3))), 12);
+  assert.equal(stlTriangles(await stlOf(boxMesh(1, 2, 3), boxMesh(1, 1, 1, [5, 0, 0]))), 24);
+  assert.equal(stlTriangles(stlText(boxMesh(1, 2, 3))), 12);
+  assert.equal(stlTriangles(new TextEncoder().encode('ISO-10303-21; this is a STEP file').buffer), 0);
+  assert.equal(stlTriangles(new ArrayBuffer(10)), 0);
+  // A binary file that begins with the word a text one does is still read by its size.
+  const named = new Uint8Array(await stlOf(boxMesh(1, 2, 3)));
+  named.set(new TextEncoder().encode('solid box'));
+  assert.equal(stlTriangles(named.buffer), 12);
+});
+
+kernelTest('an STL box becomes a solid of six faces standing on the middle of the bed', async () => {
+  for (const data of [await stlOf(boxMesh(20, 30, 10, [100, 50, 7])), stlText(boxMesh(20, 30, 10, [100, 50, 7]))]) {
+    const made = await run('importStl', { data });
+    assert.equal(made.length, 1);
+    const [solid] = made;
+    close(solid.volume, 6000);
+    // Flat neighbors are joined: a face for each side, not for each triangle.
+    assert.equal(solid.faceGroups.length / 2, 6);
+    assert.equal(solid.edgeGroups.length / 2, 12);
+    assert.deepEqual(solid.bbox.map((v) => Math.round(v * 1e6) / 1e6), [-10, -15, 0, 10, 15, 10]);
+    // It is a solid like any other: it is cut, merged and exported.
+    const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 30 }, steps: [] });
+    close((await run('bool', { op: 'cut', keys: [solid.key, post.key] })).volume, 6000 - Math.PI * 16 * 10, 1e-2);
+    close((await run('bool', { op: 'fuse', keys: [solid.key, post.key] })).volume, 6000 + Math.PI * 16 * 20, 1e-2);
+    assert.equal((await run('split', { key: solid.key, o: [0, 0, 5], n: [0, 0, 1] })).length, 2);
+    assert.equal((await run('fine', { keys: [solid.key] }))[0].indices.length / 3, 12);
+    assert.match(new TextDecoder().decode(await run('step', { keys: [solid.key] })), /MANIFOLD_SOLID_BREP/);
+  }
+});
+
+kernelTest('an STL of separate closed surfaces becomes one solid for each, kept in their places', async () => {
+  const made = await run('importStl', { data: await stlOf(boxMesh(10, 10, 10), boxMesh(4, 4, 4, [20, 0, 0])) });
+  assert.equal(made.length, 2);
+  assert.deepEqual(made.map((solid) => Math.round(solid.volume)).sort((a, b) => a - b), [64, 1000]);
+  const boxes = made.map((solid) => solid.bbox).sort((a, b) => a[0] - b[0]);
+  close(boxes[1][0] - boxes[0][0], 20);
+  assert.ok(boxes.every((box) => Math.abs(box[2]) < 1e-6));
+});
+
+kernelTest('a curved STL keeps a face for every triangle, and still cuts', async () => {
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  const [fine] = await run('fine', { keys: [ball.key] });
+  const triangles = fine.indices.length / 3;
+  assert.ok(triangles > 200 && triangles <= STL_LIMIT, `${triangles} triangles`);
+  const [solid] = await run('importStl', { data: await stlOf(fine) });
+  assert.ok(solid.faceGroups.length / 2 > triangles / 2);
+  close(solid.volume, (4 / 3) * Math.PI * 1000, 2e-2);
+  const half = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 10 }, steps: [] });
+  close((await run('bool', { op: 'cut', keys: [solid.key, half.key] })).volume, solid.volume / 2, 1e-2);
+});
+
+kernelTest('an STL that is open, too large or no STL is refused, each for its own reason', async () => {
+  // A box with one of its sides left out.
+  const open = boxMesh(10, 10, 10);
+  await fails(async () => run('importStl', { data: await stlOf({ positions: open.positions, indices: open.indices.slice(6) }) }), 'OPEN_STL');
+  await fails(() => run('importStl', { data: new TextEncoder().encode('ISO-10303-21; not an STL').buffer }), 'BAD_STL');
+  // Too many triangles is said before any are read.
+  const big = new ArrayBuffer(84 + (STL_LIMIT + 1) * 50);
+  new DataView(big).setUint32(80, STL_LIMIT + 1, true);
+  await fails(() => run('importStl', { data: big }), 'STL_TOO_BIG');
+});
+
+kernelTest('faces and edges are listed as replicad lists them, in the same order', async () => {
+  await run('stats', {});
+  const { makeBaseBox, makeCylinder, iterTopo } = engine;
+  const shape = makeBaseBox(20, 20, 10).fuse(makeCylinder(4, 20, [3, 2, 0], [0, 0, 1])).fillet(1);
+  const oc = engine.getOC();
+  const hash = (item) => oc.ReplicadShapeHasher.HashCode(item, 2147483647);
+  for (const [kind, list] of [['face', shape.faces], ['edge', shape.edges]]) {
+    const theirs = Array.from(iterTopo(shape.wrapped, kind), hash);
+    assert.ok(theirs.length > 10);
+    assert.deepEqual(list.map((one) => hash(one.wrapped)), theirs, kind);
   }
 });
