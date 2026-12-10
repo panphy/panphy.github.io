@@ -53,12 +53,19 @@ const SIZE_CHIPS = {
   text: [['size', 'Size'], ['h', 'H']]
 };
 const SIZE_SLOT = { w: 'x', dia: 'x', size: 'x', d: 'y', tube: 'y', h: 'z', length: 'z', top: 'top' };
-// What grows when a corner knob scales a primitive (counts, a wire's shape and a clearance do not).
-// Gears are left out: a new module would no longer mesh with gears of the old one; so is a threaded
-// hole, whose thread would no longer fit its rod.
+// What grows when a corner knob scales a primitive (counts, a wire's shape and a clearance do not):
+// every length, bores and threads included, so the whole part grows evenly.
 const SCALED = { box: ['w', 'd', 'h'], cylinder: ['dia', 'top', 'h'], cone: ['dia', 'top', 'h'], prism: ['dia', 'top', 'h'], sphere: ['dia'],
-  torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'] };
-const NO_CORNERS = ['gear', 'rack', 'worm', 'tapped'];
+  torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'], gear: ['module', 'h', 'bore'], rack: ['module', 'w', 'h'],
+  worm: ['module', 'dia', 'length', 'bore'], tapped: ['dia', 'h', 'thread', 'wire', 'pitch'] };
+const GEAR_KINDS = ['gear', 'rack', 'worm'];
+// The size a corner drag snaps to round steps, [field, name, step], so a part it fits can be typed
+// to match: a gear's module, and a threaded rod's or hole's pitch.
+function snapSize(prim) {
+  if (GEAR_KINDS.includes(prim.kind)) return ['module', 'Module', 0.1];
+  if (prim.kind === 'tapped' || (prim.kind === 'coil' && threaded(prim.p))) return ['pitch', 'Pitch', 0.05];
+  return null;
+}
 const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
 // What a primitive is now, for its name: a cylinder or prism with another top is a cone, a
 // pyramid or a frustum, and a coil with a solid middle a threaded rod.
@@ -1138,7 +1145,7 @@ function placeSizes() {
 // the move arrows and turning arcs on the screen, or one another, are hidden.
 function cornerKnobs(center) {
   const b = soleBody();
-  if (!b || (b.prim && NO_CORNERS.includes(b.prim.kind))) return [];
+  if (!b) return [];
   const [x0, y0, , x1, y1, z1] = meshOf(b).bbox;
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
     const origin = V([x, y, z1]);
@@ -1148,11 +1155,14 @@ function cornerKnobs(center) {
 }
 
 // Dragging a corner knob scales the object evenly about the bottom corner across from it, which
-// stays put, in Snap steps of its largest size. A primitive keeps its own sizes, each grown by
-// the same factor; any other solid is scaled as a whole.
+// stays put, in Snap steps of its largest size, or of its module or pitch (snapSize). A primitive
+// keeps its own sizes, each grown by the same factor; any other solid is scaled as a whole. The
+// gears that mesh with a gear grow with it, and move with it, so they still mesh.
 function cornerGesture(handle) {
   const b = soleBody();
   if (!b) return idleGesture();
+  const ids = b.prim && GEAR_KINDS.includes(b.prim.kind) && gearsLinked ? meshingSet(b).map((g) => g.id) : [b.id];
+  const snaps = b.prim && snapSize(b.prim);
   const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const i = Number(handle.id.slice(2));
@@ -1178,16 +1188,22 @@ function cornerGesture(handle) {
     move(pos) {
       if (span2 < 1) return;
       let f = Math.max(0.05, ((pos.x - a.x) * span[0] + (pos.y - a.y) * span[1]) / span2);
-      if (state.snap > 0) f = Math.max(state.snap, G.snapTo(largest * f, state.snap)) / largest;
+      if (snaps) {
+        const [field, , step] = snaps;
+        const size = b.prim.p[field];
+        f = Math.max(step, G.snapTo(size * f, step)) / size;
+      } else if (state.snap > 0) f = Math.max(state.snap, G.snapTo(largest * f, state.snap)) / largest;
       k = f;
-      showPreview([b.id], about(k));
-      setLabel(sizes3.map((v) => G.fmt(v * k, 1)).join(' × ') + ' mm', () => ({ x: pos.x, y: pos.y - 40 }));
+      showPreview(ids, about(k));
+      const text = snaps ? `${snaps[1]} ${G.fmt(b.prim.p[snaps[0]] * k)} mm${ids.length > 1 ? ` · ${ids.length} gears` : ''}`
+        : sizes3.map((v) => G.fmt(v * k, 1)).join(' × ') + ' mm';
+      setLabel(text, () => ({ x: pos.x, y: pos.y - 40 }));
       updateHandles();
     },
     end() {
       stop();
       if (Math.abs(k - 1) < 1e-6) return endPreview();
-      return scaleFromCorner(b.id, k, anchor);
+      return scaleFromCorner(ids, k, anchor);
     },
     cancel() {
       stop();
@@ -1196,23 +1212,45 @@ function cornerGesture(handle) {
   };
 }
 
-function scaleFromCorner(id, k, anchor) {
-  const b = body(id);
-  const grows = b && b.prim && SCALED[b.prim.kind];
-  if (!grows) return scaleBody(id, k, anchor).finally(endPreview);
+// ids: the object scaled, then any gears that mesh with it, all primitives.
+function scaleFromCorner(ids, k, anchor) {
+  const list = ids.map(body).filter(Boolean);
+  const b = list[0];
+  if (!b) return endPreview();
+  if (!(b.prim && SCALED[b.prim.kind])) return scaleBody(b.id, k, anchor).finally(endPreview);
   return run(async () => {
     endLive();
-    const p = { ...b.prim.p };
-    for (const field of grows) if (typeof p[field] === 'number') p[field] *= k;
-    // A primitive grows about its own origin (the middle of its base): moved so the anchor stays put.
-    const m = new THREE.Matrix4().fromArray(b.prim.m);
-    const origin = new THREE.Vector3().setFromMatrixPosition(m);
-    const shift = V(anchor).sub(origin).multiplyScalar(1 - k);
-    const next = translation(shift.x, shift.y, shift.z).multiply(m);
     failText = 'A solid cannot be made with those sizes.';
-    const mesh = await op('prim', { kind: b.prim.kind, p, steps: stepsFromMatrix(next) });
-    setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m: next.toArray() } }));
+    let doc = state.doc;
+    for (const one of list) {
+      const p = { ...one.prim.p };
+      for (const field of SCALED[one.prim.kind]) if (typeof p[field] === 'number') p[field] *= k;
+      // A primitive grows about its own origin (the middle of its base): moved so the anchor stays put.
+      const m = new THREE.Matrix4().fromArray(one.prim.m);
+      const origin = new THREE.Vector3().setFromMatrixPosition(m);
+      const shift = V(anchor).sub(origin).multiplyScalar(1 - k);
+      const next = translation(shift.x, shift.y, shift.z).multiply(m);
+      const mesh = await op('prim', { kind: one.prim.kind, p, steps: stepsFromMatrix(next) });
+      doc = withBody(doc, one.id, { key: mesh.key, prim: { ...one.prim, p, m: next.toArray() } });
+    }
+    setDoc(doc);
   }).finally(endPreview);
+}
+
+// The gears, racks and worms that mesh with b, b first, and those that mesh with them in turn:
+// of its module, with boxes that overlap, since meshed teeth reach into each other's boxes.
+let gearsLinked = true;
+function meshingSet(b) {
+  const found = [b];
+  const overlap = (p, q) => [0, 1, 2].every((i) => Math.min(p[i + 3], q[i + 3]) - Math.max(p[i], q[i]) > 1e-3);
+  for (let i = 0; i < found.length; i++) {
+    const box = meshOf(found[i]).bbox;
+    for (const other of state.doc.bodies) {
+      if (found.includes(other) || !other.prim || !GEAR_KINDS.includes(other.prim.kind)) continue;
+      if (Math.abs(other.prim.p.module - b.prim.p.module) < 1e-9 && overlap(box, meshOf(other).bbox)) found.push(other);
+    }
+  }
+  return found;
 }
 
 // Puts a floating element's top left corner at (x, y), or as near as keeps it inside the workspace.
@@ -6196,6 +6234,27 @@ function bodyCards(id) {
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
     }))), length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
+    // A gear that meshes with others has a link for scaling them with it by a corner knob.
+    if (GEAR_KINDS.includes(b.prim.kind)) {
+      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': 'Link meshing gears' });
+      const sync = () => {
+        const b2 = get();
+        button.hidden = !b2 || meshingSet(b2).length < 2;
+        button.innerHTML = icon(gearsLinked ? 'link' : 'unlink');
+        button.setAttribute('aria-pressed', String(gearsLinked));
+        button.title = gearsLinked ? 'Meshing gears linked: a corner knob scales the gears this one meshes with too' : 'Meshing gears unlinked: a corner knob scales this one only';
+      };
+      button.addEventListener('click', () => {
+        gearsLinked = !gearsLinked;
+        sync();
+      });
+      syncs.push(sync);
+      sync();
+      const label = size.querySelector('.icard-label');
+      const head = h('div', { class: 'icard-head' });
+      label.replaceWith(head);
+      head.append(label, button);
+    }
   } else {
     size = linkedCard(scaleFields());
   }
@@ -6632,8 +6691,7 @@ function objectsCard() {
 function renderInspector() {
   const s = state.sel;
   let key = s.type;
-  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently,
-  // and so is a solid middle, which adds the clearance.
+  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently.
   if (s.type === 'bodies') {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
     // What the primitive now is (a cone, a frustum, a threaded rod) names the card, so a change redraws it.
