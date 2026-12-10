@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210z';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210z';
-import { createKernelClient } from './kernel.js?v=20261210z';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210z';
-import * as G from './geom.js?v=20261210z';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210z';
-import { svgShape } from './svg.js?v=20261210z';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210z';
-import { createNumpad } from './numpad.js?v=20261210z';
-import { createTips } from './tips.js?v=20261210z';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210z';
+import { createView } from './view.js?v=20261210za';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210za';
+import { createKernelClient } from './kernel.js?v=20261210za';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210za';
+import * as G from './geom.js?v=20261210za';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210za';
+import { svgShape } from './svg.js?v=20261210za';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210za';
+import { createNumpad } from './numpad.js?v=20261210za';
+import { createTips } from './tips.js?v=20261210za';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210za';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
