@@ -28,9 +28,9 @@ const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784
 const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
   ['text', 'Text'], ['parts', 'Parts']];
 const FAMILY_STARTS = ['revolve', 'text', 'parts']; // a small gap above each
-// The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle;
-// gears, racks and worms of one module mesh.
-const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
+// The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle, and
+// a threaded hole a block that the same rod screws into; gears, racks and worms of one module mesh.
+const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['tapped', 'Threaded hole'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
 // Tiles that make a primitive of another kind: [kind, its sizes].
 const PRESETS = {
   rod: ['coil', { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true }],
@@ -46,6 +46,7 @@ const SIZE_CHIPS = {
   sphere: [['dia', 'Ø']],
   torus: [['dia', 'Ø'], ['tube', 'Tube']],
   coil: [['dia', 'Ø'], ['length', 'L']],
+  tapped: [['dia', 'Ø'], ['h', 'H']],
   gear: [['h', 'H']],
   rack: [['w', 'W'], ['h', 'H']],
   worm: [['dia', 'Ø'], ['length', 'L']],
@@ -53,10 +54,11 @@ const SIZE_CHIPS = {
 };
 const SIZE_SLOT = { w: 'x', dia: 'x', size: 'x', d: 'y', tube: 'y', h: 'z', length: 'z', top: 'top' };
 // What grows when a corner knob scales a primitive (counts, a wire's shape and a clearance do not).
-// Gears are left out: a new module would no longer mesh with gears of the old one.
+// Gears are left out: a new module would no longer mesh with gears of the old one; so is a threaded
+// hole, whose thread would no longer fit its rod.
 const SCALED = { box: ['w', 'd', 'h'], cylinder: ['dia', 'top', 'h'], cone: ['dia', 'top', 'h'], prism: ['dia', 'top', 'h'], sphere: ['dia'],
   torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'] };
-const NO_CORNERS = ['gear', 'rack', 'worm'];
+const NO_CORNERS = ['gear', 'rack', 'worm', 'tapped'];
 const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
 // What a primitive is now, for its name: a cylinder or prism with another top is a cone, a
 // pyramid or a frustum, and a coil with a solid middle a threaded rod.
@@ -79,11 +81,10 @@ const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free:
 const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
-// A coil's wire shapes, in COIL_SHAPES order, and how deep each reaches in from the outside
-// for a wire of size w along the axis.
-const COIL_WIRE_NAMES = ['Round', 'Diamond', 'Triangle, point out', 'Triangle, point in'];
-const COIL_WIRE_TIPS = ['Round', 'Diamond: its 45° sides print without support', 'Triangle, point out: the thread of a bolt',
-  'Triangle, point in: a thread inside a tube'];
+// The wires a spring can be picked in, as [shape, name, tip]. The kernel still makes coils of the
+// triangle wires (COIL_SHAPES), which a threaded rod is, and older files may hold.
+const SPRING_WIRES = [['round', 'Round', 'Round'], ['diamond', 'Diamond', 'Diamond: its 45° sides print without support']];
+// How deep a coil's wire reaches in from the outside, for a wire of size w along the axis.
 const threaded = (p) => p.shape === 'triangle' && Boolean(p.solid);
 const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
 const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
@@ -99,6 +100,9 @@ const PRIM_FIELDS = {
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
   prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners: 0 makes a pyramid, and a size other than the base a frustum'], ['h', 'Height']],
   coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
+  tapped: [['dia', 'Outer diameter'], ['h', 'Height'], ['thread', 'Thread diameter', 'The outer diameter of the threaded rod it fits'],
+    ['pitch', 'Pitch', 'How far the thread rises in one turn'], ['wire', 'Thread width', 'Measured along the axis'],
+    ['clear', 'Clearance', 'The gap left round a rod of the same thread; 0.2 mm suits most printers']],
   gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', 'The hole through the middle; 0 for none']],
   rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'From the bottom to the tips of the teeth']],
   worm: [['module', 'Module', MODULE_TIP], ['starts', 'Starts', 'How many threads wind round it side by side: a gear turns one tooth per start for each turn of the worm'],
@@ -1809,6 +1813,8 @@ function dropToBed() {
 // Why a gear cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
 // 1.25 modules in below the pitch line).
 const GEAR_ISSUES = {
+  tapped: (p) => (p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
+    : p.dia / 2 - p.thread / 2 - p.clear * Math.SQRT2 < 1 ? 'The wall round the thread is too thin: make the block wider, or the thread smaller.' : ''),
   gear: (p) => (p.bore / 2 >= (p.module * Math.round(p.teeth)) / 2 - 1.25 * p.module - 0.5 ? 'The bore reaches the teeth: make it smaller, or the gear bigger.' : ''),
   rack: (p) => (p.h - 2.25 * p.module < 0.5 ? `The teeth are ${G.fmt(2.25 * p.module)} mm deep: make the rack taller, or the module smaller.` : ''),
   worm: (p) => (p.bore / 2 >= p.dia / 2 - 2.25 * p.module - 0.5 ? (p.bore > 0 ? 'The bore reaches the thread: make it smaller, or the worm wider.' : 'The thread is too deep for this diameter: make the worm wider, or the module smaller.') : '')
@@ -6151,9 +6157,9 @@ function bodyCards(id) {
     const coil = b.prim.kind === 'coil';
     // A coil's card has a drawing of it cut through the middle, with the size each field sets
     // marked, and the wire's shape picked from pictures of it.
+    const rod = coil && threaded(b.prim.p);
     let figure = null;
     let wireShape = null;
-    let middle = null;
     let lit = '';
     const light = (name, field) => {
       if (!coil) return field;
@@ -6165,45 +6171,31 @@ function bodyCards(id) {
     if (coil) {
       figure = coilFigure(() => get().prim.p, () => lit);
       syncs.push(figure.redraw);
-      wireShape = h('div', { class: 'field' }, h('div', { class: 'seg wire-seg', style: '--n:4', role: 'group', 'aria-label': 'Wire shape' },
-        ...COIL_SHAPES.map((value, i) => {
-          const button = h('button', { type: 'button', 'aria-label': COIL_WIRE_NAMES[i], title: COIL_WIRE_TIPS[i], html: wireArt(value) });
-          button.addEventListener('click', () => { if ((get().prim.p.shape || 'round') !== value) setPrim(id, 'shape', value); });
-          syncs.push(() => button.setAttribute('aria-pressed', String((get().prim.p.shape || 'round') === value)));
-          return button;
-        })));
-      // A point-out thread can fill its middle to make a threaded rod, and grow by a clearance to
-      // cut a nut for a rod of the same sizes.
-      if (b.prim.p.shape === 'triangle') {
-        const toggle = h('div', { class: 'seg seg-small', style: '--n:2', role: 'group', 'aria-label': 'Solid middle' },
-          ...[['Off', false], ['On', true]].map(([text, on]) => {
-            const button = h('button', { type: 'button' }, text);
-            button.addEventListener('click', () => { if (threaded(get().prim.p) !== on) setPrim(id, 'solid', on); });
-            syncs.push(() => button.setAttribute('aria-pressed', String(threaded(get().prim.p) === on)));
+      // A spring's wire is picked from pictures of it; a threaded rod's is always its thread.
+      if (!rod) {
+        wireShape = h('div', { class: 'field' }, h('div', { class: 'seg wire-seg', style: `--n:${SPRING_WIRES.length}`, role: 'group', 'aria-label': 'Wire shape' },
+          ...SPRING_WIRES.map(([value, name, tip]) => {
+            const button = h('button', { type: 'button', 'aria-label': name, title: tip, html: wireArt(value) });
+            button.addEventListener('click', () => { if ((get().prim.p.shape || 'round') !== value) setPrim(id, 'shape', value); });
+            syncs.push(() => button.setAttribute('aria-pressed', String((get().prim.p.shape || 'round') === value)));
             return button;
-          }));
-        middle = [h('div', { class: 'field' }, h('div', { class: 'field-row' },
-          h('span', { class: 'field-label', title: 'Fills the middle to make a threaded rod, as a bolt' }, 'Solid middle'), toggle))];
-        if (threaded(b.prim.p)) {
-          middle.push(light('clear', numField({ label: 'Clearance', title: 'Grows the rod this much all over. To make a nut, give a copy of a rod a clearance and Subtract it from a block', min: 0, max: 1,
-            get: () => get().prim.p.clear || 0, set: (value) => setPrim(id, 'clear', value) })));
-        }
+          })));
       }
     }
     // A shaped wire is sized across the turns, along the axis.
     const across = coil && (b.prim.p.shape || 'round') !== 'round';
     size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => light(name, numField({
-      label: across && name === 'wire' ? 'Wire width' : text,
+      label: across && name === 'wire' ? (rod ? 'Thread width' : 'Wire width') : text,
       ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
       whole: WHOLE.includes(name),
       digits: WHOLE.includes(name) ? 0 : 2,
-      min: counted(name) ? COUNTS[name][0] : name === 'top' || name === 'bore' ? 0 : 0.1,
-      max: counted(name) ? COUNTS[name][1] : 2000,
+      min: counted(name) ? COUNTS[name][0] : name === 'top' || name === 'bore' || name === 'clear' ? 0 : 0.1,
+      max: counted(name) ? COUNTS[name][1] : name === 'clear' ? 1 : 2000,
       // A prism's unset top follows its base.
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
-    }))), length ? light('length', length) : null, ...(middle || []), gearReadings(b.prim.kind, () => get().prim.p));
+    }))), length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
   } else {
     size = linkedCard(scaleFields());
   }
@@ -6815,7 +6807,7 @@ function buildShapes() {
         });
       } else if (kind === 'parts') {
         // The Parts tile opens its menu beside the rail (MENUS, placeRailMenu); a chevron marks it.
-        Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, spur gear, rack or worm' });
+        Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, threaded hole, spur gear, rack or worm' });
         tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
         tile.setAttribute('aria-controls', 'menu-parts');

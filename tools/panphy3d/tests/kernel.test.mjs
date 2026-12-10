@@ -294,6 +294,22 @@ kernelTest('a twisted drawing keeps its area all the way up', async () => {
   close((await run('extrude', { profile: rect(3, 2, 12, 8), plane: tilted, dist: 15, twist: 120 })).volume, 96 * 15, 5e-3);
 });
 
+kernelTest('a threaded hole is a block that the threaded rod of its thread screws into', async () => {
+  const p = { dia: 20, h: 10, thread: 10, wire: 1.5, pitch: 1.75, clear: 0.2 };
+  const hole = await run('prim', { kind: 'tapped', p, steps: [] });
+  close(hole.bbox[3] - hole.bbox[0], 20, 1e-2);
+  assert.ok(Math.abs(hole.bbox[2]) < 1e-3 && Math.abs(hole.bbox[5] - 10) < 1e-3, `${hole.bbox}`);
+  // Less than the block round the rod's core, more than round its grown tips.
+  const block = Math.PI * 100 * 10;
+  const core = Math.PI * (4.25 + 0.2) ** 2 * 10;
+  const tips = Math.PI * (5 + 0.2 * Math.SQRT2) ** 2 * 10;
+  assert.ok(hole.volume < block - core && hole.volume > block - tips, `${hole.volume}`);
+  // The Threaded rod tile's rod, through it, touches nothing.
+  const rod = await run('prim', { kind: 'coil', p: { dia: 10, wire: 1.5, pitch: 1.75, turns: 8, shape: 'triangle', solid: true }, steps: [] });
+  await assert.rejects(run('bool', { op: 'intersect', keys: [hole.key, rod.key] }), /EMPTY/);
+  await assert.rejects(run('prim', { kind: 'tapped', p: { ...p, dia: 12 }, steps: [] }), /BAD_THREAD/);
+});
+
 kernelTest('a coil of diamond or triangle wire is as wide and tall as a round one', async () => {
   // [shape, area of the wire across the turns, radius of its middle] for wire 2 on a 20 mm coil.
   for (const [shape, area, middle] of [['diamond', 2, 9], ['triangle', 1, 9 + 1 / 3], ['triangle-in', 1, 10 - 1 / 3]]) {

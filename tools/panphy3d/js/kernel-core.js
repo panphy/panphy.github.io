@@ -13,6 +13,7 @@ const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
+const MIN_WALL = 1; // mm, round a threaded hole
 
 const { sub, add, mul, dot, cross, len, unit } = vec;
 const tuple = (v) => [v.x, v.y, v.z];
@@ -25,6 +26,8 @@ export const PRIM_DEFAULTS = {
   torus: { dia: 30, tube: 8 },
   prism: { sides: 6, dia: 20, h: 10 },
   coil: { dia: 20, wire: 2, pitch: 5, turns: 6 },
+  // A threaded hole's thread is the Threaded rod tile's, so the two fit as they come.
+  tapped: { dia: 20, h: 10, thread: 10, wire: 1.5, pitch: 1.75, clear: 0.2 },
   gear: { teeth: 20, module: 2, h: 8, bore: 5 },
   rack: { teeth: 10, module: 2, w: 8, h: 10 },
   worm: { module: 2, starts: 1, dia: 20, length: 30, bore: 5 }
@@ -94,6 +97,7 @@ export function createKernel(r, { font } = {}) {
       case 'loft': return lofted(p);
       case 'text': return lettering(p);
       case 'coil': return coiled(p);
+      case 'tapped': return tapped(p);
       case 'gear': return spurGear(p);
       case 'rack': return rack(p);
       case 'worm': return worm(p);
@@ -219,6 +223,17 @@ export function createKernel(r, { font } = {}) {
       return r.assembleWire(edges);
     };
     return twisted(section, curves, pitch, turns);
+  }
+
+  // A round block dia across and h tall with a threaded hole down its middle, as a nut: a threaded
+  // rod of the same thread, wire and pitch grown by clear, cut out of it. The rod runs a pitch
+  // past each face, so no face of it lies on the block's. The wall left round the thread's tips
+  // must be at least MIN_WALL thick.
+  function tapped({ dia, h, thread, wire, pitch, clear = 0 }) {
+    if (!(h > 0) || !(clear >= 0) || !(dia / 2 - thread / 2 - clear * Math.SQRT2 >= MIN_WALL)) throw new Error('BAD_THREAD');
+    const rod = threadedRod({ dia: thread, wire, pitch, turns: h / pitch + 2, clear }).translateZ(-pitch);
+    swept = null;
+    return sound(tidy(r.makeCylinder(dia / 2, h).cut(rod)));
   }
 
   // A cross-section (section() makes its wire on z = 0) twisted once round for each lead it rises,
