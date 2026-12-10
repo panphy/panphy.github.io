@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210x';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210x';
-import { createKernelClient } from './kernel.js?v=20261210x';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210x';
-import * as G from './geom.js?v=20261210x';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210x';
-import { svgShape } from './svg.js?v=20261210x';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210x';
-import { createNumpad } from './numpad.js?v=20261210x';
-import { createTips } from './tips.js?v=20261210x';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210x';
+import { createView } from './view.js?v=20261210y';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210y';
+import { createKernelClient } from './kernel.js?v=20261210y';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210y';
+import * as G from './geom.js?v=20261210y';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210y';
+import { svgShape } from './svg.js?v=20261210y';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210y';
+import { createNumpad } from './numpad.js?v=20261210y';
+import { createTips } from './tips.js?v=20261210y';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210y';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -142,6 +142,7 @@ const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } 
 let penSeen = stored(PEN_SEEN_KEY);
 let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 const NONE = { type: 'none' };
+const TAP_SLOP = 5; // px a press on the model may move and still be a tap, not a drag to turn the view
 // Where the inspector slides over the model instead of standing beside it: narrow screens, and
 // touch tablets in landscape, so their toolbar has the whole width. As in css/app.css.
 const INSPECTOR_OVER = '(max-width: 900px), (max-width: 1366px) and (pointer: coarse)';
@@ -3873,7 +3874,7 @@ function orbitGesture(start, pan, click = null) {
   return {
     type: 'look',
     move(pos) {
-      moved ||= Math.hypot(pos.x - start.x, pos.y - start.y) >= 5;
+      moved ||= Math.hypot(pos.x - start.x, pos.y - start.y) >= TAP_SLOP;
       if (pan) view.pan(pos.x - last.x, pos.y - last.y);
       else view.orbit(pos.x - last.x, pos.y - last.y);
       last = pos;
@@ -7396,10 +7397,26 @@ function wireMenus() {
     mirrorSelection(item.dataset.mirror);
   });
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
+  // A press outside the menus closes them, but not one that only changes the view: a drag on the
+  // model (turning, panning, a pinch) or the view cube and its buttons. On the model a menu closes
+  // when the press ends where it began, a tap (Align and Turn stay open for picking objects).
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
-    if (!inside('.menu-wrap, #menu-parts, #menu-text')) closeMenus(event.target === canvas ? actsOnSelection : undefined);
     if (!inside('#numpad, #dims, #dists')) numpad.close();
+    if (inside('.menu-wrap, #menu-parts, #menu-text, #viewcube')) return;
+    if (event.target !== canvas) {
+      closeMenus();
+      return;
+    }
+    const [x, y] = [event.clientX, event.clientY];
+    const up = (end) => {
+      if (end.pointerId !== event.pointerId) return;
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      if (end.type === 'pointerup' && Math.hypot(end.clientX - x, end.clientY - y) < TAP_SLOP) closeMenus(actsOnSelection);
+    };
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
   });
   $('menu-file').addEventListener('click', (event) => {
     const item = event.target.closest('[data-file]');
