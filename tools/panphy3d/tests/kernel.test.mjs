@@ -723,6 +723,8 @@ kernelTest('Chinese text is made in Noto Sans HK, and a letter a font lacks is r
   const text = (words, font) => run('prim', { kind: 'text', p: { text: words, size: 10, h: 2, font }, steps: [] });
   // Characters whose outlines touched themselves until they were grown a little (see fonts/).
   for (const words of ['物理實驗室', '統議飯破暖援', '卸受鬱擒齒']) assert.ok((await text(words, 'Noto Sans HK')).volume > 0, words);
+  // Big5 level 2 and HKSCS characters, as used in Cantonese.
+  assert.ok((await text('屌冇佢乜睇噉嘅咗啲嘢喺嚟', 'Noto Sans HK')).volume > 0);
   await assert.rejects(text('物理', ''), /NO_GLYPH/);
 });
 

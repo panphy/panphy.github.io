@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-10T14:12:14Z';
+const BUILD_ID = '2026-12-10T14:15:51Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -27,7 +27,7 @@ const STABLE_ASSET_SET = new Set(STABLE_ASSETS);
 // the first time they are fetched, in a cache that outlives builds, so they work offline from
 // then on. They are served from that cache alone, never an older copy elsewhere. Change
 // ON_DEMAND_CACHE_VERSION whenever any of them changes, so the next use fetches it afresh.
-const ON_DEMAND_CACHE_VERSION = 'notohk-1';
+const ON_DEMAND_CACHE_VERSION = 'notohk-2';
 const ON_DEMAND_CACHE = `${CACHE_PREFIX}-ondemand-${ON_DEMAND_CACHE_VERSION}`;
 const ON_DEMAND_ASSETS = new Set([
   '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf'
