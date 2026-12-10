@@ -1485,6 +1485,7 @@ export function createKernel(r, { font } = {}) {
         entry.normals = normals.slice(first * 3, (last + 1) * 3);
         entry.indices = triangles.slice(start, start + count);
         for (let i = 0; i < count; i++) entry.indices[i] -= first;
+        splitPoles(entry);
       }
       edgesOf(entries, all, used);
     } finally {
@@ -1494,6 +1495,65 @@ export function createKernel(r, { font } = {}) {
         all.delete();
       }
     }
+  }
+
+  // A point where a curved face has no one normal, as a cone's apex, is shared by the triangles
+  // that meet there, with a normal the kernel picks, so they shade toward it in a dark streak. Such
+  // a point is one where the triangles that meet there face many ways, unlike at a sphere's pole or
+  // anywhere else, where they all lie within the angular tolerance of each other. Each of those
+  // triangles gets a copy of the point with the normal of its other corners.
+  function splitPoles(entry) {
+    const { positions: p, normals: n, indices } = entry;
+    const key = (i) => `${p[i * 3].toFixed(4)},${p[i * 3 + 1].toFixed(4)},${p[i * 3 + 2].toFixed(4)}`;
+    const keys = Array.from(indices, key);
+    const facing = new Map(); // key -> the unit normals of the triangles at that point
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]].map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
+      const f = cross(sub(b, a), sub(c, a));
+      const l = len(f);
+      if (l < 1e-9) continue;
+      for (const k of new Set([keys[t], keys[t + 1], keys[t + 2]])) {
+        if (!facing.has(k)) facing.set(k, []);
+        facing.get(k).push(f.map((v) => v / l));
+      }
+    }
+    const poles = new Set();
+    for (const [k, faces] of facing) {
+      if (faces.length < 6) continue;
+      const m = faces.reduce((sum, f) => [sum[0] + f[0], sum[1] + f[1], sum[2] + f[2]], [0, 0, 0]);
+      const l = len(m) || 1;
+      if (faces.some((f) => (f[0] * m[0] + f[1] * m[1] + f[2] * m[2]) / l < 0.95)) poles.add(k);
+    }
+    const normalOf = (corners) => {
+      const m = [0, 0, 0];
+      for (const i of corners) for (let k = 0; k < 3; k++) m[k] += n[i * 3 + k];
+      const l = Math.hypot(...m) || 1;
+      return m.map((v) => v / l);
+    };
+    if (!poles.size) return;
+    const added = [];
+    let next = p.length / 3;
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [indices[t], indices[t + 1], indices[t + 2]];
+      for (let c = t; c < t + 3; c++) {
+        if (!poles.has(keys[c])) continue;
+        const others = [0, 1, 2].filter((o) => keys[t + o] !== keys[c]).map((o) => corners[o]);
+        if (!others.length) continue;
+        const x = corners[c - t];
+        added.push([p[x * 3], p[x * 3 + 1], p[x * 3 + 2]], normalOf(others));
+        indices[c] = next++;
+      }
+    }
+    const positions = new Float32Array(next * 3);
+    const normals = new Float32Array(next * 3);
+    positions.set(p);
+    normals.set(n);
+    for (let i = 0; i < added.length; i += 2) {
+      const at = p.length + (i / 2) * 3;
+      positions.set(added[i], at);
+      normals.set(added[i + 1], at);
+    }
+    Object.assign(entry, { positions, normals });
   }
 
   // The edges of faces just triangulated (all of them together): the kernel's lines along them,
