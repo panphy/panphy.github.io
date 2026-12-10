@@ -23,11 +23,11 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-// The common solids, then the two made from your own outline or words, then the Parts menu.
-// Cylinder, Cone, Prism and Pyramid all have a Top diameter: a pyramid is a prism with a top of 0.
+// The common solids, then Text, then the Parts menu. Cylinder, Cone, Prism and Pyramid all have a
+// Top diameter: a pyramid is a prism with a top of 0.
 const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
-  ['revolve', 'Revolve'], ['text', 'Text'], ['parts', 'Parts']];
-const FAMILY_STARTS = ['revolve', 'parts']; // a small gap above each
+  ['text', 'Text'], ['parts', 'Parts']];
+const FAMILY_STARTS = ['revolve', 'text', 'parts']; // a small gap above each
 // The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle;
 // gears, racks and worms of one module mesh.
 const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
@@ -51,6 +51,8 @@ const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 const TEXT_MAX = 40;
 const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
+// Revolve ends the Draw list in a color of its own: it is drawn on its board, but makes a solid.
+const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
 const TOOL_TILES = [...DRAWS.map(([kind]) => kind), 'revolve']; // tiles that choose a drawing tool
 const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
@@ -6563,13 +6565,13 @@ function scrollHints(list) {
 }
 
 function buildShapes() {
-  const groups = [['Draw', DRAWS, true], ['Solids', SOLIDS, false]];
+  const groups = [['Draw', DRAW_LIST, true], ['Solids', SOLIDS, false]];
   $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
     const grid = h('div', { class: 'shape-grid' });
     for (const [kind, text] of items) {
       const starts = FAMILY_STARTS.includes(kind) ? ' family-start' : '';
-      const tile = h('button', { type: 'button', class: `part${draws ? ' part-draw' : starts}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
-      // Revolve sits among the solids it makes, but chooses its board and drawing tool as these do.
+      const look = kind === 'revolve' ? ' part-make' : draws ? ' part-draw' : '';
+      const tile = h('button', { type: 'button', class: `part${look}${starts}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
       if (TOOL_TILES.includes(kind)) {
         tile.dataset.draw = kind;
         tile.setAttribute('aria-pressed', 'false');

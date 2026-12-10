@@ -1,6 +1,7 @@
 /* PanPhy3D: layout and interface, in the PanPhyMech shell. Colors map onto the Spectrum tokens in
    /assets/design.css. The --p3-* colors carry no data; the 3D scene (view.js) reads all
-   but --p3-solid, which only colors the Solids tiles, and --p3-new, the New model button. */
+   but --p3-solid and --p3-make, which only color the Solids and Revolve tiles, and --p3-new, the New
+   model button. */
 
 :root {
   --p3-stage: #EEF1F6;
@@ -12,6 +13,7 @@
   --p3-select: #F76808;
   --p3-sketch: #6D3BE0;
   --p3-solid: #0B8F7A;
+  --p3-make: #B07A00;
   --p3-new: #0B6B44;
   --p3-ruler: #B5127A;
   --p3-ruler-angle: #4D7C0F;
@@ -35,6 +37,7 @@
   --p3-select: #FF8B3D;
   --p3-sketch: #A78BFA;
   --p3-solid: #2DD4BF;
+  --p3-make: #E9B949;
   --p3-new: var(--good);
   --p3-ruler: #FF6BD2;
   --p3-ruler-angle: #A3E635;
@@ -169,9 +172,11 @@ button, input, select { font: inherit; color: inherit; }
 .part:hover:not(:disabled) { background: var(--surface-3); }
 .part[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .part:disabled { opacity: 0.45; cursor: default; }
-/* Each group of tiles draws in its own color: violet for Draw (the sketch color), teal for Solids. */
+/* Each group of tiles draws in its own color: violet for Draw (the sketch color), teal for Solids,
+   and gold for Revolve, which makes a solid from a drawing. */
 .part { --group: var(--p3-solid); }
 .part-draw { --group: var(--p3-sketch); }
+.part-make { --group: var(--p3-make); }
 .part svg { width: 40px; height: 30px; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--group) 70%, var(--ink-2)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .part .s-fill { fill: color-mix(in srgb, var(--group) 26%, transparent); stroke: none; }
 .part .s-dot { fill: var(--group); stroke: none; }
