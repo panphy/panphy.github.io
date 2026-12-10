@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zb';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zb';
-import { createKernelClient } from './kernel.js?v=20261210zb';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zb';
-import * as G from './geom.js?v=20261210zb';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zb';
-import { svgShape } from './svg.js?v=20261210zb';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zb';
-import { createNumpad } from './numpad.js?v=20261210zb';
-import { createTips } from './tips.js?v=20261210zb';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zb';
+import { createView } from './view.js?v=20261210zc';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zc';
+import { createKernelClient } from './kernel.js?v=20261210zc';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zc';
+import * as G from './geom.js?v=20261210zc';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zc';
+import { svgShape } from './svg.js?v=20261210zc';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zc';
+import { createNumpad } from './numpad.js?v=20261210zc';
+import { createTips } from './tips.js?v=20261210zc';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210zc';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -1478,11 +1478,27 @@ function liveDoc(live, mesh) {
     const sketch = live.kind === 'extrude' && !base.sketches.includes(live.sketch) ? live.sketch : null;
     return sketch ? { ...base, sketches: base.sketches.map((k) => (k.id === sketch.id ? sketch : k)) } : base;
   }
-  if (live.kind !== 'extrude') return withBody(base, live.bodyId, { key: mesh.key, prim: null });
+  if (live.kind !== 'extrude') {
+    const doc = withBody(base, live.bodyId, { key: mesh.key, prim: null });
+    // The drawings on a pulled face go with it.
+    const riders = live.kind === 'pull' && live.steps.value ? ridersOf(live) : [];
+    return riders.length ? withHosted(doc, live.bodyId, (k) => (riders.includes(k.id) ? slid(k, live.sel.n, live.steps.value) : k)) : doc;
+  }
   const sketches = base.sketches.filter((k) => k.id !== live.sketch.id);
   if (!live.isNew) return { ...withBody(base, live.bodyId, { key: mesh.key, prim: null }), sketches };
   if (!live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
   return { ...base, sketches, bodies: [...base.bodies, { id: live.bodyId, name: live.name, color: live.color, key: mesh.key, prim: null }] };
+}
+
+// The drawings that lie on the face a live pull moves, by id: found once for each face pulled.
+function ridersOf(live) {
+  if (live.ridersOn !== live.sel) {
+    const { key, face, n } = live.sel;
+    const mesh = payloads.get(key);
+    const rides = (k) => k.host === live.bodyId && G.vec.dot(k.plane.n, n) > 0.999 && sketchSpots(k).some((spot) => G.onFlatFace(mesh, face, spot, n));
+    Object.assign(live, { ridersOn: live.sel, riders: live.base.sketches.filter(rides).map((k) => k.id) });
+  }
+  return live.riders;
 }
 
 function liveLabel(live, value) {
@@ -1953,7 +1969,7 @@ function setPrim(id, name, value, edge = null) {
           : 'That angle cannot be made from this outline.');
       return renderInspector();
     }
-    setDoc(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }));
+    setDoc(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }), id, meshOf(b), mesh));
   });
 }
 
@@ -2002,7 +2018,7 @@ function setEdgeSize(value) {
     if (!current) return;
     failText = alone ? MESSAGES.NO_EDGE_TAPER : MESSAGES.NO_RESIZE;
     const mesh = await op('resizeEdge', { key: current.key, edge: s.edges[0], value, ...(taper ? { taper } : {}) });
-    setDoc(withBody(state.doc, current.id, { key: mesh.key, prim: null }));
+    setDoc(reseated(withBody(state.doc, current.id, { key: mesh.key, prim: null }), current.id, meshOf(current), mesh));
   });
 }
 
@@ -2111,6 +2127,21 @@ function ownTop(b, frame, axis) {
 // the drawing's new plane and profile.
 const withHosted = (doc, id, change) => ({ ...doc, sketches: doc.sketches.map((k) => (k.host === id ? change(k) : k)) });
 
+// A drawing moved a distance along a direction, and the points that say where it is: where its
+// plane starts and its middle.
+const slid = (sketch, n, d) => ({ ...sketch, plane: { ...sketch.plane, o: sketch.plane.o.map((value, i) => value + n[i] * d) } });
+const sketchSpots = (sketch) => [sketch.plane.o, G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))];
+
+// After one of an object's sizes changed, the drawings on its outermost flat faces go out or in
+// with them: was and now are its display meshes before and after.
+function reseated(doc, id, was, now) {
+  return withHosted(doc, id, (sketch) => {
+    const { n, o } = sketch.plane;
+    const reach = G.reachAlong(was, n);
+    return Math.abs(G.vec.dot(o, n) - reach) < 0.01 ? slid(sketch, n, G.reachAlong(now, n) - reach) : sketch;
+  });
+}
+
 // The drawings on an object's faces scaled with it, by k about a point. One that cannot be drawn
 // again at the new size (its font is not here) keeps its size and only moves.
 async function scaledHosted(doc, id, k, center) {
@@ -2150,7 +2181,7 @@ function stretchBody(id, axis, size) {
     const shifted = (sketch) => {
       const level = G.vec.dot(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch)), along);
       const d = (level > past ? by : 0) - (keepBottom ? 0 : by / 2);
-      return d ? { ...sketch, plane: { ...sketch.plane, o: sketch.plane.o.map((value, i) => value + along[i] * d) } } : sketch;
+      return d ? slid(sketch, along, d) : sketch;
     };
     setDoc(withHosted(withBody(state.doc, id, { key: next.key, prim: null }), id, shifted));
   });

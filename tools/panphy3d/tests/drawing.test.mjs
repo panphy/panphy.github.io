@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
+import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -67,6 +67,16 @@ test('a straight extension can be pushed back to where the sides stop running st
   assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set([3])), 5);
   assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set()), 0);
   assert.equal(straightBehind(mesh, 0, [0, 0, 1], new Set([1, 2, 3])), 0, 'nothing else: no straight part to retract');
+});
+
+test('a point is on a flat face only inside its triangles and in its plane', () => {
+  const mesh = rod();
+  assert.equal(onFlatFace(mesh, 0, [3, 7, 10], [0, 0, 1]), true);
+  assert.equal(onFlatFace(mesh, 1, [3, 7, 0], [0, 0, -1]), true, 'the second face in the mesh');
+  assert.equal(onFlatFace(mesh, 0, [12, 7, 10], [0, 0, 1]), false, 'beside it');
+  assert.equal(onFlatFace(mesh, 0, [3, 7, 9], [0, 0, 1]), false, 'below it');
+  assert.equal(reachAlong(mesh, [0, 0, 1]), 10);
+  assert.equal(reachAlong(mesh, [-1, 0, 0]), 0);
 });
 
 test('the wall check ignores faces that run along the push', () => {

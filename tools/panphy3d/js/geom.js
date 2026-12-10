@@ -973,6 +973,27 @@ export function faceBorder(mesh, plane, face) {
   return { lines, circles, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
 }
 
+// How far a mesh reaches along a direction.
+export function reachAlong(mesh, n) {
+  const p = mesh.positions;
+  let reach = -Infinity;
+  for (let i = 0; i < p.length; i += 3) reach = Math.max(reach, p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2]);
+  return reach;
+}
+
+// Whether a point lies on a flat face of a mesh, whose outward normal is n.
+export function onFlatFace(mesh, face, point, n, tol = 0.01) {
+  const start = mesh.faceGroups[face * 2];
+  const end = start + mesh.faceGroups[face * 2 + 1];
+  for (let i = start; i < end; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(mesh.positions, mesh.indices[i + k]));
+    if (Math.abs(dot(sub(point, a), n)) > tol) return false;
+    const sides = [[a, b], [b, c], [c, a]].map(([from, to]) => dot(cross(sub(to, from), sub(point, from)), n));
+    if (sides.every((side) => side >= -1e-6) || sides.every((side) => side <= 1e-6)) return true;
+  }
+  return false;
+}
+
 // How much material lies behind a flat face: rays start inside each of the face's triangles and
 // run straight in, against its outward normal n, to where they leave the object. Their shortest
 // (wall) and longest (deepest) way out. Where they differ, the far side
