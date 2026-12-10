@@ -5,8 +5,8 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261210z';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261210z';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261210za';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261210za';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -369,11 +369,7 @@ export function createKernel(r, { font } = {}) {
       return curveOf(kind === 'arc' ? Math.max(2, Math.ceil(((a1 - a0) / TAU) * stepsRound(rr))) : 12, point);
     });
     const solid = twisted(section, curves, lead, length / lead);
-    if (!(bore > 0)) return solid;
-    const sweep = swept;
-    const out = sound(tidy(bored(solid, bore, length)));
-    swept = sweep;
-    return out;
+    return bore > 0 ? sound(tidy(bored(solid, bore, length))) : solid;
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the
@@ -569,20 +565,24 @@ export function createKernel(r, { font } = {}) {
     });
     const held = new oc.NCollection_HArray1_gp_Pnt(list);
     const fit = new oc.GeomAPI_Interpolate(held, closed, 1e-6);
+    const temps = [fit, held, list];
+    const kept = (value) => { temps.push(value); return value; };
     try {
       fit.Perform();
       if (!fit.IsDone()) throw new Error('FAILED');
-      return new r.Edge(new oc.BRepBuilderAPI_MakeEdge(fit.Curve()).Edge());
+      return new r.Edge(kept(new oc.BRepBuilderAPI_MakeEdge(kept(fit.Curve()))).Edge());
     } finally {
-      for (const temp of [fit, held, list]) temp.delete();
+      for (const temp of temps) temp.delete();
     }
   }
 
   // A closed outline moved in or out by a distance, keeping its corners sharp where it can. grow:
   // whether the new outline should enclose more. Null where no such outline is left.
-  function offsetWire(wire, by, grow) {
+  // joins: how its corners are made, in the order tried. Which way offset2D goes depends on the
+  // way the wire runs, so the area tells.
+  function offsetWire(wire, by, grow, joins = ['intersection', 'arc']) {
     const before = areaIn(wire);
-    for (const join of ['intersection', 'arc']) {
+    for (const join of joins) {
       for (const d of [by, -by]) {
         try {
           const next = wire.clone().offset2D(d, join);
@@ -590,21 +590,6 @@ export function createKernel(r, { font } = {}) {
           if (after > TIGHT && (grow ? after > before : after < before)) return next;
         } catch { /* no outline that way */ }
       }
-    }
-    return null;
-  }
-
-  // A closed wire grown or shrunk by a distance in its own plane, with rounded corners where it
-  // grows, or null where nothing would be left. Which way offset2D goes depends on the way the
-  // wire runs, so the area tells.
-  function roundOffset(wire, by, grow) {
-    const before = areaIn(wire);
-    for (const d of [by, -by]) {
-      try {
-        const next = wire.clone().offset2D(d, 'arc');
-        const after = areaIn(next);
-        if (after > TIGHT && (grow ? after > before : after < before)) return next;
-      } catch { /* no outline that way */ }
     }
     return null;
   }
@@ -848,8 +833,8 @@ export function createKernel(r, { font } = {}) {
   // and a line from there to the middle of a side of the square. A smooth outline (a circle, an
   // ellipse or a closed freehand curve) is therefore rebuilt in one piece per corner of the other,
   // split where it lies in the same direction from its middle as that corner does from its own.
-  const tuple = (v) => [v.x, v.y, v.z];
-  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6;
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const near = (p, q) => dist(p, q) < 1e-6;
   const smoothOutline = (wire) => wire.edges.length === 1 || wire.edges.every((e) => String(e.geomType) === 'ELLIPSE');
   function cornersOf(wire) {
     const list = [];
@@ -862,10 +847,9 @@ export function createKernel(r, { font } = {}) {
   function pointsAround(wire, perEdge = 240) {
     const edges = wire.edges;
     const pts = [];
-    edges.forEach((e, i) => {
+    edges.forEach((e) => {
       let run = Array.from({ length: perEdge + 1 }, (_, k) => tuple(e.pointAt(k / perEdge)));
       const [head, tail] = [run[0], run[run.length - 1]];
-      const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
       if (pts.length) {
         if (dist(pts[pts.length - 1], tail) < dist(pts[pts.length - 1], head)) run.reverse();
         run = run.slice(1);
@@ -1309,7 +1293,7 @@ export function createKernel(r, { font } = {}) {
       if (!own.has(i)) own.set(i, faces[i].boundingBox.bounds);
       return own.get(i);
     };
-    // Each face's furthest reach each way: [[low x, y, z], [high x, y, z]], and whether it is sure.
+    // Each face's furthest reach each way: [[low x, y, z], [high x, y, z]].
     const drawn = faces.map((_, i) => (parts && parts[i].entry.positions && parts[i].entry.positions.length ? meshBox(parts[i]) : null));
     const reachOn = (i, side, axis) => (drawn[i] ? drawn[i][side][axis] + (side ? PAD : -PAD) : ownBox(i)[side][axis]);
     const box = [[0, 1, 2].map((axis) => Math.min(...faces.map((_, i) => reachOn(i, 0, axis)))), [0, 1, 2].map((axis) => Math.max(...faces.map((_, i) => reachOn(i, 1, axis))))];
@@ -1375,7 +1359,7 @@ export function createKernel(r, { font } = {}) {
   const HASH_MAX = 2147483647;
   const faceCache = new Map(); // hash -> [{ local, hash, refs, positions, normals, indices, reversed, reach }]
   const edgeCache = new Map(); // hash -> [{ local, hash, refs, points }]
-  const shown = new Map(); // a shape's key -> what it shows: { entries, bounds }
+  const shown = new Map(); // a shape's key -> what it shows: { entries, bounds, hint, volume }
   const made = { drawn: 0, meshed: 0 }; // faces drawn from a sweep, and triangulated by the kernel
   let nowhere = null;
 
@@ -1586,9 +1570,10 @@ export function createKernel(r, { font } = {}) {
     for (const entry of entries) for (const edge of r.cast(entry.local).edges) if (!byHash.has(edge.hashCode)) byHash.set(edge.hashCode, edge);
     const raw = oc.ReplicadEdgeMeshExtractor.extract(all, DISPLAY.tolerance, DISPLAY.angularTolerance);
     try {
+      // Copied out: the kernel's memory can grow, and move, while the edges are placed below.
       const buffer = oc.wasmMemory.buffer;
-      const lines = new Float32Array(buffer, raw.getLinesPtr() >>> 0, raw.getLinesSize());
-      const groups = new Int32Array(buffer, raw.getEdgeGroupsPtr() >>> 0, raw.getEdgeGroupsSize());
+      const lines = new Float32Array(buffer, raw.getLinesPtr() >>> 0, raw.getLinesSize()).slice();
+      const groups = new Int32Array(buffer, raw.getEdgeGroupsPtr() >>> 0, raw.getEdgeGroupsSize()).slice();
       for (let g = 0; g < groups.length; g += 3) {
         const [start, count] = [groups[g], groups[g + 1]];
         const edge = byHash.get(groups[g + 2]);
@@ -1861,8 +1846,6 @@ export function createKernel(r, { font } = {}) {
     };
   }
 
-  // The round surface a face lies on, { kind, at, dir, size } (a cylinder's axis and radius, a
-  // cone's apex, axis and half angle, a sphere's center and radius), or null for any other face.
   const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE'];
   // Two curved faces (as a threaded rod's turns) that carry on into each other with no crease
   // where they meet: the edge between them is a seam too.
@@ -1887,23 +1870,27 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // The round surface a face lies on, { kind, at, dir, size } (a cylinder's axis and radius, a
+  // cone's apex, axis and half angle, a sphere's center and radius), or null for any other face.
   function roundOf(face) {
     const kind = String(face.geomType);
     if (!ROUND_KINDS.includes(kind)) return null;
-    const surface = new (r.getOC().BRepAdaptor_Surface)(face.wrapped, true);
+    const temps = []; // OpenCascade values made along the way, deleted at the end
+    const kept = (value) => { temps.push(value); return value; };
     const point = (p) => [p.X(), p.Y(), p.Z()];
     try {
+      const surface = kept(new (r.getOC().BRepAdaptor_Surface)(face.wrapped, true));
       if (kind === 'SPHERE') {
-        const ball = surface.Sphere();
-        return { kind, at: point(ball.Location()), dir: null, size: ball.Radius() };
+        const ball = kept(surface.Sphere());
+        return { kind, at: point(kept(ball.Location())), dir: null, size: ball.Radius() };
       }
-      const round = kind === 'CONE' ? surface.Cone() : surface.Cylinder();
-      const axis = round.Axis();
-      return { kind, at: point(kind === 'CONE' ? round.Apex() : axis.Location()), dir: point(axis.Direction()), size: kind === 'CONE' ? round.SemiAngle() : round.Radius() };
+      const round = kept(kind === 'CONE' ? surface.Cone() : surface.Cylinder());
+      const axis = kept(round.Axis());
+      return { kind, at: point(kept(kind === 'CONE' ? round.Apex() : axis.Location())), dir: point(kept(axis.Direction())), size: kind === 'CONE' ? round.SemiAngle() : round.Radius() };
     } catch {
       return null;
     } finally {
-      surface.delete();
+      for (const temp of temps) temp.delete();
     }
   }
 
@@ -2127,7 +2114,7 @@ export function createKernel(r, { font } = {}) {
     // the holes in it, as points in the drawing's own plane.
     // axis: the drawing is beside the Revolve axis, and what lies across it is left out.
     outline({ profile, wall, axis }) {
-      const flat = axis ? AXIS_PLANE : { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+      const flat = axis ? AXIS_PLANE : HOME;
       const parts = (axis ? axisAreas(profile, wall) : areasOf(profile, flat, wall)).map(({ outer, holes }) => ({ outer: loopOf(outer, flat), holes: holes.map((hole) => loopOf(hole, flat)) }));
       return { result: { parts } };
     },
@@ -2417,7 +2404,7 @@ export function createKernel(r, { font } = {}) {
       const grow = dist > 0;
       const by = Math.abs(dist);
       // No offset at all gives the face's own outline.
-      const moved = (wire, out) => (by > TIGHT ? roundOffset(wire, by, out) : wire);
+      const moved = (wire, out) => (by > TIGHT ? offsetWire(wire, by, out, ['arc']) : wire);
       const rim = moved(target.clone().outerWire(), grow);
       if (!rim) throw new Error('NO_OFFSET');
       let area = r.makeFace(rim);

@@ -973,14 +973,9 @@ export function faceBorder(mesh, plane, face) {
   return { lines, circles, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
 }
 
-// How much material lies behind a flat face: the shortest distance from the face, straight in
-// against its outward normal n, to where the ray leaves the object. Rays start inside each of
-// the face's triangles; Infinity when none of them meets the far side.
-export function wallBehind(mesh, face, n, parallel = null) {
-  return wallDepths(mesh, face, n, parallel).wall;
-}
-
-// The same rays' shortest (wall) and longest (deepest) way out. Where they differ, the far side
+// How much material lies behind a flat face: rays start inside each of the face's triangles and
+// run straight in, against its outward normal n, to where they leave the object. Their shortest
+// (wall) and longest (deepest) way out. Where they differ, the far side
 // is not level with the face: a cut to just past the wall leaves material behind part of it, so
 // pushing through cannot open a hole (a rod's end, whose rim sits on the thread). A ray that
 // meets nothing, from rounding at a rim, does not count toward deepest.

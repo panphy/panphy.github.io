@@ -26,8 +26,6 @@ const ICONS = {
   mirror: '<path d="M12 3v18" stroke-dasharray="2 2.2"/><path d="M9 6.5L3.5 18H9z"/><path d="M15 6.5l5.5 11.5H15z"/>',
   repeat: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/>',
   align: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
-  // Align: X and Z seen from the front; Y as footprints on a floor seen at a slant, its near edge the front.
-  // Touch: the first object (filled) stays; the second moves, along the arrow, until they meet.
   pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
   turn: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 3.5v4.5H15"/>',
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
@@ -37,7 +35,6 @@ const ICONS = {
   cut: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.5 12h1.5M8 12h2.5M13.5 12h2.5M20 12h1.5"/>',
   section: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 8.6l5.4-2.5M12 12.8l7.6-3.5M12 17l7.9-3.6"/>',
   overhang: '<path d="M4.5 20.5v-16h15v6.5h-8v9.5z"/><path d="M16.5 13.5v7M14 18l2.5 2.5L19 18"/>',
-  text: '<path d="M5 7V5h14v2M12 5v14M9.5 19h5"/>',
   loft: '<ellipse cx="12" cy="18.5" rx="8" ry="2.5"/><path d="M7.5 4.5h9v3h-9z"/><path d="M4 18.5L7.5 6M20 18.5L16.5 6"/>',
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
   offset: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><rect x="8" y="8" width="8" height="8" rx="0.5" stroke-dasharray="2 2"/>',

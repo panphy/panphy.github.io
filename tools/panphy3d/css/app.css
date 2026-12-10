@@ -105,7 +105,6 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button:disabled { opacity: 0.4; cursor: default; background: transparent; }
 .menu > button strong { display: block; font-weight: 650; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
-.menu > button strong .axis { display: inline-block; width: 1.2em; margin: 0; font-family: var(--font-mono); font-size: inherit; font-weight: 700; }
 .menu[hidden] { display: none; }
 /* When the toolbar would wrap, its buttons fold into the More menu one at a time, in data-fold
    order, and a group with nothing left in it goes too (fitToolbar). */
@@ -231,13 +230,12 @@ button, input, select { font: inherit; color: inherit; }
 .scene-canvas[data-cursor="draw"] { cursor: crosshair; }
 .scene-canvas[data-cursor="dragging"] { cursor: grabbing; }
 
-/* The number being dragged, beside its handle. */
 /* The Measurement tool: its ends, the point a tap would snap to, and its values. Each end is
    placed by its center; a snapped point is a ring, a point on a face or the bed a dot. Each kind
    has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .ruler-end, .ruler-label { --rc: var(--p3-ruler); }
-.ruler-end.is-angle, .ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
+.ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
 .ruler-end.is-size, .ruler-label.is-size { --rc: var(--p3-ruler-size); }
 .ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--rc); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--rc); }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
@@ -256,6 +254,7 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label.is-stale { opacity: 0.55; border-style: dashed; }
 .ruler-end.is-stale { opacity: 0.4; background: transparent; }
 .ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--rc), var(--shadow-1); }
+/* The number being dragged, beside its handle. */
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);
@@ -535,8 +534,6 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .field.lit .field-row > label { color: var(--accent); }
 .wire-seg button { min-height: 44px; display: grid; place-items: center; }
 .wire-seg svg { width: 26px; height: 26px; fill: color-mix(in srgb, var(--p3-solid) 30%, transparent); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.field-row > .field-label { font-size: 0.86rem; font-weight: 600; line-height: 1.25; color: var(--ink); }
-.seg-small { width: 120px; }
 
 .mini-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; }
 .mini-actions.is-split { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

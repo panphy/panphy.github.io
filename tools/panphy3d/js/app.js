@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210z';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210z';
-import { createKernelClient } from './kernel.js?v=20261210z';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210z';
-import * as G from './geom.js?v=20261210z';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210z';
-import { svgShape } from './svg.js?v=20261210z';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210z';
-import { createNumpad } from './numpad.js?v=20261210z';
-import { createTips } from './tips.js?v=20261210z';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210z';
+import { createView } from './view.js?v=20261210za';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210za';
+import { createKernelClient } from './kernel.js?v=20261210za';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210za';
+import * as G from './geom.js?v=20261210za';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210za';
+import { svgShape } from './svg.js?v=20261210za';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210za';
+import { createNumpad } from './numpad.js?v=20261210za';
+import { createTips } from './tips.js?v=20261210za';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210za';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -72,7 +72,7 @@ const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find((
 function shapeOf({ kind, p }) {
   if (kind === 'coil') return threaded(p) ? 'rod' : 'coil';
   if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'prism') return kind;
-  const top = p.top ?? (kind === 'cone' ? 0 : p.dia);
+  const top = p.top ?? p.dia;
   if (Math.abs(top - p.dia) < 1e-9) return kind === 'prism' ? 'prism' : 'cylinder';
   if (top <= 0) return kind === 'prism' ? 'pyramid' : 'cone';
   return 'frustum';
@@ -83,7 +83,8 @@ const TEXT_MAX = 40;
 const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
 // Revolve ends the Draw list in a color of its own: it is drawn on its board, but makes a solid.
 const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
-const TOOL_TILES = [...DRAWS.map(([kind]) => kind), 'revolve']; // tiles that choose a drawing tool
+const DRAW_TOOLS = DRAWS.map(([kind]) => kind);
+const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
 const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
@@ -127,7 +128,7 @@ const thinnest = () => 2 * state.nozzle;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
 const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
-const HANDLE_COLOR = '#F76808'; // matches --p3-select
+const HANDLE_COLOR = '#F76808'; // --p3-select in the light theme
 const HISTORY_LIMIT = 80;
 const INTRO_KEY = 'panphy3d-intro-hidden';
 const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
@@ -185,7 +186,7 @@ const state = {
   at: 0,
   sel: NONE,
   tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | ruler
-  ruler: null, // the measurement being made with the Ruler: { a, b, size } (see rulerTap)
+  ruler: null, // the measurement being made with the Ruler: { a, b, size, from } (see rulerTap)
   rulers: [], // the measurements made, which stay until deleted: { id, a, b, size?, angle? } (size: see keepSize; angle: see angleOf)
   rulerSel: null, // the id of the measurement selected
   multi: false,
@@ -195,7 +196,7 @@ const state = {
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
   drawOn: 'bed', // bed | front | side: where the drawing tools draw
-  cut: null, // the cut being set up: { axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
+  cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
@@ -580,7 +581,7 @@ function select(sel) {
 function activeSketch() {
   if (state.sel.type !== 'sketch') return null;
   if (state.live && state.live.kind === 'extrude') return state.live.sketch;
-  return state.doc.sketches.find((k) => k.id === state.sel.id) || null;
+  return sketchOf(state.sel.id) || null;
 }
 
 function opHandle(base, dir) {
@@ -1067,7 +1068,7 @@ function sizeList() {
       if (swapped && (slot === 'x' || slot === 'y')) slot = slot === 'x' ? 'y' : 'x';
       if (field === 'length') {
         const length = b.prim.kind === 'coil' ? p.pitch * p.turns : p.length;
-        const apply = b.prim.kind === 'coil' ? (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / p.pitch))) : (value) => setPrim(id, 'length', value);
+        const apply = b.prim.kind === 'coil' ? (value) => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / p.pitch))) : (value) => setPrim(id, 'length', value);
         return { name: named, short, slot, value: length, min: 0.1, max: 2000, apply };
       }
       return { name: named, short, slot, value: p[field] ?? (field === 'top' ? p.dia : 0), min: field === 'top' ? 0 : 0.1, max: 2000, apply: (value) => setPrim(id, field, value) };
@@ -1232,7 +1233,7 @@ function cornerGesture(handle) {
   };
 }
 
-// ids: the object scaled, then any gears that mesh with it, all primitives.
+// ids: the object scaled, then any parts that fit it.
 function scaleFromCorner(ids, k, anchor) {
   const list = ids.map(body).filter(Boolean);
   const b = list[0];
@@ -1245,6 +1246,10 @@ function scaleFromCorner(ids, k, anchor) {
     for (const one of list) {
       const p = { ...one.prim.p };
       for (const field of SCALED[one.prim.kind]) if (typeof p[field] === 'number') p[field] *= k;
+      // Text is made again from its font, which a solid opened from a file has not loaded yet.
+      if (one.prim.kind === 'text' && !(await fontReady(p.font))) {
+        return void toast(fontKnown(p.font) ? `The font ${p.font} could not be loaded. Check the connection and try again.` : `Add the font ${p.font} to change this text.`);
+      }
       // A primitive grows about its own origin (the middle of its base): moved so the anchor stays put.
       const m = new THREE.Matrix4().fromArray(one.prim.m);
       const origin = new THREE.Vector3().setFromMatrixPosition(m);
@@ -1481,7 +1486,7 @@ function liveDoc(live, mesh) {
 }
 
 function liveLabel(live, value) {
-  return `${live && live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
+  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
 }
 
 // A rounding's preview is its outline on the solid as it was before the drag.
@@ -1883,7 +1888,7 @@ function dropToBed() {
   return transformEach(selectedIds(), (b) => translation(0, 0, -meshOf(b).bbox[2]));
 }
 
-// Why a gear cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
+// Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
 // 1.25 modules in below the pitch line).
 const GEAR_ISSUES = {
   tapped: (p) => (p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
@@ -2116,7 +2121,7 @@ function stretchBody(id, axis, size) {
 }
 
 // A changed solid has no dimensions of its own left, so it scales as a whole.
-// k is the factor, or gives it for the object as it is when the command runs.
+// by is the factor, or gives it for the object as it is when the command runs.
 // about: the point that stays put, or the middle of the object's base.
 function scaleBody(id, by, about = null) {
   return run(async () => {
@@ -2135,9 +2140,11 @@ function scaleBody(id, by, about = null) {
 
 // Copies of bodies, kept in their arrangement, landing together beside where they are (or were),
 // clear of everything.
-function placeCopies(list) {
+// bodies: the bodies, or what gives them when the command runs.
+function placeCopies(bodies) {
   return run(async () => {
     endLive();
+    const list = (typeof bodies === 'function' ? bodies() : bodies).filter(Boolean);
     if (!list.length) return;
     failText = 'The copy could not be made.';
     const box = G.unionBox(list.map((b) => meshOf(b).bbox));
@@ -2172,7 +2179,11 @@ function copySketches(ids) {
   });
 }
 
-const duplicate = () => (selectedSketches().length ? copySketches(selectedSketches()) : placeCopies(selectedIds().map(body)));
+function duplicate() {
+  if (selectedSketches().length) return copySketches(selectedSketches());
+  const ids = selectedIds();
+  return placeCopies(() => ids.map(body));
+}
 
 // Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
 // originals are changed or deleted.
@@ -2185,6 +2196,8 @@ const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined)
 
 function remove() {
   if (state.rulerSel != null) return void deleteRuler();
+  // A face or an edge is not deleted, nor is its object once a pull has ended on it (see endLive).
+  if (state.sel.type === 'face' || state.sel.type === 'edges') return undefined;
   return run(async () => {
     endLive();
     const s = state.sel;
@@ -2256,13 +2269,12 @@ function combineSketches(kind, ids) {
     const shifts = others.map((b) => ((a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null));
     // Beside the Revolve axis, they must all be beside the same axis.
     if (shifts.some((shift) => !shift || (a.axis && (shift[0] || shift[1])))) return toast('Those drawings are not on the same flat surface.');
-    const part = (k, profile) => ({ profile, ...(k.wall ? { wall: k.wall } : {}) });
     const joins = (k) => (k.profile.kind === 'combo' && k.profile.op === kind && !k.wall ? k.profile.parts : null);
     // One more part of a drawing combined the same way joins its parts.
-    const parts = joins(a) ? [...joins(a)] : [part(a, a.profile)];
+    const parts = joins(a) ? [...joins(a)] : [drawnPart(a)];
     others.forEach((b, i) => {
       const profile = shifts[i][0] || shifts[i][1] ? G.movedProfile(b.profile, shifts[i]) : b.profile;
-      parts.push(...((kind === 'merge' && joins({ ...b, profile })) || [part(b, profile)]));
+      parts.push(...((kind === 'merge' && joins({ ...b, profile })) || [drawnPart(b, profile)]));
     });
     const { wall, shown, taper, twist, ...rest } = a;
     failText = 'Those drawings could not be combined.';
@@ -2791,7 +2803,7 @@ async function combined(boolOp, keys) {
   dropWanted();
   checkSoon.faces = [];
   let brep;
-  let quick = false;
+  let quick;
   try {
     if (checker?.since) stopChecker(checker);
     await checking;
@@ -3172,7 +3184,7 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 
 function tap(pos, touch, shift, finger = false) {
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
-  if (finger && ['rect', 'circle', 'ellipse', 'poly', 'free', 'revolve'].includes(drawTool())) return undefined;
+  if (finger && TOOL_TILES.includes(drawTool())) return undefined;
   if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
@@ -3280,7 +3292,6 @@ function tap(pos, touch, shift, finger = false) {
 // Drawing on an upright board: through the middle of the model, facing the front or the right
 // side, with the view turned to face it while a drawing tool is in use. back: the view to return
 // to when the board is put away, which is the caller's to do.
-const DRAW_TOOLS = ['rect', 'circle', 'ellipse', 'poly', 'free'];
 function showUpright(back) {
   const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
   const had = state.upright;
@@ -4768,8 +4779,6 @@ function keepRuler(r) {
   showRuler();
 }
 
-// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
-// first shows its size until the second point is tapped.
 // The end of a measurement made under (x, y), to start a new one exactly there: { id, point }, or
 // null. The new one then shows the angle between the two (see angleOf).
 function endUnder(pos, touch) {
@@ -4789,6 +4798,8 @@ function endUnder(pos, touch) {
   return best;
 }
 
+// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
+// first shows its size until the second point is tapped.
 function rulerTap(pos, touch) {
   const r = state.ruler;
   const from = !r && endUnder(pos, touch);
@@ -5065,7 +5076,7 @@ function putRulerEnd(el, point) {
 // placed (taken: their boxes). On a line too short to show past it, or with no room along it, it
 // goes beside the line, on either side, then further out; it stays by the middle only when there
 // is no room anywhere.
-function placeLengthLabel(label, ends, taken = []) {
+function placeLengthLabel(label, ends, taken) {
   const w = label.offsetWidth;
   const height = label.offsetHeight;
   const p = view.toScreen(V(ends[0]));
@@ -5143,10 +5154,9 @@ function placeRuler() {
   }
   const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
-  const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
+  const [first, snap] = root.querySelectorAll(':scope > .ruler-end');
   const a = putRulerEnd(first, r && r.a);
-  putRulerEnd(second, null);
-  putRulerEnd(snap, using && rulerShown && (!r || rulerShown !== r.a) ? rulerShown : null);
+  putRulerEnd(snap, using ? rulerShown : null);
   const label = $('ruler-label');
   label.hidden = !label.childNodes.length || !a || a.behind;
   const live = $('ruler-angle');
@@ -5200,8 +5210,10 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
       return input.setAttribute('aria-invalid', 'true');
     }
     input.removeAttribute('aria-invalid');
-    waiting = true;
-    return set(whole ? Math.round(value) : value);
+    // A setter that only keeps the value returns nothing, and the field shows it as kept on blur.
+    const done = set(whole ? Math.round(value) : value);
+    waiting = Boolean(done);
+    return done;
   });
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
@@ -5215,9 +5227,9 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
 }
 
-function textField({ label: text, get, set, max = TEXT_MAX, title, disabled }) {
+function textField({ label: text, get, set, title, disabled }) {
   const id = `field-${++fieldCount}`;
-  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(max), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const sync = () => {
     if (disabled) input.disabled = disabled();
     if (document.activeElement !== input) input.value = get();
@@ -5884,7 +5896,8 @@ function drawRoundPanel(root = $('menu-round')) {
 
 // Settings that belong to the printer and the workspace rather than to what is selected.
 let settingsSync = () => {};
-function drawSettingsPanel(root = $('menu-settings')) {
+function drawSettingsPanel() {
+  const root = $('menu-settings');
   const heading = (html, title) => h('h3', { class: 'icard-label', html, title });
   const { children, sync } = panel(() => [
     heading('Print bed'),
@@ -6319,7 +6332,7 @@ function bodyCards(id) {
     const counted = (name) => name in COUNTS;
     // A coil's length is its pitch times its turns: typing one changes the turns.
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
-      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(0.25, Math.min(100, value / get().prim.p.pitch))) });
+      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / get().prim.p.pitch))) });
     const coil = b.prim.kind === 'coil';
     // A coil's card has a drawing of it cut through the middle, with the size each field sets
     // marked, and the wire's shape picked from pictures of it.
@@ -6905,8 +6918,7 @@ function toolHint() {
 
 // The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
 // (a private window), it stays away until the page is reloaded.
-let introHidden = false;
-try { introHidden = localStorage.getItem(INTRO_KEY) === '1'; } catch { /* shown */ }
+let introHidden = stored(INTRO_KEY);
 
 function updateChrome() {
   const ids = selectedIds();
@@ -7000,7 +7012,7 @@ function buildShapes() {
           refresh();
         });
       } else if (kind === 'parts') {
-        // The Parts tile opens its menu beside the rail (MENUS, placeRailMenu); a chevron marks it.
+        // The Parts tile opens its menu beside the rail (RAIL_MENUS, placeRailMenu); a chevron marks it.
         Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, threaded hole, spur gear, rack or worm' });
         tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
@@ -7010,12 +7022,13 @@ function buildShapes() {
         grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
         continue;
       } else if (kind === 'text') {
-        // The Text tile asks for the words in a box beside the rail (MENUS, placeRailMenu).
+        // The Text tile asks for the words in a box beside the rail (RAIL_MENUS, placeRailMenu).
         tile.id = 'btn-text';
         tile.setAttribute('aria-haspopup', 'dialog');
         tile.setAttribute('aria-expanded', 'false');
         tile.setAttribute('aria-controls', 'menu-text');
-        grid.append(h('div', { class: 'menu-wrap' }, tile));
+        tile.classList.remove('family-start');
+        grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
         continue;
       } else {
         tile.addEventListener('click', () => addSolid(kind));
@@ -7254,7 +7267,7 @@ function openFile(file) {
     try {
       await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
       // An outline half drawn on the old model goes with it.
-      setTool('select', false);
+      setTool('select');
       fitView();
     } catch {
       toast('That file could not be opened as a PanPhy3D model.');
@@ -7281,9 +7294,7 @@ function newModel() {
 
 // New model asks first, until the person ticks Don't show again.
 function newButton() {
-  let skip = false;
-  try { skip = localStorage.getItem(NEW_WARN_KEY) === '1'; } catch { /* asks */ }
-  if (skip) {
+  if (stored(NEW_WARN_KEY)) {
     newModel();
     return;
   }
@@ -7317,7 +7328,6 @@ const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-l
   ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
 const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
-// Returns whether a menu was open. keep: whether a menu stays open, given its element.
 // Beside its rail tile, its middle level with the tile's, kept on the screen.
 function placeRailMenu(id) {
   const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
@@ -7327,6 +7337,7 @@ function placeRailMenu(id) {
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
 }
 
+// Returns whether a menu was open. keep: whether a menu stays open, given its element.
 function closeMenus(keep = () => false) {
   let was = false;
   for (const [button, menu] of MENUS) {
@@ -7457,7 +7468,7 @@ function wireMenus() {
 function wireToolbar() {
   $('btn-hide-intro').addEventListener('click', () => {
     introHidden = true;
-    try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* hidden until the page is reloaded */ }
+    store(INTRO_KEY, true);
     updateChrome();
     canvas.focus({ preventScroll: true });
   });
@@ -7485,9 +7496,7 @@ function wireToolbar() {
   $('btn-new').addEventListener('click', newButton);
   $('new-dialog').addEventListener('close', () => {
     if ($('new-dialog').returnValue !== 'new') return;
-    if ($('new-skip').checked) {
-      try { localStorage.setItem(NEW_WARN_KEY, '1'); } catch { /* asks again after a reload */ }
-    }
+    if ($('new-skip').checked) store(NEW_WARN_KEY, true);
     newModel();
   });
   $('btn-fit').addEventListener('click', fitView);

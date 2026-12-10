@@ -6,9 +6,10 @@
    A sweep is { k, dir, curves, spans, clip }:
    - k: millimeters risen per radian turned (0 for a revolve).
    - dir: 1 turns counterclockwise seen from above, -1 clockwise.
-   - curves: the outline before it turns, each { pts, at }: pts are points [x, y, z] along it,
+   - curves: the outline before it turns, each { pts, at, smooth }: pts are points [x, y, z] along it,
      close enough to draw it, and at(s), where there is one, the exact point at s, with
-     at(i) = pts[i]. Without it the curve is taken to run straight from point to point.
+     at(i) = pts[i]. Without it the curve is taken to run straight from point to point;
+     smooth: false marks a curve of straight sides.
    - spans: [from, to] in radians for each stretch of the turn that is a face of its own.
    - clip: [low, high], the heights between which the faces are kept, or null.
    A face is one curve over one span. */
@@ -237,7 +238,7 @@ function normalsOf(sweep, curve) {
 
 // How many rows a whole turn takes, the same for every face of the sweep so that the faces meet
 // point for point.
-export function rowsPerTurn(sweep, fineness = FINE) {
+function rowsPerTurn(sweep, fineness = FINE) {
   if (!sweep.perTurn) {
     let far = 0;
     for (const curve of sweep.curves) for (const [x, y] of curve.pts) far = Math.max(far, hyp(x, y));
@@ -284,7 +285,7 @@ export function faceMesh(sweep, j, span, fineness = FINE) {
       triangle(b, c, d);
     }
   }
-  const mesh = { positions, normals, indices: Uint32Array.from(indices), rows, cols };
+  const mesh = { positions, normals, indices: Uint32Array.from(indices), rows };
   return sweep.clip ? clipped(mesh, sweep.clip) : mesh;
 }
 
