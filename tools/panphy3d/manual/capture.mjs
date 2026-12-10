@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|gears|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|gears|objects|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -381,6 +381,40 @@ async function gears() {
   await capture('gears');
 }
 
+// A cylinder and a cone grouped on a locked plate, with a hidden sphere: the Objects list shows all three.
+async function objects() {
+  await open();
+  await press('#btn-hide-intro');
+  const place = async (x, y, z) => {
+    await field('X', x);
+    await field('Y', y);
+    await field('Z', z);
+  };
+  await press('.part', 'Box');
+  await field('Width', 70);
+  await field('Depth', 40);
+  await field('Height', 4);
+  await place(0, 0, 0);
+  await press('.part', 'Cylinder');
+  await place(-17, 0, 4);
+  await press('.part', 'Cone');
+  await place(17, 0, 4);
+  await press('.part', 'Sphere');
+  await place(0, 45, 0);
+  await key('Escape');
+  await press('[aria-label="Hide Sphere 1"]');
+  await press('[aria-label="Lock Box 1"]');
+  await press('#inspector-body .issue', 'Cylinder 1');
+  const cone = await spot('#inspector-body .issue', 'Cone 1');
+  await clickAt(cone.x, cone.y, 8); // with Shift
+  // At this width Group is folded into More.
+  await press('#btn-more');
+  await press('#menu-more [data-source="btn-group"]');
+  await press('#btn-fit');
+  await idle();
+  await capture('objects');
+}
+
 // The folded toolbar on a portrait tablet, with an object selected.
 async function more() {
   const width = 768, height = 1024;
@@ -415,6 +449,7 @@ try {
   if (!only || only === 'measure') await measure();
   if (!only || only === 'dome') await dome();
   if (!only || only === 'gears') await gears();
+  if (!only || only === 'objects') await objects();
   if (!only || only === 'more') await more();
 } finally {
   try { ws && ws.close(); } catch (e) {}

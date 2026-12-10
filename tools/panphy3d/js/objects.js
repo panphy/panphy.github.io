@@ -1,0 +1,145 @@
+/* PanPhy3D objects: hiding, locking and grouping, and the rows of the Objects list.
+
+   An object (a body of the document) may carry `hidden`, `locked` and `group`, each left out when
+   it does not apply. A hidden object is not drawn, checked or exported; a locked one is drawn but
+   cannot be selected, so nothing changes it; neither can be tapped, so the Objects list brings
+   them back. Objects with the same `group` number are selected together by a tap. A group is
+   hidden or locked as a whole, and one left with a single object is no longer a group (tidied).
+   Everything here takes a document and returns a new one, or the same one when nothing changes. */
+
+export const isShown = (b) => !b.hidden;
+// Free to be selected, and so to be changed.
+export const isFree = (b) => !b.hidden && !b.locked;
+export const shownBodies = (doc) => (doc.bodies.some((b) => b.hidden) ? doc.bodies.filter(isShown) : doc.bodies);
+
+// A body with a flag or its group set, or taken off: an absent key, never false or null.
+function marked(b, key, value) {
+  if (value) return b[key] === value ? b : { ...b, [key]: value };
+  if (!(key in b)) return b;
+  const { [key]: _, ...rest } = b;
+  return rest;
+}
+
+function mapped(doc, change) {
+  let changed = false;
+  const bodies = doc.bodies.map((b) => {
+    const next = change(b);
+    if (next !== b) changed = true;
+    return next;
+  });
+  return changed ? { ...doc, bodies } : doc;
+}
+
+// The objects grouped with one, itself among them, in the document's order.
+export function matesOf(doc, id) {
+  const b = doc.bodies.find((one) => one.id === id);
+  if (!b) return [];
+  return b.group ? doc.bodies.filter((one) => one.group === b.group).map((one) => one.id) : [id];
+}
+
+// Groups of one are no groups, and a group is hidden or locked as a whole.
+export function tidied(doc) {
+  const groups = new Map();
+  for (const b of doc.bodies) {
+    if (!b.group) continue;
+    const g = groups.get(b.group) || { count: 0, hidden: false, locked: false };
+    groups.set(b.group, { count: g.count + 1, hidden: g.hidden || Boolean(b.hidden), locked: g.locked || Boolean(b.locked) });
+  }
+  if (!groups.size) return doc;
+  return mapped(doc, (b) => {
+    const g = groups.get(b.group);
+    if (!g) return b;
+    if (g.count < 2) return marked(b, 'group', null);
+    return marked(marked(b, 'hidden', g.hidden), 'locked', g.locked);
+  });
+}
+
+// The objects become one group, leaving any group they were in.
+export function grouped(doc, ids) {
+  const chosen = new Set(ids);
+  if (doc.bodies.filter((b) => chosen.has(b.id)).length < 2) return doc;
+  const group = Math.max(0, ...doc.bodies.map((b) => b.group || 0)) + 1;
+  return tidied(mapped(doc, (b) => (chosen.has(b.id) ? marked(b, 'group', group) : b)));
+}
+
+// Every group one of the objects is in is taken apart.
+export function ungrouped(doc, ids) {
+  const groups = new Set(doc.bodies.filter((b) => b.group && ids.includes(b.id)).map((b) => b.group));
+  return mapped(doc, (b) => (groups.has(b.group) ? marked(b, 'group', null) : b));
+}
+
+// One object out of its group.
+export const alone = (doc, id) => tidied(mapped(doc, (b) => (b.id === id ? marked(b, 'group', null) : b)));
+
+// What the Group button would do to these selected objects: 'ungroup' when they are all of one
+// group, or part of one; 'group' for two or more that are not; else nothing.
+export function groupAction(doc, ids) {
+  const list = doc.bodies.filter((b) => ids.includes(b.id));
+  if (!list.length) return null;
+  if (list[0].group && list.every((b) => b.group === list[0].group)) return 'ungroup';
+  return list.length >= 2 ? 'group' : null;
+}
+
+// Hides or locks an object, or shows or unlocks it: with it, the group it is in.
+export function flagged(doc, id, flag, on) {
+  const mates = new Set(matesOf(doc, id));
+  return mapped(doc, (b) => (mates.has(b.id) ? marked(b, flag, Boolean(on)) : b));
+}
+
+const free = (doc, ids) => ids.filter((id) => isFree(doc.bodies.find((b) => b.id === id) || { hidden: true }));
+const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
+
+// What a tap on an object selects: its group, or, with its group already the selection, the
+// object alone, as a tap on a selected object goes on to its faces.
+export function tapped(doc, selected, id) {
+  const mates = free(doc, matesOf(doc, id));
+  return mates.length > 1 && !same(mates, selected) ? mates : free(doc, [id]);
+}
+
+// A tap with Select several or Shift: the object's group joins the selection, or leaves it.
+export function toggled(doc, selected, id) {
+  const mates = free(doc, matesOf(doc, id));
+  return selected.includes(id) ? selected.filter((one) => !mates.includes(one)) : [...selected, ...mates.filter((one) => !selected.includes(one))];
+}
+
+// Copies of objects: those whose originals shared a group share a new one. list and made run in
+// step; a copy is shown and unlocked whatever it was copied from.
+export function copyGroups(doc, list, made) {
+  let next = Math.max(0, ...doc.bodies.map((b) => b.group || 0));
+  // Several copies of one object (Repeat) are not a group: it takes two objects of one.
+  const groups = new Map();
+  for (const b of new Set(list)) if (b.group) groups.set(b.group, (groups.get(b.group) || 0) + 1);
+  const fresh = new Map();
+  return made.map((copy, index) => {
+    const from = list[index].group;
+    if (!from || groups.get(from) < 2) return copy;
+    if (!fresh.has(from)) fresh.set(from, ++next);
+    return { ...copy, group: fresh.get(from) };
+  });
+}
+
+// The Objects list: each object alone, or a group with its objects together where the first of
+// them is, as [{ group, bodies }] (group null for an object alone).
+export function listRows(doc) {
+  const rows = [];
+  const byGroup = new Map();
+  for (const b of doc.bodies) {
+    if (!b.group) {
+      rows.push({ group: null, bodies: [b] });
+    } else if (byGroup.has(b.group)) {
+      byGroup.get(b.group).bodies.push(b);
+    } else {
+      const row = { group: b.group, bodies: [b] };
+      byGroup.set(b.group, row);
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+// What a saved file keeps of these, and what is taken from one: files can come from anywhere.
+export const savedMarks = (b) => ({ ...(b.hidden ? { hidden: true } : {}), ...(b.locked ? { locked: true } : {}), ...(b.group ? { group: b.group } : {}) });
+export const cleanMarks = (b) => ({
+  ...(b.hidden === true ? { hidden: true } : {}), ...(b.locked === true ? { locked: true } : {}),
+  ...(Number.isInteger(b.group) && b.group > 0 && b.group <= 1e6 ? { group: b.group } : {})
+});

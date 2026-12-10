@@ -6,17 +6,18 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zf';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zf';
-import { createKernelClient } from './kernel.js?v=20261210zf';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zf';
-import * as G from './geom.js?v=20261210zf';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zf';
-import { svgShape } from './svg.js?v=20261210zf';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zf';
-import { createNumpad } from './numpad.js?v=20261210zf';
-import { createTips } from './tips.js?v=20261210zf';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zf';
+import { createView } from './view.js?v=20261210zg';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zg';
+import { createKernelClient } from './kernel.js?v=20261210zg';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zg';
+import * as G from './geom.js?v=20261210zg';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zg';
+import * as O from './objects.js?v=20261210zg';
+import { svgShape } from './svg.js?v=20261210zg';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zg';
+import { createNumpad } from './numpad.js?v=20261210zg';
+import { createTips } from './tips.js?v=20261210zg';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210zg';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -213,7 +214,7 @@ const state = {
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
-  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color }
+  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group? }
   ready: false
 };
 state.history = [state.doc];
@@ -337,8 +338,8 @@ function boxOf(ids) {
   return G.unionBox(ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox));
 }
 
-// The box around every object, or null on an empty bed.
-const modelBox = () => G.unionBox(state.doc.bodies.map((b) => meshOf(b).bbox));
+// The box around every object that is shown, or null where there is none.
+const modelBox = () => G.unionBox(O.shownBodies(state.doc).map((b) => meshOf(b).bbox));
 const boxMiddle = (box) => [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
 const centerOf = (ids) => V(boxMiddle(boxOf(ids)));
 
@@ -468,7 +469,8 @@ function tellReshaped(before, after) {
   toast('Once a solid is reshaped, its width, depth and height change together. Unlink them beside Size to change one alone.');
 }
 
-function setDoc(doc, record = true) {
+function setDoc(next, record = true) {
+  const doc = O.tidied(next); // a group left with one object is no group
   if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
   if (record) {
@@ -498,19 +500,22 @@ function bodyForFeature(s) {
 function fixSelection() {
   if (state.live) return;
   const s = state.sel;
+  // A hidden or locked object cannot be selected, nor can a drawing on one.
+  const free = (id) => Boolean(body(id)) && O.isFree(body(id));
+  const freeSketch = (id) => Boolean(sketchOf(id)) && (sketchOf(id).host == null || free(sketchOf(id).host));
   if (s.type === 'bodies') {
-    const ids = s.ids.filter(body);
+    const ids = s.ids.filter(free);
     state.sel = ids.length ? { type: 'bodies', ids } : NONE;
   } else if (s.type === 'face' || s.type === 'edges') {
     const b = body(s.bodyId);
-    if (!b) state.sel = NONE;
+    if (!b || !O.isFree(b)) state.sel = NONE;
     else if (b.key !== s.key) state.sel = { type: 'bodies', ids: [b.id] };
   } else if (s.type === 'sketches') {
-    state.sel = sketchSel(s.ids.filter(sketchOf));
+    state.sel = sketchSel(s.ids.filter(freeSketch));
   } else if (s.type === 'sketch') {
     // A shape in focus within a combined drawing goes out of focus when it is no longer there.
     const k = sketchOf(s.id);
-    if (!k) state.sel = NONE;
+    if (!k || !freeSketch(s.id)) state.sel = NONE;
     else if (s.part != null && !(k.profile.kind === 'combo' && k.profile.parts[s.part])) state.sel = { type: 'sketch', id: s.id };
   }
 }
@@ -519,7 +524,7 @@ let shownBed = null;
 function refresh() {
   fixSelection();
   // With nothing left to measure the Ruler is put away; the measurements made stay.
-  if (state.tool === 'ruler' && !state.doc.bodies.length) setTool('select', false);
+  if (state.tool === 'ruler' && !O.shownBodies(state.doc).length) setTool('select', false);
   // Selecting anything else lets a measurement go.
   if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
   showRuler();
@@ -534,7 +539,7 @@ function refresh() {
   }
   // A face, rounding or drawing preview is drawn over the solids as they were before the drag.
   const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
-  view.setBodies(shown.bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
+  view.setBodies(O.shownBodies(shown).map((b) => ({ id: b.id, color: b.color, payload: meshOf(b) })));
   view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
   showSketches();
   syncSection();
@@ -561,9 +566,15 @@ function syncSection() {
   if (state.section) sectionSync();
 }
 
+// The drawings to draw: one on a hidden object is hidden with it.
+function shownSketches() {
+  const hidden = new Set(state.doc.bodies.filter((b) => b.hidden).map((b) => b.id));
+  return hidden.size ? state.doc.sketches.filter((k) => !hidden.has(k.host)) : state.doc.sketches;
+}
+
 function showSketches() {
   // With one shape of a combined drawing in focus, that shape is marked in place of the drawing.
-  view.setSketches(state.doc.sketches, state.sel.part != null ? [] : selectedSketches());
+  view.setSketches(shownSketches(), state.sel.part != null ? [] : selectedSketches());
 }
 
 function showSelection() {
@@ -726,7 +737,7 @@ function knobGesture(handle) {
       } else setLabel(size(next || f), where);
       knobDraft = shown;
       if (over) view.setDraft(next ? { plane: sketch.plane, profile: next } : null);
-      else view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? shown : k)), [sketch.id]);
+      else view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? shown : k)), [sketch.id]);
       updateHandles();
     },
     end() {
@@ -1297,7 +1308,7 @@ function fittingSet(b) {
   for (let i = 0; i < found.length; i++) {
     const box = meshOf(found[i]).bbox;
     for (const other of state.doc.bodies) {
-      if (found.includes(other) || !other.prim || !fitKind(other.prim)) continue;
+      if (found.includes(other) || !other.prim || !fitKind(other.prim) || !O.isFree(other)) continue;
       if (fits(found[i].prim, other.prim) && overlap(box, meshOf(other).bbox)) found.push(other);
     }
   }
@@ -2268,7 +2279,7 @@ function duplicate() {
 // originals are changed or deleted.
 function copySelection() {
   const list = selectedIds().map(body);
-  if (list.length) state.clipboard = list.map(({ key, prim, color }) => ({ key, prim, color }));
+  if (list.length) state.clipboard = list.map(({ key, prim, color, group }) => ({ key, prim, color, ...(group ? { group } : {}) }));
 }
 
 const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
@@ -2331,7 +2342,9 @@ function combine(kind, ids) {
     // selection in place of selecting one of its faces.
     state.multi = false;
     state.sel = { type: 'bodies', ids: [first.id] };
-    const doc = withBody(state.doc, first.id, { key: mesh.key, prim: null });
+    // The result stays in a group only when every object it was made from was in that group.
+    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null });
+    const doc = list.every((b) => b.group === first.group) ? kept : O.alone(kept, first.id);
     // Drawings on the objects that were taken in now belong to the one that is kept.
     setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)), sketches: doc.sketches.map((k) => (gone.has(k.host) ? { ...k, host: first.id } : k)) });
   });
@@ -2446,7 +2459,8 @@ async function copiesOf(list, matrixFor, stepsFor) {
     const mesh = stepsFor ? await op('xform', { key: b.key, steps: stepsFor(b, matrix) }) : await placed(b.key, matrix);
     made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix) });
   }
-  return made;
+  // Copies of objects that were grouped together are a group of their own.
+  return O.copyGroups(state.doc, list, made);
 }
 
 // Mirrored copies of the selection, beside it across its right, back or top side, so a half can be
@@ -2925,7 +2939,7 @@ function cutBody(id, o, n) {
       return toast('The cut misses the object.');
     }
     parts.forEach(keep);
-    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null };
+    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}) }; // the piece stays in its object's group
     pieces.set(id, [...(pieces.get(id) || []), other.id]);
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
@@ -3077,10 +3091,11 @@ let overhangsFound = { doc: null };
 function unsupported(doc = state.doc) {
   if (overhangsFound.doc === doc) return overhangsFound;
   const tol = 0.05;
-  const boxes = doc.bodies.map((b) => meshOf(b).bbox);
+  const bodies = O.shownBodies(doc); // a hidden object is not printed, and holds nothing up
+  const boxes = bodies.map((b) => meshOf(b).bbox);
   const areas = new Map();
   const marks = new Map();
-  doc.bodies.forEach((b, index) => {
+  bodies.forEach((b, index) => {
     const found = G.overhangsOf(meshOf(b));
     const held = (face) => face.level && (Math.abs(face.box[2]) <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
       && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
@@ -3107,11 +3122,11 @@ function unsupported(doc = state.doc) {
 
 // What would go wrong when printing each object: off the bed, below it, floating with nothing
 // under it, or with faces that need support. An object counts as held up when it rests on the
-// bed or touches one that is.
+// bed or touches one that is. Hidden objects are left out, as they are from an export.
 function printIssues() {
   const bed = state.doc.bed;
   const tol = 0.01;
-  const items = state.doc.bodies.map((b) => ({ b, box: meshOf(b).bbox }));
+  const items = O.shownBodies(state.doc).map((b) => ({ b, box: meshOf(b).bbox }));
   const touch = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + tol && c[i] <= a[i + 3] + tol);
   const held = new Set(items.filter((it) => it.box[2] <= tol).map((it) => it.b.id));
   for (let grew = true; grew;) {
@@ -3186,7 +3201,7 @@ function boardSpot() {
   if (state.tool !== 'revolve') return null;
   if (state.revolve) return state.revolve.at;
   const [x, y] = landingSpot();
-  const front = Math.min(y, ...state.doc.bodies.map((b) => meshOf(b).bbox[1] - 15));
+  const front = Math.min(y, ...O.shownBodies(state.doc).map((b) => meshOf(b).bbox[1] - 15));
   return [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
 }
 
@@ -3237,7 +3252,11 @@ function setBoardShape(kind) {
 function targetAt(x, y, touch, additive) {
   const s = state.sel;
   const hit = view.pick(x, y);
-  const sketch = view.pickSketch(x, y);
+  // A locked object is in the way of what lies behind it, but is not selected, nor is a drawing on it.
+  const locked = (id) => id != null && Boolean(body(id)?.locked);
+  const drawn = view.pickSketch(x, y);
+  const sketch = drawn && !locked(sketchOf(drawn.id)?.host) ? drawn : null;
+  if (hit && locked(hit.id) && !(sketch && sketch.distance < hit.distance - 0.1)) return { type: 'locked', id: hit.id };
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
   // With edges selected, Select several or Shift adds an edge of that object too, as a plain tap does.
   const edged = focus ?? (s.type === 'edges' ? s.bodyId : null);
@@ -3349,14 +3368,18 @@ function tap(pos, touch, shift, finger = false) {
   } else if (target.type === 'body') {
     if (additive) {
       // With a face of an object selected, that object is one of those selected.
+      // A group joins the selection, or leaves it, as one.
       const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
-      const next = ids.includes(target.id) ? ids.filter((id) => id !== target.id) : [...ids, target.id];
+      const next = O.toggled(state.doc, ids, target.id);
       state.sel = next.length ? { type: 'bodies', ids: next } : NONE;
-    } else state.sel = { type: 'bodies', ids: [target.id] };
+    } else state.sel = { type: 'bodies', ids: O.tapped(state.doc, selectedIds(), target.id) }; // its group first, then the object alone
   } else if (target.type === 'sketch') {
     // With Select several on, or Shift, a tap adds a drawing to those selected, or takes it out.
     const had = selectedSketches();
     state.sel = sketchSel(!additive ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
+  } else if (target.type === 'locked') {
+    if (!additive) state.sel = NONE;
+    toast(`${body(target.id).name} is locked. Unlock it in the Objects list to change it.`);
   } else if (!shift) {
     // A tap on empty space selects nothing, with Select several on too, and closes any open menu.
     state.sel = NONE;
@@ -3417,6 +3440,10 @@ function drawSurface(pos) {
   }
   const hit = view.pick(pos.x, pos.y);
   if (hit) {
+    if (body(hit.id)?.locked) {
+      toast(`${body(hit.id).name} is locked. Unlock it in the Objects list to draw on it.`);
+      return null;
+    }
     if (!hit.planar) {
       toast('Draw on a flat face or on the bed.');
       return null;
@@ -4051,7 +4078,7 @@ function sketchDragGesture(start, touch) {
         return Math.max(low[i], G.snapTo(raw[i], state.snap));
       });
       knobDraft = shiftedSketch(sketch, offset);
-      view.setSketches(state.doc.sketches.map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
+      view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
       updateHandles();
       const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
       setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm${note}`, () => ({ x: at.x, y: at.y - 40 }));
@@ -4560,7 +4587,7 @@ function showHover() {
       if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
       else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
       else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
-      if (target.type !== 'none') shape = 'pointer';
+      if (target.type !== 'none' && target.type !== 'locked') shape = 'pointer';
       // The selected drawing can be dragged across its plane.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
       // A line to cut along is drawn on the selected face.
@@ -4680,6 +4707,8 @@ function placeRulerEnds() {
         end.on = b.id;
         if (spot) break;
       }
+      // An end on a hidden object is hidden with it.
+      if (body(end.on)?.hidden) r.gone = true;
       // An end on a piece that has been deleted goes with it.
       if (!spot && was != null && !body(was)) {
         end.on = was;
@@ -4739,7 +4768,7 @@ function rulerPoint(x, y, touch) {
     }
     return best && best.point;
   };
-  const found = (under.length && near(under)) || (hit ? null : near(state.doc.bodies));
+  const found = (under.length && near(under)) || (hit ? null : near(O.shownBodies(state.doc)));
   if (found) return found;
   if (hit) return { p: hit.point.toArray(), kind: 'face', bodyId: hit.id, face: hit.face, planar: hit.planar, n: hit.normal.toArray() };
   const bed = view.planePoint(x, y, V([0, 0, 0]), V([0, 0, 1]));
@@ -5514,7 +5543,7 @@ function drawMoreMenu() {
   root.classList.remove('menu-panel', 'menu-tiles');
   root.classList.add('menu-icons');
   const item = (source, open) => {
-    const button = h('button', { type: 'button', role: 'menuitem', class: 'tool', 'aria-label': MORE_TEXT[source.id], title: source.title, html: icon(source.dataset.icon) });
+    const button = h('button', { type: 'button', role: 'menuitem', class: 'tool', 'aria-label': MORE_TEXT[source.id] || source.getAttribute('aria-label'), title: source.title, html: icon(source.dataset.icon) });
     button.dataset.source = source.id;
     syncMoreTool(button);
     button.addEventListener('click', () => {
@@ -5547,7 +5576,8 @@ function drawMoreMenu() {
     'btn-dome': act(domeButton),
     'btn-hollow': act(hollowButton),
     'btn-offset': act(offsetButton),
-    'btn-cut': act(toggleCut)
+    'btn-cut': act(toggleCut),
+    'btn-group': act(groupButton)
   };
   const folded = foldedTools();
   root.style.setProperty('--cols', Math.min(folded.length, 5));
@@ -6885,12 +6915,28 @@ function sketchCards(id) {
 }
 
 // Every object, each a button that selects it (one inside another cannot be tapped), with what
-// would stop it printing as placed. It stays under whatever is selected, so that with Select
-// several or Shift an object can be added or taken out from here too. Hidden on an empty bed.
+// would stop it printing as placed, and an eye and a padlock that hide and lock it: a hidden or
+// locked object cannot be tapped, so it is brought back from here. The objects of a group are
+// listed under it; the group's own row selects, hides and locks them together. The list stays
+// under whatever is selected, so that with Select several or Shift an object can be added or
+// taken out from here too. Hidden on an empty bed.
 function objectsCard() {
   const list = h('ul', { class: 'issue-list' });
   const section = card('Objects', list);
   let doc, selection;
+  const pick = (ids, event) => {
+    if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids });
+    const had = selectedIds();
+    const next = ids.every((id) => had.includes(id)) ? had.filter((id) => !ids.includes(id)) : [...had, ...ids.filter((id) => !had.includes(id))];
+    return select(next.length ? { type: 'bodies', ids: next } : NONE);
+  };
+  // The eye and the padlock of an object, or of a group (named by its first object).
+  const marks = (b, name) => [['hidden', 'eyeOff', 'eye', 'Show', 'Hide'], ['locked', 'lock', 'unlock', 'Unlock', 'Lock']].map(([flag, onIcon, offIcon, undo, verb]) => {
+    const on = Boolean(b[flag]);
+    const button = h('button', { type: 'button', class: 'obj-mark', 'aria-pressed': String(on), 'aria-label': `${on ? undo : verb} ${name}`, title: on ? undo : verb, html: icon(on ? onIcon : offIcon) });
+    button.addEventListener('click', () => setMark(b.id, flag, !on));
+    return button;
+  });
   const sync = () => {
     if (doc === state.doc && selection === state.sel) return;
     doc = state.doc;
@@ -6898,22 +6944,60 @@ function objectsCard() {
     const issues = printIssues();
     const chosen = selectedIds();
     section.hidden = !state.doc.bodies.length;
-    list.replaceChildren(...state.doc.bodies.map((b) => {
-      const { id } = b;
-      const text = issues.get(id);
-      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(id)) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
-      button.addEventListener('click', (event) => {
-        if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids: [id] });
-        const ids = selectedIds();
-        const next = ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
-        return select(next.length ? { type: 'bodies', ids: next } : NONE);
-      });
-      return h('li', {}, button);
+    const row = (b) => {
+      const text = issues.get(b.id);
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
+      button.addEventListener('click', (event) => pick([b.id], event));
+      return button;
+    };
+    list.replaceChildren(...O.listRows(state.doc).map(({ group, bodies }) => {
+      const [first] = bodies;
+      const markClass = `${first.hidden ? ' is-hidden' : ''}${first.locked ? ' is-locked' : ''}`;
+      if (!group) return h('li', { class: `obj-row${markClass}` }, row(first), ...marks(first, first.name));
+      const ids = bodies.map((b) => b.id);
+      const head = h('button', { type: 'button', class: 'issue obj-group-name', 'aria-pressed': String(ids.every((id) => chosen.includes(id))), disabled: !O.isFree(first), html: icon('group') }, h('span', { class: 'issue-name' }, 'Group'));
+      head.addEventListener('click', (event) => pick(ids, event));
+      return h('li', { class: `obj-group${markClass}` }, h('div', { class: 'obj-row' }, head, ...marks(first, 'the group')),
+        h('ul', { class: 'issue-list obj-members' }, ...bodies.map((b) => h('li', {}, row(b)))));
     }));
   };
   syncs.push(sync);
   sync();
   return section;
+}
+
+// Hides or locks an object, or shows or unlocks it, and the group it is in with it.
+function setMark(id, flag, on) {
+  return run(async () => {
+    endLive();
+    setDoc(O.flagged(state.doc, id, flag, on));
+  });
+}
+
+// Group, on the toolbar: the selected objects become a group, or the group they are of is taken
+// apart (O.groupAction says which). only: 'group' or 'ungroup', for the keys that do just one.
+function groupButton(only = null) {
+  const ids = selectedIds();
+  const action = O.groupAction(state.doc, ids);
+  if (!action || (only && only !== action)) return undefined;
+  return run(async () => {
+    endLive();
+    setDoc(action === 'group' ? O.grouped(state.doc, ids) : O.ungrouped(state.doc, ids));
+  });
+}
+
+// The Group button reads Ungroup while the selection is a group, or part of one.
+function syncGroupButton(ids) {
+  const button = $('btn-group');
+  const action = O.groupAction(state.doc, ids);
+  const name = action === 'ungroup' ? 'ungroup' : 'group';
+  button.disabled = !action;
+  if (button.dataset.icon === name && button.title) return;
+  button.dataset.icon = name;
+  button.querySelector('svg')?.remove();
+  button.insertAdjacentHTML('afterbegin', icon(name));
+  button.setAttribute('aria-label', name === 'group' ? 'Group (Ctrl+G)' : 'Ungroup (Ctrl+Shift+G)');
+  button.title = name === 'group' ? 'Group (Ctrl+G): the selected objects stay separate, and a tap selects them together' : 'Ungroup (Ctrl+Shift+G): the objects are selected one by one again';
 }
 
 function renderInspector() {
@@ -7007,6 +7091,7 @@ function updateChrome() {
   // Two objects or more are combined, or two drawings or more.
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
   $('btn-loft').disabled = !loftPair();
+  syncGroupButton(ids);
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
   $('btn-mirror').disabled = !(ids.length || selectedSketches().length);
   $('btn-turn').disabled = !ids.length;
@@ -7028,7 +7113,7 @@ function updateChrome() {
   $('btn-drop').disabled = !ids.length;
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
-  $('btn-ruler').disabled = !state.ready || !state.doc.bodies.length;
+  $('btn-ruler').disabled = !state.ready || !O.shownBodies(state.doc).length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
@@ -7036,7 +7121,7 @@ function updateChrome() {
     tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve));
     if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw)));
   }
-  for (const item of document.querySelectorAll('[data-export]')) item.disabled = !state.doc.bodies.length;
+  for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
   if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
@@ -7166,7 +7251,7 @@ async function modelData() {
     bed: doc.bed,
     snap: state.snap,
     nozzle: state.nozzle,
-    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i] })),
+    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i], ...O.savedMarks(b) })),
     sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}) }))
   };
 }
@@ -7279,7 +7364,7 @@ function cleanModel(data) {
       if ((b.prim.kind === 'cylinder' || b.prim.kind === 'prism') && isNumber(p.top) && p.top >= 0) prim.p.top = p.top;
       if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
     }
-    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep };
+    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
@@ -7298,7 +7383,7 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
   clearRulers(); // only once the file has opened
-  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim }));
+  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
   // worked out is left out.
@@ -7387,8 +7472,11 @@ function exportModel(kind) {
   return run(async () => {
     endLive();
     refresh();
-    const bodies = state.doc.bodies;
+    // What is shown is what is exported: a hidden object is left out.
+    const bodies = O.shownBodies(state.doc);
     if (!bodies.length) return;
+    const left = state.doc.bodies.length - bodies.length;
+    if (left) toast(left === 1 ? 'The hidden object was left out of the file.' : `The ${left} hidden objects were left out of the file.`);
     failText = 'The file could not be made from this model.';
     const keys = bodies.map((b) => b.key);
     if (kind === 'step') {
@@ -7559,6 +7647,7 @@ function wireToolbar() {
   });
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
   $('btn-duplicate').addEventListener('click', duplicate);
+  $('btn-group').addEventListener('click', () => groupButton());
   $('btn-dome').addEventListener('click', domeButton);
   $('btn-hollow').addEventListener('click', hollowButton);
   $('btn-offset').addEventListener('click', offsetButton);
@@ -7653,6 +7742,7 @@ function wireKeys() {
     if (command && key === 'z') step(event.shiftKey ? 1 : -1);
     else if (command && key === 'y') step(1);
     else if (command && key === 'd') duplicate();
+    else if (command && key === 'g') groupButton(event.shiftKey ? 'ungroup' : 'group');
     else if (command && key === 'c' && selectedIds().length && !String(window.getSelection())) copySelection();
     else if (command && key === 'v' && state.clipboard) paste();
     else if (command) used = false;
@@ -7711,7 +7801,7 @@ async function start() {
         await loadModel(saved, false);
         state.history = [state.doc];
         state.at = 0;
-        if (state.doc.bodies.length) view.fit(modelBox(), false);
+        if (modelBox()) view.fit(modelBox(), false);
         // Said, so the model is not taken for a sample: New model starts a blank one.
         if (state.doc.bodies.length || state.doc.sketches.length) toast('Your model from last time is back. New model starts a blank one.');
       } catch { /* an unreadable autosave is dropped */ }
