@@ -237,8 +237,10 @@ async function tag() {
   await capture('round');
   await press('#menu-round .btn-primary');
 
+  // The Text tile asks for the words in a box beside it, the words already selected.
   await press('.part', 'Text');
-  await field('Words', 'Angelo');
+  await enter('Angelo');
+  await idle();
   await field('Letter size', 9);
   await field('Height', 1);
   await field('X', 6);
@@ -318,7 +320,7 @@ async function dome() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Cylinder');
-  await field('Diameter', 40);
+  await field('Base diameter', 40);
   await field('Height', 10);
   await press('#btn-fit');
   await idle();
@@ -338,15 +340,15 @@ async function dome() {
   await capture('dome');
 }
 
-// Two spur gears and a rack in mesh, with the Gear menu open. A gear has a tooth along +x, so the
+// Two spur gears and a rack in mesh, with the Parts menu open. A gear has a tooth along +x, so the
 // gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
 // gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
 async function gears() {
   await open();
   await press('#btn-hide-intro');
   const add = async (name) => {
-    await press('#btn-gears');
-    await press('#menu-gears .part', name);
+    await press('#btn-parts');
+    await press('#menu-parts .part', name);
     await idle();
   };
   await add('Spur gear');
@@ -375,7 +377,7 @@ async function gears() {
   await press('#btn-fit');
   await idle();
   await zoom(-120);
-  await press('#btn-gears');
+  await press('#btn-parts');
   await capture('gears');
 }
 
