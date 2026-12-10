@@ -199,11 +199,13 @@ export function createView(canvas) {
     }
   }
 
-  // The bed axes stay AXES_PX long on the screen as the view zooms, at the bed's front left corner
-  // (the origin) while it is in view. When it is not, they move onto the bed under a point near the
-  // bottom left of the view, kept on the bed, with a letter at each tip so they are not taken for
-  // the origin; they hide where no part of the bed is there.
+  // The bed axes stay AXES_PX long on the screen as the view zooms, on the bed under a point near
+  // the bottom left of the view (kept on the bed), with a letter at each tip; they hide where no
+  // part of the bed is there. An axis pointing within END_ON of straight at the viewer or away is
+  // hidden: seen end on it would be a dot, but so far from the middle of a perspective view it is
+  // drawn as a line leaning out to the corner, as Z in the top view.
   const AXES_PX = 56;
+  const END_ON = Math.cos((15 * Math.PI) / 180);
   const axisLabels = AXIS_DIRS.map(([name]) => {
     const label = document.createElement('span');
     label.className = 'bed-axis-label';
@@ -220,14 +222,9 @@ export function createView(canvas) {
     const hd = bed.d / 2;
     const edge = 24;
     const inView = ({ x, y, behind }) => !behind && x >= edge && x <= size.w - edge && y >= edge && y <= size.h - edge;
-    let at = new THREE.Vector3(-hw, -hd, 0.05);
-    let away = false;
-    if (!inView(toScreen(at))) {
-      const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
-      at = hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
-      away = true;
-      if (at && !inView(toScreen(at))) at = null;
-    }
+    const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
+    let at = hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
+    if (at && !inView(toScreen(at))) at = null;
     bedAxes.visible = Boolean(at);
     if (!at) {
       for (const label of axisLabels) label.hidden = true;
@@ -236,10 +233,13 @@ export function createView(canvas) {
     const scale = AXES_PX * wpp(at);
     bedAxes.position.copy(at);
     bedAxes.scale.setScalar(scale);
+    const toEye = new THREE.Vector3().subVectors(camera.position, at).normalize();
     AXIS_DIRS.forEach(([, d], i) => {
       const label = axisLabels[i];
-      label.hidden = !away;
-      if (!away) return;
+      const endOn = Math.abs(toEye.dot(new THREE.Vector3(...d))) > END_ON;
+      bedAxes.children[i].visible = !endOn;
+      label.hidden = endOn;
+      if (endOn) return;
       const tip = toScreen(at.clone().add(new THREE.Vector3(...d).multiplyScalar(scale * 1.25)));
       label.style.left = `${canvas.offsetLeft + tip.x}px`;
       label.style.top = `${canvas.offsetTop + tip.y}px`;

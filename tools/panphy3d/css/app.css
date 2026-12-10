@@ -221,7 +221,7 @@ button, input, select { font: inherit; color: inherit; }
 .workspace { position: relative; flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; background: var(--p3-stage); }
 .scene-canvas { display: block; width: 100%; height: 0; flex: 1; min-height: 0; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 .scene-canvas:focus-visible:not([data-pointer-focus]) { box-shadow: inset 0 0 0 3px var(--focus); }
-/* X, Y and Z at the tips of the bed axes while they are away from the origin corner (view.js). */
+/* X, Y and Z at the tips of the bed axes (view.js). */
 .bed-axis-label { position: absolute; z-index: 1; transform: translate(-50%, -50%); pointer-events: none; font: 600 12px/1 var(--font-mono); text-shadow: 0 0 3px var(--p3-stage), 0 0 3px var(--p3-stage); }
 .bed-axis-label[data-axis="x"] { color: #E5484D; }
 .bed-axis-label[data-axis="y"] { color: #2FA36B; }
