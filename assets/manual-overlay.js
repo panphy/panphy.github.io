@@ -63,7 +63,9 @@
       newTab.textContent = 'Open in new tab';
       const close = document.createElement('button');
       close.type = 'button';
-      close.textContent = 'Close';
+      close.className = 'manual-overlay-close';
+      close.title = 'Close';
+      close.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       close.autofocus = true;
       close.setAttribute('aria-label', 'Close manual');
       close.addEventListener('click', () => dialog.close());
@@ -77,6 +79,16 @@
       dialog.addEventListener('close', () => {
         document.documentElement.classList.remove('manual-overlay-open');
         opener.focus({ preventScroll: true });
+      });
+      // Focus starts on Close, outside the guide, so its / shortcut is passed in: it opens the
+      // guide's search (manual-search.js), as it would with the guide's own page focused.
+      dialog.addEventListener('keydown', event => {
+        if (event.key !== '/' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+        const search = frame.contentDocument?.querySelector('.manual-search-button');
+        if (!search) return;
+        event.preventDefault();
+        frame.contentWindow.focus();
+        search.click();
       });
       dialog.addEventListener('click', event => {
         if (event.target !== dialog) return;

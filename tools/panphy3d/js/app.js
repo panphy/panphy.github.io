@@ -6083,7 +6083,7 @@ function coilFigure(get, lit) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'coil-fig');
   svg.setAttribute('aria-hidden', 'true');
-  const W = 252, H = 150, L = 30, R = 42, T = 20, B = 6;
+  const W = 252, H = 156, L = 30, R = 42, T = 26, B = 6;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const redraw = () => {
     const p = get();
@@ -6103,8 +6103,8 @@ function coilFigure(get, lit) {
     const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
     const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
     const [left, right, top] = [X(-p.dia / 2), X(p.dia / 2), Y(shown)];
-    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V6M${right} ${top - 2}V6"/>`
-      + `<path class="dim" d="M${left} 9H${right}M${left + 4} 6L${left} 9l4 3M${right - 4} 6L${right} 9l-4 3"/>${text(cx, 6, p.dia, ' text-anchor="middle"')}`);
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
+      + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
     const length = mark('length', `<path class="dim" d="M12 ${Y(0)}V${top}M9 ${Y(0)}h6M9 ${top}h6"/>`
       + text(0, 0, p.pitch * p.turns, ` text-anchor="middle" transform="translate(8 ${(Y(0) + top) / 2}) rotate(-90)"`));
     const [z1, z2, xp] = [Y(0.5 * p.pitch), Y(1.5 * p.pitch), right + 12];
@@ -6129,7 +6129,7 @@ function holeFigure(get, lit) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'coil-fig');
   svg.setAttribute('aria-hidden', 'true');
-  const W = 252, H = 168, L = 30, R = 42, T = 20, B = 24;
+  const W = 252, H = 174, L = 30, R = 42, T = 26, B = 24;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const redraw = () => {
     const p = get();
@@ -6152,8 +6152,8 @@ function holeFigure(get, lit) {
     const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
     const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
     const [left, right, top, bottom] = [X(-p.dia / 2), X(p.dia / 2), Y(p.h), Y(0)];
-    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V6M${right} ${top - 2}V6"/>`
-      + `<path class="dim" d="M${left} 9H${right}M${left + 4} 6L${left} 9l4 3M${right - 4} 6L${right} 9l-4 3"/>${text(cx, 6, p.dia, ' text-anchor="middle"')}`);
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
+      + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
     const height = mark('h', `<path class="dim" d="M12 ${bottom}V${top}M9 ${bottom}h6M9 ${top}h6"/>`
       + text(0, 0, p.h, ` text-anchor="middle" transform="translate(8 ${(bottom + top) / 2}) rotate(-90)"`));
     // The pitch from one groove's middle to the next, on the right wall, where its grooves are.
