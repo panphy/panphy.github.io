@@ -727,3 +727,23 @@ kernelTest('Chinese text is made in Noto Sans HK, and a letter a font lacks is r
   assert.ok((await text('屌冇佢乜睇噉嘅咗啲嘢喺嚟', 'Noto Sans HK')).volume > 0);
   await assert.rejects(text('物理', ''), /NO_GLYPH/);
 });
+
+kernelTest('pulling the letters of text, one at a time and again, adds no seams', async () => {
+  const faces = (mesh) => mesh.faceGroups.length / 2;
+  // The flat faces whose triangles all lie at height z.
+  const tops = (mesh, z) => Array.from(mesh.facePlanar).flatMap((flat, f) => {
+    const [start, count] = [mesh.faceGroups[2 * f], mesh.faceGroups[2 * f + 1]];
+    for (let i = start; i < start + count; i++) if (Math.abs(mesh.positions[3 * mesh.indices[i] + 2] - z) > 1e-6) return [];
+    return flat && count ? [f] : [];
+  });
+  for (const [text, font] of [['Spring', ''], ['物理', 'Noto Sans HK']]) {
+    const made = await run('prim', { kind: 'text', p: { text, size: 10, h: 3, font }, steps: [] });
+    let mesh = made;
+    const letters = tops(made, 3).length;
+    for (let i = 0; i < letters; i++) mesh = await run('pushPull', { key: mesh.key, face: tops(mesh, 3)[0], n: [0, 0, 1], dist: 4 });
+    for (let i = 0; i < letters; i++) mesh = await run('pushPull', { key: mesh.key, face: tops(mesh, 7)[0], n: [0, 0, 1], dist: 3 });
+    assert.equal(faces(mesh), faces(made), text);
+    close(mesh.volume, (made.volume * 10) / 3, 1e-2);
+  }
+});
+
