@@ -32,6 +32,14 @@ function arrowObject(color, withDot) {
 
 // A knob with a pale rim, so it shows on an object of any color; a hollow one is pale with a
 // colored rim.
+// A dashed line from a knob moved out from the move arrows back to the corner it drags.
+function leaderObject(color) {
+  const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const line = new THREE.Line(geometry, new THREE.LineDashedMaterial({ color, dashSize: 1, gapSize: 1, depthTest: false, depthWrite: false, transparent: true, opacity: 0.7 }));
+  line.frustumCulled = false;
+  return line;
+}
+
 function knobObject(color, radius = KNOB, hollow = false) {
   const group = new THREE.Group();
   const rim = new THREE.Mesh(new THREE.SphereGeometry(radius + (radius < KNOB ? 1.25 : 2), 20, 14), material(hollow ? color : '#FFFFFF'));
@@ -116,7 +124,8 @@ export function createHandles(view) {
   //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
   //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd, clear }], where crowd says that
   //        it is hidden while it is too near one before it in the list to tell them apart, and clear
-  //        ({ origin, px }) while it is within px of that point on the screen, or
+  //        ({ origin, px }) that within px of that point on the screen it is shown further out, px
+  //        from it on the line through its own origin (item.shown), or
   //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, on whichever
   //        of the origins (the corners of a plane that slides) is nearest the viewer
   function set(list) {
@@ -126,6 +135,11 @@ export function createHandles(view) {
     const kept = list.length === items.length && items.every((item, i) => same(item, list[i]));
     if (!kept) {
       for (const item of items) {
+        if (item.leader) {
+          root.remove(item.leader);
+          item.leader.geometry.dispose();
+          item.leader.material.dispose();
+        }
         root.remove(item.object);
         item.object.traverse((child) => {
           if (!child.geometry) return;
@@ -139,22 +153,35 @@ export function createHandles(view) {
       if (item.kind === 'slide') placeSlide(item);
       if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
-      return { ...item, object };
+      const leader = item.kind === 'knob' && item.clear ? (kept ? items[i].leader : leaderObject(item.color)) : null;
+      if (leader && !kept) root.add(leader);
+      return { ...item, object, leader };
     });
     crowd();
     view.invalidate();
   }
 
   // Which of the knobs that crowd are hidden: those too near one that is shown, on the screen.
+  // A knob within px of its clear point (the middle of the move arrows, which keep their size on
+  // the screen as the view zooms out) is moved out to px from it, away from the arrows, so the
+  // corners of a small object can still be dragged; only one right over the point hides.
   function crowd() {
     const shown = [];
     for (const item of items) {
       item.hidden = false;
+      item.shown = null;
       if (!item.crowd) continue;
-      const at = view.toScreen(item.origin);
-      // clear: { origin, px }, a point (the middle of the move arrows) the knob hides within px of.
-      const near = item.clear && (() => { const c = view.toScreen(item.clear.origin); return Math.hypot(c.x - at.x, c.y - at.y) < item.clear.px; })();
-      item.hidden = at.behind || near || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
+      let at = view.toScreen(item.origin);
+      if (item.clear && !at.behind) {
+        const c = view.toScreen(item.clear.origin);
+        const d = Math.hypot(c.x - at.x, c.y - at.y);
+        if (d < 4) item.hidden = true;
+        else if (d < item.clear.px) {
+          item.shown = item.clear.origin.clone().lerp(item.origin, item.clear.px / d);
+          at = view.toScreen(item.shown);
+        }
+      }
+      item.hidden = item.hidden || at.behind || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
       if (!item.hidden) shown.push(at);
     }
   }
@@ -192,8 +219,19 @@ export function createHandles(view) {
         for (const part of item.object.userData.idle) part.visible = !active;
         item.object.userData.ring.visible = active;
       } else {
-        item.object.position.copy(item.origin);
-        item.object.scale.setScalar(scale);
+        item.object.position.copy(item.shown || item.origin);
+        item.object.scale.setScalar(item.shown ? view.wpp(item.shown) : scale);
+      }
+      if (item.leader) {
+        item.leader.visible = item.object.visible && Boolean(item.shown);
+        if (item.leader.visible) {
+          const position = item.leader.geometry.attributes.position;
+          position.setXYZ(0, item.origin.x, item.origin.y, item.origin.z);
+          position.setXYZ(1, item.shown.x, item.shown.y, item.shown.z);
+          position.needsUpdate = true;
+          item.leader.computeLineDistances();
+          item.leader.material.dashSize = item.leader.material.gapSize = 3 * view.wpp(item.shown);
+        }
       }
     }
   });
@@ -243,7 +281,7 @@ export function createHandles(view) {
         distance = distanceToPath(x, y, ends);
         reach = touch ? 24 : 12;
       } else if (item.kind === 'knob') {
-        const at = view.toScreen(item.origin);
+        const at = view.toScreen(item.shown || item.origin);
         distance = at.behind ? Infinity : Math.hypot(x - at.x, y - at.y) - 6; // a knob wins a tie
         reach = touch ? 18 : 8;
       } else {

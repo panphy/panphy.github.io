@@ -1170,7 +1170,8 @@ function cornerGesture(handle) {
   const corner = [...cols[i], z1];
   const anchor = [...cols[(i + 2) % 4], z0];
   const a = view.toScreen(V(anchor));
-  const c = view.toScreen(V(corner));
+  // A knob moved out from the move arrows (handles.js) is dragged from where it is shown.
+  const c = view.toScreen(handle.shown ? handle.shown.clone() : V(corner));
   const span = [c.x - a.x, c.y - a.y];
   const span2 = span[0] ** 2 + span[1] ** 2;
   const sizes3 = [x1 - x0, y1 - y0, z1 - z0];
