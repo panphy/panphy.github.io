@@ -1,7 +1,7 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
    model. open() fills it; it answers through the apply(value) it was opened with. */
-import { fmt } from './geom.js?v=20261210t';
-import { icon } from './icons.js?v=20261210t';
+import { fmt } from './geom.js?v=20261210u';
+import { icon } from './icons.js?v=20261210u';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
