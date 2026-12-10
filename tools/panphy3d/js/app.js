@@ -1873,7 +1873,21 @@ const GEAR_ISSUES = {
   worm: (p) => (p.bore / 2 >= p.dia / 2 - 2.25 * p.module - 0.5 ? (p.bore > 0 ? 'The bore reaches the thread: make it smaller, or the worm wider.' : 'The thread is too deep for this diameter: make the worm wider, or the module smaller.') : '')
 };
 
+// The sizes that decide whether parts fit (fitKind): typing one, with the link on, scales the
+// whole set of parts that fit, as a corner knob does, about the middle of the typed part's base.
+const FIT_SIZES = { gear: ['module'], rod: ['dia', 'wire', 'pitch'], hole: ['thread', 'wire', 'pitch'] };
+
 function setPrim(id, name, value, edge = null) {
+  const own = !edge && body(id);
+  const fitting = own && own.prim && fitKind(own.prim);
+  const old = fitting && own.prim.p[name];
+  if (fitting && fitsLinked && FIT_SIZES[fitting].includes(name) && old > 0 && value > 0 && value !== old) {
+    const set = fittingSet(own);
+    if (set.length > 1) {
+      const [x0, y0, z0, x1, y1] = meshOf(own).bbox;
+      return scaleFromCorner(set.map((one) => one.id), value / old, [(x0 + x1) / 2, (y0 + y1) / 2, z0]);
+    }
+  }
   return run(async () => {
     endLive();
     const b = edge ? bodyForFeature(edge) : body(id);
