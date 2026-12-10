@@ -152,7 +152,8 @@ Entry point: `tools/panphy3d.html`.
   for static ones (both need skia-pathops). Figtree is the kernel's own; the others are fetched
   the first time they are used (`fontReady`). Noto Sans HK is Google's variable font at weight
   700 with its overlaps removed, cut to the common Traditional characters (Big5 level 1, about
-  2 MB). Overlap removal leaves some outlines touching themselves at a point or along an edge,
+  2 MB). Unlike the other fonts it is not downloaded when the app is installed for offline use:
+  the service worker keeps it the first time it is used (`ON_DEMAND_ASSETS` in `sw.js`). Overlap removal leaves some outlines touching themselves at a point or along an edge,
   which the kernel cannot make solid: each such glyph is grown by 1 font unit all round
   (unioned with its outline stroked 2 units wide) until it can, so every character is checked
   by building it. Text with a character its font lacks is refused (`NO_GLYPH`) instead of

@@ -1,9 +1,9 @@
-const BUILD_ID = '2026-12-10T13:09:05Z';
+const BUILD_ID = '2026-12-10T13:39:57Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
 // Large files that rarely change (Collision Lab hand tracking, about 30 MB, and
-// PanPhy3D's CAD kernel, about 24 MB, and its Chinese font, 2 MB). They stay in
+// PanPhy3D's CAD kernel, about 24 MB). They stay in
 // ASSETS_TO_CACHE but are stored in their own cache, kept across builds, so a
 // new build downloads them only when they are missing. Change
 // STABLE_CACHE_VERSION whenever any of them changes; the repository checker
@@ -20,10 +20,18 @@ const STABLE_ASSETS = [
   'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js',
   'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm',
   'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js',
-  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js',
-  '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf'
+  'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/casting-BnJHCnOw.js'
 ];
 const STABLE_ASSET_SET = new Set(STABLE_ASSETS);
+// Large files few visitors need (PanPhy3D's Chinese font): not downloaded at install, but kept
+// the first time they are fetched, in a cache that outlives builds, so they work offline from
+// then on. They are served from that cache alone, never an older copy elsewhere. Change
+// ON_DEMAND_CACHE_VERSION whenever any of them changes, so the next use fetches it afresh.
+const ON_DEMAND_CACHE_VERSION = 'notohk-1';
+const ON_DEMAND_CACHE = `${CACHE_PREFIX}-ondemand-${ON_DEMAND_CACHE_VERSION}`;
+const ON_DEMAND_ASSETS = new Set([
+  '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf'
+]);
 // Per-app content versions, stored in the precache so they survive worker restarts.
 const APP_VERSIONS_KEY = '/__app-versions__';
 // When this precache was filled and when each app's files were last compared
@@ -225,7 +233,6 @@ const ASSETS_TO_CACHE = [
   '/tools/panphy3d/fonts/ibm-plex-mono-600-latin.ttf',
   '/tools/panphy3d/fonts/manrope-800-latin.ttf',
   '/tools/panphy3d/fonts/unbounded-700-latin.ttf',
-  '/tools/panphy3d/fonts/noto-sans-hk-700-common.ttf',
   '/tools/panphy3d/manual.html',
   '/tools/panphy3d/manual/manual.css',
   '/tools/panphy3d/manual/manual.js',
@@ -792,7 +799,7 @@ self.addEventListener('activate', (event) => {
     }
     const keys = await caches.keys();
     await Promise.all(keys.map((k) => {
-      if (k.startsWith(CACHE_PREFIX) && k !== PRECACHE_NAME && k !== RUNTIME_CACHE && k !== STABLE_CACHE) {
+      if (k.startsWith(CACHE_PREFIX) && k !== PRECACHE_NAME && k !== RUNTIME_CACHE && k !== STABLE_CACHE && k !== ON_DEMAND_CACHE) {
         return caches.delete(k);
       }
       return null;
@@ -885,6 +892,20 @@ self.addEventListener('fetch', (event) => {
   // Network-only sections, and Supabase API calls (leaderboards) so they stay fresh.
   if ((isSameOrigin && isNetworkOnlyPath(url.pathname)) || (!isSameOrigin && url.hostname.endsWith('.supabase.co'))) {
     event.respondWith(req.mode === 'navigate' ? fetchNavigation(event) : fetch(req));
+    return;
+  }
+
+  // Files kept on first use: from their own cache, or fetched and kept there.
+  if (isSameOrigin && ON_DEMAND_ASSETS.has(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(ON_DEMAND_CACHE);
+      const kept = await cache.match(url.pathname);
+      if (kept) return kept;
+      // The version in the query keeps the CDN's copy of an older file out of a new version.
+      const fresh = await fetch(`${url.pathname}?v=${ON_DEMAND_CACHE_VERSION}`);
+      if (fresh.ok) event.waitUntil(cache.put(url.pathname, fresh.clone()).catch(() => {}));
+      return fresh;
+    })());
     return;
   }
 
