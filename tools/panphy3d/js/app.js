@@ -6,20 +6,30 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zd';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zd';
-import { createKernelClient } from './kernel.js?v=20261210zd';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210zd';
-import * as G from './geom.js?v=20261210zd';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zd';
-import { svgShape } from './svg.js?v=20261210zd';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zd';
-import { createNumpad } from './numpad.js?v=20261210zd';
-import { createTips } from './tips.js?v=20261210zd';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zd';
+import { createView } from './view.js?v=20261210ze';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210ze';
+import { createKernelClient } from './kernel.js?v=20261210ze';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210ze';
+import * as G from './geom.js?v=20261210ze';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210ze';
+import { svgShape } from './svg.js?v=20261210ze';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210ze';
+import { createNumpad } from './numpad.js?v=20261210ze';
+import { createTips } from './tips.js?v=20261210ze';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210ze';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+// On a phone the app does not fit: it says so and sends the visitor back to the homepage, before
+// the 3D engine (about 6 MB) is fetched. The app never starts there.
+const PHONE = window.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)');
+if (PHONE.matches) {
+  const dialog = $('phone-dialog');
+  dialog.addEventListener('close', () => window.location.assign('/'));
+  dialog.showModal();
+  await new Promise(() => {});
+}
 
 // Body colors. None is close to the orange that marks what is selected.
 const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];

@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210g">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261210h">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -227,12 +227,21 @@
       </div>
     </form>
   </dialog>
+  <dialog id="phone-dialog" class="confirm-dialog" aria-labelledby="phone-dialog-title" aria-describedby="phone-dialog-text">
+    <form method="dialog">
+      <h2 id="phone-dialog-title" class="confirm-title">Made for wider screens</h2>
+      <p id="phone-dialog-text">PanPhy3D is designed for a laptop or a tablet such as an iPad. On a phone, the model and its tools do not fit.</p>
+      <div class="confirm-actions">
+        <button type="submit" value="home" class="confirm-go" autofocus>Back to PanPhy Labs</button>
+      </div>
+    </form>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
   <input type="file" id="file-input" accept=".pp3d,.json,application/json" hidden>
   <input type="file" id="import-input" accept=".step,.stp,.svg,image/svg+xml" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261210zd"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261210ze"></script>
 </body>
 
 </html>

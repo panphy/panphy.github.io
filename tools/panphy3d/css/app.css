@@ -564,10 +564,13 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @media (hover: none) { button:disabled { pointer-events: none; } }
 
-/* ---------- New model warning ---------- */
+/* ---------- New model warning, and the phone notice ---------- */
 
 .confirm-dialog { width: min(380px, calc(100vw - 32px)); padding: 20px 22px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); }
 .confirm-dialog::backdrop { background: rgba(8, 10, 18, 0.45); }
+/* The app is wider than a phone: while the phone notice is up, nothing reaches past the screen,
+   so the notice is centered on it. */
+html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hidden; }
 .confirm-title { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; }
 .confirm-dialog p { margin: 0 0 12px; color: var(--ink-2); font-size: 0.9rem; line-height: 1.45; }
 .confirm-skip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.88rem; cursor: pointer; }
