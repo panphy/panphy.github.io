@@ -6,17 +6,17 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210y';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210y';
-import { createKernelClient } from './kernel.js?v=20261210y';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210y';
-import * as G from './geom.js?v=20261210y';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210y';
-import { svgShape } from './svg.js?v=20261210y';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210y';
-import { createNumpad } from './numpad.js?v=20261210y';
-import { createTips } from './tips.js?v=20261210y';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210y';
+import { createView } from './view.js?v=20261210z';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210z';
+import { createKernelClient } from './kernel.js?v=20261210z';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261210z';
+import * as G from './geom.js?v=20261210z';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210z';
+import { svgShape } from './svg.js?v=20261210z';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210z';
+import { createNumpad } from './numpad.js?v=20261210z';
+import { createTips } from './tips.js?v=20261210z';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261210z';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -2977,8 +2977,10 @@ function repeatCopies(id) {
 
 // The faces of each object that would be printed over thin air: those that lean more than 45°
 // past upright, apart from level ones resting on the bed or on the flat top of another object,
-// and from overhangs short enough to print as they are (a small round on a bottom edge, a narrow
-// bridge). Gives each object's area of them, and the triangles to mark.
+// and from overhangs small enough to print as they are: a flat one less than 2 mm wide (a narrow
+// bridge), level or leaning a little, as the strokes of Chinese letters do, and a curved one that
+// drops less than 1 mm (a small round on a bottom edge). Gives each object's area of them,
+// and the triangles to mark.
 let overhangsFound = { doc: null };
 // doc: the document shown, which during a pull preview is the one from before the drag.
 function unsupported(doc = state.doc) {
@@ -2989,9 +2991,13 @@ function unsupported(doc = state.doc) {
   const marks = new Map();
   doc.bodies.forEach((b, index) => {
     const found = G.overhangsOf(meshOf(b));
-    const held = (face) => face.level && (face.box[2] <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
+    const held = (face) => face.level && (Math.abs(face.box[2]) <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
       && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
-    const slight = (face) => (face.level ? Math.min(face.box[3] - face.box[0], face.box[4] - face.box[1]) < 2 : face.box[5] - face.box[2] < 1);
+    // A flat face's width: its narrower side, or its area over its length, for a strip at a slant.
+    const slight = (face) => {
+      const [dx, dy] = [face.box[3] - face.box[0], face.box[4] - face.box[1]];
+      return face.level || face.flat ? Math.min(dx, dy, face.area / Math.max(dx, dy)) < 2 : face.box[5] - face.box[2] < 1;
+    };
     const faces = found.faces.filter((face) => !held(face) && !slight(face));
     const area = faces.reduce((sum, face) => sum + face.area, 0);
     if (area < 1) return;

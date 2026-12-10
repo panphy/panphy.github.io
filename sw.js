@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-10T16:44:52Z';
+const BUILD_ID = '2026-12-10T17:00:25Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -215,20 +215,20 @@ const ASSETS_TO_CACHE = [
   // PanPhy3D
   '/tools/panphy3d.html',
   '/tools/panphy3d/css/app.css?v=20261210f',
-  '/tools/panphy3d/js/app.js?v=20261210y',
-  '/tools/panphy3d/js/files.js?v=20261210y',
-  '/tools/panphy3d/js/geom.js?v=20261210y',
-  '/tools/panphy3d/js/handles.js?v=20261210y',
-  '/tools/panphy3d/js/icons.js?v=20261210y',
-  '/tools/panphy3d/js/kernel.js?v=20261210y',
-  '/tools/panphy3d/js/kernel-core.js?v=20261210y',
-  '/tools/panphy3d/js/kernel.worker.js?v=20261210y',
-  '/tools/panphy3d/js/live.js?v=20261210y',
-  '/tools/panphy3d/js/numpad.js?v=20261210y',
-  '/tools/panphy3d/js/svg.js?v=20261210y',
-  '/tools/panphy3d/js/sweep.js?v=20261210y',
-  '/tools/panphy3d/js/tips.js?v=20261210y',
-  '/tools/panphy3d/js/view.js?v=20261210y',
+  '/tools/panphy3d/js/app.js?v=20261210z',
+  '/tools/panphy3d/js/files.js?v=20261210z',
+  '/tools/panphy3d/js/geom.js?v=20261210z',
+  '/tools/panphy3d/js/handles.js?v=20261210z',
+  '/tools/panphy3d/js/icons.js?v=20261210z',
+  '/tools/panphy3d/js/kernel.js?v=20261210z',
+  '/tools/panphy3d/js/kernel-core.js?v=20261210z',
+  '/tools/panphy3d/js/kernel.worker.js?v=20261210z',
+  '/tools/panphy3d/js/live.js?v=20261210z',
+  '/tools/panphy3d/js/numpad.js?v=20261210z',
+  '/tools/panphy3d/js/svg.js?v=20261210z',
+  '/tools/panphy3d/js/sweep.js?v=20261210z',
+  '/tools/panphy3d/js/tips.js?v=20261210z',
+  '/tools/panphy3d/js/view.js?v=20261210z',
   '/tools/panphy3d/fonts/figtree-800-latin.ttf',
   '/tools/panphy3d/fonts/ibm-plex-mono-600-latin.ttf',
   '/tools/panphy3d/fonts/manrope-800-latin.ttf',

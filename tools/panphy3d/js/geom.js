@@ -1191,8 +1191,10 @@ export function stretchAt(mesh, axis, by) {
 const OVERHANG = -0.72;
 
 // The parts of a display mesh that overhang: for each face that has any, their area, the box
-// around them, whether they are level, and where its triangles are (first, count) among all the
-// overhanging triangles, which are listed as corner indices.
+// around them, whether they are level, whether they are flat or nearly so (their triangles face
+// within some 30° of one way, as a glyph's side does, which the kernel calls curved; the part of
+// a round past 45° bends through 45°), and where its triangles are (first, count) among all the
+// overhanging triangles, listed as corner indices.
 const overhangs = new WeakMap();
 export function overhangsOf(mesh) {
   let found = overhangs.get(mesh);
@@ -1204,6 +1206,7 @@ export function overhangsOf(mesh) {
     const start = faceGroups[f * 2];
     const first = triangles.length;
     let area = 0;
+    let facing = [0, 0, 0]; // the triangles' unit normals, weighted by area
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let i = start; i < start + faceGroups[f * 2 + 1]; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => at(p, indices[i + k]));
@@ -1213,6 +1216,7 @@ export function overhangsOf(mesh) {
       const leans = normals ? add(add(at(normals, indices[i]), at(normals, indices[i + 1])), at(normals, indices[i + 2])) : n;
       if (!(len(leans) > 1e-12) || leans[2] / len(leans) > OVERHANG) continue;
       area += size / 2;
+      facing = add(facing, mul(n, 0.5));
       triangles.push(indices[i], indices[i + 1], indices[i + 2]);
       for (const corner of [a, b, c]) {
         for (let k = 0; k < 3; k++) {
@@ -1221,7 +1225,7 @@ export function overhangsOf(mesh) {
         }
       }
     }
-    if (area > 0) faces.push({ area, box, level: box[5] - box[2] < 1e-3, first, count: triangles.length - first });
+    if (area > 0) faces.push({ area, box, level: box[5] - box[2] < 1e-3, flat: len(facing) / area > 0.985, first, count: triangles.length - first });
   }
   found = { faces, triangles: new Uint32Array(triangles) };
   overhangs.set(mesh, found);
