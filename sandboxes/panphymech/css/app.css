@@ -344,6 +344,8 @@ button, input, select { font: inherit; color: inherit; }
 #dlg-confirm { width: 520px; max-width: calc(100vw - 24px); }
 .dialog-wide { width: min(900px, calc(100vw - 24px)); max-width: min(900px, calc(100vw - 24px)); max-height: calc(100vh - 48px); }
 .dialog::backdrop { background: rgba(8, 12, 24, 0.45); }
+/* The phone notice: keep the wide toolbar from widening the page under it. */
+html:has(#dlg-phone[open]), html:has(#dlg-phone[open]) body { overflow: hidden; }
 .dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dialog-sub { color: var(--ink-2); font-size: 0.9rem; margin: 0 0 14px; }

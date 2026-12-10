@@ -2,6 +2,14 @@
 // Document and history (shared circuit + both layouts), the simulation loop
 // (fixed time steps, independent of frame rate), autosave and file handling.
 (function (root) {
+  // On a phone the app does not fit: it says so and sends the visitor back to the homepage.
+  // The app never starts there.
+  if (root.matchMedia && root.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)').matches) {
+    const dialog = document.getElementById('dlg-phone');
+    dialog.addEventListener('close', () => root.location.assign('/'));
+    dialog.showModal();
+    return;
+  }
   const PPC = root.PPC = root.PPC || {};
   const { registry, circuit, layout, solver, units } = PPC;
 
