@@ -59,6 +59,29 @@ kernelTest('a cylinder or cone with a top diameter becomes a cone, a frustum or 
   close((await round('cone', { dia: 20, top: 20, h: 10 })).volume, tube, 1e-2);
 });
 
+kernelTest('a cone shades smoothly up to its apex', async () => {
+  // Each triangle's corners have normals within the angular tolerance of each other: the apex has
+  // no one normal of its own, so it takes those of the triangles that meet there.
+  for (const p of [{ dia: 20, top: 0, h: 20 }, { dia: 20, top: 0, h: 5 }]) {
+    const mesh = await run('prim', { kind: 'cone', p, steps: [] });
+    const n = mesh.normals;
+    const dot = (a, b) => n[a * 3] * n[b * 3] + n[a * 3 + 1] * n[b * 3 + 1] + n[a * 3 + 2] * n[b * 3 + 2];
+    let worst = 1;
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const [a, b, c] = [mesh.indices[t], mesh.indices[t + 1], mesh.indices[t + 2]];
+      worst = Math.min(worst, dot(a, b), dot(b, c), dot(a, c));
+    }
+    assert.ok(worst > 0.8, `${worst}`);
+  }
+  // A sphere's poles are smooth points: every normal still points straight out from its middle.
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  for (let i = 0; i < ball.positions.length; i += 3) {
+    const out = [ball.positions[i], ball.positions[i + 1], ball.positions[i + 2] - 10].map((v) => v / 10);
+    const along = out[0] * ball.normals[i] + out[1] * ball.normals[i + 1] + out[2] * ball.normals[i + 2];
+    assert.ok(along > 0.999, `${along}`);
+  }
+});
+
 kernelTest('combined drawings are pulled into one solid', async () => {
   const plate = combo('subtract', rect(0, 0, 40, 20), circle(-10, 0, 3), circle(10, 0, 3));
   const { parts } = await run('outline', { profile: plate });
