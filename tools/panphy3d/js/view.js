@@ -21,6 +21,8 @@ const VIEWS = {
   left: { yaw: 180 * RAD, pitch: 0 }
 };
 
+const AXIS_DIRS = [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]];
+
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.autoClear = false;
@@ -41,7 +43,7 @@ export function createView(canvas) {
   camera.add(sun, sun.target);
 
   const bedRoot = new THREE.Group();
-  const bedAxes = new THREE.Group(); // X, Y and Z at the bed's front left corner, in lines of their own width
+  const bedAxes = new THREE.Group(); // X, Y and Z, AXES_PX long on the screen: see placeBedAxes
   const boardRoot = new THREE.Group();
   const bodyRoot = new THREE.Group();
   const sketchRoot = new THREE.Group();
@@ -187,16 +189,63 @@ export function createView(canvas) {
       new THREE.LineBasicMaterial({ color, depthWrite: false }));
     for (const line of [minor, major, border]) line.renderOrder = -2;
     bedRoot.add(plate, minor, major, border, axis(14, 0, 0xE5484D), axis(0, 14, 0x2FA36B));
-    // X, Y and Z from the bed's front left corner, along its front and left edges and up, as on the
-    // view cube: short and faint, so they only show which way each axis runs.
+    // X, Y and Z along the bed's front and left edges and up, as on the view cube: lines of unit
+    // length, scaled and placed each frame (placeBedAxes).
     clearGroup(bedAxes);
-    const reach = Math.min(30, bed.w / 6, bed.d / 6);
-    for (const [name, d] of [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]]) {
-      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([-hw, -hd, 0.05, -hw + d[0] * reach, -hd + d[1] * reach, 0.05 + d[2] * reach]), mat.bedAxis[name]);
+    for (const [name, d] of AXIS_DIRS) {
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([0, 0, 0, ...d]), mat.bedAxis[name]);
       line.renderOrder = -1;
       bedAxes.add(line);
     }
   }
+
+  // The bed axes stay AXES_PX long on the screen as the view zooms, at the bed's front left corner
+  // (the origin) while it is in view. When it is not, they move onto the bed under a point near the
+  // bottom left of the view, kept on the bed, with a letter at each tip so they are not taken for
+  // the origin; they hide where no part of the bed is there.
+  const AXES_PX = 56;
+  const axisLabels = AXIS_DIRS.map(([name]) => {
+    const label = document.createElement('span');
+    label.className = 'bed-axis-label';
+    label.dataset.axis = name;
+    label.textContent = name.toUpperCase();
+    label.setAttribute('aria-hidden', 'true');
+    label.hidden = true;
+    canvas.parentElement.append(label);
+    return label;
+  });
+  const bedPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  function placeBedAxes() {
+    const hw = bed.w / 2;
+    const hd = bed.d / 2;
+    const edge = 24;
+    const inView = ({ x, y, behind }) => !behind && x >= edge && x <= size.w - edge && y >= edge && y <= size.h - edge;
+    let at = new THREE.Vector3(-hw, -hd, 0.05);
+    let away = false;
+    if (!inView(toScreen(at))) {
+      const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
+      at = hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
+      away = true;
+      if (at && !inView(toScreen(at))) at = null;
+    }
+    bedAxes.visible = Boolean(at);
+    if (!at) {
+      for (const label of axisLabels) label.hidden = true;
+      return;
+    }
+    const scale = AXES_PX * wpp(at);
+    bedAxes.position.copy(at);
+    bedAxes.scale.setScalar(scale);
+    AXIS_DIRS.forEach(([, d], i) => {
+      const label = axisLabels[i];
+      label.hidden = !away;
+      if (!away) return;
+      const tip = toScreen(at.clone().add(new THREE.Vector3(...d).multiplyScalar(scale * 1.25)));
+      label.style.left = `${canvas.offsetLeft + tip.x}px`;
+      label.style.top = `${canvas.offsetTop + tip.y}px`;
+    });
+  }
+  beforeRender.push(placeBedAxes);
 
   function setBed(next) {
     bed = { ...next };
