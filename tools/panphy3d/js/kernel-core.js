@@ -1937,10 +1937,15 @@ export function createKernel(r, { font } = {}) {
   // the thread). Measured on the display triangles, as straightBehind does. Only where a side is a
   // drawn outline's curve swept along n (a freehand, ellipse or thread-shaped side), which a fuse
   // cannot join to the new piece of a pull. 0 where anything else (a rounding, a hole) comes
-  // first and the sides run on past it: a cut that just touches it is not reliable.
+  // first and the sides run on past it: a cut that just touches it is not reliable. With it, the
+  // area of the face's own triangles, which the solid's display volume is measured on.
   function straightRun(key, base, face, n) {
-    const parallel = sidesParallelTo(base, n);
-    if (![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return 0;
+    // Only the piece the face is on counts: the other letters of a word are pieces of their own.
+    const solids = base.solids;
+    const own = solids.length > 1 ? solids.find((solid) => solid.faces.some((f) => f.isSame(base.faces[face]))) : null;
+    const mine = own ? new Set(base.faces.flatMap((f, i) => (own.faces.some((g) => g.isSame(f)) ? [i] : []))) : null;
+    const parallel = new Set([...sidesParallelTo(base, n)].filter((i) => !mine || mine.has(i)));
+    if (![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return null;
     const across = (f) => {
       if (String(f.geomType) !== 'PLANE') return null;
       const [x, y, z] = tuple(f.normalAt());
@@ -1964,7 +1969,7 @@ export function createKernel(r, { font } = {}) {
       let run = Infinity;
       let floor = true;
       for (let i = 0; i < parts.length; i++) {
-        if (i === face || parallel.has(i)) continue;
+        if (i === face || parallel.has(i) || (mine && !mine.has(i))) continue;
         const way = across(base.faces[i]);
         // A flat side along n changes nothing across the face either.
         if (way !== null && Math.abs(way) < TIGHT) continue;
@@ -1973,12 +1978,19 @@ export function createKernel(r, { font } = {}) {
         if (gap < run - TIGHT) [run, floor] = [gap, flat];
         else if (gap < run + TIGHT) floor &&= flat;
       }
-      if (!Number.isFinite(run) || run <= TIGHT) return 0;
+      if (!Number.isFinite(run) || run <= TIGHT) return null;
       // The straight sides begin where the run ends: the face was pulled out there before. A round
       // side (a hole through) may run on, since its pieces join up again.
       const curved = [...parallel].filter((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE');
       const begun = () => curved.every((i) => reach(i, Math.min) >= level - run - 1e-4);
-      return floor || begun() ? run : 0;
+      if (!(floor || begun())) return null;
+      const { positions: p, indices: t } = parts[face].entry;
+      let area = 0;
+      for (let j = 0; j < t.length; j += 3) {
+        const [a, b, c] = [t[j], t[j + 1], t[j + 2]].map((v) => [p[3 * v], p[3 * v + 1], p[3 * v + 2]]);
+        area += len(cross(sub(b, a), sub(c, a))) / 2;
+      }
+      return { run, area };
     } finally {
       for (const entry of used) if (!entry.refs) forget(entry);
     }
@@ -1991,14 +2003,19 @@ export function createKernel(r, { font } = {}) {
   function pulledStraight(key, base, face, n, dist, along) {
     let made = null;
     try {
-      const run = straightRun(key, base, face, n);
-      if (!run) return null;
+      const straight = straightRun(key, base, face, n);
+      if (!straight) return null;
+      const { run, area } = straight;
       const cap = base.faces[face];
       const prism = r.basicFaceExtrusion(cap.clone().translate([-run * n[0], -run * n[1], -run * n[2]]), along(run + dist));
       const rest = base.cut(r.basicFaceExtrusion(cap, along(-run)));
       made = emit(rest.solids.length ? rest.fuse(prism) : prism);
-      const want = Math.abs(shown.get(key).volume) + r.measureArea(cap.clone()) * dist;
-      if (Math.abs(made.result.volume - want) <= 2e-3 * want) return made;
+      // Both volumes are the display triangles', so the new piece is measured on the face's
+      // triangles too. A curved outline's sides are cut into triangles a little differently from
+      // the face (text's by under 1%), so 1% of the prism is allowed besides: a pull lost or
+      // made twice is out by all of it.
+      const want = Math.abs(shown.get(key).volume) + area * dist;
+      if (Math.abs(made.result.volume - want) <= 2e-3 * want + 0.01 * area * (run + dist)) return made;
     } catch {
       // Fused on as before.
     }
