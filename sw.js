@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-09T23:40:58Z';
+const BUILD_ID = '2026-12-10T00:03:44Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -60,6 +60,8 @@ const ASSETS_TO_CACHE = [
   '/assets/theme.js',
   '/assets/manual-overlay.css',
   '/assets/manual-overlay.js',
+  '/assets/manual-search.css',
+  '/assets/manual-search.js',
   '/assets/three-textures.js',
   '/assets/theme-toggle.css',
   '/assets/theme-toggle.js',
@@ -519,6 +521,8 @@ const SHARED_FILE_APPS = {
   '/assets/graph-range.js': ['panphycircuits', 'panphymech'],
   '/assets/manual-overlay.css': MANUAL_APPS,
   '/assets/manual-overlay.js': MANUAL_APPS,
+  '/assets/manual-search.css': MANUAL_APPS,
+  '/assets/manual-search.js': MANUAL_APPS,
   '/assets/panphy-maskable.png': [],
   '/manifest.json': ['core']
 };

@@ -90,7 +90,7 @@ Entry point: `tools/panphy3d.html`.
 
 ## Not obvious
 
-- The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`).
+- The app bar's Manual link opens `manual.html` in the shared overlay (`/assets/manual-overlay.js`); the guide's Search uses `/assets/manual-search.js`.
   Keep the manual in step with the interface: its steps name tiles, tools and fields.
 - Meshing is the slow part of most operations, above all on freeform faces, so the kernel keeps
   each face's triangles for as long as a shape shows that face (`faceCache` in

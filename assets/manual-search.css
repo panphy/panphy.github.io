@@ -1,0 +1,34 @@
+/* Keyword search for the app manuals (assets/manual-search.js). Builds on each manual's dialog and button styles. */
+.manual-search-button { display: inline-flex; align-items: center; gap: 8px; border-color: transparent; background: transparent; color: var(--ink-2); }
+.manual-search-button:hover { background: var(--surface-3); color: var(--ink); }
+.manual-search-button svg, .manual-search-field svg, .manual-search-bar svg { flex: none; }
+.manual-search-button kbd { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-3); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 500; line-height: 1.5; }
+
+dialog.manual-search-dialog { width: min(680px, calc(100% - 24px)); max-height: calc(100dvh - var(--standalone-top, 0px) - 80px); margin: calc(var(--standalone-top, 0px) + 56px) auto auto; overflow: hidden; }
+.manual-search-dialog[open] { display: flex; flex-direction: column; }
+.manual-search-field { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 12px 8px 16px; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--ink-3); }
+.manual-search-field input { flex: 1; min-width: 0; min-height: 48px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 1.05rem; }
+.manual-search-field input::-webkit-search-cancel-button { display: none; }
+.manual-search-count { color: var(--ink-3); font-family: var(--font-mono); font-size: 0.75rem; white-space: nowrap; }
+.manual-search-field:has(input:focus-visible) { box-shadow: inset 0 -2px 0 var(--accent); }
+.manual-search-results { flex: 1; min-height: 0; margin: 0; padding: 8px; overflow: auto; list-style: none; }
+.manual-search-results:empty { display: none; }
+.manual-search-results li { position: relative; padding: 10px 52px 10px 12px; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
+.manual-search-results li:hover { background: var(--surface-2); }
+.manual-search-results li[aria-selected="true"] { background: var(--surface-3); border-color: var(--line-strong); }
+.manual-search-results li[aria-selected="true"]::after { content: '→'; position: absolute; top: 50%; right: 18px; transform: translateY(-50%); color: var(--accent); font-size: 1.2rem; font-weight: 600; }
+.manual-search-where { display: block; color: var(--ink-3); font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.manual-search-title { display: block; font-weight: 600; }
+.manual-search-snippet { display: block; color: var(--ink-2); font-size: 0.9rem; line-height: 1.5; }
+.manual-search-empty { margin: 0; padding: 18px 20px; color: var(--ink-2); }
+
+mark.manual-search-hit, .manual-search-results mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, transparent); color: inherit; }
+mark.manual-search-hit { scroll-margin: calc(var(--standalone-top, 0px) + 150px) 0 80px; }
+mark.manual-search-hit.is-current { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.manual-search-bar { position: fixed; top: calc(var(--standalone-top, 0px) + 76px); left: 50%; z-index: 4; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 24px); transform: translateX(-50%); padding: 4px 4px 4px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-2); color: var(--ink-3); font-size: 0.9rem; }
+.manual-search-bar[hidden] { display: none; }
+.manual-search-term { margin: 0 6px 0 8px; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.manual-search-position { margin-right: 4px; font-family: var(--font-mono); font-size: 0.78rem; white-space: nowrap; }
+.manual-search-bar button { min-width: 44px; min-height: 44px; padding: 4px 10px; border-color: transparent; border-radius: 999px; background: transparent; color: var(--ink); }
+.manual-search-bar button:hover { background: var(--surface-3); }

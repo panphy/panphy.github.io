@@ -39,7 +39,7 @@ Each app owns separate copies of `fit-core.js`, math.js, `math_ref.html` and `to
 
 Automatic-start regressions cover shifted/signed Gaussian peaks, sine aliases and damping, unit changes, exponential translation, power-law domains, custom bounds and linear custom formulas. Run the tests with `node --test tools/panphyplot/tests/*.test.cjs misc/panphyplotog/tests/regression.test.cjs`.
 
-The manual overlay uses `/assets/manual-overlay.js` and `/assets/manual-overlay.css`. It loads the standalone guide on first use and keeps it mounted so reading position and expanded topics survive closing and reopening. Escape closes the guide after any open Contents or screenshot dialog; closing restores focus to Manual. Same-tab links back to the app close the guide; explicit new-tab links and links to other pages open separately to preserve the workspace.
+The manual overlay uses `/assets/manual-overlay.js` and `/assets/manual-overlay.css`; the guide's Search (`/assets/manual-search.js` and `.css`) works in both. It loads the standalone guide on first use and keeps it mounted so reading position and expanded topics survive closing and reopening. Escape closes the guide after any open Search, Contents or screenshot dialog and any search highlights; closing restores focus to Manual. Same-tab links back to the app close the guide; explicit new-tab links and links to other pages open separately to preserve the workspace.
 
 ## Colors and shapes
 
