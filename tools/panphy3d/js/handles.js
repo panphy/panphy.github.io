@@ -30,8 +30,6 @@ function arrowObject(color, withDot) {
   return group;
 }
 
-// A knob with a pale rim, so it shows on an object of any color; a hollow one is pale with a
-// colored rim.
 // A dashed line from a knob moved out from the move arrows back to the corner it drags.
 function leaderObject(color) {
   const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -40,6 +38,8 @@ function leaderObject(color) {
   return line;
 }
 
+// A knob with a pale rim, so it shows on an object of any color; a hollow one is pale with a
+// colored rim.
 function knobObject(color, radius = KNOB, hollow = false) {
   const group = new THREE.Group();
   const rim = new THREE.Mesh(new THREE.SphereGeometry(radius + (radius < KNOB ? 1.25 : 2), 20, 14), material(hollow ? color : '#FFFFFF'));

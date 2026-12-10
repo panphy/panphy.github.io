@@ -127,7 +127,7 @@ const thinnest = () => 2 * state.nozzle;
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
 const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
-const HANDLE_COLOR = '#F76808'; // matches --p3-select
+const HANDLE_COLOR = '#F76808'; // --p3-select in the light theme
 const HISTORY_LIMIT = 80;
 const INTRO_KEY = 'panphy3d-intro-hidden';
 const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';

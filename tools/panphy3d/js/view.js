@@ -992,7 +992,7 @@ export function createView(canvas) {
 
   // style: 'picked' for a selected drawing, which is marked in the color of what is selected, as
   // an object is; 'draft' for a shape being drawn, bolder than a drawing at rest.
-  function sketchGroup(sketch, style) {
+  function sketchGroup(sketch, style, closes = true) {
     const line = style === 'picked' ? mat.sketchPicked : style === 'draft' ? mat.sketchSelected : mat.sketch;
     const area = style === 'picked' ? mat.sketchFillPicked : style === 'draft' ? mat.sketchFillSelected : mat.sketchFill;
     const group = new THREE.Group();
@@ -1042,7 +1042,7 @@ export function createView(canvas) {
       }
     }
     // The first corner of a polygon in progress: tapping it closes the shape.
-    if (sketch.profile.kind === 'path' && open.length) {
+    if (closes && sketch.profile.kind === 'path' && open.length) {
       const dot = new THREE.Mesh(new THREE.CircleGeometry(sketch.profile.dot || 1, 20), mat.sketchFillSelected);
       dot.position.set(open[0][0], open[0][1], 0);
       dot.userData.dot = true;
@@ -1134,7 +1134,7 @@ export function createView(canvas) {
       draftGroups.push(sketchGroup({ id: null, ...draft }, 'draft').group);
       if (draft.mirror) {
         const pts = draft.profile.pts.map(([u, v]) => [-u, v]);
-        draftGroups.push(sketchGroup({ id: null, plane: draft.plane, profile: { ...draft.profile, pts } }, 'plain').group);
+        draftGroups.push(sketchGroup({ id: null, plane: draft.plane, profile: { ...draft.profile, pts } }, 'plain', false).group);
       }
       sketchRoot.add(...draftGroups);
     }
@@ -1252,7 +1252,6 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // Zooms about the screen point (x, y), which stays put.
   // Zooming keeps what is under the pointer where it is: the model's surface there or, in a
   // section, the cut face seen into a solid; else the depth of the point the view turns about.
   function zoomAnchor(x, y) {
@@ -1267,6 +1266,7 @@ export function createView(canvas) {
     return line.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(forward, cam.target), new THREE.Vector3());
   }
 
+  // Zooms about the screen point (x, y), which stays put.
   function zoomAt(factor, x, y) {
     cancelTween();
     const next = Math.max(4, Math.min(6000, cam.dist * factor));

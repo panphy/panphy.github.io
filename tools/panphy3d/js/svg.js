@@ -115,6 +115,7 @@ function subpaths(d) {
       at = start;
       path = null;
       lastKind = kind;
+      if (more()) throw new Error('BAD_SVG'); // numbers with no command to take them
       continue;
     }
     if (!more()) break;

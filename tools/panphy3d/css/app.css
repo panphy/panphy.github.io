@@ -105,7 +105,6 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button:disabled { opacity: 0.4; cursor: default; background: transparent; }
 .menu > button strong { display: block; font-weight: 650; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
-.menu > button strong .axis { display: inline-block; width: 1.2em; margin: 0; font-family: var(--font-mono); font-size: inherit; font-weight: 700; }
 .menu[hidden] { display: none; }
 /* When the toolbar would wrap, its buttons fold into the More menu one at a time, in data-fold
    order, and a group with nothing left in it goes too (fitToolbar). */
@@ -231,7 +230,6 @@ button, input, select { font: inherit; color: inherit; }
 .scene-canvas[data-cursor="draw"] { cursor: crosshair; }
 .scene-canvas[data-cursor="dragging"] { cursor: grabbing; }
 
-/* The number being dragged, beside its handle. */
 /* The Measurement tool: its ends, the point a tap would snap to, and its values. Each end is
    placed by its center; a snapped point is a ring, a point on a face or the bed a dot. Each kind
    has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
@@ -256,6 +254,7 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label.is-stale { opacity: 0.55; border-style: dashed; }
 .ruler-end.is-stale { opacity: 0.4; background: transparent; }
 .ruler-end.is-selected, .ruler-end.is-selected[data-kind] { left: -9px; top: -9px; width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 1.5px var(--rc), var(--shadow-1); }
+/* The number being dragged, beside its handle. */
 .value-label {
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);

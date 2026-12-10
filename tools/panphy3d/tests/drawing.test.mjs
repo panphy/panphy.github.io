@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallBehind, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
+import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -17,7 +17,7 @@ test('the wall check keeps near-rim hits when it skips rays outside each triangl
     for (const [points, want] of [[cap, Infinity], [[...cap, ...farSide], 4], [[...cap, ...farSide, ...ledge], 0.25]]) {
       const positions = points.flatMap(([x, y, z]) => upright ? [x, y, z] : [z, x, y]);
       const faceGroups = points.flatMap((_, i) => i % 3 === 0 ? [i, 3] : []);
-      assert.equal(wallBehind({ positions, indices: points.map((_, i) => i), faceGroups }, 0, n), want);
+      assert.equal(wallDepths({ positions, indices: points.map((_, i) => i), faceGroups }, 0, n).wall, want);
     }
   }
 });
@@ -72,8 +72,8 @@ test('a straight extension can be pushed back to where the sides stop running st
 test('the wall check ignores faces that run along the push', () => {
   const ledge = { tris: [[[1, 1, 7], [9, 1, 7], [9, 9, 7]], [[1, 1, 7], [9, 9, 7], [1, 9, 7]]], n: [0, 0, 1], flat: false };
   const mesh = rod([ledge]);
-  close(wallBehind(mesh, 0, [0, 0, 1]), 3);
-  close(wallBehind(mesh, 0, [0, 0, 1], new Set([4])), 10);
+  close(wallDepths(mesh, 0, [0, 0, 1]).wall, 3);
+  close(wallDepths(mesh, 0, [0, 0, 1], new Set([4])).wall, 10);
 });
 
 test('a face whose far side is not level with it has no way through', () => {
