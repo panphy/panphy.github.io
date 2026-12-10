@@ -5222,7 +5222,7 @@ const BUILT_IN_FONTS = [
   ['IBM Plex Mono', 'IBM Plex Mono', 'ibm-plex-mono-600-latin.ttf'],
   ['Manrope', 'Manrope', 'manrope-800-latin.ttf'],
   ['Unbounded', 'Unbounded', 'unbounded-700-latin.ttf'],
-  // Chinese: the common Traditional characters (Big5 level 1), about 2 MB (see fonts/).
+  // Chinese: all of Big5 and HKSCS, about 7 MB (see fonts/).
   [CJK_FONT, 'Noto Sans HK (中文)', 'noto-sans-hk-700-common.ttf']
 ];
 const fonts = []; // names of the fonts added, in the order they were added
