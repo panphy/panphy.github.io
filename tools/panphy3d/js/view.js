@@ -41,11 +41,12 @@ export function createView(canvas) {
   camera.add(sun, sun.target);
 
   const bedRoot = new THREE.Group();
+  const bedAxes = new THREE.Group(); // X, Y and Z at the bed's front left corner, in lines of their own width
   const boardRoot = new THREE.Group();
   const bodyRoot = new THREE.Group();
   const sketchRoot = new THREE.Group();
   const markRoot = new THREE.Group();
-  scene.add(bedRoot, boardRoot, bodyRoot, sketchRoot, markRoot);
+  scene.add(bedRoot, bedAxes, boardRoot, bodyRoot, sketchRoot, markRoot);
 
   const size = { w: 1, h: 1 };
   const cam = { target: new THREE.Vector3(0, 0, 8), yaw: HOME.yaw, pitch: HOME.pitch, dist: 420 };
@@ -99,6 +100,8 @@ export function createView(canvas) {
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     pullOutline: lineMaterial({ linewidth: 2, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }),
+    bedAxis: Object.fromEntries([['x', 0xE5484D], ['y', 0x2FA36B], ['z', 0x3B82F6]].map(([name, color]) =>
+      [name, lineMaterial({ color, linewidth: 2, transparent: true, opacity: 0.8, depthWrite: false })])),
     sketch: lineMaterial({ linewidth: 2.2 }),
     sketchSelected: lineMaterial({ linewidth: 3.2 }),
     sketchPicked: lineMaterial({ linewidth: 3.6 }),
@@ -184,6 +187,15 @@ export function createView(canvas) {
       new THREE.LineBasicMaterial({ color, depthWrite: false }));
     for (const line of [minor, major, border]) line.renderOrder = -2;
     bedRoot.add(plate, minor, major, border, axis(14, 0, 0xE5484D), axis(0, 14, 0x2FA36B));
+    // X, Y and Z from the bed's front left corner, along its front and left edges and up, as on the
+    // view cube: short and faint, so they only show which way each axis runs.
+    clearGroup(bedAxes);
+    const reach = Math.min(30, bed.w / 6, bed.d / 6);
+    for (const [name, d] of [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]]) {
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([-hw, -hd, 0.05, -hw + d[0] * reach, -hd + d[1] * reach, 0.05 + d[2] * reach]), mat.bedAxis[name]);
+      line.renderOrder = -1;
+      bedAxes.add(line);
+    }
   }
 
   function setBed(next) {

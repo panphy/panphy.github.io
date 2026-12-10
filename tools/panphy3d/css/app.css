@@ -311,12 +311,12 @@ button, input, select { font: inherit; color: inherit; }
   font: 700 0.5rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
 .cube-face:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-/* The three edges that meet at the front, right, bottom corner run along X, Y and Z, in the
-   colors of the move arrows (AXIS_COLORS in js/handles.js). */
+/* X, Y and Z run from the origin corner (front, left, bottom) along its three edges, in the colors of
+   the move arrows (AXIS_COLORS in js/handles.js): X along the front, Y back along the left side, Z up. */
 .viewcube { --cube-x: #E5484D; --cube-y: #2FA36B; --cube-z: #3B82F6; }
-.cube-front { border-bottom: 2px solid var(--cube-x); border-right: 2px solid var(--cube-z); }
-.cube-right { border-bottom: 2px solid var(--cube-y); border-left: 2px solid var(--cube-z); }
-.cube-bottom { border-top: 2px solid var(--cube-x); border-right: 2px solid var(--cube-y); }
+.cube-front { border-bottom: 2px solid var(--cube-x); border-left: 2px solid var(--cube-z); }
+.cube-left { border-bottom: 2px solid var(--cube-y); border-right: 2px solid var(--cube-z); }
+.cube-bottom { border-top: 2px solid var(--cube-x); border-left: 2px solid var(--cube-y); }
 .cube-face:hover { border-color: var(--accent); }
 .cube-face::before { content: ''; position: absolute; inset: -4px; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
