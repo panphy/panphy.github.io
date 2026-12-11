@@ -439,6 +439,13 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .a3-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 0.13; stroke-linecap: round; }
 .a3-arrow path { fill: none; }
 .align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
+.align-btn:disabled { opacity: 0.4; cursor: default; }
+.align-btn:disabled:hover { background: var(--surface-2); }
+/* Face to face, under the grid: a row of its own, lit while its faces are being tapped. */
+.align-btn.align-mate { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 52px; margin-top: 4px; font-size: 0.78rem; }
+.align-mate[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
+.mate-card .seg { margin-bottom: 10px; }
+.mate-card .btn-secondary { width: 100%; margin-top: 6px; }
 /* Picture tiles in the Mirror, Repeat, Round edges and Cut panels. The picked tile, or one under the
    pointer or focused, plays its motion: a copy flips or slides out, an edge rounds off, pieces part. */
 .pic-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin: 4px 0; }

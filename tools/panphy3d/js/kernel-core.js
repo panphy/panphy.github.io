@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211zb';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211zb';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211zb';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211zc';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211zc';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211zc';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -2941,6 +2941,21 @@ export function createKernel(r, { font } = {}) {
       const out = emit(shape);
       out.result.rounded = kept.length;
       return out;
+    },
+
+    // What Face to face (faceToFace in geom.js) needs of an object, exact rather than read from
+    // its display mesh, whose single precision would leave two faces brought together a hair
+    // apart, so that a merge left slivers: the ends of its edges (pts) and, for one of its flat
+    // faces, its middle (c) and outward normal (n, read near the rough one given). null for a
+    // face that is not flat.
+    faceFrame({ key, face = null, n = null }) {
+      const shape = get(key);
+      const pts = [];
+      for (const edge of shape.edges) pts.push(...tuple(edge.startPoint), ...tuple(edge.endPoint));
+      if (face == null) return { result: { pts } };
+      const target = shape.faces[face];
+      if (!target || String(target.geomType) !== 'PLANE') return { result: null };
+      return { result: { c: tuple(target.center), n: exactNormal(target, n), pts } };
     },
 
     // The exact length of a straight edge, or the radius of a round one.

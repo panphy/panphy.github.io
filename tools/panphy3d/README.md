@@ -4,7 +4,7 @@ A beginner's 3D modeling app for 3D printing, in millimeters: add solids (spring
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes (PanPhy3D's thread or ISO metric)
+two, mirror, duplicate, align (by their boxes, or face to face) and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes (PanPhy3D's thread or ISO metric)
 and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
@@ -105,6 +105,14 @@ Entry point: `tools/panphy3d.html`.
   (`closedEdges`), since the kernel fails at a corner the wire begins on. The kernel calls a sweep that folds through itself
   valid, so a path whose curves bend more tightly than the section reaches inward is refused before it is made (`bendOf`).
   The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
+- **Face to face places one object against another by their flat faces** (`mateTap` and `placeMate` in
+  `js/app-commands.js`, the move worked out by `faceToFace` in `js/geom.js` and tested alone in
+  `tests/mate.test.mjs`). The tool `pick-mate` takes two taps, kept in `state.mate`. The faces' middles,
+  normals and the object's corners come from the kernel (`faceFrame`), as the display mesh is single
+  precision and would leave the faces a hair apart, which a merge turns into slivers. Each change in the
+  Inspector's Face to face card is made again from the document before the move (`base`), so nothing
+  drifts; the card stays while the document is still the one the move made and its objects are still
+  selected (`mateShown`).
 - **Shift keeps a rectangle square and makes an ellipse a circle**, while one is drawn (`drawGesture`) and while one is
   reshaped by a knob (`knobGesture`, `even` in `knobChange` in `js/geom.js`). An ellipse made a circle loses its second
   radius, so it is a circle from then on. By touch there is no Shift: a finger or a pen that rests on the knob for

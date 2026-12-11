@@ -10,7 +10,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary } from '../js/files.js';
-import { isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
+import { faceToFace, isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -712,6 +712,39 @@ kernelTest('rounding every edge it can leaves out those too short or tight for t
   close(whole.volume, (await run('fillet', { key: box.key, edges: all, radius: 2 })).volume);
   // Nothing that can take it: refused.
   await assert.rejects(run('fillet', { key: box.key, edges: all, radius: 50, most: true }), /NO_ROUND/);
+});
+
+kernelTest('face to face brings two faces exactly together, so a merge leaves no slivers', async () => {
+  // A faceToFace matrix as steps: the turn about the origin, then the move.
+  const stepsOf = (m) => {
+    const r = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]];
+    const angle = Math.acos(Math.max(-1, Math.min(1, (r[0][0] + r[1][1] + r[2][2] - 1) / 2)));
+    const steps = [];
+    if (angle > 1e-9) {
+      const axis = [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]];
+      steps.push({ r: { angle: (angle * 180) / Math.PI, axis, center: [0, 0, 0] } });
+    }
+    return [...steps, { t: [m[12], m[13], m[14]] }];
+  };
+  const faceTo = (mesh, n) => mesh.facePlanar.findIndex((flat, f) => {
+    const i = 3 * mesh.indices[mesh.faceGroups[2 * f]];
+    return flat && mesh.normals[i] * n[0] + mesh.normals[i + 1] * n[1] + mesh.normals[i + 2] * n[2] > 0.999;
+  });
+  const block = await run('extrude', { profile: rect(0, 0, 40, 30), plane: FLAT, dist: 12 });
+  // Turned 30 degrees about the bed's z first, so the faces' normals are no axes.
+  const tilt = [{ r: { angle: 30, axis: [0, 0, 1], center: [0, 0, 0] } }, { r: { angle: 20, axis: [1, 0, 0], center: [0, 0, 0] } }];
+  for (const pose of [[], tilt]) {
+    const base = pose.length ? await run('xform', { key: block.key, steps: pose }) : block;
+    const barMade = await run('extrude', { profile: rect(60, 0, 30, 16), plane: FLAT, dist: 10 });
+    const up = pose.length ? [0, -Math.sin(20 * Math.PI / 180), Math.cos(20 * Math.PI / 180)] : [0, 0, 1];
+    const to = await run('faceFrame', { key: base.key, face: faceTo(base, up), n: up });
+    const from = await run('faceFrame', { key: barMade.key, face: faceTo(barMade, [1, 0, 0]), n: [1, 0, 0] });
+    const moved = await run('xform', { key: barMade.key, steps: stepsOf(faceToFace({ from, to, pts: from.pts })) });
+    const merged = await run('bool', { op: 'fuse', keys: [base.key, moved.key] });
+    // The block's six faces, the bar's five that are left and no sliver: the bar stands on the top.
+    assert.equal(merged.faceGroups.length / 2, 11);
+    close(merged.volume, 40 * 30 * 12 + 30 * 16 * 10);
+  }
 });
 
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {

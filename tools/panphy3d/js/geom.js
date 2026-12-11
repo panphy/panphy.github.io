@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211zb';
+import * as U from './units.js?v=20261211zc';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1630,4 +1630,99 @@ export function domeOutline(mesh, face, n, height, want = null) {
     for (let k = 0; k < DOME_SECTIONS * 2; k++) lines.push(...point(p, k / (DOME_SECTIONS * 2)), ...point(p, (k + 1) / (DOME_SECTIONS * 2)));
   }
   return lines;
+}
+
+// ---------- Face to face ----------
+
+// A 3 × 3 turn (rows) by angle radians about a unit axis.
+function turnMatrix(axis, angle) {
+  const [x, y, z] = axis;
+  const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
+  return [
+    [t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+    [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+    [t * x * z - s * y, t * y * z + s * x, t * z * z + c]
+  ];
+}
+const turned = (m, p) => [dot(m[0], p), dot(m[1], p), dot(m[2], p)];
+const times = (a, b) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+const ONE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// A direction square to n.
+const across = (n) => unit(cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+// The smallest turn that takes unit direction a onto unit direction b; half a turn about a
+// direction square to a (the target face's own, prefer) where they are opposite.
+function arc(a, b, prefer = null) {
+  const d = Math.max(-1, Math.min(1, dot(a, b)));
+  if (d > 1 - 1e-12) return ONE;
+  if (d < -1 + 1e-12) {
+    const axis = prefer && Math.abs(dot(prefer, a)) < 1e-6 ? unit(prefer) : across(a);
+    return turnMatrix(axis, Math.PI);
+  }
+  return turnMatrix(unit(cross(a, b)), Math.acos(d));
+}
+// Entries within a hair of 0 or ±1 made exact, so a quarter turn of a box is one exactly.
+const tidyTurn = (m) => m.map((row) => row.map((v) => {
+  const r = Math.round(v);
+  return Math.abs(r) <= 1 && Math.abs(v - r) < 1e-12 ? r : v;
+}));
+
+// Face to face: the move that turns an object and brings one of its flat faces (from: { c, n },
+// the face's middle and outward normal) to another object's flat face (to: { c, n }). As a 4 × 4
+// matrix, 16 numbers in columns, as THREE's Matrix4 holds them.
+// angle: 'facing', the face turned against the other and touching it; 'same', turned to face the
+//   same way; 'square', turned at right angles to it, by the smallest turn. For 'same' and
+//   'square' the object rests on the other face: its lowest point there (of pts, its corners, and
+//   mesh, its display mesh's points, which find the low point of a curve) touches it.
+// gap: how far off the other face it stays. center: true lines up the face's middle with the
+//   other's (for 'square', the middle of the object), false moves it only along the other's
+//   normal. spin: quarter turns about the other face's normal, counterclockwise seen from outside.
+export function faceToFace({ from, to, angle = 'facing', gap = 0, center = true, spin = 0, pts = [], mesh = [] }) {
+  const n1 = unit(from.n), nT = unit(to.n);
+  let want;
+  if (angle === 'facing') want = mul(nT, -1);
+  else if (angle === 'same') want = nT;
+  else {
+    const flat = sub(n1, mul(nT, dot(n1, nT)));
+    want = len(flat) > 1e-9 ? unit(flat) : across(nT);
+  }
+  const quarter = ((Math.round(spin) % 4) + 4) % 4;
+  const r = tidyTurn(times(turnMatrix(nT, (quarter * Math.PI) / 2), arc(n1, want, across(nT))));
+  const c1 = from.c;
+  const place = (p) => add(turned(r, sub(p, c1)), c1);
+  const along = (p) => dot(p, nT);
+  let low;
+  if (angle === 'facing') low = along(c1);
+  else {
+    const lowest = (list) => {
+      let m = Infinity;
+      for (let i = 0; i + 2 < list.length; i += 3) m = Math.min(m, along(place([list[i], list[i + 1], list[i + 2]])));
+      return m;
+    };
+    const exact = lowest(pts);
+    const rough = lowest(mesh);
+    // A corner is exact; the display mesh is trusted only where it reaches clearly lower, round a curve.
+    low = exact < Infinity && !(rough < exact - 1e-3) ? exact : rough;
+    if (!(low < Infinity)) low = along(c1);
+  }
+  let middle = c1;
+  if (angle === 'square' && center) {
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    const all = pts.length ? [pts, mesh] : [mesh];
+    for (const list of all) {
+      for (let i = 0; i + 2 < list.length; i += 3) {
+        const p = place([list[i], list[i + 1], list[i + 2]]);
+        for (let k = 0; k < 3; k++) {
+          box[k] = Math.min(box[k], p[k]);
+          box[k + 3] = Math.max(box[k + 3], p[k]);
+        }
+      }
+    }
+    if (box[0] <= box[3]) middle = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+  }
+  const toMiddle = sub(to.c, middle);
+  const slide = center ? sub(toMiddle, mul(nT, dot(toMiddle, nT))) : [0, 0, 0];
+  const lift = along(to.c) + gap - low;
+  // p → r (p − c1) + c1 + slide + lift nT, as r p + t.
+  const t = add(sub(add(c1, slide), turned(r, c1)), mul(nT, lift));
+  return [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, t[0], t[1], t[2], 1];
 }
