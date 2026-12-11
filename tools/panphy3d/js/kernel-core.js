@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211zc';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211zc';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211zc';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211ze';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211ze';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211ze';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -2943,19 +2943,24 @@ export function createKernel(r, { font } = {}) {
       return out;
     },
 
-    // What Face to face (faceToFace in geom.js) needs of an object, exact rather than read from
-    // its display mesh, whose single precision would leave two faces brought together a hair
-    // apart, so that a merge left slivers: the ends of its edges (pts) and, for one of its flat
-    // faces, its middle (c) and outward normal (n, read near the rough one given). null for a
-    // face that is not flat.
-    faceFrame({ key, face = null, n = null }) {
-      const shape = get(key);
-      const pts = [];
-      for (const edge of shape.edges) pts.push(...tuple(edge.startPoint), ...tuple(edge.endPoint));
-      if (face == null) return { result: { pts } };
-      const target = shape.faces[face];
+    // What Face to face (faceToFace in geom.js) needs of a flat face, exact rather than read from
+    // the display mesh, whose single precision would leave two faces brought together a hair
+    // apart, so that a merge left slivers: the middle of its outline (c: of the area within its
+    // outer edge, so a hole off to one side does not pull it over), its outward normal (n, read
+    // near the rough one given) and the way its longest straight edge runs (e, null for a face
+    // with none). null for a face that is not flat.
+    faceFrame({ key, face, n }) {
+      const target = get(key).faces[face];
       if (!target || String(target.geomType) !== 'PLANE') return { result: null };
-      return { result: { c: tuple(target.center), n: exactNormal(target, n), pts } };
+      const rim = target.clone().outerWire();
+      let e = null;
+      let longest = 0;
+      for (const edge of rim.edges) {
+        if (String(edge.geomType) !== 'LINE') continue;
+        const d = sub(tuple(edge.endPoint), tuple(edge.startPoint));
+        if (len(d) > longest + 1e-9) [longest, e] = [len(d), unit(d)];
+      }
+      return { result: { c: tuple(r.makeFace(rim).center), n: exactNormal(target, n), e } };
     },
 
     // The exact length of a straight edge, or the radius of a round one.

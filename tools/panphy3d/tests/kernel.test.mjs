@@ -739,12 +739,18 @@ kernelTest('face to face brings two faces exactly together, so a merge leaves no
     const up = pose.length ? [0, -Math.sin(20 * Math.PI / 180), Math.cos(20 * Math.PI / 180)] : [0, 0, 1];
     const to = await run('faceFrame', { key: base.key, face: faceTo(base, up), n: up });
     const from = await run('faceFrame', { key: barMade.key, face: faceTo(barMade, [1, 0, 0]), n: [1, 0, 0] });
-    const moved = await run('xform', { key: barMade.key, steps: stepsOf(faceToFace({ from, to, pts: from.pts })) });
+    const moved = await run('xform', { key: barMade.key, steps: stepsOf(faceToFace({ from, to })) });
     const merged = await run('bool', { op: 'fuse', keys: [base.key, moved.key] });
     // The block's six faces, the bar's five that are left and no sliver: the bar stands on the top.
     assert.equal(merged.faceGroups.length / 2, 11);
     close(merged.volume, 40 * 30 * 12 + 30 * 16 * 10);
   }
+  // A face's middle is its outline's: a hole off to one side does not pull it over, and its
+  // longest edge gives its way across.
+  const plate = await run('extrude', { profile: combo('subtract', rect(0, 0, 40, 30), circle(12, 0, 6)), plane: FLAT, dist: 12 });
+  const top = await run('faceFrame', { key: plate.key, face: faceTo(plate, [0, 0, 1]), n: [0, 0, 1] });
+  top.c.forEach((v, i) => assert.ok(Math.abs(v - [0, 0, 12][i]) < 1e-6, `${top.c}`));
+  assert.ok(Math.abs(Math.abs(top.e[0]) - 1) < 1e-9);
 });
 
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {

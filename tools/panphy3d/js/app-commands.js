@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211zc';
+import './app-live.js?v=20261211ze';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zc';
-import * as G from './geom.js?v=20261211zc';
-import * as O from './objects.js?v=20261211zc';
-import * as U from './units.js?v=20261211zc';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211zc';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211ze';
+import * as G from './geom.js?v=20261211ze';
+import * as O from './objects.js?v=20261211ze';
+import * as U from './units.js?v=20261211ze';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211ze';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211zc';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zc';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zc';
-import { updateHandles } from './app-knobs.js?v=20261211zc';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zc';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zc';
-import { endLive } from './app-live.js?v=20261211zc';
-import { combined } from './app-hollow.js?v=20261211zc';
-import { addFaceText } from './app-import.js?v=20261211zc';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zc';
-import { hover, hoverPos } from './app-gestures.js?v=20261211zc';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zc';
+} from './app-state.js?v=20261211ze';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211ze';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211ze';
+import { updateHandles } from './app-knobs.js?v=20261211ze';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211ze';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211ze';
+import { endLive } from './app-live.js?v=20261211ze';
+import { combined } from './app-hollow.js?v=20261211ze';
+import { addFaceText } from './app-import.js?v=20261211ze';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211ze';
+import { hover, hoverPos } from './app-gestures.js?v=20261211ze';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211ze';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211zc';
+} from './app-panels.js?v=20261211ze';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211zc';
+} from './app-inspector.js?v=20261211ze';
 
 // ---------- Commands ----------
 
@@ -174,12 +174,22 @@ export function transformEach(ids, matrixFor) {
 // before the move and doc the one the move made. Every change of the options is made again from
 // base, so nothing drifts and no change counts twice; the Inspector offers them while the
 // document is still doc and the objects are still selected (mateShown).
-export const MATE_START = { angle: 'facing', gap: 0, center: true, spin: 0 };
+export const MATE_START = { gap: 0, center: true, spin: 0 };
 export function faceToFaceTool() {
   endLive();
   const on = state.tool === 'pick-mate';
+  const s = state.sel;
   setTool(on ? 'select' : 'pick-mate');
   state.mate = on ? null : {};
+  // A flat face already selected is the face to move, so only the face it meets is left to tap.
+  const b = !on && s.type === 'face' && s.planar && body(s.bodyId);
+  if (b && O.isFree(b) && !b.mesh) {
+    const ids = O.matesOf(state.doc, b.id).filter((id) => O.isFree(body(id)));
+    if (!ids.some((id) => body(id).mesh)) {
+      state.mate.from = { id: b.id, ids, key: b.key, face: s.face, n: s.n };
+      state.sel = { type: 'bodies', ids };
+    }
+  }
   refresh();
 }
 export function mateShown() {
@@ -218,7 +228,7 @@ export function mateTap(hit) {
   return void placeMate();
 }
 
-// Changes an option of the placed move (angle, gap, center or spin) and makes it again.
+// Changes an option of the placed move (gap, center or spin, in degrees) and makes it again.
 export function setMate(patch) {
   const m = mateShown();
   if (!m) return undefined;
@@ -234,20 +244,14 @@ function placeMate() {
     if (state.mate !== m) return;
     setFailText('Those faces could not be brought together.');
     if (!m.exact) {
-      // Exact numbers from the kernel; the display mesh finds the low points of curves.
-      const [from, to, ...rest] = await Promise.all([
+      const [from, to] = await Promise.all([
         kernel.call('faceFrame', { key: m.from.key, face: m.from.face, n: m.from.n }),
-        kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n }),
-        ...m.ids.filter((id) => id !== m.from.id).map((id) => kernel.call('faceFrame', { key: bodyIn(m.base, id).key }))
+        kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n })
       ]);
       if (!from || !to) throw new Error('FAILED');
-      const meshes = m.ids.map((id) => meshOf(bodyIn(m.base, id)).positions);
-      const mesh = new Float32Array(meshes.reduce((sum, list) => sum + list.length, 0));
-      meshes.reduce((at, list) => (mesh.set(list, at), at + list.length), 0);
-      m.exact = { from, to, pts: [...from.pts, ...rest.flatMap((one) => one.pts)], mesh };
+      m.exact = { from, to };
     }
-    const { from, to, pts, mesh } = m.exact;
-    const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ from, to, pts, mesh, ...m.opts }));
+    const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts }));
     let doc = m.base;
     for (const id of m.ids) {
       const b = bodyIn(m.base, id);

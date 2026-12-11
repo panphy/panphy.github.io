@@ -107,9 +107,13 @@ Entry point: `tools/panphy3d.html`.
   The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
 - **Face to face places one object against another by their flat faces** (`mateTap` and `placeMate` in
   `js/app-commands.js`, the move worked out by `faceToFace` in `js/geom.js` and tested alone in
-  `tests/mate.test.mjs`). The tool `pick-mate` takes two taps, kept in `state.mate`. The faces' middles,
-  normals and the object's corners come from the kernel (`faceFrame`), as the display mesh is single
-  precision and would leave the faces a hair apart, which a merge turns into slivers. Each change in the
+  `tests/mate.test.mjs`). The tool `pick-mate` takes two taps, kept in `state.mate` (one, where a flat face
+  is selected when it starts). The faces' middles (of the area within the outer edge, so a hole does not
+  pull them aside), normals and longest straight edges come from the kernel
+  (`faceFrame`), as the display mesh is single precision and would leave the faces a hair apart, which a
+  merge turns into slivers. After the smallest turn that sets the faces against each other, the object
+  turns about the other face's normal until its edges are square with that face's longest edge, so a
+  tilted face gets a tidy result. Which way the object meets the other is chosen by the faces tapped. Each change in the
   Inspector's Face to face card is made again from the document before the move (`base`), so nothing
   drifts; the card stays while the document is still the one the move made and its objects are still
   selected (`mateShown`).
@@ -168,7 +172,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/numpad.js` | The number pad |
 | `js/units.js` | Millimeters or inches: how every length is shown and typed (tested alone in `tests/units.test.mjs`) |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
-| `js/icons.js` | The toolbar's line icons, the shape tiles' drawings and the 3D art in the Align, Mirror, Repeat, Round edges and Cut panels |
+| `js/icons.js` | The toolbar's line icons, the shape tiles' drawings and the 3D art in the Align, Mirror, Repeat, Round edges and Cut panels and the Face to face card |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh (tested alone in `tests/drawing.test.mjs` and `tests/stroke.test.mjs`) |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |

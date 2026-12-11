@@ -27,6 +27,7 @@ const ICONS = {
   guide: '<path d="M4 5.5c2.7-1.3 5.4-1.3 8 0v14c-2.6-1.3-5.3-1.3-8 0zM20 5.5c-2.7-1.3-5.4-1.3-8 0v14c2.6-1.3 5.3-1.3 8 0z"/>',
   export: '<path d="M12 3.5v11M7.5 10L12 14.5 16.5 10"/><path d="M4.5 15.5v2.5a2 2 0 002 2h11a2 2 0 002-2v-2.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chevron: '<path d="M6 9.5l6 6 6-6"/>',
   backspace: '<path d="M9 5.5h10a2 2 0 012 2v9a2 2 0 01-2 2H9L3 12z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   mirror: '<path d="M12 3v18" stroke-dasharray="2 2.2"/><path d="M9 6.5L3.5 18H9z"/><path d="M15 6.5l5.5 11.5H15z"/>',
@@ -307,8 +308,72 @@ function loftArt() {
     { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
+// Face to face: a gray block stays; a blue bar stands on its end on the block's top, the face set
+// down in orange (as the app marks the face tapped), its rim showing round the bar's foot. The
+// bar is 1.3 tall and 0.8 × 0.45 across; the block's top is at 0.7.
+const MATE = { x: [1.2, 3], y: [0, 1.6], top: 0.7, L: 1.3, W: 0.8, T: 0.45 };
+function mateArt(kind) {
+  const { top, L, W, T } = MATE;
+  const block = cuboid(...MATE.x, ...MATE.y, 0, top, 'g');
+  const rim = 0.13;
+  const cx = 2.1, cy = 0.8;
+  const after = { cls: 'm-after', style: '' };
+  // Center: the bar slid across to the middle of the top, or let straight down where it is; a
+  // dashed outline shows where it was and an arrow the way it went.
+  const standing = (x0, y0, motion) => [cuboid(x0, x0 + T, y0, y0 + W, top + 0.02, top + L, 'a', motion), cuboid(x0 - rim, x0 + T + rim, y0 - rim, y0 + W + rim, top - 0.001, top + 0.02, 'p', motion)];
+  const outline = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]];
+  // An arrow from a to b, its head a flat triangle whose width lies along side.
+  const arrow = (a, b, side) => ({ poly, line }) => {
+    const d = [0, 1, 2].map((k) => b[k] - a[k]), l = Math.hypot(...d), u = d.map((v) => v / l), head = 0.24, w = 0.13;
+    const neck = b.map((v, k) => v - u[k] * head);
+    return line([a, neck], 'a3-move') + poly([b, neck.map((v, k) => v + side[k] * w), neck.map((v, k) => v - side[k] * w)], 'a3-movehead');
+  };
+  const both = (...draws) => (tools) => draws.map((draw) => draw(tools)).join('');
+  if (kind === 'lined') {
+    const shift = 0.72;
+    const from = [cx - T / 2 + shift, cx + T / 2 + shift, cy - W / 2, cy + W / 2, top, top + L];
+    const front = cy - W / 2 - rim - 0.12;
+    return picture([block, ...standing(cx - T / 2, cy - W / 2, appear([shift, 0, 0]))], {
+      over: both(({ poly }) => poly(outline(from), 'a3-ghost'), arrow([cx + shift, front, top + 0.02], [cx + 0.12, front, top + 0.02], [0, 1, 0]))
+    });
+  }
+  if (kind === 'kept') {
+    const [x0, y0, lift] = [2.4, 0.15, 0.75];
+    return picture([block, ...standing(x0, y0, appear([0, 0, lift]))], {
+      over: both(({ poly }) => poly(outline([x0, x0 + T, y0, y0 + W, top + lift, top + L + lift]), 'a3-ghost'),
+        arrow([x0 + T + 0.2, y0, top + L + lift - 0.1], [x0 + T + 0.2, y0, top + L - 0.05], [1, 0, 0]))
+    });
+  }
+  // Spin: the bar standing in the middle, turned part way about the top, under an arc with a head
+  // at each end: it turns either way, up to a quarter turn.
+  const turnedBar = (deg) => {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [[-T / 2, -W / 2], [T / 2, -W / 2], [T / 2, W / 2], [-T / 2, W / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+  };
+  const ring = [];
+  const R = 0.78, z = top + L + 0.12;
+  for (let k = 0; k <= 30; k++) {
+    const t = (-110 + (k / 30) * 180) * (Math.PI / 180);
+    ring.push([cx + R * Math.cos(t), cy + R * Math.sin(t), z]);
+  }
+  const head = (p, q, deg) => {
+    const tip = q.map((v, k) => v + (q[k] - p[k]) * 2.2);
+    const out = (deg * Math.PI) / 180;
+    return arrow(p, tip, [Math.cos(out), Math.sin(out), 0]);
+  };
+  return picture([block,
+    prism(turnedBar(0), 'z', top, top + L, 'a', { cls: 'm-before', style: '' }),
+    prism(turnedBar(35), 'z', top, top + L, 'a', after)], {
+    over: ({ line, poly }) => line(ring.slice(1, -1), 'a3-move')
+      + head(ring[2], ring[1], -110)({ line: () => '', poly }) + head(ring[ring.length - 3], ring[ring.length - 2], 70)({ line: () => '', poly })
+  });
+}
+
 const PIC_ART = {
   loft: loftArt,
+  mateLined: () => mateArt('lined'),
+  mateKept: () => mateArt('kept'),
+  mateSpin: () => mateArt('spin'),
   mirrorX: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(1.75, 0, 0, 'x', 'a', appear([-1.2, 0, 0]))],
     { under: square([[1.675, -0.25, -0.1], [1.675, 1.45, -0.1], [1.675, 1.45, 1.6], [1.675, -0.25, 1.6]]) }),
   mirrorY: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(0, 1.35, 0, 'y', 'a', appear([0, -1, 0]))],
