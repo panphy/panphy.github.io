@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211s';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211s';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211s';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211t';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211t';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211t';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -116,8 +116,34 @@ function quickLists(r) {
   Object.defineProperty(proto, 'quickLists', { value: true });
 }
 
+// replicad's fuse, cut and intersect make OpenCascade's operation from the two shapes, which runs
+// it, and then call Build, which runs it all again: every merge, cut and hole took twice as long
+// as it needed (two crossing threaded rods merged in 17 s rather than 8.6). These run it once and
+// tidy the result as replicad does. Keep them when replicad is updated, or check that its own
+// no longer build twice.
+function onceBooleans(r) {
+  const proto = r._3DShape.prototype;
+  if (proto.onceBooleans) return;
+  const once = (maker, verb) => function (other) {
+    const builder = new (r.getOC()[maker])(this.wrapped, other.wrapped);
+    try {
+      builder.SimplifyResult(true, true, 0.001);
+      const out = r.cast(builder.Shape());
+      if (!r.isShape3D(out)) throw new Error(`Could not ${verb} as a 3d shape`);
+      return out;
+    } finally {
+      builder.delete();
+    }
+  };
+  for (const [name, maker] of [['fuse', 'BRepAlgoAPI_Fuse'], ['cut', 'BRepAlgoAPI_Cut'], ['intersect', 'BRepAlgoAPI_Common']]) {
+    Object.defineProperty(proto, name, { configurable: true, writable: true, value: once(maker, name) });
+  }
+  Object.defineProperty(proto, 'onceBooleans', { value: true });
+}
+
 export function createKernel(r, { font } = {}) {
   quickLists(r);
+  onceBooleans(r);
   const shapes = new Map();
   let nextKey = 1;
 
@@ -1316,13 +1342,37 @@ export function createKernel(r, { font } = {}) {
   function solidsBool(op, keys) {
     const parts = keys.map(get);
     let out = parts[0];
-    for (const other of parts.slice(1)) out = op === 'fuse' ? out.fuse(other) : op === 'cut' ? out.cut(other) : out.intersect(other);
+    if (op === 'intersect') for (const other of parts.slice(1)) out = out.intersect(other);
+    else out = atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', parts[0], parts.slice(1));
     if (op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
     if (op === 'cut') {
       const before = r.measureVolume(parts[0]);
       if (!(before - r.measureVolume(out) > before * 1e-9)) throw new Error('APART');
     }
     return out;
+  }
+
+  // The first shape merged with, or cut by, all the others in one go. One after another, each step
+  // worked on all that had been merged so far: twenty overlapping gears took 8 s rather than 1.8.
+  function atOnce(maker, first, others) {
+    const oc = r.getOC();
+    const args = new oc.NCollection_List_TopoDS_Shape();
+    const tools = new oc.NCollection_List_TopoDS_Shape();
+    const builder = new oc[maker]();
+    try {
+      args.Append(first.wrapped);
+      for (const other of others) tools.Append(other.wrapped);
+      builder.SetArguments(args);
+      builder.SetTools(tools);
+      builder.Build();
+      if (builder.HasErrors() || !builder.IsDone()) throw new Error('FAILED');
+      builder.SimplifyResult(true, true, 0.001);
+      return r.cast(builder.Shape());
+    } finally {
+      builder.delete();
+      args.delete();
+      tools.delete();
+    }
   }
 
   // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
@@ -1562,6 +1612,27 @@ export function createKernel(r, { font } = {}) {
       if (!own.has(i)) own.set(i, faces[i].boundingBox.bounds);
       return own.get(i);
     };
+    // The box of a face's surface's control points over the face: never smaller than the face, and
+    // quick, where its own box is slow (a rounded edge along a flat face meets it within PAD all
+    // along, so every face of a rounded gear's top was measured: 1.5 s).
+    const hull = new Map();
+    const hullBox = (i) => {
+      if (!hull.has(i)) {
+        const oc = r.getOC();
+        const box = new oc.Bnd_Box();
+        try {
+          oc.BRepBndLib.Add(faces[i].wrapped, box, false);
+          box.SetGap(0);
+          const [low, high] = [box.CornerMin(), box.CornerMax()];
+          hull.set(i, [[low.X(), low.Y(), low.Z()], [high.X(), high.Y(), high.Z()]]);
+          low.delete();
+          high.delete();
+        } finally {
+          box.delete();
+        }
+      }
+      return hull.get(i);
+    };
     // Each face's furthest reach each way: [[low x, y, z], [high x, y, z]].
     const drawn = faces.map((_, i) => (parts && parts[i].entry.positions && parts[i].entry.positions.length ? meshBox(parts[i]) : null));
     const reachOn = (i, side, axis) => (drawn[i] ? drawn[i][side][axis] + (side ? PAD : -PAD) : ownBox(i)[side][axis]);
@@ -1591,6 +1662,7 @@ export function createKernel(r, { font } = {}) {
               continue;
             }
             // Its own box, though it can be far too big, is often a close one, and settles it.
+            if (sign * hullBox(i)[side][axis] <= best + SLACK) continue;
             if (sign * ownBox(i)[side][axis] <= best + SLACK) continue;
             if (!plane) {
               const n = [0, 0, 0];
@@ -1680,6 +1752,36 @@ export function createKernel(r, { font } = {}) {
     const m = [];
     for (let i = 1; i <= 3; i++) for (let j = 1; j <= 4; j++) m.push(trsf.Value(i, j));
     return m;
+  }
+  // Fine triangles for printing, { positions, indices }, read straight from the kernel's memory.
+  function fineMesh(shape) {
+    const oc = r.getOC();
+    const raw = oc.ReplicadMeshExtractor.extract(shape, EXPORT.tolerance, EXPORT.angularTolerance, false);
+    try {
+      const buffer = oc.wasmMemory.buffer;
+      return {
+        positions: new Float32Array(buffer, raw.getVerticesPtr() >>> 0, raw.getVerticesSize()).slice(),
+        indices: new Uint32Array(buffer, raw.getTrianglesPtr() >>> 0, raw.getTrianglesSize()).slice()
+      };
+    } finally {
+      raw.delete();
+    }
+  }
+  // A mesh made where its shape was made, moved by m (placeOf); a mirror turns its triangles over.
+  // Always new arrays, since each is handed over to the page.
+  function movedMesh({ positions, indices }, m) {
+    if (!m) return { positions: positions.slice(), indices: indices.slice() };
+    const out = new Float32Array(positions.length);
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]];
+      out[i] = m[0] * x + m[1] * y + m[2] * z + m[3];
+      out[i + 1] = m[4] * x + m[5] * y + m[6] * z + m[7];
+      out[i + 2] = m[8] * x + m[9] * y + m[10] * z + m[11];
+    }
+    const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+    const turned = indices.slice();
+    if (det < 0) for (let t = 0; t < turned.length; t += 3) [turned[t + 1], turned[t + 2]] = [turned[t + 2], turned[t + 1]];
+    return { positions: out, indices: turned };
   }
   const movedPoint = (m, [x, y, z]) => (m ? [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]] : [x, y, z]);
   const turnedWay = (m, [x, y, z]) => (m ? [m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z] : [x, y, z]);
@@ -2932,10 +3034,10 @@ export function createKernel(r, { font } = {}) {
     },
 
     // How many faces have been drawn from a sweep and how many triangulated by the kernel so far,
-    // and how many faces and edges are kept: for tests.
+    // how many faces, edges and shapes are kept, and the engine's memory: for tests.
     stats() {
       const kept = (cache) => [...cache.values()].reduce((sum, list) => sum + list.length, 0);
-      return { result: { ...made, faces: kept(faceCache), edges: kept(edgeCache) } };
+      return { result: { ...made, faces: kept(faceCache), edges: kept(edgeCache), shapes: shapes.size, engineMB: Math.round(r.getOC().wasmMemory.buffer.byteLength / 1048576) } };
     },
 
     // Saving and loading: one BREP string per shape.
@@ -2957,14 +3059,26 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Fine triangles for printing: one { positions, indices } per shape.
+    // Copies, and shapes moved or turned, share their geometry: each is meshed once, where it was
+    // made, and its triangles are moved to each place it is shown (a threaded rod takes a second).
     fine({ keys }) {
+      const oc = r.getOC();
+      nowhere ||= new oc.TopLoc_Location();
       const out = { result: [], transfer: [] };
-      for (const key of keys) {
-        const tri = get(key).mesh(EXPORT);
-        const positions = new Float32Array(tri.vertices);
-        const indices = new Uint32Array(tri.triangles);
-        out.result.push({ positions, indices });
-        out.transfer.push(positions.buffer, indices.buffer);
+      const meshed = []; // [{ local, positions, indices }]
+      try {
+        for (const key of keys) {
+          const placed = get(key).wrapped;
+          const local = placed.Located(nowhere, false);
+          let done = meshed.find((one) => one.local.IsSame(local) && one.local.Orientation() === local.Orientation());
+          if (done) local.delete();
+          else meshed.push((done = { local, ...fineMesh(local) }));
+          const { positions, indices } = movedMesh(done, placeOf(placed));
+          out.result.push({ positions, indices });
+          out.transfer.push(positions.buffer, indices.buffer);
+        }
+      } finally {
+        for (const one of meshed) one.local.delete();
       }
       return out;
     },

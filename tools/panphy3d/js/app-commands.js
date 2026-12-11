@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211s';
+import './app-live.js?v=20261211t';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211s';
-import * as G from './geom.js?v=20261211s';
-import * as O from './objects.js?v=20261211s';
-import * as U from './units.js?v=20261211s';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211s';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211t';
+import * as G from './geom.js?v=20261211t';
+import * as O from './objects.js?v=20261211t';
+import * as U from './units.js?v=20261211t';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211t';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211s';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211s';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211s';
-import { updateHandles } from './app-knobs.js?v=20261211s';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211s';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211s';
-import { endLive } from './app-live.js?v=20261211s';
-import { combined } from './app-hollow.js?v=20261211s';
-import { addFaceText } from './app-import.js?v=20261211s';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211s';
-import { hover, hoverPos } from './app-gestures.js?v=20261211s';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211s';
+} from './app-state.js?v=20261211t';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211t';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211t';
+import { updateHandles } from './app-knobs.js?v=20261211t';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211t';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211t';
+import { endLive } from './app-live.js?v=20261211t';
+import { combined } from './app-hollow.js?v=20261211t';
+import { addFaceText } from './app-import.js?v=20261211t';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211t';
+import { hover, hoverPos } from './app-gestures.js?v=20261211t';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211t';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211s';
+} from './app-panels.js?v=20261211t';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211s';
+} from './app-inspector.js?v=20261211t';
 
 // ---------- Commands ----------
 
@@ -688,6 +688,8 @@ function combine(kind, ids) {
     setFailText(`These objects could not be ${{ merge: 'merged', subtract: 'subtracted', intersect: 'intersected' }[kind]}. Faces that only just touch can cause this: overlap the objects a little more.`);
     let mesh;
     try {
+      const apart = boxesApart(kind, list.map((b) => meshOf(b).bbox));
+      if (apart) throw new Error(apart);
       mesh = await combined(BOOL_OPS[kind], list.map((b) => b.key));
     } catch (error) {
       if (error.message === 'TOO_SLOW' || error.message === 'STOPPED') {
@@ -767,6 +769,17 @@ export function separateSketch(id) {
 
 // Subtract cuts from the object that all the others overlap, the first picked of them if several
 // do, so cutters made with Repeat and picked before the object still cut it. Else the first picked.
+// What the kernel would say after trying, where the objects' boxes already tell: a merge or a
+// cut where no two of them meet (APART), an intersection where any two are apart (EMPTY). Without
+// it, merging a hundred copies set apart in a row ran into the time limit before being refused.
+const TOUCH = 1e-3; // millimeters: boxes this close may still touch
+function boxesApart(kind, boxes) {
+  const meet = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + TOUCH && c[i] <= a[i + 3] + TOUCH);
+  const pairs = boxes.flatMap((a, i) => boxes.slice(i + 1).map((c) => meet(a, c)));
+  if (kind === 'intersect') return pairs.every(Boolean) ? null : 'EMPTY';
+  return pairs.some(Boolean) ? null : 'APART';
+}
+
 function cutFrom(ids) {
   const boxes = ids.map((id) => meshOf(body(id)).bbox);
   const meet = (a, c) => [0, 1, 2].every((i) => a[i] < c[i + 3] && c[i] < a[i + 3]);
