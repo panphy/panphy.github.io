@@ -1,25 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211v';
+import './app-inspector.js?v=20261211w';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211v';
-import * as O from './objects.js?v=20261211v';
-import { shapeArt } from './icons.js?v=20261211v';
+import * as G from './geom.js?v=20261211w';
+import * as O from './objects.js?v=20261211w';
+import { shapeArt } from './icons.js?v=20261211w';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, state, stored, view
-} from './app-state.js?v=20261211v';
-import { refresh } from './app-document.js?v=20261211v';
-import { activeSketch } from './app-knobs.js?v=20261211v';
-import { endLive } from './app-live.js?v=20261211v';
-import { addSolid } from './app-commands.js?v=20261211v';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211v';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211v';
-import { cursor } from './app-gestures.js?v=20261211v';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211v';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211v';
-import { isBlank } from './app-files.js?v=20261211v';
+} from './app-state.js?v=20261211w';
+import { refresh } from './app-document.js?v=20261211w';
+import { activeSketch } from './app-knobs.js?v=20261211w';
+import { endLive } from './app-live.js?v=20261211w';
+import { addSolid } from './app-commands.js?v=20261211w';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211w';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211w';
+import { cursor } from './app-gestures.js?v=20261211w';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211w';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211w';
+import { isBlank } from './app-files.js?v=20261211w';
 
 // ---------- Toolbar, shapes rail and status ----------
 
