@@ -134,7 +134,18 @@ async function spot(selector, text) {
     if (!el) return null;
     const middle = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
     const under = document.elementFromPoint(middle().x, middle().y);
-    if (!under || !(el.contains(under) || under.contains(el))) el.scrollIntoView({ block: 'center' });
+    // Its middle can lie below the foot of the rail, where what is under the pointer is the page
+    // behind the rail, which holds the tile too: that is no hit.
+    const cut = (() => {
+      const at = middle();
+      for (let box = el.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY === 'visible') continue;
+        const r = box.getBoundingClientRect();
+        if (at.y < r.top || at.y > r.bottom || at.x < r.left || at.x > r.right) return true;
+      }
+      return false;
+    })();
+    if (cut || !under || !(el.contains(under) || under.contains(el))) el.scrollIntoView({ block: 'center' });
     return middle();
   })()`);
   if (!at) throw new Error(`nothing to press: ${selector} ${text ?? ''}`);
@@ -454,6 +465,8 @@ async function objects() {
   await press('.part', 'Sphere');
   await place(0, 45, 0);
   await key('Escape');
+  // The rail was scrolled to reach the Cone tile: back to its top for the picture.
+  await evaluate("document.getElementById('shape-list').scrollTop = 0");
   await press('[aria-label="Hide Sphere 1"]');
   await press('[aria-label="Lock Box 1"]');
   await press('#inspector-body .issue', 'Cylinder 1');
