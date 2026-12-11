@@ -2,7 +2,9 @@
    tool: see outline2d in geom.js). This is the Inspector's side of it: the Sweep card of a line,
    or of a line and the drawing to carry along it, and the fields of a solid made by one, a
    primitive of kind `sweep` that keeps what it was made from:
-     p = { path: { profile }, section: 'round' | 'square' | { profile, wall? }, size?, preset?, open? }
+     p = { path: { profile }, section: 'round' | 'square' | { profile, wall?, at? }, size?, preset?, open? }
+   A drawing is set on the line by the middle of the box round it, unless it was drawn on the
+   board that stands where the line begins (at: true): then the line runs through its own (0, 0).
    The section is one of the common ones (SECTIONS), or a drawing. A round or a square one is kept
    by its name and size. Any other common one is kept as the drawing it comes to (presetSection),
    which is all the kernel needs, with what it was made from beside it (preset: { name, size,
@@ -77,7 +79,7 @@ export function chosenOf(p, fallback = {}) {
 // What the kernel is asked to make. path: a line; section: a drawing ({ profile, wall }), or null
 // for one of the common sections, as choice says.
 export function sweepOf(path, section, choice) {
-  const made = section ? { section: { profile: section.profile, ...(section.wall ? { wall: section.wall } : {}) } } : sectionOf(choice);
+  const made = section ? { section: { profile: section.profile, ...(section.wall ? { wall: section.wall } : {}), ...(section.at ? { at: true } : {}) } } : sectionOf(choice);
   return {
     path: { profile: path.profile },
     ...Object.fromEntries(Object.entries(made).filter(([, value]) => value !== undefined)),
@@ -103,7 +105,7 @@ export function cleanSweep(p, { cleanProfile, cleanWall, walled }) {
   const shape = p.section && cleanProfile(p.section.profile);
   if (!shape) return null;
   const wall = walled.includes(shape.kind) ? cleanWall(p.section.wall) : null;
-  return { path: { profile }, section: { profile: shape, ...(wall ? { wall } : {}) }, ...open };
+  return { path: { profile }, section: { profile: shape, ...(wall ? { wall } : {}), ...(p.section.at === true ? { at: true } : {}) }, ...open };
 }
 
 const ENDS = [[false, 'Closed', 'Follow the whole outline, back to where it starts'], [true, 'Open', 'Leave out the side that closes the outline, for a path with two ends']];
@@ -136,15 +138,15 @@ export function createSweep(app) {
   };
   const ends = (profile, get, set) => (canOpen(profile) ? [segmented(ENDS, get, set)] : []);
 
-  // The sections to choose from, as pictures: the common ones, and Custom, which takes a drawing
-  // of the user's own (pick asks for it). get() says which is chosen.
+  // The sections to choose from, as pictures: the common ones, and Custom, which is drawn on a
+  // board at the start of the line (pick puts it up). get() says which is chosen.
   const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: '--n:4', role: 'group', 'aria-label': 'Section' },
     ...[...SECTIONS, ['custom', 'Custom']].map(([name, text]) => {
-      const title = name === 'custom' ? 'Custom: a drawing of your own, which you tap next' : text;
+      const title = name === 'custom' ? 'Custom: draw the section on a board at the start of the line' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
-      // While a drawing is being asked for, Custom is the one that is lit.
-      app.onSync(() => button.setAttribute('aria-pressed', String(app.picking() ? name === 'custom' : get() === name)));
+      // While the section is being drawn, Custom is the one that is lit.
+      app.onSync(() => button.setAttribute('aria-pressed', String(app.drawing() ? name === 'custom' : get() === name)));
       return button;
     })));
   // The sizes of the section that is chosen: now() is the choice, set(name, value) changes it.
@@ -156,7 +158,7 @@ export function createSweep(app) {
       picker(() => choice.section, (name) => {
         choice.section = name;
         app.redraw(); // another section has other sizes
-      }, () => app.pickSection()),
+      }, () => app.drawSection()),
       ...sizeFields(choice.section, () => choice, (name, value) => {
         choice[name] = value;
         app.syncFields();
@@ -180,7 +182,7 @@ export function createSweep(app) {
     const now = () => chosenOf(p(), choice);
     const change = (patch) => app.setPrim(id, sectionOf({ ...now(), ...patch }));
     return [
-      picker(() => now().section, (name) => { if (name !== now().section) change({ section: name }); }, () => app.pickSection()),
+      picker(() => now().section, (name) => { if (name !== now().section) change({ section: name }); }, () => app.drawSection()),
       ...sizeFields(now().section, now, (name, value) => change({ [name]: value })),
       ...ends(p().path.profile, () => Boolean(p().open), (value) => app.setPrim(id, 'open', value))
     ];

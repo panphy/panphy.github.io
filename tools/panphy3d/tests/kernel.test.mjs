@@ -1052,6 +1052,21 @@ kernelTest('the common sections sweep along a line with corners and an arc', asy
   close(angle.bbox[5] - angle.bbox[2], 8, 1e-3);
 });
 
+kernelTest('a section drawn on the board at the start of a line stays where it was drawn', async () => {
+  // A line along x. Its outside is to its right, -y, so a rectangle drawn 5 out and standing on
+  // the line (from 4 to 6 across, from 0 to 4 up) sweeps a bar beside the line, on the bed.
+  const beside = { profile: rect(5, 2, 2, 4), at: true };
+  const bar = await sweep({ path: linePath([[0, 0], [50, 0]]), section: beside });
+  assert.deepEqual(bar.bbox.map((v) => Math.round(v * 1e3) / 1e3), [0, -6, 0, 50, -4, 4]);
+  // Without that it is set on the line by its middle, as a drawing from elsewhere is.
+  const centered = await sweep({ path: linePath([[0, 0], [50, 0]]), section: { profile: rect(5, 2, 2, 4) } });
+  assert.deepEqual(centered.bbox.map((v) => Math.round(v * 1e3) / 1e3), [0, -1, -2, 50, 1, 2]);
+  // Round a closed line it keeps its side: 5 outside a 40 by 30 frame, which begins mid-side.
+  const frame = await sweep({ path: linePath([[0, 0], [40, 0], [40, 30], [0, 30]], { closed: true }), section: beside });
+  assert.deepEqual(frame.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-6, -6, 0, 46, 36, 4]);
+  close(frame.volume, 8 * (140 + 8 * 5), 1e-3); // its middle runs 5 outside the frame
+});
+
 kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {
   const frame = polyPath([[0, 0], [40, 0], [40, 30], [0, 30]]);
   // A rectangle 2 wide and 10 tall, drawn anywhere: the frame stands 10 high and is 2 thick.

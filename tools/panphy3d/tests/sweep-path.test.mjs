@@ -64,6 +64,41 @@ test('a sweep says what its section was chosen as, so it can be chosen again', (
   assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'flat', size: 8 } }, checks), { path, section: { profile: { kind: 'rect' } } });
 });
 
+test('the board for a section stands across the start of the line, its x to the outside', () => {
+  const near = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `${got} is not ${want}`));
+  const start = (f) => G.lineStart(f);
+  // An open line begins at its first point; the outside is on the right of its way.
+  let s = start({ kind: 'line', pts: [[0, 0], [40, 0], [40, 30]] });
+  near(s.at, [0, 0]); near(s.way, [1, 0]); near(s.out, [0, -1]);
+  // An arc sets off along its tangent: half a circle over a side along x, bowing to the right, leaves straight down.
+  s = start({ kind: 'line', pts: [[0, 0], [40, 0]], bulges: [20, 0] });
+  near(s.way, [0, -1]); near(s.out, [-1, 0]);
+  // A closed line begins in the middle of its first straight side, as the kernel's path does;
+  // run counterclockwise, the outside is on its right, and clockwise on its left.
+  const square = [[0, 0], [40, 0], [40, 30], [0, 30]];
+  s = start({ kind: 'line', pts: square, closed: true });
+  near(s.at, [20, 0]); near(s.way, [1, 0]); near(s.out, [0, -1]);
+  s = start({ kind: 'line', pts: [...square].reverse(), closed: true });
+  near(s.at, [20, 30]); near(s.way, [1, 0]); near(s.out, [0, 1]);
+  s = start({ kind: 'line', pts: square, bulges: [8, 0, 0, 0], closed: true });
+  near(s.at, [40, 15]); near(s.way, [0, 1]);
+  // With no straight side, in the middle of its first arc.
+  s = start({ kind: 'line', pts: [[0, 0], [40, 0]], bulges: [20, 20], closed: true });
+  near(s.at, [20, -20]); near(s.way, [1, 0]);
+  // The plane the section is drawn on: its origin on the line, its x to the outside, its y up
+  // from the plane the line is on, and its front toward where the line comes from.
+  const bed = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+  const plane = G.sectionPlane({ kind: 'line', pts: [[5, 5], [45, 5]] }, bed);
+  near(plane.o, [5, 5, 0]); near(plane.x, [0, -1, 0]); near(plane.n, [-1, 0, 0]);
+  near(G.vec.cross(plane.n, plane.x), [0, 0, 1]);
+  // A section drawn on that board says so, and keeps saying so in a file.
+  const hook = { profile: { kind: 'line', pts: [[0, 0], [40, 0]] } };
+  const drawn = { profile: { kind: 'rect', cx: 3, cy: 2, w: 2, h: 4 }, at: true };
+  assert.deepEqual(sweepOf(hook, drawn, {}), { path: hook, section: drawn });
+  assert.deepEqual(cleanSweep({ path: hook, section: { ...drawn, extra: 1 } }, checks), { path: hook, section: drawn });
+  assert.deepEqual(cleanSweep({ path: hook, section: { profile: drawn.profile, at: 'yes' } }, checks), { path: hook, section: { profile: drawn.profile } });
+});
+
 // A hook: three sides of a rectangle.
 const hook = { kind: 'line', pts: [[0, 0], [40, 0], [40, 30], [0, 30]] };
 

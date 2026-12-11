@@ -1,17 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261211l';
+import './app-tools.js?v=20261211m';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211l';
-import * as U from './units.js?v=20261211l';
+import * as G from './geom.js?v=20261211m';
+import * as U from './units.js?v=20261211m';
 import {
   AXES, DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261211l';
-import { setLabel } from './app-knobs.js?v=20261211l';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211l';
-import { drawTool, setTool } from './app-tools.js?v=20261211l';
-import { idleGesture } from './app-gestures.js?v=20261211l';
-import { updateChrome } from './app-chrome.js?v=20261211l';
+} from './app-state.js?v=20261211m';
+import { setLabel } from './app-knobs.js?v=20261211m';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211m';
+import { drawTool, setTool } from './app-tools.js?v=20261211m';
+import { idleGesture } from './app-gestures.js?v=20261211m';
+import { updateChrome } from './app-chrome.js?v=20261211m';
 
 // ---------- Drawing flat shapes ----------
 
@@ -58,6 +58,10 @@ export function setDrawOn(where) {
 // The plane a drawing starts on: the upright board, the flat face under the pointer, or the bed.
 
 function drawSurface(pos) {
+  if (state.sweepBoard) {
+    const { plane } = state.sweepBoard;
+    return view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n)) ? { plane, host: null } : null;
+  }
   if (state.upright) {
     const { plane } = state.upright;
     return view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n)) ? { plane, host: null } : null;

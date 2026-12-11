@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211l';
+import './app-live.js?v=20261211m';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211l';
-import * as G from './geom.js?v=20261211l';
-import * as O from './objects.js?v=20261211l';
-import * as U from './units.js?v=20261211l';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211l';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211m';
+import * as G from './geom.js?v=20261211m';
+import * as O from './objects.js?v=20261211m';
+import * as U from './units.js?v=20261211m';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211m';
 import {
-  BOOL_OPS, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch, body, bodyIn,
-  boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId, nextColor, nextName,
-  selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix, sweepPair, toast,
-  translation, view, withBody, withSketch
-} from './app-state.js?v=20261211l';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211l';
-import { bodyForFeature, setDoc, showSelection } from './app-document.js?v=20261211l';
-import { updateHandles } from './app-knobs.js?v=20261211l';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211l';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211l';
-import { endLive } from './app-live.js?v=20261211l';
-import { combined } from './app-hollow.js?v=20261211l';
-import { addFaceText } from './app-import.js?v=20261211l';
-import { setTool } from './app-tools.js?v=20261211l';
-import { hover, hoverPos } from './app-gestures.js?v=20261211l';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211l';
+  $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
+  body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
+  sweepPair, toast, translation, view, withBody, withSketch
+} from './app-state.js?v=20261211m';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211m';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211m';
+import { updateHandles } from './app-knobs.js?v=20261211m';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211m';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211m';
+import { endLive } from './app-live.js?v=20261211m';
+import { combined } from './app-hollow.js?v=20261211m';
+import { addFaceText } from './app-import.js?v=20261211m';
+import { sectionBoard, setTool } from './app-tools.js?v=20261211m';
+import { hover, hoverPos } from './app-gestures.js?v=20261211m';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211m';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211l';
+} from './app-panels.js?v=20261211m';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211l';
+} from './app-inspector.js?v=20261211m';
 
 // ---------- Commands ----------
 
@@ -131,6 +131,8 @@ export function addText(words = lastWords) {
 
 // more: what else the drawing has, such as `axis` for one beside the Revolve axis.
 export function addSketch(plane, profile, host, more = {}) {
+  // On the board for a sweep's section, what is drawn is the section, not a drawing to keep.
+  if (state.sweepBoard) return sectionDrawn(profile);
   return run(async () => {
     endLive();
     setFailText('That drawing could not be made.');
@@ -420,30 +422,28 @@ export const sweepTool = createSweep({
     setInspectorKey(null);
     renderInspector();
   },
-  // Custom: the next tap chooses the drawing that is the section (sectionFrom).
-  picking: () => state.tool === 'pick-section',
-  pickSection: () => {
-    if (state.tool !== 'pick-section' && !state.doc.sketches.some((k) => !k.axis && !isLine(k))) {
-      return void toast('Draw the section first, with a tool from Draw. Then choose Custom and tap it.');
-    }
-    setTool(state.tool === 'pick-section' ? 'select' : 'pick-section');
-    for (const sync of syncs) sync();
-    return undefined;
+  // Custom: the section is drawn on a board across the start of the line (sectionBoard).
+  drawing: () => state.tool === 'section',
+  drawSection: () => {
+    sectionBoard();
+    // Where the Inspector lies over the model, it is put away, so the board is clear to draw on.
+    if (state.tool === 'section' && matchMedia(INSPECTOR_OVER).matches && document.body.classList.contains('show-inspector')) $('btn-close-inspector').click();
+    refresh(); // the sizes beside the solid go while its section is drawn
   }
 });
 
-// Custom: the drawing that was tapped becomes the section. Of the selected line, which is swept
-// at once; or of the selected sweep, in place of the section it had. The solid takes the
-// drawing's place too.
-export function sectionFrom(sketchId) {
-  const section = sketchOf(sketchId);
-  if (!section || section.axis || isLine(section)) return undefined;
-  if (lineSketch()) return run(() => sweepNow(lineSketch(), sketchOf(sketchId), sweepTool.choice));
-  const [id] = selectedIds();
-  const b = selectedIds().length === 1 && body(id);
-  if (!b || !b.prim || b.prim.kind !== 'sweep') return undefined;
-  return setPrim(id, { section: drawnPart(section), size: undefined, preset: undefined }, undefined, null,
-    (doc) => ({ ...doc, sketches: doc.sketches.filter((k) => k.id !== sketchId) }));
+// What was drawn on the board for a sweep's section (sectionBoard) becomes the section, where it
+// was drawn (at): of the line the board stands on, which is swept at once, or of the sweep, in
+// place of the section it had. The board goes, and the view turns back.
+function sectionDrawn(profile) {
+  const { target } = state.sweepBoard;
+  setTool('select', false);
+  const section = { profile, at: true };
+  if (target.line != null) return run(() => (sketchOf(target.line) ? sweepNow(sketchOf(target.line), section, sweepTool.choice) : undefined));
+  const b = body(target.body);
+  if (!b || !b.prim || b.prim.kind !== 'sweep') return refresh();
+  state.sel = { type: 'bodies', ids: [b.id] };
+  return setPrim(b.id, { section, size: undefined, preset: undefined });
 }
 
 // Sweep: a round or square section, or a drawing, carried along a line, which the solid takes the

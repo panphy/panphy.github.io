@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211l';
+import * as U from './units.js?v=20261211m';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -195,6 +195,54 @@ export function outline2d(profile) {
   if (profile.kind === 'poly' && profile.bulges) return mixedPoints(pts, [], profile.bulges);
   if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
   return pts;
+}
+
+// Where a line's sweep begins, and which way it sets off: { at: [u, v], way: [du, dv], out }. out
+// is the side the section's own x points to: the right of the way, or the outside of a closed line.
+// An open line begins at its first point. A closed one begins in the middle of its first straight
+// side, or of its first arc if it has no straight side, as the kernel's path does (closedEdges
+// in kernel-core.js); one curve all the way round begins at its first point.
+export function lineStart(f) {
+  const { pts, runs = [], bulges = [] } = f;
+  const n = pts.length;
+  const unit = ([x, y]) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const curved = new Set(runs.flatMap(([from, to]) => Array.from({ length: to - from }, (_, k) => from + k))); // sides inside a curve
+  const leaving = (a, b, bulge) => { // the way an arc from a to b sets off
+    const arc = arcOf(a, b, bulge);
+    if (!arc) return unit([b[0] - a[0], b[1] - a[1]]);
+    const turn = Math.sign(arc.sweep);
+    return [-Math.sin(arc.from) * turn, Math.cos(arc.from) * turn];
+  };
+  let at;
+  let way;
+  if (f.closed) {
+    const sides = pts.map((_, i) => i).filter((i) => !curved.has(i));
+    const side = sides.find((i) => !bulges[i]) ?? sides[0];
+    if (side === undefined) {
+      at = pts[0];
+      way = unit([pts[1 % n][0] - pts[n - 1][0], pts[1 % n][1] - pts[n - 1][1]]);
+    } else {
+      const [a, b] = [pts[side], pts[(side + 1) % n]];
+      way = unit([b[0] - a[0], b[1] - a[1]]);
+      at = [(a[0] + b[0]) / 2 + way[1] * (bulges[side] || 0), (a[1] + b[1]) / 2 - way[0] * (bulges[side] || 0)];
+    }
+  } else {
+    at = pts[0];
+    const outline = outline2d(f);
+    way = curved.has(0) ? unit([outline[1][0] - outline[0][0], outline[1][1] - outline[0][1]]) : leaving(pts[0], pts[1], bulges[0]);
+  }
+  // Round a closed line that runs clockwise, the outside is on the left of the way.
+  const flip = f.closed && polygonArea(outline2d(f)) < 0 ? -1 : 1;
+  return { at, way, out: [way[1] * flip, -way[0] * flip] };
+}
+
+// The plane a line's section stands on, where the sweep begins: across the line, its x to the
+// outside and its y up from the plane the line is drawn on. plane: the line's own.
+export function sectionPlane(f, plane) {
+  const { at, out } = lineStart(f);
+  const o = fromPlane(plane, at[0], at[1]);
+  const x = vec.sub(fromPlane(plane, at[0] + out[0], at[1] + out[1]), o);
+  return { o, x, n: vec.cross(x, plane.n) };
 }
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The
