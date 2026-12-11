@@ -1,6 +1,6 @@
 /* The order of a live operation's steps: a face pull, a rounding or a drawing pull that the user
-   adjusts while the kernel works. It knows nothing of the document or the screen; app.js passes
-   hooks for those (see createLiveSteps).
+   adjusts while the kernel works. It knows nothing of the document or the screen; the app
+   (app-live.js) passes hooks for those (see createLiveSteps).
 
    Each request gets the next number. A drag over a slow solid shows a preview instead of asking
    the kernel, and an answer to a request older than the newest preview is thrown away, as is any

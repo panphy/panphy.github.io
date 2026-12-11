@@ -1,0 +1,360 @@
+/* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
+   kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
+import * as THREE from 'three';
+import { createView } from './view.js?v=20261211h';
+import { createHandles } from './handles.js?v=20261211h';
+import { createKernelClient } from './kernel.js?v=20261211h';
+import { STL_LIMIT } from './kernel-core.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as O from './objects.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211h';
+import { failText } from './app-kernel.js?v=20261211h';
+import { numpad } from './app-values.js?v=20261211h';
+
+export const $ = (id) => document.getElementById(id);
+export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+// Body colors. None is close to the orange that marks what is selected.
+export const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
+// The common solids, then Text, then the Parts menu. Cylinder, Cone, Prism and Pyramid all have a
+// Top diameter: a pyramid is a prism with a top of 0.
+export const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
+  ['text', 'Text'], ['parts', 'Parts']];
+export const FAMILY_STARTS = ['revolve', 'text', 'parts']; // a small gap above each
+// The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle, and
+// a threaded hole a block that the same rod screws into; gears, racks and worms of one module mesh.
+export const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['tapped', 'Threaded hole'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
+// Tiles that make a primitive of another kind: [kind, its sizes].
+export const PRESETS = {
+  rod: ['coil', { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true }],
+  pyramid: ['prism', { sides: 4, dia: 20, top: 0, h: 20 }]
+};
+// The sizes a selected solid shows beside it, as [field, chip name]: each sits on the edge of its
+// box that it measures (SIZE_SLOT). A coil's or worm's Length is its pitch times turns, or its own.
+export const SIZE_CHIPS = {
+  box: [['w', 'W'], ['d', 'D'], ['h', 'H']],
+  cylinder: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  cone: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  prism: [['dia', 'Ø'], ['top', 'Ø top'], ['h', 'H']],
+  sphere: [['dia', 'Ø']],
+  torus: [['dia', 'Ø'], ['tube', 'Tube']],
+  coil: [['dia', 'Ø'], ['length', 'L']],
+  tapped: [['dia', 'Ø'], ['h', 'H']],
+  gear: [['h', 'H']],
+  rack: [['w', 'W'], ['h', 'H']],
+  worm: [['dia', 'Ø'], ['length', 'L']],
+  text: [['size', 'Size'], ['h', 'H']]
+};
+export const SIZE_SLOT = { w: 'x', dia: 'x', size: 'x', d: 'y', tube: 'y', h: 'z', length: 'z', top: 'top' };
+// What grows when a corner knob scales a primitive (counts, a wire's shape and a clearance do not):
+// every length, bores and threads included, so the whole part grows evenly.
+export const SCALED = { box: ['w', 'd', 'h'], cylinder: ['dia', 'top', 'h'], cone: ['dia', 'top', 'h'], prism: ['dia', 'top', 'h'], sphere: ['dia'],
+  torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'], gear: ['module', 'h', 'bore'], rack: ['module', 'w', 'h'],
+  worm: ['module', 'dia', 'length', 'bore'], tapped: ['dia', 'h', 'thread', 'wire', 'pitch'] };
+export const GEAR_KINDS = ['gear', 'rack', 'worm'];
+// The size a corner drag snaps to round steps, [field, name, step], so a part it fits can be typed
+// to match: a gear's module, and a threaded rod's or hole's pitch.
+export function snapSize(prim) {
+  if (GEAR_KINDS.includes(prim.kind)) return ['module', 'Module', 0.1];
+  if (prim.kind === 'tapped' || (prim.kind === 'coil' && threaded(prim.p))) return ['pitch', 'Pitch', 0.05];
+  return null;
+}
+export const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
+// What a primitive is now, for its name: a cylinder or prism with another top is a cone, a
+// pyramid or a frustum, and a coil with a solid middle a threaded rod.
+export function shapeOf({ kind, p }) {
+  if (kind === 'coil') return threaded(p) ? 'rod' : 'coil';
+  if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'prism') return kind;
+  const top = p.top ?? p.dia;
+  if (Math.abs(top - p.dia) < 1e-9) return kind === 'prism' ? 'prism' : 'cylinder';
+  if (top <= 0) return kind === 'prism' ? 'pyramid' : 'cone';
+  return 'frustum';
+}
+export const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
+export const FONT_LIMIT = 10 * 1024 * 1024; // bytes
+export const TEXT_MAX = 40;
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
+// Revolve ends the Draw list in a color of its own: it is drawn on its board, but makes a solid.
+export const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
+export const DRAW_TOOLS = DRAWS.map(([kind]) => kind);
+export const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
+export const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
+export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
+// Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
+export const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
+// The wires a spring can be picked in, as [shape, name, tip]. The kernel still makes coils of the
+// triangle wires (COIL_SHAPES), which a threaded rod is, and older files may hold.
+export const SPRING_WIRES = [['round', 'Round', 'Round'], ['diamond', 'Diamond', 'Diamond: its 45° sides print without support']];
+// How deep a coil's wire reaches in from the outside, for a wire of size w along the axis.
+export const threaded = (p) => p.shape === 'triangle' && Boolean(p.solid);
+export const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
+export const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
+const MODULE_TIP = 'Tooth size: the pitch diameter over the number of teeth. Gears, racks and worms mesh when their modules match';
+// What the gears' sizes may be, and the counts among them. Others: 0.1 to 2000 mm.
+export const COUNTS = { sides: [3, 48], turns: [0.25, 100], teeth: [6, 300], starts: [1, 6] };
+export const WHOLE = ['sides', 'teeth', 'starts'];
+export const PRIM_FIELDS = {
+  box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
+  cylinder: [['dia', 'Base diameter'], ['top', 'Top diameter', '0 makes a cone, and a size other than the base a frustum'], ['h', 'Height']],
+  sphere: [['dia', 'Diameter']],
+  cone: [['dia', 'Base diameter'], ['top', 'Top diameter', 'A size other than 0 makes a frustum'], ['h', 'Height']],
+  torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
+  prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners: 0 makes a pyramid, and a size other than the base a frustum'], ['h', 'Height']],
+  coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
+  tapped: [['dia', 'Outer diameter'], ['h', 'Height'], ['thread', 'Thread diameter', 'The outer diameter of the threaded rod it fits'],
+    ['pitch', 'Pitch', 'How far the thread rises in one turn'], ['wire', 'Thread width', 'Measured along the axis'],
+    ['clear', 'Clearance', 'The gap left round a rod of the same thread; 0.2 mm suits most printers']],
+  gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', 'The hole through the middle; 0 for none']],
+  rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'From the bottom to the tips of the teeth']],
+  worm: [['module', 'Module', MODULE_TIP], ['starts', 'Starts', 'How many threads wind round it side by side: a gear turns one tooth per start for each turn of the worm'],
+    ['dia', 'Outer diameter'], ['length', 'Length'], ['bore', 'Bore', 'The hole along its middle; 0 for none']],
+  text: [['size', 'Letter size'], ['h', 'Height']]
+};
+// Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
+// sizes (a partial revolve is not, nor is text).
+export const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism', 'rack'];
+// Nozzle widths in millimeters. A wall needs about two lines of plastic, so a push into a face
+// stops when twice the nozzle is left behind it.
+export const NOZZLES = [0.2, 0.4, 0.6, 0.8];
+export const thinnest = () => 2 * state.nozzle;
+export const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+export const TURNS = [['x', 'y', 'z'], ['y', 'z', 'x'], ['z', 'x', 'y']]; // each axis with the two directions across it
+export const STROKE_STEP = 14; // pixels between the points kept from a freehand stroke
+export const HANDLE_COLOR = '#F76808'; // --p3-select in the light theme
+export const HISTORY_LIMIT = 80;
+export const INTRO_KEY = 'panphy3d-intro-hidden';
+export const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
+// Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
+export const PEN_SEEN_KEY = 'panphy3d-pen-seen';
+export const PENCIL_ONLY_KEY = 'panphy3d-pencil-only';
+export const UNITS_KEY = 'panphy3d-inches'; // sizes are shown and typed in inches
+// Whether the inspector was last shown ('1') or hidden ('0'); with none kept, it starts shown where
+// it is a column and hidden where it slides over the model.
+export const INSPECTOR_KEY = 'panphy3d-inspector-shown';
+export const stored = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+export const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* kept until the page is reloaded */ } };
+U.setInch(stored(UNITS_KEY));
+export let penSeen = stored(PEN_SEEN_KEY);
+export const setPenSeen = (value) => (penSeen = value); // penSeen is set from another part of the app
+export let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
+export const setPencilOnly = (value) => (pencilOnly = value); // pencilOnly is set from another part of the app
+export const NONE = { type: 'none' };
+export const TAP_SLOP = 5; // px a press on the model may move and still be a tap, not a drag to turn the view
+// Where the inspector slides over the model instead of standing beside it: narrow screens, and
+// touch tablets in landscape, so their toolbar has the whole width. As in css/app.css.
+export const INSPECTOR_OVER = '(max-width: 900px), (max-width: 1366px) and (pointer: coarse)';
+export const PICK_TOOLS = ['pick-hollow', 'pick-offset', 'pick-dome']; // tools whose next tap chooses a face of the selected object
+export const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that can be a wall along their outline
+export const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
+export const MESSAGES = {
+  FAILED: 'That did not work on this shape.',
+  EMPTY: 'Nothing would be left.',
+  NO_ROUND: 'This edge runs into a point and cannot be rounded.',
+  NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
+  NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
+  OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
+  NO_OFFSET: 'Nothing of the face is left at that offset.',
+  NO_WALL: 'A wall that thick does not fit this drawing.',
+  NO_TAPER: 'The sides cannot lean that far over this height.',
+  NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
+  NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
+  NO_GLYPH: 'This font does not have every letter of these words. Choose another font: Noto Sans HK has Chinese.',
+  BAD_STEP: 'That file could not be read as a STEP file.',
+  TOO_MANY: 'That file has more than 200 parts.',
+  BAD_STL: 'That file could not be read as an STL file.',
+  STL_TOO_BIG: `That STL has more than ${STL_LIMIT.toLocaleString('en-US')} triangles, which is too many to make solid here. Reduce its triangles in a mesh editor first.`,
+  OPEN_STL: 'That STL is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.',
+  ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.',
+  ...SWEEP_MESSAGES
+};
+
+// Common print beds, width by depth in millimeters, with printers that have them.
+export const BEDS = [
+  [180, 180, 'Bambu Lab A1 mini, Prusa MINI+'],
+  [220, 220, 'Creality Ender-3'],
+  [250, 210, 'Prusa MK4'],
+  [256, 256, 'Bambu Lab A1, P1S, X1C'],
+  [300, 300, 'Creality CR-10']
+];
+export const MODEL_NAME = 'PanPhy3D model';
+// The document: what Undo steps through. name names the files that are saved and exported.
+export const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 }, name: MODEL_NAME });
+
+export const state = {
+  doc: emptyDoc(),
+  history: [],
+  at: 0,
+  sel: NONE,
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | ruler
+  ruler: null, // the measurement being made with the Ruler: { a, b, size, from } (see rulerTap)
+  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size?, angle? } (size: see keepSize; angle: see angleOf)
+  rulerSel: null, // the id of the measurement selected
+  multi: false,
+  snap: 1,
+  nozzle: 0.4,
+  live: null, // the pull, rounding or extrusion being adjusted
+  poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
+  revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
+  drawOn: 'bed', // bed | front | side: where the drawing tools draw
+  cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
+  section: null, // the view cut open to look inside: { axis, at, flip }
+  overhangs: false, // faces that need support are marked
+  upright: null, // the upright board being drawn on, and the view to go back to
+  previewM: null, // the transform shown while objects are dragged
+  previewIds: [], // the objects it is shown on
+  busy: false, // a command has kept the kernel working for a moment
+  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh? }
+  ready: false
+};
+state.history = [state.doc];
+
+export const canvas = $('scene-canvas');
+export const view = createView(canvas);
+// The bed axes show only while something on the page names an axis, so its X, Y and Z can be
+// matched to the view: a panel's axis choice (Mirror, Repeat, Cut in two: span.axis; Turn; Align;
+// Section view), or a Position field being typed in. Checked once a frame after the page changes.
+const AXIS_NAMERS = 'span.axis, .turn-axes, .align-grid, #section-panel';
+let axesCheck = 0;
+function checkBedAxes() {
+  axesCheck = 0;
+  const shown = (el) => el.getClientRects().length > 0;
+  const field = document.activeElement && document.activeElement.closest('.icard');
+  const typing = Boolean(field) && field.querySelector('.icard-label')?.textContent.trim() === 'Position';
+  view.setBedAxesShown(typing || [...document.querySelectorAll(AXIS_NAMERS)].some(shown));
+}
+const queueBedAxes = () => { if (!axesCheck) axesCheck = requestAnimationFrame(checkBedAxes); };
+new MutationObserver(queueBedAxes).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+document.addEventListener('focusin', queueBedAxes);
+document.addEventListener('focusout', queueBedAxes);
+export const handles = createHandles(view);
+// The page started the kernel's worker before this module had loaded (see panphy3d.html), so the
+// engine's download is already under way; the loader shows how much of it has come.
+export const kernel = createKernelClient({ early: window.panphy3dEngine, onProgress: engineProgress });
+function engineProgress(part) {
+  const loader = $('loader');
+  if (loader.hidden || loader.classList.contains('is-error')) return;
+  loader.classList.add('is-progress');
+  loader.style.setProperty('--p', String(part));
+  $('loader-bar').setAttribute('aria-valuenow', String(Math.round(part * 100)));
+  $('loader-part').textContent = `${Math.round(part * 100)}%`;
+}
+export const payloads = new Map(); // shape key -> display mesh
+export const brepTexts = new Map(); // shape key -> its BREP text, once it has been asked for (see brepsOf)
+export const fresh = new Set(); // keys made by the command in progress
+
+let nextId = 1;
+export const newId = () => nextId++;
+export const nameCount = {};
+export function nextName(base) {
+  nameCount[base] = (nameCount[base] || 0) + 1;
+  return `${base} ${nameCount[base]}`;
+}
+export let colorCount = 0;
+export const setColorCount = (value) => (colorCount = value); // colorCount is set from another part of the app
+export const nextColor = () => PALETTE[colorCount++ % PALETTE.length];
+
+// ---------- Small helpers ----------
+
+// Whether a row of chips was made for the other unit, and so must be made again. Once asked, the
+// row counts as made for the unit in use.
+export function staleChips(root) {
+  const stale = root.dataset.unit !== U.unitName();
+  root.dataset.unit = U.unitName();
+  return stale && root.children.length > 0;
+}
+
+// The number pad for a length: it shows and takes the length in the unit in use, and gives back
+// millimeters.
+export const openPad = ({ value, min, max, apply, ...rest }) => numpad.open({
+  ...rest, unit: U.unitName(), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
+});
+
+export function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (name === 'html') el.innerHTML = value;
+    else el.setAttribute(name, value === true ? '' : value);
+  }
+  for (const child of children.flat()) if (child != null) el.append(child);
+  return el;
+}
+
+export const bodyIn = (doc, id) => doc.bodies.find((b) => b.id === id);
+export const body = (id) => bodyIn(state.doc, id);
+export const meshOf = (b) => payloads.get(b.key);
+export const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+export const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
+export const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
+export const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
+export const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
+// The drawings that are selected: one, or several picked with Select several or Shift.
+export function selectedSketches() {
+  const s = state.sel;
+  return s.type === 'sketches' ? s.ids : s.type === 'sketch' ? [s.id] : [];
+}
+export const sketchSel = (ids) => (ids.length > 1 ? { type: 'sketches', ids } : ids.length ? { type: 'sketch', id: ids[0] } : NONE);
+
+// The two selected drawings a loft is made from, { a, b }: from the first picked, the bottom, to
+// the second, the top. Null unless two drawings are selected, neither beside a Revolve axis.
+export function loftPair() {
+  const s = state.sel;
+  if (s.type !== 'sketches' || s.ids.length !== 2) return null;
+  const [a, b] = s.ids.map(sketchOf);
+  return a && b && !a.axis && !b.axis ? { a, b } : null;
+}
+
+// The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its
+// plane from the plane's origin, and the drawing is revolved about it, not pulled.
+export function axisSketch() {
+  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  return k && k.axis ? k : null;
+}
+
+let toastTimer = 0;
+export function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+// Says why a command failed: what the kernel named, or else what the command says of itself. The
+// kernel's plain FAILED names nothing, so it comes last.
+export function report(error) {
+  const code = error && error.message;
+  toast((code !== 'FAILED' && MESSAGES[code]) || failText || MESSAGES.FAILED);
+}
+
+// A rigid transform as kernel steps: a turn about the origin, then a move.
+export function stepsFromMatrix(matrix) {
+  const t = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  matrix.decompose(t, q, new THREE.Vector3());
+  const steps = [];
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+  if (angle > 1e-9) {
+    const k = Math.sin(angle / 2) * (q.w < 0 ? -1 : 1);
+    steps.push({ r: { angle: (angle * 180) / Math.PI, axis: [q.x / k, q.y / k, q.z / k], center: [0, 0, 0] } });
+  }
+  if (t.lengthSq() > 1e-18) steps.push({ t: t.toArray() });
+  return steps;
+}
+
+export const translation = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+export function turnAbout(center, axis, degrees) {
+  return translation(center.x, center.y, center.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(axis, (degrees * Math.PI) / 180))
+    .multiply(translation(-center.x, -center.y, -center.z));
+}
+
+export function boxOf(ids) {
+  return G.unionBox(ids.map(body).filter(Boolean).map((b) => meshOf(b).bbox));
+}
+
+// The box around every object that is shown, or null where there is none.
+export const modelBox = () => G.unionBox(O.shownBodies(state.doc).map((b) => meshOf(b).bbox));
+export const boxMiddle = (box) => [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+export const centerOf = (ids) => V(boxMiddle(boxOf(ids)));

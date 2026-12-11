@@ -1,0 +1,971 @@
+/* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
+   parts, which run in the order js/app.js lists. */
+import './app-panels.js?v=20261211h';
+import { AXIS_COLORS } from './handles.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as O from './objects.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { icon, picArt } from './icons.js?v=20261211h';
+import {
+  $, BEDS, COUNTS, DRAW_NAMES, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
+  body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, openPad, payloads,
+  selectedIds, shapeOf, sketchOf, state, threaded, toast, translation, view
+} from './app-state.js?v=20261211h';
+import { failText, run, setFailText } from './app-kernel.js?v=20261211h';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211h';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211h';
+import {
+  changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
+} from './app-values.js?v=20261211h';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211h';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211h';
+import {
+  dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
+  setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
+} from './app-commands.js?v=20261211h';
+import {
+  makeHole, printIssues, screwFor, screwSunk, setBed, setScrewSunk
+} from './app-import.js?v=20261211h';
+import { setTool } from './app-tools.js?v=20261211h';
+import { planeUV } from './app-draw.js?v=20261211h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211h';
+import {
+  fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
+  syncs, textField
+} from './app-panels.js?v=20261211h';
+import { updateChrome } from './app-chrome.js?v=20261211h';
+
+// ---------- Offset ----------
+
+// Offset from the toolbar, as Hollow: with a face selected, the number pad opens for the distance
+// at once; with one object selected, the next tap chooses the face.
+let offsetBy = -2; // millimeters: negative is inside the face
+export function offsetButton() {
+  const s = state.sel;
+  if (s.type === 'face') return openOffsetPad();
+  if (selectedIds().length !== 1) return undefined;
+  setTool(state.tool === 'pick-offset' ? 'select' : 'pick-offset');
+  return undefined;
+}
+
+// Dome from the toolbar, as Hollow and Offset: with a flat face selected, its arrow domes it (and
+// a second tap goes back to pulling); with one object selected, the next tap chooses the face.
+export function domeButton() {
+  const s = state.sel;
+  if (s.type === 'face' && s.planar) return setFaceMode(!s.dome);
+  const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
+  if (ids.length !== 1) return undefined;
+  if (s.type === 'face') select({ type: 'bodies', ids });
+  setTool(state.tool === 'pick-dome' ? 'select' : 'pick-dome');
+  return undefined;
+}
+
+// A curved face has no outline in one plane: another face is chosen while the object has a flat one.
+export function openOffsetPad() {
+  const s = state.sel;
+  if (s.type !== 'face') return;
+  if (liveValue() !== 0) return void toast('Select the face again to offset it.');
+  if (!s.planar) {
+    const b = body(s.bodyId);
+    if (!b || !payloads.get(b.key)?.facePlanar.includes(1)) return void toast('This object has no flat face to offset.');
+    select({ type: 'bodies', ids: [b.id] });
+    setTool('pick-offset');
+    return void toast('Only a flat face can be offset. Tap a flat face.');
+  }
+  openPad({ name: 'Offset', value: offsetBy, min: -1000, max: 1000, apply: (dist) => { offsetBy = dist; offsetFace(s, dist); } });
+}
+
+// The face's outline, moved out (positive) or in (negative) by dist, as a drawing on the face, to
+// pull out or push in like any other.
+function offsetFace(s, dist) {
+  return run(async () => {
+    endLive();
+    const b = bodyForFeature(s);
+    if (!b) return;
+    setTool('select', false);
+    setFailText('That face could not be offset.');
+    const plane = G.planeFrom(s.point, s.n);
+    const { parts } = await kernel.call('offsetFace', { key: b.key, face: s.face, dist, plane });
+    const sketch = { id: newId(), plane, profile: { kind: 'shape', parts, offset: true }, host: b.id };
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// A menu of common beds; a size typed in that matches none shows as Custom.
+export function bedPicker() {
+  const id = `field-${setFieldCount(fieldCount + 1)}`;
+  const select = h('select', { id, class: 'bed-select' },
+    h('option', { value: '' }, 'Custom'),
+    ...BEDS.map(([w, d, names], i) => h('option', { value: String(i) }, `${U.len(w, 1)} × ${U.length(d, 1)}: ${names}`)));
+  const sync = () => {
+    const { w, d } = state.doc.bed;
+    const i = BEDS.findIndex((bed) => bed[0] === w && bed[1] === d);
+    select.value = i < 0 ? '' : String(i);
+  };
+  select.addEventListener('change', () => {
+    const bed = BEDS[Number(select.value)];
+    if (select.value !== '' && bed) setBed({ w: bed[0], d: bed[1] });
+  });
+  syncs.push(sync);
+  sync();
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label' }, 'Printer'), select);
+}
+
+export function segmented(options, get, set, extra = '') {
+  const el = h('div', { class: `seg ${extra}`, style: `--n:${options.length}`, role: 'group' });
+  for (const [value, text, title] of options) {
+    const button = h('button', { type: 'button', title }, text);
+    button.addEventListener('click', () => set(value));
+    const sync = () => button.setAttribute('aria-pressed', String(get() === value));
+    syncs.push(sync);
+    sync();
+    el.append(button);
+  }
+  return el;
+}
+
+// A choice made by picture tiles, as segmented: [value, label html, title, picture].
+export function pictureChoice(options, get, set, extra = '') {
+  const el = h('div', { class: `pic-tiles ${extra}`, style: `--n:${options.length}`, role: 'group' });
+  for (const [value, label, title, art] of options) {
+    const button = h('button', { type: 'button', class: 'pic-tile', title, html: `${picArt(art)}<span>${label}</span>` });
+    button.addEventListener('click', () => set(value));
+    const sync = () => button.setAttribute('aria-pressed', String(get() === value));
+    syncs.push(sync);
+    sync();
+    el.append(button);
+  }
+  return el;
+}
+export const axisLabel = (axis) => `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span>`;
+
+// A reshaped solid's Size card. Its link button chooses what typing one size does: linked, the
+// whole object scales; unlinked, it stretches in that direction only.
+export let sizesLinked = true;
+function linkedCard(fields) {
+  const button = h('button', { type: 'button', class: 'icon-btn link-btn' });
+  const sync = () => {
+    const text = sizesLinked ? 'Sizes linked: changing one scales the whole object' : 'Sizes unlinked: changing one stretches the object that way only';
+    button.innerHTML = icon(sizesLinked ? 'link' : 'unlink');
+    button.setAttribute('aria-pressed', String(sizesLinked));
+    button.setAttribute('aria-label', 'Link sizes');
+    button.title = text;
+  };
+  button.addEventListener('click', () => {
+    sizesLinked = !sizesLinked;
+    sync();
+  });
+  syncs.push(sync);
+  sync();
+  return h('section', { class: 'icard' }, h('div', { class: 'icard-head' }, h('h3', { class: 'icard-label' }, 'Size'), button), ...fields);
+}
+
+// The outline of a coil's wire across the turns, about the line the wire follows: [out, up].
+function wireOutline(shape, w) {
+  if (shape === 'diamond') return [[-w / 2, 0], [0, -w / 2], [w / 2, 0], [0, w / 2]];
+  if (shape === 'triangle') return [[0, -w / 2], [w / 2, 0], [0, w / 2]];
+  if (shape === 'triangle-in') return [[0, -w / 2], [0, w / 2], [-w / 2, 0]];
+  return null;
+}
+
+// A picture of a wire shape for its button, with the coil's outside to the right.
+function wireArt(shape) {
+  const outline = wireOutline(shape, 18);
+  const shift = shape === 'triangle' ? -4.5 : shape === 'triangle-in' ? 4.5 : 0;
+  const body = outline ? `<polygon points="${outline.map(([u, v]) => `${13 + u + shift},${13 - v}`).join(' ')}"/>` : '<circle cx="13" cy="13" r="8.5"/>';
+  return `<svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+// A coil cut through its axis, to its own proportions, with the size each field sets marked:
+// the outer diameter above, the length on the left, the pitch on the right and the wire beside
+// one turn. The size whose field is in use (lit()) is in the accent color. At most four turns
+// are drawn, so the wire stays big enough to see; the length is still the whole coil's.
+function coilFigure(get, lit) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'coil-fig');
+  svg.setAttribute('aria-hidden', 'true');
+  const W = 252, H = 156, L = 30, R = 42, T = 26, B = 6;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const redraw = () => {
+    const p = get();
+    const shape = p.shape || 'round';
+    const shown = Math.min(p.turns, 4) * p.pitch;
+    const s = Math.min((W - L - R) / p.dia, (H - T - B) / shown);
+    const cx = L + (W - L - R) / 2;
+    const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
+    const r = shape === 'triangle' ? p.dia / 2 - p.wire / 2 : shape === 'triangle-in' ? p.dia / 2 : (p.dia - p.wire) / 2;
+    const outline = wireOutline(shape, p.wire);
+    const turn = (side, z) => (outline
+      ? `<polygon class="wire" points="${outline.map(([u, v]) => `${X(side * (r + u))},${Y(z + v)}`).join(' ')}"/>`
+      : `<circle class="wire" cx="${X(side * r)}" cy="${Y(z)}" r="${+(p.wire / 2 * s).toFixed(2)}"/>`);
+    let turns = '';
+    for (let k = -1; k <= Math.ceil(shown / p.pitch) + 1; k++) turns += turn(1, (k + 0.5) * p.pitch) + turn(-1, k * p.pitch);
+    const core = threaded(p) ? `<rect class="core" x="${X(-r)}" y="${Y(shown)}" width="${+(2 * r * s).toFixed(2)}" height="${+(shown * s).toFixed(2)}"/>` : '';
+    const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${U.len(value)}</text>`;
+    const [left, right, top] = [X(-p.dia / 2), X(p.dia / 2), Y(shown)];
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
+      + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
+    const length = mark('length', `<path class="dim" d="M12 ${Y(0)}V${top}M9 ${Y(0)}h6M9 ${top}h6"/>`
+      + text(0, 0, p.pitch * p.turns, ` text-anchor="middle" transform="translate(8 ${(Y(0) + top) / 2}) rotate(-90)"`));
+    const [z1, z2, xp] = [Y(0.5 * p.pitch), Y(1.5 * p.pitch), right + 12];
+    const pitch = mark('pitch', `<path class="ext" d="M${right} ${z1}H${xp + 3}M${right} ${z2}H${xp + 3}"/><path class="dim" d="M${xp} ${z1}V${z2}"/>`
+      + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
+    const [w1, w2] = [Y(p.pitch - p.wire / 2), Y(p.pitch + p.wire / 2)];
+    const xw = X(-p.dia / 2 + coilDepth(p)) + 6;
+    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    svg.innerHTML = `<defs><clipPath id="coil-fig-clip"><rect x="0" y="${top}" width="${W}" height="${+(shown * s).toFixed(2)}"/></clipPath></defs>`
+      + `${core}<g clip-path="url(#coil-fig-clip)">${turns}</g><path class="axis" d="M${cx} ${top - 4}V${H - 2}"/>${dia}${length}${pitch}${wire}`;
+  };
+  redraw();
+  return { svg, redraw };
+}
+
+// A threaded hole cut through its axis, to its own proportions, with the size each field sets
+// marked as on a coil's figure: the outer diameter above, the height on the left, the pitch on
+// the right, the thread width beside one groove and the thread diameter below. Each wall is the
+// block out to where the rod grown by the clearance reaches (threadedRod in kernel-core.js), and
+// the two walls are half a pitch apart in height.
+function holeFigure(get, lit) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'coil-fig');
+  svg.setAttribute('aria-hidden', 'true');
+  const W = 252, H = 174, L = 30, R = 42, T = 26, B = 24;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const redraw = () => {
+    const p = get();
+    const clear = p.clear || 0;
+    const core = p.thread / 2 - p.wire / 2 + clear;
+    const tooth = p.wire / 2 + clear * (Math.SQRT2 - 1);
+    const reach = (z) => {
+      const along = ((z % p.pitch) + p.pitch) % p.pitch;
+      return core + Math.max(0, tooth - Math.min(along, p.pitch - along));
+    };
+    const s = Math.min((W - L - R) / p.dia, (H - T - B) / p.h);
+    const cx = L + (W - L - R) / 2;
+    const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
+    // The groove's corners, between the flat lands, so the outline is exact.
+    const zs = [0, p.h];
+    for (let k = -1; k * p.pitch <= p.h + p.pitch; k++) for (const u of [-tooth, 0, tooth]) zs.push(k * p.pitch + u, k * p.pitch + p.pitch / 2 + u);
+    const heights = [...new Set(zs.filter((z) => z >= 0 && z <= p.h).map((z) => +z.toFixed(6)))].sort((a, b) => a - b);
+    const wall = (side, shift) => `<polygon class="core" points="${[[p.dia / 2, 0], ...heights.map((z) => [reach(z + shift), z]), [p.dia / 2, p.h]]
+      .map(([r, z]) => `${X(side * r)},${Y(z)}`).join(' ')}"/>`;
+    const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${U.len(value)}</text>`;
+    const [left, right, top, bottom] = [X(-p.dia / 2), X(p.dia / 2), Y(p.h), Y(0)];
+    const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
+      + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
+    const height = mark('h', `<path class="dim" d="M12 ${bottom}V${top}M9 ${bottom}h6M9 ${top}h6"/>`
+      + text(0, 0, p.h, ` text-anchor="middle" transform="translate(8 ${(bottom + top) / 2}) rotate(-90)"`));
+    // The pitch from one groove's middle to the next, on the right wall, where its grooves are.
+    const first = Math.min(p.pitch, Math.max(0, p.h - p.pitch));
+    const [z1, z2, xp, xg] = [Y(first), Y(first + p.pitch), right + 12, X(core + tooth)];
+    const pitch = mark('pitch', `<path class="ext" d="M${xg} ${z1}H${xp + 3}M${xg} ${z2}H${xp + 3}"/><path class="dim" d="M${xp} ${z1}V${z2}"/>`
+      + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
+    // The left wall's grooves are half a pitch from the right's: the width across one of them.
+    const zw = first + p.pitch / 2 <= p.h ? first + p.pitch / 2 : first - p.pitch / 2;
+    const [w1, w2, xw] = [Y(zw - p.wire / 2), Y(zw + p.wire / 2), X(-core) + 6];
+    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    // The thread diameter: across the rod's thread, which the grooves clear by the clearance.
+    const [t1, t2, yt] = [X(-p.thread / 2), X(p.thread / 2), H - 9];
+    const thread = mark('thread', `<path class="ext" d="M${t1} ${bottom + 2}V${yt + 3}M${t2} ${bottom + 2}V${yt + 3}"/>`
+      + `<path class="dim" d="M${t1} ${yt}H${t2}M${t1 + 4} ${yt - 3}L${t1} ${yt}l4 3M${t2 - 4} ${yt - 3}L${t2} ${yt}l-4 3"/>${text(cx, H - 1, p.thread, ' text-anchor="middle"')}`);
+    svg.innerHTML = `${wall(1, 0)}${wall(-1, p.pitch / 2)}<path class="axis" d="M${cx} ${top - 4}V${bottom + 4}"/>${dia}${height}${pitch}${wire}${thread}`;
+  };
+  redraw();
+  return { svg, redraw };
+}
+
+export function card(title, ...children) {
+  return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
+}
+
+// What a gear's sizes come to: where it meshes, and how long a rack is.
+function gearReadings(kind, p) {
+  if (kind === 'gear') return readings([['Pitch diameter', () => `${U.length(p().module * Math.round(p().teeth))}`]]);
+  if (kind === 'worm') {
+    const lead = () => (Math.atan((Math.round(p().starts) * p().module) / (p().dia - 2 * p().module)) * 180) / Math.PI;
+    const list = readings([['Pitch diameter', () => `${U.length(p().dia - 2 * p().module)}`], ['Lead angle', () => `${G.fmt(lead(), 1)}°`]]);
+    list.lastChild.title = 'How far the thread leans: turn the worm this far from square to a spur gear, so its straight teeth fit the thread';
+    return list;
+  }
+  if (kind === 'rack') return readings([['Length', () => `${U.length(Math.round(p().teeth) * Math.PI * p().module)}`]]);
+  return null;
+}
+
+export function readings(rows) {
+  const list = h('dl', { class: 'readings' });
+  for (const [name, get] of rows) {
+    const value = h('dd', { class: 'ds-readout' });
+    const sync = () => { value.textContent = get(); };
+    syncs.push(sync);
+    sync();
+    list.append(h('div', { class: 'reading' }, h('dt', {}, name), value));
+  }
+  return list;
+}
+
+function action(name, text, onClick, extra = '') {
+  const button = h('button', { type: 'button', class: `mini-tool ${extra}`, html: `${icon(name)}<span>${text}</span>` });
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+// Each number keeps its × or unit, so a long size wraps only after a ×.
+export const sizeText = (box) => `${U.len(box[3] - box[0])}\u00a0× ${U.len(box[4] - box[1])}\u00a0× ${U.len(box[5] - box[2])}\u00a0${U.unitName()}`;
+
+function bodyCards(id) {
+  const get = () => body(id);
+  const box = () => meshOf(get()).bbox;
+  const b = get();
+  const swatch = h('span', { class: 'insp-swatch' });
+  const title = h('input', { type: 'text', class: 'insp-title', maxlength: '40', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Name' });
+  title.addEventListener('change', () => setName(id, title.value));
+  title.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') title.blur();
+    if (event.key === 'Escape') { title.value = get().name; title.blur(); }
+  });
+  syncs.push(() => {
+    swatch.style.setProperty('--c', get().color);
+    if (document.activeElement !== title) title.value = get().name;
+  });
+  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
+  PALETTE.forEach((color, index) => {
+    const button = h('button', { type: 'button', class: 'swatch', style: `--c:${color}`, 'aria-label': `Color ${index + 1}` });
+    button.addEventListener('click', () => setColor(id, color));
+    syncs.push(() => button.setAttribute('aria-pressed', String(get().color === color)));
+    swatches.append(button);
+  });
+  // Any other color, from the system color picker: shown while it changes, one undo step when chosen.
+  const picker = h('input', { type: 'color', 'aria-label': 'Custom color' });
+  const custom = h('label', { class: 'swatch swatch-custom', title: 'Custom color' }, picker);
+  // A palette color chosen here is that swatch's own.
+  const picked = () => PALETTE.find((c) => c.toLowerCase() === picker.value.toLowerCase()) || picker.value.toLowerCase();
+  picker.addEventListener('input', () => setColor(id, picked(), false));
+  picker.addEventListener('change', () => setColor(id, picked()));
+  syncs.push(() => {
+    const color = get().color;
+    custom.classList.toggle('is-set', !PALETTE.includes(color));
+    custom.style.setProperty('--c', color);
+    if (document.activeElement !== picker) picker.value = color;
+  });
+  swatches.append(custom);
+
+  let size;
+  // Measured along the object's own directions, so a turned one shows its real sizes.
+  const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
+    label: text, min: 0.1, max: 2000,
+    get: () => ownSizes(get())[axis],
+    set: (value) => (sizesLinked || get().mesh ? scaleBody(id, (b) => value / ownSizes(b)[axis]) : stretchBody(id, axis, value))
+  }));
+  if (b.prim && b.prim.kind === 'revolve') {
+    // The angle is kept until the solid is reshaped, which scaling it does too.
+    size = linkedCard([numField({
+      label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
+      get: () => get().prim.p.angle,
+      set: (value) => setPrim(id, 'angle', value)
+    }), ...scaleFields()]);
+  } else if (b.prim && b.prim.kind === 'loft') {
+    // Its height is kept until the solid is reshaped, as a revolve's angle is.
+    size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
+      get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }), ...scaleFields()]);
+  } else if (b.prim && b.prim.kind === 'sweep') {
+    size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
+  } else if (b.prim) {
+    const lettering = b.prim.kind === 'text';
+    const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
+    const counted = (name) => name in COUNTS;
+    // A coil's length is its pitch times its turns: typing one changes the turns.
+    const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
+      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / get().prim.p.pitch))) });
+    const coil = b.prim.kind === 'coil';
+    // A coil's card has a drawing of it cut through the middle, with the size each field sets
+    // marked, and the wire's shape picked from pictures of it.
+    const rod = coil && threaded(b.prim.p);
+    let figure = null;
+    let wireShape = null;
+    let lit = '';
+    const light = (name, field) => {
+      if (!figure) return field;
+      const input = field.querySelector('input');
+      input.addEventListener('focus', () => { lit = name; figure.redraw(); field.classList.add('lit'); });
+      input.addEventListener('blur', () => { if (lit === name) lit = ''; figure.redraw(); field.classList.remove('lit'); });
+      return field;
+    };
+    if (b.prim.kind === 'tapped') {
+      figure = holeFigure(() => get().prim.p, () => lit);
+      syncs.push(figure.redraw);
+    }
+    if (coil) {
+      figure = coilFigure(() => get().prim.p, () => lit);
+      syncs.push(figure.redraw);
+      // A spring's wire is picked from pictures of it; a threaded rod's is always its thread.
+      if (!rod) {
+        wireShape = h('div', { class: 'field' }, h('div', { class: 'seg wire-seg', style: `--n:${SPRING_WIRES.length}`, role: 'group', 'aria-label': 'Wire shape' },
+          ...SPRING_WIRES.map(([value, name, tip]) => {
+            const button = h('button', { type: 'button', 'aria-label': name, title: tip, html: wireArt(value) });
+            button.addEventListener('click', () => { if ((get().prim.p.shape || 'round') !== value) setPrim(id, 'shape', value); });
+            syncs.push(() => button.setAttribute('aria-pressed', String((get().prim.p.shape || 'round') === value)));
+            return button;
+          })));
+      }
+    }
+    // A shaped wire is sized across the turns, along the axis.
+    const across = coil && (b.prim.p.shape || 'round') !== 'round';
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => light(name, numField({
+      label: across && name === 'wire' ? (rod ? 'Thread width' : 'Wire width') : text,
+      ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
+      unit: counted(name) ? '' : 'mm',
+      whole: WHOLE.includes(name),
+      digits: WHOLE.includes(name) ? 0 : 2,
+      min: counted(name) ? COUNTS[name][0] : name === 'top' || name === 'bore' || name === 'clear' ? 0 : 0.1,
+      max: counted(name) ? COUNTS[name][1] : name === 'clear' ? 1 : 2000,
+      // A prism's unset top follows its base.
+      get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
+      set: (value) => setPrim(id, name, value)
+    }))), length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
+    // A gear that meshes with others, or a threaded rod in a hole, has a link for scaling them
+    // with it by a corner knob.
+    const fitting = fitKind(b.prim);
+    if (fitting) {
+      const gears = fitting === 'gear';
+      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': gears ? 'Link meshing gears' : 'Link threaded parts' });
+      const sync = () => {
+        const b2 = get();
+        button.hidden = !b2 || fittingSet(b2).length < 2;
+        button.innerHTML = icon(fitsLinked ? 'link' : 'unlink');
+        button.setAttribute('aria-pressed', String(fitsLinked));
+        button.title = fitsLinked ? `${gears ? 'Meshing gears' : 'Threaded parts'} linked: a corner knob scales the ${gears ? 'gears this one meshes with' : 'rod and holes that fit this one'} too`
+          : `${gears ? 'Meshing gears' : 'Threaded parts'} unlinked: a corner knob scales this one only`;
+      };
+      button.addEventListener('click', () => {
+        setFitsLinked(!fitsLinked);
+        sync();
+      });
+      syncs.push(sync);
+      sync();
+      const label = size.querySelector('.icard-label');
+      const head = h('div', { class: 'icard-head' });
+      label.replaceWith(head);
+      head.append(label, button);
+    }
+  } else {
+    // A mesh has no end faces to move, so its sizes are always linked: it scales as a whole.
+    size = b.mesh ? card('Size', ...scaleFields()) : linkedCard(scaleFields());
+  }
+
+  // Measured from where the object is when the move runs, after any command before it.
+  const moveTo = (axis, value) => transformEach([id], (b) => {
+    const k = meshOf(b).bbox;
+    const d = [0, 0, 0];
+    d[axis] = value - (axis === 2 ? k[2] : (k[axis] + k[axis + 3]) / 2);
+    return translation(...d);
+  });
+  const onBed = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('drop')}<span>Place on the bed</span>` });
+  onBed.addEventListener('click', dropToBed);
+  const issue = h('p', { class: 'print-issue', role: 'status' });
+  syncs.push(() => {
+    const text = printIssues().get(id) || '';
+    issue.textContent = text;
+    issue.hidden = !text;
+  });
+  const position = card('Position', issue,
+    numField({ label: 'X', title: 'Center, left to right', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
+    numField({ label: 'Y', title: 'Center, front to back', get: () => (box()[1] + box()[4]) / 2, set: (v) => moveTo(1, v) }),
+    numField({ label: 'Z', title: 'Height of the underside above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
+    onBed);
+
+  const head = h('section', { class: 'icard icard-top' },
+    h('div', { class: 'insp-head' }, swatch, h('div', { class: 'insp-names' }, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
+
+  return [
+    head,
+    size,
+    position,
+    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => U.volume(meshOf(get()).volume)]]))
+  ];
+}
+
+function groupCards(ids) {
+  const list = h('ol', { class: 'multi-list' });
+  for (const id of ids) {
+    const b = body(id);
+    list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name,
+      ...(id === ids[0] ? [h('span', { class: 'multi-anchor', title: 'Stays in place for Beside, Behind and On top', html: icon('pin') })] : [])));
+  }
+  return [
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list),
+    card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]))
+  ];
+}
+
+export const liveValue = () => state.live?.steps.preview != null ? pullStop(state.live, state.live.steps.preview).target : state.live?.steps.value ?? 0;
+function liveField(text, min, title) {
+  return numField({ label: text, title, min, max: 2000, get: liveValue, set: setLive });
+}
+
+// Pull or Dome for the selected face. A face already pulled or domed is made again the other way,
+// and goes back to the way it was if that cannot be done.
+function setFaceMode(dome) {
+  if (state.sel.type !== 'face' || Boolean(state.sel.dome) === dome) return;
+  const before = state.sel;
+  const live = state.live;
+  if (live?.finishing) {
+    live.finishing.then(() => { if (state.sel === before) setFaceMode(dome); });
+    return;
+  }
+  state.sel = { ...before, dome };
+  if (live && (live.kind === 'pull' || live.kind === 'dome')) {
+    clearLivePreview();
+    const was = { kind: live.kind, sel: live.sel, value: live.steps.value };
+    Object.assign(live, { kind: dome ? 'dome' : 'pull', sel: state.sel });
+    if (was.value) {
+      live.steps.request(was.value, true);
+      liveCommit().then(() => {
+        if (state.live !== live || !live.steps.failed) return;
+        Object.assign(live, { kind: was.kind, sel: was.sel });
+        state.sel = before;
+        showSelection();
+      });
+    }
+  }
+  renderInspector();
+  renderDims();
+  updateHandles();
+  updateChrome();
+}
+
+// Where the selected face's dome rises to: the top chosen with its knob, or the one the face's
+// outline gives (G.domeTop). null where there is none.
+export function domeTopOf(s) {
+  const mesh = payloads.get(s.key);
+  const found = mesh && G.domeTop(mesh, s.face, s.n, s.top || null);
+  return found ? found.top : null;
+}
+
+// Dragging the dome's top knob about the face, in Snap steps, and back onto the top the outline
+// gives when it comes near. A place the whole outline cannot be seen from is passed over. A face
+// already domed is domed again from the new top when the knob is let go.
+export function domeTopGesture() {
+  const s = state.sel;
+  const mesh = payloads.get(s.key);
+  const home = mesh && G.domeTop(mesh, s.face, s.n);
+  if (!home || state.live?.finishing) return idleGesture();
+  // The knob is dragged across the plane of the vertex it rides on, and the top is on the face below it.
+  const lift = G.vec.mul(s.n, liveValue());
+  const plane = G.planeFrom(G.vec.add(s.point, lift), s.n);
+  const homeAt = view.toScreen(V(G.vec.add(home.top, lift)));
+  const before = s.top;
+  let at = null;
+  handles.setActive('dome-top');
+  cursor('dragging');
+  const place = (top) => {
+    state.sel = { ...state.sel, top: top || undefined };
+    if (state.live && state.live.kind === 'dome') {
+      state.live.sel = state.sel;
+      const value = state.live.steps.value;
+      view.previewRound(state.live.bodyId, value ? G.domeOutline(mesh, s.face, s.n, value, top) : null);
+    }
+    updateHandles();
+  };
+  const finish = () => {
+    handles.setActive(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      at = pos;
+      const uv = planeUV(plane, pos);
+      if (!uv) return;
+      const near = Math.hypot(pos.x - homeAt.x, pos.y - homeAt.y) < 14;
+      const want = near ? null : G.vec.sub(G.fromPlane(plane, ...uv), lift);
+      const found = want && G.domeTop(mesh, s.face, s.n, want);
+      if (want && !found) return void setLabel('The whole outline must be seen from the top', () => ({ x: at.x, y: at.y - 34 }), true);
+      place(want);
+      const off = want ? G.vec.len(G.vec.sub(want, home.top)) : 0;
+      setLabel(off ? `${U.length(off)} from the middle` : 'Middle', () => ({ x: at.x, y: at.y - 34 }));
+    },
+    end() {
+      finish();
+      const live = state.live;
+      if (live && live.kind === 'dome' && live.steps.value && !live.finishing) {
+        clearLivePreview();
+        if (state.sel.top !== before) {
+          live.steps.request(live.steps.value, true);
+          liveCommit().then(() => {
+            if (state.live === live && live.steps.failed) {
+              live.sel = state.sel = s;
+              showSelection();
+            }
+          });
+        }
+      }
+      updateChrome();
+    },
+    cancel() {
+      finish();
+      if (state.live?.kind === 'dome') state.live.sel = s;
+      state.sel = s;
+      clearLivePreview();
+      updateHandles();
+    }
+  };
+}
+
+function inspectorCards() {
+  const s = state.sel;
+  if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
+  if (s.type === 'face') {
+    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'))];
+    const mode = (s.dome || G.canDome(payloads.get(s.key), s.face)) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
+      () => state.sel.dome === true, setFaceMode);
+    const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
+      : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size)];
+  }
+  if (s.type === 'edges') {
+    const setStyle = (chamfer) => {
+      const before = state.sel;
+      if (Boolean(before.chamfer) === chamfer) return;
+      const live = state.live;
+      if (live?.finishing) {
+        live.finishing.then(() => { if (state.sel === before) setStyle(chamfer); });
+        return;
+      }
+      state.sel = { ...before, chamfer };
+      for (const sync of syncs) sync();
+      renderDims();
+      if (live && live.steps.value) {
+        live.steps.request(live.steps.value, true);
+        liveCommit().then(() => {
+          if (state.live === live && live.steps.failed) { state.sel = before; showSelection(); }
+        });
+      }
+    };
+    const size = edgeSize();
+    const length = size && numField({
+      label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
+      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : undefined,
+      get: () => (edgeSize() || size).value, set: setEdgeSize, disabled: () => liveValue() !== 0
+    });
+    const label = h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`);
+    // A straight edge's link button chooses what its Length does: linked, the object stretches
+    // along the edge; unlinked, the edge alone changes and the object tapers.
+    let head = label;
+    if (size && size.kind !== 'circle') {
+      const button = h('button', { type: 'button', class: 'icon-btn link-btn', 'aria-label': 'Link the length' });
+      const sync = () => {
+        button.innerHTML = icon(edgeLinked ? 'link' : 'unlink');
+        button.setAttribute('aria-pressed', String(edgeLinked));
+        button.title = edgeLinked ? 'Linked: a new length stretches the object along the edge'
+          : 'Unlinked: a new length changes this edge alone, centered, and tapers the face nearer you';
+      };
+      button.addEventListener('click', () => {
+        setEdgeLinked(!edgeLinked);
+        sync();
+      });
+      syncs.push(sync);
+      sync();
+      head = h('div', { class: 'icard-head' }, label, button);
+    }
+    return [h('section', { class: 'icard icard-top' }, head,
+      length,
+      segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
+      liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one'))];
+  }
+  if (s.type === 'sketch') return sketchCards(s.id);
+  if (s.type === 'sketches') {
+    // In the order they were picked: the first is the one the others are merged into or cut from.
+    const list = h('ol', { class: 'multi-list' }, ...s.ids.map((id) => h('li', {}, drawName(sketchOf(id).profile))));
+    const pair = s.ids.length === 2 && s.ids.every((id) => !sketchOf(id).axis);
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
+      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
+      // Two drawings: the second can be swept along the first.
+      ...(pair ? [sweepTool.pairCard(s.ids)] : [])];
+  }
+  return [
+    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
+      textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.doc.name, set: setModelName }),
+      readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]]))
+  ];
+}
+
+// The taper or twist of the drawing being pulled (name): how far its sides lean in, or how far it
+// turns, as it rises. A solid already pulled up is made again with it, and keeps the one it had if
+// that cannot be done.
+function setPullShape(id, name, value) {
+  const change = { [name]: value || undefined };
+  const live = state.live;
+  if (live?.finishing && live.kind === 'extrude') {
+    return live.finishing.then(() => { if (state.live === live) setPullShape(id, name, value); });
+  }
+  if (!(live && live.kind === 'extrude' && live.steps.value !== 0)) return changeSketch(id, change);
+  const before = live.sketch;
+  live.sketch = { ...before, ...change };
+  live.steps.request(live.steps.value, true);
+  return liveCommit().then(() => {
+    if (state.live === live && live.steps.failed) live.sketch = before;
+    renderInspector();
+  });
+}
+
+// The radius of a curved side of a polygon, and the side bent to a wanted radius: the shorter
+// way round, bowing to the side it already does. Returns what changes in the profile, or null.
+export const sideOf = (f, i) => [f.pts[i], f.pts[(i + 1) % f.pts.length]];
+function arcPatch(f, i, radius) {
+  const [a, b] = sideOf(f, i);
+  const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+  if (radius < half - 1e-9) {
+    toast(`This side is ${U.length(half * 2)} long, so its radius is at least ${U.length(half)}.`);
+    return null;
+  }
+  const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
+  const bulges = f.bulges.map((value, j) => (j === i ? bulge : value));
+  if (G.crossesItself(G.outline2d({ ...f, bulges }))) {
+    toast('With that radius the outline would cross itself.');
+    return null;
+  }
+  return { bulges };
+}
+
+export const drawName = (f) => (f.kind === 'circle' && f.ry ? 'Ellipse' : f.kind === 'shape' && f.offset ? 'Offset outline' : DRAW_NAMES[f.kind]);
+const COMBO_WORDS = { merge: 'Added', subtract: 'Cut away', intersect: 'Overlap with' };
+
+// The fields for a drawing's own sizes (see sizeSpecs). first: its profile as the fields are
+// built; f: its profile now; edit(change, fail): changes it, where change(profile) gives what is
+// new in it, or null. font: the picker for text, if it has one.
+function profileFields(first, f, edit, still, axis, font) {
+  const { kind } = first;
+  const size = (text, get, set, more = {}) => numField({ label: text, min: 0.1, max: 2000, get: () => get(f()), set: (value) => edit((p) => set(value, p)), disabled: still, ...more });
+  const fields = sizeSpecs(first, axis).map((spec) => size(spec.name, spec.get, spec.set));
+  if (kind === 'poly') {
+    fields.push(readings([['Corners', () => String(f().pts.length)]]));
+    let arcs = 0;
+    (first.bulges || []).forEach((bulge, i) => {
+      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => edit((p) => arcPatch(p, i, radius)), disabled: still }));
+    });
+  } else if (kind === 'text') {
+    fields.push(
+      textField({ label: 'Words', get: () => f().text, set: (text) => edit(() => ({ text }), 'Those words cannot be made in this font.'), disabled: still }),
+      font ? font() : null,
+      size('Letter size', (p) => p.size, (value) => ({ size: value })),
+      numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, get: () => f().angle || 0, set: (angle) => edit(() => ({ angle })), disabled: still }));
+  } else if (kind === 'shape') {
+    const width = (p) => { const box = G.box2d(G.rimOf({ profile: p })); return box[2] - box[0]; };
+    fields.push(
+      size('Width', width, (value, p) => {
+        const c = G.profileCenter(p);
+        const by = value / width(p);
+        return G.movedProfile(p, [c[0] * (1 - by), c[1] * (1 - by)], by);
+      }, { title: 'Its height changes with it' }),
+      readings([['Size', () => G.profileLabel(f())]]));
+  } else if (kind === 'free') fields.push(readings([['Size', () => G.profileLabel(f())]]));
+  return fields.filter(Boolean);
+}
+
+// The fields for where a drawing is (see placeSpecs). k: the drawing now.
+function placeFields(first, i, k, still) {
+  return placeSpecs(first, i).map((spec) => numField({ label: spec.name, title: spec.title, min: spec.min, max: 2000, get: () => spec.get(k()),
+    set: (value) => slideProfile(first.id, i, spec.shift(value, k())), disabled: still }));
+}
+
+// The cards for a drawing: its own sizes, and then what makes a solid of it.
+function sketchCards(id) {
+  const first = activeSketch();
+  const k = () => activeSketch() || first;
+  const f = () => k().profile;
+  const { kind } = first.profile;
+  const axis = Boolean(first.axis);
+  const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
+  const edit = (change, fail) => editProfile(id, null, change, fail);
+  const fields = profileFields(first.profile, f, edit, still, axis, () => fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still));
+  // The outline of what a drawing has no sizes of its own for: what it comes to.
+  const rimSize = () => {
+    const rim = G.rimOf(k());
+    if (!rim.length) return '–';
+    const box = G.box2d(rim);
+    return `${U.len(box[2] - box[0], 1)} × ${U.length(box[3] - box[1], 1)}`;
+  };
+  if (kind === 'combo') fields.push(readings([['Size', rimSize]]));
+  else fields.push(...placeFields(first, null, k, still));
+
+  // A wall along the outline in place of the whole area.
+  if (WALLED.includes(kind)) {
+    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: () => (k().wall ? k().wall.t : 0), disabled: still,
+      set: (t) => changeSketch(id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) }));
+    if (first.wall) {
+      fields.push(segmented([[false, 'Inside', 'The wall goes inside the outline'], [true, 'Outside', 'The wall goes around the outline']], () => Boolean(k().wall && k().wall.out), (out) => {
+        if (!still()) changeSketch(id, (now) => (now.wall && Boolean(now.wall.out) !== out ? { wall: { ...now.wall, out } } : null), MESSAGES.NO_WALL);
+      }));
+    }
+  }
+  const cards = [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, drawName(first.profile)),
+    ...fields, h('div', { class: 'mini-actions is-split' },
+      kind === 'combo' ? action('separate', 'Separate', () => separateSketch(id)) : null,
+      action('trash', 'Delete', remove, 'danger')))];
+
+  // Each of the drawings combined into this one keeps its own sizes, and its place: beside the
+  // axis as any drawing there, and elsewhere from the middle of the first to its own middle.
+  if (kind === 'combo') {
+    first.profile.parts.forEach((part, i) => {
+      const now = () => (f().parts[i] || part).profile;
+      const own = [...profileFields(part.profile, now, (change, fail) => editProfile(id, i, change, fail), still, axis, null), ...placeFields(first, i, k, still)];
+      cards.push(card(i ? `${COMBO_WORDS[first.profile.op]}: ${drawName(part.profile).toLowerCase()}` : drawName(part.profile), ...own));
+    });
+  }
+
+  if (axis) {
+    const go = h('button', { type: 'button', class: 'btn-primary' }, 'Revolve');
+    go.addEventListener('click', () => revolveSketch(id));
+    cards.push(card('Make solid', h('div', {}, go)));
+    return cards;
+  }
+  cards.push(card('Make solid',
+    liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
+    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setPullShape(id, 'taper', value) }),
+    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the shape about its middle as it rises; negative turns it clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
+
+  // A plain circle on a face can become a hole for a screw, right through the object.
+  if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
+    const fid = `field-${setFieldCount(fieldCount + 1)}`;
+    const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${U.length(dia)} hole`)));
+    const go = h('button', { type: 'button', class: 'btn-primary' }, 'Make the hole');
+    sizes.addEventListener('change', () => {
+      const chosen = SCREWS.find(([name]) => name === sizes.value);
+      if (chosen && !still()) edit(() => ({ r: chosen[1] / 2 }));
+    });
+    go.addEventListener('click', () => makeHole(id));
+    syncs.push(() => {
+      const fits = screwFor(k());
+      sizes.value = fits ? fits[0] : '';
+      sizes.disabled = still();
+      go.disabled = !fits || still();
+    });
+    cards.push(card('Screw hole',
+      h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Sets the circle to the clearance hole for that screw' }, 'Screw'), sizes),
+      segmented([[false, 'Plain'], [true, 'Countersunk', 'Widened at the face for a flat-headed screw']], () => screwSunk, (sunk) => {
+        setScrewSunk(sunk);
+        for (const sync of syncs) sync();
+      }),
+      h('div', {}, go)));
+  }
+  // Last: its outline can be the path of a sweep, where it is one outline.
+  if (!['combo', 'text'].includes(kind) && !(kind === 'shape' && (first.profile.parts.length !== 1 || first.profile.parts[0].holes.length))) cards.push(sweepTool.pathCard(id));
+  return cards;
+}
+
+// Every object, each a button that selects it (one inside another cannot be tapped), with what
+// would stop it printing as placed, and an eye and a padlock that hide and lock it: a hidden or
+// locked object cannot be tapped, so it is brought back from here. The objects of a group are
+// listed under it; the group's own row selects, hides and locks them together. The list stays
+// under whatever is selected, so that with Select several or Shift an object can be added or
+// taken out from here too. Hidden on an empty bed.
+function objectsCard() {
+  const list = h('ul', { class: 'issue-list' });
+  const section = card('Objects', list);
+  let doc, selection;
+  const pick = (ids, event) => {
+    if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids });
+    const had = selectedIds();
+    const next = ids.every((id) => had.includes(id)) ? had.filter((id) => !ids.includes(id)) : [...had, ...ids.filter((id) => !had.includes(id))];
+    return select(next.length ? { type: 'bodies', ids: next } : NONE);
+  };
+  // The eye and the padlock of an object, or of a group (named by its first object).
+  const marks = (b, name) => [['hidden', 'eyeOff', 'eye', 'Show', 'Hide'], ['locked', 'lock', 'unlock', 'Unlock', 'Lock']].map(([flag, onIcon, offIcon, undo, verb]) => {
+    const on = Boolean(b[flag]);
+    const button = h('button', { type: 'button', class: 'obj-mark', 'aria-pressed': String(on), 'aria-label': `${on ? undo : verb} ${name}`, title: on ? undo : verb, html: icon(on ? onIcon : offIcon) });
+    button.addEventListener('click', () => setMark(b.id, flag, !on));
+    return button;
+  });
+  const sync = () => {
+    if (doc === state.doc && selection === state.sel) return;
+    doc = state.doc;
+    selection = state.sel;
+    const issues = printIssues();
+    const chosen = selectedIds();
+    section.hidden = !state.doc.bodies.length;
+    const row = (b) => {
+      const text = issues.get(b.id);
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
+      button.addEventListener('click', (event) => pick([b.id], event));
+      return button;
+    };
+    list.replaceChildren(...O.listRows(state.doc).map(({ group, bodies }) => {
+      const [first] = bodies;
+      const markClass = `${first.hidden ? ' is-hidden' : ''}${first.locked ? ' is-locked' : ''}`;
+      if (!group) return h('li', { class: `obj-row${markClass}` }, row(first), ...marks(first, first.name));
+      const ids = bodies.map((b) => b.id);
+      const head = h('button', { type: 'button', class: 'issue obj-group-name', 'aria-pressed': String(ids.every((id) => chosen.includes(id))), disabled: !O.isFree(first), html: icon('group') }, h('span', { class: 'issue-name' }, 'Group'));
+      head.addEventListener('click', (event) => pick(ids, event));
+      return h('li', { class: `obj-group${markClass}` }, h('div', { class: 'obj-row' }, head, ...marks(first, 'the group')),
+        h('ul', { class: 'issue-list obj-members' }, ...bodies.map((b) => h('li', {}, row(b)))));
+    }));
+  };
+  syncs.push(sync);
+  sync();
+  return section;
+}
+
+// Hides or locks an object, or shows or unlocks it, and the group it is in with it.
+function setMark(id, flag, on) {
+  return run(async () => {
+    endLive();
+    setDoc(O.flagged(state.doc, id, flag, on));
+  });
+}
+
+// Group, on the toolbar: the selected objects become a group, or the group they are of is taken
+// apart (O.groupAction says which). only: 'group' or 'ungroup', for the keys that do just one.
+export function groupButton(only = null) {
+  const ids = selectedIds();
+  const action = O.groupAction(state.doc, ids);
+  if (!action || (only && only !== action)) return undefined;
+  return run(async () => {
+    endLive();
+    setDoc(action === 'group' ? O.grouped(state.doc, ids) : O.ungrouped(state.doc, ids));
+  });
+}
+
+// The Group button reads Ungroup while the selection is a group, or part of one.
+export function syncGroupButton(ids) {
+  const button = $('btn-group');
+  const action = O.groupAction(state.doc, ids);
+  const name = action === 'ungroup' ? 'ungroup' : 'group';
+  button.disabled = !action;
+  if (button.dataset.icon === name && button.title) return;
+  button.dataset.icon = name;
+  button.querySelector('svg')?.remove();
+  button.insertAdjacentHTML('afterbegin', icon(name));
+  button.setAttribute('aria-label', name === 'group' ? 'Group (Ctrl+G)' : 'Ungroup (Ctrl+Shift+G)');
+  button.title = name === 'group' ? 'Group (Ctrl+G): the selected objects stay separate, and a tap selects them together' : 'Ungroup (Ctrl+Shift+G): the objects are selected one by one again';
+}
+
+export function renderInspector() {
+  const s = state.sel;
+  let key = s.type;
+  // A coil's wire shape is in the key too, since a shaped wire's size is labeled differently.
+  if (s.type === 'bodies') {
+    const prim = s.ids.length === 1 && body(s.ids[0]).prim;
+    // What the primitive now is (a cone, a frustum, a threaded rod) names the card, so a change redraws it.
+    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}`;
+  }
+  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
+  else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
+  else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;
+  else if (s.type === 'sketch') {
+    const k = activeSketch();
+    if (k) key += `:${s.id}:${G.profileShape(k.profile)}:${Boolean(k.wall)}:${k.host}:${Boolean(k.axis)}`;
+  }
+  if (key === inspectorKey) {
+    for (const sync of syncs) sync();
+    return;
+  }
+  setInspectorKey(key);
+  setSyncs([]);
+  $('inspector-body').replaceChildren(...inspectorCards(), objectsCard());
+  for (const sync of syncs) sync();
+}

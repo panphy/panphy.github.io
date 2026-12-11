@@ -1,0 +1,667 @@
+/* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
+   One of the app's parts, which run in the order js/app.js lists. */
+import './app-draw.js?v=20261211h';
+import * as THREE from 'three';
+import { axisParam } from './handles.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import {
+  AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
+  pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
+} from './app-state.js?v=20261211h';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261211h';
+import {
+  activeSketch, knobDraft, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
+} from './app-knobs.js?v=20261211h';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261211h';
+import { cornerGesture } from './app-sizes.js?v=20261211h';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261211h';
+import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261211h';
+import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261211h';
+import {
+  bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint, polySideAt,
+  strokeEnded, strokeGesture
+} from './app-draw.js?v=20261211h';
+import {
+  rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
+} from './app-ruler.js?v=20261211h';
+import {
+  cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
+} from './app-panels.js?v=20261211h';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261211h';
+
+// ---------- Pointer gestures ----------
+
+const pointers = new Map();
+const pointerKinds = new Map(); // pointer id: 'mouse', 'touch' or 'pen'
+export let gesture = null;
+export const setGesture = (value) => (gesture = value); // gesture is set from another part of the app
+
+const local = (event) => {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+};
+export const idleGesture = () => ({ type: 'idle', move() {}, end() {}, cancel() {} });
+export const cursor = (name) => { canvas.dataset.cursor = name; };
+
+// click: what a press that does not move does instead, if anything.
+function orbitGesture(start, pan, click = null) {
+  let last = start;
+  let moved = false;
+  return {
+    type: 'look',
+    move(pos) {
+      moved ||= Math.hypot(pos.x - start.x, pos.y - start.y) >= TAP_SLOP;
+      if (pan) view.pan(pos.x - last.x, pos.y - last.y);
+      else view.orbit(pos.x - last.x, pos.y - last.y);
+      last = pos;
+    },
+    end() {
+      if (click && !moved) click();
+    },
+    cancel() {}
+  };
+}
+
+function pinchGesture() {
+  const read = () => {
+    const [a, b] = [...pointers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  let last = read();
+  return {
+    type: 'pinch',
+    move() {
+      if (pointers.size < 2) return;
+      const now = read();
+      view.pan(now.x - last.x, now.y - last.y);
+      if (last.d > 0 && now.d > 0) view.zoomAt(last.d / now.d, now.x, now.y);
+      last = now;
+    },
+    end() {},
+    cancel() {}
+  };
+}
+
+// Dragging the selected drawing slides it across its own plane: over its face, or over the bed.
+// It stays on its object, so it still goes with the object when that moves. Its center snaps,
+// one direction at a time, to the lines through the middle of its face (or of the bed) and
+// through the centers of round edges and circles there; otherwise it moves in Snap steps.
+function sketchDragGesture(start, touch) {
+  const sketch = activeSketch();
+  const from = sketch && planeRaw(sketch.plane, start);
+  if (!from) return orbitGesture(start, false);
+  const c0 = G.sketchCenter(sketch);
+  const host = sketch.host != null && body(sketch.host);
+  // Beside the Revolve axis a drawing stays on its side of the axis and above the bed.
+  // (A shape with an outline of its own is measured by it, as its From axis field is.)
+  const own = sketch.axis ? G.outline2d(sketch.profile) : [];
+  const low = sketch.axis ? G.box2d(own.length ? own : G.rimOf(sketch)).slice(0, 2).map((value) => -Math.max(0, value)) : [-Infinity, -Infinity];
+  let centers = [];
+  if (host) {
+    const face = G.faceAt(meshOf(host), sketch.plane, c0);
+    if (face >= 0) centers = faceCenters({ plane: sketch.plane, host: host.id, face }, sketch.id);
+  } else if (Math.abs(sketch.plane.n[2]) > 0.999 && Math.abs(sketch.plane.o[2]) < 1e-6) {
+    centers = [G.toPlane(sketch.plane, [0, 0, 0])]; // the middle of the bed
+  }
+  const reach = (touch ? 16 : 10) * view.wpp(V(G.fromPlane(sketch.plane, ...c0)));
+  let offset = [0, 0];
+  let locked = [false, false];
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setKnobDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      const raw = [to[0] - from[0], to[1] - from[1]];
+      locked = [false, false];
+      offset = [0, 1].map((i) => {
+        const want = c0[i] + raw[i];
+        const near = centers.map((p) => p[i]).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+        if (near != null && Math.abs(near - want) <= reach) {
+          locked[i] = true;
+          return near - c0[i];
+        }
+        return Math.max(low[i], G.snapTo(raw[i], state.snap));
+      });
+      setKnobDraft(shiftedSketch(sketch, offset));
+      view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
+      updateHandles();
+      const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
+      setLabel(`${U.len(offset[0])}, ${U.length(offset[1])}${note}`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      if (offset[0] || offset[1]) moveSketch(sketch.id, offset);
+      else refresh();
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  };
+}
+
+// Dragging the shape in focus within a combined drawing slides that shape alone, in Snap steps;
+// the drawing is worked out again when it is let go.
+function partDragGesture(sketch, i, start) {
+  const from = planeRaw(sketch.plane, start);
+  if (!from) return orbitGesture(start, false);
+  const f = sketch.profile.parts[i].profile;
+  // Beside the Revolve axis a shape stays on its side of the axis and above the bed.
+  const low = sketch.axis ? G.box2d(G.outline2d(f)).slice(0, 2).map((value) => -Math.max(0, value)) : [-Infinity, -Infinity];
+  let offset = [0, 0];
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setKnobDraft(null);
+    view.setDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      offset = [0, 1].map((c) => Math.max(low[c], G.snapTo(to[c] - from[c], state.snap)));
+      const moved = G.movedProfile(f, offset);
+      view.setDraft({ plane: sketch.plane, profile: moved });
+      setKnobDraft(withProfile(sketch, i, moved));
+      updateHandles();
+      setLabel(`${U.len(offset[0])}, ${U.length(offset[1])}`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      if (offset[0] || offset[1]) slideProfile(sketch.id, i, offset);
+      else updateHandles();
+    },
+    cancel() {
+      stop();
+      updateHandles();
+    }
+  };
+}
+
+// Dragging a selected object slides it over the bed.
+function bodyDragGesture(hit) {
+  const ids = selectedIds().slice();
+  const from = hit.point.clone();
+  let dx = 0;
+  let dy = 0;
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = view.planePoint(pos.x, pos.y, from, AXES.z);
+      if (!to || to.distanceTo(view.camera.position) > view.cam.dist * 25) return;
+      at = pos;
+      dx = G.snapTo(to.x - from.x, state.snap);
+      dy = G.snapTo(to.y - from.y, state.snap);
+      showPreview(ids, translation(dx, dy, 0));
+      updateHandles();
+      setLabel(`${U.len(dx)}, ${U.length(dy)}`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      transformBodies(ids, translation(dx, dy, 0));
+    },
+    cancel() {
+      stop();
+      endPreview();
+    }
+  };
+}
+
+function moveGesture(handle, start) {
+  const ids = selectedIds().slice();
+  const origin = handle.origin.clone();
+  const dir = handle.dir;
+  const from = axisParam(view.ray(start.x, start.y), origin, dir);
+  let d = 0;
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, dir);
+      if (now == null) return;
+      d = G.snapTo(now - from, state.snap);
+      showPreview(ids, translation(dir.x * d, dir.y * d, dir.z * d));
+      updateHandles();
+      setLabel(`${U.length(d)}`);
+    },
+    end() {
+      stop();
+      transformBodies(ids, translation(dir.x * d, dir.y * d, dir.z * d));
+    },
+    cancel() {
+      stop();
+      endPreview();
+    }
+  };
+}
+
+// A turn dragged on the model goes in whole degrees, or in 5° steps while Shift is held, and
+// catches on every 45° (0°, 45°, 90°, 180° and so on) from 6° away.
+const TURN_KEY = 45;
+const TURN_CATCH = 6;
+function turnStep(raw, coarse) {
+  const key = Math.round(raw / TURN_KEY) * TURN_KEY;
+  return Math.abs(raw - key) <= TURN_CATCH ? key : G.snapTo(raw, coarse ? 5 : 1);
+}
+
+function rotateGesture(handle, start) {
+  const ids = selectedIds().slice();
+  const center = handle.origin.clone();
+  const axis = handle.dir;
+  const middle = view.toScreen(center);
+  // A turn about an axis pointing at the viewer looks counterclockwise on screen.
+  const facing = new THREE.Vector3().subVectors(view.camera.position, center).dot(axis) >= 0 ? 1 : -1;
+  let previous = Math.atan2(middle.y - start.y, start.x - middle.x);
+  let swept = 0;
+  let angle = 0;
+  let coarse = false;
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  const show = () => {
+    angle = turnStep((swept * facing * 180) / Math.PI, coarse);
+    showPreview(ids, turnAbout(center, axis, angle));
+    setLabel(`${G.fmt(angle)}°`);
+  };
+  return {
+    type: 'handle',
+    move(pos, event) {
+      const now = Math.atan2(middle.y - pos.y, pos.x - middle.x);
+      swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
+      previous = now;
+      coarse = Boolean(event && event.shiftKey);
+      show();
+    },
+    // Pressing or letting go of Shift mid-turn changes the step at once.
+    shiftKey(held) {
+      coarse = held;
+      show();
+    },
+    end() {
+      stop();
+      transformBodies(ids, turnAbout(center, axis, angle));
+    },
+    cancel() {
+      stop();
+      endPreview();
+    }
+  };
+}
+
+// The orange arrow: pull a face or a drawing, or round the selected edges.
+function opGesture(handle, start) {
+  const live = beginLive();
+  if (!live) return idleGesture();
+  const before = live.steps.value;
+  const rounding = state.sel.type === 'edges';
+  const stepSize = rounding && state.snap ? Math.min(state.snap, 0.5) : state.snap;
+  const from = axisParam(view.ray(start.x, start.y), handle.base, handle.dir);
+  let value = before;
+  handles.setActive('op');
+  return {
+    type: 'handle',
+    move(pos) {
+      if (state.live !== live) return;
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), handle.base, handle.dir);
+      if (now == null) return;
+      let next = G.snapTo(before + now - from, stepSize);
+      if (rounding) next = Math.max(0, next);
+      if (next === value) return;
+      value = next;
+      const stop = pullStop(live, next);
+      setLabel(stopText(stop, live, value), null, stop.thin);
+      liveSet(live, value, true);
+    },
+    end() {
+      handles.setActive(null);
+      if (state.live !== live) return setLabel(null);
+      liveCommit().then(() => setLabel(null));
+    },
+    cancel() {
+      handles.setActive(null);
+      setLabel(null);
+      if (state.live !== live) return;
+      liveSet(live, before);
+      liveCommit();
+    }
+  };
+}
+
+// A press becomes a drag only once it moves, so a tap on a handle still reaches the face or edge
+// under it.
+function startGesture(pos, event) {
+  const touch = event.pointerType !== 'mouse'; // a finger or a pen: wider reach than a mouse pointer
+  view.setHover(null);
+  hoverKey = '';
+  // With Pencil only, a finger never draws: its drag turns the view and its tap only selects.
+  if (pencilOnly && event.pointerType === 'touch') return { type: 'pending', start: pos, touch, shift: false, finger: true };
+  if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
+  const selecting = state.tool === 'select';
+  const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
+  const handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
+  const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
+  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+}
+
+// A press that has started to move: drag the handle under it, slide the selected object, or look
+// around.
+function promote(pending) {
+  if (pending.finger) return orbitGesture(pending.start, false);
+  if (pending.rulerEnd) return rulerEndGesture(pending);
+  if (pending.sectionFrame) return sectionDragGesture(pending.sectionFrame, pending.start);
+  const handle = pending.handle;
+  if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
+  if (handle && handle.id === 'dome-top') return domeTopGesture();
+  if (handle && handle.id === 'scale') return cornerGesture(handle);
+  if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
+  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
+  // While a cut is set up, a drag draws or moves its line, or else looks around.
+  if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
+  // With the Ruler, a drag from the model draws the measurement.
+  if (state.tool === 'ruler' && !pending.shift) {
+    const ruler = rulerDragGesture(pending);
+    if (ruler) return ruler;
+  }
+  // With the Freehand tool, and beside the Revolve axis, a drag draws a section of the outline.
+  const tool = drawTool();
+  if ((tool === 'free' || tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if (tool === 'poly' && !pending.shift) {
+    const side = polySideAt(pending.start, pending.touch);
+    if (side >= 0) return bendGesture(side);
+  }
+  if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
+    const hit = view.pick(pending.start.x, pending.start.y);
+    if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit);
+    // The ball where the arrows meet slides the selection too, where no part of it is under the
+    // ball: in the hole of a ring, or between several objects.
+    if (pending.pivot) return bodyDragGesture({ point: centerOf(state.sel.ids) });
+  }
+  if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
+    const k = state.sel.part != null ? sketchOf(state.sel.id) : null;
+    if (k && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start);
+    const hit = view.pickSketch(pending.start.x, pending.start.y);
+    if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
+  }
+  return orbitGesture(pending.start, pending.shift);
+}
+
+// The section's frame, where a press near it grabs it: { point } on the frame, or null. A tool
+// that draws keeps its presses. While a cut is set up, its own grip and line come first.
+function sectionFrameAt(pos, touch) {
+  if (!state.section || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
+  return view.pickSectionFrame(pos.x, pos.y, touch ? 24 : 10);
+}
+
+// Dragging the grip of a cut across an axis slides the cut along it, within the object.
+function cutPlaneGesture(handle, start) {
+  const c = state.cut;
+  const at0 = c.at;
+  const origin = handle.origin.clone();
+  const from = axisParam(view.ray(start.x, start.y), origin, handle.dir);
+  handles.setActive(handle.id);
+  const stop = () => {
+    handles.setActive(null);
+    setLabel(null);
+  };
+  return {
+    type: 'handle',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, handle.dir);
+      const b = cutTarget();
+      if (now == null || !b || state.cut !== c) return;
+      const box = meshOf(b).bbox;
+      c.at = Math.max(box[c.axis], Math.min(box[c.axis + 3], G.snapTo(at0 + now - from, state.snap)));
+      showCut();
+      cutSync();
+      updateHandles();
+      setLabel(`${'XYZ'[c.axis]} ${U.length(c.at)}`, () => ({ x: pos.x, y: pos.y - 40 }));
+    },
+    end: stop,
+    // A drag given up (a second finger, say) puts the cut back where it was.
+    cancel() {
+      stop();
+      if (state.cut !== c || c.at === at0) return;
+      c.at = at0;
+      showCut();
+      cutSync();
+      updateHandles();
+    }
+  };
+}
+
+// Dragging the section's frame slides the cut along its axis, within the model.
+function sectionDragGesture(grab, start) {
+  const { axis } = state.section;
+  const at0 = state.section.at;
+  const dir = [AXES.x, AXES.y, AXES.z][axis];
+  const from = axisParam(view.ray(start.x, start.y), grab.point, dir);
+  view.holdSectionFrame(true);
+  cursor('dragging');
+  const stop = () => {
+    view.holdSectionFrame(false);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), grab.point, dir);
+      if (now == null || !state.section) return;
+      const box = modelBox();
+      if (!box) return;
+      const at = Math.max(box[axis], Math.min(box[axis + 3], G.snapTo(at0 + now - from, 0.5)));
+      if (at !== state.section.at) {
+        state.section.at = at;
+        syncSection();
+      }
+      setLabel(`${'XYZ'[axis]} ${U.length(at)}`, () => ({ x: pos.x, y: pos.y - 40 }));
+    },
+    end: stop,
+    cancel() {
+      stop();
+      if (!state.section || state.section.axis !== axis || state.section.at === at0) return;
+      state.section.at = at0;
+      syncSection();
+    }
+  };
+}
+
+export function cancelGesture() {
+  if (gesture && gesture.cancel) gesture.cancel();
+  gesture = null;
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  canvas.dataset.pointerFocus = '';
+  if (!state.ready) return;
+  // A pen draws alone: a palm resting on the screen neither joins it as a pinch nor draws before it.
+  const pen = (id) => pointerKinds.get(id) === 'pen';
+  if (event.pointerType === 'touch' && [...pointers.keys()].some(pen)) return;
+  if (event.pointerType === 'pen' && pointers.size) {
+    cancelGesture();
+    pointers.clear();
+  }
+  pointerKinds.set(event.pointerId, event.pointerType);
+  if (event.pointerType === 'pen' && !penSeen) {
+    setPenSeen(true);
+    store(PEN_SEEN_KEY, true);
+  }
+  // Capture keeps a drag alive outside the canvas. It can be refused (a pointer that is already
+  // gone), and the drag then simply ends at the canvas edge.
+  try { canvas.setPointerCapture(event.pointerId); } catch { /* not captured */ }
+  const pos = local(event);
+  pointers.set(event.pointerId, pos);
+  if (pointers.size === 2) {
+    cancelGesture();
+    gesture = pinchGesture();
+  } else if (pointers.size === 1) {
+    // A right-click takes back the last section of the outline being drawn, or lets go of a
+    // measurement not yet finished and puts the Measurement tool down; a right drag pans, as always.
+    const back = event.button !== 2 ? null : state.poly ? polyBack : state.tool === 'ruler' && state.ruler ? () => setTool('select') : null;
+    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back) : startGesture(pos, event);
+  }
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!pointers.has(event.pointerId)) {
+    if (event.pointerType === 'mouse') hover(local(event));
+    return;
+  }
+  const pos = local(event);
+  pointers.set(event.pointerId, pos);
+  if (!gesture) return;
+  if (gesture.type === 'pinch') return void gesture.move();
+  if (pointers.size > 1) return;
+  if (gesture.type === 'pending') {
+    if (Math.hypot(pos.x - gesture.start.x, pos.y - gesture.start.y) < (gesture.touch ? 9 : 5)) return;
+    gesture = promote(gesture);
+  }
+  gesture.move(pos, event);
+});
+
+function release(event, cancelled) {
+  pointerKinds.delete(event.pointerId);
+  if (!pointers.delete(event.pointerId)) return;
+  if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  if (!gesture) return;
+  if (gesture.type === 'pinch' || cancelled) {
+    cancelGesture();
+    // A finger still down after a pinch must not start dragging things.
+    if (pointers.size) gesture = idleGesture();
+    return;
+  }
+  if (pointers.size) return;
+  const done = gesture;
+  gesture = null;
+  if (done.type === 'pending') tap(done.start, done.touch, done.shift, done.finger);
+  else done.end();
+}
+canvas.addEventListener('pointerup', (event) => release(event, false));
+canvas.addEventListener('pointercancel', (event) => release(event, true));
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+canvas.addEventListener('blur', () => delete canvas.dataset.pointerFocus);
+// The mark under the pointer goes when the pointer leaves the model for a panel, and a change to
+// the model must not bring it back where the pointer last was.
+canvas.addEventListener('pointerleave', () => {
+  if (hoverFrame) cancelAnimationFrame(hoverFrame);
+  hoverFrame = 0;
+  hoverPos = null;
+  if (hoverKey) view.setHover(null);
+  hoverKey = '';
+  if (!gesture) view.holdSectionFrame(false);
+  // Nor does the side to the next corner follow the pointer off the model, to the Revolve button.
+  polyDraft(null);
+});
+// The browser counts the end of a stroke as a click, so a tap soon after one is not a double-click.
+canvas.addEventListener('dblclick', () => {
+  if (performance.now() - strokeEnded > 800) polyClose();
+});
+
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  if (!state.ready) return;
+  const pos = local(event);
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+  view.zoomAt(Math.exp(delta * (event.ctrlKey ? 0.01 : 0.0015)), pos.x, pos.y);
+}, { passive: false });
+
+// Trackpad pinch in Safari.
+let pinchScale = 1;
+canvas.addEventListener('gesturestart', (event) => { event.preventDefault(); pinchScale = event.scale || 1; });
+canvas.addEventListener('gesturechange', (event) => {
+  event.preventDefault();
+  if (pointers.size || !event.scale) return;
+  view.zoomAt(pinchScale / event.scale, view.size.w / 2, view.size.h / 2);
+  pinchScale = event.scale;
+});
+
+// Mouse only: show what a click would select.
+export let hoverKey = ''; // what the mark shows; a face or edge by its shape's key, which changes with the shape
+export const setHoverKey = (value) => (hoverKey = value); // hoverKey is set from another part of the app
+export let hoverPos = null;
+let hoverFrame = 0;
+export function hover(pos) {
+  hoverPos = pos;
+  if (!hoverFrame) hoverFrame = requestAnimationFrame(showHover);
+}
+function showHover() {
+  hoverFrame = 0;
+  if (!state.ready || gesture || !hoverPos) return;
+  // A moved object is still drawn where it was dropped until the kernel has moved it, but its faces
+  // and edges are still where they were: a mark would show a ghost of it there.
+  if (state.previewM) {
+    if (hoverKey) view.setHover(null);
+    hoverKey = '';
+    return;
+  }
+  const { x, y } = hoverPos;
+  let key = '';
+  let mark = null;
+  let shape = '';
+  const overRuler = (state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut;
+  const overFrame = !(overRuler && rulerEndAt(hoverPos, false)) && !(state.tool === 'select' && handles.pick(x, y, false)) && Boolean(sectionFrameAt(hoverPos, false));
+  view.holdSectionFrame(overFrame);
+  if (overFrame) {
+    shape = 'grab';
+    if (rulerShown) rulerHover(null);
+  } else if (overRuler && rulerEndAt(hoverPos, false)) {
+    shape = 'grab';
+    if (rulerShown) rulerHover(null);
+  } else if (overRuler && rulerAt(hoverPos, false)) {
+    shape = 'pointer';
+    if (rulerShown) rulerHover(null);
+  } else if (state.tool === 'select') {
+    if (handles.pick(x, y, false)) shape = 'grab';
+    else {
+      const target = targetAt(x, y, false, state.multi);
+      if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
+      else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
+      else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
+      if (!['none', 'locked', 'mesh'].includes(target.type)) shape = 'pointer';
+      // The selected drawing can be dragged across its plane.
+      if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
+      // A line to cut along is drawn on the selected face.
+      const face = cutFace();
+      if (face && target.type === 'face' && target.id === face.bodyId && target.hit.face === face.face) shape = 'draw';
+    }
+  } else if (state.poly) {
+    polyDraft(polyPoint(state.poly, hoverPos));
+    shape = 'draw';
+  } else if (state.tool === 'ruler') {
+    rulerHover(hoverPos);
+    shape = 'draw';
+  } else if (PICK_TOOLS.includes(state.tool)) {
+    const hit = view.pick(x, y);
+    if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
+  } else shape = 'draw';
+  cursor(shape);
+  if (key !== hoverKey) {
+    hoverKey = key;
+    view.setHover(mark);
+  }
+}

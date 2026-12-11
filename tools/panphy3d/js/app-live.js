@@ -1,0 +1,332 @@
+/* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing. One of the
+   app's parts, which run in the order js/app.js lists. */
+import './app-sizes.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211h';
+import {
+  body, bodyIn, kernel, meshOf, newId, nextColor, nextName, payloads, sketchOf, state, thinnest, threaded,
+  toast, view, withBody
+} from './app-state.js?v=20261211h';
+import { busyAt, chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261211h';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261211h';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211h';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261211h';
+import { renderInspector } from './app-inspector.js?v=20261211h';
+import { updateChrome } from './app-chrome.js?v=20261211h';
+import { scheduleSave } from './app-files.js?v=20261211h';
+
+// ---------- Live operations: pull a face, round edges, pull a drawing ----------
+
+// Shapes the kernel has been slow to pull, round or pull a drawing onto: the next such operation
+// on them previews at once.
+export const slowShapes = new Set();
+
+export function beginLive() {
+  if (state.live?.finishing) return null;
+  if (state.live) return state.live;
+  if (pending) return null;
+  const s = state.sel;
+  let live;
+  if (s.type === 'face' && s.planar) {
+    // The two caps are the only flat faces of a solid-middle, point-out coil, or of a worm.
+    const prim = body(s.bodyId).prim;
+    const mesh = payloads.get(s.key);
+    const cap = prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(mesh, s.face);
+    live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
+  } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
+  else if (s.type === 'sketch') {
+    const sketch = sketchOf(s.id);
+    if (!sketch || sketch.axis) return null;
+    const hosted = sketch.host != null && body(sketch.host);
+    live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
+  } else return null;
+  live = { ...live, base: state.doc, at: null };
+  // A solid with spline surfaces is slow to cut, so its pulls preview from the first step, as do
+  // operations on a solid a slow step made.
+  const host = live.kind === 'extrude' ? (live.isNew ? null : body(live.bodyId)) : body(live.bodyId);
+  const hostMesh = host && meshOf(host);
+  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key)));
+  live.steps = createLiveSteps(liveHooks(live), { slow });
+  state.live = live;
+  return live;
+}
+
+function liveCall(live, value) {
+  const s = live.sel || state.sel;
+  if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
+  if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
+  if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
+  const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
+  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
+}
+
+function liveDoc(live, mesh) {
+  const base = live.base;
+  if (!mesh) {
+    // A drawing's taper or twist changed while it was pulled is kept when it goes back down to nothing.
+    const sketch = live.kind === 'extrude' && !base.sketches.includes(live.sketch) ? live.sketch : null;
+    return sketch ? { ...base, sketches: base.sketches.map((k) => (k.id === sketch.id ? sketch : k)) } : base;
+  }
+  if (live.kind !== 'extrude') {
+    const doc = withBody(base, live.bodyId, { key: mesh.key, prim: null });
+    // The drawings on a pulled face go with it.
+    const riders = live.kind === 'pull' && live.steps.value ? ridersOf(live) : [];
+    return riders.length ? withHosted(doc, live.bodyId, (k) => (riders.includes(k.id) ? slid(k, live.sel.n, live.steps.value) : k)) : doc;
+  }
+  const sketches = base.sketches.filter((k) => k.id !== live.sketch.id);
+  if (!live.isNew) return { ...withBody(base, live.bodyId, { key: mesh.key, prim: null }), sketches };
+  if (!live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
+  return { ...base, sketches, bodies: [...base.bodies, { id: live.bodyId, name: live.name, color: live.color, key: mesh.key, prim: null }] };
+}
+
+// The drawings that lie on the face a live pull moves, by id: found once for each face pulled.
+function ridersOf(live) {
+  if (live.ridersOn !== live.sel) {
+    const { key, face, n } = live.sel;
+    const mesh = payloads.get(key);
+    const rides = (k) => k.host === live.bodyId && G.vec.dot(k.plane.n, n) > 0.999 && sketchSpots(k).some((spot) => G.onFlatFace(mesh, face, spot, n));
+    Object.assign(live, { ridersOn: live.sel, riders: live.base.sketches.filter(rides).map((k) => k.id) });
+  }
+  return live.riders;
+}
+
+function liveLabel(live, value) {
+  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${U.length(value)}`;
+}
+
+// A rounding's preview is its outline on the solid as it was before the drag.
+function showLivePreview(live, first = false) {
+  const { target, thin } = noteStop(live, pullStop(live, live.steps.preview));
+  if (first) refresh();
+  else {
+    updateHandles();
+    renderInspector();
+  }
+  if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
+  // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
+  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null);
+  else if (live.kind === 'fillet') {
+    const s = state.sel;
+    live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
+    view.previewRound(live.bodyId, target > 0 ? G.roundOutline(live.frames, target, s.chamfer) : null);
+  } else if (live.kind === 'extrude') {
+    // A new solid takes its name and color now, so the preview shows the color it will have (liveDoc).
+    if (live.isNew && !live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
+    const color = live.isNew ? live.color : bodyIn(live.base, live.bodyId).color;
+    view.previewExtrude(live.sketch, target, color, live.isNew || target > 0);
+  }
+  if (label.text) setLabel(pullText(live, target), null, thin);
+}
+
+export function clearLivePreview() {
+  view.previewPull();
+  view.previewRound();
+  view.previewExtrude();
+}
+
+const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
+
+// A drag and a release can both need the same measurement. The mesh stays on the UI thread
+// for picking while the worker measures its copy, and only this face's gesture uses the answer.
+function measurePullWall(live) {
+  if (!live.wallReady) {
+    const { key, face, n } = live.sel;
+    const { positions, indices, faceGroups } = payloads.get(key);
+    const straightCap = live.cap && live.freeform;
+    live.wallReady = kernel.call('wallBehind', { key, mesh: { positions, indices, faceGroups }, face, n, straightCap }).then(({ wall, deepest, straight }) => {
+      live.wall = wall;
+      live.straight = straight;
+      // A cut just past the wall would leave material behind part of the face: no way through.
+      live.uneven = deepest - wall > THROUGH_PAST;
+      if (state.live === live && live.steps.preview < 0) showLivePreview(live);
+    });
+  }
+  return live.wallReady;
+}
+
+// Keep an expensive boolean off the pointer path. A cut or a pull into another feature
+// shows the swept outline, since part of that volume may already be outside or inside the body.
+// A threaded rod's end, a solid with spline surfaces, and a solid whose last pull step was slow
+// preview; anything else is built at each step (live.js keeps only the newest request).
+export function liveSet(live, value, dragging = false) {
+  const steps = live.steps;
+  if (dragging && previewable(live, value)) {
+    const first = steps.preview == null;
+    steps.drag(value);
+    showLivePreview(live, first);
+    // A measurement failure is reported on release, before any cut can run.
+    if (live.kind === 'pull' && value < 0 && !live.wallReady) measurePullWall(live).catch(() => {});
+    return;
+  }
+  // Held against a stop, a drag asks again and again for the same push.
+  if (live.kind === 'pull' && !steps.busy && steps.preview == null) {
+    const stop = noteStop(live, pullStop(live, value));
+    if (stop.target === steps.value) return;
+  }
+  steps.request(value);
+}
+
+// Shorten a straight extension all the way to its base. Beyond it, leave twice the nozzle
+// width at the far side. Round toward the face to stay clear of the wall.
+function pullFloor(live) {
+  if (live.kind !== 'pull' || !Number.isFinite(live.wall)) return -Infinity;
+  const safe = Math.max(0, live.wall - thinnest(), live.straight + 1e-4);
+  return -Math.floor(safe * 1000 + 1e-6) / 1000;
+}
+
+// A push as deep as the wall behind, or deeper, goes through it: it opens a hole the face's shape,
+// cut a little past the far side and no further. Deeper than the floor but short of that, it
+// stops at the floor. Where going through fails (nothing would be left), only the floor is offered.
+// Where the far side is not level with the face (live.uneven), no cut opens a hole: a push that
+// far stops at the floor and says so (blocked), and the kernel is never asked.
+const THROUGH_PAST = 0.1; // millimeters
+export function pullStop(live, value) {
+  const floor = pullFloor(live);
+  if (value >= floor) return { target: value, thin: false, through: false, blocked: false };
+  const deep = value <= -live.wall + 1e-6;
+  if (deep && live.uneven) return { target: floor, thin: true, through: false, blocked: true };
+  if (deep && !live.noThrough) return { target: -(live.wall + THROUGH_PAST), thin: false, through: true, blocked: false };
+  return { target: floor, thin: true, through: false, blocked: false };
+}
+
+// Keeps what a stop says on the live operation, for its label.
+function noteStop(live, stop) {
+  live.thin = stop.thin;
+  live.through = stop.through;
+  live.blocked = stop.blocked;
+  return stop;
+}
+
+const TOO_THIN = 'Too thin to print';
+const THROUGH = 'Through';
+const NO_THROUGH = 'Cannot go through here';
+export const stopText = (stop, live, value) => (stop.blocked ? NO_THROUGH : stop.thin ? TOO_THIN : stop.through ? THROUGH : liveLabel(live, value));
+const pullText = (live, value) => stopText(live, live, value);
+
+// What live.js asks of the app while a live operation's steps run.
+function liveHooks(live) {
+  const showLabel = (value) => {
+    if (label.text) setLabel(pullText(live, value), null, live.thin);
+  };
+  return {
+    async resolve(asked) {
+      if (live.kind !== 'pull') return asked;
+      if (asked < 0 && live.wall == null) await measurePullWall(live);
+      return noteStop(live, pullStop(live, asked)).target;
+    },
+    compute: (value) => kernel.call(...liveCall(live, value)),
+    apply(value, mesh) {
+      if (mesh) {
+        payloads.set(mesh.key, mesh);
+        if (live.steps.slow) slowShapes.add(mesh.key);
+      }
+      clearLivePreview();
+      state.doc = liveDoc(live, mesh);
+      tellReshaped(live.base, state.doc);
+      refresh();
+      collect();
+      showLabel(value);
+    },
+    same(value, had) {
+      if (had) {
+        clearLivePreview();
+        refresh();
+      }
+      showLabel(value);
+    },
+    discard(mesh) {
+      if (mesh) kernel.call('free', { keys: [mesh.key] }).catch(() => {});
+    },
+    fail(error, value, had) {
+      if (had) {
+        clearLivePreview();
+        refresh();
+      }
+      // Where going through fails, the push stops at the thinnest wall instead.
+      if (live.kind === 'pull' && live.through) {
+        Object.assign(live, { noThrough: true, through: false, thin: true, blocked: false });
+        if (label.text) setLabel(TOO_THIN, null, true);
+        else toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
+        return value;
+      }
+      const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
+      if (label.text && !live.finishing) setLabel(why, null, true);
+      else toast(`${why}.`);
+      renderInspector();
+      return undefined;
+    },
+    // A slow step says so, as a command does (run), and the label stays up while the drag keeps it busy.
+    busy() {
+      setBusyAt(null);
+      return slowNotice();
+    }
+  };
+}
+
+// Writes the live result into the history: one undo step, however often it is adjusted.
+function settle(live) {
+  if (live.steps.value === 0 && state.doc === live.base) {
+    if (live.at !== null) {
+      state.history.splice(live.at, 1);
+      state.at = live.at - 1;
+      live.at = null;
+    }
+  } else if (live.at === null) {
+    pushHistory(state.doc);
+    live.at = state.at;
+  } else {
+    state.history[live.at] = state.doc;
+  }
+  scheduleSave();
+}
+
+// A typed value: set and written into the history.
+export function setLive(value) {
+  // A typed value waits for the commands before it.
+  if (pending && (!state.live || state.live.finishing)) {
+    const sel = state.sel;
+    return chain.then(() => { if (state.sel === sel) setLive(value); });
+  }
+  const live = beginLive();
+  if (!live) return;
+  liveSet(live, value);
+  liveCommit().then(() => {
+    // A value held at a stop changes nothing, so the field is shown the value kept.
+    renderInspector();
+    if (live.blocked) toast(`${NO_THROUGH}: the solid behind this face is not the same depth all over.`);
+    else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
+  });
+}
+
+export async function liveCommit() {
+  const live = state.live;
+  if (!live) return;
+  if (live.finishing) return live.finishing;
+  live.steps.release();
+  const finish = async () => {
+    await live.steps.idle();
+    if (state.live !== live && !live.finishing) return;
+    settle(live);
+    updateChrome();
+  };
+  // Once released, an operation must finish before Undo, another edit, or export reads the body.
+  if (live.steps.busy) {
+    live.finishing = run(finish).finally(() => { live.finishing = null; });
+    return live.finishing;
+  }
+  return finish();
+}
+
+export function endLive() {
+  const live = state.live;
+  if (!live) return;
+  if (!live.finishing) {
+    live.steps.close();
+    clearLivePreview();
+    settle(live);
+  }
+  state.live = null;
+  if (live.steps.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
+  collect();
+}

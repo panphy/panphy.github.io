@@ -1,0 +1,368 @@
+/* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
+   in the order js/app.js lists. */
+import './app-files.js?v=20261211h';
+import { AXIS_COLORS } from './handles.js?v=20261211h';
+import { autosave, fontStore } from './files.js?v=20261211h';
+import { icon, shapeArt, picArt } from './icons.js?v=20261211h';
+import { createTips } from './tips.js?v=20261211h';
+import {
+  $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
+  canvas, h, kernel, modelBox, selectedIds, state, store, toast, view
+} from './app-state.js?v=20261211h';
+import { run, stopWork } from './app-kernel.js?v=20261211h';
+import { refresh, select } from './app-document.js?v=20261211h';
+import { updateHandles } from './app-knobs.js?v=20261211h';
+import { numpad } from './app-values.js?v=20261211h';
+import {
+  addSolid, addText, boolButton, copySelection, dropToBed, duplicate, lastWords, mirrorSelection, paste,
+  remove
+} from './app-commands.js?v=20261211h';
+import {
+  importFile, importPicture, nudge, openPickers, step, unsupported
+} from './app-import.js?v=20261211h';
+import { setTool } from './app-tools.js?v=20261211h';
+import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261211h';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261211h';
+import {
+  addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
+  drawSettingsPanel, drawTurnPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
+} from './app-panels.js?v=20261211h';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261211h';
+import {
+  buildCube, buildShapes, fitView, introHidden, scrollHints, setIntroHidden, updateChrome
+} from './app-chrome.js?v=20261211h';
+import {
+  exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
+} from './app-files.js?v=20261211h';
+
+// ---------- Wiring ----------
+
+const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
+  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
+  ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
+const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
+// Beside its rail tile, its middle level with the tile's, kept on the screen.
+function placeRailMenu(id) {
+  const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
+  const menu = $(id);
+  const top = tile.top + tile.height / 2 - menu.offsetHeight / 2;
+  menu.style.left = `${tile.right + 10}px`;
+  menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
+}
+
+// Returns whether a menu was open. keep: whether a menu stays open, given its element.
+export function closeMenus(keep = () => false) {
+  let was = false;
+  for (const [button, menu] of MENUS) {
+    if ($(menu).hidden || keep($(menu))) continue;
+    was = true;
+    if ($(menu).contains(document.activeElement)) $(button).focus({ preventScroll: true });
+    $(menu).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+  return was;
+}
+
+// The Align and Turn panels act on the selection again and again, so they stay open while objects
+// are picked on the model.
+const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid, .turn-axes'));
+
+function wireMenus() {
+  const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
+    'menu-settings': () => drawSettingsPanel(), 'menu-text': () => { $('text-words').value = lastWords; } };
+  for (const [button, menu] of MENUS) {
+    $(button).addEventListener('click', () => {
+      const open = $(menu).hidden;
+      closeMenus();
+      if (open && fill[menu]) fill[menu]();
+      $(menu).hidden = !open;
+      $(button).setAttribute('aria-expanded', String(open));
+      if (open && RAIL_MENUS[menu]) placeRailMenu(menu);
+      if (open && menu === 'menu-text') $('text-words').select();
+    });
+  }
+  // The Parts menu lies over the stage, beside its tile, since the rail scrolls and clips.
+  for (const [part, name] of PARTS) {
+    const choice = h('button', { type: 'button', role: 'menuitem', class: 'part', 'data-part': part, html: `${shapeArt(part)}<span class="part-name">${name}</span>` });
+    choice.addEventListener('click', () => {
+      closeMenus();
+      addSolid(part);
+    });
+    $('menu-parts').append(choice);
+  }
+  // The Text box: one line for the words, added with its button or Enter.
+  const words = h('input', { id: 'text-words', type: 'text', class: 'text-entry-input', 'aria-label': 'Words', maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const addWords = () => {
+    const text = words.value.trim();
+    if (!text) return;
+    closeMenus();
+    addText(text);
+  };
+  words.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') event.stopPropagation();
+    // Kept from the Text tile, which takes the focus back and would open the box again.
+    if (event.key === 'Enter') { event.preventDefault(); addWords(); }
+  });
+  const ok = h('button', { type: 'button', class: 'text-entry-ok', 'aria-label': 'Add text', title: 'Add text', html: icon('check') });
+  ok.addEventListener('click', addWords);
+  $('menu-text').append(words, ok);
+  // Each follows its tile as the rail scrolls or the window changes, and closes once the tile is out of sight.
+  const follow = () => {
+    for (const id of Object.keys(RAIL_MENUS)) {
+      if ($(id).hidden) continue;
+      const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
+      const list = $('shape-list').getBoundingClientRect();
+      if (tile.bottom < list.top || tile.top > list.bottom) closeMenus((menu) => menu.id !== id);
+      else placeRailMenu(id);
+    }
+  };
+  $('shape-list').addEventListener('scroll', follow, { passive: true });
+  window.addEventListener('resize', follow);
+  for (const el of document.querySelectorAll('.axis[class*="axis-"]')) el.style.color = AXIS_COLORS[el.className.match(/axis-([xyz])/)[1]];
+  for (const el of $('menu-mirror').querySelectorAll('[data-mirror]')) el.insertAdjacentHTML('afterbegin', picArt(`mirror${el.dataset.mirror.toUpperCase()}`));
+  $('menu-mirror').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-mirror]');
+    if (!item) return;
+    closeMenus();
+    mirrorSelection(item.dataset.mirror);
+  });
+  for (const button of $('draw-on').querySelectorAll('[data-on]')) button.addEventListener('click', () => setDrawOn(button.dataset.on));
+  // A press outside the menus closes them, but not one that only changes the view: a drag on the
+  // model (turning, panning, a pinch) or the view cube and its buttons. On the model a menu closes
+  // when the press ends where it began, a tap (Align and Turn stay open for picking objects).
+  document.addEventListener('pointerdown', (event) => {
+    const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
+    if (!inside('#numpad, #dims, #dists')) numpad.close();
+    if (inside('.menu-wrap, #menu-parts, #menu-text, #viewcube')) return;
+    if (event.target !== canvas) {
+      closeMenus();
+      return;
+    }
+    const [x, y] = [event.clientX, event.clientY];
+    const up = (end) => {
+      if (end.pointerId !== event.pointerId) return;
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      if (end.type === 'pointerup' && Math.hypot(end.clientX - x, end.clientY - y) < TAP_SLOP) closeMenus(actsOnSelection);
+    };
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  });
+  $('menu-file').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-file]');
+    if (!item) return;
+    closeMenus();
+    if (item.dataset.file === 'save') saveFile();
+    else $({ open: 'file-input', import: 'import-input', picture: 'picture-input' }[item.dataset.file]).click();
+  });
+  $('menu-export').addEventListener('click', (event) => {
+    const item = event.target.closest('[data-export]');
+    if (!item) return;
+    closeMenus();
+    exportModel(item.dataset.export);
+  });
+  $('font-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    fontChosen(file);
+  });
+  $('import-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) importFile(file);
+  });
+  $('picture-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) importPicture(file);
+  });
+  $('file-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) openFile(file);
+  });
+}
+
+function wireToolbar() {
+  $('btn-hide-intro').addEventListener('click', () => {
+    setIntroHidden(true);
+    store(INTRO_KEY, true);
+    updateChrome();
+    canvas.focus({ preventScroll: true });
+  });
+  $('btn-stop').addEventListener('click', stopWork);
+  $('btn-undo').addEventListener('click', () => step(-1));
+  $('btn-redo').addEventListener('click', () => step(1));
+  $('btn-multi').addEventListener('click', () => {
+    state.multi = !state.multi;
+    updateChrome();
+  });
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).addEventListener('click', () => boolButton(kind));
+  $('btn-duplicate').addEventListener('click', duplicate);
+  $('btn-group').addEventListener('click', () => groupButton());
+  $('btn-dome').addEventListener('click', domeButton);
+  $('btn-hollow').addEventListener('click', hollowButton);
+  $('btn-offset').addEventListener('click', offsetButton);
+  // Checked again a frame later too: the inspector column can still be settling when the size changes.
+  const refit = () => {
+    fitToolbar();
+    requestAnimationFrame(fitToolbar);
+  };
+  new ResizeObserver(refit).observe(document.querySelector('.stage'));
+  document.fonts.ready.then(refit);
+  refit();
+  $('btn-drop').addEventListener('click', dropToBed);
+  $('btn-delete').addEventListener('click', remove);
+  $('btn-new').addEventListener('click', newButton);
+  $('new-dialog').addEventListener('close', () => {
+    if ($('new-dialog').returnValue !== 'new') return;
+    if ($('new-skip').checked) store(NEW_WARN_KEY, true);
+    newModel();
+  });
+  $('btn-fit').addEventListener('click', fitView);
+  $('btn-ruler').addEventListener('click', () => setTool(state.tool === 'ruler' ? 'select' : 'ruler'));
+  // The button beside an outline beside the Revolve axis revolves it at once.
+  $('btn-revolve').addEventListener('click', () => polyClose(false, true));
+  $('btn-cut-go').addEventListener('click', applyCut);
+  $('btn-back').addEventListener('click', () => {
+    polyBack();
+    canvas.focus({ preventScroll: true });
+  });
+  $('btn-cut').addEventListener('click', toggleCut);
+  $('btn-section').addEventListener('click', () => setSection(state.section ? null : { axis: 1 }));
+  $('btn-overhang').addEventListener('click', () => {
+    state.overhangs = !state.overhangs;
+    refresh();
+    if (state.overhangs && !unsupported().marks.size) toast('Nothing overhangs: every face can be printed without support.');
+  });
+
+  // The inspector is a column on wide screens and slides over the model on tablets and narrow
+  // screens (the same query as in css/app.css).
+  const narrow = matchMedia(INSPECTOR_OVER);
+  const toggle = $('btn-show-inspector');
+  const shown = () => (narrow.matches ? document.body.classList.contains('show-inspector') : !document.body.classList.contains('hide-inspector'));
+  let kept = null;
+  try { kept = localStorage.getItem(INSPECTOR_KEY); } catch { /* the defaults */ }
+  const show = (on) => {
+    document.body.classList.toggle('show-inspector', on);
+    document.body.classList.toggle('hide-inspector', !on);
+  };
+  const remember = () => {
+    kept = shown() ? '1' : '0';
+    store(INSPECTOR_KEY, kept === '1');
+  };
+  const sync = () => {
+    toggle.setAttribute('aria-expanded', String(shown()));
+    toggle.setAttribute('aria-label', shown() ? 'Hide inspector' : 'Show inspector');
+    toggle.title = shown() ? 'Hide inspector' : 'Show inspector';
+  };
+  toggle.addEventListener('click', () => {
+    show(!shown());
+    remember();
+    sync();
+  });
+  $('btn-close-inspector').addEventListener('click', () => {
+    show(false);
+    remember();
+    sync();
+  });
+  // The kept choice holds as the screen turns between a column and a sliding inspector.
+  const apply = () => {
+    if (kept === '1' || kept === '0') show(kept === '1');
+    sync();
+  };
+  narrow.addEventListener('change', apply);
+  apply();
+}
+
+function wireKeys() {
+  for (const type of ['keydown', 'keyup']) {
+    window.addEventListener(type, (event) => {
+      if (event.key === 'Shift' && gesture && gesture.shiftKey) gesture.shiftKey(type === 'keydown');
+    });
+  }
+  window.addEventListener('keydown', (event) => {
+    if (numpad.keydown(event)) return void event.preventDefault();
+    // Escape closes an open menu and nothing more.
+    if (event.key === 'Escape' && closeMenus()) return void event.preventDefault();
+    // Keys typed into a field, a menu or the manual's dialog are not shortcuts.
+    const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"], dialog');
+    if (!state.ready || typing) return;
+    const command = event.ctrlKey || event.metaKey;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    let used = true;
+    if (command && key === 'z') step(event.shiftKey ? 1 : -1);
+    else if (command && key === 'y') step(1);
+    else if (command && key === 'd') duplicate();
+    else if (command && key === 'g') groupButton(event.shiftKey ? 'ungroup' : 'group');
+    else if (command && key === 'c' && selectedIds().length && !String(window.getSelection())) copySelection();
+    else if (command && key === 'v' && state.clipboard) paste();
+    else if (command) used = false;
+    else if (key === 'Escape') {
+      // A drag in progress is called off; the pointer that is still down then does nothing.
+      if (gesture && !['pending', 'idle', 'look', 'pinch'].includes(gesture.type)) {
+        cancelGesture();
+        setGesture(idleGesture());
+      } else if (state.tool !== 'select') setTool('select');
+      else if (state.cut) toggleCut(); // a cut being set up is put away
+      else select(NONE);
+    } else if (key === 'Enter' && state.poly) polyClose();
+    else if (key === 'Delete' || key === 'Backspace') {
+      if (state.poly) polyBack();
+      else remove();
+    } else if (key === 'f') fitView();
+    else if (key === 'ArrowLeft') nudge(-1, 0, 0);
+    else if (key === 'ArrowRight') nudge(1, 0, 0);
+    else if (key === 'ArrowUp') nudge(0, 1, 0);
+    else if (key === 'ArrowDown') nudge(0, -1, 0);
+    else if (key === 'PageUp') nudge(0, 0, 1);
+    else if (key === 'PageDown') nudge(0, 0, -1);
+    else used = false;
+    if (used) event.preventDefault();
+  });
+}
+
+export async function start() {
+  openPickers();
+  for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+  buildShapes();
+  scrollHints($('inspector-body'));
+  buildCube();
+  wireMenus();
+  wireToolbar();
+  wireKeys();
+  createTips();
+  window.addEventListener('panphy:theme-change', () => {
+    view.applyTheme();
+    updateHandles(); // the cut's grip takes the outline's color
+  });
+  refresh();
+  view.fit(null, false);
+  try {
+    await kernel.call('ping');
+  } catch {
+    $('loader').classList.add('is-error');
+    $('loader-part').textContent = '';
+    $('loader-text').textContent = 'The 3D engine could not be loaded. Check the internet connection and reload the page.';
+    return;
+  }
+  // The loader stays until the saved model is back, so nothing can be added under it.
+  for (const { name, data } of await fontStore.load()) await addFont(name, data);
+  const saved = await autosave.load();
+  if (saved) {
+    await run(async () => {
+      try {
+        await loadModel(saved, false);
+        state.history = [state.doc];
+        state.at = 0;
+        if (modelBox()) view.fit(modelBox(), false);
+        // Said, so the model is not taken for a sample: New model starts a blank one.
+        if (state.doc.bodies.length || state.doc.sketches.length) toast('Your model from last time is back. New model starts a blank one.');
+      } catch { /* an unreadable autosave is dropped */ }
+    });
+  }
+  state.ready = true;
+  $('loader').hidden = true;
+  refresh();
+  if (saved) restoreHistory();
+}

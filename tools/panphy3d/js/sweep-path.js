@@ -3,7 +3,7 @@
    fields of a solid made by one, a primitive of kind `sweep` that keeps what it was made from:
      p = { path: { profile }, section: 'round' | 'square' | { profile, wall? }, size?, open? }
    The geometry is alongPath in kernel-core.js. The app's own pieces come in through `app`, so this
-   file needs none of app.js. */
+   file needs none of the app's parts (app-*.js). */
 
 export const SWEEP_MESSAGES = {
   NO_SWEEP: 'A sweep follows one outline, with a section of one outline.',

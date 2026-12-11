@@ -1,0 +1,199 @@
+/* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
+   app's parts, which run in the order js/app.js lists. */
+import './app-document.js?v=20261211h';
+import { AXIS_COLORS } from './handles.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import {
+  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, sketchOf, state, view
+} from './app-state.js?v=20261211h';
+import { refresh, shownSketches } from './app-document.js?v=20261211h';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211h';
+import { cornerKnobs } from './app-sizes.js?v=20261211h';
+import { planeRaw } from './app-draw.js?v=20261211h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211h';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211h';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211h';
+
+// ---------- Handles ----------
+
+// The drawing being pulled: still in the document, or held by the live extrusion.
+export function activeSketch() {
+  if (state.sel.type !== 'sketch') return null;
+  if (state.live && state.live.kind === 'extrude') return state.live.sketch;
+  return sketchOf(state.sel.id) || null;
+}
+
+function opHandle(base, dir) {
+  const value = liveValue();
+  // Only its upper half and head grab it: a press at its foot reaches what it stands on, so a
+  // drawing can be dragged from its middle.
+  return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true, grip: 0.5 };
+}
+
+export function updateHandles() {
+  const s = state.sel;
+  const list = [];
+  if (state.ready && state.cut) {
+    // While a cut is set up only its line has handles: a knob at each end.
+    if (state.cut.line) cutEnds(state.cut.line).forEach((p, i) => list.push({ id: `cut-${'ab'[i]}`, kind: 'knob', origin: V(p), color: HANDLE_COLOR }));
+    // A cut across an axis has a grip on the corner of its outline nearest the viewer, to drag
+    // it along the axis.
+    if (state.cut.axis !== 'line' && cutCorners.length) list.push({ id: 'cut-plane', kind: 'slide', origins: cutCorners.map(V), dir: [AXES.x, AXES.y, AXES.z][state.cut.axis], color: guideColor() });
+  } else if (state.ready && state.tool === 'select') {
+    if (s.type === 'bodies') {
+      const center = centerOf(s.ids);
+      if (state.previewM) center.applyMatrix4(state.previewM);
+      for (const axis of ['x', 'y', 'z']) list.push({ id: `m${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
+      for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
+      list.push({ id: 'pivot', kind: 'pivot', origin: center });
+      list.push(...cornerKnobs(center));
+    } else if (s.type === 'face' && s.planar) {
+      // A dome rises from its top, which a knob at the arrow's foot moves about the face. Until the
+      // dome is settled the knob rides on its vertex.
+      const top = s.dome && domeTopOf(s);
+      list.push(opHandle(V(top || s.point), V(s.n)));
+      if (top) list.push({ id: 'dome-top', kind: 'knob', origin: V(top).addScaledVector(V(s.n), liveValue()), color: HANDLE_COLOR, hollow: true });
+    } else if (s.type === 'edges') {
+      list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
+    } else if (s.type === 'sketch') {
+      // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
+      const sketch = knobDraft || activeSketch();
+      if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      list.push(...sketchKnobs());
+    }
+  }
+  handles.set(list);
+}
+
+// ---------- Knobs on a drawing ----------
+
+// A selected drawing is reshaped by the knobs on its outline, and so is the shape in focus within
+// a combined drawing. Once it is being pulled into a solid its shape is settled.
+export let knobDraft = null; // the drawing as a knob being dragged would leave it, for where its knobs go
+export const setKnobDraft = (value) => (knobDraft = value); // knobDraft is set from another part of the app
+
+// What the knobs are on: the drawing, which of the drawings combined into it (or null), that
+// one's profile, and the box around what is scaled as a whole.
+function knobTarget() {
+  const s = state.sel;
+  if (s.type !== 'sketch' || liveValue() !== 0) return null;
+  const sketch = knobDraft || sketchOf(s.id);
+  if (!sketch) return null;
+  const part = sketch.profile.kind === 'combo' && s.part != null && sketch.profile.parts[s.part] ? s.part : null;
+  const profile = partProfile(sketch, part);
+  const rim = ['rect', 'circle', 'poly'].includes(profile.kind) ? [] : part == null ? G.rimOf(sketch) : G.outline2d(profile);
+  return { sketch, part, profile, box: rim.length ? G.box2d(rim) : null };
+}
+
+function sketchKnobs() {
+  const target = knobTarget();
+  if (!target) return [];
+  return G.profileKnobs(target.profile, target.box).map((knob) => ({ id: `k-${knob.id}`, kind: 'knob', origin: V(G.fromPlane(target.sketch.plane, ...knob.at)),
+    color: HANDLE_COLOR, radius: knob.side ? 2.75 : 3.75, hollow: Boolean(knob.side), crowd: true }));
+}
+
+// A drawing with a new profile for itself, or for one of the drawings combined into it.
+export function withProfile(sketch, part, profile) {
+  if (part == null) return { ...sketch, profile };
+  return { ...sketch, profile: { ...sketch.profile, parts: sketch.profile.parts.map((one, j) => (j === part ? { ...one, profile } : one)) } };
+}
+
+// Dragging a knob: a side or a corner of a rectangle moves, and the far side stays; a circle or
+// an ellipse grows about its center; a corner of a polygon moves, and a side bends into an arc;
+// any other drawing is scaled from its far corner. In Snap steps, and worked out again by the
+// kernel, where that is needed, when the knob is let go.
+export function knobGesture(handle) {
+  const target = knobTarget();
+  if (!target) return idleGesture();
+  const { sketch, part, profile: f, box } = target;
+  const id = handle.id.slice(2);
+  const scaled = id[0] === 'z';
+  // What the kernel draws (a wall, text, a combined drawing, the part beside the Revolve axis)
+  // cannot follow the knob, unless it is scaled whole: the new outline is drawn over it instead.
+  const over = part != null || (Boolean(sketch.shown) && !scaled);
+  let next = null; // the new profile, once the knob has changed it
+  let at = null;
+  handles.setActive(handle.id);
+  cursor('dragging');
+  const stop = () => {
+    knobDraft = null;
+    handles.setActive(null);
+    view.setDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  const size = (profile) => {
+    if (id[0] === 'b') {
+      const arc = G.arcOf(...sideOf(profile, Number(id.slice(1))), (profile.bulges || [])[Number(id.slice(1))]);
+      return arc ? `R ${U.length(arc.radius)}` : 'Straight';
+    }
+    if (id[0] === 'p') {
+      // The lengths of the two sides that meet at the corner.
+      const n = profile.pts.length;
+      const i = Number(id.slice(1));
+      return `${[(i + n - 1) % n, i].map((k) => U.len(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} ${U.unitName()}`;
+    }
+    return G.profileLabel(profile);
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = planeRaw(sketch.plane, pos);
+      if (!to) return;
+      at = pos;
+      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box });
+      const where = () => ({ x: at.x, y: at.y - 40 });
+      if (change && change.crossed) return setLabel('The outline would cross itself', where, true);
+      next = !change ? null : change.scale ? G.scaledProfile(f, change.scale.k, change.scale.about) : patched(f, change.patch);
+      let shown = withProfile(sketch, part, next || f);
+      if (change && change.scale && part == null) {
+        const { k, about } = change.scale;
+        const grown = ([u, v]) => [about[0] + (u - about[0]) * k, about[1] + (v - about[1]) * k];
+        if (sketch.shown) shown = { ...shown, shown: sketch.shown.map((area) => ({ outer: area.outer.map(grown), holes: area.holes.map((hole) => hole.map(grown)) })) };
+        setLabel(`${U.len((box[2] - box[0]) * k, 1)} × ${U.length((box[3] - box[1]) * k, 1)}`, where);
+      } else setLabel(size(next || f), where);
+      knobDraft = shown;
+      if (over) view.setDraft(next ? { plane: sketch.plane, profile: next } : null);
+      else view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? shown : k)), [sketch.id]);
+      updateHandles();
+    },
+    end() {
+      stop();
+      if (!next) return refresh();
+      // A polygon is kept counterclockwise, as it is when it is drawn.
+      const turned = next.kind === 'poly' && G.polygonArea(G.outline2d(next)) < 0 ? G.reversedLoop(next) : null;
+      // next is the whole profile: bulges it no longer has must be taken out, not kept.
+      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges }));
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  };
+}
+
+// The number shown beside what is being dragged.
+export const label = { text: null, where: null, error: false };
+export function setLabel(text, where, error = false) {
+  label.text = text;
+  label.where = where || null;
+  label.error = error;
+  view.invalidate();
+}
+view.onBeforeRender(() => {
+  const el = $('value-label');
+  let spot = null;
+  if (label.text) {
+    if (label.where) spot = label.where();
+    else {
+      const item = handles.items().find((it) => it.id === 'op') || handles.items()[0];
+      if (item) spot = handles.tip(item);
+    }
+  }
+  el.hidden = !spot;
+  if (!spot) return;
+  el.textContent = label.text;
+  el.classList.toggle('is-error', label.error);
+  el.style.transform = `translate(calc(${spot.x}px - 50%), calc(${spot.y}px - 50%))`;
+});

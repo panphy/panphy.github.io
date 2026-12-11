@@ -1,0 +1,244 @@
+/* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
+   parts, which run in the order js/app.js lists. */
+import './app-import.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as O from './objects.js?v=20261211h';
+import {
+  NONE, TOOL_TILES, body, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel, state, toast,
+  view
+} from './app-state.js?v=20261211h';
+import { refresh, select } from './app-document.js?v=20261211h';
+import { updateHandles } from './app-knobs.js?v=20261211h';
+import { partAt } from './app-values.js?v=20261211h';
+import { endLive } from './app-live.js?v=20261211h';
+import { landingSpot } from './app-commands.js?v=20261211h';
+import { MESH_TEXT } from './app-import.js?v=20261211h';
+import { polyTap, showUpright } from './app-draw.js?v=20261211h';
+import { hoverKey, setHoverKey } from './app-gestures.js?v=20261211h';
+import {
+  clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
+} from './app-ruler.js?v=20261211h';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211h';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211h';
+import { updateChrome } from './app-chrome.js?v=20261211h';
+import { closeMenus } from './app-wiring.js?v=20261211h';
+
+// ---------- Tools ----------
+
+export function setTool(tool, redraw = true) {
+  state.tool = tool;
+  if (tool !== 'ruler' && state.ruler) clearRuler();
+  if (tool !== 'select' && tool !== 'ruler') state.rulerSel = null;
+  if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
+  syncBoards();
+  state.poly = null;
+  view.setDraft(null);
+  view.setHover(null);
+  setHoverKey('');
+  if (redraw) {
+    updateHandles();
+    updateChrome();
+  }
+}
+
+// Where the Revolve board stands, if it should be up: [x, y] of its axis. It is up while the
+// Revolve tool is on, and while a drawing beside its axis is selected, so that the drawing can be
+// sized, combined with another and revolved where it was drawn. A new axis stands where a new
+// solid would land, but in front of everything on the bed, so nothing hides the board.
+function boardSpot() {
+  const k = selectedSketches().map(sketchOf).find((one) => one && one.axis);
+  if (k) return [k.plane.o[0], k.plane.o[1]];
+  if (state.tool !== 'revolve') return null;
+  if (state.revolve) return state.revolve.at;
+  const [x, y] = landingSpot();
+  const front = Math.min(y, ...O.shownBodies(state.doc).map((b) => meshOf(b).bbox[1] - 15));
+  return [x, Math.max(-state.doc.bed.d / 2, G.snapTo(front, 5))];
+}
+
+// Puts the upright boards up or away to match the tool and the selection. A board turns the view
+// to face it. Leaving it goes back to the view the model was seen from before; going from one
+// board to another keeps that view.
+export function syncBoards() {
+  const had = state.revolve || state.upright;
+  const back = had ? had.back : view.pose();
+  const at = boardSpot();
+  if (state.revolve && !(at && at[0] === state.revolve.at[0] && at[1] === state.revolve.at[1])) {
+    view.setBoard(null);
+    state.revolve = null;
+  }
+  showUpright(back);
+  if (at && !state.revolve) {
+    state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back };
+    view.faceOn(showBoard());
+  }
+  // The shape tool chosen on the board lasts only while the Revolve tool is on.
+  if (state.revolve && state.tool !== 'revolve') delete state.revolve.shape;
+  if (had && !state.revolve && !state.upright) view.look(back);
+}
+
+// The Revolve board, as wide as the bed and across the axis. Returns the box it fills.
+export function showBoard() {
+  const [x, y] = state.revolve.at;
+  const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
+  view.setBoard({ at: [x, y], half, height: half * 1.5 });
+  return [x - half, y, 0, x + half, y, half * 1.5];
+}
+
+// On the Revolve board the outline can be drawn with these tools too: the tool stays Revolve, and
+// state.revolve.shape is the one chosen. Freehand is left out, as Revolve itself draws that way.
+export const BOARD_SHAPES = ['rect', 'circle', 'ellipse', 'poly'];
+export const drawTool = () => (state.tool === 'revolve' && state.revolve && state.revolve.shape) || state.tool;
+export function setBoardShape(kind) {
+  const before = state.revolve.shape || null;
+  state.revolve.shape = before === kind ? null : kind;
+  // An outline of corners carries over between Polygon and Revolve's own way of drawing.
+  if ([before, state.revolve.shape].some((shape) => shape && shape !== 'poly')) {
+    state.poly = null;
+    view.setDraft(null);
+  }
+}
+
+// What a tap at (x, y) would select. With one object in focus its faces and edges come first.
+export function targetAt(x, y, touch, additive) {
+  const s = state.sel;
+  const hit = view.pick(x, y);
+  // A locked object is in the way of what lies behind it, but is not selected, nor is a drawing on it.
+  const locked = (id) => id != null && Boolean(body(id)?.locked);
+  const drawn = view.pickSketch(x, y);
+  const sketch = drawn && !locked(sketchOf(drawn.id)?.host) ? drawn : null;
+  if (hit && locked(hit.id) && !(sketch && sketch.distance < hit.distance - 0.1)) return { type: 'locked', id: hit.id };
+  const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
+  // With edges selected, Select several or Shift adds an edge of that object too, as a plain tap does.
+  // A mesh's faces and edges are its triangles: a tap on the selected mesh selects none of them.
+  if (focus != null && hit && hit.id === focus && body(focus)?.mesh && !(sketch && sketch.distance < hit.distance)) return { type: 'mesh', id: focus };
+  const edged = focus ?? (s.type === 'edges' ? s.bodyId : null);
+  const edge = edged != null && !body(edged)?.mesh && view.pickEdge(x, y, edged, touch ? 16 : 9);
+  if (edge) return { type: 'edge', id: edged, edge: edge.edge };
+  if (focus != null && hit && hit.id === focus && !(sketch && sketch.distance < hit.distance)) return { type: 'face', id: focus, hit };
+  // Added to selected objects, an object wins over a drawing on it, and the other way round.
+  if (additive && hit && s.type === 'bodies') return { type: 'body', id: hit.id };
+  if (additive && sketch && (s.type === 'sketch' || s.type === 'sketches')) return { type: 'sketch', id: sketch.id };
+  if (sketch && !(hit && hit.distance < sketch.distance - 0.1)) return { type: 'sketch', id: sketch.id };
+  if (hit) return { type: 'body', id: hit.id };
+  return NONE;
+}
+
+// The selection of the face of a body that a pick hit.
+// A face picked after another keeps its choice of Pull or Dome, unless dome says which.
+// A face that cannot be domed is pulled.
+function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
+  const point = hit.point.toArray();
+  return { type: 'face', bodyId: b.id, key: b.key, face: hit.face, planar: hit.planar, point, n: G.planeFrom(point, hit.normal.toArray()).n,
+    dome: Boolean(dome) && G.canDome(payloads.get(b.key), hit.face) };
+}
+
+export function tap(pos, touch, shift, finger = false) {
+  // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
+  if (finger && TOOL_TILES.includes(drawTool())) return undefined;
+  if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
+  // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
+  // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
+  const adding = state.tool === 'select' && (shift || state.multi);
+  if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut && !adding) {
+    if (rulerEndAt(pos, touch)) return undefined;
+    const r = rulerAt(pos, touch);
+    if (r) return void selectRuler(r.id);
+    if (state.rulerSel != null) {
+      state.rulerSel = null;
+      showRuler();
+      updateChrome();
+    }
+  }
+  if (state.tool === 'ruler') return finger ? undefined : rulerTap(pos, touch);
+  if (state.tool === 'pick-hollow') {
+    const ids = selectedIds();
+    const hit = view.pick(pos.x, pos.y);
+    setTool('select');
+    const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+    if (!b) return undefined;
+    select(faceSel(b, hit));
+    openHollowPad();
+    return undefined;
+  }
+  if (state.tool === 'pick-dome') {
+    const ids = selectedIds();
+    const hit = view.pick(pos.x, pos.y);
+    const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+    if (!b) {
+      setTool('select');
+      return undefined;
+    }
+    // A curved face leaves the tool on, for the next tap to choose a flat one.
+    if (!hit.planar) return void toast('Only a flat face can be domed. Tap a flat face.');
+    if (!G.canDome(payloads.get(b.key), hit.face)) return void toast('This outline cannot be domed. Tap another face.');
+    setTool('select');
+    select(faceSel(b, hit, true));
+    return undefined;
+  }
+  if (state.tool === 'pick-offset') {
+    const ids = selectedIds();
+    const hit = view.pick(pos.x, pos.y);
+    const b = hit && ids.length === 1 && hit.id === ids[0] ? body(hit.id) : null;
+    if (!b) {
+      setTool('select');
+      return undefined;
+    }
+    // A curved face leaves the tool on, for the next tap to choose a flat one.
+    if (!hit.planar) return void toast('Only a flat face can be offset. Tap a flat face.');
+    setTool('select');
+    select(faceSel(b, hit));
+    openOffsetPad();
+    return undefined;
+  }
+  if (state.tool !== 'select') return undefined;
+  const additive = shift || state.multi;
+  // A tap on a shape of the selected combined drawing brings that shape into focus, to be sized,
+  // moved or deleted alone; a tap on the shape in focus lets it go. A shape that is cut away is
+  // tapped where it was, though nothing of the drawing is left there.
+  const combined = !additive && state.sel.type === 'sketch' && liveValue() === 0 ? sketchOf(state.sel.id) : null;
+  const part = combined ? partAt(combined, pos) : null;
+  if (part != null) {
+    endLive();
+    state.sel = part === state.sel.part ? { type: 'sketch', id: combined.id } : { type: 'sketch', id: combined.id, part };
+    refresh();
+    return undefined;
+  }
+  const target = targetAt(pos.x, pos.y, touch, additive);
+  endLive();
+  const s = state.sel;
+  if (target.type === 'edge') {
+    const b = body(target.id);
+    const had = s.type === 'edges' && s.bodyId === b.id ? s.edges : [];
+    const edges = had.includes(target.edge) ? had.filter((e) => e !== target.edge) : [...had, target.edge];
+    state.sel = edges.length
+      ? { type: 'edges', bodyId: b.id, key: b.key, edges, chamfer: s.type === 'edges' && s.chamfer, frame: G.edgeFrame(meshOf(b), edges[edges.length - 1]) }
+      : { type: 'bodies', ids: [b.id] };
+  } else if (target.type === 'face') {
+    const b = body(target.id);
+    const same = s.type === 'face' && s.bodyId === b.id && s.face === target.hit.face;
+    state.sel = same ? { type: 'bodies', ids: [b.id] } : faceSel(b, target.hit);
+  } else if (target.type === 'body') {
+    if (additive) {
+      // With a face of an object selected, that object is one of those selected.
+      // A group joins the selection, or leaves it, as one.
+      const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
+      const next = O.toggled(state.doc, ids, target.id);
+      state.sel = next.length ? { type: 'bodies', ids: next } : NONE;
+    } else state.sel = { type: 'bodies', ids: O.tapped(state.doc, selectedIds(), target.id) }; // its group first, then the object alone
+  } else if (target.type === 'sketch') {
+    // With Select several on, or Shift, a tap adds a drawing to those selected, or takes it out.
+    const had = selectedSketches();
+    state.sel = sketchSel(!additive ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
+  } else if (target.type === 'mesh') {
+    toast(`${body(target.id).name} ${MESH_TEXT}`);
+  } else if (target.type === 'locked') {
+    if (!additive) state.sel = NONE;
+    toast(`${body(target.id).name} is locked. Unlock it in the Objects list to change it.`);
+  } else if (!shift) {
+    // A tap on empty space selects nothing, with Select several on too, and closes any open menu.
+    state.sel = NONE;
+    closeMenus();
+  }
+  refresh();
+  return undefined;
+}
