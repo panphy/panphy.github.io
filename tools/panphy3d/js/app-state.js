@@ -1,25 +1,26 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211n';
-import { createHandles } from './handles.js?v=20261211n';
-import { createKernelClient } from './kernel.js?v=20261211n';
-import { STL_LIMIT } from './kernel-core.js?v=20261211n';
-import * as G from './geom.js?v=20261211n';
-import * as O from './objects.js?v=20261211n';
-import * as U from './units.js?v=20261211n';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211n';
-import { failText } from './app-kernel.js?v=20261211n';
-import { numpad } from './app-values.js?v=20261211n';
+import { createView } from './view.js?v=20261211o';
+import { createHandles } from './handles.js?v=20261211o';
+import { createKernelClient } from './kernel.js?v=20261211o';
+import { STL_LIMIT } from './kernel-core.js?v=20261211o';
+import * as G from './geom.js?v=20261211o';
+import * as O from './objects.js?v=20261211o';
+import * as U from './units.js?v=20261211o';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211o';
+import { failText } from './app-kernel.js?v=20261211o';
+import { numpad } from './app-values.js?v=20261211o';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // Body colors. None is close to the orange that marks what is selected.
 export const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '#81C784', '#F06292', '#A9B2C3'];
-// The common solids, then Text, then the Parts menu. Cylinder, Cone, Prism and Pyramid all have a
-// Top diameter: a pyramid is a prism with a top of 0.
-export const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
+// The common solids, then Text, then the Parts menu. Each solid with flat sides is followed by
+// the round one it becomes with ever more sides: Prism then Cylinder, Pyramid then Cone. All four
+// have a Top diameter: a pyramid is a prism with a top of 0, and a cone a cylinder with one.
+export const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['prism', 'Prism'], ['cylinder', 'Cylinder'], ['pyramid', 'Pyramid'], ['cone', 'Cone'], ['torus', 'Torus'],
   ['text', 'Text'], ['parts', 'Parts']];
 export const FAMILY_STARTS = ['text', 'parts']; // a small gap above each
 // The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle, and
