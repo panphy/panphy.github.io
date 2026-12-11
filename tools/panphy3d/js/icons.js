@@ -27,6 +27,7 @@ const ICONS = {
   guide: '<path d="M4 5.5c2.7-1.3 5.4-1.3 8 0v14c-2.6-1.3-5.3-1.3-8 0zM20 5.5c-2.7-1.3-5.4-1.3-8 0v14c2.6-1.3 5.3-1.3 8 0z"/>',
   export: '<path d="M12 3.5v11M7.5 10L12 14.5 16.5 10"/><path d="M4.5 15.5v2.5a2 2 0 002 2h11a2 2 0 002-2v-2.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chevron: '<path d="M6 9.5l6 6 6-6"/>',
   backspace: '<path d="M9 5.5h10a2 2 0 012 2v9a2 2 0 01-2 2H9L3 12z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   mirror: '<path d="M12 3v18" stroke-dasharray="2 2.2"/><path d="M9 6.5L3.5 18H9z"/><path d="M15 6.5l5.5 11.5H15z"/>',
@@ -307,32 +308,18 @@ function loftArt() {
     { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
-// Face to face: a gray block stays; a blue bar, the face chosen on it in orange (as the app marks
-// the face tapped), goes from lying on the bed beside it to where the choice puts it on the
-// block's top. The bar is 1.3 long, 0.8 wide and 0.45 thick; the block's top is at 0.7.
+// Face to face: a gray block stays; a blue bar stands on its end on the block's top, the face set
+// down in orange (as the app marks the face tapped), its rim showing round the bar's foot. The
+// bar is 1.3 tall and 0.8 × 0.45 across; the block's top is at 0.7.
 const MATE = { x: [1.2, 3], y: [0, 1.6], top: 0.7, L: 1.3, W: 0.8, T: 0.45 };
 function mateArt(kind) {
   const { top, L, W, T } = MATE;
   const block = cuboid(...MATE.x, ...MATE.y, 0, top, 'g');
-  const after = { cls: 'm-after', style: '' };
-  const skin = 0.04;
-  const rim = 0.13; // how far the orange of a face set down shows round the bar's foot
-  // Lying on the bed to the left, its chosen end toward the block.
-  const before = { cls: 'm-before', style: '' };
-  const lying = [cuboid(-0.4, 0.9 - skin, 0.4, 1.2, 0, T, 'a', before), cuboid(0.9 - skin, 0.9, 0.4, 1.2, 0, T, 'p', before)];
+  const rim = 0.13;
   const cx = 2.1, cy = 0.8;
-  const stand = (x0, x1, y0, y1, cap) => cap === 'top'
-    ? [cuboid(x0, x1, y0, y1, top, top + L - skin, 'a', after), cuboid(x0, x1, y0, y1, top + L - skin, top + L, 'p', after)]
-    : [cuboid(x0 - rim, x1 + rim, y0 - rim, y1 + rim, top - 0.001, top + 0.02, 'p', after), cuboid(x0, x1, y0, y1, top + 0.02, top + L, 'a', after)];
-  if (kind === 'facing') return picture([block, ...lying, ...stand(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, 'bottom')]);
-  if (kind === 'same') return picture([block, ...lying, ...stand(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, 'top')]);
-  if (kind === 'square') {
-    return picture([block, ...lying,
-      cuboid(cx - L / 2, cx + L / 2 - skin, cy - W / 2, cy + W / 2, top, top + T, 'a', after),
-      cuboid(cx + L / 2 - skin, cx + L / 2, cy - W / 2, cy + W / 2, top, top + T, 'p', after)]);
-  }
-  // Center: the bar standing on its end, slid across to the middle of the top, or let straight
-  // down where it is; a dashed outline shows where it was and an arrow the way it went.
+  const after = { cls: 'm-after', style: '' };
+  // Center: the bar slid across to the middle of the top, or let straight down where it is; a
+  // dashed outline shows where it was and an arrow the way it went.
   const standing = (x0, y0, motion) => [cuboid(x0, x0 + T, y0, y0 + W, top + 0.02, top + L, 'a', motion), cuboid(x0 - rim, x0 + T + rim, y0 - rim, y0 + W + rim, top - 0.001, top + 0.02, 'p', motion)];
   const outline = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]];
   // An arrow from a to b, its head a flat triangle whose width lies along side.
@@ -375,9 +362,6 @@ function mateArt(kind) {
 
 const PIC_ART = {
   loft: loftArt,
-  mateFacing: () => mateArt('facing'),
-  mateSame: () => mateArt('same'),
-  mateSquare: () => mateArt('square'),
   mateLined: () => mateArt('lined'),
   mateKept: () => mateArt('kept'),
   mateSpin: () => mateArt('spin'),

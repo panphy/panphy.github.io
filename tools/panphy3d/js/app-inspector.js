@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211zd';
-import { AXIS_COLORS } from './handles.js?v=20261211zd';
-import * as G from './geom.js?v=20261211zd';
-import { chosenOf } from './sweep-path.js?v=20261211zd';
-import * as O from './objects.js?v=20261211zd';
-import * as U from './units.js?v=20261211zd';
-import { icon, picArt } from './icons.js?v=20261211zd';
+import './app-panels.js?v=20261211ze';
+import { AXIS_COLORS } from './handles.js?v=20261211ze';
+import * as G from './geom.js?v=20261211ze';
+import { chosenOf } from './sweep-path.js?v=20261211ze';
+import * as O from './objects.js?v=20261211ze';
+import * as U from './units.js?v=20261211ze';
+import { icon, picArt } from './icons.js?v=20261211ze';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211zd';
-import { run, setFailText } from './app-kernel.js?v=20261211zd';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zd';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zd';
+} from './app-state.js?v=20261211ze';
+import { run, setFailText } from './app-kernel.js?v=20261211ze';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211ze';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211ze';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211zd';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zd';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zd';
+} from './app-values.js?v=20261211ze';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211ze';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211ze';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211zd';
+} from './app-commands.js?v=20261211ze';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211zd';
-import { closeBoard, setTool } from './app-tools.js?v=20261211zd';
-import { useSection } from './app-commands.js?v=20261211zd';
-import { planeUV } from './app-draw.js?v=20261211zd';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211zd';
+} from './app-import.js?v=20261211ze';
+import { closeBoard, setTool } from './app-tools.js?v=20261211ze';
+import { useSection } from './app-commands.js?v=20261211ze';
+import { planeUV } from './app-draw.js?v=20261211ze';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211ze';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211zd';
-import { updateChrome } from './app-chrome.js?v=20261211zd';
+} from './app-panels.js?v=20261211ze';
+import { updateChrome } from './app-chrome.js?v=20261211ze';
 
 // ---------- Offset ----------
 
@@ -688,9 +688,9 @@ function boardCard(top = false) {
     h('div', { class: 'mini-actions is-split' }, action('close', 'Cancel', closeBoard)));
 }
 
-// Face to face, just placed: how the face meets the other, offered until anything else changes.
-// Each choice is a picture of a bar, its face in orange, set on a block that way; the picture
-// plays when the tile is picked, pointed at or focused.
+// Face to face, just placed: how the faces meet, offered until anything else changes. Each
+// choice is a picture of a bar, its face in orange, set on a block that way; the picture plays
+// when the tile is picked, pointed at or focused.
 function mateCard() {
   const opts = () => (state.mate ? state.mate.opts : {});
   const labeled = (text, control) => h('div', { class: 'field' }, h('span', { class: 'field-stack-label' }, text), control);
@@ -698,13 +698,8 @@ function mateCard() {
     html: `${picArt('mateSpin')}<span>Spin 90°</span>` });
   spin.addEventListener('click', () => setMate({ spin: ((opts().spin || 0) + 1) % 4 }));
   return h('section', { class: 'icard icard-top mate-card' }, h('h3', { class: 'icard-label' }, 'Face to face'),
-    labeled('Angle', pictureChoice([
-      ['facing', 'Facing', 'The face turned against the other, touching it', 'mateFacing'],
-      ['same', 'Same way', 'The face turned to point the same way as the other, the object resting on it', 'mateSame'],
-      ['square', 'Square', 'The face turned square to the other, the object lying on a side on it', 'mateSquare']
-    ], () => opts().angle, (angle) => setMate({ angle }))),
     labeled('Center', pictureChoice([
-      [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s (for Square, the middle of the object)', 'mateLined'],
+      [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s', 'mateLined'],
       [false, 'Where it is', 'Moved only straight toward the other face', 'mateKept']
     ], () => opts().center, (center) => setMate({ center }))),
     numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (gap) => setMate({ gap }) }),
@@ -1006,9 +1001,44 @@ function sketchCards(id) {
 // listed under it; the group's own row selects, hides and locks them together. The list stays
 // under whatever is selected, so that with Select several or Shift an object can be added or
 // taken out from here too. Hidden on an empty bed.
+// The Objects list shows its first rows and folds the rest away under a fade, with an arrow to
+// unfold it; a row reached by the keyboard unfolds it too. It stays as it was left while the app
+// is open.
+const FOLDED_ROWS = 5;
+let objectsOpen = false;
 function objectsCard() {
   const list = h('ul', { class: 'issue-list' });
-  const section = card('Objects', list);
+  const wrap = h('div', { class: 'obj-fold' }, list);
+  const more = h('button', { type: 'button', class: 'obj-more', html: icon('chevron') });
+  const section = card('Objects', wrap, more);
+  const rows = () => [...list.querySelectorAll('.obj-row, .obj-members > li')];
+  // Each row is an object or a group's heading; only those past the first few are folded away.
+  const fold = () => {
+    const all = rows();
+    const extra = all.length > FOLDED_ROWS;
+    const folded = extra && !objectsOpen;
+    more.hidden = !extra;
+    const label = folded ? `Show all ${state.doc.bodies.length} objects` : 'Show fewer objects';
+    more.setAttribute('aria-expanded', String(!folded));
+    more.setAttribute('aria-label', label);
+    more.title = label;
+    wrap.classList.toggle('is-folded', folded);
+    const cut = folded ? all[FOLDED_ROWS].getBoundingClientRect().top - list.getBoundingClientRect().top : 0;
+    wrap.style.maxHeight = cut > 0 ? `${cut}px` : '';
+  };
+  more.addEventListener('click', () => {
+    objectsOpen = !objectsOpen;
+    fold();
+  });
+  wrap.addEventListener('focusin', (event) => {
+    if (objectsOpen || !wrap.classList.contains('is-folded')) return;
+    if (rows().slice(FOLDED_ROWS).some((row) => row.contains(event.target))) {
+      objectsOpen = true;
+      fold();
+    }
+  });
+  // The rows are measured once they are laid out: the Inspector can be hidden when they are made.
+  new ResizeObserver(() => fold()).observe(section);
   let doc, selection;
   const pick = (ids, event) => {
     if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids });
@@ -1046,6 +1076,7 @@ function objectsCard() {
       return h('li', { class: `obj-group${markClass}` }, h('div', { class: 'obj-row' }, head, ...marks(first, 'the group')),
         h('ul', { class: 'issue-list obj-members' }, ...bodies.map((b) => h('li', {}, row(b)))));
     }));
+    fold();
   };
   syncs.push(sync);
   sync();

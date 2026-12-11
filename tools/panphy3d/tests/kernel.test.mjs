@@ -739,7 +739,7 @@ kernelTest('face to face brings two faces exactly together, so a merge leaves no
     const up = pose.length ? [0, -Math.sin(20 * Math.PI / 180), Math.cos(20 * Math.PI / 180)] : [0, 0, 1];
     const to = await run('faceFrame', { key: base.key, face: faceTo(base, up), n: up });
     const from = await run('faceFrame', { key: barMade.key, face: faceTo(barMade, [1, 0, 0]), n: [1, 0, 0] });
-    const moved = await run('xform', { key: barMade.key, steps: stepsOf(faceToFace({ from, to, pts: from.pts })) });
+    const moved = await run('xform', { key: barMade.key, steps: stepsOf(faceToFace({ from, to })) });
     const merged = await run('bool', { op: 'fuse', keys: [base.key, moved.key] });
     // The block's six faces, the bar's five that are left and no sliver: the bar stands on the top.
     assert.equal(merged.faceGroups.length / 2, 11);

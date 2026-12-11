@@ -506,6 +506,13 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .issue-text { grid-column: 2; color: var(--danger); font-size: 0.76rem; font-weight: 600; }
 /* An object's row ends in its eye and its padlock; a group's row is followed by its objects, set in. */
 .obj-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; align-items: center; gap: 2px; }
+/* Folded, the Objects list fades out below its first rows over an arrow that unfolds it. */
+.obj-fold.is-folded { overflow: clip; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
+.obj-more { display: grid; place-items: center; width: 100%; height: 40px; margin-top: 2px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
+.obj-more:hover { background: var(--surface-3); color: var(--ink); }
+.obj-more .icon { width: 20px; height: 20px; transition: transform 0.2s ease; }
+.obj-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .obj-more .icon { transition: none; } }
 .issue:disabled { cursor: default; }
 .issue:disabled:hover { background: none; }
 .is-hidden .issue > * { opacity: 0.45; }

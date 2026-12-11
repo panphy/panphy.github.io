@@ -109,11 +109,11 @@ Entry point: `tools/panphy3d.html`.
   `js/app-commands.js`, the move worked out by `faceToFace` in `js/geom.js` and tested alone in
   `tests/mate.test.mjs`). The tool `pick-mate` takes two taps, kept in `state.mate` (one, where a flat face
   is selected when it starts). The faces' middles (of the area within the outer edge, so a hole does not
-  pull them aside), normals, longest straight edges and the object's corners come from the kernel
+  pull them aside), normals and longest straight edges come from the kernel
   (`faceFrame`), as the display mesh is single precision and would leave the faces a hair apart, which a
-  merge turns into slivers. After the smallest turn that sets the faces' normals, the object turns about
-  the other face's normal until its edges are square with that face's longest edge (and, for Square,
-  about its own face's normal until it lies on a side), so a tilted face gets a tidy result. Each change in the
+  merge turns into slivers. After the smallest turn that sets the faces against each other, the object
+  turns about the other face's normal until its edges are square with that face's longest edge, so a
+  tilted face gets a tidy result. Which way the object meets the other is chosen by the faces tapped. Each change in the
   Inspector's Face to face card is made again from the document before the move (`base`), so nothing
   drifts; the card stays while the document is still the one the move made and its objects are still
   selected (`mateShown`).
