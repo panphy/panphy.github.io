@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261211h';
+import './app-values.js?v=20261211i';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211h';
-import * as O from './objects.js?v=20261211h';
-import * as U from './units.js?v=20261211h';
+import * as G from './geom.js?v=20261211i';
+import * as O from './objects.js?v=20261211i';
+import * as U from './units.js?v=20261211i';
 import {
-  $, AXES, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
+  $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips, state,
   stepsFromMatrix, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261211h';
-import { busyAt, failText, op, run, setFailText } from './app-kernel.js?v=20261211h';
-import { setDoc } from './app-document.js?v=20261211h';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211h';
-import { dims, dists, numpad } from './app-values.js?v=20261211h';
-import { endLive } from './app-live.js?v=20261211h';
+} from './app-state.js?v=20261211i';
+import { busyAt, failText, op, run, setFailText } from './app-kernel.js?v=20261211i';
+import { setDoc } from './app-document.js?v=20261211i';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211i';
+import { dims, dists, numpad } from './app-values.js?v=20261211i';
+import { endLive } from './app-live.js?v=20261211i';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261211h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211h';
-import { placeRuler } from './app-ruler.js?v=20261211h';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211h';
-import { sizesLinked } from './app-inspector.js?v=20261211h';
+} from './app-commands.js?v=20261211i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211i';
+import { placeRuler } from './app-ruler.js?v=20261211i';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211i';
+import { sizesLinked } from './app-inspector.js?v=20261211i';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -144,49 +144,20 @@ function placeSizes() {
   lines.innerHTML = `<path d="${parts.join('')}"/>`;
 }
 
-// The handle that scales a single selected solid: one slim double arrow on a top corner of its box.
-// It lies along the way the corner is dragged, as the view now shows it: the line on the screen
-// from the bottom corner across the box, which stays put, through this one. It sits on the corner
-// with the most room on the screen: clear of the move arrows and turning arcs round the middle,
-// and of the sizes beside the box. It keeps its corner while that still has room, so it does not
-// hop about as the view turns.
-const SCALE_ROOM = { arrows: 96, chip: 26, enough: 10 }; // pixels
-export function cornerKnobs(center) {
+// Knobs on the top corners of a single selected solid's box, to scale it by dragging. Each sits on
+// its corner; one too near another on the screen to tell them apart is hidden.
+export function cornerKnobs() {
   const b = soleBody();
   if (!b) return [];
-  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
-  const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  const placed = (p) => (state.previewM ? V(p).applyMatrix4(state.previewM) : V(p));
-  const origins = cols.map(([x, y]) => placed([x, y, z1]));
-  const anchors = cols.map((_, i) => placed([...cols[(i + 2) % 4], z0]));
-  const aim = (i) => {
-    const [a, c] = [view.toScreen(anchors[i]), view.toScreen(origins[i])];
-    const length = Math.hypot(c.x - a.x, c.y - a.y);
-    // Seen end on, the line across the box has no direction on the screen: its own is used.
-    if (length < 1 || a.behind || c.behind) return origins[i].clone().sub(anchors[i]).normalize();
-    const across = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 1);
-    return across.multiplyScalar((c.x - a.x) / length).addScaledVector(up, (a.y - c.y) / length).normalize();
-  };
-  const choose = (current) => {
-    const frame = canvas.getBoundingClientRect();
-    const middle = view.toScreen(center);
-    const chips = $('sizes').hidden ? [] : [...$('sizes').children].map((chip) => chip.getBoundingClientRect());
-    // How far a corner is, on the screen, from the nearest thing it would be in the way of.
-    const room = origins.map((origin) => {
-      const at = view.toScreen(origin);
-      if (at.behind) return -Infinity;
-      const [x, y] = [at.x + frame.left, at.y + frame.top];
-      const fromChips = chips.map((r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - SCALE_ROOM.chip);
-      return Math.min(Math.hypot(at.x - middle.x, at.y - middle.y) - SCALE_ROOM.arrows, ...fromChips);
-    });
-    if (current >= 0 && room[current] >= SCALE_ROOM.enough) return current;
-    return room.indexOf(Math.max(...room));
-  };
-  return [{ id: 'scale', kind: 'slide', origins, aim, dir: AXES.z, color: HANDLE_COLOR, choose }];
+  const [x0, y0, , x1, y1, z1] = meshOf(b).bbox;
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
+    const origin = V([x, y, z1]);
+    if (state.previewM) origin.applyMatrix4(state.previewM);
+    return { id: `s-${i}`, kind: 'knob', origin, color: HANDLE_COLOR, radius: 3.25, crowd: true };
+  });
 }
 
-// Dragging that handle scales the object evenly about the bottom corner across from it, which
+// Dragging a corner knob scales the object evenly about the bottom corner across from it, which
 // stays put, in Snap steps of its largest size, or of its module or pitch (snapSize). A primitive
 // keeps its own sizes, each grown by the same factor; any other solid is scaled as a whole. The
 // gears that mesh with a gear, and a threaded rod and the holes it is in, grow with it, and move
@@ -198,7 +169,7 @@ export function cornerGesture(handle) {
   const snaps = b.prim && snapSize(b.prim);
   const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  const i = handle.corner;
+  const i = Number(handle.id.slice(2));
   const corner = [...cols[i], z1];
   const anchor = [...cols[(i + 2) % 4], z0];
   const a = view.toScreen(V(anchor));

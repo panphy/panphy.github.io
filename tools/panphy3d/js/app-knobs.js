@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261211h';
-import { AXIS_COLORS } from './handles.js?v=20261211h';
-import * as G from './geom.js?v=20261211h';
-import * as U from './units.js?v=20261211h';
+import './app-document.js?v=20261211i';
+import { AXIS_COLORS } from './handles.js?v=20261211i';
+import * as G from './geom.js?v=20261211i';
+import * as U from './units.js?v=20261211i';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, sketchOf, state, view
-} from './app-state.js?v=20261211h';
-import { refresh, shownSketches } from './app-document.js?v=20261211h';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261211h';
-import { cornerKnobs } from './app-sizes.js?v=20261211h';
-import { planeRaw } from './app-draw.js?v=20261211h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211h';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211h';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211h';
+} from './app-state.js?v=20261211i';
+import { refresh, shownSketches } from './app-document.js?v=20261211i';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211i';
+import { cornerKnobs } from './app-sizes.js?v=20261211i';
+import { planeRaw } from './app-draw.js?v=20261211i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211i';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211i';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211i';
 
 // ---------- Handles ----------
 
@@ -47,7 +47,7 @@ export function updateHandles() {
       for (const axis of ['x', 'y', 'z']) list.push({ id: `m${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
       for (const [axis, u, v] of TURNS) list.push({ id: `r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
       list.push({ id: 'pivot', kind: 'pivot', origin: center });
-      list.push(...cornerKnobs(center));
+      list.push(...cornerKnobs());
     } else if (s.type === 'face' && s.planar) {
       // A dome rises from its top, which a knob at the arrow's foot moves about the face. Until the
       // dome is settled the knob rides on its vertex.

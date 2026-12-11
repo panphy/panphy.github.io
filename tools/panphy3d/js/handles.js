@@ -117,9 +117,7 @@ export function createHandles(view) {
   //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
   //        is hidden while it is too near one before it in the list to tell them apart, or
   //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, on whichever
-  //        of the origins (the corners of a plane that slides) is nearest the viewer; or, with
-  //        choose(current) and aim(corner), on the origin that choose says, along the direction
-  //        aim gives for it as the view now is (item.corner says which it is on)
+  //        of the origins (the corners of a plane that slides) is nearest the viewer
   function set(list) {
     const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot)
       && item.radius === next.radius && Boolean(item.hollow) === Boolean(next.hollow);
@@ -137,11 +135,10 @@ export function createHandles(view) {
     }
     items = list.map((item, i) => {
       const object = kept ? items[i].object : item.kind === 'slide' ? slideObject(item.color) : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
-      const placed = { ...item, object };
-      if (item.kind === 'slide') placeSlide(placed);
-      if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, placed.dir);
+      if (item.kind === 'slide') placeSlide(item);
+      if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, item.dir);
       if (!kept) root.add(object);
-      return placed;
+      return { ...item, object };
     });
     crowd();
     view.invalidate();
@@ -161,17 +158,9 @@ export function createHandles(view) {
 
   const slideCorner = new Map(); // grip id -> the corner it is on, kept as the handles are set again
   function placeSlide(item) {
-    const current = slideCorner.has(item.id) ? slideCorner.get(item.id) : -1;
-    // A grip being dragged stays on its corner.
-    const held = activeId === item.id && current >= 0 && current < item.origins.length;
-    const corner = held ? current : item.choose ? item.choose(current) : nearestCorner(item.origins, view.camera.position, current);
+    const corner = nearestCorner(item.origins, view.camera.position, slideCorner.has(item.id) ? slideCorner.get(item.id) : -1);
     slideCorner.set(item.id, corner);
-    item.corner = corner;
     item.origin = item.origins[corner];
-    if (item.aim) {
-      item.dir = item.aim(corner);
-      if (item.object) item.object.quaternion.setFromUnitVectors(UP, item.dir);
-    }
   }
 
   // While one handle is dragged the others hide.
