@@ -155,7 +155,8 @@ Entry point: `tools/panphy3d.html`.
 | `js/numpad.js` | The number pad |
 | `js/units.js` | Millimeters or inches: how every length is shown and typed (tested alone in `tests/units.test.mjs`) |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
-| `js/geom.js` | Drawing planes, outlines, reading a display mesh |
+| `js/icons.js` | The toolbar's line icons, the shape tiles' drawings and the 3D art in the Align, Mirror, Repeat, Round edges and Cut panels |
+| `js/geom.js` | Drawing planes, outlines, reading a display mesh (tested alone in `tests/drawing.test.mjs` and `tests/stroke.test.mjs`) |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
