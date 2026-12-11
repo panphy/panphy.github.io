@@ -347,6 +347,40 @@ test('tidy up draws a potential divider with the source on the left and the outp
   }
 });
 
+test('tidy up on the bench follows the arrangement of the circuit diagram where the parts allow', () => {
+  let seed = 9;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const upright = (doc, view, c, a, b) => {
+    const p = layout.termWorld(doc, view, { c: c.id, t: a }), q = layout.termWorld(doc, view, { c: c.id, t: b });
+    return Math.abs(p.x - q.x) < Math.abs(p.y - q.y);
+  };
+  for (const [title, type, a, b] of [[/Cell, switch/, 'switch', 'a', 'b'], [/Cell, switch/, 'lamp', 'a', 'b'], [/Capacitor charging/, 'battery', 'p', 'n'], [/Capacitor charging/, 'resistor', 'a', 'b']]) {
+    const doc = examples.build(examples.list.find((e) => title.test(e.title)), 'realistic');
+    for (const pl of Object.values(doc.layouts.realistic.comps)) { pl.x = Math.round(rand() * 500); pl.y = Math.round(rand() * 400); pl.r = Math.floor(rand() * 4); }
+    for (const w of doc.wires) doc.layouts.realistic.wires[w.id] = { pts: [] };
+    tidiesCleanly(doc, 'realistic', `${title} on the bench`);
+    const c = doc.components.find((x) => x.type === type);
+    assert.equal(upright(doc, 'realistic', c, a, b), upright(doc, 'schematic', c, a, b), `${title}: the ${type} stands as it does in the diagram`);
+  }
+});
+
+test('tidy up on the bench faces the way the circuit diagram does', () => {
+  // The cell, switch and lamp diagram as drawn, mirrored, upside down, and both.
+  for (const [fx, fy] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const doc = examples.build(examples.list.find((e) => /Cell, switch/.test(e.title)), 'realistic');
+    const S = doc.layouts.schematic;
+    for (const pl of Object.values(S.comps)) {
+      if (fx) { layout.mirror(pl); pl.x = -pl.x; }
+      if (fy) Object.assign(pl, { y: -pl.y, r: layout.normRot(2 - (pl.r || 0)), f: !pl.f });
+    }
+    for (const w of Object.values(S.wires)) w.pts = (w.pts || []).map(([x, y]) => [fx ? -x : x, fy ? -y : y]);
+    tidiesCleanly(doc, 'realistic', `flipped ${fx} ${fy}`);
+    const T = (view, type, t) => layout.termWorld(doc, view, { c: doc.components.find((c) => c.type === type).id, t });
+    const facing = (view) => [T(view, 'cell', 'p').y < T(view, 'lamp', 'a').y, T(view, 'switch', 'a').x > T(view, 'cell', 'p').x, T(view, 'cell', 'p').x > T(view, 'cell', 'n').x];
+    assert.deepEqual(facing('realistic'), facing('schematic'), `flipped ${fx} ${fy}: cell above or below, switch left or right, + left or right`);
+  }
+});
+
 test('tidy up untangles a switch dropped on top of a cell', () => {
   // The cell, switch and lamp loop with the switch overlapping the cell and a
   // wire running across the lamp, as reported from the realistic view.
@@ -1090,23 +1124,22 @@ test('Tidy stands a transistor upright, its base toward the supply and what feed
 test('Tidy draws a two-way switch as a bypass, and a pair of them facing each other', () => {
   for (const view of layout.VIEWS) {
     // Charge and discharge: contact B is wired back to the battery, so it
-    // bypasses the whole loop. On the bench it is wired round the capacitor
-    // branch; in the circuit diagram the switch stands beside the battery and
-    // the spare contact's wire runs round the outside of the battery.
+    // bypasses the whole loop. The switch stands beside the battery and the
+    // spare contact's wire runs round the outside of the battery (on the
+    // bench too, which follows the diagram).
     const cap = sketch({ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor', V: 'voltmeter' },
       ['B.p S.a', 'S.c R.a', 'R.b C.p', 'C.n B.n', 'S.b B.n', 'V.p C.p', 'V.n C.n']);
     tidiesCleanly(cap.doc, view, `charge and discharge, ${view}`);
     const c = (end) => cap.T(view, end);
-    if (view === 'realistic') {
-      assert.equal(c('S.c').y, c('R.a').y, `${view}: the common contact leads along the row`);
-      assert.ok(c('S.c').x < c('R.a').x && c('R.b').x < c('C.p').x && c('S.a').x < c('S.c').x, `${view}: switch, resistor, capacitor in order`);
-      assert.ok(c('S.b').y < c('S.c').y && c('S.a').y > c('S.c').y, `${view}: the spare contact is on the inside of the loop`);
-    } else {
+    {
       const ends = ['B.p', 'B.n', 'S.c', 'R.a', 'R.b', 'C.p', 'C.n'].map(c);
       const box = { x: Math.min(...ends.map((p) => p.x)), x2: Math.max(...ends.map((p) => p.x)), y: Math.min(...ends.map((p) => p.y)), y2: Math.max(...ends.map((p) => p.y)) };
       const spare = cap.doc.wires.find((w) => [w.a, w.b].some((e) => e.c === cap.ids.S && e.t === 'b'));
       const inside = (p) => p.x > box.x + 0.5 && p.x < box.x2 - 0.5 && p.y > box.y + 0.5 && p.y < box.y2 - 0.5;
-      assert.ok(!layout.routeAll(cap.doc, view).get(spare.id).poly.some(inside), `${view}: the spare contact's wire runs round the outside`);
+      const poly = layout.routeAll(cap.doc, view).get(spare.id).poly;
+      // Bench wires are curves that round the corners, so there it is enough that the wire goes out past the battery.
+      if (view === 'schematic') assert.ok(!poly.some(inside), `${view}: the spare contact's wire runs round the outside`);
+      else assert.ok(poly.some((p) => p.x < box.x - 10 || p.x > box.x2 + 10 || p.y < box.y - 10 || p.y > box.y2 + 10), `${view}: the spare contact's wire runs round the outside`);
       assert.ok(Math.abs(c('S.a').x - c('S.b').x) < 0.5 || Math.abs(c('S.a').y - c('S.b').y) < 0.5, `${view}: the switch stands along a side`);
     }
     // The same with the switch on the battery's other terminal, with and without a voltmeter.

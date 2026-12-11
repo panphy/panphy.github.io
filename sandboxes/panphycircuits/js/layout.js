@@ -1277,14 +1277,16 @@
     return (spread('x') < 1 || b.x2 - b.x >= minW - 20) && (spread('y') < 1 || b.y2 - b.y >= minH - 20);
   }
 
-  function isReadableSchematic(doc, q) {
+  // `loose` lets backwards leads and stepped wires pass: a drawing that is
+  // clean apart from those still shows how its parts are arranged.
+  function isReadableSchematic(doc, q, loose = false) {
     // Preserve deliberate rows/branches and simple textbook loops, however
     // many wires turn a corner of the loop. A single crossing with a hop is
     // often intentional (for example a bridge rectifier). Parts out of line
     // show as wires that step sideways, unless most wires run straight, as
     // in a logic diagram whose wires step between columns.
-    if (q.overlaps || q.overParts || q.wireConflicts || q.crossings > 1 || q.backwards || q.maxBends > 2 || !hasReadableSize(doc, 'schematic')) return false;
-    if (q.jogs && q.straight < Math.ceil(doc.wires.length * 0.6)) return false;
+    if (q.overlaps || q.overParts || q.wireConflicts || q.crossings > 1 || (q.backwards && !loose) || q.maxBends > 2 || !hasReadableSize(doc, 'schematic')) return false;
+    if (q.jogs && !loose && q.straight < Math.ceil(doc.wires.length * 0.6)) return false;
     return doc.components.every(c => {
       const p = doc.layouts.schematic.comps[c.id];
       if (!p) return true;
@@ -1504,7 +1506,7 @@
   // - A two-way switch choosing between two branches stands where their rail
   //   would be, one contact to each branch.
   // Returns false if a hub part fits none of these (the search is used).
-  function planHubs(loop, view) {
+  function planHubs(loop, around) {
     const halves = new Map();
     (function collect(t) {
       if (t.kind !== 'leaf') { t.parts.forEach(collect); return; }
@@ -1565,7 +1567,7 @@
         // the loop becomes the row the switch stands in.
         const flat = (t) => (t.kind === 'series' && !t.tight ? t.parts : [t]);
         const bare = (g) => g.kind === 'parallel' && g.parts.length === 2 && !g.hubL && !g.hubR && !g.portL && !g.portR && !g.selL && !g.selR;
-        if (fork && view === 'schematic' && lca === loop.tree && lca.parts.length === 2 && !lca.joints) {
+        if (fork && around && lca === loop.tree && lca.parts.length === 2 && !lca.joints) {
           const lead = E1 === first && bare(E2) && E2.parts.includes(second);
           const tail = E2 === second && bare(E1) && E1.parts.includes(first);
           if (lead || tail) {
@@ -1632,7 +1634,10 @@
     return true;
   }
 
-  function seriesParallel(doc, view) {
+  // `around` draws a two-way switch that bypasses its whole loop round the
+  // source (planHubs): always in the diagram, and on the bench only when the
+  // bench follows the diagram's arrangement (alignBench).
+  function seriesParallel(doc, view, around = view === 'schematic') {
     const comps = doc.components.filter((c) => c.type !== 'junction');
     if (comps.length < 2) return null;
     const { netOf } = circuit.buildNets(doc);
@@ -1762,7 +1767,7 @@
         t.parts.forEach(sort);
         if (t.kind === 'parallel') t.parts.sort((a, b) => first(a) - first(b));
       })(loop.tree);
-      if (!planHubs(loop, view)) return null;
+      if (!planHubs(loop, around)) return null;
       // Only one coil of a transformer can be a part in a row.
       const coils = [];
       (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.coil) coils.push(t); })(loop.tree);
@@ -2012,11 +2017,6 @@
       const local = terminalsLocal(view, t.c);
       return local[t.from][2] * local[t.to][2] < 0;
     };
-    // A parallel group with plain rails: no part built into them, no coil.
-    const isPlain = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR && !t.parts.some((p) => p.coil);
-    // One that can be stretched across its loop: at least two of its lines
-    // are not meters connected across the rest.
-    const isLadder = (t) => isPlain(t) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
     // A bridge is two rows of two arms between its rails. A link that can
     // stand joins the middles of the rows; any other lies between the rows,
     // joined to the upper row at its left end and the lower at its right.
@@ -2154,12 +2154,12 @@
         stack([main[0]].concat(ports), -dir);
         // A plain group is a ladder: its lines are equally spaced, and it
         // can be stretched across its loop with its rails as the loop's sides.
-        if (isPlain(t) && main.length > 2) {
+        if (isPlainGroup(t) && main.length > 2) {
           let pitch = 0;
           for (let i = 1; i < main.length; i++) pitch = Math.max(pitch, at.get(main[i]) - at.get(main[i - 1]));
           main.forEach((p, i) => at.set(p, i * pitch));
         }
-        t.fillW = isLadder(t) ? Math.max(...main.map((p) => lineWidth(lineOf(p)))) : 0;
+        t.fillW = isLadderGroup(t) ? Math.max(...main.map((p) => lineWidth(lineOf(p)))) : 0;
         t.parts = main.concat(ports);
         t.lines = t.parts.map((p) => at.get(p));
         t.w = Math.max(...t.parts.map((p) => p.w + (p === hub ? (t.hubL && t.hubR ? 0 : cfg.rail) : 2 * p.ext + 2 * cfg.rail)));
@@ -2242,7 +2242,7 @@
     function capture(rot, at, fn) {
       const saved = [sinkComps, termAt, segs, hooks, frameRot];
       sinkComps = {}; termAt = new Map(); segs = new Map(); hooks = []; frameRot = rot;
-      let ok = fn() !== false && resolveHooks();
+      const ok = fn() !== false && resolveHooks();
       const out = { comps: sinkComps, termAt, segs };
       [sinkComps, termAt, segs, hooks, frameRot] = saved;
       if (!ok) return false;
@@ -2278,7 +2278,7 @@
     // beside the source's end it is wired to.
     function layoutSplitLoop(loop, so) {
       const parts = loop.tree.kind === 'series' && !loop.tree.tight ? loop.tree.parts : [loop.tree];
-      const [i, j] = loop.split, n = parts.length;
+      const [i, j] = loop.split;
       const sides = [parts.slice(0, i), parts.slice(i, j), parts.slice(j)];
       const ROTS = [1, 0, 3];
       const around = [];
@@ -2302,7 +2302,10 @@
       const insetR = lastR && lastR.info && lastR.info.kind === 'around' ? lastR.inset : 0;
       const room = labelRoom(loop.src.c);
       const sw = so.B.x - so.A.x, over = Math.max(0, so.A.x - so.minX, so.maxX - so.B.x);
-      const srcIn = so.maxY - so.A.y + room.down, srcOut = so.A.y - so.minY + room.up;
+      // A bench supply's sockets face down from inside its box: their wires
+      // drop clear of the box before they turn along the top.
+      const lead = view !== 'schematic' && so.A.dy > 0.5 && so.B.dy > 0.5 ? so.maxY - so.A.y + 16 : 0;
+      const srcIn = Math.max(0, so.maxY - so.A.y - lead) + room.down, srcOut = so.A.y - so.minY + room.up + lead;
       const reach = Math.max(inner(sides[0]) - insetL, inner(sides[2]) - insetR, 0);
       const W = Math.ceil(Math.max(cfg.minW, sw + 2 * Math.max(cfg.gap, over + (reach ? reach + 20 : 0)), lens[1], inner(sides[0]) + inner(sides[2]) + 2 * cfg.gap) / 10) * 10;
       const H = Math.ceil(Math.max(cfg.minH, lens[0], lens[2], srcIn + inner(sides[1]) + cfg.gap) / 10) * 10;
@@ -2310,7 +2313,8 @@
       const xs = XL + (W - sw) / 2, xe = xs + sw;
       const sN = net(loop.src.c, loop.src.from), tN = net(loop.src.c, loop.src.to);
       const edge = (k) => (k === 0 ? sN : rightNet(parts[k - 1]));
-      putLeaf(loop.src, so, xs, Y0);
+      putLeaf(loop.src, so, xs, Y0 - lead);
+      if (lead) { addSeg(sN, { x: xs, y: Y0 - lead }, { x: xs, y: Y0 }); addSeg(tN, { x: xe, y: Y0 - lead }, { x: xe, y: Y0 }); }
       addSeg(sN, { x: XL - insetL, y: Y0 }, { x: xs, y: Y0 });
       addSeg(tN, { x: xe, y: Y0 }, { x: XR + insetR, y: Y0 });
       // A two-way switch at an end of the bottom row has its contact off the
@@ -2358,7 +2362,7 @@
       }
       loop.stats = { counts: sides.map((list) => list.length), W, H };
       originX = Math.max(originX, XR + cfg.apart + outer(sides[2]));
-      return n > 0;
+      return true;
     }
 
     let originX = 0;
@@ -2393,7 +2397,7 @@
       const tops = [null, null];
       if (bottom.kind === 'series' && !bottom.tight) {
         const parts = bottom.parts, n = parts.length;
-        const at = n === 3 && isLadder(parts[1]) ? 1 : n === 2 ? parts.findIndex(isLadder) : -1;
+        const at = n === 3 && isLadderGroup(parts[1]) ? 1 : n === 2 ? parts.findIndex(isLadderGroup) : -1;
         let mid = null;
         if (n >= 3 && canStand(parts[0]) && canStand(parts[n - 1])) { sideL = parts[0]; sideR = parts[n - 1]; mid = parts.slice(1, -1); }
         else if (at >= 0) {
@@ -2747,38 +2751,34 @@
   // length, the judge prefers drawings wider than they are tall, as many
   // parts on the left side as on the right when both have some, something
   // opposite the source, a compact loop, and the source along the top.
-  const isLadderGroup = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR &&
-    !t.parts.some((p) => p.coil) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
-  function layoutBestSeriesParallel(doc, view, sp, deadline = Date.now() + 1200) {
-    sp.turned = false;
-    for (const loop of sp.loops) delete loop.split;
-    if (view !== 'schematic') return arrangeSeriesParallel(doc, view, sp, deadline);
-    const lay = doc.layouts[view];
-    const snapshot = () => JSON.stringify({ comps: lay.comps, wires: lay.wires });
-    const rowOf = (loop) => (loop.tree.kind === 'series' && !loop.tree.tight ? loop.tree.parts : [loop.tree]);
+  // A parallel group with plain rails: no part built into them, no coil.
+  const isPlainGroup = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR && !t.parts.some((p) => p.coil);
+  // One that can be stretched across its loop (a ladder): at least two of its
+  // lines are not meters connected across the rest.
+  const isLadderGroup = (t) => isPlainGroup(t) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
+  const rowOf = (loop) => (loop.tree.kind === 'series' && !loop.tree.tight ? loop.tree.parts : [loop.tree]);
+  // Loops whose row can be shared between the sides. A ladder is stretched
+  // across its loop instead (layoutLoops).
+  function sharedLoops(sp) {
     const coil = (t) => (t.kind === 'leaf' ? !!t.coil : t.parts.some(coil));
-    // A ladder is stretched across its loop instead (layoutLoops).
-    const shared = sp.loops.filter((loop) => !loop.src.link && !coil(loop.tree) && !rowOf(loop).some(isLadderGroup));
-    const aesthetic = () => {
-      const b = viewBounds(doc, view), ratio = (b.x2 - b.x) / Math.max(1, b.y2 - b.y);
-      let a = 600 * Math.max(0, 1 - ratio) + 200 * Math.max(0, ratio - 2.4) + (sp.turned ? 50 : 0);
-      for (const loop of shared) {
-        if (!loop.stats) continue;
-        const [nL, nM, nR] = loop.stats.counts;
-        // Balance only matters between two sides that both hold parts.
-        a += (nL && nR ? 150 * Math.abs(nL - nR) : 0) + (nM === 0 && nL + nR > 0 ? 250 : 0) + 0.5 * (loop.stats.W + loop.stats.H);
-      }
-      return a;
-    };
-    const better = (a, b) => !b || a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
-    const configs = new Map();
-    const note = (turned, r) => {
-      const splits = shared.map((l) => l.split.slice()), key = turned + ':' + JSON.stringify(splits);
-      if (!configs.has(key) || better(r, configs.get(key).r)) configs.set(key, { turned, splits, r });
-    };
-    // A ladder keeps its lines across the page (layoutLoops), so a circuit
-    // with one is not turned.
-    for (const turned of sp.columns || shared.length < sp.loops.length ? [false] : [false, true]) {
+    return sp.loops.filter((loop) => !loop.src.link && !coil(loop.tree) && !rowOf(loop).some(isLadderGroup));
+  }
+  // Lower is better: the drawing's shape (see layoutBestSeriesParallel).
+  function shapeCost(doc, view, sp, shared) {
+    const b = viewBounds(doc, view), ratio = (b.x2 - b.x) / Math.max(1, b.y2 - b.y);
+    let a = 600 * Math.max(0, 1 - ratio) + 200 * Math.max(0, ratio - 2.4) + (sp.turned ? 50 : 0);
+    for (const loop of shared) {
+      if (!loop.stats) continue;
+      const [nL, nM, nR] = loop.stats.counts;
+      // Balance only matters between two sides that both hold parts.
+      a += (nL && nR ? 150 * Math.abs(nL - nR) : 0) + (nM === 0 && nL + nR > 0 ? 250 : 0) + 0.5 * (loop.stats.W + loop.stats.H);
+    }
+    return a;
+  }
+  // Every way of sharing each loop's row, with the drawing turned or not:
+  // calls `judge(turned)` after laying each out.
+  function eachArrangement(doc, view, sp, shared, turnings, judge) {
+    for (const turned of turnings) {
       sp.turned = turned;
       for (const loop of shared) { const n = rowOf(loop).length; loop.split = n >= 3 ? [1, n - 1] : [0, n]; }
       for (const loop of shared.length ? shared : [null]) {
@@ -2790,14 +2790,35 @@
           if (loop) loop.split = [i, j];
           for (const l of shared) delete l.stats;
           if (!layoutSeriesParallel(doc, view, sp)) continue;
-          const rep = {}, cost = tidyCost(doc, view, null, null, rep);
-          const r = { bad: rep.overlaps + rep.crossings + rep.overParts + sp.plan.conflicts, score: cost + aesthetic() };
-          note(turned, r);
-          if (better(r, best)) { best = r; bestSplit = loop && loop.split; }
+          const r = judge(turned);
+          if (r && (!best || r.bad < best.bad || (r.bad === best.bad && r.score < best.score - 0.5))) { best = r; bestSplit = loop && loop.split; }
         }
         if (loop) loop.split = bestSplit;
       }
     }
+  }
+  function layoutBestSeriesParallel(doc, view, sp, deadline = Date.now() + 1200) {
+    sp.turned = false;
+    for (const loop of sp.loops) delete loop.split;
+    if (view !== 'schematic') return alignBench(doc, deadline) || arrangeSeriesParallel(doc, view, sp, deadline);
+    const lay = doc.layouts[view];
+    const snapshot = () => JSON.stringify({ comps: lay.comps, wires: lay.wires });
+    const shared = sharedLoops(sp);
+    const aesthetic = () => shapeCost(doc, view, sp, shared);
+    const better = (a, b) => !b || a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
+    const configs = new Map();
+    const note = (turned, r) => {
+      const splits = shared.map((l) => l.split.slice()), key = turned + ':' + JSON.stringify(splits);
+      if (!configs.has(key) || better(r, configs.get(key).r)) configs.set(key, { turned, splits, r });
+    };
+    // A ladder keeps its lines across the page (layoutLoops), so a circuit
+    // with one is not turned.
+    eachArrangement(doc, view, sp, shared, sp.columns || shared.length < sp.loops.length ? [false] : [false, true], (turned) => {
+      const rep = {}, cost = tidyCost(doc, view, null, null, rep);
+      const r = { bad: rep.overlaps + rep.crossings + rep.overParts + sp.plan.conflicts, score: cost + aesthetic() };
+      note(turned, r);
+      return r;
+    });
     let pick = null;
     const ranked = [...configs.values()].sort((a, b) => a.r.bad - b.r.bad || a.r.score - b.r.score).slice(0, 3);
     // Each finished in full, whatever the time, so a second click finds the same.
@@ -2806,14 +2827,125 @@
       shared.forEach((l, k) => { l.split = c.splits[k]; });
       if (!arrangeSeriesParallel(doc, view, sp, Math.max(deadline, Date.now() + 400))) continue;
       const routes = routeAll(doc, 'schematic', true), q = schematicQuality(doc, routes);
-      const r = { bad: q.defects + strayWires(doc, routes), score: q.score + aesthetic(), json: snapshot() };
+      const r = { bad: q.defects + strayWires(doc, routes), score: q.score + aesthetic(), json: snapshot(), turned: c.turned, splits: c.splits };
       if (better(r, pick)) pick = r;
     }
     sp.turned = false;
     if (!pick) return false;
+    sp.choice = { turned: pick.turned, flipX: false, flipY: false, splits: pick.splits, rows: shared.map((l) => rowOf(l).length) };
     const kept = JSON.parse(pick.json);
     lay.comps = kept.comps; lay.wires = kept.wires; lay.ready = true;
     return true;
+  }
+
+  // How the circuit diagram shares each loop's row between the sides, and
+  // whether its source stands on the left: read from the diagram when it is
+  // drawn as textbook loops (each part down the side next to the source's
+  // first terminal, along the side facing the source, or up the other
+  // side) neatly, otherwise the arrangement Tidy
+  // would give it. Null if neither.
+  function diagramChoice(doc) {
+    const lay = doc.layouts.schematic;
+    if (!lay || doc.components.some((c) => !lay.comps[c.id])) return null;
+    const sp = seriesParallel(doc, 'schematic');
+    if (!sp) return null;
+    // Only a neat diagram counts as drawn: one Tidy would leave as it is, or
+    // nearly (a lead or two the wrong way, a stepped wire).
+    const drawn = isReadableSchematic(doc, schematicQuality(doc), true) && readArrangement(doc, sp, sharedLoops(sp));
+    if (drawn) return drawn;
+    const copy = Object.assign({}, doc, { layouts: Object.assign({}, doc.layouts, { schematic: JSON.parse(JSON.stringify(lay)) }) });
+    const spC = seriesParallel(copy, 'schematic');
+    if (!spC || !layoutBestSeriesParallel(copy, 'schematic', spC, Date.now() + 800)) return null;
+    return spC.choice || null;
+  }
+  function readArrangement(doc, sp, shared) {
+    if (!shared.length) return null;
+    const T = (c, t) => termWorld(doc, 'schematic', { c: c.id, t });
+    const leaves = (t, out = []) => { if (t.kind === 'leaf') out.push(t); else t.parts.forEach((p) => leaves(p, out)); return out; };
+    let turned = null, flipX = null, flipY = null;
+    const splits = [];
+    for (const loop of shared) {
+      const a = T(loop.src.c, loop.src.from), b = T(loop.src.c, loop.src.to);
+      const vertical = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+      // Along the source from its first terminal (u), and into the loop (v).
+      const d = unit(b.x - a.x, b.y - a.y), items = rowOf(loop);
+      const pts = items.flatMap((it) => leaves(it).flatMap((l) => [T(l.c, l.from), T(l.c, l.to)]));
+      const cx = pts.reduce((t, p) => t + p.x, 0) / pts.length, cy = pts.reduce((t, p) => t + p.y, 0) / pts.length;
+      const n = (cx - a.x) * -d.y + (cy - a.y) * d.x >= 0 ? { x: -d.y, y: d.x } : { x: d.y, y: -d.x };
+      // Tidy draws the source along the top with its first terminal on the
+      // left (or, turned, down the left with it at the top). A diagram the
+      // other way round is that drawing flipped across or up and down.
+      const fx = vertical ? n.x < 0 : d.x < 0, fy = vertical ? d.y < 0 : n.y < 0;
+      if ((turned !== null && turned !== vertical) || (flipX !== null && (flipX !== fx || flipY !== fy))) return null;
+      turned = vertical; flipX = fx; flipY = fy;
+      const F = (p) => ({ u: (p.x - a.x) * d.x + (p.y - a.y) * d.y, v: (p.x - a.x) * n.x + (p.y - a.y) * n.y });
+      const us = pts.map((p) => F(p).u), mid = (Math.min(...us) + Math.max(...us)) / 2;
+      // A part's side is the way its leads run: across the page (the side
+      // facing the source) or up it (a side), meters aside.
+      const sides = items.map((it) => {
+        let spine = leaves(it).filter((l) => !isMeterLeaf(l));
+        if (!spine.length) spine = leaves(it);
+        let du = 0, dv = 0, cu = 0;
+        for (const l of spine) {
+          const p = F(T(l.c, l.from)), q = F(T(l.c, l.to));
+          du += Math.abs(q.u - p.u); dv += Math.abs(q.v - p.v); cu += (p.u + q.u) / 2;
+        }
+        return dv > du ? (cu / spine.length < mid ? 0 : 2) : 1;
+      });
+      if (sides.some((k, i) => i && k < sides[i - 1]) || !sides.includes(1)) return null;
+      const i = sides.filter((k) => k === 0).length;
+      splits.push([i, i + sides.filter((k) => k === 1).length]);
+    }
+    return { turned, flipX, flipY, splits, rows: shared.map((l) => rowOf(l).length) };
+  }
+
+  // On the bench, Tidy follows the circuit diagram's arrangement: the same
+  // parts on the same sides, the source on the same side. Bench meters and
+  // supply boxes never turn, so where a part cannot stand where it does in
+  // the diagram, the nearest arrangement that draws cleanly is used. False
+  // if none does (the usual bench layout is drawn instead).
+  function alignBench(doc, deadline) {
+    const target = diagramChoice(doc);
+    if (!target) return false;
+    const view = 'realistic';
+    const sp = seriesParallel(doc, view, true);
+    if (!sp) return false;
+    const shared = sharedLoops(sp);
+    if (!shared.length || shared.length !== target.rows.length || shared.some((l, k) => rowOf(l).length !== target.rows[k])) return false;
+    const canTurn = !sp.columns && shared.length === sp.loops.length;
+    const want = { turned: canTurn && target.turned, splits: target.splits };
+    const away = (turned) => (turned !== want.turned ? 4 : 0) + shared.reduce((n, l, k) => n + Math.abs(l.split[0] - want.splits[k][0]) + Math.abs(l.split[1] - want.splits[k][1]), 0);
+    const untidy = () => { const rep = {}; const cost = tidyCost(doc, view, null, null, rep); return { bad: rep.overlaps + rep.crossings - rep.sameNet + rep.overParts, cost }; };
+    let best = null;
+    eachArrangement(doc, view, sp, shared, canTurn ? [false, true] : [false], (turned) => {
+      const { bad, cost } = untidy();
+      const r = { bad, score: 1000 * away(turned) + cost + shapeCost(doc, view, sp, shared) };
+      if (!bad && (!best || r.score < best.score - 0.5)) best = Object.assign({}, r, { turned, splits: shared.map((l) => l.split.slice()) });
+      return r;
+    });
+    sp.turned = false;
+    if (!best) return false;
+    const lay = doc.layouts[view], saved = JSON.stringify({ comps: lay.comps, wires: lay.wires });
+    sp.turned = best.turned;
+    shared.forEach((l, k) => { l.split = best.splits[k]; });
+    let ok = arrangeSeriesParallel(doc, view, sp, Math.max(deadline, Date.now() + 400));
+    // Flipped as the diagram is: across always, but up and down only if no
+    // part would stand on its head (a bench meter or supply). If the bench
+    // could not be turned as the diagram is, across and up-and-down trade places.
+    const swap = best.turned !== target.turned;
+    const flipX = swap ? target.flipY : target.flipX;
+    const flipY = (swap ? target.flipX : target.flipY) && !doc.components.some((c) => keepsUpright(doc, view, c.id));
+    if (ok && (flipX || flipY)) {
+      for (const pl of Object.values(lay.comps)) {
+        if (flipX) Object.assign(pl, mirror(pl), { x: -pl.x });
+        if (flipY) Object.assign(pl, { y: -pl.y, r: normRot(2 - (pl.r || 0)), f: !pl.f });
+      }
+      for (const w of Object.values(lay.wires)) w.pts = (w.pts || []).map(([x, y]) => [flipX ? -x : x, flipY ? -y : y]);
+    }
+    ok = ok && untidy().bad === 0;
+    sp.turned = false;
+    if (!ok) { const k = JSON.parse(saved); lay.comps = k.comps; lay.wires = k.wires; }
+    return ok;
   }
 
   function arrangeSeriesParallel(doc, view, sp, deadline) {
