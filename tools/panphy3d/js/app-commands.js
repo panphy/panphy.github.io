@@ -420,8 +420,7 @@ async function loftFromFace() {
   const sketch = faceLoft();
   const host = sketch && body(sketch.host);
   if (!host) return undefined;
-  const mesh = meshOf(host);
-  const face = [G.sketchCenter(sketch), ...G.rimOf(sketch)].reduce((found, p) => (found >= 0 ? found : G.faceAt(mesh, sketch.plane, p)), -1);
+  const face = G.faceUnder(meshOf(host), sketch.plane, [G.sketchCenter(sketch), ...G.rimOf(sketch)]);
   if (face < 0) return toast('Loft goes up from the flat face the drawing is on: draw it on the face.');
   const rim = G.box2d(G.rimOf(sketch));
   setBusyAt(G.fromPlane(sketch.plane, (rim[0] + rim[2]) / 2, (rim[1] + rim[3]) / 2));
