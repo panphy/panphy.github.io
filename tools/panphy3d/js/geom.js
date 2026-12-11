@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211m';
+import * as U from './units.js?v=20261211n';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -237,12 +237,29 @@ export function lineStart(f) {
 }
 
 // The plane a line's section stands on, where the sweep begins: across the line, its x to the
-// outside and its y up from the plane the line is drawn on. plane: the line's own.
-export function sectionPlane(f, plane) {
+// outside and its y up from the plane the line is drawn on. plane: the line's own. lift: how far
+// up from the line the plane's origin is, for a board that stands on the line's own surface.
+export function sectionPlane(f, plane, lift = 0) {
   const { at, out } = lineStart(f);
-  const o = fromPlane(plane, at[0], at[1]);
-  const x = vec.sub(fromPlane(plane, at[0] + out[0], at[1] + out[1]), o);
-  return { o, x, n: vec.cross(x, plane.n) };
+  const foot = fromPlane(plane, at[0], at[1]);
+  const x = vec.sub(fromPlane(plane, at[0] + out[0], at[1] + out[1]), foot);
+  return { o: vec.add(foot, vec.mul(plane.n, lift)), x, n: vec.cross(x, plane.n) };
+}
+
+// How big a profile is, as a sweep's section is sized: the longer side of the box round it.
+export function profileSide(f) {
+  const box = box2d(rimOf({ profile: f }));
+  return Math.max(box[2] - box[0], box[3] - box[1]);
+}
+
+// A profile as a shape alone: moved so that the middle of the box round it is at (0, 0), and
+// scaled so that the box's longer side is `side`. What is drawn for a sweep's section says what
+// shape it is, not how big.
+export function fittedProfile(f, side) {
+  const box = box2d(rimOf({ profile: f }));
+  const longer = Math.max(box[2] - box[0], box[3] - box[1]);
+  const centered = movedProfile(f, [-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2]);
+  return longer > 1e-9 ? scaledProfile(centered, side / longer, [0, 0]) : centered;
 }
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The

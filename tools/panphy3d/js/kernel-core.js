@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211m';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211m';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211m';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211n';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211n';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211n';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1013,13 +1013,9 @@ export function createKernel(r, { font } = {}) {
     const flat = areasOf(shape.profile, HOME, shape.wall);
     if (flat.length !== 1) throw new Error('NO_SWEEP');
     const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
-    // A drawing is set on the path by the middle of the box round it. One drawn on the board
-    // that stands where the path begins (at: true) is left where it was drawn: the path runs
-    // through its own (0, 0).
-    const placed = drawn && section.at === true;
-    const reach = placed ? Math.max(Math.abs(x0), Math.abs(x1), 0) : Math.max(x1 - x0, 0) / 2;
+    const reach = Math.max(x1 - x0, 0) / 2;
     if (bendOf(spine) < reach + 1e-6) throw new Error('TIGHT_SWEEP');
-    const plane = { o: placed ? start : sub(sub(start, mul(out, (x0 + x1) / 2)), mul(HOME.n, (y0 + y1) / 2)), x: out, n: cross(out, HOME.n) };
+    const plane = { o: sub(sub(start, mul(out, (x0 + x1) / 2)), mul(HOME.n, (y0 + y1) / 2)), x: out, n: cross(out, HOME.n) };
     const [{ outer, holes }] = areasOf(shape.profile, plane, shape.wall);
     // The solid holds about the section's area along the path's length: less where its bends
     // overlap, a little more at mitered corners. The kernel can hand back a valid solid that

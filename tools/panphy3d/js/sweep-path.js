@@ -2,9 +2,10 @@
    tool: see outline2d in geom.js). This is the Inspector's side of it: the Sweep card of a line,
    or of a line and the drawing to carry along it, and the fields of a solid made by one, a
    primitive of kind `sweep` that keeps what it was made from:
-     p = { path: { profile }, section: 'round' | 'square' | { profile, wall?, at? }, size?, preset?, open? }
-   A drawing is set on the line by the middle of the box round it, unless it was drawn on the
-   board that stands where the line begins (at: true): then the line runs through its own (0, 0).
+     p = { path: { profile }, section: 'round' | 'square' | { profile, wall? }, size?, preset?, open? }
+   A drawing is set on the line by the middle of the box round it. One drawn for the purpose, on
+   the board Custom puts up, is a shape alone: it is made the size the Section field says (the
+   longer side of its box), and that field scales it afterwards.
    The section is one of the common ones (SECTIONS), or a drawing. A round or a square one is kept
    by its name and size. Any other common one is kept as the drawing it comes to (presetSection),
    which is all the kernel needs, with what it was made from beside it (preset: { name, size,
@@ -79,7 +80,7 @@ export function chosenOf(p, fallback = {}) {
 // What the kernel is asked to make. path: a line; section: a drawing ({ profile, wall }), or null
 // for one of the common sections, as choice says.
 export function sweepOf(path, section, choice) {
-  const made = section ? { section: { profile: section.profile, ...(section.wall ? { wall: section.wall } : {}), ...(section.at ? { at: true } : {}) } } : sectionOf(choice);
+  const made = section ? { section: { profile: section.profile, ...(section.wall ? { wall: section.wall } : {}) } } : sectionOf(choice);
   return {
     path: { profile: path.profile },
     ...Object.fromEntries(Object.entries(made).filter(([, value]) => value !== undefined)),
@@ -105,7 +106,7 @@ export function cleanSweep(p, { cleanProfile, cleanWall, walled }) {
   const shape = p.section && cleanProfile(p.section.profile);
   if (!shape) return null;
   const wall = walled.includes(shape.kind) ? cleanWall(p.section.wall) : null;
-  return { path: { profile }, section: { profile: shape, ...(wall ? { wall } : {}), ...(p.section.at === true ? { at: true } : {}) }, ...open };
+  return { path: { profile }, section: { profile: shape, ...(wall ? { wall } : {}) }, ...open };
 }
 
 const ENDS = [[false, 'Closed', 'Follow the whole outline, back to where it starts'], [true, 'Open', 'Leave out the side that closes the outline, for a path with two ends']];
@@ -142,7 +143,7 @@ export function createSweep(app) {
   // board at the start of the line (pick puts it up). get() says which is chosen.
   const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: '--n:4', role: 'group', 'aria-label': 'Section' },
     ...[...SECTIONS, ['custom', 'Custom']].map(([name, text]) => {
-      const title = name === 'custom' ? 'Custom: draw the section on a board at the start of the line' : text;
+      const title = name === 'custom' ? 'Custom: draw the shape of the section on a board' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
       // While the section is being drawn, Custom is the one that is lit.
@@ -181,9 +182,14 @@ export function createSweep(app) {
     const p = () => get().prim.p;
     const now = () => chosenOf(p(), choice);
     const change = (patch) => app.setPrim(id, sectionOf({ ...now(), ...patch }));
+    // A section of the user's own is a shape: Section is the longer side of the box round it,
+    // and changing it scales the shape.
+    const own = now().section === 'custom' ? [numField({ label: SIZE_TEXT.size[0], title: 'The longer of the section’s width and height', min: 0.2, max: 500,
+      get: () => app.sideOf(p().section.profile), set: (value) => app.setPrim(id, { section: { ...p().section, profile: app.fitted(p().section.profile, value) } }) })] : [];
     return [
       picker(() => now().section, (name) => { if (name !== now().section) change({ section: name }); }, () => app.drawSection()),
       ...sizeFields(now().section, now, (name, value) => change({ [name]: value })),
+      ...own,
       ...ends(p().path.profile, () => Boolean(p().open), (value) => app.setPrim(id, 'open', value))
     ];
   }
