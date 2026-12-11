@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211y';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211y';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211y';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211z';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211z';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211z';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -956,10 +956,15 @@ export function createKernel(r, { font } = {}) {
     if (pts.length > 1 && near(pts[0], pts[pts.length - 1])) pts.pop();
     return pts;
   }
-  function splitAt(smooth, cornered) {
+  // flat gives a point's [u, v] across the outlines, which are flat and face the same way: the
+  // bed's x and y unless said otherwise.
+  function splitAt(smooth, cornered, flat) {
     const pts = pointsAround(smooth);
     const [ms, mc] = [middleOf(smooth), middleOf(cornered)];
-    const angle = (p, m) => Math.atan2(p[1] - m[1], p[0] - m[0]);
+    const angle = (p, m) => {
+      const [[pu, pv], [mu, mv]] = [flat(p), flat(m)];
+      return Math.atan2(pv - mv, pu - mu);
+    };
     const turn = (d) => Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
     const at = pts.map((p) => angle(p, ms));
     const marks = [...new Set(cornersOf(cornered).map((c) => {
@@ -979,11 +984,24 @@ export function createKernel(r, { font } = {}) {
     });
     return r.assembleWire(edges);
   }
-  function matched(from, to) {
+  function matched(from, to, flat = (p) => p) {
     const [nf, nt] = [cornersOf(from).length, cornersOf(to).length];
-    if (nf < nt && smoothOutline(from)) return [splitAt(from, to), to];
-    if (nt < nf && smoothOutline(to)) return [from, splitAt(to, from)];
+    if (nf < nt && smoothOutline(from)) return [splitAt(from, to, flat), to];
+    if (nt < nf && smoothOutline(to)) return [from, splitAt(to, from, flat)];
     return [from, to];
+  }
+
+  // A loft's holes, cut from its solid: each lower hole joined to the upper one whose middle is
+  // nearest its own, so two walls make a funnel. between lofts one outline to another.
+  function holesJoined(solid, lows, highs, between) {
+    const left = highs.slice();
+    for (const hole of lows) {
+      const at = middleOf(hole);
+      const away = (other) => len(sub(middleOf(other), at));
+      const [above] = left.splice(left.reduce((best, other, i) => (away(other) < away(left[best]) ? i : best), 0), 1);
+      solid = solid.cut(between(hole, above));
+    }
+    return solid;
   }
 
   // Loft: a solid from one drawing (a) on z = 0 to another (b) straight above it at z = h, each
@@ -994,18 +1012,7 @@ export function createKernel(r, { font } = {}) {
     const [high, ...highRest] = areasOf(b.profile, { ...HOME, o: [0, 0, h] }, b.wall);
     if (lowRest.length || highRest.length || low.holes.length !== high.holes.length) throw new Error('NO_LOFT');
     const between = (from, to) => r.loft(matched(from, to), { ruled: true });
-    let solid = between(low.outer, high.outer);
-    const left = high.holes.slice();
-    for (const hole of low.holes) {
-      const at = middleOf(hole);
-      const away = (other) => {
-        const [x, y] = sub(middleOf(other), at);
-        return Math.hypot(x, y);
-      };
-      const [above] = left.splice(left.reduce((best, other, i) => (away(other) < away(left[best]) ? i : best), 0), 1);
-      solid = solid.cut(between(hole, above));
-    }
-    return firm(solid);
+    return firm(holesJoined(between(low.outer, high.outer), low.holes, high.holes, between));
   }
 
   // Sweep: a section carried along the outline of a drawing (path), which lies on z = 0. The
@@ -2776,6 +2783,26 @@ export function createKernel(r, { font } = {}) {
         for (const hole of target.clone().innerWires()) cap = cap.cut(r.basicFaceExtrusion(r.makeFace(hole), new r.Vector(at(height * 1.01))));
       }
       return emit(sound(height > 0 ? base.fuse(cap) : base.cut(cap)));
+    },
+
+    // Loft from a flat face: the face's outline joined with straight sides to a drawing on it, b
+    // ({ profile, wall }, on plane), lifted h along the face's outward normal, and added to the
+    // object. A drawing with a wall needs as many holes in the face, which are joined hole to
+    // hole; the face's holes are otherwise covered, as a drawing pulled up over them covers them.
+    loftFace({ key, face, plane, b, h }) {
+      const base = get(key);
+      const target = base.faces[face];
+      if (!target || String(target.geomType) !== 'PLANE') throw new Error('NO_LOFT_FACE');
+      const on = onFace(base, plane);
+      const n = unit(on.n);
+      const [high, ...rest] = areasOf(b.profile, { ...on, o: add(on.o, mul(n, h)) }, b.wall);
+      const holes = target.clone().innerWires();
+      if (rest.length || (high.holes.length && high.holes.length !== holes.length)) throw new Error('NO_LOFT_FACE');
+      const y = cross(n, on.x);
+      const flat = (p) => [dot(sub(p, on.o), on.x), dot(sub(p, on.o), y)];
+      const between = (from, to) => r.loft(matched(from, to, flat), { ruled: true });
+      const solid = firm(holesJoined(between(target.clone().outerWire(), high.outer), high.holes.length ? holes : [], high.holes, between));
+      return emit(sound(base.fuse(solid)));
     },
 
     // Stretch by `by` millimeters along one of the object's own directions: frame holds them

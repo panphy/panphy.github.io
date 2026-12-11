@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211y';
+import './app-live.js?v=20261211z';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211y';
-import * as G from './geom.js?v=20261211y';
-import * as O from './objects.js?v=20261211y';
-import * as U from './units.js?v=20261211y';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211y';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211z';
+import * as G from './geom.js?v=20261211z';
+import * as O from './objects.js?v=20261211z';
+import * as U from './units.js?v=20261211z';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211z';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211y';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211y';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211y';
-import { updateHandles } from './app-knobs.js?v=20261211y';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211y';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211y';
-import { endLive } from './app-live.js?v=20261211y';
-import { combined } from './app-hollow.js?v=20261211y';
-import { addFaceText } from './app-import.js?v=20261211y';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211y';
-import { hover, hoverPos } from './app-gestures.js?v=20261211y';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211y';
+} from './app-state.js?v=20261211z';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211z';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211z';
+import { updateHandles } from './app-knobs.js?v=20261211z';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211z';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211z';
+import { endLive } from './app-live.js?v=20261211z';
+import { combined } from './app-hollow.js?v=20261211z';
+import { addFaceText } from './app-import.js?v=20261211z';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211z';
+import { hover, hoverPos } from './app-gestures.js?v=20261211z';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211z';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211y';
+} from './app-panels.js?v=20261211z';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211y';
+} from './app-inspector.js?v=20261211z';
 
 // ---------- Commands ----------
 
@@ -396,14 +396,16 @@ async function madeFrom(kind, p, sketch, used) {
 const drawnPart = (k, profile = k.profile) => ({ profile, ...(k.wall ? { wall: k.wall } : {}) });
 
 // Loft: the two selected drawings, on one flat surface, become a solid that goes from the first,
-// where it is, to the second, lifted straight up from the surface by the loft's height.
+// where it is, to the second, lifted straight up from the surface by the loft's height. One
+// drawing on an object's flat face is lifted the same way, and the face's outline goes up to it:
+// that becomes part of the object, as a drawing pulled up from a face does.
 export let loftHeight = 20;
 export const setLoftHeight = (value) => (loftHeight = value); // loftHeight is set from another part of the app
 export function loftSketches() {
   return run(async () => {
     endLive();
     const pair = loftPair();
-    if (!pair) return undefined;
+    if (!pair) return loftFromFace();
     const { a, b } = pair;
     const shift = (a.host == null ? b.host == null : a.host === b.host) ? G.planeShift(a.plane, b.plane) : null;
     if (!shift) return toast('Loft joins two drawings on the same flat surface: the second becomes the top.');
@@ -412,6 +414,24 @@ export function loftSketches() {
     await madeFrom('loft', { a: drawnPart(a), b: drawnPart(b, top), h: loftHeight }, a, [a.id, b.id]);
     return undefined;
   });
+}
+
+async function loftFromFace() {
+  const sketch = faceLoft();
+  const host = sketch && body(sketch.host);
+  if (!host) return undefined;
+  const mesh = meshOf(host);
+  const face = [G.sketchCenter(sketch), ...G.rimOf(sketch)].reduce((found, p) => (found >= 0 ? found : G.faceAt(mesh, sketch.plane, p)), -1);
+  if (face < 0) return toast('Loft goes up from the flat face the drawing is on: draw it on the face.');
+  const rim = G.box2d(G.rimOf(sketch));
+  setBusyAt(G.fromPlane(sketch.plane, (rim[0] + rim[2]) / 2, (rim[1] + rim[3]) / 2));
+  setFailText('A loft could not be made from this face to the drawing.');
+  const made = await op('loftFace', { key: host.key, face, plane: sketch.plane, b: drawnPart(sketch), h: loftHeight });
+  state.multi = false;
+  state.sel = { type: 'bodies', ids: [host.id] };
+  const doc = withBody(state.doc, host.id, { key: made.key, prim: null });
+  setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== sketch.id) });
+  return undefined;
 }
 
 // The Inspector's Sweep cards and fields (js/sweep-path.js), given what they need of the app.

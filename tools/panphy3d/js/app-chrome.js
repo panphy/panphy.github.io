@@ -1,25 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211y';
+import './app-inspector.js?v=20261211z';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211y';
-import * as O from './objects.js?v=20261211y';
-import { shapeArt } from './icons.js?v=20261211y';
+import * as G from './geom.js?v=20261211z';
+import * as O from './objects.js?v=20261211z';
+import { shapeArt } from './icons.js?v=20261211z';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
-  TOOL_TILES, boardDrawings, body, canvas, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
+  TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, state, stored, view
-} from './app-state.js?v=20261211y';
-import { refresh } from './app-document.js?v=20261211y';
-import { activeSketch } from './app-knobs.js?v=20261211y';
-import { endLive } from './app-live.js?v=20261211y';
-import { addSolid } from './app-commands.js?v=20261211y';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211y';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211y';
-import { cursor } from './app-gestures.js?v=20261211y';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211y';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211y';
-import { isBlank } from './app-files.js?v=20261211y';
+} from './app-state.js?v=20261211z';
+import { refresh } from './app-document.js?v=20261211z';
+import { activeSketch } from './app-knobs.js?v=20261211z';
+import { endLive } from './app-live.js?v=20261211z';
+import { addSolid } from './app-commands.js?v=20261211z';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211z';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211z';
+import { cursor } from './app-gestures.js?v=20261211z';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211z';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211z';
+import { isBlank } from './app-files.js?v=20261211z';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -101,7 +101,7 @@ export function updateChrome() {
   // A line has no area to combine.
   const areas = state.sel.type === 'sketches' && !state.sel.ids.some((id) => isLine(sketchOf(id)));
   for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || areas);
-  $('btn-loft').disabled = !loftPair();
+  $('btn-loft').disabled = !loftPair() && !faceLoft();
   syncGroupButton(ids);
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
   // A shape for a sweep's section stays on its board, which a mirror would turn it off.

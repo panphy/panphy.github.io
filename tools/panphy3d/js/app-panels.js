@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261211y';
-import { AXIS_COLORS } from './handles.js?v=20261211y';
-import * as G from './geom.js?v=20261211y';
-import { fontStore } from './files.js?v=20261211y';
-import * as U from './units.js?v=20261211y';
-import { icon, alignArt, picArt } from './icons.js?v=20261211y';
+import './app-ruler.js?v=20261211z';
+import { AXIS_COLORS } from './handles.js?v=20261211z';
+import * as G from './geom.js?v=20261211z';
+import { fontStore } from './files.js?v=20261211z';
+import * as U from './units.js?v=20261211z';
+import { icon, alignArt, picArt } from './icons.js?v=20261211z';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
-  kernel, loftPair, meshOf, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
+  faceLoft, kernel, loftPair, meshOf, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261211y';
-import { op, run, slowNotice } from './app-kernel.js?v=20261211y';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261211y';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261211y';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261211y';
-import { endLive } from './app-live.js?v=20261211y';
+} from './app-state.js?v=20261211z';
+import { op, run, slowNotice } from './app-kernel.js?v=20261211z';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261211z';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261211z';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261211z';
+import { endLive } from './app-live.js?v=20261211z';
 import {
   alignBodies, dropToBed, loftHeight, loftSketches, mirrorSelection, setLoftHeight, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261211y';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261211y';
+} from './app-commands.js?v=20261211z';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261211z';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBed, setHollowWall
-} from './app-import.js?v=20261211y';
-import { setTool } from './app-tools.js?v=20261211y';
-import { planeRaw, planeUV } from './app-draw.js?v=20261211y';
-import { cursor } from './app-gestures.js?v=20261211y';
+} from './app-import.js?v=20261211z';
+import { setTool } from './app-tools.js?v=20261211z';
+import { planeRaw, planeUV } from './app-draw.js?v=20261211z';
+import { cursor } from './app-gestures.js?v=20261211z';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented
-} from './app-inspector.js?v=20261211y';
-import { updateChrome } from './app-chrome.js?v=20261211y';
-import { scheduleSave } from './app-files.js?v=20261211y';
-import { closeMenus } from './app-wiring.js?v=20261211y';
+} from './app-inspector.js?v=20261211z';
+import { updateChrome } from './app-chrome.js?v=20261211z';
+import { scheduleSave } from './app-files.js?v=20261211z';
+import { closeMenus } from './app-wiring.js?v=20261211z';
 
 // ---------- Inspector ----------
 
@@ -354,11 +354,12 @@ function foldedTools() {
 }
 
 // Loft, from the toolbar, for two selected drawings: which is the bottom and which the top, and
-// how far apart they are.
+// how far apart they are. For one drawing on a face, the face is the bottom.
 export function drawLoftPanel(root = $('menu-loft')) {
   const draw = () => {
     const { children, sync } = panel(() => {
       const pair = loftPair();
+      const top = pair ? null : faceLoft();
       const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the bottom and the top', title: 'Swap the bottom and the top', html: icon('swap') });
       swap.addEventListener('click', () => {
         endLive();
@@ -375,7 +376,8 @@ export function drawLoftPanel(root = $('menu-loft')) {
       return [
         h('div', { class: 'make-art', html: picArt('loft') }),
         pair ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', name(pair.a)], ['Top', name(pair.b)]]), swap) : null,
-        numField({ label: 'Height', min: 0.2, max: 2000, title: 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { setLoftHeight(value); } }),
+        top ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', () => 'Face'], ['Top', name(top)]])) : null,
+        numField({ label: 'Height', min: 0.2, max: 2000, title: top ? 'From the face to the drawing' : 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { setLoftHeight(value); } }),
         h('div', {}, go)
       ].filter(Boolean);
     });
