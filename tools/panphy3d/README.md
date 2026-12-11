@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
-and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, then
+and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -99,6 +99,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/sweep-path.js` | Sweep: the Inspector's cards for it and what it asks of the kernel (tested alone in `tests/sweep-path.test.mjs`) |
 | `js/objects.js` | Hiding, locking and grouping objects, as changes to a document (tested alone in `tests/objects.test.mjs`) |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
+| `js/trace.js` | Traces a picture's dark or light parts as one drawing, and its dialog (the tracing is tested alone in `tests/trace.test.mjs`) |
 | `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700, and Noto Sans HK 700 for Chinese |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see `manual/README.md`) |
 
@@ -299,4 +300,10 @@ Entry point: `tools/panphy3d.html`.
   a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
   offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
   creases (`visibleEdgeLines`), not the edge round every triangle.
+- A picture is traced on the main thread (`js/trace.js`), from its pixels made at most `TRACE_SIDE` (360) along the longer
+  side: the border between inside and outside is followed along the pixels' edges, eased (`eased`: a corner between two
+  runs of three pixels or more is the picture's own and stays exact; any other is a step, and the middles of the runs
+  beside it take its place, which lie along the slant), straightened to within a pixel, and its points joined by straight
+  sides at corners and curves elsewhere (`outlined`). The result is a `shape` profile, as an SVG gives, with the same
+  limits on loops and sides. The dialog's threshold starts where it best parts dark from light (`fairThreshold`).
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
