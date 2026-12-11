@@ -229,6 +229,44 @@ kernelTest('a loft between two walls is hollow, and unlike drawings are refused'
   await assert.rejects(loft(drawn(combo('merge', circle(-20, 0, 5), circle(20, 0, 5))), drawn(circle(0, 0, 5))), /NO_LOFT/);
 });
 
+kernelTest('a drawing on a flat face is lofted from the face, on any side of the object', async () => {
+  // A 40 mm cube on the bed, centered over the origin.
+  const cube = await run('extrude', { profile: rect(0, 0, 40, 40), plane: FLAT, dist: 40 });
+  const faceTo = (mesh, n) => mesh.facePlanar.findIndex((flat, f) => {
+    const i = 3 * mesh.indices[mesh.faceGroups[2 * f]];
+    return flat && mesh.normals[i] * n[0] + mesh.normals[i + 1] * n[1] + mesh.normals[i + 2] * n[2] > 0.999;
+  });
+  // Each face's plane, with the drawing's x across it and its origin in the face's middle.
+  const sides = [
+    { o: [0, 0, 40], x: [1, 0, 0], n: [0, 0, 1] },
+    { o: [20, 0, 20], x: [0, 1, 0], n: [1, 0, 0] },
+    { o: [0, -20, 20], x: [1, 0, 0], n: [0, -1, 0] },
+    { o: [0, 20, 20], x: [0, 0, 1], n: [0, 1, 0] }
+  ];
+  const loftOn = (plane, profile, h = 20, wall) => run('loftFace', { key: cube.key, face: faceTo(cube, plane.n), plane, b: drawn(profile, wall), h });
+  // A 40 mm square to a 20 mm one is a frustum, h/3 (A + a + √(Aa)), untwisted on every side.
+  const frustum = (20 / 3) * (1600 + 400 + 800);
+  for (const plane of sides) {
+    const made = await loftOn(plane, rect(0, 0, 20, 20));
+    close(made.volume - cube.volume, frustum);
+    // The cube's five other faces, the four sides of the frustum and its top.
+    assert.equal(made.faceGroups.length / 2, 10);
+  }
+  // A square face to a circle gets one side per corner.
+  const round = await loftOn(sides[1], circle(0, 0, 10));
+  assert.equal(round.faceGroups.length / 2, 10);
+  // Off the middle of the face, it leans.
+  const leaning = await loftOn(sides[0], rect(10, 5, 20, 20));
+  close(leaning.volume - cube.volume, frustum);
+  close(leaning.bbox[5], 60);
+  // A drawing with a wall needs a hole in the face to join it to.
+  await assert.rejects(loftOn(sides[0], circle(0, 0, 10), 20, { t: 1 }), /NO_LOFT_FACE/);
+  const tube = await run('extrude', { profile: circle(0, 0, 10), plane: FLAT, dist: 10, wall: { t: 2 } });
+  const top = { o: [0, 0, 10], x: [1, 0, 0], n: [0, 0, 1] };
+  const funnel = await run('loftFace', { key: tube.key, face: faceTo(tube, top.n), plane: top, b: drawn(circle(0, 0, 5), { t: 1 }), h: 30 });
+  close(funnel.volume - tube.volume, (Math.PI * 30 * (100 + 50 + 25)) / 3 - (Math.PI * 30 * (64 + 32 + 16)) / 3, 1e-2);
+});
+
 kernelTest('a curved face measures its diameter, or its radius when it is part of a round', async () => {
   const sizes = async (mesh) => {
     const out = [];

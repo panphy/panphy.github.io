@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211y';
+import * as U from './units.js?v=20261211z';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1097,14 +1097,37 @@ export function faceAt(mesh, plane, uv) {
   for (let f = 0; f < mesh.facePlanar.length; f++) {
     const start = mesh.faceGroups[f * 2];
     const end = start + mesh.faceGroups[f * 2 + 1];
-    if (!mesh.facePlanar[f] || end === start) continue;
-    const first = mesh.indices[start];
-    if (Math.abs(dot(sub(at(mesh.positions, first), plane.o), plane.n)) > 1e-3 || dot(at(mesh.normals, first), plane.n) < 0.999) continue;
+    if (!inPlane(mesh, plane, f)) continue;
     for (let i = start; i < end; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => toPlane(plane, at(mesh.positions, mesh.indices[i + k])));
       const turns = [side(a, b), side(b, c), side(c, a)];
       if (turns.every((t) => t >= -1e-9) || turns.every((t) => t <= 1e-9)) return f;
     }
+  }
+  return -1;
+}
+
+// Whether face f of a mesh is flat, in the plane, and faces the way it does.
+function inPlane(mesh, plane, f) {
+  const start = mesh.faceGroups[f * 2];
+  if (!mesh.facePlanar[f] || !mesh.faceGroups[f * 2 + 1]) return false;
+  const first = mesh.indices[start];
+  return Math.abs(dot(sub(at(mesh.positions, first), plane.o), plane.n)) <= 1e-3 && dot(at(mesh.normals, first), plane.n) >= 0.999;
+}
+
+// The flat face a drawing in the plane lies on, given points of it in the plane's coordinates
+// (its middle first): the face under one of them, or else the face in the plane whose border
+// goes round the first, as the end of a tube goes round a ring drawn over its hole. -1 for none.
+export function faceUnder(mesh, plane, pts) {
+  for (const p of pts) {
+    const f = faceAt(mesh, plane, p);
+    if (f >= 0) return f;
+  }
+  const [u, v] = pts[0];
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    if (!inPlane(mesh, plane, f)) continue;
+    const [u0, v0, u1, v1] = faceBorder(mesh, plane, f).box;
+    if (u >= u0 && u <= u1 && v >= v0 && v <= v1) return f;
   }
   return -1;
 }

@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211y';
-import { createHandles } from './handles.js?v=20261211y';
-import { createKernelClient } from './kernel.js?v=20261211y';
-import { STL_LIMIT } from './kernel-core.js?v=20261211y';
-import * as G from './geom.js?v=20261211y';
-import * as O from './objects.js?v=20261211y';
-import * as U from './units.js?v=20261211y';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211y';
-import { failText } from './app-kernel.js?v=20261211y';
-import { numpad } from './app-values.js?v=20261211y';
+import { createView } from './view.js?v=20261211z';
+import { createHandles } from './handles.js?v=20261211z';
+import { createKernelClient } from './kernel.js?v=20261211z';
+import { STL_LIMIT } from './kernel-core.js?v=20261211z';
+import * as G from './geom.js?v=20261211z';
+import * as O from './objects.js?v=20261211z';
+import * as U from './units.js?v=20261211z';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211z';
+import { failText } from './app-kernel.js?v=20261211z';
+import { numpad } from './app-values.js?v=20261211z';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -171,6 +171,7 @@ export const MESSAGES = {
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
+  NO_LOFT_FACE: 'Loft from a face takes a drawing of one outline. A drawing with a wall needs a face with as many holes.',
   NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
   NO_GLYPH: 'This font does not have every letter of these words. Choose another font: Noto Sans HK has Chinese.',
   BAD_STEP: 'That file could not be read as a STEP file.',
@@ -320,6 +321,13 @@ export function loftPair() {
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
   return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) && !onBoard(a) ? { a, b } : null;
+}
+
+// The one selected drawing a loft goes up to from the flat face it is drawn on, or null: a
+// drawing of an area, on an object's face, not beside a Revolve axis.
+export function faceLoft() {
+  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  return k && k.host != null && body(k.host) && !k.axis && !isLine(k) && !onBoard(k) ? k : null;
 }
 
 // While a sweep's own section is drawn, the drawings on its board are those that were not there

@@ -64,6 +64,9 @@ Entry point: `tools/panphy3d.html`.
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
   A smooth outline lofted to one with corners is first split into one piece per corner
   (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
+  One drawing on an object's flat face (`faceLoft`) is lofted from that face instead
+  (`loftFromFace`, kernel op `loftFace`): the face's outline goes up to the drawing, lifted by the
+  height, and is added to the object, which keeps no loft primitive.
 - **Sweep carries a section along a line** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`). A line is a drawing of kind
   `line`, `{ pts, runs, bulges, closed }`, made with the Sweep tool (the tool `line`), which draws as Freehand does (`state.poly.line`,
   `lineClose` in `js/app-draw.js`). It bounds no area, so it has no fill, is picked along its length (`pickLine` in
