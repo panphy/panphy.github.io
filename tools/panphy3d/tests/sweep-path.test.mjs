@@ -110,6 +110,25 @@ test('what is drawn for a section is a shape: it is centered and made the size a
   assert.deepEqual(G.fittedProfile(G.fittedProfile({ kind: 'rect', cx: 3, cy: 3, w: 4, h: 2 }, 6), 12), { kind: 'rect', cx: 0, cy: 0, w: 12, h: 6 });
 });
 
+test('with Shift a knob keeps a rectangle square and makes an ellipse a circle', () => {
+  const rect = { kind: 'rect', cx: 0, cy: 0, w: 20, h: 10 }; // from (-10, -5) to (10, 5)
+  // Its top right corner dragged to (16, 8): 26 wide and 13 tall, so 26 square, from its bottom left corner.
+  assert.deepEqual(G.knobChange(rect, 'c2', [16, 8], { even: true }).patch, { cx: 3, cy: 8, w: 26, h: 26 });
+  assert.deepEqual(G.knobChange(rect, 'c2', [16, 8]).patch, { cx: 3, cy: 1.5, w: 26, h: 13 });
+  // Its bottom left corner dragged out: the top right one stays.
+  assert.deepEqual(G.knobChange(rect, 'c0', [-12, -25], { even: true }).patch, { cx: -5, cy: -10, w: 30, h: 30 });
+  // A side: the top dragged to 15 makes it 20 tall, which is as wide as it is, about its middle.
+  assert.deepEqual(G.knobChange(rect, 's2', [0, 15], { even: true }).patch, { cx: 0, cy: 5, w: 20, h: 20 });
+  assert.deepEqual(G.knobChange(rect, 's1', [20, 0], { even: true }).patch, { cx: 5, cy: 0, w: 30, h: 30 });
+  // An ellipse becomes a circle of the radius the knob is dragged to, and is one from then on.
+  const oval = { kind: 'circle', cx: 0, cy: 0, r: 20, ry: 8 };
+  assert.deepEqual(G.knobChange(oval, 'e1', [0, 12], { even: true }).patch, { r: 12, ry: undefined });
+  assert.deepEqual(G.knobChange(oval, 'e0', [25, 0], { even: true }).patch, { r: 25, ry: undefined });
+  assert.deepEqual(G.knobChange(oval, 'e1', [0, 12]).patch, { ry: 12 });
+  // Beside the Revolve axis the shapes keep to their own rules.
+  assert.deepEqual(G.knobChange(oval, 'e1', [0, 12], { even: true, beside: true }).patch, { ry: 12 });
+});
+
 // A hook: three sides of a rectangle.
 const hook = { kind: 'line', pts: [[0, 0], [40, 0], [40, 30], [0, 30]] };
 
