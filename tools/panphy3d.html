@@ -64,25 +64,25 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261211k">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261211k">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261211l">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261211l">
 </head>
 
 <body>
@@ -284,6 +284,16 @@
       </div>
     </form>
   </dialog>
+  <dialog id="stl-dialog" class="confirm-dialog" aria-labelledby="stl-dialog-title" aria-describedby="stl-dialog-text">
+    <form method="dialog">
+      <h2 id="stl-dialog-title" class="confirm-title">Simplify this mesh?</h2>
+      <p id="stl-dialog-text"></p>
+      <div class="confirm-actions">
+        <button type="submit" value="cancel" class="confirm-cancel">Cancel</button>
+        <button type="submit" value="simplify" class="confirm-go">Simplify and import</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="phone-dialog" class="confirm-dialog" aria-labelledby="phone-dialog-title" aria-describedby="phone-dialog-text">
     <form method="dialog">
       <h2 id="phone-dialog-title" class="confirm-title">Made for wider screens</h2>
@@ -299,7 +309,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261211k"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261211l"></script>
 </body>
 
 </html>
