@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211l';
-import { createHandles } from './handles.js?v=20261211l';
-import { createKernelClient } from './kernel.js?v=20261211l';
-import { STL_LIMIT } from './kernel-core.js?v=20261211l';
-import * as G from './geom.js?v=20261211l';
-import * as O from './objects.js?v=20261211l';
-import * as U from './units.js?v=20261211l';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211l';
-import { failText } from './app-kernel.js?v=20261211l';
-import { numpad } from './app-values.js?v=20261211l';
+import { createView } from './view.js?v=20261211m';
+import { createHandles } from './handles.js?v=20261211m';
+import { createKernelClient } from './kernel.js?v=20261211m';
+import { STL_LIMIT } from './kernel-core.js?v=20261211m';
+import * as G from './geom.js?v=20261211m';
+import * as O from './objects.js?v=20261211m';
+import * as U from './units.js?v=20261211m';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211m';
+import { failText } from './app-kernel.js?v=20261211m';
+import { numpad } from './app-values.js?v=20261211m';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -204,6 +204,7 @@ export const state = {
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
+  sweepBoard: null, // the board a sweep's own section is drawn on, while it is up (see sectionBoard in app-tools.js)
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment

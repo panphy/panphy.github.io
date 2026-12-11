@@ -17,7 +17,7 @@ export function createKernelClient({ early = null, onProgress = null } = {}) {
 
   // given: the page's early fetch, for a worker that is to wait for the engine from it.
   function started(given = null) {
-    const made = new Worker(new URL('./kernel.worker.js?v=20261211l', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
+    const made = new Worker(new URL('./kernel.worker.js?v=20261211m', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
     if (given) {
       // A compiled engine that cannot be sent leaves the worker to fetch its own.
       const send = (engine) => {

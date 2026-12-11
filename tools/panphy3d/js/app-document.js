@@ -1,23 +1,23 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261211l';
-import * as O from './objects.js?v=20261211l';
+import './app-kernel.js?v=20261211m';
+import * as O from './objects.js?v=20261211m';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, payloads, selectedSketches, sketchOf, sketchSel, state,
   toast, view
-} from './app-state.js?v=20261211l';
-import { updateHandles } from './app-knobs.js?v=20261211l';
-import { renderDims } from './app-values.js?v=20261211l';
-import { endLive } from './app-live.js?v=20261211l';
-import { checkFlatFaces } from './app-hollow.js?v=20261211l';
-import { unsupported } from './app-import.js?v=20261211l';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211l';
-import { showUprightBoard } from './app-draw.js?v=20261211l';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261211l';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211l';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211l';
-import { updateChrome } from './app-chrome.js?v=20261211l';
-import { scheduleSave } from './app-files.js?v=20261211l';
+} from './app-state.js?v=20261211m';
+import { updateHandles } from './app-knobs.js?v=20261211m';
+import { renderDims } from './app-values.js?v=20261211m';
+import { endLive } from './app-live.js?v=20261211m';
+import { checkFlatFaces } from './app-hollow.js?v=20261211m';
+import { unsupported } from './app-import.js?v=20261211m';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211m';
+import { showUprightBoard } from './app-draw.js?v=20261211m';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261211m';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211m';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211m';
+import { updateChrome } from './app-chrome.js?v=20261211m';
+import { scheduleSave } from './app-files.js?v=20261211m';
 
 // ---------- Document and history ----------
 
@@ -100,11 +100,7 @@ export function refresh() {
     if (state.revolve) showBoard();
     if (state.upright) showUprightBoard();
   }
-  // A face, rounding or drawing preview is drawn over the solids as they were before the drag.
-  const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
-  view.setBodies(O.shownBodies(shown).map((b) => ({ id: b.id, color: b.color, payload: meshOf(b), soft: Boolean(b.mesh) })));
-  view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
-  showSketches();
+  showBodies();
   syncSection();
   syncCut();
   showSelection();
@@ -132,7 +128,20 @@ export function syncSection() {
 // The drawings to draw: one on a hidden object is hidden with it.
 export function shownSketches() {
   const hidden = new Set(state.doc.bodies.filter((b) => b.hidden).map((b) => b.id));
-  return hidden.size ? state.doc.sketches.filter((k) => !hidden.has(k.host)) : state.doc.sketches;
+  const drawn = hidden.size ? state.doc.sketches.filter((k) => !hidden.has(k.host)) : state.doc.sketches;
+  // While a sweep's section is drawn anew, its line is shown in its place (see showBodies).
+  return state.sweepBoard && state.sweepBoard.line ? [...drawn, state.sweepBoard.line] : drawn;
+}
+
+// The solids and the drawings, as the view is to show them. A face, rounding or drawing preview
+// is drawn over the solids as they were before the drag. A sweep whose section is being drawn
+// anew is left out, with the line it follows shown instead, so that the board is clear to draw on.
+export function showBodies() {
+  const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
+  const redrawn = state.sweepBoard ? state.sweepBoard.target.body : undefined;
+  view.setBodies(O.shownBodies(shown).filter((b) => b.id !== redrawn).map((b) => ({ id: b.id, color: b.color, payload: meshOf(b), soft: Boolean(b.mesh) })));
+  view.setOverhangs(state.overhangs ? unsupported(shown).marks : null);
+  showSketches();
 }
 
 function showSketches() {

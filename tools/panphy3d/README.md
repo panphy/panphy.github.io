@@ -72,8 +72,12 @@ Entry point: `tools/panphy3d.html`.
   that keeps its path and its section, so they can be changed until it is reshaped. The section is `'round'` or `'square'`
   with a size, or a drawing; the other common sections (`SECTIONS` in `js/sweep-path.js`: tube, half round, flat bar, angle,
   channel) are kept as the drawing they come to (`presetSection`), with what made it beside it (`preset`), so the kernel
-  knows nothing of them. Custom, in the Sweep card, asks for the drawing with the next tap (the tool `pick-section`,
-  `sectionFrom` in `js/app-commands.js`).
+  knows nothing of them. Custom, in the Sweep card, puts up a board across the start of the line, with the view turned to
+  face it (`sectionBoard` in `js/app-tools.js`, `state.sweepBoard`, the tool `section`; `sectionPlane` and `lineStart` in
+  `js/geom.js` say where the kernel's path begins). It is drawn on as Revolve's board is, and what is drawn is the section
+  at once (`sectionDrawn`), marked `at: true`: the kernel then leaves it where it was drawn, the line through its (0, 0),
+  where a drawing from elsewhere is set on the line by the middle of its box. A sweep whose section is drawn anew is left
+  out of the view meanwhile, with its line shown instead (`showBodies`).
   Sweeps made when the path was a drawing's outline are still read: their `open` leaves out a polygon's or freehand
   outline's closing side. OpenCascade's pipe shell is given the plane's normal as its binormal, so the section never twists.
   Corners are mitered; a corner sharper than `SHARP` (a miter there is a long spike) and one it cannot miter are rounded,

@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261211l';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211l';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261211m';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211m';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -276,10 +276,25 @@ export function createView(canvas) {
 
   // An upright drawing board, a sheet with a 10 mm grid: { at: [x, y], half, height } stands it at
   // (x, y), across the view from the front, or with side: true across it from the right. axis: true
-  // draws the Revolve axis up its middle. null takes the board away.
+  // draws the Revolve axis up its middle. { plane, half } is a square board on any plane instead,
+  // its middle at the plane's origin and marked by a line each way, with a 5 mm grid. null takes
+  // the board away.
   function setBoard(board) {
     clearGroup(boardRoot);
-    if (board) {
+    if (board && board.plane) {
+      const { plane, half } = board;
+      const matrix = planeMatrix(plane, 0);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), mat.board);
+      const points = [];
+      for (let u = 5; u <= half + 1e-6; u += 5) for (const s of [u, -u]) points.push(s, -half, 0, s, half, 0, -half, s, 0, half, s, 0);
+      const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), mat.boardGrid);
+      const cross = new LineSegments2(new LineSegmentsGeometry().setPositions([-half, 0, 0, half, 0, 0, 0, -half, 0, 0, half, 0]), mat.sketchSelected);
+      for (const part of [sheet, grid, cross]) {
+        part.matrixAutoUpdate = false;
+        part.matrix.copy(matrix);
+        boardRoot.add(part);
+      }
+    } else if (board) {
       const { at: [x, y], half, height, side = false, axis = true } = board;
       // A point on the board: u along it from its middle, z up.
       const at = (u, z) => (side ? [x, y + u, z] : [x + u, y, z]);
@@ -1348,6 +1363,19 @@ export function createView(canvas) {
     moveTo({ yaw: VIEWS.front.yaw, pitch: 6 * RAD, ...framing(box, 1.1) });
   }
 
+  // Faces a square board on a plane ({ plane, half }, as setBoard takes) from the side its normal
+  // points to, a little from above where the board stands upright.
+  function faceBoard({ plane, half }) {
+    const [nx, ny, nz] = plane.n;
+    const flat = Math.hypot(nx, ny);
+    const [ox, oy, oz] = plane.o;
+    moveTo({
+      yaw: flat > 1e-6 ? Math.atan2(ny, nx) : cam.yaw,
+      pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, Math.asin(Math.max(-1, Math.min(1, nz))) + (flat > 0.5 ? 8 * RAD : 0))),
+      ...framing([ox - half, oy - half, oz - half, ox + half, oy + half, oz + half], 0.95)
+    });
+  }
+
   // ---------- Picking ----------
 
   const raycaster = new THREE.Raycaster();
@@ -1521,7 +1549,7 @@ export function createView(canvas) {
   return {
     camera, overlay, size, cam,
     invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
-    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
+    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
 }

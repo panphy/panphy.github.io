@@ -1,25 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211l';
+import './app-inspector.js?v=20261211m';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211l';
-import * as O from './objects.js?v=20261211l';
-import { shapeArt } from './icons.js?v=20261211l';
+import * as G from './geom.js?v=20261211m';
+import * as O from './objects.js?v=20261211m';
+import { shapeArt } from './icons.js?v=20261211m';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, body, canvas, h, isLine, loftPair, meshOf, modelBox, selectedIds, selectedSketches, sketchOf,
   state, stored, view
-} from './app-state.js?v=20261211l';
-import { refresh } from './app-document.js?v=20261211l';
-import { activeSketch } from './app-knobs.js?v=20261211l';
-import { endLive } from './app-live.js?v=20261211l';
-import { addSolid } from './app-commands.js?v=20261211l';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211l';
-import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211l';
-import { cursor } from './app-gestures.js?v=20261211l';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211l';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211l';
-import { isBlank } from './app-files.js?v=20261211l';
+} from './app-state.js?v=20261211m';
+import { refresh } from './app-document.js?v=20261211m';
+import { activeSketch } from './app-knobs.js?v=20261211m';
+import { endLive } from './app-live.js?v=20261211m';
+import { addSolid } from './app-commands.js?v=20261211m';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211m';
+import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211m';
+import { cursor } from './app-gestures.js?v=20261211m';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211m';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211m';
+import { isBlank } from './app-files.js?v=20261211m';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -34,7 +34,15 @@ function hintText() {
 function toolHint() {
   const s = state.sel;
   switch (state.tool) {
-    case 'pick-section': return 'Tap the drawing to carry along the line';
+    case 'section':
+      if (state.sweepBoard.shape === 'rect') return 'Drag a rectangle on the board';
+      if (state.sweepBoard.shape === 'circle') return 'Drag out from the center';
+      if (state.sweepBoard.shape === 'ellipse') return 'Drag from the center to a corner';
+      if (state.sweepBoard.shape === 'poly') {
+        if (!state.poly) return 'Tap each corner of the section';
+        return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
+      }
+      return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the section on the board';
     case 'line':
       if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
       return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';
@@ -120,14 +128,16 @@ export function updateChrome() {
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
-    // Revolve draws freehand itself, so that tool rests while its board is up.
-    tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve));
-    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw)));
+    // Revolve draws freehand itself, so that tool rests while its board is up, and so it does
+    // while the board for a sweep's section is.
+    tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve || state.sweepBoard));
+    // The Sweep tile stays lit while its section is drawn.
+    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw) || (tile.dataset.draw === 'line' && state.tool === 'section')));
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
-  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-section' ? 'pointer' : 'draw');
+  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
@@ -169,8 +179,13 @@ export function buildShapes() {
         tile.setAttribute('aria-pressed', 'false');
         tile.addEventListener('click', () => {
           endLive();
+          // While the Revolve board is up, the shape tools draw on it; and so they do on the
+          // board for a sweep's section, where the selection is kept: the Sweep card stays.
+          if (state.sweepBoard && BOARD_SHAPES.includes(kind)) {
+            setBoardShape(kind);
+            return void updateChrome();
+          }
           state.sel = NONE;
-          // While the Revolve board is up, the shape tools draw on it.
           if (state.revolve && BOARD_SHAPES.includes(kind)) {
             if (state.tool !== 'revolve') setTool('revolve', false);
             setBoardShape(kind);
