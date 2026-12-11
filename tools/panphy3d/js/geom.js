@@ -1,6 +1,8 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
+import * as U from './units.js?v=20261211c';
+
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -462,13 +464,13 @@ export function crossesItself(pts) {
 }
 
 export function profileLabel(profile) {
-  if (profile.kind === 'rect') return `${fmt(profile.w)} × ${fmt(profile.h)} mm`;
-  if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${fmt(profile.r * 2)} × ${fmt(profile.ry * 2)} mm` : `⌀ ${fmt(profile.r * 2)} mm`;
+  if (profile.kind === 'rect') return `${U.len(profile.w)} × ${U.length(profile.h)}`;
+  if (profile.kind === 'circle') return profile.ry && profile.ry !== profile.r ? `${U.len(profile.r * 2)} × ${U.length(profile.ry * 2)}` : `⌀ ${U.length(profile.r * 2)}`;
   if (profile.kind === 'poly') return `${profile.pts.length} corners`;
   if (profile.kind === 'text') return profile.text;
   if (profile.kind === 'combo') return '';
   const box = box2d(profile.kind === 'shape' ? profile.parts.flatMap((part) => loopPoints(part.outer)) : profile.pts);
-  return `${fmt(box[2] - box[0], 1)} × ${fmt(box[3] - box[1], 1)} mm`;
+  return `${U.len(box[2] - box[0], 1)} × ${U.length(box[3] - box[1], 1)}`;
 }
 
 // A rectangle, circle or ellipse drawn beside the Revolve axis (at u = 0, with the bed at v = 0),

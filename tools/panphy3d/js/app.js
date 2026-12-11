@@ -6,20 +6,21 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211b';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211b';
-import { createKernelClient } from './kernel.js?v=20261211b';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211b';
-import * as G from './geom.js?v=20261211b';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211b';
-import * as O from './objects.js?v=20261211b';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211b';
-import { svgShape } from './svg.js?v=20261211b';
-import { tracePicture } from './trace.js?v=20261211b';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211b';
-import { createNumpad } from './numpad.js?v=20261211b';
-import { createTips } from './tips.js?v=20261211b';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211b';
+import { createView } from './view.js?v=20261211c';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211c';
+import { createKernelClient } from './kernel.js?v=20261211c';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211c';
+import * as G from './geom.js?v=20261211c';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211c';
+import * as O from './objects.js?v=20261211c';
+import * as U from './units.js?v=20261211c';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211c';
+import { svgShape } from './svg.js?v=20261211c';
+import { tracePicture } from './trace.js?v=20261211c';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211c';
+import { createNumpad } from './numpad.js?v=20261211c';
+import { createTips } from './tips.js?v=20261211c';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211c';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -133,7 +134,6 @@ const PRIM_FIELDS = {
 // Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
 // sizes (a partial revolve is not, nor is text).
 const MIRROR_KEEPS = ['box', 'cylinder', 'sphere', 'cone', 'torus', 'prism', 'rack'];
-const SNAPS = [0, 0.1, 0.5, 1, 5];
 // Nozzle widths in millimeters. A wall needs about two lines of plastic, so a push into a face
 // stops when twice the nozzle is left behind it.
 const NOZZLES = [0.2, 0.4, 0.6, 0.8];
@@ -148,11 +148,13 @@ const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
 // Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
 const PEN_SEEN_KEY = 'panphy3d-pen-seen';
 const PENCIL_ONLY_KEY = 'panphy3d-pencil-only';
+const UNITS_KEY = 'panphy3d-inches'; // sizes are shown and typed in inches
 // Whether the inspector was last shown ('1') or hidden ('0'); with none kept, it starts shown where
 // it is a column and hidden where it slides over the model.
 const INSPECTOR_KEY = 'panphy3d-inspector-shown';
 const stored = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const store = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* kept until the page is reloaded */ } };
+U.setInch(stored(UNITS_KEY));
 let penSeen = stored(PEN_SEEN_KEY);
 let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 const NONE = { type: 'none' };
@@ -259,6 +261,12 @@ let colorCount = 0;
 const nextColor = () => PALETTE[colorCount++ % PALETTE.length];
 
 // ---------- Small helpers ----------
+
+// The number pad for a length: it shows and takes the length in the unit in use, and gives back
+// millimeters.
+const openPad = ({ value, min, max, apply, ...rest }) => numpad.open({
+  ...rest, unit: U.unitName(), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
+});
 
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -714,13 +722,13 @@ function knobGesture(handle) {
   const size = (profile) => {
     if (id[0] === 'b') {
       const arc = G.arcOf(...sideOf(profile, Number(id.slice(1))), (profile.bulges || [])[Number(id.slice(1))]);
-      return arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight';
+      return arc ? `R ${U.length(arc.radius)}` : 'Straight';
     }
     if (id[0] === 'p') {
       // The lengths of the two sides that meet at the corner.
       const n = profile.pts.length;
       const i = Number(id.slice(1));
-      return `${[(i + n - 1) % n, i].map((k) => G.fmt(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} mm`;
+      return `${[(i + n - 1) % n, i].map((k) => U.len(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} ${U.unitName()}`;
     }
     return G.profileLabel(profile);
   };
@@ -739,7 +747,7 @@ function knobGesture(handle) {
         const { k, about } = change.scale;
         const grown = ([u, v]) => [about[0] + (u - about[0]) * k, about[1] + (v - about[1]) * k];
         if (sketch.shown) shown = { ...shown, shown: sketch.shown.map((area) => ({ outer: area.outer.map(grown), holes: area.holes.map((hole) => hole.map(grown)) })) };
-        setLabel(`${G.fmt((box[2] - box[0]) * k, 1)} × ${G.fmt((box[3] - box[1]) * k, 1)} mm`, where);
+        setLabel(`${U.len((box[2] - box[0]) * k, 1)} × ${U.length((box[3] - box[1]) * k, 1)}`, where);
       } else setLabel(size(next || f), where);
       knobDraft = shown;
       if (over) view.setDraft(next ? { plane: sketch.plane, profile: next } : null);
@@ -1029,15 +1037,15 @@ function renderDists() {
   const root = $('dists');
   if (root.children.length !== dists.length) {
     root.replaceChildren(...dists.map((_, i) => {
-      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
         const now = dists[i];
-        if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(dists[i].value); });
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = U.len(dists[i].value); });
   view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
   view.setFocus(focusGuide());
 }
@@ -1050,16 +1058,16 @@ function renderDims() {
       // The spaces are for the chip's spoken name; its layout does not show them.
       const chip = dim.action ? h('button', { type: 'button', class: `dim ${dim.go ? 'dim-spin' : 'dim-act'}`, 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
         : h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
-          h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+          h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
         const now = dims[i];
         if (now && now.action) now.action();
-        else if (now) numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = G.fmt(dims[i].value); });
+  [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = U.len(dims[i].value); });
   renderDists();
   // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
   const facePad = ['Offset', 'Hollow'].includes(numpad.name()) && state.sel.type === 'face';
@@ -1118,19 +1126,19 @@ function renderSizes() {
   if (root.children.length !== sizes.length || [...root.children].some((chip, i) => chip.dataset.name !== sizes[i].name)) {
     root.replaceChildren(...sizes.map((size, i) => {
       const chip = h('button', { type: 'button', class: 'dim', 'data-name': size.name, 'aria-label': size.name },
-        h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+        h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
         const now = sizes[i];
         if (!now) return;
         const r = chip.getBoundingClientRect();
         const origin = canvas.getBoundingClientRect();
         sizeAt = { x: r.right - origin.left, y: r.top - origin.top };
-        numpad.open({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = G.fmt(sizes[i].value); });
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = U.len(sizes[i].value); });
 }
 
 // Each chip sits out from the middle of its edge: a width or diameter on the bottom edge nearest the
@@ -1245,8 +1253,8 @@ function cornerGesture(handle) {
       } else if (state.snap > 0) f = Math.max(state.snap, G.snapTo(largest * f, state.snap)) / largest;
       k = f;
       showPreview(ids, about(k));
-      const text = snaps ? `${snaps[1]} ${G.fmt(b.prim.p[snaps[0]] * k)} mm${ids.length > 1 ? ` · ${ids.length} ${fitKind(b.prim) === 'gear' ? 'gears' : 'parts'}` : ''}`
-        : sizes3.map((v) => G.fmt(v * k, 1)).join(' × ') + ' mm';
+      const text = snaps ? `${snaps[1]} ${U.length(b.prim.p[snaps[0]] * k)}${ids.length > 1 ? ` · ${ids.length} ${fitKind(b.prim) === 'gear' ? 'gears' : 'parts'}` : ''}`
+        : `${sizes3.map((v) => U.len(v * k, 1)).join(' × ')} ${U.unitName()}`;
       setLabel(text, () => ({ x: pos.x, y: pos.y - 40 }));
       updateHandles();
     },
@@ -1531,7 +1539,7 @@ function ridersOf(live) {
 }
 
 function liveLabel(live, value) {
-  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${G.fmt(value)} mm`;
+  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${U.length(value)}`;
 }
 
 // A rounding's preview is its outline on the solid as it was before the drag.
@@ -1686,7 +1694,7 @@ function liveHooks(live) {
       if (live.kind === 'pull' && live.through) {
         Object.assign(live, { noThrough: true, through: false, thin: true, blocked: false });
         if (label.text) setLabel(TOO_THIN, null, true);
-        else toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
+        else toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
         return value;
       }
       const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
@@ -1734,7 +1742,7 @@ function setLive(value) {
     // A value held at a stop changes nothing, so the field is shown the value kept.
     renderInspector();
     if (live.blocked) toast(`${NO_THROUGH}: the solid behind this face is not the same depth all over.`);
-    else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${G.fmt(thinnest())} mm left.`);
+    else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
   });
 }
 
@@ -1939,7 +1947,7 @@ const GEAR_ISSUES = {
   tapped: (p) => (p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
     : p.dia / 2 - p.thread / 2 - p.clear * Math.SQRT2 < 1 ? 'The wall round the thread is too thin: make the block wider, or the thread smaller.' : ''),
   gear: (p) => (p.bore / 2 >= (p.module * Math.round(p.teeth)) / 2 - 1.25 * p.module - 0.5 ? 'The bore reaches the teeth: make it smaller, or the gear bigger.' : ''),
-  rack: (p) => (p.h - 2.25 * p.module < 0.5 ? `The teeth are ${G.fmt(2.25 * p.module)} mm deep: make the rack taller, or the module smaller.` : ''),
+  rack: (p) => (p.h - 2.25 * p.module < 0.5 ? `The teeth are ${U.length(2.25 * p.module)} deep: make the rack taller, or the module smaller.` : ''),
   worm: (p) => (p.bore / 2 >= p.dia / 2 - 2.25 * p.module - 0.5 ? (p.bore > 0 ? 'The bore reaches the thread: make it smaller, or the worm wider.' : 'The thread is too deep for this diameter: make the worm wider, or the module smaller.') : '')
 };
 
@@ -3108,7 +3116,7 @@ function importSvg(file) {
     const sketch = { id: newId(), plane: G.GROUND, profile: G.movedProfile({ kind: 'shape', parts: shape.parts }, [0, 0], k), host: null };
     state.sel = { type: 'sketch', id: sketch.id };
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
-    if (k < 1) toast(`Made smaller to fit the bed: ${G.fmt(shape.w * k, 1)} × ${G.fmt(shape.h * k, 1)} mm.`);
+    if (k < 1) toast(`Made smaller to fit the bed: ${U.len(shape.w * k, 1)} × ${U.length(shape.h * k, 1)}.`);
     return undefined;
   });
 }
@@ -3226,7 +3234,7 @@ function printIssues() {
   for (const { b, box } of items) {
     if (box[0] < -bed.w / 2 - tol || box[3] > bed.w / 2 + tol || box[1] < -bed.d / 2 - tol || box[4] > bed.d / 2 + tol) issues.set(b.id, 'Off the bed');
     else if (box[2] < -tol) issues.set(b.id, 'Below the bed');
-    else if (!held.has(b.id)) issues.set(b.id, `Floating ${G.fmt(box[2])} mm up`);
+    else if (!held.has(b.id)) issues.set(b.id, `Floating ${U.length(box[2])} up`);
     else if (unsupported().areas.has(b.id)) issues.set(b.id, 'Overhangs need support');
   }
   return issues;
@@ -3768,7 +3776,7 @@ function strokeGesture(start, touch) {
       const { from, to, bulge } = shapeSection();
       const arc = G.arcOf(from, to, bulge);
       ink = [...G.sidePoints(from, to, bulge), to];
-      text = arc ? `R ${G.fmt(arc.radius)} mm` : `${G.fmt(gap(from, to))} mm`;
+      text = arc ? `R ${U.length(arc.radius)}` : `${U.length(gap(from, to))}`;
     }
     view.setDraft({ plane, profile: { kind: 'path', pts: [...(poly ? polyOutline(poly) : []), ...ink], dot: px * (poly ? 7 : 5) }, mirror: Boolean(revolve) });
     setLabel(text, () => ({ x: last.x, y: last.y - 34 }));
@@ -4054,7 +4062,7 @@ function bendGesture(i) {
       const bulge = poly.revolve ? G.bulgeBeside(a, b, half) : half;
       set(bulge);
       const arc = G.arcOf(a, b, bulge);
-      setLabel(arc ? `R ${G.fmt(arc.radius)} mm` : 'Straight', () => ({ x: at.x, y: at.y - 34 }));
+      setLabel(arc ? `R ${U.length(arc.radius)}` : 'Straight', () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       setLabel(null);
@@ -4170,7 +4178,7 @@ function sketchDragGesture(start, touch) {
       view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
       updateHandles();
       const note = locked[0] && locked[1] ? ' (centered)' : locked[0] || locked[1] ? ' (center line)' : '';
-      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm${note}`, () => ({ x: at.x, y: at.y - 40 }));
+      setLabel(`${U.len(offset[0])}, ${U.length(offset[1])}${note}`, () => ({ x: at.x, y: at.y - 40 }));
     },
     end() {
       stop();
@@ -4212,7 +4220,7 @@ function partDragGesture(sketch, i, start) {
       view.setDraft({ plane: sketch.plane, profile: moved });
       knobDraft = withProfile(sketch, i, moved);
       updateHandles();
-      setLabel(`${G.fmt(offset[0])}, ${G.fmt(offset[1])} mm`, () => ({ x: at.x, y: at.y - 40 }));
+      setLabel(`${U.len(offset[0])}, ${U.length(offset[1])}`, () => ({ x: at.x, y: at.y - 40 }));
     },
     end() {
       stop();
@@ -4248,7 +4256,7 @@ function bodyDragGesture(hit) {
       dy = G.snapTo(to.y - from.y, state.snap);
       showPreview(ids, translation(dx, dy, 0));
       updateHandles();
-      setLabel(`${G.fmt(dx)}, ${G.fmt(dy)} mm`, () => ({ x: at.x, y: at.y - 40 }));
+      setLabel(`${U.len(dx)}, ${U.length(dy)}`, () => ({ x: at.x, y: at.y - 40 }));
     },
     end() {
       stop();
@@ -4280,7 +4288,7 @@ function moveGesture(handle, start) {
       d = G.snapTo(now - from, state.snap);
       showPreview(ids, translation(dir.x * d, dir.y * d, dir.z * d));
       updateHandles();
-      setLabel(`${G.fmt(d)} mm`);
+      setLabel(`${U.length(d)}`);
     },
     end() {
       stop();
@@ -4474,7 +4482,7 @@ function cutPlaneGesture(handle, start) {
       showCut();
       cutSync();
       updateHandles();
-      setLabel(`${'XYZ'[c.axis]} ${G.fmt(c.at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
+      setLabel(`${'XYZ'[c.axis]} ${U.length(c.at)}`, () => ({ x: pos.x, y: pos.y - 40 }));
     },
     end: stop,
     // A drag given up (a second finger, say) puts the cut back where it was.
@@ -4514,7 +4522,7 @@ function sectionDragGesture(grab, start) {
         state.section.at = at;
         syncSection();
       }
-      setLabel(`${'XYZ'[axis]} ${G.fmt(at)} mm`, () => ({ x: pos.x, y: pos.y - 40 }));
+      setLabel(`${'XYZ'[axis]} ${U.length(at)}`, () => ({ x: pos.x, y: pos.y - 40 }));
     },
     end: stop,
     cancel() {
@@ -5172,8 +5180,8 @@ function angleOf(fromId, start, to) {
 const angleLabel = (angle) => [h('span', { class: 'dim-value' }, `${G.fmt(angle.deg, 1)}°`)];
 
 // A size kept: Ø for a diameter, R for a radius.
-const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, G.fmt(size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm')];
-const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, G.fmt(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, 'mm')];
+const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, U.len(size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
+const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, U.len(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
 
 // Each measurement made has its own two ends and label, kept by its id.
 const rulerLabels = new Map();
@@ -5200,7 +5208,7 @@ function showRuler() {
   const label = $('ruler-label');
   label.classList.toggle('is-size', Boolean(r && r.size));
   if (ends && !r.size) label.replaceChildren(...lengthLabel(ends));
-  else if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, G.fmt(r.size.value)), ' ', h('span', { class: 'dim-unit' }, 'mm'));
+  else if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
   else label.replaceChildren();
   // The labels and ends of the measurements made.
   const root = $('ruler-saved');
@@ -5392,18 +5400,22 @@ let fieldCount = 0;
 function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
   const id = `field-${++fieldCount}`;
   const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const length = unit === 'mm'; // a length: shown and typed in the unit in use (js/units.js)
   let waiting = false;
   const sync = () => {
     waiting = false;
     if (disabled) input.disabled = disabled();
     if (document.activeElement === input) return;
-    input.value = G.fmt(get(), digits);
+    input.value = length ? U.len(get(), digits) : G.fmt(get(), digits);
     input.removeAttribute('aria-invalid');
   };
   input.addEventListener('change', () => {
-    const value = parseFloat(input.value.replace(',', '.'));
-    if (!Number.isFinite(value) || value < min || value > max) {
-      toast(Number.isFinite(value) ? `${text} goes from ${G.fmt(min)} to ${G.fmt(max)}${unit ? ` ${unit}` : ''}.` : `${text} needs a number.`);
+    // A length is typed in the unit in use, and kept in millimeters.
+    const number = parseFloat(input.value.replace(',', '.'));
+    const value = length ? U.typed(number) : number;
+    if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9) {
+      const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit ? ` ${unit}` : ''}`;
+      toast(Number.isFinite(value) ? `${text} goes from ${range}.` : `${text} needs a number.`);
       return input.setAttribute('aria-invalid', 'true');
     }
     input.removeAttribute('aria-invalid');
@@ -5421,7 +5433,7 @@ function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, d
   syncs.push(sync);
   sync();
   return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title }, text),
-    h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, unit) : null)));
+    h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, length ? U.unitName() : unit) : null)));
 }
 
 function textField({ label: text, get, set, title, disabled }) {
@@ -5943,7 +5955,7 @@ function drawCutPanel() {
 // Drawing the line to cut along, on the selected face: a drag from one end to the other.
 function cutLabel(at) {
   const { a, b } = state.cut.line;
-  setLabel(`${G.fmt(Math.hypot(b[0] - a[0], b[1] - a[1]))} mm · ${G.fmt(cutAngle(state.cut.line), 1)}°`, () => ({ x: at.x, y: at.y - 40 }));
+  setLabel(`${U.length(Math.hypot(b[0] - a[0], b[1] - a[1]))} · ${G.fmt(cutAngle(state.cut.line), 1)}°`, () => ({ x: at.x, y: at.y - 40 }));
 }
 function cutLineGesture(pending) {
   const face = cutFace();
@@ -6092,12 +6104,30 @@ function drawRoundPanel(root = $('menu-round')) {
   draw();
 }
 
+// Millimeters or inches, for every size shown and typed (js/units.js). The model does not change:
+// only the snap step does, to the one in the same place among the new unit's round steps.
+function setUnits(inch) {
+  if (U.isInch() === inch) return;
+  numpad.close();
+  U.setInch(inch);
+  store(UNITS_KEY, inch);
+  state.snap = U.snapNow(state.snap);
+  scheduleSave();
+  // Everything that names the unit is made again: the Inspector, this panel and the chips.
+  inspectorKey = null;
+  for (const id of ['dims', 'dists', 'sizes']) $(id).replaceChildren();
+  drawSettingsPanel();
+  refresh();
+}
+
 // Settings that belong to the printer and the workspace rather than to what is selected.
 let settingsSync = () => {};
 function drawSettingsPanel() {
   const root = $('menu-settings');
   const heading = (html, title) => h('h3', { class: 'icard-label', html, title });
   const { children, sync } = panel(() => [
+    heading('Units', 'Sizes are shown and typed in these; files and exports are always in millimeters'),
+    segmented([[false, 'mm'], [true, 'in']], U.isInch, setUnits, 'seg-mono'),
     heading('Print bed'),
     bedPicker(),
     numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
@@ -6108,8 +6138,8 @@ function drawSettingsPanel() {
       sync();
       scheduleSave();
     }, 'seg-mono'),
-    heading('Snap (<span class="nocase">mm</span>)', 'The step for moves, pulls and sizes dragged on the model'),
-    segmented(SNAPS.map((value) => [value, value ? G.fmt(value) : 'Off']), () => state.snap, (value) => {
+    heading(`Snap (<span class="nocase">${U.unitName()}</span>)`, 'The step for moves, pulls and sizes dragged on the model'),
+    segmented(U.snaps().map((value) => [value, value ? U.len(value, 3) : 'Off']), () => state.snap, (value) => {
       state.snap = value;
       sync();
       scheduleSave();
@@ -6185,7 +6215,7 @@ async function openHollowPad() {
   // thickest found to fit so far if its own wall was found not to.
   const max = check.max ?? 100;
   const fits = check.max ?? (check.hi == null || hollowWall < check.hi ? hollowWall : check.lo);
-  numpad.open({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
+  openPad({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { hollowWall = wall; hollowBody(s, wall); } });
 }
 
 // ---------- Offset ----------
@@ -6225,7 +6255,7 @@ function openOffsetPad() {
     setTool('pick-offset');
     return void toast('Only a flat face can be offset. Tap a flat face.');
   }
-  numpad.open({ name: 'Offset', value: offsetBy, min: -1000, max: 1000, apply: (dist) => { offsetBy = dist; offsetFace(s, dist); } });
+  openPad({ name: 'Offset', value: offsetBy, min: -1000, max: 1000, apply: (dist) => { offsetBy = dist; offsetFace(s, dist); } });
 }
 
 // The face's outline, moved out (positive) or in (negative) by dist, as a drawing on the face, to
@@ -6250,7 +6280,7 @@ function bedPicker() {
   const id = `field-${++fieldCount}`;
   const select = h('select', { id, class: 'bed-select' },
     h('option', { value: '' }, 'Custom'),
-    ...BEDS.map(([w, d, names], i) => h('option', { value: String(i) }, `${w} × ${d} mm: ${names}`)));
+    ...BEDS.map(([w, d, names], i) => h('option', { value: String(i) }, `${U.len(w, 1)} × ${U.length(d, 1)}: ${names}`)));
   const sync = () => {
     const { w, d } = state.doc.bed;
     const i = BEDS.findIndex((bed) => bed[0] === w && bed[1] === d);
@@ -6356,7 +6386,7 @@ function coilFigure(get, lit) {
     for (let k = -1; k <= Math.ceil(shown / p.pitch) + 1; k++) turns += turn(1, (k + 0.5) * p.pitch) + turn(-1, k * p.pitch);
     const core = threaded(p) ? `<rect class="core" x="${X(-r)}" y="${Y(shown)}" width="${+(2 * r * s).toFixed(2)}" height="${+(shown * s).toFixed(2)}"/>` : '';
     const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
-    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${U.len(value)}</text>`;
     const [left, right, top] = [X(-p.dia / 2), X(p.dia / 2), Y(shown)];
     const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
       + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
@@ -6405,7 +6435,7 @@ function holeFigure(get, lit) {
     const wall = (side, shift) => `<polygon class="core" points="${[[p.dia / 2, 0], ...heights.map((z) => [reach(z + shift), z]), [p.dia / 2, p.h]]
       .map(([r, z]) => `${X(side * r)},${Y(z)}`).join(' ')}"/>`;
     const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
-    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${G.fmt(value)}</text>`;
+    const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${U.len(value)}</text>`;
     const [left, right, top, bottom] = [X(-p.dia / 2), X(p.dia / 2), Y(p.h), Y(0)];
     const dia = mark('dia', `<path class="ext" d="M${left} ${top - 2}V12M${right} ${top - 2}V12"/>`
       + `<path class="dim" d="M${left} 15H${right}M${left + 4} 12L${left} 15l4 3M${right - 4} 12L${right} 15l-4 3"/>${text(cx, 11, p.dia, ' text-anchor="middle"')}`);
@@ -6436,14 +6466,14 @@ function card(title, ...children) {
 
 // What a gear's sizes come to: where it meshes, and how long a rack is.
 function gearReadings(kind, p) {
-  if (kind === 'gear') return readings([['Pitch diameter', () => `${G.fmt(p().module * Math.round(p().teeth))} mm`]]);
+  if (kind === 'gear') return readings([['Pitch diameter', () => `${U.length(p().module * Math.round(p().teeth))}`]]);
   if (kind === 'worm') {
     const lead = () => (Math.atan((Math.round(p().starts) * p().module) / (p().dia - 2 * p().module)) * 180) / Math.PI;
-    const list = readings([['Pitch diameter', () => `${G.fmt(p().dia - 2 * p().module)} mm`], ['Lead angle', () => `${G.fmt(lead(), 1)}°`]]);
+    const list = readings([['Pitch diameter', () => `${U.length(p().dia - 2 * p().module)}`], ['Lead angle', () => `${G.fmt(lead(), 1)}°`]]);
     list.lastChild.title = 'How far the thread leans: turn the worm this far from square to a spur gear, so its straight teeth fit the thread';
     return list;
   }
-  if (kind === 'rack') return readings([['Length', () => `${G.fmt(Math.round(p().teeth) * Math.PI * p().module)} mm`]]);
+  if (kind === 'rack') return readings([['Length', () => `${U.length(Math.round(p().teeth) * Math.PI * p().module)}`]]);
   return null;
 }
 
@@ -6466,7 +6496,7 @@ function action(name, text, onClick, extra = '') {
 }
 
 // Each number keeps its × or unit, so a long size wraps only after a ×.
-const sizeText = (box) => `${G.fmt(box[3] - box[0])}\u00a0× ${G.fmt(box[4] - box[1])}\u00a0× ${G.fmt(box[5] - box[2])}\u00a0mm`;
+const sizeText = (box) => `${U.len(box[3] - box[0])}\u00a0× ${U.len(box[4] - box[1])}\u00a0× ${U.len(box[5] - box[2])}\u00a0${U.unitName()}`;
 
 function bodyCards(id) {
   const get = () => body(id);
@@ -6637,7 +6667,7 @@ function bodyCards(id) {
     head,
     size,
     position,
-    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => `${G.fmt(meshOf(get()).volume / 1000)} cm³`]]))
+    card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => U.volume(meshOf(get()).volume)]]))
   ];
 }
 
@@ -6740,7 +6770,7 @@ function domeTopGesture() {
       if (want && !found) return void setLabel('The whole outline must be seen from the top', () => ({ x: at.x, y: at.y - 34 }), true);
       place(want);
       const off = want ? G.vec.len(G.vec.sub(want, home.top)) : 0;
-      setLabel(off ? `${G.fmt(off)} mm from the middle` : 'Middle', () => ({ x: at.x, y: at.y - 34 }));
+      setLabel(off ? `${U.length(off)} from the middle` : 'Middle', () => ({ x: at.x, y: at.y - 34 }));
     },
     end() {
       finish();
@@ -6873,7 +6903,7 @@ function arcPatch(f, i, radius) {
   const [a, b] = sideOf(f, i);
   const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
   if (radius < half - 1e-9) {
-    toast(`This side is ${G.fmt(half * 2)} mm long, so its radius is at least ${G.fmt(half)} mm.`);
+    toast(`This side is ${U.length(half * 2)} long, so its radius is at least ${U.length(half)}.`);
     return null;
   }
   const bulge = Math.sign(f.bulges[i]) * (radius - Math.sqrt(Math.max(0, radius * radius - half * half)));
@@ -6941,7 +6971,7 @@ function sketchCards(id) {
     const rim = G.rimOf(k());
     if (!rim.length) return '–';
     const box = G.box2d(rim);
-    return `${G.fmt(box[2] - box[0], 1)} × ${G.fmt(box[3] - box[1], 1)} mm`;
+    return `${U.len(box[2] - box[0], 1)} × ${U.length(box[3] - box[1], 1)}`;
   };
   if (kind === 'combo') fields.push(readings([['Size', rimSize]]));
   else fields.push(...placeFields(first, null, k, still));
@@ -6985,7 +7015,7 @@ function sketchCards(id) {
   // A plain circle on a face can become a hole for a screw, right through the object.
   if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
     const fid = `field-${++fieldCount}`;
-    const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${G.fmt(dia)} mm hole`)));
+    const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${U.length(dia)} hole`)));
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Make the hole');
     sizes.addEventListener('change', () => {
       const chosen = SCREWS.find(([name]) => name === sizes.value);
@@ -7475,7 +7505,7 @@ function cleanModel(data) {
     return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
-  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: SNAPS.includes(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
+  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
 }
 
 async function loadModel(data, record, fallbackName = MODEL_NAME) {
@@ -7498,7 +7528,7 @@ async function loadModel(data, record, fallbackName = MODEL_NAME) {
     if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
   }
   colorCount = Math.max(colorCount, bodies.length);
-  state.snap = model.snap;
+  state.snap = U.snapNow(model.snap); // as one of the steps of the unit in use
   state.nozzle = model.nozzle;
   state.sel = NONE;
   inspectorKey = null;

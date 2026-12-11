@@ -1,7 +1,8 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
-   model. open() fills it; it answers through the apply(value) it was opened with. */
-import { fmt } from './geom.js?v=20261211b';
-import { icon } from './icons.js?v=20261211b';
+   model. open() fills it; it answers through the apply(value) it was opened with. The value, its
+   range and its unit come as they are to be shown: the app converts (openPad in app.js). */
+import { fmt } from './geom.js?v=20261211c';
+import { icon } from './icons.js?v=20261211c';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
@@ -60,7 +61,7 @@ export function createNumpad(root, changed) {
     const number = parseFloat(entry.text);
     if (!Number.isFinite(number) || number < entry.min || number > entry.max) {
       // The name gives way to the range that is allowed, until the next key.
-      name.textContent = `${fmt(entry.min)} to ${fmt(entry.max)}`;
+      name.textContent = `${fmt(entry.min, MAX_DECIMALS)} to ${fmt(entry.max, MAX_DECIMALS)}`;
       root.classList.add('is-invalid');
       return;
     }
@@ -95,10 +96,11 @@ export function createNumpad(root, changed) {
     show();
   }
 
-  function open({ name: title, value: now, min, max, apply }) {
+  function open({ name: title, value: now, min, max, apply, unit: unitName = 'mm' }) {
     entry = { name: title, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
     buttons.sign.disabled = min >= 0;
-    root.setAttribute('aria-label', `${title} in mm`);
+    unit.textContent = unitName;
+    root.setAttribute('aria-label', `${title} in ${unitName}`);
     show();
     root.hidden = false;
     root.focus({ preventScroll: true });

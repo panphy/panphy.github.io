@@ -91,6 +91,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
+| `js/units.js` | Millimeters or inches: how every length is shown and typed (tested alone in `tests/units.test.mjs`) |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
@@ -306,4 +307,9 @@ Entry point: `tools/panphy3d.html`.
   beside it take its place, which lie along the slant), straightened to within a pixel, and its points joined by straight
   sides at corners and curves elsewhere (`outlined`). The result is a `shape` profile, as an SVG gives, with the same
   limits on loops and sides. The dialog's threshold starts where it best parts dark from light (`fairThreshold`).
+- Lengths are millimeters everywhere but on the screen. Settings' Units (`setUnits`, kept in `localStorage`) chooses how
+  they are shown and typed, and everything that does either goes through `js/units.js`: text is made with `U.length` or
+  `U.len`, never with a number and " mm"; `numField` converts a field whose unit is `mm`; `openPad` converts for the number
+  pad; the chips are made again when the unit changes. The snap steps are round numbers in each unit (`U.snaps`), and a
+  step from a file in the other unit becomes the one in the same place (`U.snapNow`). The nozzle stays in millimeters.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
