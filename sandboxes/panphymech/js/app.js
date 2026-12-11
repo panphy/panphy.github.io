@@ -574,7 +574,7 @@
 
   app.clearScene = async function clearScene() {
     if (!app.scene.bodies.length && !app.scene.links.length) return;
-    if (!(await app.ui.confirm('Clear the whole scene?', 'This removes every object and connector. You can undo it.', 'Clear scene'))) return;
+    if (!(await app.ui.confirm('Clear the whole scene?', 'This removes every object and connector. You can undo it.', 'Clear scene', 'panphy-mech-clear-warning-hidden'))) return;
     app.emptyDismissed = true;
     app.edit(() => {
       app.scene.bodies = [];

@@ -118,7 +118,7 @@
 		<div class="step-instructions">
 			<ol class="actions">
 				<li>Click the switch lever to open or close the circuit.</li>
-				<li>Drag a rheostat slider or potentiometer knob when those parts are present. Hold a push button to close it momentarily.</li>
+				<li>Drag a rheostat slider or potentiometer knob when those parts are present; in the circuit diagram, drag a potentiometer's wiper arrow along it. Hold a push button to close it momentarily.</li>
 				<li>When a circuit changes over time (capacitors, inductors, AC, scope or graph), a <strong>Pause</strong> control appears at the bottom right of the canvas.</li>
 			</ol>
 			<div class="checkpoint"><strong>What you should see</strong>
@@ -250,7 +250,7 @@
 <ul>
 	<li>Realistic and Circuit diagram share connections but keep their own positions, rotations and wire bends.</li>
 	<li>Connectivity is explicit: wire ends name a component terminal; geometry never invents a join.</li>
-	<li>Tidy up rearranges only the current view. Clear removes every part and wire from both views (undoable).</li>
+	<li>Tidy up rearranges only the current view. Clear removes every part and wire from both views (undoable). It asks first; tick <strong>Don&rsquo;t show again</strong> to skip the question from then on.</li>
 	<li>Tidy up leaves a neat circuit diagram as you drew it. Otherwise it draws each loop as a rectangle with parts on its sides, meters beside the part they measure, outside the loop. In Realistic view it follows the circuit diagram's arrangement wherever the parts allow; meters and power supplies always stay upright.</li>
 	<li>Tidy up draws parallel branches as a ladder between two rails, the same way however you joined them. In the circuit diagram, wires joined at one point may then share a line: it has a dot where they part, and the current animation shows the current that line carries.</li>
 </ul>

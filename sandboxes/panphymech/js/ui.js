@@ -432,14 +432,28 @@
     $('empty-examples').addEventListener('click', () => openDialog($('dlg-examples')));
     $('empty-clean').addEventListener('click', () => { app.emptyDismissed = true; ui.syncToolbar(); app.canvas.focus(); });
 
-    ui.confirm = function confirm(title, text, okLabel = 'OK') {
+    // With `skipKey`, the dialog offers Don't show again, remembered in this
+    // browser under that key; once ticked, the action goes ahead unasked.
+    const skipped = (key) => { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } };
+    ui.confirm = function confirm(title, text, okLabel = 'OK', skipKey = '') {
+      if (skipKey && skipped(skipKey)) return Promise.resolve(true);
       return new Promise((resolve) => {
         const d = $('dlg-confirm');
+        const skip = d.querySelector('.confirm-skip');
         d.querySelector('h2').textContent = title;
         d.querySelector('p').textContent = text;
         d.querySelector('[data-ok]').textContent = okLabel;
+        skip.hidden = !skipKey;
+        skip.querySelector('input').checked = false;
         d.returnValue = '';
-        const done = () => { d.removeEventListener('close', done); resolve(d.returnValue === 'ok'); };
+        const done = () => {
+          d.removeEventListener('close', done);
+          const ok = d.returnValue === 'ok';
+          if (ok && skipKey && skip.querySelector('input').checked) {
+            try { localStorage.setItem(skipKey, '1'); } catch (e) { /* Asked again next time if storage is blocked. */ }
+          }
+          resolve(ok);
+        };
         d.addEventListener('close', done);
         openDialog(d);
       });
