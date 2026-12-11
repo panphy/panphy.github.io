@@ -97,6 +97,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/history-store.js` | Which undo steps are kept with the autosave, and how they come back (tested alone in `tests/history-store.test.mjs`) |
 | `js/sweep-path.js` | Sweep: the Inspector's cards for it and what it asks of the kernel (tested alone in `tests/sweep-path.test.mjs`) |
 | `js/objects.js` | Hiding, locking and grouping objects, as changes to a document (tested alone in `tests/objects.test.mjs`) |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
@@ -312,4 +313,11 @@ Entry point: `tools/panphy3d.html`.
   `U.len`, never with a number and " mm"; `numField` converts a field whose unit is `mm`; `openPad` converts for the number
   pad; the chips are made again when the unit changes. The snap steps are round numbers in each unit (`U.snaps`), and a
   step from a file in the other unit becomes the one in the same place (`U.snapNow`). The nozzle stays in millimeters.
+- The autosave keeps the last undo steps too (`js/history-store.js`): up to 20 steps before the document shown, or fewer
+  where the BREP text of the shapes they add would pass 6 MB. They are a second record, `history`, written in the same
+  transaction as `model`, with each step as a file holds a model but `#key` in place of BREP text and its objects' ids
+  beside it. On opening, the model is shown first, as before, and the steps come back behind it as the first queued
+  command (`restoreHistory`), so opening is no slower; a record that does not fit the model shown is ignored. A shape's
+  BREP text is asked of the kernel once and kept while the shape lives (`brepsOf`), so saving no longer serializes every
+  body each time. Files (`.pp3d`) do not carry the steps, and what Redo would bring back is not kept.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
