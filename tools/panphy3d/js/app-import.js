@@ -1,27 +1,27 @@
-/* PanPhy3D app: cutting in two, screw holes and text on a face; importing; Repeat; print checks;
+/* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261211t';
+import './app-hollow.js?v=20261211u';
 import * as THREE from 'three';
-import { STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261211t';
-import * as G from './geom.js?v=20261211t';
-import * as O from './objects.js?v=20261211t';
-import * as U from './units.js?v=20261211t';
-import { svgShape } from './svg.js?v=20261211t';
-import { tracePicture } from './trace.js?v=20261211t';
+import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261211u';
+import * as G from './geom.js?v=20261211u';
+import * as O from './objects.js?v=20261211u';
+import * as U from './units.js?v=20261211u';
+import { svgShape } from './svg.js?v=20261211u';
+import { tracePicture } from './trace.js?v=20261211u';
 import {
-  $, AXES, IMPORT_LIMIT, MESSAGES, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
+  $, AXES, IMPORT_LIMIT, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261211t';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211t';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211t';
-import { throughDepth, withShown } from './app-values.js?v=20261211t';
-import { endLive } from './app-live.js?v=20261211t';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211t';
-import { setTool } from './app-tools.js?v=20261211t';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211t';
-import { liveValue } from './app-inspector.js?v=20261211t';
-import { fitView } from './app-chrome.js?v=20261211t';
-import { scheduleSave } from './app-files.js?v=20261211t';
+} from './app-state.js?v=20261211u';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211u';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211u';
+import { throughDepth, withShown } from './app-values.js?v=20261211u';
+import { endLive } from './app-live.js?v=20261211u';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211u';
+import { setTool } from './app-tools.js?v=20261211u';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211u';
+import { liveValue } from './app-inspector.js?v=20261211u';
+import { fitView } from './app-chrome.js?v=20261211u';
+import { scheduleSave } from './app-files.js?v=20261211u';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -49,24 +49,45 @@ export function cutBody(id, o, n) {
   });
 }
 
-// A hole for a screw, where a circle was drawn on a face: straight through the object, and
-// countersunk for a flat-headed screw if asked.
+// A hole where a circle was drawn on a face, straight through the object: for a screw, plain or
+// countersunk for a flat-headed screw, or threaded, for the Threaded rod of the circle's diameter.
+export let holeThreaded = false;
+export const setHoleThreaded = (value) => (holeThreaded = value); // holeThreaded is set from another part of the app
 export let screwSunk = false;
 export const setScrewSunk = (value) => (screwSunk = value); // screwSunk is set from another part of the app
+// The thread of a threaded hole: the Threaded rod tile's, with a Threaded hole's clearance.
+export const holeThread = { pitch: PRESETS.rod[1].pitch, wire: PRESETS.rod[1].wire, clear: PRIM_DEFAULTS.tapped.clear };
 export const screwFor = (sketch) => SCREWS.find(([, dia]) => Math.abs(dia - sketch.profile.r * 2) < 1e-6);
+// Why a threaded hole cannot be made at the circle's size, if it cannot.
+export function threadTrouble(sketch) {
+  if (!(holeThread.wire < holeThread.pitch)) return 'The thread width must be less than the pitch.';
+  if (!(sketch.profile.r - holeThread.wire / 2 > 0)) return 'The circle is too small for this thread.';
+  return null;
+}
 export function makeHole(id) {
   return run(async () => {
     endLive();
     const sketch = sketchOf(id);
     const host = sketch && sketch.host != null && body(sketch.host);
-    const size = host && screwFor(sketch);
-    if (!size) return;
-    const [, dia, head] = size;
-    setFailText('The hole could not be made there.');
-    const mesh = await op('hole', { key: host.key, plane: sketch.plane, at: [sketch.profile.cx, sketch.profile.cy], dia, head: screwSunk ? head : 0, depth: throughDepth(sketch) + 1 });
+    if (!host) return undefined;
+    const where = { key: host.key, plane: sketch.plane, at: [sketch.profile.cx, sketch.profile.cy], depth: throughDepth(sketch) + 1 };
+    let mesh;
+    if (holeThreaded) {
+      const trouble = threadTrouble(sketch);
+      if (trouble) return toast(trouble);
+      setFailText('The threaded hole could not be made there.');
+      mesh = await op('threadHole', { ...where, thread: sketch.profile.r * 2, ...holeThread });
+    } else {
+      const size = screwFor(sketch);
+      if (!size) return undefined;
+      const [, dia, head] = size;
+      setFailText('The hole could not be made there.');
+      mesh = await op('hole', { ...where, dia, head: screwSunk ? head : 0 });
+    }
     state.sel = { type: 'bodies', ids: [host.id] };
     const doc = withBody(state.doc, host.id, { key: mesh.key, prim: null });
     setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== id) });
+    return undefined;
   });
 }
 

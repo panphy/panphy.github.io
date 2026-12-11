@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211t';
-import { AXIS_COLORS } from './handles.js?v=20261211t';
-import * as G from './geom.js?v=20261211t';
-import { chosenOf } from './sweep-path.js?v=20261211t';
-import * as O from './objects.js?v=20261211t';
-import * as U from './units.js?v=20261211t';
-import { icon, picArt } from './icons.js?v=20261211t';
+import './app-panels.js?v=20261211u';
+import { AXIS_COLORS } from './handles.js?v=20261211u';
+import * as G from './geom.js?v=20261211u';
+import { chosenOf } from './sweep-path.js?v=20261211u';
+import * as O from './objects.js?v=20261211u';
+import * as U from './units.js?v=20261211u';
+import { icon, picArt } from './icons.js?v=20261211u';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211t';
-import { run, setFailText } from './app-kernel.js?v=20261211t';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211t';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211t';
+} from './app-state.js?v=20261211u';
+import { run, setFailText } from './app-kernel.js?v=20261211u';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211u';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211u';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211t';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211t';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211t';
+} from './app-values.js?v=20261211u';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211u';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211u';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211t';
+} from './app-commands.js?v=20261211u';
 import {
-  makeHole, printIssues, screwFor, screwSunk, setBed, setScrewSunk
-} from './app-import.js?v=20261211t';
-import { closeBoard, setTool } from './app-tools.js?v=20261211t';
-import { useSection } from './app-commands.js?v=20261211t';
-import { planeUV } from './app-draw.js?v=20261211t';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211t';
+  holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
+} from './app-import.js?v=20261211u';
+import { closeBoard, setTool } from './app-tools.js?v=20261211u';
+import { useSection } from './app-commands.js?v=20261211u';
+import { planeUV } from './app-draw.js?v=20261211u';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211u';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211t';
-import { updateChrome } from './app-chrome.js?v=20261211t';
+} from './app-panels.js?v=20261211u';
+import { updateChrome } from './app-chrome.js?v=20261211u';
 
 // ---------- Offset ----------
 
@@ -853,7 +853,8 @@ function sketchCards(id) {
     numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setPullShape(id, 'taper', value) }),
     numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the shape about its middle as it rises; negative turns it clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
 
-  // A plain circle on a face can become a hole for a screw, right through the object.
+  // A plain circle on a face can become a hole right through the object: for a screw, or
+  // threaded for the Threaded rod of the circle's diameter.
   if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
     const fid = `field-${setFieldCount(fieldCount + 1)}`;
     const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${U.length(dia)} hole`)));
@@ -863,18 +864,37 @@ function sketchCards(id) {
       if (chosen && !still()) edit(() => ({ r: chosen[1] / 2 }));
     });
     go.addEventListener('click', () => makeHole(id));
-    syncs.push(() => {
-      const fits = screwFor(k());
-      sizes.value = fits ? fits[0] : '';
-      sizes.disabled = still();
-      go.disabled = !fits || still();
-    });
-    cards.push(card('Screw hole',
+    const resync = () => { for (const sync of syncs) sync(); };
+    const screw = h('div', {},
       h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Sets the circle to the clearance hole for that screw' }, 'Screw'), sizes),
       segmented([[false, 'Plain'], [true, 'Countersunk', 'Widened at the face for a flat-headed screw']], () => screwSunk, (sunk) => {
         setScrewSunk(sunk);
-        for (const sync of syncs) sync();
+        resync();
+      }));
+    const keepThread = (name) => (value) => {
+      holeThread[name] = value;
+      resync();
+    };
+    const thread = h('div', {},
+      numField({ label: 'Pitch', min: 0.3, max: 20, title: 'How far the thread rises in one turn', get: () => holeThread.pitch, set: keepThread('pitch') }),
+      numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') }),
+      numField({ label: 'Clearance', min: 0, max: 2, title: 'The gap left round a rod of the same thread; 0.2 mm suits most printers', get: () => holeThread.clear, set: keepThread('clear') }));
+    syncs.push(() => {
+      const threaded = holeThreaded;
+      const fits = screwFor(k());
+      screw.hidden = threaded;
+      thread.hidden = !threaded;
+      sizes.value = fits ? fits[0] : '';
+      sizes.disabled = still();
+      go.disabled = still() || (threaded ? Boolean(threadTrouble(k())) : !fits);
+      go.title = threaded ? threadTrouble(k()) || '' : '';
+    });
+    cards.push(card('Hole',
+      segmented([[false, 'Screw', 'A hole for a screw to pass through'], [true, 'Threaded', "A thread the Threaded rod of the circle's diameter screws into"]], () => holeThreaded, (threaded) => {
+        setHoleThreaded(threaded);
+        resync();
       }),
+      screw, thread,
       h('div', {}, go)));
   }
   return cards;

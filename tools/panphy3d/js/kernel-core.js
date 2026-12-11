@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211t';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211t';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211t';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211u';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211u';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211u';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -2641,6 +2641,22 @@ export function createKernel(r, { font } = {}) {
         tool = tool.fuse(r.revolution(r.makeFace(wire), from, down, 360));
       }
       return emit(sound(get(key).cut(tool)));
+    },
+
+    // A threaded hole where a circle was drawn on a face: the threaded rod of that diameter,
+    // thread, wire and pitch, grown by clear as a Threaded hole's is, cut straight through the
+    // object, so the Threaded rod of the same sizes screws into it. The rod starts a pitch above
+    // the face and ends depth plus a pitch below it, so no face of it lies on the object's.
+    threadHole({ key, plane, at, thread, wire, pitch, clear, depth }) {
+      const from = placeOn(onFace(get(key), plane))(at);
+      let rod = threadedRod({ dia: thread, wire, pitch, turns: depth / pitch + 2, clear });
+      swept = null;
+      // The rod rises along z from z = 0: turned to run down into the face.
+      const down = mul(plane.n, -1);
+      const axis = cross([0, 0, 1], down);
+      if (len(axis) > 1e-9) rod = rod.rotate((Math.acos(Math.max(-1, Math.min(1, down[2]))) * 180) / Math.PI, [0, 0, 0], unit(axis));
+      else if (down[2] < 0) rod = rod.rotate(180, [0, 0, 0], [1, 0, 0]);
+      return emit(sound(get(key).cut(rod.translate(add(from, plane.n.map((v) => v * pitch))))));
     },
 
     // The solids of a STEP file, moved together so that they stand on the middle of the bed.
