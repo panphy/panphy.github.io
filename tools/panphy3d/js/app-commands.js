@@ -1,33 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211j';
+import './app-live.js?v=20261211k';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211j';
-import * as G from './geom.js?v=20261211j';
-import * as O from './objects.js?v=20261211j';
-import * as U from './units.js?v=20261211j';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211j';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211k';
+import * as G from './geom.js?v=20261211k';
+import * as O from './objects.js?v=20261211k';
+import * as U from './units.js?v=20261211k';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211k';
 import {
   BOOL_OPS, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch, body, bodyIn,
   boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId, nextColor, nextName,
   selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix, sweepPair, toast,
   translation, view, withBody, withSketch
-} from './app-state.js?v=20261211j';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211j';
-import { bodyForFeature, setDoc, showSelection } from './app-document.js?v=20261211j';
-import { updateHandles } from './app-knobs.js?v=20261211j';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211j';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211j';
-import { endLive } from './app-live.js?v=20261211j';
-import { combined } from './app-hollow.js?v=20261211j';
-import { addFaceText } from './app-import.js?v=20261211j';
-import { setTool } from './app-tools.js?v=20261211j';
-import { hover, hoverPos } from './app-gestures.js?v=20261211j';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211j';
-import { fontKnown, fontReady, lastFont, numField, syncs, textOp } from './app-panels.js?v=20261211j';
+} from './app-state.js?v=20261211k';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211k';
+import { bodyForFeature, setDoc, showSelection } from './app-document.js?v=20261211k';
+import { updateHandles } from './app-knobs.js?v=20261211k';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211k';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211k';
+import { endLive } from './app-live.js?v=20261211k';
+import { combined } from './app-hollow.js?v=20261211k';
+import { addFaceText } from './app-import.js?v=20261211k';
+import { setTool } from './app-tools.js?v=20261211k';
+import { hover, hoverPos } from './app-gestures.js?v=20261211k';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211k';
+import {
+  fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
+} from './app-panels.js?v=20261211k';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211j';
+} from './app-inspector.js?v=20261211k';
 
 // ---------- Commands ----------
 
@@ -206,7 +208,9 @@ const GEAR_ISSUES = {
 // whole set of parts that fit, as a corner knob does, about the middle of the typed part's base.
 const FIT_SIZES = { gear: ['module'], rod: ['dia', 'wire', 'pitch'], hole: ['thread', 'wire', 'pitch'] };
 
-export function setPrim(id, name, value, edge = null) {
+// name: a size's name, with its value; or what is new in several sizes at once, { name: value },
+// where undefined takes one out. after(doc): what else changes in the document with it.
+export function setPrim(id, name, value, edge = null, after = (doc) => doc) {
   const own = !edge && body(id);
   const fitting = own && own.prim && fitKind(own.prim);
   const old = fitting && own.prim.p[name];
@@ -221,7 +225,7 @@ export function setPrim(id, name, value, edge = null) {
     endLive();
     const b = edge ? bodyForFeature(edge) : body(id);
     if (!b || !b.prim) return;
-    const p = { ...b.prim.p, [name]: value };
+    const p = typeof name === 'object' ? Object.fromEntries(Object.entries({ ...b.prim.p, ...name }).filter(([, one]) => one !== undefined)) : { ...b.prim.p, [name]: value };
     setFailText('A solid cannot be made with those sizes.');
     if (b.prim.kind === 'torus' && p.tube >= p.dia) {
       toast('The tube must be thinner than the ring.');
@@ -265,7 +269,7 @@ export function setPrim(id, name, value, edge = null) {
       mesh = await placed(mesh.key, down);
       m = down.multiply(new THREE.Matrix4().fromArray(m)).toArray();
     }
-    setDoc(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m } }), id, meshOf(b), mesh));
+    setDoc(after(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m } }), id, meshOf(b), mesh)));
   });
 }
 
@@ -409,8 +413,38 @@ export const sweepTool = createSweep({
   h, card, segmented, numField, readings, sketchOf, setPrim,
   drawName: (profile) => drawName(profile),
   sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
-  syncFields: () => { for (const sync of syncs) sync(); }
+  syncFields: () => { for (const sync of syncs) sync(); },
+  onSync: (sync) => { syncs.push(sync); },
+  // The card is drawn again where its fields change.
+  redraw: () => {
+    setInspectorKey(null);
+    renderInspector();
+  },
+  // Custom: the next tap chooses the drawing that is the section (sectionFrom).
+  picking: () => state.tool === 'pick-section',
+  pickSection: () => {
+    if (state.tool !== 'pick-section' && !state.doc.sketches.some((k) => !k.axis && !isLine(k))) {
+      return void toast('Draw the section first, with a tool from Draw. Then choose Custom and tap it.');
+    }
+    setTool(state.tool === 'pick-section' ? 'select' : 'pick-section');
+    for (const sync of syncs) sync();
+    return undefined;
+  }
 });
+
+// Custom: the drawing that was tapped becomes the section. Of the selected line, which is swept
+// at once; or of the selected sweep, in place of the section it had. The solid takes the
+// drawing's place too.
+export function sectionFrom(sketchId) {
+  const section = sketchOf(sketchId);
+  if (!section || section.axis || isLine(section)) return undefined;
+  if (lineSketch()) return run(() => sweepNow(lineSketch(), sketchOf(sketchId), sweepTool.choice));
+  const [id] = selectedIds();
+  const b = selectedIds().length === 1 && body(id);
+  if (!b || !b.prim || b.prim.kind !== 'sweep') return undefined;
+  return setPrim(id, { section: drawnPart(section), size: undefined, preset: undefined }, undefined, null,
+    (doc) => ({ ...doc, sketches: doc.sketches.filter((k) => k.id !== sketchId) }));
+}
 
 // Sweep: a round or square section, or a drawing, carried along a line, which the solid takes the
 // place of (see js/sweep-path.js).

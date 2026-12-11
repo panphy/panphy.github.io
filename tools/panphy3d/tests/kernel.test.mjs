@@ -957,9 +957,10 @@ kernelTest('a section swept along a line follows its sides, arcs and curves, to 
   const bend = Array.from({ length: 13 }, (_, k) => [30 * Math.sin((k * Math.PI) / 24), 30 - 30 * Math.cos((k * Math.PI) / 24)]);
   const pipe = await sweep({ path: linePath([[-20, 0], ...bend], { runs: [[1, 13]] }), section: 'square', size: 4 });
   close(pipe.volume, (20 + (Math.PI * 30) / 2) * 16, 2e-3);
-  // A closed line with a curved stretch: the quarter circle, and straight back to its start.
+  // A closed line with a curved stretch: the quarter circle, and straight back to its start. Its
+  // two corners are sharp, so they are rounded, which takes a little off them.
   const loop = await sweep({ path: linePath([[0, 0], ...bend.slice(1)], { runs: [[0, 12]], closed: true }), section: 'square', size: 2 });
-  close(loop.volume, ((Math.PI * 30) / 2 + Math.hypot(30, 30)) * 4, 5e-3);
+  close(loop.volume, ((Math.PI * 30) / 2 + Math.hypot(30, 30)) * 4, 3e-2);
 });
 
 kernelTest('a line sweeps where an arc or a curve ends in a corner, and all the way round a loop', async () => {
@@ -984,6 +985,47 @@ kernelTest('a line sweeps where an arc or a curve ends in a corner, and all the 
   const ring = await sweep({ path: linePath(loop, { runs: [[0, 16]], closed: true }), section: 'square', size: 4 });
   close(ring.volume, 2 * Math.PI * 20 * 16, 1e-2);
   assert.deepEqual(ring.bbox.map((v) => Math.round(v * 10) / 10), [-22, -22, -2, 22, 22, 2]);
+});
+
+kernelTest('a sweep is a whole solid or none: sharp corners are rounded, and what holds next to nothing is refused', async () => {
+  const lengthOf = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+  // A corner of 10 degrees: mitered, a round bar would run on to a point 34 mm past it. Rounded,
+  // it ends half its own width past the corner.
+  const vee = [[40, 0], [0, 0], [40 * Math.cos(Math.PI / 18), 40 * Math.sin(Math.PI / 18)]];
+  const bar = await sweep({ path: linePath(vee), section: 'round', size: 6 });
+  assert.ok(bar.bbox[0] > -3.2, `it reaches ${bar.bbox[0]}`);
+  assert.ok(bar.volume > 0.7 * 80 * Math.PI * 9 && bar.volume < 80 * Math.PI * 9 * 1.05);
+  // A closed line with arcs on which the kernel's own corners, mitered and rounded, both fail,
+  // and its fuse once left a valid solid that held a hundredth of this: tubes and balls make it.
+  const loop = linePath([[34, -53], [8, -12], [-50, 56], [-6, 4]], { bulges: [0, -1, -22, -7], closed: true });
+  const thin = await sweep({ path: loop, section: 'round', size: 2 });
+  close(thin.volume, 927.3, 0.05);
+  // A tube along it is the same, less its bore.
+  const tube = await sweep({ path: loop, section: { profile: circle(0, 0, 3), wall: { t: 1, out: false } } });
+  // (It is thicker, so more of it overlaps itself in the line's sharp corner.)
+  assert.ok(tube.volume > 0.8 * 927.3 * 5 && tube.volume < 927.3 * 5, `${tube.volume}`);
+  // A square section along a line that doubles back on itself cannot be made: it says so.
+  await assert.rejects(() => sweep({ path: linePath([[0, 0], [40, 0], [20, 0]]), section: 'square', size: 6 }), (error) => error.message === 'SHARP_SWEEP');
+  assert.ok(lengthOf(vee) === 80);
+});
+
+kernelTest('the common sections sweep along a line with corners and an arc', async () => {
+  const { presetSection } = await import('../js/sweep-path.js');
+  const path = linePath([[0, 0], [60, 0], [60, 40], [0, 40]], { bulges: [0, 0, 12, 0] });
+  const length = 100 + 2 * 43.5 * Math.asin(30 / 43.5); // the arc bows 12 over 60: its radius is 43.5
+  const areas = { tube: Math.PI * (16 - 6.25), half: Math.PI * 8, flat: 24, angle: 2 * 8 * 1.5 - 2.25, channel: 8 * 3 - 5 * 1.5 };
+  // An angle's middle of area is 1.457 inside the path, which runs through the middle of the box
+  // round it, and the path turns through 4.664 radians: what it sweeps is that much shorter.
+  const inset = { angle: 1.457 * (Math.PI + 2 * Math.asin(30 / 43.5)) };
+  for (const [name, area] of Object.entries(areas)) {
+    const made = await sweep({ path, section: presetSection({ name, size: 8, height: 3, wall: 1.5 }) });
+    close(made.volume, area * (length - (inset[name] || 0)), 0.02);
+  }
+  // A half round lies flat side down, and an angle stands on its foot: both are as tall as they say.
+  const half = await sweep({ path, section: presetSection({ name: 'half', size: 8 }) });
+  close(half.bbox[5] - half.bbox[2], 4, 1e-3);
+  const angle = await sweep({ path, section: presetSection({ name: 'angle', size: 8, wall: 1.5 }) });
+  close(angle.bbox[5] - angle.bbox[2], 8, 1e-3);
 });
 
 kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {

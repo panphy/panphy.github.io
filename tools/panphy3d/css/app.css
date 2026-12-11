@@ -556,6 +556,8 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .coil-fig .on .dim-text { fill: var(--accent); font-weight: 600; }
 .field.lit .field-row > label { color: var(--accent); }
 .wire-seg button { min-height: 44px; display: grid; place-items: center; }
+.section-seg { border-radius: 24px; }
+.section-seg svg .is-open { fill: none; stroke-dasharray: 2.4 2; }
 .wire-seg svg { width: 26px; height: 26px; fill: color-mix(in srgb, var(--p3-solid) 30%, transparent); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 
 .mini-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 4px; }

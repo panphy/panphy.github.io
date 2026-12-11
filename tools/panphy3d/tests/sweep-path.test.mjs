@@ -3,7 +3,7 @@
 //   node --test tools/panphy3d/tests/sweep-path.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canOpen, cleanSweep, sweepOf } from '../js/sweep-path.js';
+import { SECTIONS, canOpen, chosenOf, cleanSweep, presetSection, sectionOf, sweepOf } from '../js/sweep-path.js';
 import * as G from '../js/geom.js';
 
 const poly = { kind: 'poly', pts: [[0, 0], [40, 0], [40, 30]] };
@@ -25,6 +25,43 @@ test('a sweep asks for a round or square section of a size, or for a drawn one',
   assert.deepEqual(sweepOf({ profile: ring }, null, choice), { path: { profile: ring }, section: 'square', size: 6 });
   assert.deepEqual(sweepOf({ profile: ring }, { profile: poly, wall: { t: 1, out: false }, plane: {} }, { ...choice, open: false }),
     { path: { profile: ring }, section: { profile: poly, wall: { t: 1, out: false } } });
+});
+
+test('a common section is kept by name and size, or as the drawing it comes to with what made it', () => {
+  const sizes = { size: 8, height: 3, wall: 1.5 };
+  assert.deepEqual(sectionOf({ section: 'round', ...sizes }), { section: 'round', size: 8, preset: undefined });
+  assert.deepEqual(sectionOf({ section: 'square', ...sizes }), { section: 'square', size: 8, preset: undefined });
+  // A tube is a circle with a wall inside it; only the sizes it has are kept with it.
+  assert.deepEqual(sectionOf({ section: 'tube', ...sizes }), { section: { profile: { kind: 'circle', cx: 0, cy: 0, r: 4 }, wall: { t: 1.5, out: false } }, size: undefined, preset: { name: 'tube', size: 8, wall: 1.5 } });
+  assert.deepEqual(sectionOf({ section: 'flat', ...sizes }).preset, { name: 'flat', size: 8, height: 3 });
+  assert.deepEqual(sectionOf({ section: 'half', ...sizes }).preset, { name: 'half', size: 8 });
+  // Every one of them is a drawing with an outline, or one the kernel knows by name.
+  for (const [name, , has] of SECTIONS) {
+    const drawn = presetSection({ name, ...sizes });
+    assert.equal(Boolean(drawn), !['round', 'square'].includes(name), name);
+    assert.equal(has[0], 'size');
+    if (drawn && drawn.profile.pts) assert.ok(G.polygonArea(G.outline2d(drawn.profile)) > 0, name); // counterclockwise
+  }
+  assert.equal(presetSection({ name: 'star', ...sizes }), null);
+  // A wall too thick for the shape leaves something of it.
+  assert.equal(presetSection({ name: 'tube', size: 8, wall: 50 }).wall.t, 3.6);
+  assert.deepEqual(presetSection({ name: 'channel', size: 8, height: 3, wall: 50 }).profile.pts[4], [8 - 2.7, 2.7]);
+});
+
+test('a sweep says what its section was chosen as, so it can be chosen again', () => {
+  const last = { section: 'round', size: 6, height: 3, wall: 1.5 };
+  assert.deepEqual(chosenOf({ section: 'square', size: 9 }, last), { section: 'square', size: 9, height: 3, wall: 1.5 });
+  const tube = sweepOf({ profile: { kind: 'line', pts: [[0, 0], [9, 0]] } }, null, { ...last, section: 'tube', size: 10, wall: 2 });
+  assert.deepEqual(Object.keys(tube), ['path', 'section', 'preset']);
+  assert.deepEqual(chosenOf(tube, last), { section: 'tube', size: 10, height: 3, wall: 2, name: 'tube' });
+  // A drawing of the user's own.
+  assert.equal(chosenOf({ section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 2, h: 1 } } }, last).section, 'custom');
+  // From a file, a common section is made again from its sizes, whatever drawing came with it.
+  const path = { profile: { kind: 'line', pts: [[0, 0], [9, 0]] } };
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'flat', size: 8, height: 3, extra: 1 } }, checks),
+    { path, section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 8, h: 3 } }, preset: { name: 'flat', size: 8, height: 3 } });
+  // One whose sizes are not all there is read as the drawing alone.
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'flat', size: 8 } }, checks), { path, section: { profile: { kind: 'rect' } } });
 });
 
 // A hook: three sides of a rectangle.

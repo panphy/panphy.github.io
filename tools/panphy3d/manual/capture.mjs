@@ -385,7 +385,7 @@ async function gears() {
 async function sweep() {
   await open();
   await press('#btn-hide-intro');
-  await press('.part', 'Line');
+  await press('.part', 'Sweep');
   // Four corners, and the last tapped again to finish the line.
   const corners = [[0.44, 0.555], [0.555, 0.53], [0.585, 0.635], [0.475, 0.675]];
   for (const [fx, fy] of [...corners, corners[3]]) {
@@ -394,7 +394,7 @@ async function sweep() {
   }
   await idle();
   const card = '#inspector-body .icard';
-  await press(`${card} .seg button`, 'Round');
+  await press(`${card} .section-seg button[aria-label="Round"]`);
   await field('Section', 8);
   await press(`${card} .btn-primary`, 'Sweep');
   await idle();
