@@ -23,3 +23,14 @@ test('the offline lists name every module with the app version', () => {
     assert.deepEqual(listed, modules.map((name) => `${name}?v=${version}`).sort(), file);
   }
 });
+
+// The page fetches the engine itself as it opens, before app.js has loaded: not on a phone, by the
+// same test app.js makes, and the same file the worker would fetch, measured against the same size.
+test('the page fetches the engine the worker would, and not on a phone', () => {
+  const page = read('tools/panphy3d.html');
+  const phone = (source) => source.match(/matchMedia\('([^']*pointer: coarse[^']*)'\)/)[1];
+  assert.equal(phone(page), phone(read('tools/panphy3d/js/app.js')));
+  const worker = read('tools/panphy3d/js/kernel.worker.js');
+  assert.ok(page.includes(`fetch('${worker.match(/const WASM_URL = '([^']+)'/)[1]}')`));
+  assert.ok(page.includes(`come / ${worker.match(/const WASM_BYTES = (\d+)/)[1]})`));
+});

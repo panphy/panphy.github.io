@@ -1,14 +1,36 @@
-/* Main-thread side of the geometry worker: call(op, args) returns a promise for the result. */
+/* Main-thread side of the geometry worker: call(op, args) returns a promise for the result.
+   early: what the page began as it opened (see panphy3d.html), { engine, part, onprogress }: a
+   promise of the engine compiled (or of null), and how much of it has come. The first worker is
+   given that engine; one started later (after Stop) fetches the engine itself, from the cache.
+   onProgress(part): how much of the engine has come, from 0 to 1, as the page or the worker
+   reports it. */
 
-export function createKernelClient() {
+export function createKernelClient({ early = null, onProgress = null } = {}) {
   const pending = new Map();
   let seq = 0;
   let dead = null;
-  let worker = started();
+  let worker = started(early);
+  if (early) {
+    early.onprogress = onProgress;
+    if (onProgress && early.part) onProgress(early.part);
+  }
 
-  function started() {
-    const made = new Worker(new URL('./kernel.worker.js?v=20261211f', import.meta.url), { type: 'module' });
+  // given: the page's early fetch, for a worker that is to wait for the engine from it.
+  function started(given = null) {
+    const made = new Worker(new URL('./kernel.worker.js?v=20261211g', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
+    if (given) {
+      // A compiled engine that cannot be sent leaves the worker to fetch its own.
+      const send = (engine) => {
+        try {
+          made.postMessage({ engine });
+        } catch {
+          made.postMessage({ engine: null });
+        }
+      };
+      given.engine.then(send, () => send(null));
+    }
     made.onmessage = ({ data }) => {
+      if (data.progress !== undefined) return void (onProgress && onProgress(data.progress));
       const waiting = pending.get(data.id);
       if (!waiting) return;
       pending.delete(data.id);

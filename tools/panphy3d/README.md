@@ -330,4 +330,13 @@ Entry point: `tools/panphy3d.html`.
 - The file inputs for Open file and Import list the kinds they accept, which gives a desktop picker its filter. The Files
   picker of an iPad or a phone grays out every file of a kind it has no name for, which is every STEP, STL and `.pp3d`
   file, so on a touch device the list is taken off (`openPickers`) and `importFile` says so when a file is not one it takes.
-- Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
+- The engine's 6 MB file is most of a first open, so `panphy3d.html` fetches it itself as soon as the page is read, while
+  the app's modules load, compiles it as it comes (`WebAssembly.compileStreaming`) and counts what has come for the
+  loader's progress bar. `js/kernel.js` gives the compiled module to its first worker, which waits for it
+  (`self.name === 'panphy3d-engine'`); any other worker (the checker, one started after Stop), or the first where the
+  page's fetch failed, fetches the engine itself, by then from the cache, counting it the same way. Measured with nothing
+  cached: ready in about 0.5 s where it took 0.72 s on a fast connection, and in 6.2 s where it took 6.6 s at 10 Mbit/s,
+  where the size of the download is what counts.
+- Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together, with `WASM_BYTES` there (the
+  size of the `.wasm` file) and the same URL and size in `panphy3d.html`; `tests/versions.test.mjs` checks the page
+  against the worker.
