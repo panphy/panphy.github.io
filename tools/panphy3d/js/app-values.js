@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261211za';
-import * as G from './geom.js?v=20261211za';
-import * as U from './units.js?v=20261211za';
-import { createNumpad } from './numpad.js?v=20261211za';
+import './app-knobs.js?v=20261211zb';
+import * as G from './geom.js?v=20261211zb';
+import * as U from './units.js?v=20261211zb';
+import { createNumpad } from './numpad.js?v=20261211zb';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261211za';
-import { run, setFailText } from './app-kernel.js?v=20261211za';
-import { setDoc } from './app-document.js?v=20261211za';
-import { activeSketch } from './app-knobs.js?v=20261211za';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211za';
-import { endLive, setLive } from './app-live.js?v=20261211za';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211za';
-import { hollowCheck } from './app-hollow.js?v=20261211za';
-import { cutGuide, fontReady } from './app-panels.js?v=20261211za';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211za';
+} from './app-state.js?v=20261211zb';
+import { run, setFailText } from './app-kernel.js?v=20261211zb';
+import { setDoc } from './app-document.js?v=20261211zb';
+import { activeSketch } from './app-knobs.js?v=20261211zb';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211zb';
+import { endLive, setLive } from './app-live.js?v=20261211zb';
+import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211zb';
+import { hollowCheck } from './app-hollow.js?v=20261211zb';
+import { cutGuide, fontReady } from './app-panels.js?v=20261211zb';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211zb';
 
 // ---------- Values on the canvas ----------
 

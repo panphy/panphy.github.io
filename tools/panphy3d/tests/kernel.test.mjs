@@ -695,6 +695,25 @@ kernelTest('a drawing tapped a hair inside a face cuts through it without leavin
   assert.equal(hole.facePlanar.length, 7);
 });
 
+kernelTest('rounding every edge it can leaves out those too short or tight for the size', async () => {
+  // A block with a notch 1 mm wide and 0.5 mm deep in its back: a 2 mm round fits along the
+  // block's long edges but not round the notch.
+  const notched = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 20], [15.5, 20], [15.5, 19.5], [14.5, 19.5], [14.5, 20], [0, 20]] }, plane: FLAT, dist: 10 });
+  const edges = Array.from({ length: notched.edgeGroups.length / 2 }, (_, e) => e);
+  await assert.rejects(run('fillet', { key: notched.key, edges, radius: 2 }));
+  const most = await run('fillet', { key: notched.key, edges, radius: 2, most: true });
+  assert.ok(most.rounded > 0 && most.rounded < edges.length);
+  assert.ok(most.volume < notched.volume);
+  // Where every edge takes the size, all of them are rounded, as before.
+  const box = await run('extrude', { profile: rect(0, 0, 30, 20), plane: FLAT, dist: 10 });
+  const all = Array.from({ length: box.edgeGroups.length / 2 }, (_, e) => e);
+  const whole = await run('fillet', { key: box.key, edges: all, radius: 2, most: true });
+  assert.equal(whole.rounded, all.length);
+  close(whole.volume, (await run('fillet', { key: box.key, edges: all, radius: 2 })).volume);
+  // Nothing that can take it: refused.
+  await assert.rejects(run('fillet', { key: box.key, edges: all, radius: 50, most: true }), /NO_ROUND/);
+});
+
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {
   const up = (mesh) => mesh.facePlanar.findIndex((flat, f) => flat && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.5);
   const dome = (mesh, height) => run('dome', { key: mesh.key, face: up(mesh), n: [0, 0, 1], height });
