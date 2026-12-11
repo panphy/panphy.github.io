@@ -1,26 +1,27 @@
 /* PanPhy3D app: cutting in two, screw holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261211k';
+import './app-hollow.js?v=20261211l';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211k';
-import * as O from './objects.js?v=20261211k';
-import * as U from './units.js?v=20261211k';
-import { svgShape } from './svg.js?v=20261211k';
-import { tracePicture } from './trace.js?v=20261211k';
+import { STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261211l';
+import * as G from './geom.js?v=20261211l';
+import * as O from './objects.js?v=20261211l';
+import * as U from './units.js?v=20261211l';
+import { svgShape } from './svg.js?v=20261211l';
+import { tracePicture } from './trace.js?v=20261211l';
 import {
   $, AXES, IMPORT_LIMIT, MESSAGES, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
   nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261211k';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211k';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211k';
-import { throughDepth, withShown } from './app-values.js?v=20261211k';
-import { endLive } from './app-live.js?v=20261211k';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211k';
-import { setTool } from './app-tools.js?v=20261211k';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211k';
-import { liveValue } from './app-inspector.js?v=20261211k';
-import { fitView } from './app-chrome.js?v=20261211k';
-import { scheduleSave } from './app-files.js?v=20261211k';
+} from './app-state.js?v=20261211l';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211l';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211l';
+import { throughDepth, withShown } from './app-values.js?v=20261211l';
+import { endLive } from './app-live.js?v=20261211l';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211l';
+import { setTool } from './app-tools.js?v=20261211l';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211l';
+import { liveValue } from './app-inspector.js?v=20261211l';
+import { fitView } from './app-chrome.js?v=20261211l';
+import { scheduleSave } from './app-files.js?v=20261211l';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -146,16 +147,32 @@ function importStep(file) {
   });
 }
 
+// Asks whether a mesh of `count` triangles is to be simplified: whether the answer was yes.
+function askSimplify(count) {
+  const dialog = $('stl-dialog');
+  const number = (value) => value.toLocaleString('en-US');
+  $('stl-dialog-text').textContent = `This STL has ${number(count)} triangles. PanPhy3D makes a solid of up to ${number(STL_LIMIT)}, so the mesh will be simplified to fit: it keeps its shape, with a little less detail on its curves.`;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((done) => dialog.addEventListener('close', () => done(dialog.returnValue === 'simplify'), { once: true }));
+}
+
 // The closed surfaces of an STL file become objects, standing together in a clear spot on the bed.
 // Each is a mesh (`mesh` on the body): a solid with a flat face for every triangle, which can be
 // moved, turned, scaled, cut and combined, but whose faces and edges are not there to pull or round.
 export const MESH_TEXT = 'came from an STL mesh, so its faces cannot be pulled and its edges cannot be rounded. It can be moved, scaled, cut and combined.';
-function importStl(file) {
+// A mesh of more triangles than the kernel works with (STL_LIMIT) is simplified to fit, if the
+// user agrees: a model with a few round parts has that many, as the app's own STL files do.
+async function importStl(file) {
+  const data = await file.arrayBuffer();
+  const count = stlTriangles(data);
+  const simplify = count > STL_LIMIT;
+  if (simplify && !(await askSimplify(count))) return undefined;
   return run(async () => {
     endLive();
     setTool('select', false);
     setFailText(MESSAGES.BAD_STL);
-    const meshes = await kernel.call('importStl', { data: await file.arrayBuffer() });
+    const meshes = await kernel.call('importStl', { data, simplify });
     meshes.forEach(keep);
     const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
     const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);

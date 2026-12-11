@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211k';
-import { createHandles } from './handles.js?v=20261211k';
-import { createKernelClient } from './kernel.js?v=20261211k';
-import { STL_LIMIT } from './kernel-core.js?v=20261211k';
-import * as G from './geom.js?v=20261211k';
-import * as O from './objects.js?v=20261211k';
-import * as U from './units.js?v=20261211k';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211k';
-import { failText } from './app-kernel.js?v=20261211k';
-import { numpad } from './app-values.js?v=20261211k';
+import { createView } from './view.js?v=20261211l';
+import { createHandles } from './handles.js?v=20261211l';
+import { createKernelClient } from './kernel.js?v=20261211l';
+import { STL_LIMIT } from './kernel-core.js?v=20261211l';
+import * as G from './geom.js?v=20261211l';
+import * as O from './objects.js?v=20261211l';
+import * as U from './units.js?v=20261211l';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211l';
+import { failText } from './app-kernel.js?v=20261211l';
+import { numpad } from './app-values.js?v=20261211l';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -166,7 +166,7 @@ export const MESSAGES = {
   BAD_STEP: 'That file could not be read as a STEP file.',
   TOO_MANY: 'That file has more than 200 parts.',
   BAD_STL: 'That file could not be read as an STL file.',
-  STL_TOO_BIG: `That STL has more than ${STL_LIMIT.toLocaleString('en-US')} triangles, which is too many to make solid here. Reduce its triangles in a mesh editor first.`,
+  STL_TOO_BIG: `That STL could not be simplified to ${STL_LIMIT.toLocaleString('en-US')} triangles, which is as many as can be made solid here. Reduce its triangles in a mesh editor first.`,
   OPEN_STL: 'That STL is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.',
   ...SWEEP_MESSAGES

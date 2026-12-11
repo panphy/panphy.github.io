@@ -128,6 +128,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live pull's, rounding's or drawing pull's kernel steps (tested alone in `tests/live.test.mjs`) |
+| `js/mesh-simplify.js` | Reads an STL as a mesh and takes triangles out of one that has too many (tested alone in `tests/mesh-simplify.test.mjs`) |
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
@@ -338,7 +339,11 @@ Entry point: `tools/panphy3d.html`.
   shell is made a solid (`ShapeFix_Solid`); replicad's own `importSTL` fails on this build, which reads a compound, not a
   shell. Every later step costs in proportion to the faces: on a desktop, 5,000 triangles of a curved mesh import in about
   1.1 s, cut in 0.8 s and save as 7 MB of BREP; 20,000 take 5.2 s, 2.8 s and 28 MB. `STL_LIMIT` (10,000) is set from that,
-  with a tablet in mind. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
+  with a tablet in mind. A few round parts have more than that: the app's own STL of a ball has 8,000 triangles, of a ring
+  32,000, of a spring 190,000. So a mesh over the limit is taken down to it first, if the user agrees (`askSimplify` in
+  `js/app-import.js`), by `simplified` in `js/mesh-simplify.js`: edges are collapsed, the one that moves the surface least
+  first, and never where that would fold the surface or pinch it, so a closed surface stays closed. Those three then come
+  in within 0.3% of their volume, in 2 to 4 s. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
   a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
   offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
   creases (`visibleEdgeLines`), not the edge round every triangle.

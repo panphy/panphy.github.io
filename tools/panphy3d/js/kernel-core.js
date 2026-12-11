@@ -5,8 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211k';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211k';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211l';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211l';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211l';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -2432,13 +2433,19 @@ export function createKernel(r, { font } = {}) {
     // The closed surfaces of an STL file, each made a solid, moved together so that they stand on
     // the middle of the bed. An STL is triangles with no units: they are read as millimeters.
     // Every triangle becomes a face, flat neighbors are joined into one, and the faces are sewn
-    // into shells; a surface with a gap in it is no solid (OPEN_STL). Meshes of more than
-    // STL_LIMIT triangles are refused before any of that, since a face for every triangle makes
-    // each later step slow.
-    importStl({ data }) {
+    // into shells; a surface with a gap in it is no solid (OPEN_STL). A face for every triangle
+    // makes each later step slow, so a mesh of more than STL_LIMIT triangles is refused before any
+    // of that (STL_TOO_BIG), unless it is to be simplified first: taken down to that many, its
+    // shape kept as nearly as they can (js/mesh-simplify.js).
+    importStl({ data, simplify = false }) {
       const count = stlTriangles(data);
       if (!count) throw new Error('BAD_STL');
-      if (count > STL_LIMIT) throw new Error('STL_TOO_BIG');
+      if (count > STL_LIMIT) {
+        const mesh = simplify && readStl(data);
+        const less = mesh && simplified(mesh, STL_LIMIT);
+        if (!less || less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
+        data = stlBytes(less);
+      }
       const oc = r.getOC();
       const temps = [];
       const kept = (value) => { temps.push(value); return value; };

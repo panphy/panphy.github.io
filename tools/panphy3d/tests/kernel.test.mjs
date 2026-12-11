@@ -896,6 +896,30 @@ kernelTest('an STL that is open, too large or no STL is refused, each for its ow
   await fails(() => run('importStl', { data: big }), 'STL_TOO_BIG');
 });
 
+kernelTest('an STL of more triangles than can be made solid is simplified to fit, where that is asked for', async () => {
+  // A ball of 20,480 triangles: an icosahedron with each face split in four, five times over.
+  const t = (1 + Math.sqrt(5)) / 2;
+  let points = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
+  let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let s = 0; s < 5; s++) {
+    const mids = new Map();
+    const mid = (a, b) => {
+      const name = a < b ? `${a},${b}` : `${b},${a}`;
+      if (!mids.has(name)) { mids.set(name, points.length); points.push(points[a].map((v, k) => (v + points[b][k]) / 2)); }
+      return mids.get(name);
+    };
+    faces = faces.flatMap(([a, b, c]) => { const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)]; return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
+  }
+  points = points.map((q) => { const l = Math.hypot(...q); return q.map((v) => (v * 10) / l); });
+  const data = await stlOf({ positions: points.flat(), indices: faces.flat() });
+  assert.ok(stlTriangles(data) > STL_LIMIT);
+  await fails(() => run('importStl', { data }), 'STL_TOO_BIG');
+  const [ball] = await run('importStl', { data, simplify: true });
+  close(ball.volume, (4 / 3) * Math.PI * 1000, 0.01);
+  assert.deepEqual(ball.bbox.map((v) => Math.round(v)), [-10, -10, 0, 10, 10, 20]);
+});
+
 kernelTest('faces and edges are listed as replicad lists them, in the same order', async () => {
   await run('stats', {});
   const { makeBaseBox, makeCylinder, iterTopo } = engine;
