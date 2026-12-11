@@ -22,13 +22,46 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261211b">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261211c">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
   <script src="/assets/manual-overlay.js" defer></script>
   <script src="/assets/sw-register.js" defer></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+  <script>
+    /* The 3D engine is a 6 MB download, which is most of the first open. It is fetched here, as
+       soon as the page is read, while the app's own modules load, and compiled as it comes.
+       js/kernel.js gives the compiled engine to its worker (which fetches the engine itself if
+       this fails), and the loader shows how much has come. Not on a phone, where the app does
+       not start (the same test as in js/app.js). The URL and the size are those in
+       js/kernel.worker.js. */
+    if (!window.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)').matches) {
+      const early = { part: 0, onprogress: null, engine: null };
+      early.engine = (async () => {
+        try {
+          const response = await fetch('https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm');
+          if (!response.ok || !response.body || !window.TransformStream || !WebAssembly.compileStreaming) return null;
+          let come = 0;
+          const counted = response.body.pipeThrough(new TransformStream({
+            transform(chunk, controller) {
+              come += chunk.byteLength;
+              const part = Math.min(1, come / 22942327);
+              if (part - early.part >= 0.01 || part === 1) {
+                early.part = part;
+                if (early.onprogress) early.onprogress(part);
+              }
+              controller.enqueue(chunk);
+            }
+          }));
+          return await WebAssembly.compileStreaming(new Response(counted, { headers: { 'content-type': 'application/wasm' } }));
+        } catch (error) {
+          return null;
+        }
+      })();
+      window.panphy3dEngine = early;
+    }
+  </script>
 </head>
 
 <body>
@@ -190,8 +223,8 @@
             <button type="button" id="btn-hide-intro" class="empty-dismiss">Don&rsquo;t show again</button>
           </div>
           <div id="loader" class="loader" role="status">
-            <p id="loader-text">Loading the 3D engine…</p>
-            <div class="loader-bar"></div>
+            <p><span id="loader-text">Loading the 3D engine…</span> <span id="loader-part" class="loader-part" aria-hidden="true"></span></p>
+            <div id="loader-bar" class="loader-bar" role="progressbar" aria-label="3D engine download" aria-valuemin="0" aria-valuemax="100"></div>
           </div>
         </div>
       </section>
@@ -244,7 +277,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261211f"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261211g"></script>
 </body>
 
 </html>

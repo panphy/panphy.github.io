@@ -6,22 +6,22 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211f';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211f';
-import { createKernelClient } from './kernel.js?v=20261211f';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211f';
-import * as G from './geom.js?v=20261211f';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211f';
-import * as O from './objects.js?v=20261211f';
-import * as U from './units.js?v=20261211f';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211f';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211f';
-import { svgShape } from './svg.js?v=20261211f';
-import { tracePicture } from './trace.js?v=20261211f';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211f';
-import { createNumpad } from './numpad.js?v=20261211f';
-import { createTips } from './tips.js?v=20261211f';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211f';
+import { createView } from './view.js?v=20261211g';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211g';
+import { createKernelClient } from './kernel.js?v=20261211g';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211g';
+import * as G from './geom.js?v=20261211g';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211g';
+import * as O from './objects.js?v=20261211g';
+import * as U from './units.js?v=20261211g';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211g';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211g';
+import { svgShape } from './svg.js?v=20261211g';
+import { tracePicture } from './trace.js?v=20261211g';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211g';
+import { createNumpad } from './numpad.js?v=20261211g';
+import { createTips } from './tips.js?v=20261211g';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211g';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -247,7 +247,17 @@ new MutationObserver(queueBedAxes).observe(document.body, { subtree: true, child
 document.addEventListener('focusin', queueBedAxes);
 document.addEventListener('focusout', queueBedAxes);
 const handles = createHandles(view);
-const kernel = createKernelClient();
+// The page started the kernel's worker before this module had loaded (see panphy3d.html), so the
+// engine's download is already under way; the loader shows how much of it has come.
+const kernel = createKernelClient({ early: window.panphy3dEngine, onProgress: engineProgress });
+function engineProgress(part) {
+  const loader = $('loader');
+  if (loader.hidden || loader.classList.contains('is-error')) return;
+  loader.classList.add('is-progress');
+  loader.style.setProperty('--p', String(part));
+  $('loader-bar').setAttribute('aria-valuenow', String(Math.round(part * 100)));
+  $('loader-part').textContent = `${Math.round(part * 100)}%`;
+}
 const payloads = new Map(); // shape key -> display mesh
 const brepTexts = new Map(); // shape key -> its BREP text, once it has been asked for (see brepsOf)
 const fresh = new Set(); // keys made by the command in progress
@@ -8142,6 +8152,7 @@ async function start() {
     await kernel.call('ping');
   } catch {
     $('loader').classList.add('is-error');
+    $('loader-part').textContent = '';
     $('loader-text').textContent = 'The 3D engine could not be loaded. Check the internet connection and reload the page.';
     return;
   }
