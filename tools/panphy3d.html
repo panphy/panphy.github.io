@@ -45,7 +45,8 @@
             <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="Open, import and save"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
             <div id="menu-file" class="menu" role="menu" hidden>
               <button type="button" role="menuitem" data-file="open">Open file…</button>
-              <button type="button" role="menuitem" data-file="import">Import STEP, STL, SVG or picture…</button>
+              <button type="button" role="menuitem" data-file="import">Import STEP, STL or SVG…</button>
+              <button type="button" role="menuitem" data-file="picture">Import picture…</button>
               <button type="button" role="menuitem" data-file="save">Save as file (.pp3d)</button>
             </div>
           </div>
@@ -239,10 +240,11 @@
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
   <input type="file" id="file-input" accept=".pp3d,.json,application/json" hidden>
-  <input type="file" id="import-input" accept=".step,.stp,.stl,.svg,.png,.jpg,.jpeg,image/svg+xml,model/stl,image/png,image/jpeg" hidden>
+  <input type="file" id="import-input" accept=".step,.stp,.stl,.svg,image/svg+xml,model/stl" hidden>
+  <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261211e"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261211f"></script>
 </body>
 
 </html>

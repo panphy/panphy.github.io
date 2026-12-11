@@ -6,22 +6,22 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211e';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211e';
-import { createKernelClient } from './kernel.js?v=20261211e';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211e';
-import * as G from './geom.js?v=20261211e';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211e';
-import * as O from './objects.js?v=20261211e';
-import * as U from './units.js?v=20261211e';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211e';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211e';
-import { svgShape } from './svg.js?v=20261211e';
-import { tracePicture } from './trace.js?v=20261211e';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211e';
-import { createNumpad } from './numpad.js?v=20261211e';
-import { createTips } from './tips.js?v=20261211e';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211e';
+import { createView } from './view.js?v=20261211f';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211f';
+import { createKernelClient } from './kernel.js?v=20261211f';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211f';
+import * as G from './geom.js?v=20261211f';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211f';
+import * as O from './objects.js?v=20261211f';
+import * as U from './units.js?v=20261211f';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211f';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211f';
+import { svgShape } from './svg.js?v=20261211f';
+import { tracePicture } from './trace.js?v=20261211f';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211f';
+import { createNumpad } from './numpad.js?v=20261211f';
+import { createTips } from './tips.js?v=20261211f';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211f';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -1321,20 +1321,49 @@ function placeSizes() {
   lines.innerHTML = `<path d="${parts.join('')}"/>`;
 }
 
-// Knobs on the top corners of a single selected solid's box, to scale it by dragging. Those too near
-// the move arrows and turning arcs on the screen, or one another, are hidden.
+// The handle that scales a single selected solid: one slim double arrow on a top corner of its box.
+// It lies along the way the corner is dragged, as the view now shows it: the line on the screen
+// from the bottom corner across the box, which stays put, through this one. It sits on the corner
+// with the most room on the screen: clear of the move arrows and turning arcs round the middle,
+// and of the sizes beside the box. It keeps its corner while that still has room, so it does not
+// hop about as the view turns.
+const SCALE_ROOM = { arrows: 96, chip: 26, enough: 10 }; // pixels
 function cornerKnobs(center) {
   const b = soleBody();
   if (!b) return [];
-  const [x0, y0, , x1, y1, z1] = meshOf(b).bbox;
-  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
-    const origin = V([x, y, z1]);
-    if (state.previewM) origin.applyMatrix4(state.previewM);
-    return { id: `s-${i}`, kind: 'knob', origin, color: HANDLE_COLOR, radius: 3.25, crowd: true, clear: { origin: center, px: 78 } };
-  });
+  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
+  const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const placed = (p) => (state.previewM ? V(p).applyMatrix4(state.previewM) : V(p));
+  const origins = cols.map(([x, y]) => placed([x, y, z1]));
+  const anchors = cols.map((_, i) => placed([...cols[(i + 2) % 4], z0]));
+  const aim = (i) => {
+    const [a, c] = [view.toScreen(anchors[i]), view.toScreen(origins[i])];
+    const length = Math.hypot(c.x - a.x, c.y - a.y);
+    // Seen end on, the line across the box has no direction on the screen: its own is used.
+    if (length < 1 || a.behind || c.behind) return origins[i].clone().sub(anchors[i]).normalize();
+    const across = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 1);
+    return across.multiplyScalar((c.x - a.x) / length).addScaledVector(up, (a.y - c.y) / length).normalize();
+  };
+  const choose = (current) => {
+    const frame = canvas.getBoundingClientRect();
+    const middle = view.toScreen(center);
+    const chips = $('sizes').hidden ? [] : [...$('sizes').children].map((chip) => chip.getBoundingClientRect());
+    // How far a corner is, on the screen, from the nearest thing it would be in the way of.
+    const room = origins.map((origin) => {
+      const at = view.toScreen(origin);
+      if (at.behind) return -Infinity;
+      const [x, y] = [at.x + frame.left, at.y + frame.top];
+      const fromChips = chips.map((r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - SCALE_ROOM.chip);
+      return Math.min(Math.hypot(at.x - middle.x, at.y - middle.y) - SCALE_ROOM.arrows, ...fromChips);
+    });
+    if (current >= 0 && room[current] >= SCALE_ROOM.enough) return current;
+    return room.indexOf(Math.max(...room));
+  };
+  return [{ id: 'scale', kind: 'slide', origins, aim, dir: AXES.z, color: HANDLE_COLOR, choose }];
 }
 
-// Dragging a corner knob scales the object evenly about the bottom corner across from it, which
+// Dragging that handle scales the object evenly about the bottom corner across from it, which
 // stays put, in Snap steps of its largest size, or of its module or pitch (snapSize). A primitive
 // keeps its own sizes, each grown by the same factor; any other solid is scaled as a whole. The
 // gears that mesh with a gear, and a threaded rod and the holes it is in, grow with it, and move
@@ -1346,12 +1375,11 @@ function cornerGesture(handle) {
   const snaps = b.prim && snapSize(b.prim);
   const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  const i = Number(handle.id.slice(2));
+  const i = handle.corner;
   const corner = [...cols[i], z1];
   const anchor = [...cols[(i + 2) % 4], z0];
   const a = view.toScreen(V(anchor));
-  // A knob moved out from the move arrows (handles.js) is dragged from where it is shown.
-  const c = view.toScreen(handle.shown ? handle.shown.clone() : V(corner));
+  const c = view.toScreen(V(corner));
   const span = [c.x - a.x, c.y - a.y];
   const span2 = span[0] ** 2 + span[1] ** 2;
   const sizes3 = [x1 - x0, y1 - y0, z1 - z0];
@@ -3175,7 +3203,21 @@ const SVG_ERRORS = {
 function importFile(file) {
   if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
   if (/\.(png|jpe?g)$/i.test(file.name) || /^image\/(png|jpeg)$/.test(file.type)) return importPicture(file);
-  return /\.svg$/i.test(file.name) ? importSvg(file) : /\.stl$/i.test(file.name) ? importStl(file) : importStep(file);
+  if (/\.svg$/i.test(file.name) || file.type === 'image/svg+xml') return importSvg(file);
+  if (/\.stl$/i.test(file.name)) return importStl(file);
+  if (/\.ste?p$/i.test(file.name)) return importStep(file);
+  // Where the picker offers every file (see openPickers), one of another kind can be chosen.
+  return void toast('Import takes STEP, STL and SVG files.');
+}
+
+// The Files picker of an iPad or a phone grays out every file of a kind it has no name for, and
+// it has none for STEP, STL or .pp3d files: with a list of kinds to accept, none of them could be
+// chosen there. On a touch device the pickers for a model and for an import offer every file,
+// and the app says so when one is not of a kind it takes. Fonts and pictures are kinds the picker
+// knows.
+function openPickers() {
+  if (!(navigator.maxTouchPoints > 0)) return;
+  for (const id of ['file-input', 'import-input']) $(id).removeAttribute('accept');
 }
 
 // The parts of a STEP file become objects, standing together in a clear spot on the bed.
@@ -3245,11 +3287,13 @@ function importSvg(file) {
   });
 }
 
-// A picture's dark parts, or its light ones, traced as one drawing on the middle of the bed, to
-// pull up (js/trace.js asks how, in a dialog). A picture has no size of its own: the drawing's
+// File's Import picture: a picture's dark parts, or its light ones, traced as one drawing on the
+// middle of the bed, to pull up (js/trace.js asks how, in a dialog). A picture given to Import
+// goes the same way. A picture has no size of its own: the drawing's
 // longer side is 100 mm, or what fits the bed, and its Width in the Inspector sets it from there.
 const TRACED_SIDE = 100; // millimeters
 async function importPicture(file) {
+  if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
   let shape;
   try {
     shape = await tracePicture(file);
@@ -4544,7 +4588,7 @@ function promote(pending) {
   const handle = pending.handle;
   if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
   if (handle && handle.id === 'dome-top') return domeTopGesture();
-  if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
+  if (handle && handle.id === 'scale') return cornerGesture(handle);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
@@ -7909,7 +7953,7 @@ function wireMenus() {
     if (!item) return;
     closeMenus();
     if (item.dataset.file === 'save') saveFile();
-    else $(item.dataset.file === 'import' ? 'import-input' : 'file-input').click();
+    else $({ open: 'file-input', import: 'import-input', picture: 'picture-input' }[item.dataset.file]).click();
   });
   $('menu-export').addEventListener('click', (event) => {
     const item = event.target.closest('[data-export]');
@@ -7926,6 +7970,11 @@ function wireMenus() {
     const [file] = event.target.files;
     event.target.value = '';
     if (file) importFile(file);
+  });
+  $('picture-input').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) importPicture(file);
   });
   $('file-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
@@ -8074,6 +8123,7 @@ function wireKeys() {
 }
 
 async function start() {
+  openPickers();
   for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
   buildShapes();
   scrollHints($('inspector-body'));

@@ -7,7 +7,7 @@ export function createKernelClient() {
   let worker = started();
 
   function started() {
-    const made = new Worker(new URL('./kernel.worker.js?v=20261211e', import.meta.url), { type: 'module' });
+    const made = new Worker(new URL('./kernel.worker.js?v=20261211f', import.meta.url), { type: 'module' });
     made.onmessage = ({ data }) => {
       const waiting = pending.get(data.id);
       if (!waiting) return;

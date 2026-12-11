@@ -30,14 +30,6 @@ function arrowObject(color, withDot) {
   return group;
 }
 
-// A dashed line from a knob moved out from the move arrows back to the corner it drags.
-function leaderObject(color) {
-  const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-  const line = new THREE.Line(geometry, new THREE.LineDashedMaterial({ color, dashSize: 1, gapSize: 1, depthTest: false, depthWrite: false, transparent: true, opacity: 0.7 }));
-  line.frustumCulled = false;
-  return line;
-}
-
 // A knob with a pale rim, so it shows on an object of any color; a hollow one is pale with a
 // colored rim.
 function knobObject(color, radius = KNOB, hollow = false) {
@@ -122,12 +114,12 @@ export function createHandles(view) {
   // items: [{ id, kind: 'arrow', origin, dir, color, dot }] or
   //        [{ id, kind: 'turn', origin, dir: the axis, u, v: the two directions across it, color }] or
   //        [{ id, kind: 'pivot', origin }] (a ball that marks the middle, not a handle) or
-  //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd, clear }], where crowd says that
-  //        it is hidden while it is too near one before it in the list to tell them apart, and clear
-  //        ({ origin, px }) that within px of that point on the screen it is shown further out, px
-  //        from it on the line through its own origin (item.shown), or
+  //        [{ id, kind: 'knob', origin, color, radius, hollow, crowd }], where crowd says that it
+  //        is hidden while it is too near one before it in the list to tell them apart, or
   //        [{ id, kind: 'slide', origins, dir, color }]: a slim double arrow along dir, on whichever
-  //        of the origins (the corners of a plane that slides) is nearest the viewer
+  //        of the origins (the corners of a plane that slides) is nearest the viewer; or, with
+  //        choose(current) and aim(corner), on the origin that choose says, along the direction
+  //        aim gives for it as the view now is (item.corner says which it is on)
   function set(list) {
     const same = (item, next) => item.id === next.id && item.kind === next.kind && item.color === next.color && Boolean(item.dot) === Boolean(next.dot)
       && item.radius === next.radius && Boolean(item.hollow) === Boolean(next.hollow);
@@ -135,11 +127,6 @@ export function createHandles(view) {
     const kept = list.length === items.length && items.every((item, i) => same(item, list[i]));
     if (!kept) {
       for (const item of items) {
-        if (item.leader) {
-          root.remove(item.leader);
-          item.leader.geometry.dispose();
-          item.leader.material.dispose();
-        }
         root.remove(item.object);
         item.object.traverse((child) => {
           if (!child.geometry) return;
@@ -150,47 +137,41 @@ export function createHandles(view) {
     }
     items = list.map((item, i) => {
       const object = kept ? items[i].object : item.kind === 'slide' ? slideObject(item.color) : item.kind === 'turn' ? turnObject(item.color) : item.kind === 'knob' ? knobObject(item.color, item.radius, item.hollow) : item.kind === 'pivot' ? pivotObject() : arrowObject(item.color, item.dot);
-      if (item.kind === 'slide') placeSlide(item);
-      if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, item.dir);
+      const placed = { ...item, object };
+      if (item.kind === 'slide') placeSlide(placed);
+      if (item.kind === 'arrow' || item.kind === 'slide') object.quaternion.setFromUnitVectors(UP, placed.dir);
       if (!kept) root.add(object);
-      const leader = item.kind === 'knob' && item.clear ? (kept ? items[i].leader : leaderObject(item.color)) : null;
-      if (leader && !kept) root.add(leader);
-      return { ...item, object, leader };
+      return placed;
     });
     crowd();
     view.invalidate();
   }
 
   // Which of the knobs that crowd are hidden: those too near one that is shown, on the screen.
-  // A knob within px of its clear point (the middle of the move arrows, which keep their size on
-  // the screen as the view zooms out) is moved out to px from it, away from the arrows, so the
-  // corners of a small object can still be dragged; only one right over the point hides.
   function crowd() {
     const shown = [];
     for (const item of items) {
       item.hidden = false;
-      item.shown = null;
       if (!item.crowd) continue;
-      let at = view.toScreen(item.origin);
-      if (item.clear && !at.behind) {
-        const c = view.toScreen(item.clear.origin);
-        const d = Math.hypot(c.x - at.x, c.y - at.y);
-        if (d < 4) item.hidden = true;
-        else if (d < item.clear.px) {
-          item.shown = item.clear.origin.clone().lerp(item.origin, item.clear.px / d);
-          at = view.toScreen(item.shown);
-        }
-      }
-      item.hidden = item.hidden || at.behind || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
+      const at = view.toScreen(item.origin);
+      item.hidden = at.behind || shown.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < CROWD);
       if (!item.hidden) shown.push(at);
     }
   }
 
   const slideCorner = new Map(); // grip id -> the corner it is on, kept as the handles are set again
   function placeSlide(item) {
-    const corner = nearestCorner(item.origins, view.camera.position, slideCorner.has(item.id) ? slideCorner.get(item.id) : -1);
+    const current = slideCorner.has(item.id) ? slideCorner.get(item.id) : -1;
+    // A grip being dragged stays on its corner.
+    const held = activeId === item.id && current >= 0 && current < item.origins.length;
+    const corner = held ? current : item.choose ? item.choose(current) : nearestCorner(item.origins, view.camera.position, current);
     slideCorner.set(item.id, corner);
+    item.corner = corner;
     item.origin = item.origins[corner];
+    if (item.aim) {
+      item.dir = item.aim(corner);
+      if (item.object) item.object.quaternion.setFromUnitVectors(UP, item.dir);
+    }
   }
 
   // While one handle is dragged the others hide.
@@ -219,19 +200,8 @@ export function createHandles(view) {
         for (const part of item.object.userData.idle) part.visible = !active;
         item.object.userData.ring.visible = active;
       } else {
-        item.object.position.copy(item.shown || item.origin);
-        item.object.scale.setScalar(item.shown ? view.wpp(item.shown) : scale);
-      }
-      if (item.leader) {
-        item.leader.visible = item.object.visible && Boolean(item.shown);
-        if (item.leader.visible) {
-          const position = item.leader.geometry.attributes.position;
-          position.setXYZ(0, item.origin.x, item.origin.y, item.origin.z);
-          position.setXYZ(1, item.shown.x, item.shown.y, item.shown.z);
-          position.needsUpdate = true;
-          item.leader.computeLineDistances();
-          item.leader.material.dashSize = item.leader.material.gapSize = 3 * view.wpp(item.shown);
-        }
+        item.object.position.copy(item.origin);
+        item.object.scale.setScalar(scale);
       }
     }
   });
@@ -281,7 +251,7 @@ export function createHandles(view) {
         distance = distanceToPath(x, y, ends);
         reach = touch ? 24 : 12;
       } else if (item.kind === 'knob') {
-        const at = view.toScreen(item.shown || item.origin);
+        const at = view.toScreen(item.origin);
         distance = at.behind ? Infinity : Math.hypot(x - at.x, y - at.y) - 6; // a knob wins a tie
         reach = touch ? 18 : 8;
       } else {
