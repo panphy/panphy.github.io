@@ -28,13 +28,14 @@ test('a sweep asks for a round or square section of a size, or for a drawn one',
 });
 
 test('a common section is kept by name and size, or as the drawing it comes to with what made it', () => {
-  const sizes = { size: 8, height: 3, wall: 1.5 };
+  const sizes = { size: 8, wall: 1.5 };
+  assert.deepEqual(SECTIONS.map(([name]) => name), ['round', 'tube', 'square']);
   assert.deepEqual(sectionOf({ section: 'round', ...sizes }), { section: 'round', size: 8, preset: undefined });
   assert.deepEqual(sectionOf({ section: 'square', ...sizes }), { section: 'square', size: 8, preset: undefined });
   // A tube is a circle with a wall inside it; only the sizes it has are kept with it.
   assert.deepEqual(sectionOf({ section: 'tube', ...sizes }), { section: { profile: { kind: 'circle', cx: 0, cy: 0, r: 4 }, wall: { t: 1.5, out: false } }, size: undefined, preset: { name: 'tube', size: 8, wall: 1.5 } });
-  assert.deepEqual(sectionOf({ section: 'flat', ...sizes }).preset, { name: 'flat', size: 8, height: 3 });
-  assert.deepEqual(sectionOf({ section: 'half', ...sizes }).preset, { name: 'half', size: 8 });
+  // A name that is none of them comes to a round one.
+  assert.deepEqual(sectionOf({ section: 'flat', ...sizes }), { section: 'round', size: 8, preset: undefined });
   // Every one of them is a drawing with an outline, or one the kernel knows by name.
   for (const [name, , has] of SECTIONS) {
     const drawn = presetSection({ name, ...sizes });
@@ -45,23 +46,31 @@ test('a common section is kept by name and size, or as the drawing it comes to w
   assert.equal(presetSection({ name: 'star', ...sizes }), null);
   // A wall too thick for the shape leaves something of it.
   assert.equal(presetSection({ name: 'tube', size: 8, wall: 50 }).wall.t, 3.6);
-  assert.deepEqual(presetSection({ name: 'channel', size: 8, height: 3, wall: 50 }).profile.pts[4], [8 - 2.7, 2.7]);
 });
 
 test('a sweep says what its section was chosen as, so it can be chosen again', () => {
-  const last = { section: 'round', size: 6, height: 3, wall: 1.5 };
-  assert.deepEqual(chosenOf({ section: 'square', size: 9 }, last), { section: 'square', size: 9, height: 3, wall: 1.5 });
+  const last = { section: 'round', size: 6, wall: 1.5 };
+  assert.deepEqual(chosenOf({ section: 'square', size: 9 }, last), { section: 'square', size: 9, wall: 1.5 });
   const tube = sweepOf({ profile: { kind: 'line', pts: [[0, 0], [9, 0]] } }, null, { ...last, section: 'tube', size: 10, wall: 2 });
   assert.deepEqual(Object.keys(tube), ['path', 'section', 'preset']);
-  assert.deepEqual(chosenOf(tube, last), { section: 'tube', size: 10, height: 3, wall: 2, name: 'tube' });
+  assert.deepEqual(chosenOf(tube, last), { section: 'tube', size: 10, wall: 2, name: 'tube' });
   // A drawing of the user's own.
   assert.equal(chosenOf({ section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 2, h: 1 } } }, last).section, 'custom');
   // From a file, a common section is made again from its sizes, whatever drawing came with it.
   const path = { profile: { kind: 'line', pts: [[0, 0], [9, 0]] } };
-  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'flat', size: 8, height: 3, extra: 1 } }, checks),
-    { path, section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 8, h: 3 } }, preset: { name: 'flat', size: 8, height: 3 } });
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'tube', size: 8, wall: 2, extra: 1 } }, checks),
+    { path, section: { profile: { kind: 'circle', cx: 0, cy: 0, r: 4 }, wall: { t: 2, out: false } }, preset: { name: 'tube', size: 8, wall: 2 } });
   // One whose sizes are not all there is read as the drawing alone.
-  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'flat', size: 8 } }, checks), { path, section: { profile: { kind: 'rect' } } });
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' } }, preset: { name: 'tube', size: 8 } }, checks), { path, section: { profile: { kind: 'rect' } } });
+  // So is one of the common sections there once were, which is the user's own from then on.
+  const flat = cleanSweep({ path, section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 8, h: 3 } }, preset: { name: 'flat', size: 8, height: 3 } }, checks);
+  assert.deepEqual(flat, { path, section: { profile: { kind: 'rect', cx: 0, cy: 0, w: 8, h: 3 } } });
+  assert.equal(chosenOf(flat, last).section, 'custom');
+  assert.equal(chosenOf({ path, section: flat.section, preset: { name: 'flat', size: 8, height: 3 } }, last).section, 'custom');
+  // A drawn section keeps the size it was fitted to, where it has one.
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' }, side: 6, more: 1 } }, checks), { path, section: { profile: { kind: 'rect' }, side: 6 } });
+  assert.deepEqual(cleanSweep({ path, section: { profile: { kind: 'rect' }, side: -1 } }, checks), { path, section: { profile: { kind: 'rect' } } });
+  assert.deepEqual(sweepOf(path, { profile: poly, side: 6, id: 3 }, last).section, { profile: poly, side: 6 });
 });
 
 test('the board for a section stands across the start of the line, its x to the outside', () => {
@@ -108,6 +117,25 @@ test('what is drawn for a section is a shape: it is centered and made the size a
   near([box[0] + box[2], box[1] + box[3]], [0, 0]);
   // Sized again, it scales about its middle.
   assert.deepEqual(G.fittedProfile(G.fittedProfile({ kind: 'rect', cx: 3, cy: 3, w: 4, h: 2 }, 6), 12), { kind: 'rect', cx: 0, cy: 0, w: 12, h: 6 });
+});
+
+test('a section drawn on the board is fitted by the box round all of it, walls and combined drawings too', () => {
+  // A rectangle 20 by 10 at (30, 5) with a 2 mm wall, fitted to 5: a quarter the size, wall and all.
+  const walled = G.fittedSection({ profile: { kind: 'rect', cx: 30, cy: 5, w: 20, h: 10 }, wall: { t: 2, out: false } }, [20, 0, 40, 10], 5);
+  assert.deepEqual(walled, { profile: { kind: 'rect', cx: 0, cy: 0, w: 5, h: 2.5 }, wall: { t: 0.5, out: false }, side: 5 });
+  assert.equal(G.sectionSide(walled), 5);
+  // Drawings combined into one: the box is of what they come to, which the profile does not say.
+  const combo = { kind: 'combo', op: 'subtract', parts: [{ profile: { kind: 'rect', cx: 10, cy: 10, w: 20, h: 20 } }, { profile: { kind: 'circle', cx: 20, cy: 20, r: 5 }, wall: { t: 1, out: true } }] };
+  const fitted = G.fittedSection({ profile: combo }, [0, 0, 20, 20], 10);
+  assert.deepEqual(fitted.profile.parts[0], { profile: { kind: 'rect', cx: 0, cy: 0, w: 10, h: 10 } });
+  assert.deepEqual(fitted.profile.parts[1], { profile: { kind: 'circle', cx: 5, cy: 5, r: 2.5 }, wall: { t: 0.5, out: true } });
+  assert.equal(G.sectionSide(fitted), 10);
+  // The Section field scales it: its size is kept with it, since the outline alone cannot say it.
+  const twice = G.scaledSection(fitted, 2);
+  assert.equal(twice.side, 20);
+  assert.deepEqual(twice.profile.parts[1], { profile: { kind: 'circle', cx: 10, cy: 10, r: 5 }, wall: { t: 1, out: true } });
+  // One with no size kept is measured by its outline.
+  assert.equal(G.sectionSide({ profile: { kind: 'rect', cx: 0, cy: 0, w: 4, h: 9 } }), 9);
 });
 
 test('with Shift a knob keeps a rectangle square and makes an ellipse a circle', () => {

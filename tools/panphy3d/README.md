@@ -70,17 +70,26 @@ Entry point: `tools/panphy3d.html`.
   `js/view.js`) and is never pulled, revolved, lofted or combined (`isLine` in `js/app-state.js`): a Sweep button beside it,
   and beside a line and a drawing selected together (`sweepPair`), is all it offers. The solid is a primitive of kind `sweep`
   that keeps its path and its section, so they can be changed until it is reshaped. The section is `'round'` or `'square'`
-  with a size, or a drawing; the other common sections (`SECTIONS` in `js/sweep-path.js`: tube, half round, flat bar, angle,
-  channel) are kept as the drawing they come to (`presetSection`), with what made it beside it (`preset`), so the kernel
-  knows nothing of them. Custom, in the Sweep card, puts up a board across the start of the line, with the view turned to
+  with a size, or a drawing; a tube, the third of the common sections (`SECTIONS` in `js/sweep-path.js`), is kept as the
+  drawing it comes to (`presetSection`), with what made it beside it (`preset`), so the kernel knows nothing of it. There
+  were more common sections once (half round, flat bar, angle, channel): a solid made with one is read as a drawing of
+  that shape (`cleanSweep`). Custom, in the Sweep card, puts up a board across the start of the line, with the view turned to
   face it squarely (`sectionBoard` in `js/app-tools.js`, `state.sweepBoard`, the tool `section`; `sectionPlane` and
   `lineStart` in `js/geom.js` say where the kernel's path begins). The board is a solid sheet, and the model and the bed are
   left out of the view while it is up (`showBodies`, `setBoard` in `js/view.js`), so there is nothing else to read and
   nothing crosses it; the camera keeps the board's own up upward (`boardUp`), since a line drawn on an upright board has
-  a section whose up is level. It is drawn on as Revolve's board is, and what
-  is drawn is the section at once (`sectionDrawn`), as a shape alone: it is centered and made the size the Section field
-  says, the longer side of its box (`fittedProfile`), and that field scales it afterwards. A section drawn at the size it
-  happened to have on the board was nearly always too wide for the line's bends (`TIGHT_SWEEP`).
+  a section whose up is level. The board is a place to work, not one stroke: the Draw tiles draw on it (`boardTile`),
+  and what is drawn stays as drawings (`onBoard` in `js/app-state.js`: those not there when the board came up), to be
+  sized, moved and combined in the Select tool, with no pull arrow, loft or mirror. They are in the document meanwhile,
+  each change an undo step, but are no part of the model: Undo stops at the step the board came up on (`historyFloor`),
+  nothing is saved while it is up, and they leave with it, steps and all (`leaveBoard` in `js/app-document.js`). The tick,
+  or Use this shape (`useSection`), takes what is there, several drawings merged into one, as the section. It runs the
+  sweep with the board still up: `setDoc` puts the board away as soon as anything but the board's drawings changes, so a
+  sweep that cannot be made leaves the board to draw on, and any other change to the model ends the board too. The cross,
+  Cancel or Esc is `closeBoard`. The section is a shape alone: it is centered and made the size the Section field says,
+  the longer side of the box round it, walls in proportion (`fittedSection`), and keeps that size as `side`, since a
+  combined drawing's outline cannot say it; the field scales it afterwards (`scaledSection`). A section drawn at the size
+  it happened to have on the board was nearly always too wide for the line's bends (`TIGHT_SWEEP`).
   Sweeps made when the path was a drawing's outline are still read: their `open` leaves out a polygon's or freehand
   outline's closing side. OpenCascade's pipe shell is given the plane's normal as its binormal, so the section never twists.
   Corners are mitered; a corner sharper than `SHARP` (a miter there is a long spike) and one it cannot miter are rounded,
@@ -200,6 +209,17 @@ Entry point: `tools/panphy3d.html`.
   the kernel's to triangulate again, and so is every export (`fine`). What a coil still waits
   for is the kernel cutting its ends flat. The kernel's `stats` counts both kinds of face, for
   the tests; `tests/sweep.test.mjs` tests `js/sweep.js` alone and needs no packages.
+- A freeform face that is a whole patch of its surface (the side of a sweep along a freehand line,
+  of a loft, of a twisted solid) is not left to the kernel's triangles either (`gridFace` in
+  `js/kernel-core.js`): those come in every size and shape, which showed as dents and blotches in
+  the shading, and in their tens of thousands where the section has a tight turn. It is drawn as
+  a grid of the surface's own lines with the surface's own normals, rows set at half the display
+  angle (at the full angle a twisted ring's volume, measured from the mesh, was half a percent
+  out). A face trimmed by anything, such as a sweep's side at a corner of its line, is still the
+  kernel's. Exports are the kernel's own, finer triangles as before.
+- A sweep's side is fitted by the kernel in pieces along its line, 100 at most by default, and a
+  freehand line needs more: past the limit the far end was fitted badly without a word, so
+  `piped` asks for up to 1000 (`SetMaxSegments`).
 - replicad's transforms and `makeCompound` delete the shapes they are given; `kernel-core.js`
   clones first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is

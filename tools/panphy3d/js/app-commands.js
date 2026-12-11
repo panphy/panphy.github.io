@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211q';
+import './app-live.js?v=20261211r';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import * as O from './objects.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211q';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import * as O from './objects.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211r';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211q';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211q';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211q';
-import { updateHandles } from './app-knobs.js?v=20261211q';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211q';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211q';
-import { endLive } from './app-live.js?v=20261211q';
-import { combined } from './app-hollow.js?v=20261211q';
-import { addFaceText } from './app-import.js?v=20261211q';
-import { sectionBoard, setTool } from './app-tools.js?v=20261211q';
-import { hover, hoverPos } from './app-gestures.js?v=20261211q';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211q';
+} from './app-state.js?v=20261211r';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211r';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211r';
+import { updateHandles } from './app-knobs.js?v=20261211r';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211r';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211r';
+import { endLive } from './app-live.js?v=20261211r';
+import { combined } from './app-hollow.js?v=20261211r';
+import { addFaceText } from './app-import.js?v=20261211r';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211r';
+import { hover, hoverPos } from './app-gestures.js?v=20261211r';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211r';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211q';
+} from './app-panels.js?v=20261211r';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211q';
+} from './app-inspector.js?v=20261211r';
 
 // ---------- Commands ----------
 
@@ -131,8 +131,6 @@ export function addText(words = lastWords) {
 
 // more: what else the drawing has, such as `axis` for one beside the Revolve axis.
 export function addSketch(plane, profile, host, more = {}) {
-  // On the board for a sweep's section, what is drawn is the section, not a drawing to keep.
-  if (state.sweepBoard) return sectionDrawn(profile);
   return run(async () => {
     endLive();
     setFailText('That drawing could not be made.');
@@ -414,8 +412,8 @@ export function loftSketches() {
 export const sweepTool = createSweep({
   h, card, segmented, numField, readings, sketchOf, setPrim,
   drawName: (profile) => drawName(profile),
-  sideOf: (profile) => G.profileSide(profile),
-  fitted: (profile, side) => G.fittedProfile(profile, side),
+  sideOf: (section) => G.sectionSide(section),
+  scaled: (section, k) => G.scaledSection(section, k),
   sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
   syncFields: () => { for (const sync of syncs) sync(); },
   onSync: (sync) => { syncs.push(sync); },
@@ -425,31 +423,51 @@ export const sweepTool = createSweep({
     renderInspector();
   },
   // Custom: the section is drawn on a board across the start of the line (sectionBoard).
-  drawing: () => state.tool === 'section',
   drawSection: () => {
     sectionBoard();
     // Where the Inspector lies over the model, it is put away, so the board is clear to draw on.
-    if (state.tool === 'section' && matchMedia(INSPECTOR_OVER).matches && document.body.classList.contains('show-inspector')) $('btn-close-inspector').click();
+    if (state.sweepBoard && matchMedia(INSPECTOR_OVER).matches && document.body.classList.contains('show-inspector')) $('btn-close-inspector').click();
     refresh(); // the sizes beside the solid go while its section is drawn
   }
 });
 
-// What was drawn on the board for a sweep's section (sectionBoard) becomes the section: of the
-// line the board stands on, which is swept at once, or of the sweep, in place of the section it
-// had. It says what shape the section is, not how big: it is made the size the Section field
-// says for a new sweep, or the size of the section it takes the place of. The board goes, and
-// the view turns back.
-function sectionDrawn(profile) {
-  const { target } = state.sweepBoard;
-  setTool('select', false);
-  const shaped = (side) => ({ profile: G.fittedProfile(profile, side) });
-  if (target.line != null) return run(() => (sketchOf(target.line) ? sweepNow(sketchOf(target.line), shaped(sweepTool.choice.size), sweepTool.choice) : undefined));
-  const b = body(target.body);
-  if (!b || !b.prim || b.prim.kind !== 'sweep') return refresh();
-  state.sel = { type: 'bodies', ids: [b.id] };
-  const p = b.prim.p;
-  const side = typeof p.section === 'string' ? p.size : p.preset ? p.preset.size : G.profileSide(p.section.profile);
-  return setPrim(b.id, { section: shaped(side), size: undefined, preset: undefined });
+// The tick on the board for a sweep's section (sectionBoard): what is drawn there becomes the
+// section of the line the board stands on, which is swept, or of the sweep, in place of the
+// section it had. Several drawings left on the board count as one shape, merged. It says what
+// shape the section is, not how big: it is made the size the Section field says for a new sweep,
+// or the size of the section it takes the place of. The board goes, and the view turns back, as
+// the model changes (setDoc); where the sweep cannot be made, the board stays, to draw on.
+export function useSection() {
+  return run(async () => {
+    endLive();
+    const board = state.sweepBoard;
+    const drawn = boardDrawings();
+    if (!board || !drawn.length) return undefined;
+    setFailText('That shape could not be made a section.');
+    let one = drawn[0];
+    if (drawn.length > 1) {
+      const parts = drawn.map((k) => {
+        const shift = G.planeShift(board.plane, k.plane) || [0, 0];
+        return drawnPart(k, shift[0] || shift[1] ? G.movedProfile(k.profile, shift) : k.profile);
+      });
+      one = await withShown({ plane: board.plane, profile: { kind: 'combo', op: 'merge', parts } });
+    }
+    if (G.partsOf(one).length !== 1) return toast('A section is one shape. Overlap the drawings, or keep one.');
+    const fitted = (side) => G.fittedSection(drawnPart(one), G.box2d(G.rimOf(one)), side);
+    const { target } = board;
+    if (target.line != null) return sketchOf(target.line) ? sweepNow(sketchOf(target.line), fitted(sweepTool.choice.size), sweepTool.choice) : closeBoard();
+    const b = body(target.body);
+    if (!b || !b.prim || b.prim.kind !== 'sweep') return closeBoard();
+    const p = b.prim.p;
+    const side = typeof p.section === 'string' ? p.size : p.preset ? p.preset.size : G.sectionSide(p.section);
+    // The sweep is selected again as its new section lands, and not before: the board stays if it
+    // cannot be made. setPrim takes its own turn, after this one, so it is not waited for.
+    setPrim(b.id, { section: fitted(side), size: undefined, preset: undefined }, undefined, null, (doc) => {
+      state.sel = { type: 'bodies', ids: [b.id] };
+      return doc;
+    });
+    return undefined;
+  });
 }
 
 // Sweep: a round or square section, or a drawing, carried along a line, which the solid takes the

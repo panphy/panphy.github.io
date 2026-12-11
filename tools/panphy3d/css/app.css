@@ -114,6 +114,12 @@ button, input, select { font: inherit; color: inherit; }
 .draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
 .draw-on[hidden] { display: none; }
 /* Takes back the last section of an outline being drawn: under the Draw on switch, clear of the bed. */
+.board-actions { position: absolute; left: 50%; top: 12px; z-index: 5; display: flex; gap: 12px; transform: translateX(-50%); }
+.board-actions[hidden] { display: none; }
+.tool.board-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
+.tool.board-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
+.tool.board-use:not(:disabled), .tool.board-use:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.tool.board-use:hover:not(:disabled) { filter: brightness(1.06); }
 .draw-back { position: absolute; left: 50%; top: 12px; z-index: 5; transform: translateX(-50%); font-weight: 650; }
 .draw-back[hidden] { display: none; }
 .draw-back .icon { width: 18px; height: 18px; color: var(--danger); }
@@ -124,7 +130,8 @@ button, input, select { font: inherit; color: inherit; }
 .menu-panel .seg { margin: 4px 0; }
 .menu-panel .icard-label:not(:first-child) { margin-top: 10px; }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
-.btn-primary:hover { filter: brightness(1.06); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-primary:disabled { opacity: 0.45; cursor: default; }
 #menu-export { min-width: 250px; }
 
 /* ---------- Panes ---------- */

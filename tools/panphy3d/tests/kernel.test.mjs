@@ -1033,23 +1033,75 @@ kernelTest('a sweep is a whole solid or none: sharp corners are rounded, and wha
   assert.ok(lengthOf(vee) === 80);
 });
 
-kernelTest('the common sections sweep along a line with corners and an arc', async () => {
+kernelTest('a tube and drawn sections sweep along a line with corners and an arc', async () => {
   const { presetSection } = await import('../js/sweep-path.js');
   const path = linePath([[0, 0], [60, 0], [60, 40], [0, 40]], { bulges: [0, 0, 12, 0] });
   const length = 100 + 2 * 43.5 * Math.asin(30 / 43.5); // the arc bows 12 over 60: its radius is 43.5
-  const areas = { tube: Math.PI * (16 - 6.25), half: Math.PI * 8, flat: 24, angle: 2 * 8 * 1.5 - 2.25, channel: 8 * 3 - 5 * 1.5 };
+  // A tube, and the shapes of the common sections there once were, as drawings.
+  const sections = {
+    tube: presetSection({ name: 'tube', size: 8, wall: 1.5 }),
+    half: { profile: { kind: 'poly', pts: [[-4, 0], [4, 0]], bulges: [0, 4] } },
+    flat: { profile: rect(0, 0, 8, 3) },
+    angle: { profile: { kind: 'poly', pts: [[0, 0], [8, 0], [8, 1.5], [1.5, 1.5], [1.5, 8], [0, 8]] } },
+    channel: { profile: { kind: 'poly', pts: [[0, 0], [8, 0], [8, 3], [6.5, 3], [6.5, 1.5], [1.5, 1.5], [1.5, 3], [0, 3]] } },
+    // Drawings combined into one, as the board for a section leaves them: a bar with a slot in it.
+    slotted: { profile: { kind: 'combo', op: 'subtract', parts: [{ profile: rect(0, 0, 8, 4) }, { profile: rect(0, 0, 4, 1) }] } }
+  };
+  const areas = { tube: Math.PI * (16 - 6.25), half: Math.PI * 8, flat: 24, angle: 2 * 8 * 1.5 - 2.25, channel: 8 * 3 - 5 * 1.5, slotted: 28 };
   // An angle's middle of area is 1.457 inside the path, which runs through the middle of the box
   // round it, and the path turns through 4.664 radians: what it sweeps is that much shorter.
   const inset = { angle: 1.457 * (Math.PI + 2 * Math.asin(30 / 43.5)) };
+  const made = {};
   for (const [name, area] of Object.entries(areas)) {
-    const made = await sweep({ path, section: presetSection({ name, size: 8, height: 3, wall: 1.5 }) });
-    close(made.volume, area * (length - (inset[name] || 0)), 0.02);
+    made[name] = await sweep({ path, section: sections[name] }).catch((error) => { throw new Error(`${name}: ${error.message}`); });
+    close(made[name].volume, area * (length - (inset[name] || 0)), 0.02);
   }
   // A half round lies flat side down, and an angle stands on its foot: both are as tall as they say.
-  const half = await sweep({ path, section: presetSection({ name: 'half', size: 8 }) });
-  close(half.bbox[5] - half.bbox[2], 4, 1e-3);
-  const angle = await sweep({ path, section: presetSection({ name: 'angle', size: 8, wall: 1.5 }) });
-  close(angle.bbox[5] - angle.bbox[2], 8, 1e-3);
+  close(made.half.bbox[5] - made.half.bbox[2], 4, 1e-3);
+  close(made.angle.bbox[5] - made.angle.bbox[2], 8, 1e-3);
+  // A round hole goes round square corners too: a bar with a bore.
+  const bored = { kind: 'combo', op: 'subtract', parts: [{ profile: rect(0, 0, 8, 4) }, { profile: { kind: 'circle', cx: 0, cy: 0, r: 1 } }] };
+  const frame = await sweep({ path: linePath([[0, 0], [60, 0], [60, 40], [0, 40]]), section: { profile: bored } }).catch((error) => { throw new Error(`bored: ${error.message}`); });
+  close(frame.volume, (32 - Math.PI) * 160, 0.02);
+  // Two drawings that do not touch are no one section.
+  const apart = { kind: 'combo', op: 'merge', parts: [{ profile: rect(-6, 0, 4, 4) }, { profile: rect(6, 0, 4, 4) }] };
+  await assert.rejects(() => sweep({ path, section: { profile: apart } }), (error) => error.message === 'NO_SWEEP' || assert.fail(`apart: ${error.message}`));
+});
+
+kernelTest('a freehand section along a freehand line has a smooth side, drawn as an even grid', async () => {
+  // An S-bend 80 long drawn in one stroke, a point every 2 mm or so, as a hand leaves it.
+  const pts = Array.from({ length: 41 }, (_, i) => [i * 2, 9 * Math.sin((2 * Math.PI * i) / 40)]);
+  const path = { profile: { kind: 'line', pts, runs: [[0, 40]] } };
+  // A heart 8 wide, with its notch and its point: 48 points round.
+  const heart = Array.from({ length: 48 }, (_, i) => {
+    const t = (-i / 48) * 2 * Math.PI;
+    return [16 * Math.sin(t) ** 3 / 4, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 4];
+  });
+  const area = Math.abs(heart.reduce((sum, a, i) => { const b = heart[(i + 1) % 48]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const length = pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0);
+  const pointed = await sweep({ path, section: { profile: { kind: 'free', pts: heart } } });
+  close(pointed.volume, area * length, 0.03);
+  // The side is one freeform face. The kernel's own triangles for it were of every size, which
+  // showed as dents in the shading, and came to six times as many at the notch and the point.
+  const triangles = pointed.indices.length / 3;
+  assert.ok(triangles > 2000 && triangles < 40000, `${triangles} triangles`);
+  // An egg, with no tight turn in it: every normal is the surface's own, of length 1, and no
+  // triangle's corners disagree by much.
+  const egg = Array.from({ length: 40 }, (_, i) => {
+    const t = (i / 40) * 2 * Math.PI;
+    const radius = 4 + 0.7 * Math.cos(t) + 0.4 * Math.cos(2 * t);
+    return [radius * Math.cos(t), radius * Math.sin(t)];
+  });
+  const made = await sweep({ path, section: { profile: { kind: 'free', pts: egg } } });
+  assert.ok(made.indices.length / 3 < 20000, `${made.indices.length / 3} triangles`);
+  const n = (i) => [made.normals[i * 3], made.normals[i * 3 + 1], made.normals[i * 3 + 2]];
+  let worst = 1;
+  for (let t = 0; t < made.indices.length; t += 3) {
+    const [a, b, c] = [n(made.indices[t]), n(made.indices[t + 1]), n(made.indices[t + 2])];
+    close(Math.hypot(...a), 1, 1e-3);
+    worst = Math.min(worst, a[0] * b[0] + a[1] * b[1] + a[2] * b[2], a[0] * c[0] + a[1] * c[1] + a[2] * c[2]);
+  }
+  assert.ok(worst > Math.cos(0.3), `normals ${Math.acos(worst)} rad apart in one triangle`);
 });
 
 kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {

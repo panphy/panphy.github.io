@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211q';
+import * as U from './units.js?v=20261211r';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -260,6 +260,26 @@ export function fittedProfile(f, side) {
   const centered = movedProfile(f, [-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2]);
   return longer > 1e-9 ? scaledProfile(centered, side / longer, [0, 0]) : centered;
 }
+
+// A sweep's section ({ profile, wall?, side? }) scaled by k about (0, 0): the walls scale with it,
+// those of the drawings combined into it too, since it is a shape and not a size.
+export function scaledSection(section, k) {
+  const thick = (wall) => ({ ...wall, t: wall.t * k });
+  const walls = (f) => (f.kind === 'combo' ? { ...f, parts: f.parts.map((part) => ({ ...part, profile: walls(part.profile), ...(part.wall ? { wall: thick(part.wall) } : {}) })) } : f);
+  return { ...section, profile: walls(scaledProfile(section.profile, k, [0, 0])), ...(section.wall ? { wall: thick(section.wall) } : {}), ...(section.side ? { side: section.side * k } : {}) };
+}
+
+// What is drawn for a sweep's section, as a shape alone (see fittedProfile). box is the box round
+// all of it, which a drawing with a wall or one combined from others does not say for itself; the
+// section keeps its size as `side`.
+export function fittedSection({ profile, wall }, box, side) {
+  const longer = Math.max(box[2] - box[0], box[3] - box[1]);
+  const centered = { profile: movedProfile(profile, [-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2]), ...(wall ? { wall } : {}) };
+  return longer > 1e-9 ? { ...scaledSection(centered, side / longer), side } : centered;
+}
+
+// How big a sweep's section is: the side it was fitted to, or the longer side of its outline.
+export const sectionSide = (section) => section.side || profileSide(section.profile);
 
 // The areas of a drawing, to show and to measure: [{ outer, holes }], each a loop of points. The
 // kernel works them out for a drawing with a wall, for text, for drawings combined into one and

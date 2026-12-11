@@ -1,26 +1,26 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261211q';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211q';
-import * as O from './objects.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211q';
-import { cleanSweep } from './sweep-path.js?v=20261211q';
+import './app-chrome.js?v=20261211r';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211r';
+import * as O from './objects.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211r';
+import { cleanSweep } from './sweep-path.js?v=20261211r';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261211q';
-import { keep, run, setFailText } from './app-kernel.js?v=20261211q';
-import { refresh, setDoc } from './app-document.js?v=20261211q';
-import { withShown } from './app-values.js?v=20261211q';
-import { endLive } from './app-live.js?v=20261211q';
-import { setTool } from './app-tools.js?v=20261211q';
-import { clearRulers } from './app-ruler.js?v=20261211q';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261211q';
-import { fitView, updateChrome } from './app-chrome.js?v=20261211q';
-import { closeMenus } from './app-wiring.js?v=20261211q';
+} from './app-state.js?v=20261211r';
+import { keep, run, setFailText } from './app-kernel.js?v=20261211r';
+import { refresh, setDoc } from './app-document.js?v=20261211r';
+import { withShown } from './app-values.js?v=20261211r';
+import { endLive } from './app-live.js?v=20261211r';
+import { setTool } from './app-tools.js?v=20261211r';
+import { clearRulers } from './app-ruler.js?v=20261211r';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261211r';
+import { fitView, updateChrome } from './app-chrome.js?v=20261211r';
+import { closeMenus } from './app-wiring.js?v=20261211r';
 
 // ---------- Files ----------
 
@@ -47,8 +47,9 @@ function docData(doc, brepOf) {
   };
 }
 
+// What is drawn on the board for a sweep's section is no part of the model until it is taken.
 async function modelData() {
-  const doc = state.doc;
+  const doc = state.sweepBoard ? state.sweepBoard.from : state.doc;
   await brepsOf(doc.bodies.map((b) => b.key));
   return docData(doc, (b) => brepTexts.get(b.key));
 }
@@ -254,6 +255,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
 
 let saveTimer = 0;
 export function scheduleSave() {
+  if (state.sweepBoard) return; // the model is as it was last saved
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }

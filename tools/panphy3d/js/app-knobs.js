@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261211q';
-import { AXIS_COLORS } from './handles.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
+import './app-document.js?v=20261211r';
+import { AXIS_COLORS } from './handles.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
 import {
-  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, sketchOf, state, view
-} from './app-state.js?v=20261211q';
-import { refresh, shownSketches } from './app-document.js?v=20261211q';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261211q';
-import { cornerKnobs } from './app-sizes.js?v=20261211q';
-import { planeRaw } from './app-draw.js?v=20261211q';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211q';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211q';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211q';
+  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, sketchOf, state, view
+} from './app-state.js?v=20261211r';
+import { refresh, shownSketches } from './app-document.js?v=20261211r';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211r';
+import { cornerKnobs } from './app-sizes.js?v=20261211r';
+import { planeRaw } from './app-draw.js?v=20261211r';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211r';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211r';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211r';
 
 // ---------- Handles ----------
 
@@ -58,9 +58,9 @@ export function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
-      // Nor has a line, which is swept.
+      // Nor has a line, which is swept, nor a shape drawn for a sweep's section.
       const sketch = knobDraft || activeSketch();
-      if (sketch && !sketch.axis && !isLine(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      if (sketch && !sketch.axis && !isLine(sketch) && !onBoard(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
       list.push(...sketchKnobs());
     }
   }
