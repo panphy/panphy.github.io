@@ -1,17 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261211p';
+import './app-tools.js?v=20261211q';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211p';
-import * as U from './units.js?v=20261211p';
+import * as G from './geom.js?v=20261211q';
+import * as U from './units.js?v=20261211q';
 import {
   AXES, DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261211p';
-import { setLabel } from './app-knobs.js?v=20261211p';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211p';
-import { drawTool, setTool } from './app-tools.js?v=20261211p';
-import { idleGesture } from './app-gestures.js?v=20261211p';
-import { updateChrome } from './app-chrome.js?v=20261211p';
+} from './app-state.js?v=20261211q';
+import { setLabel } from './app-knobs.js?v=20261211q';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211q';
+import { drawTool, setTool } from './app-tools.js?v=20261211q';
+import { idleGesture } from './app-gestures.js?v=20261211q';
+import { updateChrome } from './app-chrome.js?v=20261211q';
 
 // ---------- Drawing flat shapes ----------
 
@@ -205,7 +205,7 @@ export function drawGesture(start, touch) {
 }
 
 export let strokeEnded = -Infinity; // when the last stroke ended
-const HOLD_MS = 400; // how long a stroke rests at its end before it is taken as a line or an arc
+export const HOLD_MS = 400; // how long a stroke rests at its end before it is taken as a line or an arc
 
 // ---------- Outlines drawn a section at a time ----------
 

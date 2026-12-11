@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261211p';
-import * as G from './geom.js?v=20261211p';
-import * as U from './units.js?v=20261211p';
-import { createNumpad } from './numpad.js?v=20261211p';
+import './app-knobs.js?v=20261211q';
+import * as G from './geom.js?v=20261211q';
+import * as U from './units.js?v=20261211q';
+import { createNumpad } from './numpad.js?v=20261211q';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261211p';
-import { run, setFailText } from './app-kernel.js?v=20261211p';
-import { setDoc } from './app-document.js?v=20261211p';
-import { activeSketch } from './app-knobs.js?v=20261211p';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211p';
-import { endLive, setLive } from './app-live.js?v=20261211p';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211p';
-import { hollowCheck } from './app-hollow.js?v=20261211p';
-import { cutGuide, fontReady } from './app-panels.js?v=20261211p';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211p';
+} from './app-state.js?v=20261211q';
+import { run, setFailText } from './app-kernel.js?v=20261211q';
+import { setDoc } from './app-document.js?v=20261211q';
+import { activeSketch } from './app-knobs.js?v=20261211q';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211q';
+import { endLive, setLive } from './app-live.js?v=20261211q';
+import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211q';
+import { hollowCheck } from './app-hollow.js?v=20261211q';
+import { cutGuide, fontReady } from './app-panels.js?v=20261211q';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211q';
 
 // ---------- Values on the canvas ----------
 
