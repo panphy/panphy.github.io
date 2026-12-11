@@ -89,6 +89,9 @@ Entry point: `tools/panphy3d.html`.
   (`closedEdges`), since the kernel fails at a corner the wire begins on. The kernel calls a sweep that folds through itself
   valid, so a path whose curves bend more tightly than the section reaches inward is refused before it is made (`bendOf`).
   The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
+- **Shift keeps a rectangle square and makes an ellipse a circle**, while one is drawn (`drawGesture`) and while one is
+  reshaped by a knob (`knobGesture`, `even` in `knobChange` in `js/geom.js`). An ellipse made a circle loses its second
+  radius, so it is a circle from then on.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

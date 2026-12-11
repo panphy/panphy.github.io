@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211o';
+import * as U from './units.js?v=20261211p';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -394,7 +394,8 @@ export function profileKnobs(f, box = null) {
 // { scale: { k, about } }, for a drawing that is scaled; { crossed: true } where its outline
 // would cross itself; or null where nothing changes. step: the Snap step. beside: it is beside
 // the Revolve axis, and stays on its side of the axis and above the bed. box: see profileKnobs.
-export function knobChange(f, id, to, { step = 0, beside = false, box = null } = {}) {
+// even: a rectangle is kept square and an ellipse made a circle, as Shift does while one is drawn.
+export function knobChange(f, id, to, { step = 0, beside = false, box = null, even = false } = {}) {
   const i = Number(id.slice(1));
   const low = beside ? 0 : -Infinity;
   const snapped = [Math.max(low, snapTo(to[0], step)), Math.max(low, snapTo(to[1], step))];
@@ -408,6 +409,23 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null } =
       const wanted = snapped[k % 2 ? 0 : 1];
       sides[k] = k === 1 || k === 2 ? Math.max(across + least, wanted) : Math.min(across - least, wanted);
     }
+    if (even && !beside) {
+      // A square, as big as the longer of the two sides the knob has made. A corner keeps the
+      // corner across from it where it is; a side keeps the middle of the sides beside it.
+      const [w, h] = [sides[1] - sides[3], sides[2] - sides[0]];
+      if (id[0] === 'c') {
+        const side = Math.max(w, h);
+        const [level, upright] = moved;
+        sides[level] = level === 2 ? sides[0] + side : sides[2] - side;
+        sides[upright] = upright === 1 ? sides[3] + side : sides[1] - side;
+      } else if (i % 2 === 0) {
+        const mid = (sides[1] + sides[3]) / 2;
+        [sides[3], sides[1]] = [mid - h / 2, mid + h / 2];
+      } else {
+        const mid = (sides[0] + sides[2]) / 2;
+        [sides[0], sides[2]] = [mid - w / 2, mid + w / 2];
+      }
+    }
     const next = { cx: (sides[1] + sides[3]) / 2, cy: (sides[0] + sides[2]) / 2, w: sides[1] - sides[3], h: sides[2] - sides[0] };
     return ['cx', 'cy', 'w', 'h'].some((name) => Math.abs(next[name] - f[name]) > 1e-9) ? { patch: next } : null;
   }
@@ -415,6 +433,8 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null } =
     // An ellipse is as wide, or as tall, as the knob is from its center; a circle as far.
     const away = f.ry ? Math.abs(to[i % 2] - (i % 2 ? f.cy : f.cx)) : Math.hypot(to[0] - f.cx, to[1] - f.cy);
     const size = Math.max(least, snapTo(away, step));
+    // An ellipse made a circle is one: it has the one radius.
+    if (even && f.ry && !beside) return { patch: { r: size, ry: undefined } };
     const name = f.ry && i % 2 ? 'ry' : 'r';
     return Math.abs(size - f[name]) > 1e-9 ? { patch: { [name]: size } } : null;
   }

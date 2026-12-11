@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261211o';
-import { AXIS_COLORS } from './handles.js?v=20261211o';
-import * as G from './geom.js?v=20261211o';
-import * as U from './units.js?v=20261211o';
+import './app-document.js?v=20261211p';
+import { AXIS_COLORS } from './handles.js?v=20261211p';
+import * as G from './geom.js?v=20261211p';
+import * as U from './units.js?v=20261211p';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, sketchOf, state, view
-} from './app-state.js?v=20261211o';
-import { refresh, shownSketches } from './app-document.js?v=20261211o';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261211o';
-import { cornerKnobs } from './app-sizes.js?v=20261211o';
-import { planeRaw } from './app-draw.js?v=20261211o';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211o';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211o';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211o';
+} from './app-state.js?v=20261211p';
+import { refresh, shownSketches } from './app-document.js?v=20261211p';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211p';
+import { cornerKnobs } from './app-sizes.js?v=20261211p';
+import { planeRaw } from './app-draw.js?v=20261211p';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211p';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211p';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211p';
 
 // ---------- Handles ----------
 
@@ -103,7 +103,9 @@ export function withProfile(sketch, part, profile) {
 // Dragging a knob: a side or a corner of a rectangle moves, and the far side stays; a circle or
 // an ellipse grows about its center; a corner of a polygon moves, and a side bends into an arc;
 // any other drawing is scaled from its far corner. In Snap steps, and worked out again by the
-// kernel, where that is needed, when the knob is let go.
+// kernel, where that is needed, when the knob is let go. While Shift is held a rectangle is kept
+// square and an ellipse is made a circle, as when one is drawn; pressing or letting go of Shift
+// without moving redraws it.
 export function knobGesture(handle) {
   const target = knobTarget();
   if (!target) return idleGesture();
@@ -115,9 +117,20 @@ export function knobGesture(handle) {
   const over = part != null || (Boolean(sketch.shown) && !scaled);
   let next = null; // the new profile, once the knob has changed it
   let at = null;
+  let shift = false;
+  let gesture = null;
+  const onKey = (event) => {
+    if (event.key !== 'Shift' || shift === event.shiftKey) return;
+    shift = event.shiftKey;
+    if (at) gesture.move(at);
+  };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
   handles.setActive(handle.id);
   cursor('dragging');
   const stop = () => {
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
     knobDraft = null;
     handles.setActive(null);
     view.setDraft(null);
@@ -138,13 +151,14 @@ export function knobGesture(handle) {
     }
     return G.profileLabel(profile);
   };
-  return {
+  gesture = {
     type: 'drag',
-    move(pos) {
+    move(pos, event) {
+      if (event) shift = event.shiftKey;
       const to = planeRaw(sketch.plane, pos);
       if (!to) return;
       at = pos;
-      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box });
+      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box, even: shift });
       const where = () => ({ x: at.x, y: at.y - 40 });
       if (change && change.crossed) return setLabel('The outline would cross itself', where, true);
       next = !change ? null : change.scale ? G.scaledProfile(f, change.scale.k, change.scale.about) : patched(f, change.patch);
@@ -165,14 +179,16 @@ export function knobGesture(handle) {
       if (!next) return refresh();
       // A polygon is kept counterclockwise, as it is when it is drawn.
       const turned = next.kind === 'poly' && G.polygonArea(G.outline2d(next)) < 0 ? G.reversedLoop(next) : null;
-      // next is the whole profile: bulges it no longer has must be taken out, not kept.
-      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges }));
+      // next is the whole profile: bulges it no longer has must be taken out, not kept, and so
+      // must the second radius of an ellipse that was made a circle.
+      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges, ry: next.ry }));
     },
     cancel() {
       stop();
       refresh();
     }
   };
+  return gesture;
 }
 
 // The number shown beside what is being dragged.
