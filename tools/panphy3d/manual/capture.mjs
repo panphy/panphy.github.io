@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|measure|dome|gears|objects|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|measure|dome|gears|objects|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -381,6 +381,28 @@ async function gears() {
   await capture('gears');
 }
 
+// A round bar swept along an open four-cornered path: the solid selected, with its Size card.
+async function sweep() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Polygon');
+  const corners = [[0.44, 0.555], [0.555, 0.53], [0.585, 0.635], [0.475, 0.675]];
+  for (const [fx, fy] of [...corners, corners[0]]) {
+    const at = await canvasPoint(fx, fy);
+    await clickAt(at.x, at.y);
+  }
+  await idle();
+  const card = '#inspector-body .icard';
+  await press(`${card} .seg button`, 'Round');
+  await field('Section', 8);
+  await press(`${card} .seg button`, 'Open');
+  await press(`${card} .btn-primary`, 'Sweep');
+  await idle();
+  await press('#btn-fit');
+  await idle();
+  await capture('sweep');
+}
+
 // A cylinder and a cone grouped on a locked plate, with a hidden sphere: the Objects list shows all three.
 async function objects() {
   await open();
@@ -448,6 +470,7 @@ try {
   if (!only || only === 'dome') await dome();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
+  if (!only || only === 'sweep') await sweep();
   if (!only || only === 'more') await more();
 } finally {
   try { ws && ws.close(); } catch (e) {}

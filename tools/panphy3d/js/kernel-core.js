@@ -5,8 +5,8 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261210zh';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261210zh';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211a';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211a';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -167,6 +167,7 @@ export function createKernel(r, { font } = {}) {
       case 'prism': return prismOf(p);
       case 'revolve': return p.profile ? spun(p) : revolved(p);
       case 'loft': return lofted(p);
+      case 'sweep': return alongPath(p);
       case 'text': return lettering(p);
       case 'coil': return coiled(p);
       case 'tapped': return tapped(p);
@@ -984,6 +985,86 @@ export function createKernel(r, { font } = {}) {
       solid = solid.cut(between(hole, above));
     }
     return firm(solid);
+  }
+
+  // Sweep: a section carried along the outline of a drawing (path), which lies on z = 0. The
+  // section is 'round' or 'square', size across, or a drawing { profile, wall }, set on the path
+  // by the middle of the box round it; a wall, or any hole, makes the solid a pipe. The section
+  // stays square to the path and upright (its own y along z), with its own x toward the outside of
+  // a closed path, and to the right of the way an open one runs. open: a polygon or freehand
+  // outline is followed from its first point to its last, without the side that closes it.
+  // Corners are mitered. A curve that bends more tightly than the section reaches inward would
+  // fold the solid through itself, which the kernel does not notice: it is refused (TIGHT_SWEEP).
+  function alongPath({ path, section, size, open = false }) {
+    const drawn = typeof section === 'object';
+    const shape = drawn ? section : { profile: section === 'square' ? { kind: 'rect', cx: 0, cy: 0, w: size, h: size } : { kind: 'circle', cx: 0, cy: 0, r: size / 2 } };
+    const spine = pathWire(path.profile, open);
+    const closed = near(tuple(spine.startPoint), tuple(spine.endPoint));
+    const start = tuple(spine.startPoint);
+    const t = unit(tuple(spine.tangentAt(0)));
+    let out = cross(t, HOME.n);
+    if (closed) {
+      // Counterclockwise, the outside is on the right of the way round; clockwise, on the left.
+      const pts = pointsAround(spine, 24);
+      const area = pts.reduce((sum, a, i) => { const b = pts[(i + 1) % pts.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0);
+      if (area < 0) out = mul(out, -1);
+    }
+    const flat = areasOf(shape.profile, HOME, shape.wall);
+    if (flat.length !== 1) throw new Error('NO_SWEEP');
+    const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
+    const reach = Math.max(x1 - x0, 0) / 2;
+    if (bendOf(spine) < reach + 1e-6) throw new Error('TIGHT_SWEEP');
+    const plane = { o: sub(sub(start, mul(out, (x0 + x1) / 2)), mul(HOME.n, (y0 + y1) / 2)), x: out, n: cross(out, HOME.n) };
+    const [{ outer, holes }] = areasOf(shape.profile, plane, shape.wall);
+    let solid = piped(spine, outer);
+    for (const hole of holes) solid = solid.cut(piped(spine, hole));
+    return firm(solid);
+  }
+
+  // The outline of a drawing as the path of a sweep: one outline, with no holes.
+  function pathWire(profile, open) {
+    const place = placeOn(HOME);
+    if (open && profile.kind === 'poly') return r.assembleWire(openEdges(profile, place));
+    if (open && profile.kind === 'free') return r.assembleWire(profile.runs ? openEdges(profile, place) : [smoothCurve(profile.pts.map(place), false)]);
+    const areas = areasOf(profile, HOME);
+    if (areas.length !== 1 || areas[0].holes.length) throw new Error('NO_SWEEP');
+    return areas[0].outer;
+  }
+
+  // The tightest bend of a wire's curved edges: the smallest radius of a circle through three
+  // points in a row along one (Infinity for straight sides alone).
+  function bendOf(wire) {
+    let least = Infinity;
+    for (const edge of wire.edges) {
+      if (String(edge.geomType) === 'LINE') continue;
+      const pts = Array.from({ length: 49 }, (_, k) => tuple(edge.pointAt(k / 48)));
+      for (let i = 2; i < pts.length; i++) {
+        const [a, b, c] = [dist(pts[i - 2], pts[i - 1]), dist(pts[i - 1], pts[i]), dist(pts[i - 2], pts[i])];
+        const twice = len(cross(sub(pts[i - 1], pts[i - 2]), sub(pts[i], pts[i - 2])));
+        if (twice > 1e-12) least = Math.min(least, (a * b * c) / (2 * twice));
+      }
+    }
+    return least;
+  }
+
+  // A closed wire carried along a spine in the plane z = 0, as a solid.
+  function piped(spine, wire) {
+    const oc = r.getOC();
+    const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
+    const up = new oc.gp_Dir(0, 0, 1);
+    try {
+      builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);
+      builder.SetMode(up); // the section keeps its own y along z all the way: no twisting
+      builder.Add(wire.wrapped, false, false);
+      builder.Build();
+      builder.MakeSolid();
+      const solid = r.cast(builder.Shape());
+      if (!(solid instanceof r.Solid)) throw new Error('FAILED');
+      return solid;
+    } finally {
+      builder.delete();
+      up.delete();
+    }
   }
 
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid

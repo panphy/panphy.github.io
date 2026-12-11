@@ -397,6 +397,23 @@
 </figure>
 </div>
 </details>
+<details class="reference-item" id="sweep">
+<summary>Sweep</summary>
+<div class="reference-body">
+<ul>
+<li><strong>Sweep</strong> carries a section along the outline of a drawing: a round bar bent into a handle, a square frame, a pipe, a molding round a lid. Select the drawing that is the path. Its <strong>Sweep</strong> card in the Inspector chooses a <strong>Round</strong> or <strong>Square</strong> section and how wide it is. Tap <strong>Sweep</strong>: the solid takes the drawing’s place, with the path running through the middle of the section, and is set down on the bed.</li>
+<li>For a polygon or freehand path, <strong>Open</strong> leaves out the side that closes the outline, so the solid runs from the first point drawn to the last: a hook or a handle. <strong>Closed</strong> follows the whole outline round.</li>
+<li>For a section of your own, draw it too, anywhere on the same model, then select the path and then the section (with <strong>Select several</strong>, or Shift-click). The Sweep card says which is which, with a button that swaps them. The section is set on the path by the middle of the box round it, standing upright, with its right-hand side toward the outside of a closed path. A drawing with a <strong>Wall</strong> makes a pipe.</li>
+<li>Corners of the path are mitered. A path that bends more tightly than the section is wide cannot be swept, and the app says so.</li>
+<li>The solid’s Size card keeps the section’s shape and width, and whether the path is open, so they can be changed until the solid is reshaped.</li>
+</ul>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/sweep-light.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A round bar swept along an open four-cornered path, selected, with Round, Square, Section, Closed and Open in its Size card."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/sweep-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A round bar swept along an open four-cornered path, selected, with Round, Square, Section, Closed and Open in its Size card."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A swept handle.</strong> A round section along an open path; its Size card can still change both.</figcaption>
+</figure>
+</div>
+</details>
 <details class="reference-item" id="shape">
 <summary>Push, pull, round, hollow, offset and cut</summary>
 <div class="reference-body">
@@ -544,6 +561,7 @@
 <li><a href="#measure">Measure</a></li>
 <li><a href="#draw">Draw a shape and pull it up</a></li>
 <li><a href="#loft">Loft</a></li>
+<li><a href="#sweep">Sweep</a></li>
 <li><a href="#shape">Push, pull, round, hollow, offset and cut</a></li>
 <li><a href="#dome">Dome</a></li>
 <li><a href="#combine">Combine and copy</a></li>

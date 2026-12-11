@@ -908,3 +908,56 @@ kernelTest('faces and edges are listed as replicad lists them, in the same order
     assert.deepEqual(list.map((one) => hash(one.wrapped)), theirs, kind);
   }
 });
+
+// ---------- Sweep ----------
+
+const sweep = (p) => run('prim', { kind: 'sweep', p, steps: [] });
+const polyPath = (pts) => ({ profile: { kind: 'poly', pts } });
+
+kernelTest('a section swept along a path makes its area times the path\'s length, corners mitered', async () => {
+  const frame = polyPath([[0, 0], [40, 0], [40, 30], [0, 30]]);
+  // Round the whole rectangle, and along three of its sides.
+  close((await sweep({ path: frame, section: 'round', size: 6 })).volume, 140 * Math.PI * 9, 2e-3);
+  close((await sweep({ path: frame, section: 'square', size: 6 })).volume, 140 * 36);
+  const hook = await sweep({ path: frame, section: 'square', size: 6, open: true });
+  close(hook.volume, 110 * 36);
+  // The section is centered on the path, and both ends are cut square where the path starts and
+  // ends, at x = 0: the side from [0, 30] back to the start is left out.
+  assert.deepEqual(hook.bbox.map((v) => Math.round(v * 1e3) / 1e3), [0, -3, -3, 43, 33, 3]);
+  // Drawn clockwise, it is the same solid.
+  close((await sweep({ path: polyPath([[0, 30], [40, 30], [40, 0], [0, 0]]), section: 'square', size: 6 })).volume, 140 * 36);
+  // Round a circle: a torus.
+  const ring = await sweep({ path: { profile: circle(0, 0, 20) }, section: 'round', size: 6 });
+  close(ring.volume, 2 * Math.PI * 20 * Math.PI * 9, 2e-3);
+  assert.deepEqual(ring.bbox.map((v) => Math.round(v * 100) / 100), [-23, -23, -3, 23, 23, 3]);
+});
+
+kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {
+  const frame = polyPath([[0, 0], [40, 0], [40, 30], [0, 30]]);
+  // A rectangle 2 wide and 10 tall, drawn anywhere: the frame stands 10 high and is 2 thick.
+  const wall = await sweep({ path: frame, section: { profile: rect(100, 50, 2, 10) } });
+  close(wall.volume, 140 * 20);
+  assert.deepEqual(wall.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-1, -1, -5, 41, 31, 5]);
+  // A right triangle whose upright side is at its own left: that side faces the inside of the path,
+  // whichever way round the path was drawn.
+  const wedge = { profile: { kind: 'poly', pts: [[0, 0], [6, 0], [0, 6]] } };
+  for (const pts of [[[0, 0], [40, 0], [40, 30], [0, 30]], [[0, 30], [40, 30], [40, 0], [0, 0]]]) {
+    const molding = await sweep({ path: polyPath(pts), section: wedge });
+    // The path runs through the middle of the triangle's box, so the upright side is 3 inside it.
+    assert.deepEqual(molding.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-3, -3, -3, 43, 33, 3]);
+    // Its area is 18 and its centroid 1 inside the path, so the ring it sweeps is that much shorter.
+    close(molding.volume, 18 * (140 - 8), 1e-3);
+  }
+  // A circle with a wall is a pipe.
+  const pipe = await sweep({ path: { profile: circle(0, 0, 20) }, section: { profile: circle(0, 0, 4), wall: { t: 1, out: false } } });
+  close(pipe.volume, 2 * Math.PI * 20 * Math.PI * (16 - 9), 3e-3);
+});
+
+kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
+  const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
+  await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');
+  close((await sweep({ path: { profile: circle(0, 0, 3.5) }, section: 'round', size: 6 })).volume, 2 * Math.PI * 3.5 * Math.PI * 9, 5e-3);
+  // Straight sides closer than the section is wide run into each other.
+  await failsWith({ path: polyPath([[0, 0], [10, 0], [10, 3], [0, 3]]), section: 'square', size: 6, open: true }, 'FAILED');
+  await failsWith({ path: { profile: combo('merge', circle(0, 0, 5), circle(30, 0, 5)) }, section: 'round', size: 2 }, 'NO_SWEEP');
+});
