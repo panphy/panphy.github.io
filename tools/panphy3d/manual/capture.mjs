@@ -423,7 +423,7 @@ async function trace() {
     const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
     const files = new DataTransfer();
     files.items.add(new File([blob], 'logo.png', { type: 'image/png' }));
-    const input = document.getElementById('import-input');
+    const input = document.getElementById('picture-input');
     input.files = files.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     for (let i = 0; i < 100 && !document.querySelector('.trace-dialog'); i++) await new Promise((done) => setTimeout(done, 50));
