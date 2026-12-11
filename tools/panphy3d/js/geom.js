@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211u';
+import * as U from './units.js?v=20261211v';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -820,6 +820,40 @@ export function isSeam(mesh, edge) {
 
 const at = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
 
+// A thread's outline, as the distance from the axis at each height z, with a crest at z = 0, for
+// making a threaded rod or hole (threadedRod in kernel-core.js) and drawing one. PanPhy3D's own
+// thread is a point-out triangle wire wide along the axis with 45° sides, as deep as half its
+// width. iso is the basic profile of ISO 68-1, a metric bolt's and nut's: 60° sides, a flat
+// crest pitch/8 wide at the diameter and a flat root pitch/4 wide, 5/16 √3 pitch deep. grow moves
+// the outline that much out square to itself (a hole's clearance), or in for a negative one (a rod
+// made to take a metal nut). breaks: the heights in [0, pitch] where it turns a corner, its ends
+// included; between two, it is flat or straight. low and high: its least and greatest distance.
+export function threadProfile({ dia, pitch, wire = 0, iso = false, grow = 0 }) {
+  const half = pitch / 2;
+  let reachAt;
+  let corners;
+  if (iso) {
+    const root3 = Math.sqrt(3);
+    const [top, bottom, crest] = [dia / 2, dia / 2 - (5 * root3 * pitch) / 16, pitch / 16];
+    reachAt = (u) => Math.min(top + grow, Math.max(bottom + grow, top + 2 * grow - (u - crest) * root3));
+    corners = [crest + grow / root3, (3 * pitch) / 8 + grow / root3];
+  } else {
+    const core = dia / 2 - wire / 2 + grow;
+    const tooth = wire / 2 + grow * (Math.SQRT2 - 1);
+    reachAt = (u) => core + Math.max(0, tooth - u);
+    corners = [tooth];
+  }
+  const inner = corners.filter((u) => u > 1e-9 && u < half - 1e-9);
+  // Its root is flat across the middle of the pitch, or its two sides meet there.
+  const flatRoot = inner.length > 0 && Math.abs(reachAt(half) - reachAt((inner[inner.length - 1] + half) / 2)) < 1e-12;
+  const breaks = [0, ...inner, ...(flatRoot ? [] : [half]), ...inner.map((u) => pitch - u).reverse(), pitch];
+  const reach = (z) => {
+    const along = ((z % pitch) + pitch) % pitch;
+    return reachAt(Math.min(along, pitch - along));
+  };
+  return { reach, breaks, low: reachAt(half), high: reachAt(0) };
+}
+
 // A reshaped or imported rod has lost its Coil settings. Recognize a body with two opposed
 // flat ends and check that none of its displayed surface projects past the selected cap.
 export function isRodEnd(mesh, face) {
@@ -1367,7 +1401,17 @@ export function overhangsOf(mesh) {
         }
       }
     }
-    if (area > 0) faces.push({ area, box, level: box[5] - box[2] < 1e-3, flat: len(facing) / area > 0.985, first, count: triangles.length - first });
+    if (!(area > 0)) continue;
+    // How far across it reaches, out from the middle of its box: a thread's sloping side, which
+    // goes round, is a band no wider than the thread is deep.
+    const [mx, my] = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
+    let [inner, outer] = [Infinity, 0];
+    for (let i = first; i < triangles.length; i++) {
+      const out = Math.hypot(p[triangles[i] * 3] - mx, p[triangles[i] * 3 + 1] - my);
+      inner = Math.min(inner, out);
+      outer = Math.max(outer, out);
+    }
+    faces.push({ area, box, band: outer - inner, level: box[5] - box[2] < 1e-3, flat: len(facing) / area > 0.985, first, count: triangles.length - first });
   }
   found = { faces, triangles: new Uint32Array(triangles) };
   overhangs.set(mesh, found);

@@ -10,7 +10,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary } from '../js/files.js';
-import { isRodEnd, snapPoints } from '../js/geom.js';
+import { isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -913,6 +913,33 @@ kernelTest('a threaded hole goes through a face, the thread of the Threaded hole
   close(30 * 30 * 15 - (await exact(down)), taken, 1e-3);
   const across = await run('threadHole', { key: (await block()).key, plane: { o: [15, 0, 7.5], x: [0, 1, 0], n: [1, 0, 0] }, at: [0, 0], ...thread, depth: 31 });
   close(30 * 30 * 15 - (await exact(across)), taken * 2, 1e-3);
+});
+
+kernelTest('ISO metric threads: rods, holes and holes in a face, with the clearance where it belongs', async () => {
+  const exact = async (made) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [made.key] }))[0]));
+  // A thread's cross-section, twisted as it rises, holds its area all the way up: pi / pitch
+  // times the integral of the radius squared over one pitch.
+  const area = (p) => {
+    const { reach } = threadProfile(p);
+    let sum = 0;
+    for (let i = 0; i < 20000; i++) sum += reach(((i + 0.5) / 20000) * p.pitch) ** 2;
+    return Math.PI * (sum / 20000);
+  };
+  // An M6 bolt 10 long, then one 0.2 smaller all round for a metal nut.
+  const bolt = await run('prim', { kind: 'coil', p: { dia: 6, wire: 1.5, pitch: 1, turns: 10, shape: 'triangle', solid: true, iso: true }, steps: [] });
+  close(await exact(bolt), area({ dia: 6, pitch: 1, iso: true }) * 10, 1e-3);
+  const loose = await run('prim', { kind: 'coil', p: { dia: 6, wire: 1.5, pitch: 1, turns: 10, shape: 'triangle', solid: true, iso: true, clear: 0.2 }, steps: [] });
+  close(await exact(loose), area({ dia: 6, pitch: 1, iso: true, grow: -0.2 }) * 10, 1e-3);
+  // An M6 nut: its hole is the thread grown by the clearance.
+  const nut = await run('prim', { kind: 'tapped', p: { dia: 14, h: 8, thread: 6, wire: 1.5, pitch: 1, clear: 0.2, iso: true }, steps: [] });
+  close(Math.PI * 49 * 8 - (await exact(nut)), area({ dia: 6, pitch: 1, iso: true, grow: 0.2 }) * 8, 1e-3);
+  // The same thread down through a block from a face.
+  const block = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 8 }, steps: [] });
+  const holed = await run('threadHole', { key: block.key, plane: { o: [0, 0, 8], x: [1, 0, 0], n: [0, 0, 1] }, at: [0, 0], thread: 6, wire: 1.5, pitch: 1, clear: 0.2, iso: true, depth: 9 });
+  close(20 * 20 * 8 - (await exact(holed)), area({ dia: 6, pitch: 1, iso: true, grow: 0.2 }) * 8, 1e-3);
+  // M3's fine thread is made too, and an M3 bolt shrunk until no thread is left is refused.
+  await run('prim', { kind: 'coil', p: { dia: 3, wire: 1.5, pitch: 0.5, turns: 6, shape: 'triangle', solid: true, iso: true, clear: 0.1 }, steps: [] });
+  await assert.rejects(run('prim', { kind: 'coil', p: { dia: 1, wire: 1.5, pitch: 0.25, turns: 4, shape: 'triangle', solid: true, iso: true, clear: 0.6 }, steps: [] }), /BAD_COIL/);
 });
 
 kernelTest('several objects merge or cut in one go, and are refused where none meet', async () => {

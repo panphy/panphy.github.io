@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211u';
+import './app-live.js?v=20261211v';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211u';
-import * as G from './geom.js?v=20261211u';
-import * as O from './objects.js?v=20261211u';
-import * as U from './units.js?v=20261211u';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211u';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211v';
+import * as G from './geom.js?v=20261211v';
+import * as O from './objects.js?v=20261211v';
+import * as U from './units.js?v=20261211v';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211v';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
-  sweepPair, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211u';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211u';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211u';
-import { updateHandles } from './app-knobs.js?v=20261211u';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211u';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211u';
-import { endLive } from './app-live.js?v=20261211u';
-import { combined } from './app-hollow.js?v=20261211u';
-import { addFaceText } from './app-import.js?v=20261211u';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211u';
-import { hover, hoverPos } from './app-gestures.js?v=20261211u';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211u';
+  sweepPair, threaded, toast, translation, view, withBody, withSketch
+} from './app-state.js?v=20261211v';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211v';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211v';
+import { updateHandles } from './app-knobs.js?v=20261211v';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211v';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211v';
+import { endLive } from './app-live.js?v=20261211v';
+import { combined } from './app-hollow.js?v=20261211v';
+import { addFaceText } from './app-import.js?v=20261211v';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211v';
+import { hover, hoverPos } from './app-gestures.js?v=20261211v';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211v';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211u';
+} from './app-panels.js?v=20261211v';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211u';
+} from './app-inspector.js?v=20261211v';
 
 // ---------- Commands ----------
 
@@ -197,8 +197,8 @@ export function dropToBed() {
 // Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
 // 1.25 modules in below the pitch line).
 const GEAR_ISSUES = {
-  tapped: (p) => (p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
-    : p.dia / 2 - p.thread / 2 - p.clear * Math.SQRT2 < 1 ? 'The wall round the thread is too thin: make the block wider, or the thread smaller.' : ''),
+  tapped: (p) => (!p.iso && p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
+    : p.dia / 2 - G.threadProfile({ dia: p.thread, wire: p.wire, pitch: p.pitch, iso: p.iso, grow: p.clear }).high < 1 ? 'The wall round the thread is too thin: make the block wider, or the thread smaller.' : ''),
   gear: (p) => (p.bore / 2 >= (p.module * Math.round(p.teeth)) / 2 - 1.25 * p.module - 0.5 ? 'The bore reaches the teeth: make it smaller, or the gear bigger.' : ''),
   rack: (p) => (p.h - 2.25 * p.module < 0.5 ? `The teeth are ${U.length(2.25 * p.module)} deep: make the rack taller, or the module smaller.` : ''),
   worm: (p) => (p.bore / 2 >= p.dia / 2 - 2.25 * p.module - 0.5 ? (p.bore > 0 ? 'The bore reaches the thread: make it smaller, or the worm wider.' : 'The thread is too deep for this diameter: make the worm wider, or the module smaller.') : '')
@@ -231,7 +231,13 @@ export function setPrim(id, name, value, edge = null, after = (doc) => doc) {
       toast('The tube must be thinner than the ring.');
       return renderInspector();
     }
-    if (b.prim.kind === 'coil' && (p.wire >= p.pitch || coilDepth(p) * 2 >= p.dia)) {
+    // An ISO rod's thread follows from its pitch alone; it is too deep only when nothing is left.
+    if (b.prim.kind === 'coil' && p.iso && threaded(p)) {
+      if (!(G.threadProfile({ dia: p.dia, pitch: p.pitch, iso: true, grow: -(p.clear || 0) }).low > 0.2)) {
+        toast('The thread is too deep for this diameter: make the rod wider, or the pitch or clearance smaller.');
+        return renderInspector();
+      }
+    } else if (b.prim.kind === 'coil' && (p.wire >= p.pitch || coilDepth(p) * 2 >= p.dia)) {
       toast(p.wire >= p.pitch ? 'The wire must be thinner than the pitch, or the turns would touch.' : 'The wire reaches past the middle: make it thinner or the coil wider.');
       return renderInspector();
     }

@@ -4,7 +4,7 @@ A beginner's 3D modeling app for 3D printing, in millimeters: add solids (spring
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes
+two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes (PanPhy3D's thread or ISO metric)
 and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
@@ -228,11 +228,16 @@ Entry point: `tools/panphy3d.html`.
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
 - The rail has three lists: Draw, Make and Solids (`buildShapes` in `js/app-chrome.js`). Make, in its own gold (`--p3-make`), holds Sweep and Revolve (`MAKE_LIST`): each chooses a drawing tool as the Draw tiles do (`TOOL_TILES`), but what is drawn makes a solid. The Solids list has the common solids, then Text, then the Parts menu (`SOLIDS` in `js/app-state.js`), each solid with flat sides before the round one it becomes with ever more sides: Prism then Cylinder, Pyramid then Cone. All four take a top diameter (`taperedOf`, `prismOf` in `js/kernel-core.js`); a pyramid is a prism with a top of 0, and tiles like it and Threaded rod are `PRESETS` of another kind. The card's kind names what a primitive now is (`shapeOf`: a cylinder with a top of 0 reads Cone). The Parts tile opens a menu and the Text tile a one-line box for the words, both beside the rail (`RAIL_MENUS`, `placeRailMenu`; they lie outside the rail, which scrolls and clips, and follow their tile as the rail scrolls). The Parts menu has Spring and Threaded rod, both coils (a spring's card offers round and diamond wire; the kernel's triangle wires are for the rod and older files), then Threaded hole (kind `tapped`: a block with the rod's thread grown by a clearance cut out of it), then the gears.
 - A single selected solid shows size chips beside its box (`SIZE_CHIPS` in `js/app-state.js`; `renderSizes`, `placeSizes` in `js/app-sizes.js`), which edit what its Inspector fields edit, and knobs on its top corners (`cornerKnobs`, `cornerGesture`) that scale it evenly about the opposite bottom corner: a primitive's own lengths grow (`SCALED`, `scaleFromCorner`), anything else is scaled whole (`scaleBody`). A gear's module and a thread's pitch snap instead of the largest size (`snapSize`), and parts that fit and whose boxes overlap (gears of one module; a threaded rod and a hole of its thread) scale and move together about the same corner (`fits`, `fittingSet`, `fitsLinked`); typing one of the sizes that decide the fit (`FIT_SIZES`) scales the set the same way, about the middle of the typed part's base (`setPrim`). A threaded hole's card draws it cut through its axis (`holeFigure`), as a coil's does (`coilFigure`). Each knob stays on its corner; one too near another on the screen is hidden (`crowd` in `js/handles.js`).
-- Threads are PanPhy3D's own, not ISO metric: a point-out triangle with 45° sides, as deep as half its width along the axis
-  (`wire`), so it prints standing up without support (`threadedRod` in `js/kernel-core.js`). The Threaded rod, the
-  Threaded hole (`tapped`) and the threaded hole a circle on a face makes (`threadHole`) all build that rod, a hole's grown
-  by `clear` (the core by clear, the 45° sides by clear square to them), so a rod and a hole of the same thread, pitch and
-  wire fit. They do not fit metal fasteners (60° sides, a set pitch for each size); a circle's Screw holes are for those.
+- A thread is PanPhy3D's own or ISO metric (`iso` on a rod's or hole's sizes, `holeIso` for a circle's hole), and
+  `threadProfile` in `js/geom.js` gives its outline for both, for making it (`threadedRod` in `js/kernel-core.js`) and
+  for the cards' drawings. PanPhy3D's is a point-out triangle with 45° sides, as deep as half its width along the axis
+  (`wire`), so it prints standing up without support. ISO is ISO 68-1's basic profile (60° sides, flat crest and root),
+  for metal fasteners; `ISO_THREADS` in `js/app-state.js` lists the coarse sizes M2 to M24. The Threaded rod, the
+  Threaded hole (`tapped`) and the threaded hole a circle on a face makes (`threadHole`) all build that rod; a hole's is
+  grown by `clear`, its outline moved out square to itself, and an ISO rod's is shrunk by its `clear` so a metal nut
+  fits. A rod and a hole fit (`fits` in `js/app-sizes.js`) when both are PanPhy3D's or both ISO, of one diameter and
+  pitch, and for PanPhy3D's of one `wire`. An ISO thread's sides lean 30° from level, so the print check lets a curved
+  overhang through when it is a band under 2 mm wide (`band` in `overhangsOf`), as it does a narrow flat ledge.
 - Gears are primitives of kinds `gear` (spur), `rack` and `worm`. Each takes a module, and any two of one module mesh: teeth with 20° involute sides (straight on a rack and a worm's thread), a module above the pitch line and 1.25 below, and `BACKLASH` thinner at it, so printed teeth do not bind (`js/kernel-core.js`). A worm is the rack's tooth wound round its axis, built as a threaded rod is (`twisted`); a spur gear's straight teeth fit it only once one of the two is turned by the worm's lead angle, which its card shows.
 - A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
   angle are kept, with the axis at the origin of its matrix, so its angle can be changed until it
@@ -300,7 +305,7 @@ Entry point: `tools/panphy3d.html`.
 - Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
   more steeply than 45°. `unsupported` in `js/app-import.js` drops level faces that rest on the bed or
   on another object's flat top, flat overhangs under 2 mm wide (level or leaning, as Chinese
-  strokes do) and curved ones that drop under 1 mm (a small round). They are hatched in gray
+  strokes do), curved ones that drop under 1 mm (a small round) and curved bands under 2 mm wide (an ISO thread's sides). They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
 - The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app-ruler.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`

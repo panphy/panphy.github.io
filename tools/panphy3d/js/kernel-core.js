@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211u';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211u';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211u';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211v';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211v';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211v';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -231,8 +231,9 @@ export function createKernel(r, { font } = {}) {
   // helix. Its ends are ground flat, as a real spring's are, so it stands on z = 0 and
   // is pitch times turns tall: the helix starts and stops a little beyond, and what lies outside
   // that height is cut off. A cut through the wire's middle would leave a knife edge.
-  function coiled({ dia, wire, pitch, turns, shape = 'round', solid = false, clear = 0 }) {
-    if (solid && shape === 'triangle') return threadedRod({ dia, wire, pitch, turns, clear });
+  function coiled({ dia, wire, pitch, turns, shape = 'round', solid = false, clear = 0, iso = false }) {
+    // An ISO rod's clear is how much smaller it is made, so that a metal nut turns on it.
+    if (solid && shape === 'triangle') return threadedRod({ dia, wire, pitch, turns, iso, clear: iso ? -clear : clear });
     const made = COIL_WIRES[shape] && COIL_WIRES[shape](wire);
     const depth = made ? made[0] : wire;
     if (!(wire < pitch) || !(depth * 2 < dia) || !(turns > 0) || !COIL_SHAPES.includes(shape)) throw new Error('BAD_COIL');
@@ -293,35 +294,28 @@ export function createKernel(r, { font } = {}) {
     return r.assembleWire(edges);
   }
 
-  // A point-out triangle coil with its middle filled: a threaded rod, as a bolt's. clear grows it
-  // that much all over (the gap a nut cut with it leaves round a rod of the same sizes): the core
-  // by clear, and the thread's 45° sides by clear square to them, which moves its tip out by
-  // clear * √2. Merging a fine thread swept along a helix with a post fails in the kernel, so
-  // the rod is its cross-section twisted once round per pitch on the way up instead: round
-  // where the thread is not, and out to the tip and back where it is, as far from the core at
-  // each angle as the thread there is wide at that height. A thread wider than the pitch
-  // leaves no round part, and the cross-section is two spirals. One twisted face many turns
-  // long is meshed far too finely, so the rod is a turn at a time, sewn into one solid.
-  function threadedRod({ dia, wire, pitch, turns, clear = 0 }) {
-    const core = dia / 2 - wire / 2 + clear;
-    const tooth = wire / 2 + clear * (Math.SQRT2 - 1);
-    if (!(wire < pitch) || !(core > 0) || !(turns > 0) || !(clear >= 0)) throw new Error('BAD_COIL');
-    const reach = (a) => {
-      const along = (a / (2 * Math.PI)) * pitch;
-      return core + Math.max(0, tooth - Math.min(along, pitch - along));
-    };
+  // A threaded rod, as a bolt's: PanPhy3D's own thread (a point-out triangle coil with its middle
+  // filled) or, iso, an ISO metric one (threadProfile in geom.js). clear grows it that much all over
+  // (the gap a nut cut with it leaves round a rod of the same sizes), and a negative one shrinks
+  // it (a rod for a metal nut): the outline moves square to itself, so PanPhy3D's thread's tip
+  // moves out by clear * √2. Merging a fine thread swept along a helix with a post fails in the
+  // kernel, so the rod is its cross-section twisted once round per pitch on the way up instead:
+  // as far from the axis at each angle as the thread reaches at that height, round where it is
+  // flat and a spiral where it slopes. One twisted face many turns long is meshed far too
+  // finely, so the rod is a turn at a time, sewn into one solid.
+  function threadedRod({ dia, wire = 0, pitch, turns, clear = 0, iso = false }) {
+    const profile = threadProfile({ dia, wire, pitch, iso, grow: clear });
+    if (!(pitch > 0) || !(profile.low > 0) || !(turns > 0) || (!iso && (!(wire < pitch) || !(clear >= 0)))) throw new Error('BAD_COIL');
+    const reach = (a) => profile.reach((a / TAU) * pitch);
     const at = (a) => [reach(a) * Math.cos(a), reach(a) * Math.sin(a), 0];
+    const angles = profile.breaks.map((u) => (u / pitch) * TAU);
+    const pieces = angles.slice(1).map((a1, i) => [angles[i], a1]);
+    const flat = ([a0, a1]) => Math.abs(reach((a0 + a1) / 2) - reach(a0 + (a1 - a0) * 1e-6)) < 1e-9;
     const spiral = (a0, a1) => r.makeBSplineApproximation(Array.from({ length: 25 }, (_, i) => at(a0 + ((a1 - a0) * i) / 24)));
-    const foot = 2 * Math.PI * Math.min(tooth / pitch, 0.5);
-    // The same three curves for drawing the rod's sides (see sweep.js).
-    const drawn = (a0, a1) => curveOf(Math.max(2, Math.ceil(((a1 - a0) / TAU) * stepsRound(core + tooth))), (t) => at(a0 + (a1 - a0) * t));
-    const curves = [drawn(0, foot), ...(foot < Math.PI - 1e-9 ? [drawn(foot, TAU - foot)] : []), drawn(TAU - foot, TAU)];
-    const section = () => {
-      const edges = [spiral(0, foot)];
-      if (foot < Math.PI - 1e-9) edges.push(r.makeThreePointArc(at(foot), at(Math.PI), at(2 * Math.PI - foot)));
-      edges.push(spiral(2 * Math.PI - foot, 2 * Math.PI));
-      return r.assembleWire(edges);
-    };
+    // The same curves for drawing the rod's sides (see sweep.js).
+    const drawn = (a0, a1) => curveOf(Math.max(2, Math.ceil(((a1 - a0) / TAU) * stepsRound(profile.high))), (t) => at(a0 + (a1 - a0) * t));
+    const curves = pieces.map(([a0, a1]) => drawn(a0, a1));
+    const section = () => r.assembleWire(pieces.map(([a0, a1]) => (flat([a0, a1]) ? r.makeThreePointArc(at(a0), at((a0 + a1) / 2), at(a1)) : spiral(a0, a1))));
     return twisted(section, curves, pitch, turns);
   }
 
@@ -329,9 +323,9 @@ export function createKernel(r, { font } = {}) {
   // rod of the same thread, wire and pitch grown by clear, cut out of it. The rod runs a pitch
   // past each face, so no face of it lies on the block's. The wall left round the thread's tips
   // must be at least MIN_WALL thick.
-  function tapped({ dia, h, thread, wire, pitch, clear = 0 }) {
-    if (!(h > 0) || !(clear >= 0) || !(dia / 2 - thread / 2 - clear * Math.SQRT2 >= MIN_WALL)) throw new Error('BAD_THREAD');
-    const rod = threadedRod({ dia: thread, wire, pitch, turns: h / pitch + 2, clear }).translateZ(-pitch);
+  function tapped({ dia, h, thread, wire, pitch, clear = 0, iso = false }) {
+    if (!(h > 0) || !(clear >= 0) || !(dia / 2 - threadProfile({ dia: thread, wire, pitch, iso, grow: clear }).high >= MIN_WALL)) throw new Error('BAD_THREAD');
+    const rod = threadedRod({ dia: thread, wire, pitch, turns: h / pitch + 2, clear, iso }).translateZ(-pitch);
     swept = null;
     return sound(tidy(r.makeCylinder(dia / 2, h).cut(rod)));
   }
@@ -2644,12 +2638,12 @@ export function createKernel(r, { font } = {}) {
     },
 
     // A threaded hole where a circle was drawn on a face: the threaded rod of that diameter,
-    // thread, wire and pitch, grown by clear as a Threaded hole's is, cut straight through the
-    // object, so the Threaded rod of the same sizes screws into it. The rod starts a pitch above
+    // thread, wire and pitch (or ISO metric thread and pitch), grown by clear as a Threaded hole's
+    // is, cut straight through the object, so a rod or bolt of the same thread screws into it. The rod starts a pitch above
     // the face and ends depth plus a pitch below it, so no face of it lies on the object's.
-    threadHole({ key, plane, at, thread, wire, pitch, clear, depth }) {
+    threadHole({ key, plane, at, thread, wire, pitch, clear, iso = false, depth }) {
       const from = placeOn(onFace(get(key), plane))(at);
-      let rod = threadedRod({ dia: thread, wire, pitch, turns: depth / pitch + 2, clear });
+      let rod = threadedRod({ dia: thread, wire, pitch, turns: depth / pitch + 2, clear, iso });
       swept = null;
       // The rod rises along z from z = 0: turned to run down into the face.
       const down = mul(plane.n, -1);

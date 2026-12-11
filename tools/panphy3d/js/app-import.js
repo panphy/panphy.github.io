@@ -1,27 +1,27 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261211u';
+import './app-hollow.js?v=20261211v';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261211u';
-import * as G from './geom.js?v=20261211u';
-import * as O from './objects.js?v=20261211u';
-import * as U from './units.js?v=20261211u';
-import { svgShape } from './svg.js?v=20261211u';
-import { tracePicture } from './trace.js?v=20261211u';
+import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261211v';
+import * as G from './geom.js?v=20261211v';
+import * as O from './objects.js?v=20261211v';
+import * as U from './units.js?v=20261211v';
+import { svgShape } from './svg.js?v=20261211v';
+import { tracePicture } from './trace.js?v=20261211v';
 import {
-  $, AXES, IMPORT_LIMIT, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
+  $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261211u';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211u';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211u';
-import { throughDepth, withShown } from './app-values.js?v=20261211u';
-import { endLive } from './app-live.js?v=20261211u';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211u';
-import { setTool } from './app-tools.js?v=20261211u';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211u';
-import { liveValue } from './app-inspector.js?v=20261211u';
-import { fitView } from './app-chrome.js?v=20261211u';
-import { scheduleSave } from './app-files.js?v=20261211u';
+} from './app-state.js?v=20261211v';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211v';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211v';
+import { throughDepth, withShown } from './app-values.js?v=20261211v';
+import { endLive } from './app-live.js?v=20261211v';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211v';
+import { setTool } from './app-tools.js?v=20261211v';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211v';
+import { liveValue } from './app-inspector.js?v=20261211v';
+import { fitView } from './app-chrome.js?v=20261211v';
+import { scheduleSave } from './app-files.js?v=20261211v';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -55,13 +55,17 @@ export let holeThreaded = false;
 export const setHoleThreaded = (value) => (holeThreaded = value); // holeThreaded is set from another part of the app
 export let screwSunk = false;
 export const setScrewSunk = (value) => (screwSunk = value); // screwSunk is set from another part of the app
-// The thread of a threaded hole: the Threaded rod tile's, with a Threaded hole's clearance.
+// The thread of a threaded hole: PanPhy3D's, the Threaded rod tile's with a Threaded hole's
+// clearance, or ISO metric (holeIso), for a metal bolt, its pitch set with its size.
 export const holeThread = { pitch: PRESETS.rod[1].pitch, wire: PRESETS.rod[1].wire, clear: PRIM_DEFAULTS.tapped.clear };
+export const holeIso = { on: false, pitch: 1, clear: ISO_CLEAR };
+const threadOf = () => (holeIso.on ? { iso: true, wire: 0, pitch: holeIso.pitch, clear: holeIso.clear } : { ...holeThread });
 export const screwFor = (sketch) => SCREWS.find(([, dia]) => Math.abs(dia - sketch.profile.r * 2) < 1e-6);
 // Why a threaded hole cannot be made at the circle's size, if it cannot.
 export function threadTrouble(sketch) {
-  if (!(holeThread.wire < holeThread.pitch)) return 'The thread width must be less than the pitch.';
-  if (!(sketch.profile.r - holeThread.wire / 2 > 0)) return 'The circle is too small for this thread.';
+  const thread = threadOf();
+  if (!thread.iso && !(thread.wire < thread.pitch)) return 'The thread width must be less than the pitch.';
+  if (!(G.threadProfile({ dia: sketch.profile.r * 2, ...thread, grow: thread.clear }).low > 0)) return 'The circle is too small for this thread.';
   return null;
 }
 export function makeHole(id) {
@@ -76,7 +80,7 @@ export function makeHole(id) {
       const trouble = threadTrouble(sketch);
       if (trouble) return toast(trouble);
       setFailText('The threaded hole could not be made there.');
-      mesh = await op('threadHole', { ...where, thread: sketch.profile.r * 2, ...holeThread });
+      mesh = await op('threadHole', { ...where, thread: sketch.profile.r * 2, ...threadOf() });
     } else {
       const size = screwFor(sketch);
       if (!size) return undefined;
@@ -304,9 +308,11 @@ export function unsupported(doc = state.doc) {
     const held = (face) => face.level && (Math.abs(face.box[2]) <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
       && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
     // A flat face's width: its narrower side, or its area over its length, for a strip at a slant.
+    // A curved one is slight if it drops less than 1 mm (a small round), or if it is a band that
+    // goes round under 2 mm wide, as a ledge is: the 30° sides of an ISO thread.
     const slight = (face) => {
       const [dx, dy] = [face.box[3] - face.box[0], face.box[4] - face.box[1]];
-      return face.level || face.flat ? Math.min(dx, dy, face.area / Math.max(dx, dy)) < 2 : face.box[5] - face.box[2] < 1;
+      return face.level || face.flat ? Math.min(dx, dy, face.area / Math.max(dx, dy)) < 2 : face.box[5] - face.box[2] < 1 || face.band < 2;
     };
     const faces = found.faces.filter((face) => !held(face) && !slight(face));
     const area = faces.reduce((sum, face) => sum + face.area, 0);
