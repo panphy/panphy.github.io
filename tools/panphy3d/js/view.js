@@ -123,6 +123,7 @@ export function createView(canvas) {
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
+    parallel: lineMaterial({ linewidth: 4, depthTest: false }),
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
@@ -158,6 +159,7 @@ export function createView(canvas) {
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
     }
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
+    mat.parallel.color.set(colors['ruler-angle']);
     mat.sheet.color.set(colors.bed);
     mat.sheetGrid.color.set(colors.grid);
     mat.sheetMajor.color.set(colors['grid-major']);
@@ -1208,6 +1210,20 @@ export function createView(canvas) {
     invalidate();
   }
 
+  // Edges of two objects that run the same way, drawn boldly over the model in the color of the
+  // Measurement tool's angles: [x, y, z, ...], two ends to a segment, or null.
+  const parallelRoot = new THREE.Group();
+  scene.add(parallelRoot);
+  function setParallel(positions) {
+    clearGroup(parallelRoot);
+    if (positions && positions.length >= 6) {
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.parallel);
+      lines.renderOrder = 6;
+      parallelRoot.add(lines);
+    }
+    invalidate();
+  }
+
   // The line an object is to be cut along, drawn boldly over the model: its two ends, or null.
   const cutLineRoot = new THREE.Group();
   scene.add(cutLineRoot);
@@ -1574,7 +1590,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

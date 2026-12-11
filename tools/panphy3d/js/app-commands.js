@@ -229,24 +229,61 @@ export function mateTap(hit) {
 }
 
 // The spin the slider is at, shown on the model while it is dragged: the objects turned that far
-// from where the last placing left them, with no kernel work, and the angle beside them. null
-// puts them back. Letting go of the slider places them there (setMate).
+// from where the last placing left them, with no kernel work, and the angle beside them. Near an
+// angle where a straight edge of the face set down runs the same way as one of the other face's,
+// the spin catches there (within SPIN_CATCH degrees) and the nearest such pair of edges is drawn
+// boldly. Gives the spin shown, which letting go of the slider places (setMate); null puts the
+// objects back.
+const SPIN_CATCH = 1.5;
 export function previewMateSpin(spin) {
   const m = mateShown();
-  if (!m || !m.exact || !m.applied) return;
+  if (!m || !m.exact || !m.applied) return null;
   if (spin == null) {
     endPreview();
     setLabel(null);
-    return;
+    view.setParallel(null);
+    return null;
   }
-  const delta = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, spin })).multiply(m.applied.clone().invert());
+  const { from, to } = m.exact;
+  const n = G.vec.unit(to.n);
+  const u = G.vec.unit(G.vec.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const v = G.vec.cross(n, u);
+  const angleOf = (d) => Math.atan2(G.vec.dot(d, v), G.vec.dot(d, u));
+  const placeAt = (deg) => new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, spin: deg }));
+  const movedLines = (matrix) => (from.lines || []).map((line) => line.map((p) => V(p).applyMatrix4(matrix).toArray()));
+  // The turn, in degrees, that brings each edge of the face set down to run the same way as each
+  // of the other face's: the nearest of them, either way.
+  const nearest = (matrix) => {
+    let best = null;
+    for (const [a, b] of movedLines(matrix)) {
+      for (const [c, d] of to.lines || []) {
+        let turn = ((angleOf(G.vec.sub(d, c)) - angleOf(G.vec.sub(b, a))) * 180) / Math.PI;
+        turn -= 180 * Math.round(turn / 180);
+        const middle = (p, q) => p.map((x, k) => (x + q[k]) / 2);
+        const apart = G.vec.len(G.vec.sub(middle(a, b), middle(c, d)));
+        if (!best || Math.abs(turn) < Math.abs(best.turn) - 1e-9 || (Math.abs(Math.abs(turn) - Math.abs(best.turn)) < 1e-9 && apart < best.apart)) best = { turn, apart, mine: [a, b], theirs: [c, d] };
+      }
+    }
+    return best;
+  };
+  let matrix = placeAt(spin);
+  let near = nearest(matrix);
+  if (near && Math.abs(near.turn) <= SPIN_CATCH && Math.abs(spin + near.turn) <= 90 + 1e-9) {
+    spin = Math.round((spin + near.turn) * 1e6) / 1e6;
+    matrix = placeAt(spin);
+    near = nearest(matrix);
+  }
+  const parallel = near && Math.abs(near.turn) < 1e-6;
+  view.setParallel(parallel ? [...near.mine.flat(), ...near.theirs.flat()] : null);
+  const delta = matrix.multiply(m.applied.clone().invert());
   showPreview(m.ids, delta);
   updateHandles();
   const middle = centerOf(m.ids).applyMatrix4(delta);
-  setLabel(`${G.fmt(spin, 1)}°`, () => {
+  setLabel(`${G.fmt(spin, 1)}°${parallel ? ' ∥' : ''}`, () => {
     const at = view.toScreen(middle);
     return { x: at.x, y: at.y - 56 };
   });
+  return spin;
 }
 
 // Changes an option of the placed move (gap, center or spin, in degrees) and makes it again.
@@ -286,6 +323,7 @@ function placeMate() {
     // A spin previewed on the slider gives way to the objects placed there, in the same frame.
     endPreview();
     setLabel(null);
+    view.setParallel(null);
     try {
       setDoc(doc);
     } finally {
@@ -303,6 +341,7 @@ function placeMate() {
     if (state.previewIds.length && state.mate === m) {
       endPreview();
       setLabel(null);
+      view.setParallel(null);
     }
   });
 }

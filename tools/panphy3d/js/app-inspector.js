@@ -703,11 +703,13 @@ function mateCard() {
   const slider = h('input', { type: 'range', class: 'spin-slider', min: String(-SPIN_MAX), max: String(SPIN_MAX), step: '1', 'aria-label': 'Spin', title: 'Spin' });
   // While it is dragged the objects turn on the model and the angle shows beside them; let go,
   // they are placed there. Let go where it started, nothing changes.
+  // The spin shown can catch on an angle where edges run the same way, between the slider's steps.
+  let shown = null;
   slider.addEventListener('input', () => {
-    typed.value = G.fmt(Number(slider.value), 1);
-    previewMateSpin(Number(slider.value));
+    shown = previewMateSpin(Number(slider.value)) ?? Number(slider.value);
+    typed.value = G.fmt(shown, 1);
   });
-  slider.addEventListener('change', () => setMate({ spin: Number(slider.value) }));
+  slider.addEventListener('change', () => setMate({ spin: shown ?? Number(slider.value) }));
   const settle = () => { if (Number(slider.value) === (opts().spin || 0)) previewMateSpin(null); };
   for (const type of ['pointerup', 'keyup', 'blur']) slider.addEventListener(type, settle);
   syncs.push(() => { if (document.activeElement !== slider) slider.value = String(opts().spin || 0); });

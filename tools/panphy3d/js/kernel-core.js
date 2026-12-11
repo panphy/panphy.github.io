@@ -2947,20 +2947,24 @@ export function createKernel(r, { font } = {}) {
     // the display mesh, whose single precision would leave two faces brought together a hair
     // apart, so that a merge left slivers: the middle of its outline (c: of the area within its
     // outer edge, so a hole off to one side does not pull it over), its outward normal (n, read
-    // near the rough one given) and the way its longest straight edge runs (e, null for a face
-    // with none). null for a face that is not flat.
+    // near the rough one given), the way its longest straight edge runs (e, null for a face with
+    // none) and its straight edges (lines, [[start, end]], for the cue when edges run parallel).
+    // null for a face that is not flat.
     faceFrame({ key, face, n }) {
       const target = get(key).faces[face];
       if (!target || String(target.geomType) !== 'PLANE') return { result: null };
       const rim = target.clone().outerWire();
       let e = null;
       let longest = 0;
+      const lines = [];
       for (const edge of rim.edges) {
         if (String(edge.geomType) !== 'LINE') continue;
-        const d = sub(tuple(edge.endPoint), tuple(edge.startPoint));
+        const [a, b] = [tuple(edge.startPoint), tuple(edge.endPoint)];
+        lines.push([a, b]);
+        const d = sub(b, a);
         if (len(d) > longest + 1e-9) [longest, e] = [len(d), unit(d)];
       }
-      return { result: { c: tuple(r.makeFace(rim).center), n: exactNormal(target, n), e } };
+      return { result: { c: tuple(r.makeFace(rim).center), n: exactNormal(target, n), e, lines } };
     },
 
     // The exact length of a straight edge, or the radius of a round one.
