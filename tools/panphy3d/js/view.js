@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261211w';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211w';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261211x';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211x';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -127,6 +127,7 @@ export function createView(canvas) {
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
     boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false }),
+    boardMajor: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }),
     // A board that hides what is behind it: a sheet in the bed's color, set back a little in depth
     // so that its grid and what is drawn on it show on top.
     sheet: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
@@ -156,7 +157,7 @@ export function createView(canvas) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
     }
-    for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid']) mat[key].color.set(colors.sketch);
+    for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
     mat.sheet.color.set(colors.bed);
     mat.sheetGrid.color.set(colors.grid);
     mat.sheetMajor.color.set(colors['grid-major']);
@@ -282,7 +283,7 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // An upright drawing board, a sheet with a 10 mm grid: { at: [x, y], half, height } stands it at
+  // An upright drawing board, a sheet with the bed's grid: { at: [x, y], half, height } stands it at
   // (x, y), across the view from the front, or with side: true across it from the right. axis: true
   // draws the Revolve axis up its middle. { plane, half } is a square board on any plane instead,
   // its middle at the plane's origin: a solid sheet that hides what is behind it, with a grid of
@@ -319,11 +320,16 @@ export function createView(canvas) {
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, height), mat.board);
       sheet.rotation.set(Math.PI / 2, side ? Math.PI / 2 : 0, 0, 'ZXY');
       sheet.position.set(x, y, height / 2);
-      const points = [];
-      for (let u = 10; u <= half + 1e-6; u += 10) for (const s of [u, -u]) points.push(...at(s, 0), ...at(s, height));
-      for (let z = 10; z <= height + 1e-6; z += 10) points.push(...at(-half, z), ...at(half, z));
-      const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), mat.boardGrid);
-      boardRoot.add(sheet, grid);
+      // Its grid is the bed's: a line every 10 mm and a bolder one every 50 mm, where the bed's
+      // lines are (counted from the origin, not from the board's middle).
+      const [minor, major] = [[], []];
+      const start = side ? y : x;
+      for (let w = Math.ceil((start - half) / 10) * 10; w <= start + half + 1e-6; w += 10) {
+        (Math.round(w) % 50 ? minor : major).push(...at(w - start, 0), ...at(w - start, height));
+      }
+      for (let z = 10; z <= height + 1e-6; z += 10) (Math.round(z) % 50 ? minor : major).push(...at(-half, z), ...at(half, z));
+      const lines = (points, material) => new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), material);
+      boardRoot.add(sheet, lines(minor, mat.boardGrid), lines(major, mat.boardMajor));
       if (axis) boardRoot.add(new LineSegments2(new LineSegmentsGeometry().setPositions([x, y, 0, x, y, height]), mat.sketchSelected));
     }
     invalidate();

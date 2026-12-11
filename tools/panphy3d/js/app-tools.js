@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261211w';
+import './app-import.js?v=20261211x';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211w';
-import * as O from './objects.js?v=20261211w';
+import * as G from './geom.js?v=20261211x';
+import * as O from './objects.js?v=20261211x';
 import {
   NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261211w';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261211w';
-import { updateHandles } from './app-knobs.js?v=20261211w';
-import { partAt } from './app-values.js?v=20261211w';
-import { endLive } from './app-live.js?v=20261211w';
-import { landingSpot } from './app-commands.js?v=20261211w';
-import { MESH_TEXT } from './app-import.js?v=20261211w';
-import { polyTap, showUpright } from './app-draw.js?v=20261211w';
-import { setHoverKey } from './app-gestures.js?v=20261211w';
+} from './app-state.js?v=20261211x';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261211x';
+import { updateHandles } from './app-knobs.js?v=20261211x';
+import { partAt } from './app-values.js?v=20261211x';
+import { endLive } from './app-live.js?v=20261211x';
+import { landingSpot } from './app-commands.js?v=20261211x';
+import { MESH_TEXT } from './app-import.js?v=20261211x';
+import { polyTap, showUpright } from './app-draw.js?v=20261211x';
+import { setHoverKey } from './app-gestures.js?v=20261211x';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261211w';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261211w';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211w';
-import { updateChrome } from './app-chrome.js?v=20261211w';
-import { closeMenus } from './app-wiring.js?v=20261211w';
+} from './app-ruler.js?v=20261211x';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211x';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211x';
+import { updateChrome } from './app-chrome.js?v=20261211x';
+import { closeMenus } from './app-wiring.js?v=20261211x';
 
 // ---------- Tools ----------
 
@@ -83,12 +83,12 @@ export function syncBoards() {
   if (had && !state.revolve && !state.upright && !state.sweepBoard) view.look(back);
 }
 
-// The Revolve board, as wide as the bed and across the axis. Returns the box it fills.
+// The Revolve board, across the axis: a square the size of the bed. Returns the box it fills.
 export function showBoard() {
   const [x, y] = state.revolve.at;
   const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
-  view.setBoard({ at: [x, y], half, height: half * 1.5 });
-  return [x - half, y, 0, x + half, y, half * 1.5];
+  view.setBoard({ at: [x, y], half, height: half * 2 });
+  return [x - half, y, 0, x + half, y, half * 2];
 }
 
 // On the Revolve board the outline can be drawn with these tools too: the tool stays Revolve, and
