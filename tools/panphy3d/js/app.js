@@ -6,19 +6,20 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211a';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211a';
-import { createKernelClient } from './kernel.js?v=20261211a';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211a';
-import * as G from './geom.js?v=20261211a';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211a';
-import * as O from './objects.js?v=20261211a';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211a';
-import { svgShape } from './svg.js?v=20261211a';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211a';
-import { createNumpad } from './numpad.js?v=20261211a';
-import { createTips } from './tips.js?v=20261211a';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211a';
+import { createView } from './view.js?v=20261211b';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211b';
+import { createKernelClient } from './kernel.js?v=20261211b';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211b';
+import * as G from './geom.js?v=20261211b';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211b';
+import * as O from './objects.js?v=20261211b';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211b';
+import { svgShape } from './svg.js?v=20261211b';
+import { tracePicture } from './trace.js?v=20261211b';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211b';
+import { createNumpad } from './numpad.js?v=20261211b';
+import { createTips } from './tips.js?v=20261211b';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211b';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -3041,6 +3042,7 @@ const SVG_ERRORS = {
 
 function importFile(file) {
   if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
+  if (/\.(png|jpe?g)$/i.test(file.name) || /^image\/(png|jpeg)$/.test(file.type)) return importPicture(file);
   return /\.svg$/i.test(file.name) ? importSvg(file) : /\.stl$/i.test(file.name) ? importStl(file) : importStep(file);
 }
 
@@ -3108,6 +3110,29 @@ function importSvg(file) {
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
     if (k < 1) toast(`Made smaller to fit the bed: ${G.fmt(shape.w * k, 1)} × ${G.fmt(shape.h * k, 1)} mm.`);
     return undefined;
+  });
+}
+
+// A picture's dark parts, or its light ones, traced as one drawing on the middle of the bed, to
+// pull up (js/trace.js asks how, in a dialog). A picture has no size of its own: the drawing's
+// longer side is 100 mm, or what fits the bed, and its Width in the Inspector sets it from there.
+const TRACED_SIDE = 100; // millimeters
+async function importPicture(file) {
+  let shape;
+  try {
+    shape = await tracePicture(file);
+  } catch {
+    return void toast('That file could not be read as a picture.');
+  }
+  if (!shape) return undefined;
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    failText = 'The traced outline could not be drawn.';
+    const k = Math.min(TRACED_SIDE, 0.8 * Math.min(state.doc.bed.w, state.doc.bed.d)) / Math.max(shape.w, shape.h);
+    const sketch = await withShown({ id: newId(), plane: G.GROUND, profile: G.movedProfile({ kind: 'shape', parts: shape.parts }, [0, 0], k), host: null });
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
   });
 }
 

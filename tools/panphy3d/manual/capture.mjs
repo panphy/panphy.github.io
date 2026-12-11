@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|measure|dome|gears|objects|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|dome|gears|objects|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -403,6 +403,36 @@ async function sweep() {
   await capture('sweep');
 }
 
+// The Trace a picture dialog, on a picture drawn here: a ring, a word and a bar on tinted paper.
+async function trace() {
+  await open();
+  await press('#btn-hide-intro');
+  await evaluate(`(async () => {
+    const c = document.createElement('canvas');
+    c.width = 900; c.height = 600;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4efe6'; g.fillRect(0, 0, 900, 600);
+    g.fillStyle = '#20304a';
+    g.beginPath(); g.arc(250, 300, 190, 0, 7); g.fill();
+    g.fillStyle = '#f4efe6';
+    g.beginPath(); g.arc(250, 300, 90, 0, 7); g.fill();
+    g.fillStyle = '#20304a';
+    g.font = '900 220px Figtree, Arial, sans-serif';
+    g.fillText('Pan', 470, 380);
+    g.fillRect(480, 430, 360, 50);
+    const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
+    const files = new DataTransfer();
+    files.items.add(new File([blob], 'logo.png', { type: 'image/png' }));
+    const input = document.getElementById('import-input');
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 100 && !document.querySelector('.trace-dialog'); i++) await new Promise((done) => setTimeout(done, 50));
+    return Boolean(document.querySelector('.trace-dialog'));
+  })()`);
+  await idle();
+  await capture('trace');
+}
+
 // A cylinder and a cone grouped on a locked plate, with a hidden sphere: the Objects list shows all three.
 async function objects() {
   await open();
@@ -471,6 +501,7 @@ try {
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
   if (!only || only === 'sweep') await sweep();
+  if (!only || only === 'trace') await trace();
   if (!only || only === 'more') await more();
 } finally {
   try { ws && ws.close(); } catch (e) {}

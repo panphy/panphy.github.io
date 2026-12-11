@@ -597,6 +597,13 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 .confirm-cancel:hover { background: var(--surface-3); }
 .confirm-go { border: 1px solid var(--p3-new); background: var(--p3-new); color: var(--surface); }
 .confirm-go:hover { filter: brightness(1.08); }
+/* Tracing a picture: what would be inside the outline, in black on paper, above its threshold. */
+.trace-dialog { width: min(460px, calc(100vw - 32px)); }
+.trace-preview { display: block; width: 100%; max-height: min(46vh, 380px); object-fit: contain; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.trace-level { display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.86rem; font-weight: 600; }
+.trace-level input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+.trace-level input[type="number"] { min-height: 40px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-family: var(--font-mono); font-size: 0.86rem; text-align: right; }
+.confirm-dialog .trace-note { min-height: 1.3em; margin: 8px 0 0; color: var(--danger); font-size: 0.84rem; font-weight: 600; }
 
 /* ---------- Toast ---------- */
 
