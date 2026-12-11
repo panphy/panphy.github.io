@@ -889,6 +889,50 @@ kernelTest('a curved STL keeps a face for every triangle, and still cuts', async
   close((await run('bool', { op: 'cut', keys: [solid.key, half.key] })).volume, solid.volume / 2, 1e-2);
 });
 
+kernelTest('merging, cutting and intersecting run the kernel once, with the results replicad gave', async () => {
+  await run('stats');
+  assert.ok(engine._3DShape.prototype.onceBooleans);
+  const a = engine.makeBaseBox(20, 20, 20);
+  const b = engine.makeBaseBox(20, 20, 20).translate([10, 10, 10]);
+  close(engine.measureVolume(a.clone().fuse(b.clone())), 2 * 8000 - 1000);
+  close(engine.measureVolume(a.clone().cut(b.clone())), 8000 - 1000);
+  close(engine.measureVolume(a.clone().intersect(b.clone())), 1000);
+  // Same-domain faces are still joined: two boxes side by side make one box of six faces.
+  assert.equal(engine.makeBaseBox(20, 20, 20).fuse(engine.makeBaseBox(20, 20, 20).translate([20, 0, 0])).faces.length, 6);
+});
+
+kernelTest('several objects merge or cut in one go, and are refused where none meet', async () => {
+  const box = (x, y = 0) => run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [{ t: [x, y, 0] }] });
+  const [a, b, c] = [await box(0), await box(10), await box(20)];
+  close((await run('bool', { op: 'fuse', keys: [a.key, b.key, c.key] })).volume, 40 * 20 * 20);
+  close((await run('bool', { op: 'cut', keys: [a.key, (await box(15)).key, (await box(-15)).key] })).volume, 10 * 20 * 20);
+  const [d, e, f] = [await box(0, 100), await box(50, 100), await box(100, 100)];
+  await assert.rejects(run('bool', { op: 'fuse', keys: [d.key, e.key, f.key] }), /APART/);
+  // Two that meet and one apart still merge: what meets is joined.
+  close((await run('bool', { op: 'fuse', keys: [d.key, (await box(10, 100)).key, f.key] })).volume, 30 * 20 * 20 + 8000);
+});
+
+kernelTest('copies are meshed once for printing, and each is where it is shown, facing out', async () => {
+  // The volume a closed mesh holds: positive where its triangles face out.
+  const held = ({ positions: p, indices: t }) => {
+    let v = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [t[i], t[i + 1], t[i + 2]].map((k) => [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]]);
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return v;
+  };
+  const box = (p, axis) => [0, 1, 2].map((k) => { const v = p.filter((_, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; })[axis];
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 10, h: 20 }, steps: [] });
+  const slid = await run('place', { key: post.key, steps: [{ t: [30, 0, 0] }] });
+  const laid = await run('place', { key: post.key, steps: [{ r: { angle: 90, axis: [0, 1, 0], center: [0, 0, 0] } }, { t: [0, 40, 5] }] });
+  const [a, b, c] = await run('fine', { keys: [post.key, slid.key, laid.key] });
+  assert.equal(b.indices.length, a.indices.length);
+  for (const part of [a, b, c]) close(held(part), Math.PI * 25 * 20, 1e-2);
+  close(box(b.positions, 0)[0], 25, 1e-6);
+  close(box(c.positions, 0)[1], 20, 1e-6);
+});
+
 kernelTest('an STL that is open, too large or no STL is refused, each for its own reason', async () => {
   // A box with one of its sides left out.
   const open = boxMesh(10, 10, 10);

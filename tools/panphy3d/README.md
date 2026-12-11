@@ -124,7 +124,7 @@ Entry point: `tools/panphy3d.html`.
   its attachment point and returns if Undo restores it.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
-  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages); STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
+  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages), made once for each shape the kernel holds and moved to each copy of it (`fine`): twenty threaded rods took 22 s when each was meshed. A 3MF's text is turned into bytes an object at a time, never held whole; STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
 
 | File | Holds |
 | --- | --- |
@@ -361,12 +361,19 @@ Entry point: `tools/panphy3d.html`.
 - Wheel zoom keeps the point under the pointer still: the surface there or, in a section, the cut
   face (`zoomAnchor` in `js/view.js`).
 - A drawing on a face takes its plane from the tapped point on the display mesh, which can lie microns inside the solid, so `extrude` and `hole` first move it onto the flat face it lies on (`onFace` in `js/kernel-core.js`); otherwise a cut leaves a skin over its opening.
-- The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid.
+- The kernel's `bool` refuses a merge of objects that meet nowhere and a subtraction that takes nothing away (`APART`), and every pulled drawing is checked (`firm`), so an outline that crosses itself never becomes a solid. Where the objects' boxes already show it (no two meet, or for Intersect any two apart), the page refuses at once (`boxesApart` in `js/app-commands.js`): a hundred copies set apart in a row ran into the time limit before being refused.
 - A drawing on a face goes with its object: moved and turned with it (`transformEach`), scaled with it about the same point (`scaledHosted`), moved with the end it lies on when the object is stretched (`stretchBody`), carried by a face that is pulled (`ridersOf`), and kept on an outermost face that moves when one of the object's sizes is typed (`reseated`). Other changes (a dome, a cut, a merge) leave it where it was.
 - replicad lists a shape's faces or edges by comparing each with all before it, which took seconds on a solid of thousands of
   faces (6.6 of the 8.5 s to show a 3,700-face solid). `quickLists` in `js/kernel-core.js` replaces its two getters with ones
   that find repeats by hash, in the same order; a kernel test compares the two. Keep it when replicad is updated, or check
   that replicad's own are no longer slow.
+- replicad's `fuse`, `cut` and `intersect` make OpenCascade's operation from the two shapes, which runs it, and then call
+  `Build`, which runs it again, so every merge, cut and hole took twice as long. `onceBooleans` in `js/kernel-core.js`
+  replaces the three with ones that run it once and tidy the result as replicad does; a kernel test checks them. Keep it
+  when replicad is updated, or check that replicad's own no longer build twice. Merge and Subtract of several objects give
+  the kernel all of them in one operation (`atOnce`): one after another, each step worked on all merged so far (twenty
+  overlapping gears, 8 s rather than 1.8). Intersect still goes one by one, since OpenCascade's own takes what the first
+  shares with any of the others.
 - An STL comes in through `importStl` in `js/kernel-core.js`: OpenCascade's reader makes a face of each triangle, the faces
   are sewn into shells (`BRepBuilderAPI_Sewing`), flat neighbors are joined (`ShapeUpgrade_UnifySameDomain`) and each closed
   shell is made a solid (`ShapeFix_Solid`); replicad's own `importSTL` fails on this build, which reads a compound, not a
