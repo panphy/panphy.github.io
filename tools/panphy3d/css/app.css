@@ -428,12 +428,13 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 .align-btn:hover { background: var(--surface-3); }
 .align-btn .align-art { display: block; width: 44px; height: 44px; }
-.align-art { --a3-edge: rgba(11, 13, 20, 0.55); --a3-g-t: #E9ECF2; --a3-g-f: #C9CED9; --a3-g-s: #A9B0BF; --a3-a-t: #8FB5F2; --a3-a-f: #3A7BE3; --a3-a-s: #1C58BE; }
-[data-theme="dark"] .align-art { --a3-edge: rgba(0, 0, 0, 0.55); --a3-g-t: #8A93A6; --a3-g-f: #5D6578; --a3-g-s: #454C5C; --a3-a-t: #A9C7FF; --a3-a-f: #5B92F5; --a3-a-s: #3A6FD0; }
+.align-art { --a3-edge: rgba(11, 13, 20, 0.55); --a3-g-t: #E9ECF2; --a3-g-f: #C9CED9; --a3-g-s: #A9B0BF; --a3-a-t: #8FB5F2; --a3-a-f: #3A7BE3; --a3-a-s: #1C58BE; --a3-p-t: #FDBA8C; --a3-p-f: #F76808; --a3-p-s: #C2510A; }
+[data-theme="dark"] .align-art { --a3-edge: rgba(0, 0, 0, 0.55); --a3-g-t: #8A93A6; --a3-g-f: #5D6578; --a3-g-s: #454C5C; --a3-a-t: #A9C7FF; --a3-a-f: #5B92F5; --a3-a-s: #3A6FD0; --a3-p-t: #FFB27A; --a3-p-f: #FF8B3D; --a3-p-s: #D0661F; }
 .align-art polygon, .align-art path { stroke-linejoin: round; }
-.align-art .a3-g, .align-art .a3-a { stroke: var(--a3-edge); stroke-width: 0.05; }
+.align-art .a3-g, .align-art .a3-a, .align-art .a3-p { stroke: var(--a3-edge); stroke-width: 0.05; }
 .a3-g .t { fill: var(--a3-g-t); } .a3-g .f { fill: var(--a3-g-f); } .a3-g .s { fill: var(--a3-g-s); }
 .a3-a .t { fill: var(--a3-a-t); } .a3-a .f { fill: var(--a3-a-f); } .a3-a .s { fill: var(--a3-a-s); }
+.a3-p .t { fill: var(--a3-p-t); } .a3-p .f { fill: var(--a3-p-f); } .a3-p .s { fill: var(--a3-p-s); }
 .a3-plane { fill: var(--accent); fill-opacity: 0.2; stroke: var(--accent); stroke-width: 0.08; }
 .a3-ghost { fill: none; stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.14; opacity: 0.8; }
 .a3-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 0.13; stroke-linecap: round; }
@@ -444,8 +445,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 /* Face to face, under the grid: a row of its own, lit while its faces are being tapped. */
 .align-btn.align-mate { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 52px; margin-top: 4px; font-size: 0.78rem; }
 .align-mate[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
-.mate-card .seg { margin-bottom: 10px; }
-.mate-card .btn-secondary { width: 100%; margin-top: 6px; }
+.mate-card .pic-tiles { margin: 0 0 10px; }
 /* Picture tiles in the Mirror, Repeat, Round edges and Cut panels. The picked tile, or one under the
    pointer or focused, plays its motion: a copy flips or slides out, an edge rounds off, pieces part. */
 .pic-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
@@ -472,6 +472,8 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .pic-art polyline { fill: none; }
 .pic-art .a3-seam { stroke: var(--a3-edge); stroke-width: 0.025; opacity: 0.6; }
 .pic-art .a3-cutline { stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.12; stroke-linecap: round; }
+.pic-art .a3-move { stroke: var(--accent); stroke-width: 0.06; stroke-linecap: round; stroke-linejoin: round; }
+.pic-art .a3-movehead { fill: var(--accent); stroke: var(--accent); stroke-width: 0.03; stroke-linejoin: round; }
 .pic-art .m-before { opacity: 0; }
 /* The picture in the Loft panel plays all the while: what is drawn becomes the solid. */
 .make-art { margin: 0 0 6px; }

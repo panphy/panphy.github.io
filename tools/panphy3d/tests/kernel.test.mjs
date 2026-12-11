@@ -745,6 +745,12 @@ kernelTest('face to face brings two faces exactly together, so a merge leaves no
     assert.equal(merged.faceGroups.length / 2, 11);
     close(merged.volume, 40 * 30 * 12 + 30 * 16 * 10);
   }
+  // A face's middle is its outline's: a hole off to one side does not pull it over, and its
+  // longest edge gives its way across.
+  const plate = await run('extrude', { profile: combo('subtract', rect(0, 0, 40, 30), circle(12, 0, 6)), plane: FLAT, dist: 12 });
+  const top = await run('faceFrame', { key: plate.key, face: faceTo(plate, [0, 0, 1]), n: [0, 0, 1] });
+  top.c.forEach((v, i) => assert.ok(Math.abs(v - [0, 0, 12][i]) < 1e-6, `${top.c}`));
+  assert.ok(Math.abs(Math.abs(top.e[0]) - 1) < 1e-9);
 });
 
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {

@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211zc';
-import { AXIS_COLORS } from './handles.js?v=20261211zc';
-import * as G from './geom.js?v=20261211zc';
-import { chosenOf } from './sweep-path.js?v=20261211zc';
-import * as O from './objects.js?v=20261211zc';
-import * as U from './units.js?v=20261211zc';
-import { icon, picArt } from './icons.js?v=20261211zc';
+import './app-panels.js?v=20261211zd';
+import { AXIS_COLORS } from './handles.js?v=20261211zd';
+import * as G from './geom.js?v=20261211zd';
+import { chosenOf } from './sweep-path.js?v=20261211zd';
+import * as O from './objects.js?v=20261211zd';
+import * as U from './units.js?v=20261211zd';
+import { icon, picArt } from './icons.js?v=20261211zd';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211zc';
-import { run, setFailText } from './app-kernel.js?v=20261211zc';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zc';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zc';
+} from './app-state.js?v=20261211zd';
+import { run, setFailText } from './app-kernel.js?v=20261211zd';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zd';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zd';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211zc';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zc';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zc';
+} from './app-values.js?v=20261211zd';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zd';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zd';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211zc';
+} from './app-commands.js?v=20261211zd';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211zc';
-import { closeBoard, setTool } from './app-tools.js?v=20261211zc';
-import { useSection } from './app-commands.js?v=20261211zc';
-import { planeUV } from './app-draw.js?v=20261211zc';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211zc';
+} from './app-import.js?v=20261211zd';
+import { closeBoard, setTool } from './app-tools.js?v=20261211zd';
+import { useSection } from './app-commands.js?v=20261211zd';
+import { planeUV } from './app-draw.js?v=20261211zd';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211zd';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211zc';
-import { updateChrome } from './app-chrome.js?v=20261211zc';
+} from './app-panels.js?v=20261211zd';
+import { updateChrome } from './app-chrome.js?v=20261211zd';
 
 // ---------- Offset ----------
 
@@ -689,23 +689,26 @@ function boardCard(top = false) {
 }
 
 // Face to face, just placed: how the face meets the other, offered until anything else changes.
+// Each choice is a picture of a bar, its face in orange, set on a block that way; the picture
+// plays when the tile is picked, pointed at or focused.
 function mateCard() {
   const opts = () => (state.mate ? state.mate.opts : {});
   const labeled = (text, control) => h('div', { class: 'field' }, h('span', { class: 'field-stack-label' }, text), control);
-  const spin = h('button', { type: 'button', class: 'btn-secondary', title: 'A quarter turn about the other face, keeping the faces where they meet', html: `${icon('turn')}<span>Spin 90°</span>` });
+  const spin = h('button', { type: 'button', class: 'pic-tile', title: 'A quarter turn about the other face, keeping the faces where they meet',
+    html: `${picArt('mateSpin')}<span>Spin 90°</span>` });
   spin.addEventListener('click', () => setMate({ spin: ((opts().spin || 0) + 1) % 4 }));
   return h('section', { class: 'icard icard-top mate-card' }, h('h3', { class: 'icard-label' }, 'Face to face'),
-    labeled('Angle', segmented([
-      ['facing', 'Facing', 'The face turned against the other, touching it'],
-      ['same', 'Same way', 'The face turned to point the same way as the other, the object resting on it'],
-      ['square', 'Square', 'The face turned square to the other by the smallest turn, the object resting on it']
+    labeled('Angle', pictureChoice([
+      ['facing', 'Facing', 'The face turned against the other, touching it', 'mateFacing'],
+      ['same', 'Same way', 'The face turned to point the same way as the other, the object resting on it', 'mateSame'],
+      ['square', 'Square', 'The face turned square to the other, the object lying on a side on it', 'mateSquare']
     ], () => opts().angle, (angle) => setMate({ angle }))),
-    numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (gap) => setMate({ gap }) }),
-    labeled('Center', segmented([
-      [true, 'Lined up', 'The face\'s middle over the other\'s (for Square, the middle of the object)'],
-      [false, 'Where it is', 'Moved only straight toward the other face']
+    labeled('Center', pictureChoice([
+      [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s (for Square, the middle of the object)', 'mateLined'],
+      [false, 'Where it is', 'Moved only straight toward the other face', 'mateKept']
     ], () => opts().center, (center) => setMate({ center }))),
-    spin);
+    numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (gap) => setMate({ gap }) }),
+    h('div', { class: 'pic-tiles mate-spin', style: '--n:1' }, spin));
 }
 
 function inspectorCards() {

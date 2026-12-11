@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211zc';
+import * as U from './units.js?v=20261211zd';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1666,16 +1666,20 @@ const tidyTurn = (m) => m.map((row) => row.map((v) => {
   return Math.abs(r) <= 1 && Math.abs(v - r) < 1e-12 ? r : v;
 }));
 
-// Face to face: the move that turns an object and brings one of its flat faces (from: { c, n },
-// the face's middle and outward normal) to another object's flat face (to: { c, n }). As a 4 × 4
-// matrix, 16 numbers in columns, as THREE's Matrix4 holds them.
+// Face to face: the move that turns an object and brings one of its flat faces (from: { c, n, e },
+// the middle of the face's outline, its outward normal and the way its longest straight edge
+// runs, or null) to another object's flat face (to: { c, n, e }). The object is turned no more
+// than it has to be, then about the other face's normal until its edges are square with the
+// other face's (its face's edge for 'facing' and 'same', the face's normal itself for 'square').
+// As a 4 × 4 matrix, 16 numbers in columns, as THREE's Matrix4 holds them.
 // angle: 'facing', the face turned against the other and touching it; 'same', turned to face the
 //   same way; 'square', turned at right angles to it, by the smallest turn. For 'same' and
 //   'square' the object rests on the other face: its lowest point there (of pts, its corners, and
 //   mesh, its display mesh's points, which find the low point of a curve) touches it.
 // gap: how far off the other face it stays. center: true lines up the face's middle with the
 //   other's (for 'square', the middle of the object), false moves it only along the other's
-//   normal. spin: quarter turns about the other face's normal, counterclockwise seen from outside.
+//   normal; the object's middle is measured along the other face's edges. spin: quarter turns
+//   about the other face's normal, counterclockwise seen from outside, after the edges are square.
 export function faceToFace({ from, to, angle = 'facing', gap = 0, center = true, spin = 0, pts = [], mesh = [] }) {
   const n1 = unit(from.n), nT = unit(to.n);
   let want;
@@ -1686,7 +1690,37 @@ export function faceToFace({ from, to, angle = 'facing', gap = 0, center = true,
     want = len(flat) > 1e-9 ? unit(flat) : across(nT);
   }
   const quarter = ((Math.round(spin) % 4) + 4) % 4;
-  const r = tidyTurn(times(turnMatrix(nT, (quarter * Math.PI) / 2), arc(n1, want, across(nT))));
+  let first = arc(n1, want, across(nT));
+  // Turned square, the face stands upright: turned about its own normal (now across the other
+  // face) until its edge runs straight up from the other face or along it, so the object lies on
+  // one of its sides rather than on an edge.
+  if (angle === 'square' && from.e) {
+    const axis = unit(turned(first, n1));
+    const e1 = turned(first, from.e);
+    const flat = sub(e1, mul(axis, dot(e1, axis)));
+    if (len(flat) > 1e-9) {
+      const a = unit(flat);
+      const phi = Math.atan2(dot(cross(a, nT), axis), dot(a, nT));
+      const roll = phi - (Math.PI / 2) * Math.round(phi / (Math.PI / 2));
+      if (Math.abs(roll) > 1e-12) first = times(turnMatrix(axis, roll), first);
+    }
+  }
+  // The other face's directions across it: along its longest edge, and square to that.
+  const flatOf = (d) => (d ? sub(d, mul(nT, dot(d, nT))) : null);
+  const edgeT = flatOf(to.e);
+  const u = edgeT && len(edgeT) > 1e-9 ? unit(edgeT) : across(nT);
+  const v = cross(nT, u);
+  // How far the object turns about the normal so its edge (or, for 'square', its face's normal)
+  // lies along one of the other face's edges or square to it: the nearest of those.
+  let lineUp = 0;
+  const mine = flatOf(turned(first, angle === 'square' ? n1 : from.e || [0, 0, 0]));
+  if (edgeT && mine && len(mine) > 1e-9) {
+    const a = unit(mine);
+    const phi = Math.atan2(dot(cross(a, u), nT), dot(a, u));
+    lineUp = phi - (Math.PI / 2) * Math.round(phi / (Math.PI / 2));
+    if (Math.abs(lineUp) < 1e-12) lineUp = 0;
+  }
+  const r = tidyTurn(times(turnMatrix(nT, lineUp + (quarter * Math.PI) / 2), first));
   const c1 = from.c;
   const place = (p) => add(turned(r, sub(p, c1)), c1);
   const along = (p) => dot(p, nT);
@@ -1706,18 +1740,19 @@ export function faceToFace({ from, to, angle = 'facing', gap = 0, center = true,
   }
   let middle = c1;
   if (angle === 'square' && center) {
-    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    const all = pts.length ? [pts, mesh] : [mesh];
-    for (const list of all) {
+    // The middle of the box round the turned object, along the other face's edges.
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const list of pts.length ? [pts, mesh] : [mesh]) {
       for (let i = 0; i + 2 < list.length; i += 3) {
         const p = place([list[i], list[i + 1], list[i + 2]]);
-        for (let k = 0; k < 3; k++) {
-          box[k] = Math.min(box[k], p[k]);
-          box[k + 3] = Math.max(box[k + 3], p[k]);
-        }
+        const [pu, pv] = [dot(p, u), dot(p, v)];
+        box[0] = Math.min(box[0], pu);
+        box[1] = Math.min(box[1], pv);
+        box[2] = Math.max(box[2], pu);
+        box[3] = Math.max(box[3], pv);
       }
     }
-    if (box[0] <= box[3]) middle = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+    if (box[0] <= box[2]) middle = add(mul(u, (box[0] + box[2]) / 2), mul(v, (box[1] + box[3]) / 2));
   }
   const toMiddle = sub(to.c, middle);
   const slide = center ? sub(toMiddle, mul(nT, dot(toMiddle, nT))) : [0, 0, 0];

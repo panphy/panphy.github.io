@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211zc';
+import './app-live.js?v=20261211zd';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zc';
-import * as G from './geom.js?v=20261211zc';
-import * as O from './objects.js?v=20261211zc';
-import * as U from './units.js?v=20261211zc';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211zc';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zd';
+import * as G from './geom.js?v=20261211zd';
+import * as O from './objects.js?v=20261211zd';
+import * as U from './units.js?v=20261211zd';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211zd';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211zc';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zc';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zc';
-import { updateHandles } from './app-knobs.js?v=20261211zc';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zc';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zc';
-import { endLive } from './app-live.js?v=20261211zc';
-import { combined } from './app-hollow.js?v=20261211zc';
-import { addFaceText } from './app-import.js?v=20261211zc';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zc';
-import { hover, hoverPos } from './app-gestures.js?v=20261211zc';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zc';
+} from './app-state.js?v=20261211zd';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zd';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zd';
+import { updateHandles } from './app-knobs.js?v=20261211zd';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zd';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zd';
+import { endLive } from './app-live.js?v=20261211zd';
+import { combined } from './app-hollow.js?v=20261211zd';
+import { addFaceText } from './app-import.js?v=20261211zd';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zd';
+import { hover, hoverPos } from './app-gestures.js?v=20261211zd';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zd';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211zc';
+} from './app-panels.js?v=20261211zd';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211zc';
+} from './app-inspector.js?v=20261211zd';
 
 // ---------- Commands ----------
 
@@ -178,8 +178,18 @@ export const MATE_START = { angle: 'facing', gap: 0, center: true, spin: 0 };
 export function faceToFaceTool() {
   endLive();
   const on = state.tool === 'pick-mate';
+  const s = state.sel;
   setTool(on ? 'select' : 'pick-mate');
   state.mate = on ? null : {};
+  // A flat face already selected is the face to move, so only the face it meets is left to tap.
+  const b = !on && s.type === 'face' && s.planar && body(s.bodyId);
+  if (b && O.isFree(b) && !b.mesh) {
+    const ids = O.matesOf(state.doc, b.id).filter((id) => O.isFree(body(id)));
+    if (!ids.some((id) => body(id).mesh)) {
+      state.mate.from = { id: b.id, ids, key: b.key, face: s.face, n: s.n };
+      state.sel = { type: 'bodies', ids };
+    }
+  }
   refresh();
 }
 export function mateShown() {

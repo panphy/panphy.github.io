@@ -307,8 +307,80 @@ function loftArt() {
     { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
+// Face to face: a gray block stays; a blue bar, the face chosen on it in orange (as the app marks
+// the face tapped), goes from lying on the bed beside it to where the choice puts it on the
+// block's top. The bar is 1.3 long, 0.8 wide and 0.45 thick; the block's top is at 0.7.
+const MATE = { x: [1.2, 3], y: [0, 1.6], top: 0.7, L: 1.3, W: 0.8, T: 0.45 };
+function mateArt(kind) {
+  const { top, L, W, T } = MATE;
+  const block = cuboid(...MATE.x, ...MATE.y, 0, top, 'g');
+  const after = { cls: 'm-after', style: '' };
+  const skin = 0.04;
+  const rim = 0.13; // how far the orange of a face set down shows round the bar's foot
+  // Lying on the bed to the left, its chosen end toward the block.
+  const before = { cls: 'm-before', style: '' };
+  const lying = [cuboid(-0.4, 0.9 - skin, 0.4, 1.2, 0, T, 'a', before), cuboid(0.9 - skin, 0.9, 0.4, 1.2, 0, T, 'p', before)];
+  const cx = 2.1, cy = 0.8;
+  const stand = (x0, x1, y0, y1, cap) => cap === 'top'
+    ? [cuboid(x0, x1, y0, y1, top, top + L - skin, 'a', after), cuboid(x0, x1, y0, y1, top + L - skin, top + L, 'p', after)]
+    : [cuboid(x0 - rim, x1 + rim, y0 - rim, y1 + rim, top - 0.001, top + 0.02, 'p', after), cuboid(x0, x1, y0, y1, top + 0.02, top + L, 'a', after)];
+  if (kind === 'facing') return picture([block, ...lying, ...stand(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, 'bottom')]);
+  if (kind === 'same') return picture([block, ...lying, ...stand(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, 'top')]);
+  if (kind === 'square') {
+    return picture([block, ...lying,
+      cuboid(cx - L / 2, cx + L / 2 - skin, cy - W / 2, cy + W / 2, top, top + T, 'a', after),
+      cuboid(cx + L / 2 - skin, cx + L / 2, cy - W / 2, cy + W / 2, top, top + T, 'p', after)]);
+  }
+  // Center: the bar standing on its end, slid across to the middle of the top, or let straight
+  // down where it is; a dashed outline shows where it was and an arrow the way it went.
+  const standing = (x0, y0, motion) => [cuboid(x0, x0 + T, y0, y0 + W, top + 0.02, top + L, 'a', motion), cuboid(x0 - rim, x0 + T + rim, y0 - rim, y0 + W + rim, top - 0.001, top + 0.02, 'p', motion)];
+  const outline = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]];
+  // An arrow from a to b, its head a flat triangle whose width lies along side.
+  const arrow = (a, b, side) => ({ poly, line }) => {
+    const d = [0, 1, 2].map((k) => b[k] - a[k]), l = Math.hypot(...d), u = d.map((v) => v / l), head = 0.24, w = 0.13;
+    const neck = b.map((v, k) => v - u[k] * head);
+    return line([a, neck], 'a3-move') + poly([b, neck.map((v, k) => v + side[k] * w), neck.map((v, k) => v - side[k] * w)], 'a3-movehead');
+  };
+  const both = (...draws) => (tools) => draws.map((draw) => draw(tools)).join('');
+  if (kind === 'lined') {
+    const shift = 0.72;
+    const from = [cx - T / 2 + shift, cx + T / 2 + shift, cy - W / 2, cy + W / 2, top, top + L];
+    const front = cy - W / 2 - rim - 0.12;
+    return picture([block, ...standing(cx - T / 2, cy - W / 2, appear([shift, 0, 0]))], {
+      over: both(({ poly }) => poly(outline(from), 'a3-ghost'), arrow([cx + shift, front, top + 0.02], [cx + 0.12, front, top + 0.02], [0, 1, 0]))
+    });
+  }
+  if (kind === 'kept') {
+    const [x0, y0, lift] = [2.4, 0.15, 0.75];
+    return picture([block, ...standing(x0, y0, appear([0, 0, lift]))], {
+      over: both(({ poly }) => poly(outline([x0, x0 + T, y0, y0 + W, top + lift, top + L + lift]), 'a3-ghost'),
+        arrow([x0 + T + 0.2, y0, top + L + lift - 0.1], [x0 + T + 0.2, y0, top + L - 0.05], [1, 0, 0]))
+    });
+  }
+  // Spin: the bar standing in the middle, turned a quarter about the top, a curved arrow round it.
+  const ring = [];
+  const R = 0.72, z = top + L + 0.12;
+  for (let k = 0; k <= 24; k++) {
+    const t = (-40 + (k / 24) * 200) * (Math.PI / 180);
+    ring.push([cx + R * Math.cos(t), cy + R * Math.sin(t), z]);
+  }
+  const [p, q] = [ring[ring.length - 2], ring[ring.length - 1]];
+  const tip = q.map((v, k) => v + (q[k] - p[k]) * 2.2);
+  return picture([block,
+    cuboid(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, top, top + L, 'a', { cls: 'm-before', style: '' }),
+    cuboid(cx - W / 2, cx + W / 2, cy - T / 2, cy + T / 2, top, top + L, 'a', after)], {
+    over: ({ line, poly }) => line(ring, 'a3-move') + arrow(p, tip, [Math.cos(160 * Math.PI / 180), Math.sin(160 * Math.PI / 180), 0])({ line: () => '', poly })
+  });
+}
+
 const PIC_ART = {
   loft: loftArt,
+  mateFacing: () => mateArt('facing'),
+  mateSame: () => mateArt('same'),
+  mateSquare: () => mateArt('square'),
+  mateLined: () => mateArt('lined'),
+  mateKept: () => mateArt('kept'),
+  mateSpin: () => mateArt('spin'),
   mirrorX: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(1.75, 0, 0, 'x', 'a', appear([-1.2, 0, 0]))],
     { under: square([[1.675, -0.25, -0.1], [1.675, 1.45, -0.1], [1.675, 1.45, 1.6], [1.675, -0.25, 1.6]]) }),
   mirrorY: () => picture([...postSlab(0, 0, 0, null, 'g'), ...postSlab(0, 1.35, 0, 'y', 'a', appear([0, -1, 0]))],

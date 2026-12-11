@@ -81,3 +81,31 @@ test('a curve rests on its lowest point from the display mesh, and a tilted face
   near(turn(onto, tilted.n), [0, s, -s]);
   near(apply(onto, tilted.c), [10, 10, 2]);
 });
+
+test('on a turned and tilted face the object lines its edges up with the face, and square lies it on a side', () => {
+  // The block's top turned 30 degrees about z and tilted 20 about x: its normal and its edges.
+  const turn3 = (axis, deg) => {
+    const a = (deg * Math.PI) / 180, [x, y, z] = axis, c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+    return (p) => [0, 1, 2].map((i) => [
+      [t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+      [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+      [t * x * z - s * y, t * y * z + s * x, t * z * z + c]][i].reduce((sum, m, j) => sum + m * p[j], 0));
+  };
+  const pose = (p) => turn3([1, 0, 0], 20)(turn3([0, 0, 1], 30)(p));
+  const n = pose([0, 0, 1]), u = pose([1, 0, 0]), v = pose([0, 1, 0]);
+  const to = { c: pose([0, 0, 12]), n, e: u };
+  const end = { c: [70, 0, 5], n: [1, 0, 0], e: [0, 1, 0] };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const squareTo = (d) => [dot(d, u), dot(d, v), dot(d, n)].map((x) => Math.round(x * 1e9) / 1e9).filter((x) => x !== 0).length === 1;
+  for (const angle of ['facing', 'same', 'square']) {
+    const m = faceToFace({ from: end, to, angle, pts: bar });
+    // Every edge of the bar runs along one of the block's directions.
+    for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) assert.ok(squareTo(turn(m, d)), `${angle}: ${turn(m, d)} is not square to the block`);
+  }
+  // Square lies the bar on a side, centered across the top: its middle over the top's middle.
+  const m = faceToFace({ from: end, to, angle: 'square', pts: bar });
+  const ps = Array.from({ length: 8 }, (_, i) => apply(m, bar.slice(3 * i, 3 * i + 3)));
+  const mid = (d) => (Math.min(...ps.map((p) => dot(p, d))) + Math.max(...ps.map((p) => dot(p, d)))) / 2;
+  near([mid(u), mid(v)], [dot(to.c, u), dot(to.c, v)]);
+  assert.ok(Math.abs(Math.min(...ps.map((p) => dot(p, n))) - dot(to.c, n)) < 1e-9);
+});
