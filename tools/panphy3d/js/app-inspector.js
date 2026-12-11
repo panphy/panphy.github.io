@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211u';
-import { AXIS_COLORS } from './handles.js?v=20261211u';
-import * as G from './geom.js?v=20261211u';
-import { chosenOf } from './sweep-path.js?v=20261211u';
-import * as O from './objects.js?v=20261211u';
-import * as U from './units.js?v=20261211u';
-import { icon, picArt } from './icons.js?v=20261211u';
+import './app-panels.js?v=20261211v';
+import { AXIS_COLORS } from './handles.js?v=20261211v';
+import * as G from './geom.js?v=20261211v';
+import { chosenOf } from './sweep-path.js?v=20261211v';
+import * as O from './objects.js?v=20261211v';
+import * as U from './units.js?v=20261211v';
+import { icon, picArt } from './icons.js?v=20261211v';
 import {
-  $, BEDS, COUNTS, DRAW_NAMES, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
+  $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
-  selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211u';
-import { run, setFailText } from './app-kernel.js?v=20261211u';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211u';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211u';
+  isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
+} from './app-state.js?v=20261211v';
+import { run, setFailText } from './app-kernel.js?v=20261211v';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211v';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211v';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211u';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211u';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211u';
+} from './app-values.js?v=20261211v';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211v';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211v';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211u';
+} from './app-commands.js?v=20261211v';
 import {
-  holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211u';
-import { closeBoard, setTool } from './app-tools.js?v=20261211u';
-import { useSection } from './app-commands.js?v=20261211u';
-import { planeUV } from './app-draw.js?v=20261211u';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211u';
+  holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
+} from './app-import.js?v=20261211v';
+import { closeBoard, setTool } from './app-tools.js?v=20261211v';
+import { useSection } from './app-commands.js?v=20261211v';
+import { planeUV } from './app-draw.js?v=20261211v';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211v';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211u';
-import { updateChrome } from './app-chrome.js?v=20261211u';
+} from './app-panels.js?v=20261211v';
+import { updateChrome } from './app-chrome.js?v=20261211v';
 
 // ---------- Offset ----------
 
@@ -196,14 +196,24 @@ function coilFigure(get, lit) {
     const s = Math.min((W - L - R) / p.dia, (H - T - B) / shown);
     const cx = L + (W - L - R) / 2;
     const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
-    const r = shape === 'triangle' ? p.dia / 2 - p.wire / 2 : shape === 'triangle-in' ? p.dia / 2 : (p.dia - p.wire) / 2;
+    // A threaded rod is drawn from its thread's outline (threadProfile in geom.js), as it is made:
+    // the core, and the thread beyond it on each side, half a pitch apart.
+    const rodThread = threaded(p) && G.threadProfile({ dia: p.dia, wire: p.wire, pitch: p.pitch, iso: p.iso, grow: p.iso ? -(p.clear || 0) : 0 });
+    const r = rodThread ? rodThread.low : shape === 'triangle-in' ? p.dia / 2 : (p.dia - p.wire) / 2;
     const outline = wireOutline(shape, p.wire);
     const turn = (side, z) => (outline
       ? `<polygon class="wire" points="${outline.map(([u, v]) => `${X(side * (r + u))},${Y(z + v)}`).join(' ')}"/>`
       : `<circle class="wire" cx="${X(side * r)}" cy="${Y(z)}" r="${+(p.wire / 2 * s).toFixed(2)}"/>`);
+    const side = (sign, shift) => {
+      const zs = [];
+      for (let k = -1; k * p.pitch <= shown + p.pitch; k++) for (const u of rodThread.breaks) zs.push(k * p.pitch + u - shift);
+      const heights = [...new Set([0, shown, ...zs.filter((z) => z >= 0 && z <= shown)].map((z) => +z.toFixed(6)))].sort((a, b) => a - b);
+      return `<polygon class="wire" points="${[[r, 0], ...heights.map((z) => [rodThread.reach(z + shift), z]), [r, shown]].map(([x, z]) => `${X(sign * x)},${Y(z)}`).join(' ')}"/>`;
+    };
     let turns = '';
-    for (let k = -1; k <= Math.ceil(shown / p.pitch) + 1; k++) turns += turn(1, (k + 0.5) * p.pitch) + turn(-1, k * p.pitch);
-    const core = threaded(p) ? `<rect class="core" x="${X(-r)}" y="${Y(shown)}" width="${+(2 * r * s).toFixed(2)}" height="${+(shown * s).toFixed(2)}"/>` : '';
+    if (rodThread) turns = side(1, 0) + side(-1, p.pitch / 2);
+    else for (let k = -1; k <= Math.ceil(shown / p.pitch) + 1; k++) turns += turn(1, (k + 0.5) * p.pitch) + turn(-1, k * p.pitch);
+    const core = rodThread ? `<rect class="core" x="${X(-r)}" y="${Y(shown)}" width="${+(2 * r * s).toFixed(2)}" height="${+(shown * s).toFixed(2)}"/>` : '';
     const mark = (name, body) => `<g${lit() === name ? ' class="on"' : ''}>${body}</g>`;
     const text = (x, y, value, extra = '') => `<text class="dim-text" x="${x}" y="${y}"${extra}>${U.len(value)}</text>`;
     const [left, right, top] = [X(-p.dia / 2), X(p.dia / 2), Y(shown)];
@@ -216,7 +226,7 @@ function coilFigure(get, lit) {
       + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
     const [w1, w2] = [Y(p.pitch - p.wire / 2), Y(p.pitch + p.wire / 2)];
     const xw = X(-p.dia / 2 + coilDepth(p)) + 6;
-    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    const wire = p.iso ? '' : mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
     svg.innerHTML = `<defs><clipPath id="coil-fig-clip"><rect x="0" y="${top}" width="${W}" height="${+(shown * s).toFixed(2)}"/></clipPath></defs>`
       + `${core}<g clip-path="url(#coil-fig-clip)">${turns}</g><path class="axis" d="M${cx} ${top - 4}V${H - 2}"/>${dia}${length}${pitch}${wire}`;
   };
@@ -237,19 +247,15 @@ function holeFigure(get, lit) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const redraw = () => {
     const p = get();
-    const clear = p.clear || 0;
-    const core = p.thread / 2 - p.wire / 2 + clear;
-    const tooth = p.wire / 2 + clear * (Math.SQRT2 - 1);
-    const reach = (z) => {
-      const along = ((z % p.pitch) + p.pitch) % p.pitch;
-      return core + Math.max(0, tooth - Math.min(along, p.pitch - along));
-    };
+    const outline = G.threadProfile({ dia: p.thread, wire: p.wire, pitch: p.pitch, iso: p.iso, grow: p.clear || 0 });
+    const { reach } = outline;
+    const core = outline.low;
     const s = Math.min((W - L - R) / p.dia, (H - T - B) / p.h);
     const cx = L + (W - L - R) / 2;
     const X = (x) => +(cx + x * s).toFixed(2), Y = (z) => +(H - B - z * s).toFixed(2);
     // The groove's corners, between the flat lands, so the outline is exact.
     const zs = [0, p.h];
-    for (let k = -1; k * p.pitch <= p.h + p.pitch; k++) for (const u of [-tooth, 0, tooth]) zs.push(k * p.pitch + u, k * p.pitch + p.pitch / 2 + u);
+    for (let k = -1; k * p.pitch <= p.h + p.pitch; k++) for (const u of outline.breaks) zs.push(k * p.pitch + u, k * p.pitch + p.pitch / 2 + u);
     const heights = [...new Set(zs.filter((z) => z >= 0 && z <= p.h).map((z) => +z.toFixed(6)))].sort((a, b) => a - b);
     const wall = (side, shift) => `<polygon class="core" points="${[[p.dia / 2, 0], ...heights.map((z) => [reach(z + shift), z]), [p.dia / 2, p.h]]
       .map(([r, z]) => `${X(side * r)},${Y(z)}`).join(' ')}"/>`;
@@ -262,13 +268,13 @@ function holeFigure(get, lit) {
       + text(0, 0, p.h, ` text-anchor="middle" transform="translate(8 ${(bottom + top) / 2}) rotate(-90)"`));
     // The pitch from one groove's middle to the next, on the right wall, where its grooves are.
     const first = Math.min(p.pitch, Math.max(0, p.h - p.pitch));
-    const [z1, z2, xp, xg] = [Y(first), Y(first + p.pitch), right + 12, X(core + tooth)];
+    const [z1, z2, xp, xg] = [Y(first), Y(first + p.pitch), right + 12, X(outline.high)];
     const pitch = mark('pitch', `<path class="ext" d="M${xg} ${z1}H${xp + 3}M${xg} ${z2}H${xp + 3}"/><path class="dim" d="M${xp} ${z1}V${z2}"/>`
       + text(xp + 5, (z1 + z2) / 2 + 3.5, p.pitch));
     // The left wall's grooves are half a pitch from the right's: the width across one of them.
     const zw = first + p.pitch / 2 <= p.h ? first + p.pitch / 2 : first - p.pitch / 2;
     const [w1, w2, xw] = [Y(zw - p.wire / 2), Y(zw + p.wire / 2), X(-core) + 6];
-    const wire = mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
+    const wire = p.iso ? '' : mark('wire', `<path class="dim" d="M${xw} ${w1}V${w2}M${xw - 3} ${w1}h6M${xw - 3} ${w2}h6"/>${text(xw + 5, (w1 + w2) / 2 + 3.5, p.wire)}`);
     // The thread diameter: across the rod's thread, which the grooves clear by the clearance.
     const [t1, t2, yt] = [X(-p.thread / 2), X(p.thread / 2), H - 9];
     const thread = mark('thread', `<path class="ext" d="M${t1} ${bottom + 2}V${yt + 3}M${t2} ${bottom + 2}V${yt + 3}"/>`
@@ -278,6 +284,28 @@ function holeFigure(get, lit) {
   redraw();
   return { svg, redraw };
 }
+
+// A thread's form, PanPhy3D's own or ISO metric (threadProfile in geom.js), and, for ISO, a list
+// of the metric sizes that sets the diameter and pitch together: choose(name, diameter, pitch).
+function threadForm(get, set) {
+  return segmented([[false, 'PanPhy3D', "PanPhy3D's own thread, with 45° sides: a printed rod screws into a printed hole"],
+    [true, 'ISO metric', "A metal bolt's or nut's thread, with 60° sides, made looser by the clearance"]], get, set);
+}
+function isoSizes(getDia, choose) {
+  const id = `field-${setFieldCount(fieldCount + 1)}`;
+  const list = h('select', { id, class: 'bed-select' }, h('option', { value: '' }, 'Custom'), ...ISO_THREADS.map(([name, , pitch]) => h('option', { value: name }, `${name} × ${pitch}`)));
+  list.addEventListener('change', () => {
+    const chosen = ISO_THREADS.find(([name]) => name === list.value);
+    if (chosen) choose(...chosen);
+  });
+  syncs.push(() => {
+    const named = isoNamed(getDia());
+    list.value = named ? named[0] : '';
+  });
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title: 'Sets the diameter and the coarse pitch of that metric size' }, 'Size'), list);
+}
+// A size a thread of PanPhy3D's needs on coming back from ISO: a width narrower than the pitch.
+const ownWire = (p) => (p.wire < p.pitch ? p.wire : +((p.pitch * 6) / 7).toFixed(2));
 
 export function card(title, ...children) {
   return h('section', { class: 'icard' }, title ? h('h3', { class: 'icard-label', html: title }) : null, ...children);
@@ -400,6 +428,27 @@ function bodyCards(id) {
       figure = holeFigure(() => get().prim.p, () => lit);
       syncs.push(figure.redraw);
     }
+    // A threaded rod's or hole's thread is PanPhy3D's or ISO metric. Choosing ISO takes the metric
+    // size nearest the thread's diameter, with its coarse pitch; a hole's block grows if its wall
+    // would be too thin. Coming back, the thread width is made narrower than the pitch if need be.
+    const tapping = b.prim.kind === 'tapped';
+    const threadPart = rod || tapping;
+    const threadDia = tapping ? 'thread' : 'dia';
+    const isoSized = (p, dia, pitch) => (tapping ? { thread: dia, pitch, dia: Math.max(p.dia, Math.ceil(dia + 4 * (p.clear || 0) + 3)) } : { dia, pitch });
+    let threadControls = null;
+    if (threadPart) {
+      threadControls = h('div', {},
+        threadForm(() => Boolean(get().prim.p.iso), (iso) => {
+          const p = get().prim.p;
+          if (iso === Boolean(p.iso)) return;
+          if (!iso) return void setPrim(id, { iso: undefined, wire: ownWire(p), ...(rod ? { clear: undefined } : {}) });
+          const [, dia, pitch] = isoNamed(p[threadDia]) || isoNearest(p[threadDia]);
+          setPrim(id, { iso: true, ...isoSized(p, dia, pitch), ...(rod ? { clear: p.clear ?? ISO_CLEAR } : {}) });
+        }),
+        isoSizes(() => get().prim.p[threadDia], (name, dia, pitch) => setPrim(id, isoSized(get().prim.p, dia, pitch))));
+      const list = threadControls.lastChild;
+      syncs.push(() => { list.hidden = !get().prim.p.iso; });
+    }
     if (coil) {
       figure = coilFigure(() => get().prim.p, () => lit);
       syncs.push(figure.redraw);
@@ -416,7 +465,15 @@ function bodyCards(id) {
     }
     // A shaped wire is sized across the turns, along the axis.
     const across = coil && (b.prim.p.shape || 'round') !== 'round';
-    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => light(name, numField({
+    // An ISO thread has no thread width of its own; an ISO rod has a clearance, as a hole has.
+    const isoHidden = (name, field) => {
+      if (threadPart && name === 'wire') syncs.push(() => { field.hidden = Boolean(get().prim.p.iso); });
+      return field;
+    };
+    const rodClear = rod && numField({ label: 'Clearance', min: 0, max: 1, title: 'How much smaller than the bolt it is made all round, so a metal nut turns on it; 0.2 mm suits most printers',
+      get: () => get().prim.p.clear ?? ISO_CLEAR, set: (value) => setPrim(id, 'clear', value) });
+    if (rodClear) syncs.push(() => { rodClear.hidden = !get().prim.p.iso; });
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, threadControls, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => isoHidden(name, light(name, numField({
       label: across && name === 'wire' ? (rod ? 'Thread width' : 'Wire width') : text,
       ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
@@ -427,7 +484,7 @@ function bodyCards(id) {
       // A prism's unset top follows its base.
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
-    }))), length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
+    })))), rodClear || null, length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
     // A gear that meshes with others, or a threaded rod in a hole, has a link for scaling them
     // with it by a corner knob.
     const fitting = fitKind(b.prim);
@@ -854,7 +911,7 @@ function sketchCards(id) {
     numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the shape about its middle as it rises; negative turns it clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
 
   // A plain circle on a face can become a hole right through the object: for a screw, or
-  // threaded for the Threaded rod of the circle's diameter.
+  // threaded for a rod or bolt of the circle's diameter, PanPhy3D's thread or ISO metric.
   if (kind === 'circle' && !first.profile.ry && !first.wall && first.host != null) {
     const fid = `field-${setFieldCount(fieldCount + 1)}`;
     const sizes = h('select', { id: fid, class: 'bed-select' }, h('option', { value: '' }, 'Choose a size'), ...SCREWS.map(([name, dia]) => h('option', { value: name }, `${name} · ${U.length(dia)} hole`)));
@@ -871,26 +928,43 @@ function sketchCards(id) {
         setScrewSunk(sunk);
         resync();
       }));
+    // The thread's sizes are those of the form chosen: PanPhy3D's (holeThread) or ISO (holeIso).
     const keepThread = (name) => (value) => {
-      holeThread[name] = value;
+      (holeIso.on ? holeIso : holeThread)[name] = value;
       resync();
     };
+    const width = numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') });
+    const sizeList = isoSizes(() => k().profile.r * 2, (name, dia, pitch) => {
+      holeIso.pitch = pitch;
+      if (!still()) edit(() => ({ r: dia / 2 }));
+      resync();
+    });
     const thread = h('div', {},
-      numField({ label: 'Pitch', min: 0.3, max: 20, title: 'How far the thread rises in one turn', get: () => holeThread.pitch, set: keepThread('pitch') }),
-      numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') }),
-      numField({ label: 'Clearance', min: 0, max: 2, title: 'The gap left round a rod of the same thread; 0.2 mm suits most printers', get: () => holeThread.clear, set: keepThread('clear') }));
+      threadForm(() => holeIso.on, (on) => {
+        holeIso.on = on;
+        // The pitch of the metric size nearest the circle.
+        if (on) holeIso.pitch = isoNearest(k().profile.r * 2)[2];
+        resync();
+      }),
+      sizeList,
+      numField({ label: 'Pitch', min: 0.2, max: 20, title: 'How far the thread rises in one turn', get: () => (holeIso.on ? holeIso.pitch : holeThread.pitch), set: keepThread('pitch') }),
+      width,
+      numField({ label: 'Clearance', min: 0, max: 2, title: 'The gap left round a rod or bolt of the same thread; 0.2 mm suits most printers',
+        get: () => (holeIso.on ? holeIso.clear : holeThread.clear), set: keepThread('clear') }));
     syncs.push(() => {
       const threaded = holeThreaded;
       const fits = screwFor(k());
       screw.hidden = threaded;
       thread.hidden = !threaded;
+      sizeList.hidden = !holeIso.on;
+      width.hidden = holeIso.on;
       sizes.value = fits ? fits[0] : '';
       sizes.disabled = still();
       go.disabled = still() || (threaded ? Boolean(threadTrouble(k())) : !fits);
       go.title = threaded ? threadTrouble(k()) || '' : '';
     });
     cards.push(card('Hole',
-      segmented([[false, 'Screw', 'A hole for a screw to pass through'], [true, 'Threaded', "A thread the Threaded rod of the circle's diameter screws into"]], () => holeThreaded, (threaded) => {
+      segmented([[false, 'Screw', 'A hole for a screw to pass through'], [true, 'Threaded', "A thread for a rod or bolt of the circle's diameter"]], () => holeThreaded, (threaded) => {
         setHoleThreaded(threaded);
         resync();
       }),

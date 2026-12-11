@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261211u';
+import './app-values.js?v=20261211v';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211u';
-import * as O from './objects.js?v=20261211u';
-import * as U from './units.js?v=20261211u';
+import * as G from './geom.js?v=20261211v';
+import * as O from './objects.js?v=20261211v';
+import * as U from './units.js?v=20261211v';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261211u';
-import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261211u';
-import { setDoc } from './app-document.js?v=20261211u';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211u';
-import { dims, dists, numpad } from './app-values.js?v=20261211u';
-import { endLive } from './app-live.js?v=20261211u';
+} from './app-state.js?v=20261211v';
+import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261211v';
+import { setDoc } from './app-document.js?v=20261211v';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211v';
+import { dims, dists, numpad } from './app-values.js?v=20261211v';
+import { endLive } from './app-live.js?v=20261211v';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261211u';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211u';
-import { placeRuler } from './app-ruler.js?v=20261211u';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211u';
-import { sizesLinked } from './app-inspector.js?v=20261211u';
+} from './app-commands.js?v=20261211v';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211v';
+import { placeRuler } from './app-ruler.js?v=20261211v';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211v';
+import { sizesLinked } from './app-inspector.js?v=20261211v';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -251,13 +251,15 @@ export function fitKind(prim) {
   if (prim.kind === 'coil' && threaded(prim.p)) return 'rod';
   return prim.kind === 'tapped' ? 'hole' : null;
 }
-// Whether two parts fit: gears of one module, or a threaded rod and a hole of its thread.
+// Whether two parts fit: gears of one module, or a threaded rod and a hole of its thread (both
+// PanPhy3D's or both ISO, which has no thread width of its own).
 function fits(a, b) {
   const same = (x, y) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x));
   const [ka, kb] = [fitKind(a), fitKind(b)];
   if (ka === 'gear' && kb === 'gear') return same(a.p.module, b.p.module);
   const [rod, hole] = ka === 'rod' && kb === 'hole' ? [a, b] : ka === 'hole' && kb === 'rod' ? [b, a] : [];
-  return Boolean(rod) && same(rod.p.dia, hole.p.thread) && same(rod.p.wire, hole.p.wire) && same(rod.p.pitch, hole.p.pitch);
+  return Boolean(rod) && Boolean(rod.p.iso) === Boolean(hole.p.iso) && same(rod.p.dia, hole.p.thread) && same(rod.p.pitch, hole.p.pitch)
+    && (rod.p.iso || same(rod.p.wire, hole.p.wire));
 }
 // The parts that fit b, b first, and those that fit them in turn: their boxes overlap, since
 // meshed teeth reach into each other's boxes and a rod runs into its hole.
