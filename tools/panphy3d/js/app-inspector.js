@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211ze';
-import { AXIS_COLORS } from './handles.js?v=20261211ze';
-import * as G from './geom.js?v=20261211ze';
-import { chosenOf } from './sweep-path.js?v=20261211ze';
-import * as O from './objects.js?v=20261211ze';
-import * as U from './units.js?v=20261211ze';
-import { icon, picArt } from './icons.js?v=20261211ze';
+import './app-panels.js?v=20261211zf';
+import { AXIS_COLORS } from './handles.js?v=20261211zf';
+import * as G from './geom.js?v=20261211zf';
+import { chosenOf } from './sweep-path.js?v=20261211zf';
+import * as O from './objects.js?v=20261211zf';
+import * as U from './units.js?v=20261211zf';
+import { icon, picArt } from './icons.js?v=20261211zf';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211ze';
-import { run, setFailText } from './app-kernel.js?v=20261211ze';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211ze';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211ze';
+} from './app-state.js?v=20261211zf';
+import { run, setFailText } from './app-kernel.js?v=20261211zf';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zf';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zf';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211ze';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211ze';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211ze';
+} from './app-values.js?v=20261211zf';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zf';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zf';
 import {
-  dropToBed, edgeLinked, mateShown, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
+  dropToBed, edgeLinked, mateShown, ownSizes, previewMateSpin, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211ze';
+} from './app-commands.js?v=20261211zf';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211ze';
-import { closeBoard, setTool } from './app-tools.js?v=20261211ze';
-import { useSection } from './app-commands.js?v=20261211ze';
-import { planeUV } from './app-draw.js?v=20261211ze';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211ze';
+} from './app-import.js?v=20261211zf';
+import { closeBoard, setTool } from './app-tools.js?v=20261211zf';
+import { useSection } from './app-commands.js?v=20261211zf';
+import { planeUV } from './app-draw.js?v=20261211zf';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211zf';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211ze';
-import { updateChrome } from './app-chrome.js?v=20261211ze';
+} from './app-panels.js?v=20261211zf';
+import { updateChrome } from './app-chrome.js?v=20261211zf';
 
 // ---------- Offset ----------
 
@@ -701,8 +701,17 @@ function mateCard() {
   const row = spin.querySelector('.field-row');
   const typed = row.querySelector('input');
   const slider = h('input', { type: 'range', class: 'spin-slider', min: String(-SPIN_MAX), max: String(SPIN_MAX), step: '1', 'aria-label': 'Spin', title: 'Spin' });
-  slider.addEventListener('input', () => { typed.value = G.fmt(Number(slider.value), 1); });
-  slider.addEventListener('change', () => setMate({ spin: Number(slider.value) }));
+  // While it is dragged the objects turn on the model and the angle shows beside them; let go,
+  // they are placed there. Let go where it started, nothing changes.
+  // The spin shown can catch on an angle where edges run the same way, between the slider's steps.
+  let shown = null;
+  slider.addEventListener('input', () => {
+    shown = previewMateSpin(Number(slider.value)) ?? Number(slider.value);
+    typed.value = G.fmt(shown, 1);
+  });
+  slider.addEventListener('change', () => setMate({ spin: shown ?? Number(slider.value) }));
+  const settle = () => { if (Number(slider.value) === (opts().spin || 0)) previewMateSpin(null); };
+  for (const type of ['pointerup', 'keyup', 'blur']) slider.addEventListener(type, settle);
   syncs.push(() => { if (document.activeElement !== slider) slider.value = String(opts().spin || 0); });
   slider.value = String(opts().spin || 0);
   spin.classList.add('mate-spin');

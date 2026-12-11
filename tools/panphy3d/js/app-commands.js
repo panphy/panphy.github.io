@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211ze';
+import './app-live.js?v=20261211zf';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211ze';
-import * as G from './geom.js?v=20261211ze';
-import * as O from './objects.js?v=20261211ze';
-import * as U from './units.js?v=20261211ze';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211ze';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zf';
+import * as G from './geom.js?v=20261211zf';
+import * as O from './objects.js?v=20261211zf';
+import * as U from './units.js?v=20261211zf';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211zf';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211ze';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211ze';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211ze';
-import { updateHandles } from './app-knobs.js?v=20261211ze';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211ze';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211ze';
-import { endLive } from './app-live.js?v=20261211ze';
-import { combined } from './app-hollow.js?v=20261211ze';
-import { addFaceText } from './app-import.js?v=20261211ze';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211ze';
-import { hover, hoverPos } from './app-gestures.js?v=20261211ze';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211ze';
+} from './app-state.js?v=20261211zf';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zf';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zf';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261211zf';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zf';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zf';
+import { endLive } from './app-live.js?v=20261211zf';
+import { combined } from './app-hollow.js?v=20261211zf';
+import { addFaceText } from './app-import.js?v=20261211zf';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zf';
+import { hover, hoverPos } from './app-gestures.js?v=20261211zf';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zf';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211ze';
+} from './app-panels.js?v=20261211zf';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211ze';
+} from './app-inspector.js?v=20261211zf';
 
 // ---------- Commands ----------
 
@@ -228,6 +228,64 @@ export function mateTap(hit) {
   return void placeMate();
 }
 
+// The spin the slider is at, shown on the model while it is dragged: the objects turned that far
+// from where the last placing left them, with no kernel work, and the angle beside them. Near an
+// angle where a straight edge of the face set down runs the same way as one of the other face's,
+// the spin catches there (within SPIN_CATCH degrees) and the nearest such pair of edges is drawn
+// boldly. Gives the spin shown, which letting go of the slider places (setMate); null puts the
+// objects back.
+const SPIN_CATCH = 1.5;
+export function previewMateSpin(spin) {
+  const m = mateShown();
+  if (!m || !m.exact || !m.applied) return null;
+  if (spin == null) {
+    endPreview();
+    setLabel(null);
+    view.setParallel(null);
+    return null;
+  }
+  const { from, to } = m.exact;
+  const n = G.vec.unit(to.n);
+  const u = G.vec.unit(G.vec.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const v = G.vec.cross(n, u);
+  const angleOf = (d) => Math.atan2(G.vec.dot(d, v), G.vec.dot(d, u));
+  const placeAt = (deg) => new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, spin: deg }));
+  const movedLines = (matrix) => (from.lines || []).map((line) => line.map((p) => V(p).applyMatrix4(matrix).toArray()));
+  // The turn, in degrees, that brings each edge of the face set down to run the same way as each
+  // of the other face's: the nearest of them, either way.
+  const nearest = (matrix) => {
+    let best = null;
+    for (const [a, b] of movedLines(matrix)) {
+      for (const [c, d] of to.lines || []) {
+        let turn = ((angleOf(G.vec.sub(d, c)) - angleOf(G.vec.sub(b, a))) * 180) / Math.PI;
+        turn -= 180 * Math.round(turn / 180);
+        const middle = (p, q) => p.map((x, k) => (x + q[k]) / 2);
+        const apart = G.vec.len(G.vec.sub(middle(a, b), middle(c, d)));
+        if (!best || Math.abs(turn) < Math.abs(best.turn) - 1e-9 || (Math.abs(Math.abs(turn) - Math.abs(best.turn)) < 1e-9 && apart < best.apart)) best = { turn, apart, mine: [a, b], theirs: [c, d] };
+      }
+    }
+    return best;
+  };
+  let matrix = placeAt(spin);
+  let near = nearest(matrix);
+  if (near && Math.abs(near.turn) <= SPIN_CATCH && Math.abs(spin + near.turn) <= 90 + 1e-9) {
+    spin = Math.round((spin + near.turn) * 1e6) / 1e6;
+    matrix = placeAt(spin);
+    near = nearest(matrix);
+  }
+  const parallel = near && Math.abs(near.turn) < 1e-6;
+  view.setParallel(parallel ? [...near.mine.flat(), ...near.theirs.flat()] : null);
+  const delta = matrix.multiply(m.applied.clone().invert());
+  showPreview(m.ids, delta);
+  updateHandles();
+  const middle = centerOf(m.ids).applyMatrix4(delta);
+  setLabel(`${G.fmt(spin, 1)}°${parallel ? ' ∥' : ''}`, () => {
+    const at = view.toScreen(middle);
+    return { x: at.x, y: at.y - 56 };
+  });
+  return spin;
+}
+
 // Changes an option of the placed move (gap, center or spin, in degrees) and makes it again.
 export function setMate(patch) {
   const m = mateShown();
@@ -262,17 +320,29 @@ function placeMate() {
     if (state.mate !== m) return;
     state.sel = { type: 'bodies', ids: m.ids };
     m.placing = true;
+    // A spin previewed on the slider gives way to the objects placed there, in the same frame.
+    endPreview();
+    setLabel(null);
+    view.setParallel(null);
     try {
       setDoc(doc);
     } finally {
       m.placing = false;
     }
     m.doc = state.doc;
+    m.applied = matrix;
     renderInspector();
     // On a tablet the Inspector slides over the model; it comes out for the first placing, as
     // that is where the placing is adjusted.
     if (!m.shown && matchMedia(INSPECTOR_OVER).matches && !document.body.classList.contains('show-inspector')) $('btn-show-inspector').click();
     m.shown = true;
+  }).finally(() => {
+    // A placing that failed puts back the spin it was asked for, if that was shown.
+    if (state.previewIds.length && state.mate === m) {
+      endPreview();
+      setLabel(null);
+      view.setParallel(null);
+    }
   });
 }
 

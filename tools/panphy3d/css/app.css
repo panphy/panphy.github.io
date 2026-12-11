@@ -448,11 +448,12 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .mate-card .pic-tiles { margin: 0 0 10px; }
 /* Spin: its label and picture over a slider and the typed angle, on one line. The picture plays
    while the row is pointed at or in use. */
-.mate-spin-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mate-spin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mate-spin-head label { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
-.mate-spin-art .pic-art { display: block; width: 72px; height: 48px; }
-.mate-spin .field-row { gap: 10px; }
-.mate-spin .num { flex: 0 0 96px; }
+.mate-spin-art { padding: 6px 8px 2px; }
+.mate-spin-art .pic-art { display: block; width: 60px; height: 42px; }
+.mate-spin .field-row { gap: 16px; padding-bottom: 4px; }
+.mate-spin .num { flex: 0 0 92px; }
 .spin-slider { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--accent); }
 .mate-spin:is(:hover, :focus-within) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
 .mate-spin:is(:hover, :focus-within) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
