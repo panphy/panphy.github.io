@@ -6,18 +6,19 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261210zh';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261210zh';
-import { createKernelClient } from './kernel.js?v=20261210zh';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261210zh';
-import * as G from './geom.js?v=20261210zh';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261210zh';
-import * as O from './objects.js?v=20261210zh';
-import { svgShape } from './svg.js?v=20261210zh';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261210zh';
-import { createNumpad } from './numpad.js?v=20261210zh';
-import { createTips } from './tips.js?v=20261210zh';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261210zh';
+import { createView } from './view.js?v=20261211a';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211a';
+import { createKernelClient } from './kernel.js?v=20261211a';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211a';
+import * as G from './geom.js?v=20261211a';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211a';
+import * as O from './objects.js?v=20261211a';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211a';
+import { svgShape } from './svg.js?v=20261211a';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211a';
+import { createNumpad } from './numpad.js?v=20261211a';
+import { createTips } from './tips.js?v=20261211a';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211a';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -97,7 +98,7 @@ const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
 const DRAW_TOOLS = DRAWS.map(([kind]) => kind);
 const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
 const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
-const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft' }; // solids that keep the drawings they were made from
+const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
 // The wires a spring can be picked in, as [shape, name, tip]. The kernel still makes coils of the
@@ -179,7 +180,8 @@ const MESSAGES = {
   BAD_STL: 'That file could not be read as an STL file.',
   STL_TOO_BIG: `That STL has more than ${STL_LIMIT.toLocaleString('en-US')} triangles, which is too many to make solid here. Reduce its triangles in a mesh editor first.`,
   OPEN_STL: 'That STL is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.',
-  ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.'
+  ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.',
+  ...SWEEP_MESSAGES
 };
 
 // Common print beds, width by depth in millimeters, with printers that have them.
@@ -1983,8 +1985,8 @@ function setPrim(id, name, value, edge = null) {
       const make = (q) => op('prim', { kind: b.prim.kind, p: q, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
       mesh = await (b.prim.kind === 'text' ? textOp(p, make) : make(p));
     } catch (error) {
-      if (b.prim.kind === 'loft') {
-        toast((error.message !== 'FAILED' && MESSAGES[error.message]) || 'This loft cannot be made that size.');
+      if (b.prim.kind === 'loft' || b.prim.kind === 'sweep') {
+        toast((error.message !== 'FAILED' && MESSAGES[error.message]) || `This ${b.prim.kind} cannot be made that size.`);
         return renderInspector();
       }
       if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
@@ -1995,7 +1997,15 @@ function setPrim(id, name, value, edge = null) {
           : 'That angle cannot be made from this outline.');
       return renderInspector();
     }
-    setDoc(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p } }), id, meshOf(b), mesh));
+    // A sweep is made about its path, so one resting on the bed is set down on it again when its
+    // section grows or shrinks.
+    let { m } = b.prim;
+    if (b.prim.kind === 'sweep' && Math.abs(meshOf(b).bbox[2]) < 1e-6 && Math.abs(mesh.bbox[2]) > 1e-6) {
+      const down = translation(0, 0, -mesh.bbox[2]);
+      mesh = await placed(mesh.key, down);
+      m = down.multiply(new THREE.Matrix4().fromArray(m)).toArray();
+    }
+    setDoc(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m } }), id, meshOf(b), mesh));
   });
 }
 
@@ -2129,6 +2139,27 @@ function loftSketches() {
     const top = shift[0] || shift[1] ? G.movedProfile(b.profile, shift) : b.profile;
     await madeFrom('loft', { a: drawnPart(a), b: drawnPart(b, top), h: loftHeight }, a, [a.id, b.id]);
     return undefined;
+  });
+}
+
+// The Inspector's Sweep cards and fields (js/sweep-path.js), given what they need of the app.
+const sweepTool = createSweep({
+  h, card, segmented, numField, readings, icon, sketchOf, setPrim,
+  drawName: (profile) => drawName(profile),
+  sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
+  selectSketches: (ids) => select(sketchSel(ids)),
+  syncFields: () => { for (const sync of syncs) sync(); }
+});
+
+// Sweep: a round or square section, or the second of two drawings, carried along the outline of
+// the first, which the solid takes the place of (see js/sweep-path.js).
+function sweepSketches(pathId, sectionId, choice) {
+  return run(async () => {
+    endLive();
+    const [path, section] = [sketchOf(pathId), sectionId != null ? sketchOf(sectionId) : null];
+    if (!path || path.axis || (sectionId != null && (!section || section.axis))) return;
+    failText = 'A sweep could not be made along this drawing.';
+    await madeFrom('sweep', sweepOf(path, section, choice), path, section ? [pathId, sectionId] : [pathId]);
   });
 }
 
@@ -6468,6 +6499,8 @@ function bodyCards(id) {
     // Its height is kept until the solid is reshaped, as a revolve's angle is.
     size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
       get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }), ...scaleFields()]);
+  } else if (b.prim && b.prim.kind === 'sweep') {
+    size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
   } else if (b.prim) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
@@ -6776,8 +6809,11 @@ function inspectorCards() {
   if (s.type === 'sketches') {
     // In the order they were picked: the first is the one the others are merged into or cut from.
     const list = h('ol', { class: 'multi-list' }, ...s.ids.map((id) => h('li', {}, drawName(sketchOf(id).profile))));
+    const pair = s.ids.length === 2 && s.ids.every((id) => !sketchOf(id).axis);
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
-      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger')))];
+      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
+      // Two drawings: the second can be swept along the first.
+      ...(pair ? [sweepTool.pairCard(s.ids)] : [])];
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
@@ -6945,6 +6981,8 @@ function sketchCards(id) {
       }),
       h('div', {}, go)));
   }
+  // Last: its outline can be the path of a sweep, where it is one outline.
+  if (!['combo', 'text'].includes(kind) && !(kind === 'shape' && (first.profile.parts.length !== 1 || first.profile.parts[0].holes.length))) cards.push(sweepTool.pathCard(id));
   return cards;
 }
 
@@ -7383,6 +7421,8 @@ function cleanModel(data) {
     if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
       prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h }, m: b.prim.m };
     }
+    const swept = b.prim && b.prim.kind === 'sweep' && isPoint(b.prim.m, 16) && cleanSweep(b.prim.p, { cleanProfile, cleanWall, walled: WALLED });
+    if (swept) prim = { kind: 'sweep', p: swept, m: b.prim.m };
     const t = b.prim && b.prim.kind === 'text' && b.prim.p;
     if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
       && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {

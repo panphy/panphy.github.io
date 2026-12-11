@@ -2,7 +2,7 @@
 
 A beginner's 3D modeling app for 3D printing, in millimeters: add solids (springs, threaded rods and holes, and spur gears, racks and worms among them) and text (in fonts
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
-as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; push, pull and dome faces, round
+as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
 and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, then
@@ -55,6 +55,14 @@ Entry point: `tools/panphy3d.html`.
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
   A smooth outline lofted to one with corners is first split into one piece per corner
   (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
+- **Sweep carries a section along a drawing's outline** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`), as a
+  primitive of kind `sweep` that keeps its path, its section (`'round'`, `'square'` or a drawing) and whether the path is
+  open, so they can be changed until it is reshaped. It is offered in the Inspector, on a drawing's own Sweep card and on
+  that of two selected drawings (path, then section), not on the toolbar, which is full. OpenCascade's pipe shell is given
+  the plane's normal as its binormal, so the section never twists, and mitered corners. The kernel calls a sweep that
+  folds through itself valid, so a path whose curves bend more tightly than the section reaches inward is refused before
+  it is made (`bendOf`). The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its
+  section changes.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;
@@ -88,6 +96,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/sweep-path.js` | Sweep: the Inspector's cards for it and what it asks of the kernel (tested alone in `tests/sweep-path.test.mjs`) |
 | `js/objects.js` | Hiding, locking and grouping objects, as changes to a document (tested alone in `tests/objects.test.mjs`) |
 | `js/svg.js` | Reads the outlines of an SVG file as one drawing |
 | `fonts/` | The built-in text fonts (OFL): Figtree 800, IBM Plex Mono 600, Manrope 800, Unbounded 700, and Noto Sans HK 700 for Chinese |
