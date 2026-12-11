@@ -4,7 +4,7 @@ A beginner's 3D modeling app for 3D printing, in millimeters: add solids (spring
 people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn a section at a time: curves, or lines and arcs where a stroke is held still) and pull it up, straight, tapered or twisted,
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
-two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw holes
+two, mirror, duplicate, align and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes
 and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
@@ -138,7 +138,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/app-live.js` | Live operations: pulling a face, rounding edges, pulling a drawing |
 | `js/app-commands.js` | The commands that add, move, size, copy, combine and remove |
 | `js/app-hollow.js` | The second kernel: Hollow's checks, and combining on it |
-| `js/app-import.js` | Cut in two, screw holes, importing, Repeat, print checks, the bed |
+| `js/app-import.js` | Cut in two, screw and threaded holes, importing, Repeat, print checks, the bed |
 | `js/app-tools.js` | Choosing a tool, the Revolve board, and what a tap selects |
 | `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
 | `js/app-gestures.js` | Pointer gestures and hovering |

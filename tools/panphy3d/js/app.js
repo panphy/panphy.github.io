@@ -18,7 +18,7 @@
      app-live.js        live operations: pulling a face, rounding edges, pulling a drawing
      app-commands.js    the commands that add, move, size, copy, combine and remove
      app-hollow.js      the second kernel: Hollow's checks, and combining on it
-     app-import.js      cut in two, screw holes, importing, Repeat, print checks, the bed
+     app-import.js      cut in two, screw and threaded holes, importing, Repeat, print checks, the bed
      app-tools.js       choosing a tool, the Revolve board, and what a tap selects
      app-draw.js        drawing flat shapes, and outlines a section at a time
      app-gestures.js    pointer gestures and hovering
@@ -40,5 +40,5 @@ if (PHONE.matches) {
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261211t').then(({ start }) => start());
+  import('./app-wiring.js?v=20261211u').then(({ start }) => start());
 }

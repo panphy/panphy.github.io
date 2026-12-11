@@ -901,6 +901,20 @@ kernelTest('merging, cutting and intersecting run the kernel once, with the resu
   assert.equal(engine.makeBaseBox(20, 20, 20).fuse(engine.makeBaseBox(20, 20, 20).translate([20, 0, 0])).faces.length, 6);
 });
 
+kernelTest('a threaded hole goes through a face, the thread of the Threaded hole of the same sizes', async () => {
+  const thread = { thread: 10, wire: 1.5, pitch: 1.75, clear: 0.2 };
+  // A Threaded hole 15 tall: what its thread takes out of a round block.
+  // The display mesh's volume is near enough on these spline faces; the kernel's own is exact.
+  const exact = async (made) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [made.key] }))[0]));
+  const nut = await run('prim', { kind: 'tapped', p: { dia: 30, h: 15, ...thread }, steps: [] });
+  const taken = Math.PI * 15 * 15 * 15 - (await exact(nut));
+  const block = () => run('prim', { kind: 'box', p: { w: 30, d: 30, h: 15 }, steps: [] });
+  const down = await run('threadHole', { key: (await block()).key, plane: { o: [0, 0, 15], x: [1, 0, 0], n: [0, 0, 1] }, at: [0, 0], ...thread, depth: 16 });
+  close(30 * 30 * 15 - (await exact(down)), taken, 1e-3);
+  const across = await run('threadHole', { key: (await block()).key, plane: { o: [15, 0, 7.5], x: [0, 1, 0], n: [1, 0, 0] }, at: [0, 0], ...thread, depth: 31 });
+  close(30 * 30 * 15 - (await exact(across)), taken * 2, 1e-3);
+});
+
 kernelTest('several objects merge or cut in one go, and are refused where none meet', async () => {
   const box = (x, y = 0) => run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [{ t: [x, y, 0] }] });
   const [a, b, c] = [await box(0), await box(10), await box(20)];
