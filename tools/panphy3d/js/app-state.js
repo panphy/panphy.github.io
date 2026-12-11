@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211zb';
-import { createHandles } from './handles.js?v=20261211zb';
-import { createKernelClient } from './kernel.js?v=20261211zb';
-import { STL_LIMIT } from './kernel-core.js?v=20261211zb';
-import * as G from './geom.js?v=20261211zb';
-import * as O from './objects.js?v=20261211zb';
-import * as U from './units.js?v=20261211zb';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211zb';
-import { failText } from './app-kernel.js?v=20261211zb';
-import { numpad } from './app-values.js?v=20261211zb';
+import { createView } from './view.js?v=20261211zc';
+import { createHandles } from './handles.js?v=20261211zc';
+import { createKernelClient } from './kernel.js?v=20261211zc';
+import { STL_LIMIT } from './kernel-core.js?v=20261211zc';
+import * as G from './geom.js?v=20261211zc';
+import * as O from './objects.js?v=20261211zc';
+import * as U from './units.js?v=20261211zc';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211zc';
+import { failText } from './app-kernel.js?v=20261211zc';
+import { numpad } from './app-values.js?v=20261211zc';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -200,7 +200,8 @@ export const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | ruler
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler
+  mate: null, // Face to face, while its faces are tapped and while what it placed can be adjusted (see mateTap)
   ruler: null, // the measurement being made with the Ruler: { a, b, size, from } (see rulerTap)
   rulers: [], // the measurements made, which stay until deleted: { id, a, b, size?, angle? } (size: see keepSize; angle: see angleOf)
   rulerSel: null, // the id of the measurement selected

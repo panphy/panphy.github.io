@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211zb';
+import './app-live.js?v=20261211zc';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zb';
-import * as G from './geom.js?v=20261211zb';
-import * as O from './objects.js?v=20261211zb';
-import * as U from './units.js?v=20261211zb';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211zb';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zc';
+import * as G from './geom.js?v=20261211zc';
+import * as O from './objects.js?v=20261211zc';
+import * as U from './units.js?v=20261211zc';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211zc';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211zb';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zb';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zb';
-import { updateHandles } from './app-knobs.js?v=20261211zb';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zb';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zb';
-import { endLive } from './app-live.js?v=20261211zb';
-import { combined } from './app-hollow.js?v=20261211zb';
-import { addFaceText } from './app-import.js?v=20261211zb';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zb';
-import { hover, hoverPos } from './app-gestures.js?v=20261211zb';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zb';
+} from './app-state.js?v=20261211zc';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zc';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zc';
+import { updateHandles } from './app-knobs.js?v=20261211zc';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zc';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zc';
+import { endLive } from './app-live.js?v=20261211zc';
+import { combined } from './app-hollow.js?v=20261211zc';
+import { addFaceText } from './app-import.js?v=20261211zc';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zc';
+import { hover, hoverPos } from './app-gestures.js?v=20261211zc';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zc';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211zb';
+} from './app-panels.js?v=20261211zc';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211zb';
+} from './app-inspector.js?v=20261211zc';
 
 // ---------- Commands ----------
 
@@ -163,6 +163,112 @@ export function transformEach(ids, matrixFor) {
   }).finally(() => {
     endPreview();
     if (hoverPos) hover(hoverPos);
+  });
+}
+
+// ---------- Face to face ----------
+
+// state.mate, while the Face to face tool (pick-mate) is on: {} until the face to move is tapped,
+// then { from: { id, ids, key, face, n } } (ids: the object and its group, which move together).
+// Once the second face is tapped: { from, to, ids, base, opts, doc }, where base is the document
+// before the move and doc the one the move made. Every change of the options is made again from
+// base, so nothing drifts and no change counts twice; the Inspector offers them while the
+// document is still doc and the objects are still selected (mateShown).
+export const MATE_START = { angle: 'facing', gap: 0, center: true, spin: 0 };
+export function faceToFaceTool() {
+  endLive();
+  const on = state.tool === 'pick-mate';
+  setTool(on ? 'select' : 'pick-mate');
+  state.mate = on ? null : {};
+  refresh();
+}
+export function mateShown() {
+  const m = state.mate;
+  const s = state.sel;
+  if (!m || !m.doc || m.placing) return null;
+  if (m.doc === state.doc && s.type === 'bodies' && s.ids.length === m.ids.length && s.ids.every((id) => m.ids.includes(id))) return m;
+  state.mate = null;
+  return null;
+}
+
+// A tap with Face to face on: hit is what view.pick found there.
+export function mateTap(hit) {
+  const mate = state.mate || (state.mate = {});
+  const b = hit && body(hit.id);
+  if (!b) {
+    // A tap beside the model puts the tool away.
+    state.mate = null;
+    setTool('select');
+    return void refresh();
+  }
+  if (b.mesh) return void toast(`${b.name} is an imported mesh, which has no flat faces to choose. Tap a face of another object.`);
+  if (!hit.planar) return void toast('Tap a flat face.');
+  const rough = hit.normal.toArray();
+  if (!mate.from) {
+    if (b.locked) return void toast(`${b.name} is locked. Unlock it in the Objects list to move it.`);
+    const ids = O.matesOf(state.doc, b.id).filter((id) => O.isFree(body(id)));
+    if (ids.some((id) => body(id).mesh)) return void toast(`${b.name} is grouped with an imported mesh, which cannot be turned this way.`);
+    mate.from = { id: b.id, ids, key: b.key, face: hit.face, n: rough };
+    state.sel = { type: 'bodies', ids };
+    return void refresh();
+  }
+  if (mate.from.ids.includes(b.id)) return void toast('Tap a face of another object.');
+  state.mate = { from: mate.from, to: { id: b.id, key: b.key, face: hit.face, n: rough }, ids: mate.from.ids, base: state.doc, opts: { ...MATE_START } };
+  setTool('select', false);
+  return void placeMate();
+}
+
+// Changes an option of the placed move (angle, gap, center or spin) and makes it again.
+export function setMate(patch) {
+  const m = mateShown();
+  if (!m) return undefined;
+  m.opts = { ...m.opts, ...patch };
+  return placeMate();
+}
+
+// Turns and moves the objects of state.mate from where they were (in base) by the options.
+function placeMate() {
+  const m = state.mate;
+  return run(async () => {
+    endLive();
+    if (state.mate !== m) return;
+    setFailText('Those faces could not be brought together.');
+    if (!m.exact) {
+      // Exact numbers from the kernel; the display mesh finds the low points of curves.
+      const [from, to, ...rest] = await Promise.all([
+        kernel.call('faceFrame', { key: m.from.key, face: m.from.face, n: m.from.n }),
+        kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n }),
+        ...m.ids.filter((id) => id !== m.from.id).map((id) => kernel.call('faceFrame', { key: bodyIn(m.base, id).key }))
+      ]);
+      if (!from || !to) throw new Error('FAILED');
+      const meshes = m.ids.map((id) => meshOf(bodyIn(m.base, id)).positions);
+      const mesh = new Float32Array(meshes.reduce((sum, list) => sum + list.length, 0));
+      meshes.reduce((at, list) => (mesh.set(list, at), at + list.length), 0);
+      m.exact = { from, to, pts: [...from.pts, ...rest.flatMap((one) => one.pts)], mesh };
+    }
+    const { from, to, pts, mesh } = m.exact;
+    const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ from, to, pts, mesh, ...m.opts }));
+    let doc = m.base;
+    for (const id of m.ids) {
+      const b = bodyIn(m.base, id);
+      const made = stepsFromMatrix(matrix).length ? await placed(b.key, matrix) : { key: b.key };
+      doc = withBody(doc, id, { key: made.key, prim: movedPrim(b, matrix) });
+      doc = withHosted(doc, id, (k) => ({ ...k, plane: movedPlane(k.plane, matrix) }));
+    }
+    if (state.mate !== m) return;
+    state.sel = { type: 'bodies', ids: m.ids };
+    m.placing = true;
+    try {
+      setDoc(doc);
+    } finally {
+      m.placing = false;
+    }
+    m.doc = state.doc;
+    renderInspector();
+    // On a tablet the Inspector slides over the model; it comes out for the first placing, as
+    // that is where the placing is adjusted.
+    if (!m.shown && matchMedia(INSPECTOR_OVER).matches && !document.body.classList.contains('show-inspector')) $('btn-show-inspector').click();
+    m.shown = true;
   });
 }
 

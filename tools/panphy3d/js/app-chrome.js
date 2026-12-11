@@ -1,25 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211zb';
+import './app-inspector.js?v=20261211zc';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211zb';
-import * as O from './objects.js?v=20261211zb';
-import { shapeArt } from './icons.js?v=20261211zb';
+import * as G from './geom.js?v=20261211zc';
+import * as O from './objects.js?v=20261211zc';
+import { shapeArt } from './icons.js?v=20261211zc';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, state, stored, view
-} from './app-state.js?v=20261211zb';
-import { refresh } from './app-document.js?v=20261211zb';
-import { activeSketch } from './app-knobs.js?v=20261211zb';
-import { endLive } from './app-live.js?v=20261211zb';
-import { addSolid } from './app-commands.js?v=20261211zb';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211zb';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211zb';
-import { cursor } from './app-gestures.js?v=20261211zb';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211zb';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211zb';
-import { isBlank } from './app-files.js?v=20261211zb';
+} from './app-state.js?v=20261211zc';
+import { refresh } from './app-document.js?v=20261211zc';
+import { activeSketch } from './app-knobs.js?v=20261211zc';
+import { endLive } from './app-live.js?v=20261211zc';
+import { addSolid } from './app-commands.js?v=20261211zc';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211zc';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211zc';
+import { cursor } from './app-gestures.js?v=20261211zc';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211zc';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211zc';
+import { isBlank } from './app-files.js?v=20261211zc';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -66,6 +66,7 @@ function toolHint() {
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'pick-offset': return 'Tap the flat face to offset';
     case 'pick-dome': return 'Tap the flat face to dome';
+    case 'pick-mate': return state.mate && state.mate.from ? 'Tap the face to meet' : 'Tap the face to move';
     case 'ruler':
       if (state.ruler && !state.ruler.b) return state.ruler.size && state.ruler.size.center ? 'Tap it again to keep its size' : 'Tap the second point';
       return 'Tap two points to measure';
@@ -108,7 +109,9 @@ export function updateChrome() {
   $('btn-mirror').disabled = !(ids.length || selectedSketches().length) || Boolean(state.sweepBoard);
   $('btn-turn').disabled = !ids.length;
   $('btn-repeat').disabled = ids.length !== 1;
-  $('btn-align').disabled = ids.length < 2;
+  // Align lines up two objects or more; its Face to face needs two solids in the model, selected or not.
+  $('btn-align').disabled = ids.length < 2 && state.doc.bodies.filter((b) => O.isFree(b) && !b.mesh).length < 2 && state.tool !== 'pick-mate';
+  $('btn-align').setAttribute('aria-pressed', String(state.tool === 'pick-mate'));
   $('btn-hollow').disabled = !canHollow();
   $('btn-offset').disabled = !canOffset();
   $('btn-dome').disabled = !canDome();
@@ -139,7 +142,7 @@ export function updateChrome() {
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
-  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
+  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-mate' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 

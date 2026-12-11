@@ -1,33 +1,35 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261211zb';
+import './app-import.js?v=20261211zc';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211zb';
-import * as O from './objects.js?v=20261211zb';
+import * as G from './geom.js?v=20261211zc';
+import * as O from './objects.js?v=20261211zc';
 import {
   NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261211zb';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261211zb';
-import { updateHandles } from './app-knobs.js?v=20261211zb';
-import { partAt } from './app-values.js?v=20261211zb';
-import { endLive } from './app-live.js?v=20261211zb';
-import { landingSpot } from './app-commands.js?v=20261211zb';
-import { MESH_TEXT } from './app-import.js?v=20261211zb';
-import { polyTap, showUpright } from './app-draw.js?v=20261211zb';
-import { setHoverKey } from './app-gestures.js?v=20261211zb';
+} from './app-state.js?v=20261211zc';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261211zc';
+import { updateHandles } from './app-knobs.js?v=20261211zc';
+import { partAt } from './app-values.js?v=20261211zc';
+import { endLive } from './app-live.js?v=20261211zc';
+import { landingSpot, mateTap } from './app-commands.js?v=20261211zc';
+import { MESH_TEXT } from './app-import.js?v=20261211zc';
+import { polyTap, showUpright } from './app-draw.js?v=20261211zc';
+import { setHoverKey } from './app-gestures.js?v=20261211zc';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261211zb';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261211zb';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211zb';
-import { updateChrome } from './app-chrome.js?v=20261211zb';
-import { closeMenus } from './app-wiring.js?v=20261211zb';
+} from './app-ruler.js?v=20261211zc';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211zc';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211zc';
+import { updateChrome } from './app-chrome.js?v=20261211zc';
+import { closeMenus } from './app-wiring.js?v=20261211zc';
 
 // ---------- Tools ----------
 
 export function setTool(tool, redraw = true) {
   state.tool = tool;
+  // Face to face put away before its second face was tapped.
+  if (tool !== 'pick-mate' && state.mate && !state.mate.base) state.mate = null;
   if (tool !== 'ruler' && state.ruler) clearRuler();
   if (tool !== 'select' && tool !== 'ruler') state.rulerSel = null;
   if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
@@ -221,6 +223,7 @@ export function tap(pos, touch, shift, finger = false) {
     }
   }
   if (state.tool === 'ruler') return finger ? undefined : rulerTap(pos, touch);
+  if (state.tool === 'pick-mate') return void mateTap(view.pick(pos.x, pos.y));
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();
     const hit = view.pick(pos.x, pos.y);
