@@ -1673,11 +1673,10 @@ const tidyTurn = (m) => m.map((row) => row.map((v) => {
 // face's normal until its edges are square with the other face's. As a 4 × 4 matrix, 16 numbers
 // in columns, as THREE's Matrix4 holds them.
 // gap: how far off the other face it stays. center: true lines up the face's middle with the
-//   other's, false moves it only along the other's normal. spin: quarter turns about the other
-//   face's normal, counterclockwise seen from outside, after the edges are square.
+//   other's, false moves it only along the other's normal. spin: degrees about the other face's
+//   normal, counterclockwise seen from outside, after the edges are square.
 export function faceToFace({ from, to, gap = 0, center = true, spin = 0 }) {
   const n1 = unit(from.n), nT = unit(to.n);
-  const quarter = ((Math.round(spin) % 4) + 4) % 4;
   const first = arc(n1, mul(nT, -1), across(nT));
   // How far the object turns about the normal so its face's edge lies along the other face's
   // longest edge or square to it, whichever is nearest.
@@ -1691,7 +1690,7 @@ export function faceToFace({ from, to, gap = 0, center = true, spin = 0 }) {
     lineUp = phi - (Math.PI / 2) * Math.round(phi / (Math.PI / 2));
     if (Math.abs(lineUp) < 1e-12) lineUp = 0;
   }
-  const r = tidyTurn(times(turnMatrix(nT, lineUp + (quarter * Math.PI) / 2), first));
+  const r = tidyTurn(times(turnMatrix(nT, lineUp + (spin * Math.PI) / 180), first));
   const c1 = from.c;
   const toMiddle = sub(to.c, c1);
   const slide = center ? sub(toMiddle, mul(nT, dot(toMiddle, nT))) : [0, 0, 0];

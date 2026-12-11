@@ -344,19 +344,28 @@ function mateArt(kind) {
         arrow([x0 + T + 0.2, y0, top + L + lift - 0.1], [x0 + T + 0.2, y0, top + L - 0.05], [1, 0, 0]))
     });
   }
-  // Spin: the bar standing in the middle, turned a quarter about the top, a curved arrow round it.
+  // Spin: the bar standing in the middle, turned part way about the top, under an arc with a head
+  // at each end: it turns either way, up to a quarter turn.
+  const turnedBar = (deg) => {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [[-T / 2, -W / 2], [T / 2, -W / 2], [T / 2, W / 2], [-T / 2, W / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
+  };
   const ring = [];
-  const R = 0.72, z = top + L + 0.12;
-  for (let k = 0; k <= 24; k++) {
-    const t = (-40 + (k / 24) * 200) * (Math.PI / 180);
+  const R = 0.78, z = top + L + 0.12;
+  for (let k = 0; k <= 30; k++) {
+    const t = (-110 + (k / 30) * 180) * (Math.PI / 180);
     ring.push([cx + R * Math.cos(t), cy + R * Math.sin(t), z]);
   }
-  const [p, q] = [ring[ring.length - 2], ring[ring.length - 1]];
-  const tip = q.map((v, k) => v + (q[k] - p[k]) * 2.2);
+  const head = (p, q, deg) => {
+    const tip = q.map((v, k) => v + (q[k] - p[k]) * 2.2);
+    const out = (deg * Math.PI) / 180;
+    return arrow(p, tip, [Math.cos(out), Math.sin(out), 0]);
+  };
   return picture([block,
-    cuboid(cx - T / 2, cx + T / 2, cy - W / 2, cy + W / 2, top, top + L, 'a', { cls: 'm-before', style: '' }),
-    cuboid(cx - W / 2, cx + W / 2, cy - T / 2, cy + T / 2, top, top + L, 'a', after)], {
-    over: ({ line, poly }) => line(ring, 'a3-move') + arrow(p, tip, [Math.cos(160 * Math.PI / 180), Math.sin(160 * Math.PI / 180), 0])({ line: () => '', poly })
+    prism(turnedBar(0), 'z', top, top + L, 'a', { cls: 'm-before', style: '' }),
+    prism(turnedBar(35), 'z', top, top + L, 'a', after)], {
+    over: ({ line, poly }) => line(ring.slice(1, -1), 'a3-move')
+      + head(ring[2], ring[1], -110)({ line: () => '', poly }) + head(ring[ring.length - 3], ring[ring.length - 2], 70)({ line: () => '', poly })
   });
 }
 

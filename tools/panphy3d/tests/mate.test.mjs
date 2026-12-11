@@ -28,14 +28,20 @@ test('a gap lifts it off the face, and where-it-is moves it only along the norma
   near(apply(faceToFace({ from, to, center: false }), from.c), [70, 0, 12]);
 });
 
-test('spin turns a quarter at a time about the other face, and four come back round', () => {
+test('spin turns it by degrees about the other face, keeping the faces where they meet', () => {
   const none = faceToFace({ from, to });
-  const one = faceToFace({ from, to, spin: 1 });
-  // A quarter turn counterclockwise about +z after the unspun move: (x, y, z) → (−y, x, z).
-  const quarter = ([x, y, z]) => [-y, x, z];
-  for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) near(turn(one, v), quarter(turn(none, v)));
-  near(apply(one, from.c), to.c);
-  near(faceToFace({ from, to, spin: 4 }), none);
+  // A turn counterclockwise about +z after the unspun move.
+  const about = (deg) => ([x, y, z]) => {
+    const a = (deg * Math.PI) / 180;
+    return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+  };
+  for (const deg of [90, 30, -45]) {
+    const m = faceToFace({ from, to, spin: deg });
+    for (const v of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) near(turn(m, v), about(deg)(turn(none, v)));
+    near(apply(m, from.c), to.c);
+  }
+  // A quarter turn is still exact.
+  for (const v of faceToFace({ from, to, spin: 90 }).slice(0, 12)) assert.ok([-1, 0, 1].includes(v), `${v} is not exact`);
 });
 
 test('faces already facing each other are not turned', () => {

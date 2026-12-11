@@ -446,6 +446,17 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 .align-btn.align-mate { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 52px; margin-top: 4px; font-size: 0.78rem; }
 .align-mate[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
 .mate-card .pic-tiles { margin: 0 0 10px; }
+/* Spin: its label and picture over a slider and the typed angle, on one line. The picture plays
+   while the row is pointed at or in use. */
+.mate-spin-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mate-spin-head label { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+.mate-spin-art .pic-art { display: block; width: 72px; height: 48px; }
+.mate-spin .field-row { gap: 10px; }
+.mate-spin .num { flex: 0 0 96px; }
+.spin-slider { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--accent); }
+.mate-spin:is(:hover, :focus-within) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
+.mate-spin:is(:hover, :focus-within) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
+@media (prefers-reduced-motion: reduce) { .mate-spin .pic-art * { animation: none !important; } }
 /* Picture tiles in the Mirror, Repeat, Round edges and Cut panels. The picked tile, or one under the
    pointer or focused, plays its motion: a copy flips or slides out, an edge rounds off, pieces part. */
 .pic-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin: 4px 0; }

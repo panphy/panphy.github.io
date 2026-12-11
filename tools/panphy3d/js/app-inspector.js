@@ -690,20 +690,31 @@ function boardCard(top = false) {
 
 // Face to face, just placed: how the faces meet, offered until anything else changes. Each
 // choice is a picture of a bar, its face in orange, set on a block that way; the picture plays
-// when the tile is picked, pointed at or focused.
+// when the tile is picked, pointed at or focused. Spin is typed, or dragged on its slider, which
+// places the object again when it is let go.
+const SPIN_MAX = 90; // degrees either way
 function mateCard() {
   const opts = () => (state.mate ? state.mate.opts : {});
   const labeled = (text, control) => h('div', { class: 'field' }, h('span', { class: 'field-stack-label' }, text), control);
-  const spin = h('button', { type: 'button', class: 'pic-tile', title: 'A quarter turn about the other face, keeping the faces where they meet',
-    html: `${picArt('mateSpin')}<span>Spin 90°</span>` });
-  spin.addEventListener('click', () => setMate({ spin: ((opts().spin || 0) + 1) % 4 }));
+  const spin = numField({ label: 'Spin', unit: '°', digits: 1, min: -SPIN_MAX, max: SPIN_MAX, title: 'Turns the object about the other face, keeping the faces where they meet; negative turns it clockwise',
+    get: () => opts().spin || 0, set: (value) => setMate({ spin: value }) });
+  const row = spin.querySelector('.field-row');
+  const typed = row.querySelector('input');
+  const slider = h('input', { type: 'range', class: 'spin-slider', min: String(-SPIN_MAX), max: String(SPIN_MAX), step: '1', 'aria-label': 'Spin', title: 'Spin' });
+  slider.addEventListener('input', () => { typed.value = G.fmt(Number(slider.value), 1); });
+  slider.addEventListener('change', () => setMate({ spin: Number(slider.value) }));
+  syncs.push(() => { if (document.activeElement !== slider) slider.value = String(opts().spin || 0); });
+  slider.value = String(opts().spin || 0);
+  spin.classList.add('mate-spin');
+  spin.prepend(h('div', { class: 'mate-spin-head' }, row.querySelector('label'), h('span', { class: 'mate-spin-art', html: picArt('mateSpin') })));
+  row.insertBefore(slider, row.querySelector('.num'));
   return h('section', { class: 'icard icard-top mate-card' }, h('h3', { class: 'icard-label' }, 'Face to face'),
     labeled('Center', pictureChoice([
       [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s', 'mateLined'],
       [false, 'Where it is', 'Moved only straight toward the other face', 'mateKept']
     ], () => opts().center, (center) => setMate({ center }))),
     numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (gap) => setMate({ gap }) }),
-    h('div', { class: 'pic-tiles mate-spin', style: '--n:1' }, spin));
+    spin);
 }
 
 function inspectorCards() {

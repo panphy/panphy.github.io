@@ -228,7 +228,7 @@ export function mateTap(hit) {
   return void placeMate();
 }
 
-// Changes an option of the placed move (gap, center or spin) and makes it again.
+// Changes an option of the placed move (gap, center or spin, in degrees) and makes it again.
 export function setMate(patch) {
   const m = mateShown();
   if (!m) return undefined;
