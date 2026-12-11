@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211j';
-import { createHandles } from './handles.js?v=20261211j';
-import { createKernelClient } from './kernel.js?v=20261211j';
-import { STL_LIMIT } from './kernel-core.js?v=20261211j';
-import * as G from './geom.js?v=20261211j';
-import * as O from './objects.js?v=20261211j';
-import * as U from './units.js?v=20261211j';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211j';
-import { failText } from './app-kernel.js?v=20261211j';
-import { numpad } from './app-values.js?v=20261211j';
+import { createView } from './view.js?v=20261211k';
+import { createHandles } from './handles.js?v=20261211k';
+import { createKernelClient } from './kernel.js?v=20261211k';
+import { STL_LIMIT } from './kernel-core.js?v=20261211k';
+import * as G from './geom.js?v=20261211k';
+import * as O from './objects.js?v=20261211k';
+import * as U from './units.js?v=20261211k';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211k';
+import { failText } from './app-kernel.js?v=20261211k';
+import { numpad } from './app-values.js?v=20261211k';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -21,7 +21,7 @@ export const PALETTE = ['#5B8DEF', '#4DB6AC', '#E57373', '#9575CD', '#E0B84C', '
 // Top diameter: a pyramid is a prism with a top of 0.
 export const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['prism', 'Prism'], ['pyramid', 'Pyramid'], ['torus', 'Torus'],
   ['text', 'Text'], ['parts', 'Parts']];
-export const FAMILY_STARTS = ['revolve', 'text', 'parts']; // a small gap above each
+export const FAMILY_STARTS = ['text', 'parts']; // a small gap above each
 // The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle, and
 // a threaded hole a block that the same rod screws into; gears, racks and worms of one module mesh.
 export const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['tapped', 'Threaded hole'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
@@ -74,11 +74,13 @@ export function shapeOf({ kind, p }) {
 export const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 export const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 export const TEXT_MAX = 40;
-// Line comes first: it draws a path to sweep along, where the others draw areas.
-const DRAWS = [['line', 'Line'], ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
-// Revolve ends the Draw list in a color of its own: it is drawn on its board, but makes a solid.
-export const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
-export const DRAW_TOOLS = DRAWS.map(([kind]) => kind);
+const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
+export const DRAW_LIST = DRAWS;
+// The Make list, in a color of its own: what is drawn with these makes a solid at once. Sweep
+// draws a line (the tool `line`) and carries a section along it; Revolve draws half an outline
+// on its board and turns it round the axis.
+export const MAKE_LIST = [['line', 'Sweep'], ['revolve', 'Revolve']];
+export const DRAW_TOOLS = [...DRAWS.map(([kind]) => kind), 'line']; // tools that draw on the bed, a face or an upright board
 export const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
 export const DRAW_NAMES = { line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from

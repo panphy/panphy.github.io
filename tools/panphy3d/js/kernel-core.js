@@ -5,8 +5,8 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211j';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211j';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211k';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211k';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1016,34 +1016,81 @@ export function createKernel(r, { font } = {}) {
     if (bendOf(spine) < reach + 1e-6) throw new Error('TIGHT_SWEEP');
     const plane = { o: sub(sub(start, mul(out, (x0 + x1) / 2)), mul(HOME.n, (y0 + y1) / 2)), x: out, n: cross(out, HOME.n) };
     const [{ outer, holes }] = areasOf(shape.profile, plane, shape.wall);
-    let solid;
-    try {
-      solid = piped(spine, outer);
-    } catch (error) {
-      if (section !== 'round') throw error;
-      solid = beaded(spine, size / 2);
+    // The solid holds about the section's area along the path's length: less where its bends
+    // overlap, a little more at mitered corners. The kernel can hand back a valid solid that
+    // holds next to nothing, or one many times too big; those count as not made.
+    const wanted = (areaIn(flat[0].outer) - flat[0].holes.reduce((sum, hole) => sum + areaIn(hole), 0)) * r.measureLength(spine);
+    const good = (solid) => {
+      if (!solid || !isValid(solid)) return null;
+      const volume = r.measureVolume(solid);
+      return volume > 0.3 * wanted && volume < 2 * wanted ? solid : null;
+    };
+    const cornered = (mode) => {
+      let solid = piped(spine, outer, mode);
+      for (const hole of holes) {
+        const bore = solid && piped(spine, hole, mode);
+        solid = bore ? solid.cut(bore) : null;
+      }
+      return good(solid);
+    };
+    const mitered = () => cornered('BRepBuilderAPI_RightCorner');
+    // A round section, and a tube, can be made a side at a time where that fails too.
+    const radiusOf = (wire) => { const [[left], [right]] = wire.boundingBox.bounds; return (right - left) / 2; };
+    const balled = () => {
+      let solid = beaded(spine, radiusOf(flat[0].outer));
+      for (const hole of flat[0].holes) {
+        const bore = solid && beaded(spine, radiusOf(hole));
+        solid = bore ? solid.cut(bore) : null;
+      }
+      return good(solid);
+    };
+    const circular = shape.profile.kind === 'circle' && !shape.profile.ry;
+    const rounded = () => cornered('BRepBuilderAPI_RoundCorner') || (circular ? balled() : null);
+    // Corners are mitered, and rounded where the kernel cannot miter them. A corner sharper than
+    // SHARP would be mitered into a long spike, so there rounding is tried first.
+    const sharp = sharpest(spine) < SHARP;
+    const solid = sharp ? rounded() || mitered() : mitered() || rounded();
+    if (!solid) throw new Error(sharp ? 'SHARP_SWEEP' : 'FAILED');
+    return solid;
+  }
+
+  // The sharpest corner of a path: the least angle, in degrees, between two of its edges where
+  // they meet, 180 where they run on smoothly and for a path with no corner.
+  const SHARP = 55;
+  function sharpest(spine) {
+    const ways = new Map(); // where edges end: the ways they leave from there
+    for (const edge of spine.edges) {
+      for (const [point, way] of [[tuple(edge.startPoint), unit(tuple(edge.tangentAt(0)))], [tuple(edge.endPoint), mul(unit(tuple(edge.tangentAt(1))), -1)]]) {
+        const name = point.map((v) => Math.round(v * 1e4)).join(',');
+        ways.set(name, [...(ways.get(name) || []), way]);
+      }
     }
-    for (const hole of holes) solid = solid.cut(piped(spine, hole));
-    return firm(solid);
+    let least = 180;
+    for (const [a, b] of ways.values()) if (b) least = Math.min(least, (Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * 180) / Math.PI);
+    return least;
   }
 
   // A round section along a path whose corners the kernel can make neither mitered nor rounded
   // (some closed paths that have arcs or curves between corners): a tube along each edge of the
   // path, and a ball on each corner where two of them meet, which is what rounded corners are.
+  // Null where a tube cannot be made.
   function beaded(spine, radius) {
     let solid = null;
     const ends = new Map(); // where edges end, and how many do there
     for (const edge of spine.edges) {
       const start = tuple(edge.startPoint);
       const ring = r.assembleWire([r.makeCircle(radius, start, unit(tuple(edge.tangentAt(0))))]);
-      const tube = piped(r.assembleWire([edge]), ring);
+      const tube = piped(r.assembleWire([edge]), ring, 'BRepBuilderAPI_RightCorner');
+      if (!tube) return null;
       solid = solid ? solid.fuse(tube) : tube;
       for (const point of [start, tuple(edge.endPoint)]) {
         const name = point.map((v) => Math.round(v * 1e4)).join(',');
         ends.set(name, { point, count: (ends.get(name) || { count: 0 }).count + 1 });
       }
     }
-    for (const { point, count } of ends.values()) if (count > 1) solid = solid.fuse(r.makeSphere(radius).translate(point));
+    // A ball of the tubes' own radius would touch them along a circle, which the kernel's fuse
+    // can lose everything over: one a hundredth larger crosses them cleanly.
+    for (const { point, count } of ends.values()) if (count > 1) solid = solid.fuse(r.makeSphere(radius * 1.01).translate(point));
     return solid;
   }
 
@@ -1109,32 +1156,27 @@ export function createKernel(r, { font } = {}) {
     return least;
   }
 
-  // A closed wire carried along a spine in the plane z = 0, as a solid. Corners are mitered. Where
-  // the kernel cannot miter one (a round section where an arc ends in a corner), they are rounded.
-  function piped(spine, wire) {
+  // A closed wire carried along a spine in the plane z = 0, as a solid, or null where the kernel
+  // makes none. mode: how corners of the spine are made, mitered (RightCorner) or rounded.
+  function piped(spine, wire, mode) {
     const oc = r.getOC();
-    const corners = (mode) => {
-      const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
-      const up = new oc.gp_Dir(0, 0, 1);
-      try {
-        builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode[mode]);
-        builder.SetMode(up); // the section keeps its own y along z all the way: no twisting
-        builder.Add(wire.wrapped, false, false);
-        builder.Build();
-        builder.MakeSolid();
-        const solid = r.cast(builder.Shape());
-        // One that comes back broken, inside out or flat counts as not made.
-        return solid instanceof r.Solid && isValid(solid) && r.measureVolume(solid) > TIGHT ? solid : null;
-      } catch (error) {
-        return null;
-      } finally {
-        builder.delete();
-        up.delete();
-      }
-    };
-    const solid = corners('BRepBuilderAPI_RightCorner') || corners('BRepBuilderAPI_RoundCorner');
-    if (!solid) throw new Error('FAILED');
-    return solid;
+    const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
+    const up = new oc.gp_Dir(0, 0, 1);
+    try {
+      builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode[mode]);
+      builder.SetMode(up); // the section keeps its own y along z all the way: no twisting
+      builder.Add(wire.wrapped, false, false);
+      builder.Build();
+      builder.MakeSolid();
+      const solid = r.cast(builder.Shape());
+      // One that comes back broken, inside out or flat counts as not made.
+      return solid instanceof r.Solid && isValid(solid) && r.measureVolume(solid) > TIGHT ? solid : null;
+    } catch (error) {
+      return null;
+    } finally {
+      builder.delete();
+      up.delete();
+    }
   }
 
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid

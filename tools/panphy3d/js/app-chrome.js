@@ -1,24 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211j';
+import './app-inspector.js?v=20261211k';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211j';
-import * as O from './objects.js?v=20261211j';
-import { shapeArt } from './icons.js?v=20261211j';
+import * as G from './geom.js?v=20261211k';
+import * as O from './objects.js?v=20261211k';
+import { shapeArt } from './icons.js?v=20261211k';
 import {
-  $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, NONE, PICK_TOOLS, SOLIDS, TOOL_TILES, body,
-  canvas, h, isLine, loftPair, meshOf, modelBox, selectedIds, selectedSketches, sketchOf, state, stored, view
-} from './app-state.js?v=20261211j';
-import { refresh } from './app-document.js?v=20261211j';
-import { activeSketch } from './app-knobs.js?v=20261211j';
-import { endLive } from './app-live.js?v=20261211j';
-import { addSolid } from './app-commands.js?v=20261211j';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211j';
-import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211j';
-import { cursor } from './app-gestures.js?v=20261211j';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211j';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211j';
-import { isBlank } from './app-files.js?v=20261211j';
+  $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
+  TOOL_TILES, body, canvas, h, isLine, loftPair, meshOf, modelBox, selectedIds, selectedSketches, sketchOf,
+  state, stored, view
+} from './app-state.js?v=20261211k';
+import { refresh } from './app-document.js?v=20261211k';
+import { activeSketch } from './app-knobs.js?v=20261211k';
+import { endLive } from './app-live.js?v=20261211k';
+import { addSolid } from './app-commands.js?v=20261211k';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211k';
+import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211k';
+import { cursor } from './app-gestures.js?v=20261211k';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211k';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211k';
+import { isBlank } from './app-files.js?v=20261211k';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -33,6 +34,7 @@ function hintText() {
 function toolHint() {
   const s = state.sel;
   switch (state.tool) {
+    case 'pick-section': return 'Tap the drawing to carry along the line';
     case 'line':
       if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
       return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';
@@ -125,7 +127,7 @@ export function updateChrome() {
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
-  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
+  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-section' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
@@ -156,12 +158,11 @@ export function scrollHints(list) {
 }
 
 export function buildShapes() {
-  const groups = [['Draw', DRAW_LIST, true], ['Solids', SOLIDS, false]];
-  $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
+  const groups = [['Draw', DRAW_LIST, ' part-draw'], ['Make', MAKE_LIST, ' part-make'], ['Solids', SOLIDS, '']];
+  $('shape-list').replaceChildren(...groups.map(([title, items, look]) => {
     const grid = h('div', { class: 'shape-grid' });
     for (const [kind, text] of items) {
       const starts = FAMILY_STARTS.includes(kind) ? ' family-start' : '';
-      const look = kind === 'revolve' ? ' part-make' : draws ? ' part-draw' : '';
       const tile = h('button', { type: 'button', class: `part${look}${starts}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
       if (TOOL_TILES.includes(kind)) {
         tile.dataset.draw = kind;

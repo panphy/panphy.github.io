@@ -1,27 +1,27 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261211j';
-import * as G from './geom.js?v=20261211j';
-import * as O from './objects.js?v=20261211j';
+import './app-import.js?v=20261211k';
+import * as G from './geom.js?v=20261211k';
+import * as O from './objects.js?v=20261211k';
 import {
-  NONE, TOOL_TILES, body, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel, state, toast,
-  view
-} from './app-state.js?v=20261211j';
-import { refresh, select } from './app-document.js?v=20261211j';
-import { updateHandles } from './app-knobs.js?v=20261211j';
-import { partAt } from './app-values.js?v=20261211j';
-import { endLive } from './app-live.js?v=20261211j';
-import { landingSpot } from './app-commands.js?v=20261211j';
-import { MESH_TEXT } from './app-import.js?v=20261211j';
-import { polyTap, showUpright } from './app-draw.js?v=20261211j';
-import { setHoverKey } from './app-gestures.js?v=20261211j';
+  NONE, TOOL_TILES, body, isLine, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel, state,
+  toast, view
+} from './app-state.js?v=20261211k';
+import { refresh, select } from './app-document.js?v=20261211k';
+import { updateHandles } from './app-knobs.js?v=20261211k';
+import { partAt } from './app-values.js?v=20261211k';
+import { endLive } from './app-live.js?v=20261211k';
+import { landingSpot, sectionFrom } from './app-commands.js?v=20261211k';
+import { MESH_TEXT } from './app-import.js?v=20261211k';
+import { polyTap, showUpright } from './app-draw.js?v=20261211k';
+import { setHoverKey } from './app-gestures.js?v=20261211k';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261211j';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261211j';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211j';
-import { updateChrome } from './app-chrome.js?v=20261211j';
-import { closeMenus } from './app-wiring.js?v=20261211j';
+} from './app-ruler.js?v=20261211k';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211k';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211k';
+import { updateChrome } from './app-chrome.js?v=20261211k';
+import { closeMenus } from './app-wiring.js?v=20261211k';
 
 // ---------- Tools ----------
 
@@ -98,6 +98,13 @@ export function setBoardShape(kind) {
   }
 }
 
+// The drawing under (x, y) that can be the section of a sweep: its id, or null.
+export function sectionAt(x, y, touch) {
+  const drawn = view.pickSketch(x, y, touch ? 16 : 8);
+  const k = drawn && sketchOf(drawn.id);
+  return k && !k.axis && !isLine(k) ? k.id : null;
+}
+
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
 export function targetAt(x, y, touch, additive) {
   const s = state.sel;
@@ -136,6 +143,14 @@ export function tap(pos, touch, shift, finger = false) {
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && TOOL_TILES.includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
+  // Custom, in a Sweep card: the drawing that is tapped is the section. Any other tap puts the
+  // tool away.
+  if (state.tool === 'pick-section') {
+    const id = sectionAt(pos.x, pos.y, touch);
+    setTool('select');
+    if (id != null) sectionFrom(id);
+    return undefined;
+  }
   // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
   const adding = state.tool === 'select' && (shift || state.multi);

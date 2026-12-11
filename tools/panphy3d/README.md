@@ -43,7 +43,7 @@ Entry point: `tools/panphy3d.html`.
 - **Freehand strokes** are tidied on the main thread (`tidyStroke` in `js/geom.js`) into evenly
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
-- **Outlines grow a section at a time** with the Line, Polygon, Freehand and Revolve tools (`state.poly`,
+- **Outlines grow a section at a time** with the Sweep, Polygon, Freehand and Revolve tools (`state.poly`,
   `addSection` and `strokeGesture` in `js/app-draw.js`): a tap is a corner, a stroke a curve, and a
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
@@ -65,15 +65,22 @@ Entry point: `tools/panphy3d.html`.
   A smooth outline lofted to one with corners is first split into one piece per corner
   (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
 - **Sweep carries a section along a line** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`). A line is a drawing of kind
-  `line`, `{ pts, runs, bulges, closed }`, made with the Line tool, which draws as Freehand does (`state.poly.line`,
+  `line`, `{ pts, runs, bulges, closed }`, made with the Sweep tool (the tool `line`), which draws as Freehand does (`state.poly.line`,
   `lineClose` in `js/app-draw.js`). It bounds no area, so it has no fill, is picked along its length (`pickLine` in
   `js/view.js`) and is never pulled, revolved, lofted or combined (`isLine` in `js/app-state.js`): a Sweep button beside it,
   and beside a line and a drawing selected together (`sweepPair`), is all it offers. The solid is a primitive of kind `sweep`
-  that keeps its path and its section (`'round'`, `'square'` or a drawing), so they can be changed until it is reshaped.
+  that keeps its path and its section, so they can be changed until it is reshaped. The section is `'round'` or `'square'`
+  with a size, or a drawing; the other common sections (`SECTIONS` in `js/sweep-path.js`: tube, half round, flat bar, angle,
+  channel) are kept as the drawing they come to (`presetSection`), with what made it beside it (`preset`), so the kernel
+  knows nothing of them. Custom, in the Sweep card, asks for the drawing with the next tap (the tool `pick-section`,
+  `sectionFrom` in `js/app-commands.js`).
   Sweeps made when the path was a drawing's outline are still read: their `open` leaves out a polygon's or freehand
   outline's closing side. OpenCascade's pipe shell is given the plane's normal as its binormal, so the section never twists.
-  Corners are mitered; where it cannot miter one they are rounded, and a round section it can make neither way is a tube
-  along each edge with a ball on each corner (`piped`, `beaded`). A closed line's wire begins in the middle of a side
+  Corners are mitered; a corner sharper than `SHARP` (a miter there is a long spike) and one it cannot miter are rounded,
+  and a round section or a tube it can make neither way is a tube along each edge with a ball on each corner (`piped`,
+  `beaded`; the balls are 1% larger, since the fuse can lose everything over one that only touches the tubes). The kernel
+  can also hand back a valid solid that holds next to nothing: what a sweep holds is checked against its section's area
+  along its path's length (`good`), and one that fails every way is refused (`SHARP_SWEEP`). A closed line's wire begins in the middle of a side
   (`closedEdges`), since the kernel fails at a corner the wire begins on. The kernel calls a sweep that folds through itself
   valid, so a path whose curves bend more tightly than the section reaches inward is refused before it is made (`bendOf`).
   The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
@@ -185,7 +192,7 @@ Entry point: `tools/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
-- The Draw list ends with Revolve, in its own gold (`--p3-make`): it chooses its board and drawing tool as the Draw tiles do (`TOOL_TILES`), but makes a solid. The Solids list has the common solids, then Text, then the Parts menu (`SOLIDS` in `js/app-state.js`). Cylinder, cone, prism and pyramid take a top diameter (`taperedOf`, `prismOf` in `js/kernel-core.js`); a pyramid is a prism with a top of 0, and tiles like it and Threaded rod are `PRESETS` of another kind. The card's kind names what a primitive now is (`shapeOf`: a cylinder with a top of 0 reads Cone). The Parts tile opens a menu and the Text tile a one-line box for the words, both beside the rail (`RAIL_MENUS`, `placeRailMenu`; they lie outside the rail, which scrolls and clips, and follow their tile as the rail scrolls). The Parts menu has Spring and Threaded rod, both coils (a spring's card offers round and diamond wire; the kernel's triangle wires are for the rod and older files), then Threaded hole (kind `tapped`: a block with the rod's thread grown by a clearance cut out of it), then the gears.
+- The rail has three lists: Draw, Make and Solids (`buildShapes` in `js/app-chrome.js`). Make, in its own gold (`--p3-make`), holds Sweep and Revolve (`MAKE_LIST`): each chooses a drawing tool as the Draw tiles do (`TOOL_TILES`), but what is drawn makes a solid. The Solids list has the common solids, then Text, then the Parts menu (`SOLIDS` in `js/app-state.js`). Cylinder, cone, prism and pyramid take a top diameter (`taperedOf`, `prismOf` in `js/kernel-core.js`); a pyramid is a prism with a top of 0, and tiles like it and Threaded rod are `PRESETS` of another kind. The card's kind names what a primitive now is (`shapeOf`: a cylinder with a top of 0 reads Cone). The Parts tile opens a menu and the Text tile a one-line box for the words, both beside the rail (`RAIL_MENUS`, `placeRailMenu`; they lie outside the rail, which scrolls and clips, and follow their tile as the rail scrolls). The Parts menu has Spring and Threaded rod, both coils (a spring's card offers round and diamond wire; the kernel's triangle wires are for the rod and older files), then Threaded hole (kind `tapped`: a block with the rod's thread grown by a clearance cut out of it), then the gears.
 - A single selected solid shows size chips beside its box (`SIZE_CHIPS` in `js/app-state.js`; `renderSizes`, `placeSizes` in `js/app-sizes.js`), which edit what its Inspector fields edit, and knobs on its top corners (`cornerKnobs`, `cornerGesture`) that scale it evenly about the opposite bottom corner: a primitive's own lengths grow (`SCALED`, `scaleFromCorner`), anything else is scaled whole (`scaleBody`). A gear's module and a thread's pitch snap instead of the largest size (`snapSize`), and parts that fit and whose boxes overlap (gears of one module; a threaded rod and a hole of its thread) scale and move together about the same corner (`fits`, `fittingSet`, `fitsLinked`); typing one of the sizes that decide the fit (`FIT_SIZES`) scales the set the same way, about the middle of the typed part's base (`setPrim`). A threaded hole's card draws it cut through its axis (`holeFigure`), as a coil's does (`coilFigure`). Each knob stays on its corner; one too near another on the screen is hidden (`crowd` in `js/handles.js`).
 - Gears are primitives of kinds `gear` (spur), `rack` and `worm`. Each takes a module, and any two of one module mesh: teeth with 20° involute sides (straight on a rack and a worm's thread), a module above the pitch line and 1.25 below, and `BACKLASH` thinner at it, so printed teeth do not bind (`js/kernel-core.js`). A worm is the rack's tooth wound round its axis, built as a threaded rod is (`twisted`); a spur gear's straight teeth fit it only once one of the two is turned by the worm's lead angle, which its card shows.
 - A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
