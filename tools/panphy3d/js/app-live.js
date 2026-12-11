@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211q';
+import './app-sizes.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211r';
 import {
-  body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, payloads, sketchOf, state, thinnest,
+  body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261211q';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261211q';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261211q';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211q';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261211q';
-import { renderInspector } from './app-inspector.js?v=20261211q';
-import { updateChrome } from './app-chrome.js?v=20261211q';
-import { scheduleSave } from './app-files.js?v=20261211q';
+} from './app-state.js?v=20261211r';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261211r';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261211r';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211r';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261211r';
+import { renderInspector } from './app-inspector.js?v=20261211r';
+import { updateChrome } from './app-chrome.js?v=20261211r';
+import { scheduleSave } from './app-files.js?v=20261211r';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -37,7 +37,7 @@ export function beginLive() {
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
-    if (!sketch || sketch.axis || isLine(sketch)) return null;
+    if (!sketch || sketch.axis || isLine(sketch) || onBoard(sketch)) return null;
     const hosted = sketch.host != null && body(sketch.host);
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;

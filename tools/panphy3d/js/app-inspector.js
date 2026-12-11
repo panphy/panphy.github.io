@@ -1,40 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211q';
-import { AXIS_COLORS } from './handles.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import { chosenOf } from './sweep-path.js?v=20261211q';
-import * as O from './objects.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
-import { icon, picArt } from './icons.js?v=20261211q';
+import './app-panels.js?v=20261211r';
+import { AXIS_COLORS } from './handles.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import { chosenOf } from './sweep-path.js?v=20261211r';
+import * as O from './objects.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
+import { icon, picArt } from './icons.js?v=20261211r';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
-  body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, openPad, payloads,
+  boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211q';
-import { run, setFailText } from './app-kernel.js?v=20261211q';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211q';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211q';
+} from './app-state.js?v=20261211r';
+import { run, setFailText } from './app-kernel.js?v=20261211r';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211r';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211r';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211q';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211q';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211q';
+} from './app-values.js?v=20261211r';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211r';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211r';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211q';
+} from './app-commands.js?v=20261211r';
 import {
   makeHole, printIssues, screwFor, screwSunk, setBed, setScrewSunk
-} from './app-import.js?v=20261211q';
-import { setTool } from './app-tools.js?v=20261211q';
-import { planeUV } from './app-draw.js?v=20261211q';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211q';
+} from './app-import.js?v=20261211r';
+import { closeBoard, setTool } from './app-tools.js?v=20261211r';
+import { useSection } from './app-commands.js?v=20261211r';
+import { planeUV } from './app-draw.js?v=20261211r';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211r';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211q';
-import { updateChrome } from './app-chrome.js?v=20261211q';
+} from './app-panels.js?v=20261211r';
+import { updateChrome } from './app-chrome.js?v=20261211r';
 
 // ---------- Offset ----------
 
@@ -617,6 +618,17 @@ export function domeTopGesture() {
   };
 }
 
+// While a sweep's section is drawn on its board: what takes the drawing for the section, and
+// what puts the board away, as the tick and the cross on the board do.
+function boardCard(top = false) {
+  const go = h('button', { type: 'button', class: 'btn-primary' }, 'Use this shape');
+  go.addEventListener('click', useSection);
+  const sync = () => { go.disabled = !boardDrawings().length; };
+  syncs.push(sync);
+  return h('section', { class: `icard${top ? ' icard-top' : ''}` }, h('h3', { class: 'icard-label' }, 'Section'), h('div', {}, go),
+    h('div', { class: 'mini-actions is-split' }, action('close', 'Cancel', closeBoard)));
+}
+
 function inspectorCards() {
   const s = state.sel;
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
@@ -686,8 +698,10 @@ function inspectorCards() {
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
       h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
       // A line and a drawing: the drawing can be swept along the line.
-      ...(pair ? [sweepTool.pairCard([pair.path.id, pair.section.id])] : [])];
+      ...(pair ? [sweepTool.pairCard([pair.path.id, pair.section.id])] : []),
+      ...(state.sweepBoard ? [boardCard()] : [])];
   }
+  if (state.sweepBoard) return [boardCard(true)];
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
       textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.doc.name, set: setModelName }),
@@ -826,6 +840,8 @@ function sketchCards(id) {
     });
   }
 
+  // A shape drawn for a sweep's section is not pulled up: it is taken for the section.
+  if (onBoard(first)) return [...cards, boardCard()];
   if (axis) {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Revolve');
     go.addEventListener('click', () => revolveSketch(id));
@@ -966,12 +982,14 @@ export function renderInspector() {
     const k = activeSketch();
     if (k) key += `:${s.id}:${G.profileShape(k.profile)}:${Boolean(k.wall)}:${k.host}:${Boolean(k.axis)}`;
   }
+  if (state.sweepBoard) key += ':board';
   if (key === inspectorKey) {
     for (const sync of syncs) sync();
     return;
   }
   setInspectorKey(key);
   setSyncs([]);
-  $('inspector-body').replaceChildren(...inspectorCards(), objectsCard());
+  // The model is out of sight while a sweep's section is drawn, and so is the list of its objects.
+  $('inspector-body').replaceChildren(...inspectorCards(), ...(state.sweepBoard ? [] : [objectsCard()]));
   for (const sync of syncs) sync();
 }

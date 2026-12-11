@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211q';
-import { createHandles } from './handles.js?v=20261211q';
-import { createKernelClient } from './kernel.js?v=20261211q';
-import { STL_LIMIT } from './kernel-core.js?v=20261211q';
-import * as G from './geom.js?v=20261211q';
-import * as O from './objects.js?v=20261211q';
-import * as U from './units.js?v=20261211q';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211q';
-import { failText } from './app-kernel.js?v=20261211q';
-import { numpad } from './app-values.js?v=20261211q';
+import { createView } from './view.js?v=20261211r';
+import { createHandles } from './handles.js?v=20261211r';
+import { createKernelClient } from './kernel.js?v=20261211r';
+import { STL_LIMIT } from './kernel-core.js?v=20261211r';
+import * as G from './geom.js?v=20261211r';
+import * as O from './objects.js?v=20261211r';
+import * as U from './units.js?v=20261211r';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211r';
+import { failText } from './app-kernel.js?v=20261211r';
+import { numpad } from './app-values.js?v=20261211r';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -205,7 +205,10 @@ export const state = {
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
   upright: null, // the upright board being drawn on, and the view to go back to
-  sweepBoard: null, // the board a sweep's own section is drawn on, while it is up (see sectionBoard in app-tools.js)
+  // The board a sweep's own section is drawn on, while it is up (see sectionBoard in app-tools.js):
+  // { plane, half, target, back, from: the document as it was when the board came up, old: the ids
+  // of the drawings there were then, shape: the Draw tile in use }.
+  sweepBoard: null,
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
@@ -307,8 +310,16 @@ export function loftPair() {
   const s = state.sel;
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
-  return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) ? { a, b } : null;
+  return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) && !onBoard(a) ? { a, b } : null;
 }
+
+// While a sweep's own section is drawn, the drawings on its board are those that were not there
+// when it came up. They are the shape of the section and nothing else: they are sized, moved and
+// combined, but not pulled up or lofted.
+export const onBoard = (k) => Boolean(state.sweepBoard && k && !state.sweepBoard.old.has(k.id));
+export const boardDrawings = () => (state.sweepBoard ? state.doc.sketches.filter(onBoard) : []);
+// Undo goes back no further than the step the board came up on.
+export const historyFloor = () => (state.sweepBoard ? Math.max(0, state.history.indexOf(state.sweepBoard.from)) : 0);
 
 // A line (drawn with the Line tool) is the path of a sweep and nothing else: it bounds no area,
 // so it is not pulled, revolved, lofted or combined.

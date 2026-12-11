@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211q';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211q';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211q';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211r';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211r';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211r';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1165,6 +1165,9 @@ export function createKernel(r, { font } = {}) {
     const up = new oc.gp_Dir(0, 0, 1);
     try {
       builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode[mode]);
+      // The side is fitted in pieces along the spine, 100 at most unless told otherwise. A freehand
+      // line needs more, and past the limit the far end of the sweep is fitted badly, with no word of it.
+      builder.SetMaxSegments(1000);
       builder.SetMode(up); // the section keeps its own y along z all the way: no twisting
       builder.Add(wire.wrapped, false, false);
       builder.Build();
@@ -1947,6 +1950,124 @@ export function createKernel(r, { font } = {}) {
     return entry;
   }
 
+  // A freeform face that is a whole patch of its surface (the side of a sweep or a loft: the
+  // face is the surface's own rectangle of parameters, cut nowhere) is drawn as a grid of the
+  // surface's own lines, with the surface's normals. The kernel's triangles for such a face are
+  // many and of every size and shape, which shows as blotches and dents in the shading; rows
+  // along the two ways the surface bends shade evenly, with fewer triangles. Rows are set by how
+  // far the surface turns and sags between them. False where the face is no whole patch.
+  const GRID_MOST = 120000; // triangles
+  function gridFace(part) {
+    if (String(part.face.geomType) !== 'BSPLINE_SURFACE') return false;
+    const oc = r.getOC();
+    const face = oc.TopoDS.Face(part.entry.local);
+    const surface = new oc.BRepAdaptor_Surface(face, true);
+    const [p, du, dv] = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+    try {
+      const [u0, u1, v0, v1] = [surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter()];
+      if (![u0, u1, v0, v1].every(Number.isFinite) || !(u1 > u0) || !(v1 > v0)) return false;
+      // Every edge runs along a border of the rectangle.
+      const [eu, ev] = [(u1 - u0) * 1e-6, (v1 - v0) * 1e-6];
+      for (const edge of r.cast(part.entry.local).edges) {
+        const one = oc.TopoDS.Edge(edge.wrapped);
+        if (oc.BRep_Tool.Degenerated(one)) return false;
+        const curve = new oc.BRepAdaptor_Curve2d(one, face);
+        const [first, last] = [curve.FirstParameter(), curve.LastParameter()];
+        const at = [0, 0.25, 0.5, 0.75, 1].map((f) => { const q = curve.Value(first + (last - first) * f); const uv = [q.X(), q.Y()]; q.delete(); return uv; });
+        curve.delete();
+        const along = (i, value, slack) => at.every((uv) => Math.abs(uv[i] - value) < slack);
+        if (!along(0, u0, eu) && !along(0, u1, eu) && !along(1, v0, ev) && !along(1, v1, ev)) return false;
+      }
+      const at = (u, v) => {
+        surface.D1(u, v, p, du, dv);
+        const [a, b] = [[du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]];
+        return { p: [p.X(), p.Y(), p.Z()], n: cross(a, b) };
+      };
+      // Finely along a few lines each way, then the fewest rows that keep within the tolerances:
+      // the surface turns no more than the angle from one row to the next, and sags no more than
+      // the tolerance between them.
+      const fine = (count) => Math.max(240, Math.min(4000, 24 * count));
+      const [mu, mv] = [fine(surface.NbUKnots()), fine(surface.NbVKnots())];
+      const mids = (n) => Array.from({ length: n }, (_, k) => (k + 0.5) / n);
+      const lined = (m, point, across) => across.map((g) => Array.from({ length: m + 1 }, (_, i) => { const q = point(i / m, g); return { p: q.p, n: unit(q.n) }; }));
+      const uLines = lined(mu, (f, g) => at(u0 + (u1 - u0) * f, v0 + (v1 - v0) * g), mids(5));
+      const vLines = lined(mv, (f, g) => at(u0 + (u1 - u0) * g, v0 + (v1 - v0) * f), mids(9));
+      const turn = Math.cos(DISPLAY.angularTolerance / 2);
+      const rows = (m, set) => {
+        const kept = [0];
+        let from = 0;
+        const within = (j) => set.every((line) => {
+          const [a, b] = [line[from], line[j]];
+          if (dot(a.n, b.n) < turn) return false;
+          const chord = sub(b.p, a.p);
+          const l = len(chord) || 1;
+          return [0.25, 0.5, 0.75].every((f) => len(cross(sub(line[from + Math.round((j - from) * f)].p, a.p), chord)) / l <= DISPLAY.tolerance);
+        });
+        for (let j = 1; j <= m; j++) {
+          if (within(j)) continue;
+          from = Math.max(from + 1, j - 1);
+          kept.push(from);
+          j = from;
+        }
+        if (kept[kept.length - 1] !== m) kept.push(m);
+        return kept;
+      };
+      let us = rows(mu, uLines).map((i) => u0 + ((u1 - u0) * i) / mu);
+      let vs = rows(mv, vLines).map((i) => v0 + ((v1 - v0) * i) / mv);
+      // A cell of a twisted surface is no flat quad: where its two diagonals pass each other by
+      // more than the tolerance, the rows through it are halved.
+      for (let pass = 0; pass < 5; pass++) {
+        const [nu, nv] = [us.length, vs.length];
+        if ((nu - 1) * (nv - 1) * 2 > GRID_MOST) return false;
+        const grid = vs.map((v) => us.map((u) => at(u, v).p));
+        const [splitU, splitV] = [new Set(), new Set()];
+        for (let j = 0; j + 1 < nv; j++) {
+          for (let i = 0; i + 1 < nu; i++) {
+            // How far apart the middles of the cell's two diagonals are: none for a flat cell.
+            const [a, b] = [add(grid[j][i], grid[j + 1][i + 1]), add(grid[j][i + 1], grid[j + 1][i])];
+            if (len(sub(a, b)) / 2 <= DISPLAY.tolerance) continue;
+            splitU.add(i);
+            splitV.add(j);
+          }
+        }
+        if (!splitU.size) break;
+        const halved = (list, split) => list.flatMap((value, i) => (split.has(i) ? [value, (value + list[i + 1]) / 2] : [value]));
+        [us, vs] = [halved(us, splitU), halved(vs, splitV)];
+      }
+      const [nu, nv] = [us.length, vs.length];
+      if ((nu - 1) * (nv - 1) * 2 > GRID_MOST) return false;
+      const reversed = reversedIn(part.entry.local);
+      const positions = new Float32Array(nu * nv * 3);
+      const normals = new Float32Array(nu * nv * 3);
+      for (let j = 0; j < nv; j++) {
+        for (let i = 0; i < nu; i++) {
+          const q = at(us[i], vs[j]);
+          const n = q.n;
+          const l = len(n);
+          if (!(l > 1e-12)) return false; // a pole: no one normal there
+          positions.set(q.p, (j * nu + i) * 3);
+          normals.set(mul(n, (reversed ? -1 : 1) / l), (j * nu + i) * 3);
+        }
+      }
+      const indices = new Uint32Array((nu - 1) * (nv - 1) * 6);
+      let k = 0;
+      for (let j = 0; j + 1 < nv; j++) {
+        for (let i = 0; i + 1 < nu; i++) {
+          const a = j * nu + i;
+          indices.set(reversed ? [a, a + nu, a + 1, a + 1, a + nu, a + nu + 1] : [a, a + 1, a + nu, a + 1, a + nu + 1, a + nu], k);
+          k += 6;
+        }
+      }
+      Object.assign(part.entry, { positions, normals, indices, reversed });
+      made.drawn++;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      for (const temp of [p, du, dv, surface]) temp.delete();
+    }
+  }
+
   // A shape's faces, each with the triangles kept for it, where it is and which way it faces.
   // hint: the sweep the shape is, where it is one, { sweep, rel, grown }: rel is where the sweep
   // is from where the shape is, and grown how many times the size it was made.
@@ -1960,7 +2081,8 @@ export function createKernel(r, { font } = {}) {
     const rest = [];
     for (const part of parts) {
       if (part.entry.positions || rest.includes(part.entry)) continue;
-      if (!drawn || !drawFace(part, drawn, used)) rest.push(part.entry);
+      if (drawn && drawFace(part, drawn, used)) continue;
+      if (!gridFace(part)) rest.push(part.entry);
     }
     triangulate(rest, used);
     return parts;

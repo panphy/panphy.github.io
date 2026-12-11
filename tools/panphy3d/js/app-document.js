@@ -1,23 +1,23 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261211q';
-import * as O from './objects.js?v=20261211q';
+import './app-kernel.js?v=20261211r';
+import * as O from './objects.js?v=20261211r';
 import {
-  HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, payloads, selectedSketches, sketchOf, sketchSel, state,
-  toast, view
-} from './app-state.js?v=20261211q';
-import { updateHandles } from './app-knobs.js?v=20261211q';
-import { renderDims } from './app-values.js?v=20261211q';
-import { endLive } from './app-live.js?v=20261211q';
-import { checkFlatFaces } from './app-hollow.js?v=20261211q';
-import { unsupported } from './app-import.js?v=20261211q';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211q';
-import { showUprightBoard } from './app-draw.js?v=20261211q';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261211q';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211q';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211q';
-import { updateChrome } from './app-chrome.js?v=20261211q';
-import { scheduleSave } from './app-files.js?v=20261211q';
+  HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
+  state, toast, view
+} from './app-state.js?v=20261211r';
+import { updateHandles } from './app-knobs.js?v=20261211r';
+import { renderDims } from './app-values.js?v=20261211r';
+import { endLive } from './app-live.js?v=20261211r';
+import { checkFlatFaces } from './app-hollow.js?v=20261211r';
+import { unsupported } from './app-import.js?v=20261211r';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211r';
+import { showUprightBoard } from './app-draw.js?v=20261211r';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261211r';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211r';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211r';
+import { updateChrome } from './app-chrome.js?v=20261211r';
+import { scheduleSave } from './app-files.js?v=20261211r';
 
 // ---------- Document and history ----------
 
@@ -32,7 +32,35 @@ export function tellReshaped(before, after) {
   toast('Once a solid is reshaped, its width, depth and height change together. Unlink them beside Size to change one alone.');
 }
 
+// The board a sweep's section is drawn on (sectionBoard in app-tools.js) is put away. What was
+// drawn on it goes with it, and so do the undo steps that drew it: the model is as it was when
+// the board came up. Returns the board, which says what view to go back to.
+export function leaveBoard() {
+  const board = state.sweepBoard;
+  if (!board) return null;
+  state.sweepBoard = null;
+  view.setBoard(null);
+  const at = state.history.indexOf(board.from);
+  if (at >= 0) {
+    state.history.length = at + 1;
+    state.at = at;
+    state.doc = board.from;
+  } else state.doc = { ...state.doc, sketches: state.doc.sketches.filter((k) => board.old.has(k.id)) };
+  return board;
+}
+
 export function setDoc(next, record = true) {
+  // While a sweep's section is drawn on its board, only what is on the board changes. A change to
+  // the model itself ends that: the tick's own (the sweep, made or given its new section), or
+  // any other, such as a new model. The board goes first, so the change is one step from the
+  // model as it was.
+  const board = state.sweepBoard;
+  const kept = board && state.doc.sketches.filter((k) => board.old.has(k.id));
+  if (board && !(next.bodies === state.doc.bodies && next.bed === state.doc.bed && next.name === state.doc.name && kept.every((k) => next.sketches.includes(k)))) {
+    next = { ...next, sketches: next.sketches.filter((k) => board.old.has(k.id)) };
+    leaveBoard();
+    view.look(board.back);
+  }
   const doc = O.tidied(next); // a group left with one object is no group
   if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
@@ -128,8 +156,9 @@ export function syncSection() {
 // The drawings to draw: one on a hidden object is hidden with it.
 export function shownSketches() {
   const hidden = new Set(state.doc.bodies.filter((b) => b.hidden).map((b) => b.id));
-  // While a sweep's section is drawn, the board is all there is to see (see showBodies).
-  if (state.sweepBoard) return [];
+  // While a sweep's section is drawn, the board and what is on it are all there is to see (see
+  // showBodies).
+  if (state.sweepBoard) return state.doc.sketches.filter(onBoard);
   return hidden.size ? state.doc.sketches.filter((k) => !hidden.has(k.host)) : state.doc.sketches;
 }
 
