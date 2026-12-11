@@ -57,7 +57,9 @@ Entry point: `tools/panphy3d.html`.
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
 - **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app-commands.js`), as a
-  primitive of kind `loft` that keeps them, so its height can be changed until it is reshaped.
+  primitive of kind `loft` that keeps them, so its height and twist can be changed until it is reshaped.
+  A twisted loft (`loftJoin` in `js/kernel-core.js`) is a pipe shell along the line up through the top's
+  middle with the two outlines as its ends, kept square to a helix round that line, so the sides turn evenly.
   It takes the two selected drawings (`loftPair`), which must be on one flat surface: the first
   is the bottom and the second is lifted by the height. The toolbar's Loft panel
   (`drawLoftPanel`) sets the order and the height. The solid is made in the drawing's own plane

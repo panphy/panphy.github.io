@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211z';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211z';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211z';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211za';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211za';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211za';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1004,14 +1004,45 @@ export function createKernel(r, { font } = {}) {
     return solid;
   }
 
+  // How a loft joins one outline (from) to another (to) h further along n: with straight sides, or
+  // with a twist (degrees, positive counterclockwise seen from the top), turning about the line
+  // up n through the top outline's middle, at, so the top ends turned by that much. A twisted loft
+  // is a pipe along that line with the two outlines as its ends, kept square to a helix round it,
+  // so its sides turn evenly as they rise. flat: as for matched.
+  function loftJoin({ n, h, twist, at, flat }) {
+    if (!twist) return (from, to) => r.loft(matched(from, to, flat), { ruled: true });
+    const oc = r.getOC();
+    const foot = sub(at, mul(n, h));
+    return (from, to) => {
+      const [low, high] = matched(from, to, flat);
+      const top = high.clone().rotate(twist, at, n);
+      const spine = r.assembleWire([r.makeLine(new r.Vector(foot), new r.Vector(at))]);
+      const helix = r.makeHelix((360 / twist) * h, h, 1, foot, n);
+      const pipe = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
+      try {
+        pipe.SetMode(helix.wrapped, false, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
+        pipe.Add(low.wrapped, false, false);
+        pipe.Add(top.wrapped, false, false);
+        pipe.Build();
+        if (!pipe.IsDone()) throw new Error('FAILED');
+        pipe.MakeSolid();
+        return r.cast(pipe.Shape());
+      } finally {
+        pipe.delete();
+      }
+    };
+  }
+
   // Loft: a solid from one drawing (a) on z = 0 to another (b) straight above it at z = h, each
-  // { profile, wall }, with straight sides between their outlines. Each must be one area. Holes
-  // (a wall makes one) are joined hole to hole, the nearest first, so two walls make a funnel.
-  function lofted({ a, b, h }) {
+  // { profile, wall }, with straight sides between their outlines, or twisted by twist degrees.
+  // Each must be one area. Holes (a wall makes one) are joined hole to hole, the nearest first,
+  // so two walls make a funnel.
+  function lofted({ a, b, h, twist = 0 }) {
     const [low, ...lowRest] = areasOf(a.profile, HOME, a.wall);
     const [high, ...highRest] = areasOf(b.profile, { ...HOME, o: [0, 0, h] }, b.wall);
     if (lowRest.length || highRest.length || low.holes.length !== high.holes.length) throw new Error('NO_LOFT');
-    const between = (from, to) => r.loft(matched(from, to), { ruled: true });
+    const [x, y] = middleOf(high.outer);
+    const between = loftJoin({ n: [0, 0, 1], h, twist, at: [x, y, h], flat: (p) => p });
     return firm(holesJoined(between(low.outer, high.outer), low.holes, high.holes, between));
   }
 
@@ -2789,7 +2820,8 @@ export function createKernel(r, { font } = {}) {
     // ({ profile, wall }, on plane), lifted h along the face's outward normal, and added to the
     // object. A drawing with a wall needs as many holes in the face, which are joined hole to
     // hole; the face's holes are otherwise covered, as a drawing pulled up over them covers them.
-    loftFace({ key, face, plane, b, h }) {
+    // A twist turns the sides as they rise, about the line up through the drawing's middle.
+    loftFace({ key, face, plane, b, h, twist = 0 }) {
       const base = get(key);
       const target = base.faces[face];
       if (!target || String(target.geomType) !== 'PLANE') throw new Error('NO_LOFT_FACE');
@@ -2800,7 +2832,10 @@ export function createKernel(r, { font } = {}) {
       if (rest.length || (high.holes.length && high.holes.length !== holes.length)) throw new Error('NO_LOFT_FACE');
       const y = cross(n, on.x);
       const flat = (p) => [dot(sub(p, on.o), on.x), dot(sub(p, on.o), y)];
-      const between = (from, to) => r.loft(matched(from, to, flat), { ruled: true });
+      // The top's middle, in its plane: middleOf is the middle of the box round it in space.
+      const [u, v] = flat(middleOf(high.outer));
+      const at = add(add(on.o, mul(n, h)), add(mul(on.x, u), mul(y, v)));
+      const between = loftJoin({ n, h, twist, at, flat });
       const solid = firm(holesJoined(between(target.clone().outerWire(), high.outer), high.holes.length ? holes : [], high.holes, between));
       return emit(sound(base.fuse(solid)));
     },

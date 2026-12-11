@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211z';
-import { AXIS_COLORS } from './handles.js?v=20261211z';
-import * as G from './geom.js?v=20261211z';
-import { chosenOf } from './sweep-path.js?v=20261211z';
-import * as O from './objects.js?v=20261211z';
-import * as U from './units.js?v=20261211z';
-import { icon, picArt } from './icons.js?v=20261211z';
+import './app-panels.js?v=20261211za';
+import { AXIS_COLORS } from './handles.js?v=20261211za';
+import * as G from './geom.js?v=20261211za';
+import { chosenOf } from './sweep-path.js?v=20261211za';
+import * as O from './objects.js?v=20261211za';
+import * as U from './units.js?v=20261211za';
+import { icon, picArt } from './icons.js?v=20261211za';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211z';
-import { run, setFailText } from './app-kernel.js?v=20261211z';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211z';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211z';
+} from './app-state.js?v=20261211za';
+import { run, setFailText } from './app-kernel.js?v=20261211za';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211za';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211za';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211z';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211z';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211z';
+} from './app-values.js?v=20261211za';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211za';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211za';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211z';
+} from './app-commands.js?v=20261211za';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211z';
-import { closeBoard, setTool } from './app-tools.js?v=20261211z';
-import { useSection } from './app-commands.js?v=20261211z';
-import { planeUV } from './app-draw.js?v=20261211z';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211z';
+} from './app-import.js?v=20261211za';
+import { closeBoard, setTool } from './app-tools.js?v=20261211za';
+import { useSection } from './app-commands.js?v=20261211za';
+import { planeUV } from './app-draw.js?v=20261211za';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211za';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211z';
-import { updateChrome } from './app-chrome.js?v=20261211z';
+} from './app-panels.js?v=20261211za';
+import { updateChrome } from './app-chrome.js?v=20261211za';
 
 // ---------- Offset ----------
 
@@ -400,7 +400,9 @@ function bodyCards(id) {
   } else if (b.prim && b.prim.kind === 'loft') {
     // Its height is kept until the solid is reshaped, as a revolve's angle is.
     size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
-      get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }), ...scaleFields()]);
+      get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }),
+    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise',
+      get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }), ...scaleFields()]);
   } else if (b.prim && b.prim.kind === 'sweep') {
     size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
   } else if (b.prim) {
