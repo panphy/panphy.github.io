@@ -228,11 +228,21 @@ export const fontStore = {
 };
 
 // Storage can be unavailable (private windows): the app then simply does not remember the model.
+// The model and its last undo steps (see history-store.js) are saved together, so that the steps
+// read back are always those of the model read back.
 export const autosave = {
   async load() {
     try { return (await transact('readonly', (store) => store.get('model'))) || null; } catch { return null; }
   },
-  async save(model) {
-    try { await transact('readwrite', (store) => store.put(model, 'model')); } catch { /* not remembered */ }
+  async loadHistory() {
+    try { return (await transact('readonly', (store) => store.get('history'))) || null; } catch { return null; }
+  },
+  async save(model, history = null) {
+    try {
+      await transact('readwrite', (store) => {
+        store.put(model, 'model');
+        return history ? store.put(history, 'history') : store.delete('history');
+      });
+    } catch { /* not remembered */ }
   }
 };

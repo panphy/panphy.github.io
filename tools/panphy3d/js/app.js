@@ -6,21 +6,22 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211c';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211c';
-import { createKernelClient } from './kernel.js?v=20261211c';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211c';
-import * as G from './geom.js?v=20261211c';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211c';
-import * as O from './objects.js?v=20261211c';
-import * as U from './units.js?v=20261211c';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211c';
-import { svgShape } from './svg.js?v=20261211c';
-import { tracePicture } from './trace.js?v=20261211c';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211c';
-import { createNumpad } from './numpad.js?v=20261211c';
-import { createTips } from './tips.js?v=20261211c';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211c';
+import { createView } from './view.js?v=20261211d';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211d';
+import { createKernelClient } from './kernel.js?v=20261211d';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211d';
+import * as G from './geom.js?v=20261211d';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211d';
+import * as O from './objects.js?v=20261211d';
+import * as U from './units.js?v=20261211d';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211d';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211d';
+import { svgShape } from './svg.js?v=20261211d';
+import { tracePicture } from './trace.js?v=20261211d';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211d';
+import { createNumpad } from './numpad.js?v=20261211d';
+import { createTips } from './tips.js?v=20261211d';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211d';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -248,6 +249,7 @@ document.addEventListener('focusout', queueBedAxes);
 const handles = createHandles(view);
 const kernel = createKernelClient();
 const payloads = new Map(); // shape key -> display mesh
+const brepTexts = new Map(); // shape key -> its BREP text, once it has been asked for (see brepsOf)
 const fresh = new Set(); // keys made by the command in progress
 
 let nextId = 1;
@@ -261,6 +263,14 @@ let colorCount = 0;
 const nextColor = () => PALETTE[colorCount++ % PALETTE.length];
 
 // ---------- Small helpers ----------
+
+// Whether a row of chips was made for the other unit, and so must be made again. Once asked, the
+// row counts as made for the unit in use.
+function staleChips(root) {
+  const stale = root.dataset.unit !== U.unitName();
+  root.dataset.unit = U.unitName();
+  return stale && root.children.length > 0;
+}
 
 // The number pad for a length: it shows and takes the length in the unit in use, and gives back
 // millimeters.
@@ -413,7 +423,10 @@ function collect() {
   if (state.clipboard) for (const b of state.clipboard) used.add(b.key);
   const gone = [...payloads.keys()].filter((key) => !used.has(key));
   if (!gone.length) return;
-  for (const key of gone) payloads.delete(key);
+  for (const key of gone) {
+    payloads.delete(key);
+    brepTexts.delete(key);
+  }
   kernel.call('free', { keys: gone }).catch(() => {});
 }
 
@@ -1035,7 +1048,7 @@ function moveSketch(id, offset) {
 function renderDists() {
   dists = distList();
   const root = $('dists');
-  if (root.children.length !== dists.length) {
+  if (root.children.length !== dists.length || staleChips(root)) {
     root.replaceChildren(...dists.map((_, i) => {
       const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
@@ -1053,7 +1066,7 @@ function renderDists() {
 function renderDims() {
   dims = dimList();
   const root = $('dims');
-  if (root.children.length !== dims.length || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
+  if (root.children.length !== dims.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
     root.replaceChildren(...dims.map((dim, i) => {
       // The spaces are for the chip's spoken name; its layout does not show them.
       const chip = dim.action ? h('button', { type: 'button', class: `dim ${dim.go ? 'dim-spin' : 'dim-act'}`, 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
@@ -1123,7 +1136,7 @@ const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === nump
 function renderSizes() {
   sizes = sizeList();
   const root = $('sizes');
-  if (root.children.length !== sizes.length || [...root.children].some((chip, i) => chip.dataset.name !== sizes[i].name)) {
+  if (root.children.length !== sizes.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.name !== sizes[i].name)) {
     root.replaceChildren(...sizes.map((size, i) => {
       const chip = h('button', { type: 'button', class: 'dim', 'data-name': size.name, 'aria-label': size.name },
         h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
@@ -6113,9 +6126,9 @@ function setUnits(inch) {
   store(UNITS_KEY, inch);
   state.snap = U.snapNow(state.snap);
   scheduleSave();
-  // Everything that names the unit is made again: the Inspector, this panel and the chips.
+  // Everything that names the unit is made again: the Inspector, this panel and the chips
+  // (which are made again when their unit is not the one in use: see staleChips).
   inspectorKey = null;
-  for (const id of ['dims', 'dists', 'sizes']) $(id).replaceChildren();
   drawSettingsPanel();
   refresh();
 }
@@ -7367,9 +7380,16 @@ function buildCube() {
 
 // ---------- Files ----------
 
-async function modelData() {
-  const doc = state.doc;
-  const breps = doc.bodies.length ? await kernel.call('brep', { keys: doc.bodies.map((b) => b.key) }) : [];
+// The BREP text of each shape, in order. A shape never changes, so its text is asked of the kernel
+// once and kept until the shape is freed (collect).
+async function brepsOf(keys) {
+  const missing = [...new Set(keys)].filter((key) => !brepTexts.has(key));
+  if (missing.length) (await kernel.call('brep', { keys: missing })).forEach((text, i) => brepTexts.set(missing[i], text));
+  return keys.map((key) => brepTexts.get(key));
+}
+
+// A document as a file holds it. brepOf(body): what stands for the body's shape.
+function docData(doc, brepOf) {
   return {
     format: 'panphy3d',
     version: 1,
@@ -7378,9 +7398,51 @@ async function modelData() {
     bed: doc.bed,
     snap: state.snap,
     nozzle: state.nozzle,
-    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, prim: b.prim, brep: breps[i], ...O.savedMarks(b) })),
+    bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
     sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}) }))
   };
+}
+
+async function modelData() {
+  const doc = state.doc;
+  await brepsOf(doc.bodies.map((b) => b.key));
+  return docData(doc, (b) => brepTexts.get(b.key));
+}
+
+// The last undo steps, for the autosave (see js/history-store.js): null where there are none.
+async function historyData() {
+  const { history, at } = state;
+  if (at < 1) return null;
+  // The text of every shape the steps that may be kept use, so that their sizes are known.
+  await brepsOf(history.slice(Math.max(0, at - STEPS_KEPT), at + 1).flatMap((doc) => doc.bodies.map((b) => b.key)));
+  const steps = stepsToKeep(history, at, (key) => brepTexts.get(key)?.length);
+  if (steps.length < 2) return null;
+  return {
+    version: 1,
+    shapes: Object.fromEntries(extraKeys(steps).map((key) => [key, brepTexts.get(key)])),
+    steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
+  };
+}
+
+// The undo steps saved with the model come back behind it, once the model itself is shown.
+function restoreHistory() {
+  return run(async () => {
+    const shownDoc = state.doc;
+    let docs = null;
+    try {
+      docs = await restoredSteps(await autosave.loadHistory(), shownDoc, {
+        clean: cleanModel,
+        load: async (texts) => (await kernel.call('load', { breps: texts })).map((mesh) => keep(mesh).key),
+        shown: (sketch) => withShown(sketch),
+        newId
+      });
+    } catch { /* the model is back without its steps */ }
+    // Nothing has been done meanwhile: commands run one after another, and this one was first.
+    if (!docs || state.doc !== shownDoc || state.history.length !== 1) return;
+    state.history = [...docs, shownDoc];
+    state.at = docs.length;
+    updateChrome();
+  });
 }
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -7539,7 +7601,7 @@ let saveTimer = 0;
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await autosave.save(await modelData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
+    try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
   }, 900);
 }
 
@@ -7939,6 +8001,7 @@ async function start() {
   state.ready = true;
   $('loader').hidden = true;
   refresh();
+  if (saved) restoreHistory();
 }
 
 start();

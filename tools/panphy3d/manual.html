@@ -484,7 +484,7 @@
 <summary>Files and browser storage</summary>
 <div class="reference-body">
 <ul>
-<li>The model is saved in this browser as you work and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
+<li>The model is saved in this browser as you work and comes back when you return, with its last undo steps (up to 20), so Undo still goes back after the page is reloaded. Browser storage is not a backup: private windows and cleared site data lose it.</li>
 <li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device.</li>
 <li><strong>New model</strong>, the green button left of the File menu, removes every object and drawing and starts again with the same bed. It asks first; tick <strong>Don’t show again</strong> to skip the question from then on. Undo brings the old model back.</li>
 <li><strong>File → Import STEP, STL, SVG or picture…</strong> brings in the solids of a STEP file from another CAD program, the closed surfaces of an STL mesh, the outlines of an SVG drawing as one drawing on the bed, ready to pull up, or a picture to trace. From an SVG, filled shapes and closed paths are read, not strokes or text; one larger than the bed is made smaller to fit, and its <strong>Width</strong> in the Inspector sets its size.</li>

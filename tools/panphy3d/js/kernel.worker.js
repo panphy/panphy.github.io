@@ -3,7 +3,7 @@
    responsive while a shape is being cut or rounded. */
 import opencascade from 'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.js';
 import * as replicad from 'https://cdn.jsdelivr.net/npm/replicad@1.2.1/dist/replicad.js';
-import { createKernel } from './kernel-core.js?v=20261211c';
+import { createKernel } from './kernel-core.js?v=20261211d';
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist/replicad_single.wasm';
 
