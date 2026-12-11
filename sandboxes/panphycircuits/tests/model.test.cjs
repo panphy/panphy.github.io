@@ -319,6 +319,34 @@ test('tidy up keeps small circuits at a readable size', () => {
   }
 });
 
+test('tidy up keeps a neat circuit diagram as drawn, however many wires turn a corner', () => {
+  for (const title of [/Cell, switch/, /Ammeter and voltmeter/, /Capacitor charging/, /NPN/]) {
+    const doc = examples.build(examples.list.find((e) => title.test(e.title)), 'schematic');
+    const before = JSON.stringify(doc.layouts.schematic);
+    assert.equal(layout.tidy(doc, 'schematic'), false, String(title));
+    assert.equal(JSON.stringify(doc.layouts.schematic), before, String(title));
+  }
+});
+
+test('tidy up draws a potential divider with the source on the left and the output out to the right', () => {
+  let seed = 3;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const ex = examples.list.find((e) => /Potentiometer/.test(e.title));
+  for (let k = 0; k < 3; k++) {
+    const doc = examples.build(ex, 'schematic');
+    for (const pl of Object.values(doc.layouts.schematic.comps)) { pl.x = Math.round(rand() * 500); pl.y = Math.round(rand() * 400); pl.r = Math.floor(rand() * 4); }
+    for (const w of doc.wires) doc.layouts.schematic.wires[w.id] = { pts: [] };
+    tidiesCleanly(doc, 'schematic', `potential divider ${k}`);
+    const byType = (t) => doc.components.find((c) => c.type === t);
+    const T = (c, t) => layout.termWorld(doc, 'schematic', { c: byType(c).id, t });
+    assert.equal(T('battery', 'p').x, T('battery', 'n').x, 'the battery stands on the left');
+    assert.equal(T('potentiometer', 'a').x, T('potentiometer', 'b').x, 'the potentiometer stands on the right');
+    assert.ok(T('battery', 'p').x < T('potentiometer', 'a').x, 'source left of the potentiometer');
+    assert.ok(T('potentiometer', 'w').dx > 0.5, 'the wiper points out of the loop');
+    assert.ok(Math.min(T('voltmeter', 'p').x, T('voltmeter', 'n').x) > T('potentiometer', 'a').x, 'the voltmeter outside, to the right');
+  }
+});
+
 test('tidy up untangles a switch dropped on top of a cell', () => {
   // The cell, switch and lamp loop with the switch overlapping the cell and a
   // wire running across the lamp, as reported from the realistic view.
@@ -1061,14 +1089,39 @@ test('Tidy stands a transistor upright, its base toward the supply and what feed
 
 test('Tidy draws a two-way switch as a bypass, and a pair of them facing each other', () => {
   for (const view of layout.VIEWS) {
-    // Charge and discharge: contact B is wired round the capacitor branch.
+    // Charge and discharge: contact B is wired back to the battery, so it
+    // bypasses the whole loop. On the bench it is wired round the capacitor
+    // branch; in the circuit diagram the switch stands beside the battery and
+    // the spare contact's wire runs round the outside of the battery.
     const cap = sketch({ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor', V: 'voltmeter' },
       ['B.p S.a', 'S.c R.a', 'R.b C.p', 'C.n B.n', 'S.b B.n', 'V.p C.p', 'V.n C.n']);
     tidiesCleanly(cap.doc, view, `charge and discharge, ${view}`);
     const c = (end) => cap.T(view, end);
-    assert.equal(c('S.c').y, c('R.a').y, `${view}: the common contact leads along the row`);
-    assert.ok(c('S.c').x < c('R.a').x && c('R.b').x < c('C.p').x && c('S.a').x < c('S.c').x, `${view}: switch, resistor, capacitor in order`);
-    assert.ok(c('S.b').y < c('S.c').y && c('S.a').y > c('S.c').y, `${view}: the spare contact is on the inside of the loop`);
+    if (view === 'realistic') {
+      assert.equal(c('S.c').y, c('R.a').y, `${view}: the common contact leads along the row`);
+      assert.ok(c('S.c').x < c('R.a').x && c('R.b').x < c('C.p').x && c('S.a').x < c('S.c').x, `${view}: switch, resistor, capacitor in order`);
+      assert.ok(c('S.b').y < c('S.c').y && c('S.a').y > c('S.c').y, `${view}: the spare contact is on the inside of the loop`);
+    } else {
+      const ends = ['B.p', 'B.n', 'S.c', 'R.a', 'R.b', 'C.p', 'C.n'].map(c);
+      const box = { x: Math.min(...ends.map((p) => p.x)), x2: Math.max(...ends.map((p) => p.x)), y: Math.min(...ends.map((p) => p.y)), y2: Math.max(...ends.map((p) => p.y)) };
+      const spare = cap.doc.wires.find((w) => [w.a, w.b].some((e) => e.c === cap.ids.S && e.t === 'b'));
+      const inside = (p) => p.x > box.x + 0.5 && p.x < box.x2 - 0.5 && p.y > box.y + 0.5 && p.y < box.y2 - 0.5;
+      assert.ok(!layout.routeAll(cap.doc, view).get(spare.id).poly.some(inside), `${view}: the spare contact's wire runs round the outside`);
+      assert.ok(Math.abs(c('S.a').x - c('S.b').x) < 0.5 || Math.abs(c('S.a').y - c('S.b').y) < 0.5, `${view}: the switch stands along a side`);
+    }
+    // The same with the switch on the battery's other terminal, with and without a voltmeter.
+    for (const meter of [false, true]) {
+      const flip = sketch(Object.assign({ B: 'battery', S: 'switch2', R: 'resistor', C: 'capacitor' }, meter ? { V: 'voltmeter' } : {}),
+        ['B.n S.a', 'S.c R.a', 'R.b C.p', 'C.n B.p', 'S.b B.p'].concat(meter ? ['V.p C.p', 'V.n C.n'] : []));
+      tidiesCleanly(flip.doc, view, `charge and discharge from the negative terminal${meter ? ', with a voltmeter' : ''}, ${view}`);
+      if (view !== 'schematic') continue;
+      const f = (end) => flip.T(view, end);
+      const ends = ['B.p', 'B.n', 'S.c', 'R.a', 'R.b', 'C.p', 'C.n'].map(f);
+      const box = { x: Math.min(...ends.map((p) => p.x)), x2: Math.max(...ends.map((p) => p.x)), y: Math.min(...ends.map((p) => p.y)), y2: Math.max(...ends.map((p) => p.y)) };
+      const spare = flip.doc.wires.find((w) => [w.a, w.b].some((e) => e.c === flip.ids.S && e.t === 'b'));
+      const inside = (p) => p.x > box.x + 0.5 && p.x < box.x2 - 0.5 && p.y > box.y + 0.5 && p.y < box.y2 - 0.5;
+      assert.ok(!layout.routeAll(flip.doc, view).get(spare.id).poly.some(inside), `${view}: the spare contact's wire runs round the outside (other terminal)`);
+    }
     // Two-way lighting: the switches face each other, joined contact to contact.
     for (const cross of [false, true]) {
       const pair = sketch({ B: 'battery', S1: 'switch2', S2: 'switch2', L: 'lamp' },
@@ -1177,7 +1230,9 @@ test('Tidy hangs a loudspeaker from the loop and steps the wire to a part whose 
   tidiesCleanly(speaker.doc, 'schematic', 'loudspeaker');
   const routes = layout.routeAll(speaker.doc, 'schematic');
   for (const w of speaker.doc.wires) assert.deepEqual(routes.get(w.id).pts, speaker.doc.layouts.schematic.wires[w.id].pts, 'wires drawn as planned');
-  assert.ok(speaker.T('schematic', 'P.a').dy < -0.5 && speaker.T('schematic', 'P.a').y === speaker.T('schematic', 'P.b').y, 'both leads up to the loop');
+  // Both leads face the loop from the same side, whichever side of the loop it hangs from.
+  const [pa, pb] = [speaker.T('schematic', 'P.a'), speaker.T('schematic', 'P.b')];
+  assert.ok(pa.dx === pb.dx && pa.dy === pb.dy && (Math.abs(pa.dy) > 0.5 ? pa.y === pb.y : pa.x === pb.x), 'both leads up to the loop');
   const rheostat = sketch({ B: 'battery', R: 'rheostat', L: 'lamp', A: 'ammeter' }, ['B.p R.a', 'R.b L.a', 'L.b A.p', 'A.n B.n']);
   assert.ok(layout.layoutSeriesParallel(rheostat.doc, 'realistic', layout.seriesParallel(rheostat.doc, 'realistic')), 'the bench rheostat, whose ends are at different heights');
   tidiesCleanly(rheostat.doc, 'realistic', 'bench rheostat');
@@ -1273,10 +1328,13 @@ test('one part in series with a ladder stands on the side next to it; a voltmete
   const meter = sketch({ B: 'battery', L: 'lamp', V: 'voltmeter' }, ['B.p L.a', 'L.a V.p', 'B.n L.b', 'L.b V.n']);
   tidiesCleanly(meter.doc, 'schematic', 'lamp and voltmeter');
   const lamp = meter.doc.layouts.schematic.comps[meter.ids.L], volt = meter.doc.layouts.schematic.comps[meter.ids.V];
-  assert.ok(volt.y > lamp.y && volt.x === lamp.x, 'the voltmeter below the lamp');
+  // Below the lamp, or beside it once the drawing is turned (source on the left).
+  const turned = volt.y === lamp.y;
+  const [u, v] = turned ? ['y', 'x'] : ['x', 'y'];
+  assert.ok(volt[v] > lamp[v] && volt[u] === lamp[u], 'the voltmeter below the lamp');
   const routes = layout.routeAll(meter.doc, 'schematic');
-  const reach = Math.max(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p.x))) - Math.min(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p.x)));
-  const rail = Math.abs(meter.T('schematic', 'V.p').x - routes.get(meter.doc.wires[1].id).poly.find((p) => p.y === volt.y && p.x !== meter.T('schematic', 'V.p').x).x);
+  const reach = Math.max(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p[u]))) - Math.min(...meter.doc.wires.flatMap((w) => routes.get(w.id).poly.map((p) => p[u])));
+  const rail = Math.abs(meter.T('schematic', 'V.p')[u] - routes.get(meter.doc.wires[1].id).poly.find((p) => p[v] === volt[v] && p[u] !== meter.T('schematic', 'V.p')[u])[u]);
   assert.ok(rail < reach / 4, 'its rails hug the lamp instead of the sides of the loop');
 });
 

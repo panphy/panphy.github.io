@@ -1253,7 +1253,16 @@
     tidyCost(doc, 'schematic', null, null, report, routes);
     // Wires drawn along or touching unrelated wires look like false junctions.
     report.wireConflicts = 0;
-    for (const r of routes.values()) report.wireConflicts += r.conflicts || 0;
+    // A wire that steps sideways and carries on the way it was going (a Z)
+    // joins two parts that are out of line.
+    report.jogs = 0;
+    for (const r of routes.values()) {
+      report.wireConflicts += r.conflicts || 0;
+      const p = r.poly, n = p.length;
+      if (n < 4) continue;
+      const d0 = unit(p[1].x - p[0].x, p[1].y - p[0].y), d1 = unit(p[n - 1].x - p[n - 2].x, p[n - 1].y - p[n - 2].y);
+      if (d0.x * d1.x + d0.y * d1.y > 0.99) report.jogs++;
+    }
     report.defects = report.overlaps + report.crossings + report.overParts + report.wireConflicts;
     report.score = report.defects * 10000 + report.backwards * 500 + report.bends * 120 + report.detour * 0.5 + report.wireLength * 0.02;
     return report;
@@ -1269,9 +1278,13 @@
   }
 
   function isReadableSchematic(doc, q) {
-    // Preserve deliberate rows/branches and simple textbook loops. A single
-    // crossing with a hop is often intentional (for example a bridge rectifier).
-    if (q.overlaps || q.overParts || q.wireConflicts || q.crossings > 1 || q.backwards || q.maxBends > 2 || q.straight < Math.ceil(doc.wires.length * 0.6) || !hasReadableSize(doc, 'schematic')) return false;
+    // Preserve deliberate rows/branches and simple textbook loops, however
+    // many wires turn a corner of the loop. A single crossing with a hop is
+    // often intentional (for example a bridge rectifier). Parts out of line
+    // show as wires that step sideways, unless most wires run straight, as
+    // in a logic diagram whose wires step between columns.
+    if (q.overlaps || q.overParts || q.wireConflicts || q.crossings > 1 || q.backwards || q.maxBends > 2 || !hasReadableSize(doc, 'schematic')) return false;
+    if (q.jogs && q.straight < Math.ceil(doc.wires.length * 0.6)) return false;
     return doc.components.every(c => {
       const p = doc.layouts.schematic.comps[c.id];
       if (!p) return true;
@@ -1491,7 +1504,7 @@
   // - A two-way switch choosing between two branches stands where their rail
   //   would be, one contact to each branch.
   // Returns false if a hub part fits none of these (the search is used).
-  function planHubs(loop) {
+  function planHubs(loop, view) {
     const halves = new Map();
     (function collect(t) {
       if (t.kind !== 'leaf') { t.parts.forEach(collect); return; }
@@ -1545,6 +1558,25 @@
       if (lca.kind === 'series') {
         const i = Math.min(i1, i2), E1 = lca.parts[i], E2 = lca.parts[i + 1];
         if (Math.abs(i1 - i2) !== 1 || first.to !== info.hub || second.from !== info.hub) return false;
+        // A two-way switch that sends the whole loop past its source (a
+        // capacitor charged through one contact and discharged through the
+        // other) is drawn beside the source, its spare contact wired round
+        // the outside of the source to the far end of the loop. The rest of
+        // the loop becomes the row the switch stands in.
+        const flat = (t) => (t.kind === 'series' && !t.tight ? t.parts : [t]);
+        const bare = (g) => g.kind === 'parallel' && g.parts.length === 2 && !g.hubL && !g.hubR && !g.portL && !g.portR && !g.selL && !g.selR;
+        if (fork && view === 'schematic' && lca === loop.tree && lca.parts.length === 2 && !lca.joints) {
+          const lead = E1 === first && bare(E2) && E2.parts.includes(second);
+          const tail = E2 === second && bare(E1) && E1.parts.includes(first);
+          if (lead || tail) {
+            const group = lead ? E2 : E1, spare = lead ? second : first, chain = group.parts.find((p) => p !== spare);
+            const rest = flat(chain), shift = lead ? 1 : 0;
+            if (chain.joints) lca.joints = new Set([...chain.joints].map((k) => k + shift));
+            lca.parts = lead ? [first].concat(rest) : rest.concat([second]);
+            Object.assign(info, { kind: 'around', through: lead ? first : second, spare });
+            continue;
+          }
+        }
         if (!fork) {
           info.kind = 'tap';
           if (!atEnd(E1, 'R', first, todo) || !atEnd(E2, 'L', second, todo)) return false;
@@ -1730,7 +1762,7 @@
         t.parts.forEach(sort);
         if (t.kind === 'parallel') t.parts.sort((a, b) => first(a) - first(b));
       })(loop.tree);
-      if (!planHubs(loop)) return null;
+      if (!planHubs(loop, view)) return null;
       // Only one coil of a transformer can be a part in a row.
       const coils = [];
       (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.coil) coils.push(t); })(loop.tree);
@@ -1751,9 +1783,11 @@
   // the corners of the drawing (on the bench they become smooth curves, so
   // wires run round the loop instead of across parts). Returns false if a part
   // cannot be lined up.
+  // `sp.turned` (set by layoutBestSeriesParallel) asks for columns in a circuit
+  // that does not need them.
   function layoutSeriesParallel(doc, view, sp) {
-    if (sp.columns && layoutLoops(doc, view, sp, true)) return true;
-    return layoutLoops(doc, view, sp, false);
+    if ((sp.columns || sp.turned) && layoutLoops(doc, view, sp, true)) return true;
+    return !sp.turned && layoutLoops(doc, view, sp, false);
   }
 
   // With `columns` the drawing is made as usual and then x and y are exchanged:
@@ -1762,8 +1796,17 @@
     const cfg = SP_SIZES[view] || SP_SIZES.schematic;
     const lay = doc.layouts[view];
     const net = (c, t) => sp.netOf.get(c.id + ':' + t);
-    const termAt = new Map();
-    const segs = new Map();
+    // Where parts, terminals, wires and spare-contact hooks are written. A side
+    // of a loop is laid out on its own, as a row, and then turned into place
+    // (see `capture`), so these are swapped while it is.
+    let termAt = new Map();
+    let segs = new Map();
+    let hooks = [];
+    let sinkComps = lay.comps;
+    const setComp = (id, pl) => { sinkComps[id] = pl; };
+    // The quarter turn of the side being laid out: 0 for the bottom row, 1
+    // for the left side (running down) and 3 for the right side (running up).
+    let frameRot = 0;
     const addSeg = (nt, p, q) => {
       if (Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6) return;
       if (!segs.has(nt)) segs.set(nt, []);
@@ -1774,16 +1817,32 @@
     // length of the wires a part hangs from (in the diagram, where wires meet
     // terminals head on; bench wires curve into a terminal on the line).
     const JOG = 30, STEM = view === 'schematic' ? 20 : 0;
-    // A tap points to the side its group's other lines are on: below, or
-    // above so that it faces the source once the drawing is in columns.
-    const tapDir = columns ? -1 : 1;
-    const hooks = [];
+    // A tap points to the side its group's other lines are on: out of the
+    // loop (a potentiometer's wiper, to what it feeds), or, for a transistor
+    // standing in columns, towards the source, so its base faces left.
+    const tapDirOf = (id) => (circuit.getComp(doc, id).type === 'potentiometer' || !columns ? 1 : -1);
+    // Where a row's "down" (out of the loop) points in the finished drawing.
+    const frameDown = () => {
+      const d = [{ x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }, { x: 1, y: 0 }][frameRot];
+      return columns ? { x: d.y, y: d.x } : d;
+    };
+    // Room for a part's label beside a row. The diagram writes a label above
+    // a part lying across the page and to the right of one standing upright
+    // (meters keep theirs above their reading), so it can fall either side.
+    const labelRoom = (c) => {
+      if (view !== 'schematic') return { up: cfg.labelUp, down: 0 };
+      const def = PPC.registry.get(c.type);
+      const text = [doc.settings && doc.settings.showLabels ? c.label : '', def.valueText ? def.valueText(c) : ''].filter(Boolean).join('  ');
+      const F = frameDown(), flat = Math.abs(F.y) > 0.5 || ['voltmeter', 'ammeter', 'ohmmeter', 'scope'].includes(c.type);
+      const size = !text ? 0 : flat ? cfg.labelUp : Math.ceil((text.length * 6.6 + 16) / 10) * 10;
+      return F.y > 0.5 || F.x < -0.5 || (flat && Math.abs(F.y) < 0.5) ? { up: size, down: 0 } : { up: 0, down: size };
+    };
     // Every way a part may be turned: its terminals and box about its origin.
     function turns(c) {
       const local = terminalsLocal(view, c);
       const [bx, by, bw, bh] = localBounds(view, c);
       const out = [];
-      for (const r of keepsUpright(doc, view, c.id) ? [columns ? 3 : 0] : [0, 1, 2, 3]) {
+      for (const r of keepsUpright(doc, view, c.id) ? [((columns ? 3 : 0) - frameRot + 4) % 4] : [0, 1, 2, 3]) {
         for (const f of [false, true]) {
           const pl = { x: 0, y: 0, r, f };
           const at = {};
@@ -1830,7 +1889,8 @@
     // How a hub part is turned for its place in the drawing (see planHubs).
     const geoms = new Map();
     function geom(info) {
-      if (geoms.has(info.c.id)) return geoms.get(info.c.id);
+      const key = info.c.id + ':' + frameRot;
+      if (geoms.has(key)) return geoms.get(key);
       let best = null;
       const e1 = info.first.from === info.hub ? info.first.to : info.first.from;
       const e2 = info.second.from === info.hub ? info.second.to : info.second.from;
@@ -1840,8 +1900,15 @@
         if (info.kind === 'tap') {
           // Ends in line, left to right; the tap between them, pointing to its side.
           if (Math.abs(A.y - B.y) > 0.5 || H.x - A.x < 1 || B.x - H.x < 1) continue;
-          if ((H.y - A.y) * tapDir < -0.5 || H.dy * tapDir < 0.5) continue;
+          const dir = tapDirOf(info.c.id);
+          if ((H.y - A.y) * dir < -0.5 || H.dy * dir < 0.5) continue;
           score += (A.dx < -0.5 ? 0 : 4) + (B.dx > 0.5 ? 0 : 4);
+        } else if (info.kind === 'around') {
+          // Hub on the line, facing on along the row; both contacts face back
+          // to the corner, the one in the loop just inside the line and the
+          // spare one just outside it.
+          const lead = info.through === info.first, T = lead ? A : B, P = lead ? B : A, s = lead ? 1 : -1;
+          if ((H.x - T.x) * s < 1 || (H.x - P.x) * s < 1 || T.y - H.y > -0.5 || P.y - H.y < 0.5 || T.dx * s > -0.5 || P.dx * s > -0.5 || H.dx * s < 0.5) continue;
         } else if (info.kind === 'bypass') {
           // Hub on the line, facing on; the spare contact above, the other below.
           const first = info.through === info.first, T = first ? A : B, P = first ? B : A;
@@ -1853,7 +1920,7 @@
         }
         if (!best || score < best.score) best = Object.assign({}, o, { score, H, A, B });
       }
-      geoms.set(info.c.id, best);
+      geoms.set(key, best);
       return best;
     }
     function measureHalf(t) {
@@ -1863,17 +1930,29 @@
       t.ext = 0;
       if (info.kind === 'tap') {
         t.w = Math.abs(E.x - g.H.x);
-        t.up = g.A.y - g.minY + cfg.labelUp; t.down = g.maxY - g.A.y;
+        // A label beside an upright part goes on the side its tap does not.
+        let room = labelRoom(info.c);
+        const dir = tapDirOf(info.c.id);
+        if ((dir > 0 && room.down) || (dir < 0 && room.up)) room = dir > 0 ? { up: room.down, down: 0 } : { up: 0, down: room.up };
+        t.up = g.A.y - g.minY + room.up; t.down = g.maxY - g.A.y + room.down;
         t.ext = t === info.first ? Math.max(0, g.A.x - g.minX) : Math.max(0, g.maxX - g.B.x);
+      } else if (info.kind === 'around') {
+        // Only the switch's way through is in the row; `inset` is how far its
+        // end contact sits off the line (into the loop).
+        const T = t === info.first ? g.A : g.B, room = labelRoom(info.c);
+        t.w = Math.abs(T.x - g.H.x);
+        t.up = g.H.y - g.minY + room.up; t.down = g.maxY - g.H.y + room.down;
+        t.inset = T.y - g.H.y;
       } else if (info.kind === 'bypass') {
         // The spare contact takes no room: its wire is drawn by the group.
         if (t !== info.through) { t.w = 0; t.up = 0; t.down = 0; return true; }
         t.w = Math.abs(E.x - g.H.x) + JOG;
-        t.up = g.H.y - g.minY + cfg.labelUp; t.down = g.maxY - g.H.y;
+        const room = labelRoom(info.c);
+        t.up = g.H.y - g.minY + room.up; t.down = g.maxY - g.H.y + room.down;
       } else {
         const upper = E.y < g.H.y, line = E.y + (upper ? -1 : 1) * (info.jog || 0);
         t.w = Math.abs(E.x - g.H.x) + (info.jog ? 20 : 0);
-        t.up = upper ? Math.max(0, line - g.minY) + cfg.labelUp : 0;
+        t.up = upper ? Math.max(0, line - g.minY) + labelRoom(info.c).up : 0;
         t.down = upper ? 0 : Math.max(0, g.maxY - line);
       }
       return true;
@@ -1884,6 +1963,9 @@
       let ox, oy;
       if (info.kind === 'tap') {
         ox = X - (first ? g.A.x : g.H.x); oy = Y - g.A.y;
+      } else if (info.kind === 'around') {
+        oy = Y - g.H.y;
+        ox = first ? X - E.x : X - g.H.x;
       } else if (info.kind === 'bypass') {
         if (t !== info.through) return;
         oy = Y - g.H.y;
@@ -1915,7 +1997,7 @@
           if (e) addPath(endNet, [{ x: X, y: Y }, { x: X + 10, y: Y }, { x: X + 10, y: ey }, { x: ex, y: ey }]);
         }
       }
-      lay.comps[t.c.id] = { x: ox, y: oy, r: g.r, f: g.f };
+      setComp(t.c.id, { x: ox, y: oy, r: g.r, f: g.f });
       for (const id of [info.hub, info.first.from === info.hub ? info.first.to : info.first.from, info.second.from === info.hub ? info.second.to : info.second.from]) {
         termAt.set(t.c.id + ':' + id, { x: ox + g.at[id].x, y: oy + g.at[id].y });
       }
@@ -1978,7 +2060,7 @@
       arm(p3, X, xb, yb, nu, nb); arm(p4, xb, xr, yb, nb, nv);
       if (t.stand) {
         const o = t.stand, len = o.B.y - o.A.y, y0 = Y + (t.drop - len) / 2;
-        lay.comps[link.c.id] = { x: xa - o.A.x, y: y0 - o.A.y, r: o.r, f: o.f };
+        setComp(link.c.id, { x: xa - o.A.x, y: y0 - o.A.y, r: o.r, f: o.f });
         termAt.set(link.c.id + ':' + link.from, { x: xa, y: y0 }); termAt.set(link.c.id + ':' + link.to, { x: xa, y: y0 + len });
         addSeg(na, { x: xa, y: Y }, { x: xa, y: y0 }); addSeg(nb, { x: xa, y: y0 + len }, { x: xa, y: yb });
       } else {
@@ -2006,7 +2088,8 @@
         if (!o) return false;
         t.o = o; t.w = o.B.x - o.A.x + (o.jog ? JOG : 0);
         // A bench wire curves round into a terminal that faces the row: leave room for the curve.
-        t.up = Math.max(0, o.A.y - o.hang - o.minY) + cfg.labelUp + (o.facesIn && !o.hang ? 40 : 0); t.down = Math.max(0, o.maxY - o.A.y + o.hang);
+        const room = labelRoom(t.c);
+        t.up = Math.max(0, o.A.y - o.hang - o.minY) + room.up + (o.facesIn && !o.hang ? 40 : 0); t.down = Math.max(0, o.maxY - o.A.y + o.hang) + room.down;
         t.ext = Math.max(0, o.A.x - o.minX, o.jog ? 0 : o.maxX - o.B.x);
         return true;
       }
@@ -2038,7 +2121,7 @@
           const p = t.parts[i], q = t.parts[i + 1];
           if (p.kind !== 'parallel' || q.kind !== 'parallel' || !p.hubR || !q.hubL || p.hubRKey !== q.hubLKey) continue;
           for (let k = 1; k < Math.min(p.lines.length, q.lines.length); k++) {
-            const far = tapDir > 0 ? Math.max(p.lines[k], q.lines[k]) : Math.min(p.lines[k], q.lines[k]);
+            const far = tapDirOf(p.hubRKey.split(':')[0]) > 0 ? Math.max(p.lines[k], q.lines[k]) : Math.min(p.lines[k], q.lines[k]);
             for (const g of [p, q]) {
               const move = far - g.lines[k];
               for (let j = k; j < g.lines.length; j++) g.lines[j] += move;
@@ -2058,7 +2141,7 @@
         // A transformer coil is the last line, so its other coil faces out of the group.
         const main = (hub ? [hub] : []).concat(rest.filter((p) => !p.coil), rest.filter((p) => p.coil));
         if (!main.length) return false;
-        const dir = hub ? tapDir : 1;
+        const dir = hub ? tapDirOf((t.hubLKey || t.hubRKey).split(':')[0]) : 1;
         const at = new Map([[main[0], 0]]);
         const stack = (list, sign) => {
           let y = 0;
@@ -2088,7 +2171,7 @@
     }
     function putLeaf(t, o, X, Y) {
       const hang = o.hang || 0;
-      lay.comps[t.c.id] = { x: X - o.A.x, y: Y + hang - o.A.y, r: o.r, f: o.f };
+      setComp(t.c.id, { x: X - o.A.x, y: Y + hang - o.A.y, r: o.r, f: o.f });
       const A = { x: X, y: Y + hang }, B = { x: X + o.B.x - o.A.x, y: Y + hang + o.B.y - o.A.y };
       termAt.set(t.c.id + ':' + t.from, A);
       termAt.set(t.c.id + ':' + t.to, B);
@@ -2143,6 +2226,141 @@
       });
     }
 
+    // Spare-contact wires: out of the switch, then round to the contact's own line.
+    function resolveHooks() {
+      for (const h of hooks) {
+        const T = termAt.get(h.key);
+        if (!T) return false;
+        const x = T.x + (h.left ? -10 : 10);
+        addPath(sp.netOf.get(h.key), [T, { x, y: T.y }, { x, y: h.to.y }, h.to]);
+      }
+      hooks = [];
+      return true;
+    }
+    // Lays a side out by `fn` as a row from (0, 0) along +x, with the loop's
+    // inside up, then turns it a quarter turn `rot` and moves (0, 0) to `at`.
+    function capture(rot, at, fn) {
+      const saved = [sinkComps, termAt, segs, hooks, frameRot];
+      sinkComps = {}; termAt = new Map(); segs = new Map(); hooks = []; frameRot = rot;
+      let ok = fn() !== false && resolveHooks();
+      const out = { comps: sinkComps, termAt, segs };
+      [sinkComps, termAt, segs, hooks, frameRot] = saved;
+      if (!ok) return false;
+      const [c, sn] = [[1, 0], [0, 1], [-1, 0], [0, -1]][rot];
+      const move = (p) => ({ x: at.x + c * p.x - sn * p.y, y: at.y + sn * p.x + c * p.y });
+      for (const [id, pl] of Object.entries(out.comps)) setComp(id, Object.assign(move(pl), { r: normRot(pl.r + rot), f: pl.f }));
+      for (const [k, p] of out.termAt) termAt.set(k, move(p));
+      for (const [nt, list] of out.segs) for (const [p, q] of list) addSeg(nt, move(p), move(q));
+      return true;
+    }
+    // Parts in a row of length `len`, with equal lengths of wire from the
+    // start, between them and to the end; `n0` is the net at the start. A
+    // row's first (or last) part may have its end contact off the line
+    // (`inset`): the wire to the corner runs at that contact's level.
+    function layRow(list, len, n0, insetStart = 0, insetEnd = 0) {
+      if (!list.length) { addSeg(n0, { x: 0, y: 0 }, { x: len, y: 0 }); return; }
+      const gap = (len - list.reduce((a, p) => a + p.w, 0)) / (list.length + 1);
+      let x = 0;
+      list.forEach((p, k) => {
+        const y = k === 0 ? insetStart : 0, at = x + gap;
+        addSeg(k === 0 ? n0 : leftNet(p), { x, y }, { x: at, y });
+        put(p, at, 0);
+        x = at + p.w;
+      });
+      addSeg(rightNet(list[list.length - 1]), { x, y: insetEnd }, { x: len, y: insetEnd });
+    }
+    // A loop with its row shared between three sides (`loop.split` = [i, j]):
+    // its first i parts down the left side, the next along the bottom and the
+    // rest up the right side, as in most textbook drawings. Each side is laid
+    // out as a row and turned into place, so whatever hangs from a part (a
+    // meter connected across it, a potentiometer's output) hangs outside the
+    // loop. A two-way switch drawn round its source stands at the corner
+    // beside the source's end it is wired to.
+    function layoutSplitLoop(loop, so) {
+      const parts = loop.tree.kind === 'series' && !loop.tree.tight ? loop.tree.parts : [loop.tree];
+      const [i, j] = loop.split, n = parts.length;
+      const sides = [parts.slice(0, i), parts.slice(i, j), parts.slice(j)];
+      const ROTS = [1, 0, 3];
+      const around = [];
+      (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.info && t.info.kind === 'around' && t.info.through === t) around.push(t); })(loop.tree);
+      for (const t of around) {
+        if (t === t.info.first ? sides[0][0] !== t : sides[2][sides[2].length - 1] !== t) return false;
+      }
+      // A bridge's diamond reads only across the page.
+      if (sides[0].concat(sides[2]).some((t) => t.kind === 'bridge')) return false;
+      for (let k = 0; k < 3; k++) {
+        frameRot = ROTS[k];
+        const ok = sides[k].every(measure);
+        frameRot = 0;
+        if (!ok) return false;
+      }
+      // How far each side's parts reach into the loop and out of it.
+      const inner = (list) => Math.max(0, ...list.map((p) => p.up)), outer = (list) => Math.max(0, ...list.map((p) => p.down));
+      const lens = sides.map((list) => (list.length ? lineWidth(list) : 0));
+      const insetL = sides[0].length && sides[0][0].info && sides[0][0].info.kind === 'around' ? sides[0][0].inset : 0;
+      const lastR = sides[2][sides[2].length - 1];
+      const insetR = lastR && lastR.info && lastR.info.kind === 'around' ? lastR.inset : 0;
+      const room = labelRoom(loop.src.c);
+      const sw = so.B.x - so.A.x, over = Math.max(0, so.A.x - so.minX, so.maxX - so.B.x);
+      const srcIn = so.maxY - so.A.y + room.down, srcOut = so.A.y - so.minY + room.up;
+      const reach = Math.max(inner(sides[0]) - insetL, inner(sides[2]) - insetR, 0);
+      const W = Math.ceil(Math.max(cfg.minW, sw + 2 * Math.max(cfg.gap, over + (reach ? reach + 20 : 0)), lens[1], inner(sides[0]) + inner(sides[2]) + 2 * cfg.gap) / 10) * 10;
+      const H = Math.ceil(Math.max(cfg.minH, lens[0], lens[2], srcIn + inner(sides[1]) + cfg.gap) / 10) * 10;
+      const XL = snap(originX + outer(sides[0])), XR = XL + W, Y0 = 0, YB = H;
+      const xs = XL + (W - sw) / 2, xe = xs + sw;
+      const sN = net(loop.src.c, loop.src.from), tN = net(loop.src.c, loop.src.to);
+      const edge = (k) => (k === 0 ? sN : rightNet(parts[k - 1]));
+      putLeaf(loop.src, so, xs, Y0);
+      addSeg(sN, { x: XL - insetL, y: Y0 }, { x: xs, y: Y0 });
+      addSeg(tN, { x: xe, y: Y0 }, { x: XR + insetR, y: Y0 });
+      // A two-way switch at an end of the bottom row has its contact off the
+      // line: that corner of the rectangle moves to the contact.
+      const endLeaf = (t, last) => (t.kind === 'leaf' ? t : t.kind === 'series' ? endLeaf(t.parts[last ? t.parts.length - 1 : 0], last) : null);
+      const cornerDrop = (leaf, last, x) => {
+        const info = leaf && leaf.info;
+        if (!info || info.kind !== 'bypass' || info.through !== leaf || (info.first === leaf) === last) return 0;
+        const g = geom(info);
+        info.corner = { x };
+        return (last ? g.B.y : g.A.y) - g.H.y;
+      };
+      (function clear(t) { if (t.kind !== 'leaf') t.parts.forEach(clear); else if (t.info) t.info.corner = null; })(loop.tree);
+      const M = sides[1];
+      frameRot = 0;
+      const dropL = M.length ? cornerDrop(endLeaf(M[0], false), false, 0) : 0;
+      const dropR = M.length ? cornerDrop(endLeaf(M[M.length - 1], true), true, W) : 0;
+      if (!capture(1, { x: XL, y: Y0 }, () => layRow(sides[0], H, sN, insetL, 0))) return false;
+      if (!capture(3, { x: XR, y: YB }, () => layRow(sides[2], H, edge(j), 0, insetR))) return false;
+      if (dropL) addSeg(edge(i), { x: XL, y: YB }, { x: XL, y: YB + dropL });
+      if (dropR) addSeg(edge(j), { x: XR, y: YB }, { x: XR, y: YB + dropR });
+      const ok = capture(0, { x: XL, y: YB }, () => {
+        if (!M.length) { addSeg(edge(i), { x: 0, y: 0 }, { x: W, y: 0 }); return true; }
+        // Equal lengths of wire between the corners and the parts.
+        const gap = (W - M.reduce((a, p) => a + p.w, 0)) / (M.length + 1);
+        let x = 0;
+        M.forEach((p, k) => {
+          const at = x + gap;
+          if (k || !dropL) addSeg(k === 0 ? edge(i) : leftNet(p), { x, y: 0 }, { x: at, y: 0 });
+          put(p, at, 0);
+          x = at + p.w;
+        });
+        if (!dropR) addSeg(edge(j), { x, y: 0 }, { x: W, y: 0 });
+        return true;
+      });
+      if (!ok) return false;
+      // The spare contact's wire runs up past the source, over it, and down
+      // to the far corner (in columns: out past the source and back below it).
+      for (const t of around) {
+        const info = t.info, lead = t === info.first;
+        const P = termAt.get(info.c.id + ':' + (lead ? info.spare.to : info.spare.from));
+        if (!P) return false;
+        const yTop = Math.floor((Y0 - srcOut - 20) / 10) * 10, xEnd = lead ? XR : XL;
+        addPath(lead ? tN : sN, [P, { x: P.x, y: yTop }, { x: xEnd, y: yTop }, { x: xEnd, y: Y0 }]);
+      }
+      loop.stats = { counts: sides.map((list) => list.length), W, H };
+      originX = Math.max(originX, XR + cfg.apart + outer(sides[2]));
+      return n > 0;
+    }
+
     let originX = 0;
     // What hangs below the row of a loop with a transformer coil in it, so
     // the loop fed by the other coil is only drawn there if it is clear.
@@ -2161,6 +2379,14 @@
         onto = { x: pl.x + A.x, y: pl.y + A.y + STEM };
       } else so = orientLeaf(loop.src, false);
       if (!so || so.jog) return false;
+      if (loop.split && !onto) {
+        if (!layoutSplitLoop(loop, so)) return false;
+        continue;
+      }
+      // A switch drawn round its source needs the sides (layoutSplitLoop).
+      let roundSource = false;
+      (function find(t) { if (t.kind !== 'leaf') t.parts.forEach(find); else if (t.info && t.info.kind === 'around') roundSource = true; })(loop.tree);
+      if (roundSource) return false;
       let bottom = loop.tree, sideL = null, sideR = null;
       // A part beside the source, left and right: its leaf (reversed, since
       // the loop runs from right to left along the top) and how it is turned.
@@ -2289,13 +2515,7 @@
       for (const leaf of coils) below.set(leaf.c.id, spans.filter((sp) => !holds(sp.p, leaf)));
       originX = Math.max(originX, XR + cfg.apart + sideW);
     }
-    // A spare contact's wire: out of the switch, then round to its own line.
-    for (const h of hooks) {
-      const T = termAt.get(h.key);
-      if (!T) return false;
-      const x = T.x + (h.left ? -10 : 10);
-      addPath(sp.netOf.get(h.key), [T, { x, y: T.y }, { x, y: h.to.y }, h.to]);
-    }
+    if (!resolveHooks()) return false;
     for (const pl of Object.values(lay.comps)) { pl.x = Math.round(pl.x * 100) / 100; pl.y = Math.round(pl.y * 100) / 100; }
 
     // Wires follow the drawing: each runs along its net's lines from one
@@ -2518,7 +2738,85 @@
   // branches in turn. Try orders, first by the plan (which wires get a run of
   // their own), then, in the circuit diagram, by the actual drawing.
   const isMeterLeaf = (p) => p.kind === 'leaf' && (p.c.type === 'voltmeter' || p.c.type === 'ohmmeter' || p.c.type === 'scope');
+  // In the circuit diagram each loop's row can be shared between the sides of
+  // its rectangle in many ways, and the drawing can be turned so that the
+  // source stands on the left (columns). Every way is laid out and judged by
+  // a quick estimate (all of them, whatever the time, so a second click
+  // finds the same); the few best are then finished (branch orders) and
+  // judged by the drawing itself. Besides defects and the wires' bends and
+  // length, the judge prefers drawings wider than they are tall, as many
+  // parts on the left side as on the right when both have some, something
+  // opposite the source, a compact loop, and the source along the top.
+  const isLadderGroup = (t) => t.kind === 'parallel' && !t.hubL && !t.hubR && !t.portL && !t.portR && !t.selL && !t.selR &&
+    !t.parts.some((p) => p.coil) && t.parts.filter((p) => !isMeterLeaf(p)).length >= 2;
   function layoutBestSeriesParallel(doc, view, sp, deadline = Date.now() + 1200) {
+    sp.turned = false;
+    for (const loop of sp.loops) delete loop.split;
+    if (view !== 'schematic') return arrangeSeriesParallel(doc, view, sp, deadline);
+    const lay = doc.layouts[view];
+    const snapshot = () => JSON.stringify({ comps: lay.comps, wires: lay.wires });
+    const rowOf = (loop) => (loop.tree.kind === 'series' && !loop.tree.tight ? loop.tree.parts : [loop.tree]);
+    const coil = (t) => (t.kind === 'leaf' ? !!t.coil : t.parts.some(coil));
+    // A ladder is stretched across its loop instead (layoutLoops).
+    const shared = sp.loops.filter((loop) => !loop.src.link && !coil(loop.tree) && !rowOf(loop).some(isLadderGroup));
+    const aesthetic = () => {
+      const b = viewBounds(doc, view), ratio = (b.x2 - b.x) / Math.max(1, b.y2 - b.y);
+      let a = 600 * Math.max(0, 1 - ratio) + 200 * Math.max(0, ratio - 2.4) + (sp.turned ? 50 : 0);
+      for (const loop of shared) {
+        if (!loop.stats) continue;
+        const [nL, nM, nR] = loop.stats.counts;
+        // Balance only matters between two sides that both hold parts.
+        a += (nL && nR ? 150 * Math.abs(nL - nR) : 0) + (nM === 0 && nL + nR > 0 ? 250 : 0) + 0.5 * (loop.stats.W + loop.stats.H);
+      }
+      return a;
+    };
+    const better = (a, b) => !b || a.bad < b.bad || (a.bad === b.bad && a.score < b.score - 0.5);
+    const configs = new Map();
+    const note = (turned, r) => {
+      const splits = shared.map((l) => l.split.slice()), key = turned + ':' + JSON.stringify(splits);
+      if (!configs.has(key) || better(r, configs.get(key).r)) configs.set(key, { turned, splits, r });
+    };
+    // A ladder keeps its lines across the page (layoutLoops), so a circuit
+    // with one is not turned.
+    for (const turned of sp.columns || shared.length < sp.loops.length ? [false] : [false, true]) {
+      sp.turned = turned;
+      for (const loop of shared) { const n = rowOf(loop).length; loop.split = n >= 3 ? [1, n - 1] : [0, n]; }
+      for (const loop of shared.length ? shared : [null]) {
+        // Each loop in turn, the others as chosen so far.
+        const n = loop ? rowOf(loop).length : 0;
+        let best = null, bestSplit = loop && loop.split;
+        // Something always faces the source across the loop.
+        for (let i = 0; i <= n; i++) for (let j = loop ? i + 1 : 0; j <= n; j++) {
+          if (loop) loop.split = [i, j];
+          for (const l of shared) delete l.stats;
+          if (!layoutSeriesParallel(doc, view, sp)) continue;
+          const rep = {}, cost = tidyCost(doc, view, null, null, rep);
+          const r = { bad: rep.overlaps + rep.crossings + rep.overParts + sp.plan.conflicts, score: cost + aesthetic() };
+          note(turned, r);
+          if (better(r, best)) { best = r; bestSplit = loop && loop.split; }
+        }
+        if (loop) loop.split = bestSplit;
+      }
+    }
+    let pick = null;
+    const ranked = [...configs.values()].sort((a, b) => a.r.bad - b.r.bad || a.r.score - b.r.score).slice(0, 3);
+    // Each finished in full, whatever the time, so a second click finds the same.
+    for (const c of ranked) {
+      sp.turned = c.turned;
+      shared.forEach((l, k) => { l.split = c.splits[k]; });
+      if (!arrangeSeriesParallel(doc, view, sp, Math.max(deadline, Date.now() + 400))) continue;
+      const routes = routeAll(doc, 'schematic', true), q = schematicQuality(doc, routes);
+      const r = { bad: q.defects + strayWires(doc, routes), score: q.score + aesthetic(), json: snapshot() };
+      if (better(r, pick)) pick = r;
+    }
+    sp.turned = false;
+    if (!pick) return false;
+    const kept = JSON.parse(pick.json);
+    lay.comps = kept.comps; lay.wires = kept.wires; lay.ready = true;
+    return true;
+  }
+
+  function arrangeSeriesParallel(doc, view, sp, deadline) {
     if (!layoutSeriesParallel(doc, view, sp)) return false;
     const lay = doc.layouts[view];
     const groups = [];
