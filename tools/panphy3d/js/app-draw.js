@@ -1,17 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261211x';
-import * as THREE from 'three';
-import * as G from './geom.js?v=20261211x';
-import * as U from './units.js?v=20261211x';
+import './app-tools.js?v=20261211y';
+import * as G from './geom.js?v=20261211y';
+import * as U from './units.js?v=20261211y';
 import {
-  AXES, DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261211x';
-import { setLabel } from './app-knobs.js?v=20261211x';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211x';
-import { drawTool, setTool } from './app-tools.js?v=20261211x';
-import { idleGesture } from './app-gestures.js?v=20261211x';
-import { updateChrome } from './app-chrome.js?v=20261211x';
+  DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
+} from './app-state.js?v=20261211y';
+import { setLabel } from './app-knobs.js?v=20261211y';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211y';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261211y';
+import { orbitGesture } from './app-gestures.js?v=20261211y';
+import { updateChrome } from './app-chrome.js?v=20261211y';
 
 // ---------- Drawing flat shapes ----------
 
@@ -38,10 +37,13 @@ export function showUpright(back) {
 }
 
 // The board is as wide as the bed, and taller than the model.
-export function showUprightBoard() {
-  const { at, side, top } = state.upright;
+const uprightSize = () => {
   const half = Math.max(state.doc.bed.w, state.doc.bed.d) / 2;
-  view.setBoard({ at, half, height: Math.max(half * 1.5, top), side, axis: false });
+  return { half, height: Math.max(half * 1.5, state.upright.top) };
+};
+export function showUprightBoard() {
+  const { at, side } = state.upright;
+  view.setBoard({ at, ...uprightSize(), side, axis: false });
 }
 
 export function setDrawOn(where) {
@@ -57,29 +59,49 @@ export function setDrawOn(where) {
 
 // The plane a drawing starts on: the upright board, the flat face under the pointer, or the bed.
 
+// Where a drawing can begin: on the board that is up, within its edges; else on a flat face, or on
+// the bed within its edges. Anywhere else a drag turns the view instead, so that looking round with
+// a drawing tool chosen draws nothing (drawStart); missed says why, for a tap there.
+let missed = null;
 function drawSurface(pos) {
+  missed = null;
+  const on = (plane, inside) => {
+    const point = view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n));
+    return point && inside(point, G.toPlane(plane, point.toArray())) ? { plane, host: null } : null;
+  };
+  if (state.revolve) {
+    const half = revolveHalf();
+    return on(state.revolve.plane, (_, [u, v]) => Math.abs(u) <= half && v >= 0 && v <= half * 2);
+  }
   if (state.sweepBoard) {
-    const { plane } = state.sweepBoard;
-    return view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n)) ? { plane, host: null } : null;
+    const { plane, half } = state.sweepBoard;
+    return on(plane, (_, [u, v]) => Math.abs(u) <= half && Math.abs(v) <= half);
   }
   if (state.upright) {
-    const { plane } = state.upright;
-    return view.planePoint(pos.x, pos.y, V(plane.o), V(plane.n)) ? { plane, host: null } : null;
+    const { plane, at, side } = state.upright;
+    const { half, height } = uprightSize();
+    return on(plane, (point) => Math.abs(side ? point.y - at[1] : point.x - at[0]) <= half && point.z >= 0 && point.z <= height);
   }
   const hit = view.pick(pos.x, pos.y);
   if (hit) {
     if (body(hit.id)?.locked) {
-      toast(`${body(hit.id).name} is locked. Unlock it in the Objects list to draw on it.`);
+      missed = `${body(hit.id).name} is locked. Unlock it in the Objects list to draw on it.`;
       return null;
     }
     if (!hit.planar) {
-      toast('Draw on a flat face or on the bed.');
+      missed = 'Draw on a flat face or on the bed.';
       return null;
     }
     return { plane: G.planeFrom(hit.point.toArray(), hit.normal.toArray()), host: hit.id, face: hit.face };
   }
-  return view.planePoint(pos.x, pos.y, new THREE.Vector3(), AXES.z) ? { plane: G.GROUND, host: null } : null;
+  const { w, d } = state.doc.bed;
+  return on(G.GROUND, (point) => Math.abs(point.x) <= w / 2 && Math.abs(point.y) <= d / 2);
 }
+// What a press where nothing can be drawn does: a drag turns the view, and a tap says why.
+const lookInstead = (start) => {
+  const why = missed;
+  return orbitGesture(start, false, why ? () => toast(why) : null);
+};
 
 // Where the pointer is on a plane, in the plane's own coordinates: as it is, and snapped.
 export function planeRaw(plane, pos) {
@@ -107,9 +129,9 @@ export function faceCenters({ plane, host, face }, skip = null) {
 export function drawGesture(start, touch) {
   const tool = drawTool(); // kept, should the tool change while the drag goes on
   const revolve = state.revolve;
-  const surface = revolve ? { plane: revolve.plane, host: null } : drawSurface(start);
+  const surface = drawSurface(start);
   let a = surface && planeUV(surface.plane, start);
-  if (!a) return idleGesture();
+  if (!a) return lookInstead(start);
   const { plane, host } = surface;
   // Beside the Revolve axis the shape is the outline: drawn on the side it is begun on, above the
   // bed, and a point this close to the axis is on it.
@@ -256,9 +278,9 @@ export function strokeGesture(start, touch) {
   const revolve = state.revolve;
   const poly = state.poly;
   const lined = poly ? poly.line : drawTool() === 'line';
-  const surface = poly || (revolve ? { plane: revolve.plane, host: null } : drawSurface(start));
+  const surface = poly || drawSurface(start);
   const begun = surface && planeRaw(surface.plane, start);
-  if (!begun) return idleGesture();
+  if (!begun) return lookInstead(start);
   const { plane } = surface;
   const px = view.wpp(V(G.fromPlane(plane, ...begun)));
   const step = STROKE_STEP * px;
@@ -478,8 +500,8 @@ export function polyDraft(hover) {
 export function polyTap(pos, touch) {
   let poly = state.poly;
   if (!poly) {
-    const surface = state.revolve ? { plane: state.revolve.plane, host: null } : drawSurface(pos);
-    if (!surface) return;
+    const surface = drawSurface(pos);
+    if (!surface) return void (missed && toast(missed));
     poly = newOutline(surface);
   }
   const uv = polyPoint(poly, pos);
