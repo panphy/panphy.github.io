@@ -78,12 +78,16 @@ kernelTest('a cone shades smoothly up to its apex', async () => {
     }
     assert.ok(worst > 0.8, `${worst}`);
   }
-  // A sphere's poles are smooth points: every normal still points straight out from its middle.
-  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
-  for (let i = 0; i < ball.positions.length; i += 3) {
-    const out = [ball.positions[i], ball.positions[i + 1], ball.positions[i + 2] - 10].map((v) => v / 10);
-    const along = out[0] * ball.normals[i] + out[1] * ball.normals[i + 1] + out[2] * ball.normals[i + 2];
-    assert.ok(along > 0.999, `${along}`);
+  // A sphere's poles are smooth points: every normal still points straight out from its middle,
+  // also on small spheres, whose few rows of triangles at a pole face far apart.
+  for (const dia of [6, 15, 20]) {
+    const ball = await run('prim', { kind: 'sphere', p: { dia }, steps: [] });
+    const rad = dia / 2;
+    for (let i = 0; i < ball.positions.length; i += 3) {
+      const out = [ball.positions[i], ball.positions[i + 1], ball.positions[i + 2] - rad].map((v) => v / rad);
+      const along = out[0] * ball.normals[i] + out[1] * ball.normals[i + 1] + out[2] * ball.normals[i + 2];
+      assert.ok(along > 0.999, `${dia} mm: ${along}`);
+    }
   }
 });
 

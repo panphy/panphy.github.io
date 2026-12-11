@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211r';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211r';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211r';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, vec, wallDepths } from './geom.js?v=20261211s';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211s';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211s';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1760,7 +1760,7 @@ export function createKernel(r, { font } = {}) {
         entry.normals = normals.slice(first * 3, (last + 1) * 3);
         entry.indices = triangles.slice(start, start + count);
         for (let i = 0; i < count; i++) entry.indices[i] -= first;
-        splitPoles(entry);
+        if (!SMOOTH_KINDS.includes(String(r.cast(entry.local).geomType))) splitPoles(entry);
       }
       edgesOf(entries, all, used);
     } finally {
@@ -1777,6 +1777,10 @@ export function createKernel(r, { font } = {}) {
   // a point is one where the triangles that meet there face many ways, unlike at a sphere's pole or
   // anywhere else, where they all lie within the angular tolerance of each other. Each of those
   // triangles gets a copy of the point with the normal of its other corners.
+  // Planes, cylinders, spheres and ring tori have no such point, and the kernel's normals on them
+  // are exact, even at a sphere's poles: a small sphere's few rows of triangles there face far enough
+  // apart to pass for a cone's apex, and split, they shaded as dents (SMOOTH_KINDS).
+  const SMOOTH_KINDS = ['PLANE', 'CYLINDRE', 'SPHERE', 'TORUS'];
   function splitPoles(entry) {
     const { positions: p, normals: n, indices } = entry;
     const key = (i) => `${p[i * 3].toFixed(4)},${p[i * 3 + 1].toFixed(4)},${p[i * 3 + 2].toFixed(4)}`;

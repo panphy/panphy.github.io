@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261211r';
-import * as G from './geom.js?v=20261211r';
-import * as U from './units.js?v=20261211r';
-import { createNumpad } from './numpad.js?v=20261211r';
+import './app-knobs.js?v=20261211s';
+import * as G from './geom.js?v=20261211s';
+import * as U from './units.js?v=20261211s';
+import { createNumpad } from './numpad.js?v=20261211s';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261211r';
-import { run, setFailText } from './app-kernel.js?v=20261211r';
-import { setDoc } from './app-document.js?v=20261211r';
-import { activeSketch } from './app-knobs.js?v=20261211r';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211r';
-import { endLive, setLive } from './app-live.js?v=20261211r';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211r';
-import { hollowCheck } from './app-hollow.js?v=20261211r';
-import { cutGuide, fontReady } from './app-panels.js?v=20261211r';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211r';
+} from './app-state.js?v=20261211s';
+import { run, setFailText } from './app-kernel.js?v=20261211s';
+import { setDoc } from './app-document.js?v=20261211s';
+import { activeSketch } from './app-knobs.js?v=20261211s';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211s';
+import { endLive, setLive } from './app-live.js?v=20261211s';
+import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211s';
+import { hollowCheck } from './app-hollow.js?v=20261211s';
+import { cutGuide, fontReady } from './app-panels.js?v=20261211s';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211s';
 
 // ---------- Values on the canvas ----------
 
