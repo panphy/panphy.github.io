@@ -91,12 +91,23 @@ test('the board for a section stands across the start of the line, its x to the 
   const plane = G.sectionPlane({ kind: 'line', pts: [[5, 5], [45, 5]] }, bed);
   near(plane.o, [5, 5, 0]); near(plane.x, [0, -1, 0]); near(plane.n, [-1, 0, 0]);
   near(G.vec.cross(plane.n, plane.x), [0, 0, 1]);
-  // A section drawn on that board says so, and keeps saying so in a file.
-  const hook = { profile: { kind: 'line', pts: [[0, 0], [40, 0]] } };
-  const drawn = { profile: { kind: 'rect', cx: 3, cy: 2, w: 2, h: 4 }, at: true };
-  assert.deepEqual(sweepOf(hook, drawn, {}), { path: hook, section: drawn });
-  assert.deepEqual(cleanSweep({ path: hook, section: { ...drawn, extra: 1 } }, checks), { path: hook, section: drawn });
-  assert.deepEqual(cleanSweep({ path: hook, section: { profile: drawn.profile, at: 'yes' } }, checks), { path: hook, section: { profile: drawn.profile } });
+});
+
+test('what is drawn for a section is a shape: it is centered and made the size asked for', () => {
+  const near = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `${got} is not ${want}`));
+  // A rectangle 30 by 10, drawn off to one side: 6 by 2 about the middle.
+  assert.deepEqual(G.fittedProfile({ kind: 'rect', cx: 20, cy: 15, w: 30, h: 10 }, 6), { kind: 'rect', cx: 0, cy: 0, w: 6, h: 2 });
+  // The longer side is the one that is sized, whichever it is.
+  assert.deepEqual(G.fittedProfile({ kind: 'rect', cx: 0, cy: 0, w: 10, h: 40 }, 8), { kind: 'rect', cx: 0, cy: 0, w: 2, h: 8 });
+  assert.deepEqual(G.fittedProfile({ kind: 'circle', cx: 7, cy: 7, r: 12 }, 6), { kind: 'circle', cx: 0, cy: 0, r: 3 });
+  // A polygon with an arc keeps its bow in proportion.
+  const fitted = G.fittedProfile({ kind: 'poly', pts: [[10, 10], [50, 10], [50, 30], [10, 30]], bulges: [4, 0, 0, 0] }, 10);
+  assert.equal(G.profileSide(fitted), 10);
+  near(fitted.bulges, [1, 0, 0, 0]);
+  const box = G.box2d(G.outline2d(fitted));
+  near([box[0] + box[2], box[1] + box[3]], [0, 0]);
+  // Sized again, it scales about its middle.
+  assert.deepEqual(G.fittedProfile(G.fittedProfile({ kind: 'rect', cx: 3, cy: 3, w: 4, h: 2 }, 6), 12), { kind: 'rect', cx: 0, cy: 0, w: 12, h: 6 });
 });
 
 // A hook: three sides of a rectangle.

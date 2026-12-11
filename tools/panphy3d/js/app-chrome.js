@@ -1,25 +1,25 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211m';
+import './app-inspector.js?v=20261211n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211m';
-import * as O from './objects.js?v=20261211m';
-import { shapeArt } from './icons.js?v=20261211m';
+import * as G from './geom.js?v=20261211n';
+import * as O from './objects.js?v=20261211n';
+import { shapeArt } from './icons.js?v=20261211n';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, body, canvas, h, isLine, loftPair, meshOf, modelBox, selectedIds, selectedSketches, sketchOf,
   state, stored, view
-} from './app-state.js?v=20261211m';
-import { refresh } from './app-document.js?v=20261211m';
-import { activeSketch } from './app-knobs.js?v=20261211m';
-import { endLive } from './app-live.js?v=20261211m';
-import { addSolid } from './app-commands.js?v=20261211m';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211m';
-import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211m';
-import { cursor } from './app-gestures.js?v=20261211m';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211m';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211m';
-import { isBlank } from './app-files.js?v=20261211m';
+} from './app-state.js?v=20261211n';
+import { refresh } from './app-document.js?v=20261211n';
+import { activeSketch } from './app-knobs.js?v=20261211n';
+import { endLive } from './app-live.js?v=20261211n';
+import { addSolid } from './app-commands.js?v=20261211n';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211n';
+import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211n';
+import { cursor } from './app-gestures.js?v=20261211n';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211n';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211n';
+import { isBlank } from './app-files.js?v=20261211n';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -42,7 +42,7 @@ function toolHint() {
         if (!state.poly) return 'Tap each corner of the section';
         return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
       }
-      return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the section on the board';
+      return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the shape of the section on the board';
     case 'line':
       if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
       return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';

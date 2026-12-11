@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261211m';
+import './app-import.js?v=20261211n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211m';
-import * as O from './objects.js?v=20261211m';
+import * as G from './geom.js?v=20261211n';
+import * as O from './objects.js?v=20261211n';
 import {
   NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261211m';
-import { refresh, select, showBodies } from './app-document.js?v=20261211m';
-import { updateHandles } from './app-knobs.js?v=20261211m';
-import { partAt } from './app-values.js?v=20261211m';
-import { endLive } from './app-live.js?v=20261211m';
-import { landingSpot } from './app-commands.js?v=20261211m';
-import { MESH_TEXT } from './app-import.js?v=20261211m';
-import { polyTap, showUpright } from './app-draw.js?v=20261211m';
-import { setHoverKey } from './app-gestures.js?v=20261211m';
+} from './app-state.js?v=20261211n';
+import { refresh, select, showBodies } from './app-document.js?v=20261211n';
+import { updateHandles } from './app-knobs.js?v=20261211n';
+import { partAt } from './app-values.js?v=20261211n';
+import { endLive } from './app-live.js?v=20261211n';
+import { landingSpot } from './app-commands.js?v=20261211n';
+import { MESH_TEXT } from './app-import.js?v=20261211n';
+import { polyTap, showUpright } from './app-draw.js?v=20261211n';
+import { setHoverKey } from './app-gestures.js?v=20261211n';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261211m';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261211m';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211m';
-import { updateChrome } from './app-chrome.js?v=20261211m';
-import { closeMenus } from './app-wiring.js?v=20261211m';
+} from './app-ruler.js?v=20261211n';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211n';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211n';
+import { updateChrome } from './app-chrome.js?v=20261211n';
+import { closeMenus } from './app-wiring.js?v=20261211n';
 
 // ---------- Tools ----------
 
@@ -66,7 +66,7 @@ export function syncBoards() {
   if (state.sweepBoard && state.tool !== 'section') {
     view.setBoard(null);
     state.sweepBoard = null;
-    showBodies(); // a sweep left out while its section was drawn is back
+    showBodies(); // the model, left out while the section was drawn, is back
   }
   const at = boardSpot();
   if (state.revolve && !(at && at[0] === state.revolve.at[0] && at[1] === state.revolve.at[1])) {
@@ -110,9 +110,10 @@ export function setBoardShape(kind) {
 }
 
 // Custom, in a Sweep card: a board stands across the line where the sweep begins, the view turns
-// to face it, and what is drawn on it is the section, set where it is drawn: the line runs through
-// the middle of the board, which two lines mark. The tool is `section` while the board is up. It
-// draws as Freehand does, and the Draw tiles' shapes draw on the board too, as on Revolve's.
+// to face it, and what is drawn on it is the shape of the section. The board is solid and the
+// model is left out of the view while it is up, so there is nothing but the board to read. The
+// tool is `section` meanwhile. It draws as Freehand does, and the Draw tiles' shapes draw on the
+// board too, as on Revolve's.
 // What the section is for is kept with the board (target: { line: a drawing's id } or { body: a
 // sweep's id }), since choosing a tile clears the selection.
 const SECTION_HALF = 30; // millimeters from the middle of the board to its sides
@@ -128,9 +129,8 @@ export function sectionBoard() {
   const plane = line ? line.plane : { o: new THREE.Vector3().setFromMatrixPosition(m).toArray(), x: new THREE.Vector3().setFromMatrixColumn(m, 0).normalize().toArray(), n: new THREE.Vector3().setFromMatrixColumn(m, 2).normalize().toArray() };
   if (swept && m.determinant() < 0) return void toast('A mirrored sweep keeps the section it has.');
   const profile = line ? line.profile : swept.prim.p.path.profile;
-  state.sweepBoard = { plane: G.sectionPlane(profile, plane), half: SECTION_HALF, target: line ? { line: line.id } : { body: swept.id }, back: view.pose(),
-    // A sweep's own line, to show in its place while the board is up.
-    line: swept ? { id: null, plane, profile } : null };
+  // The board stands on the surface the line is on, clear of the bed.
+  state.sweepBoard = { plane: G.sectionPlane(profile, plane, SECTION_HALF + 2), half: SECTION_HALF, target: line ? { line: line.id } : { body: swept.id }, back: view.pose() };
   setTool('section');
   view.setBoard(state.sweepBoard);
   view.faceBoard(state.sweepBoard);

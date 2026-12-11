@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211m';
+import './app-live.js?v=20261211n';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211m';
-import * as G from './geom.js?v=20261211m';
-import * as O from './objects.js?v=20261211m';
-import * as U from './units.js?v=20261211m';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211m';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211n';
+import * as G from './geom.js?v=20261211n';
+import * as O from './objects.js?v=20261211n';
+import * as U from './units.js?v=20261211n';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211n';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   body, bodyIn, boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211m';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211m';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211m';
-import { updateHandles } from './app-knobs.js?v=20261211m';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211m';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211m';
-import { endLive } from './app-live.js?v=20261211m';
-import { combined } from './app-hollow.js?v=20261211m';
-import { addFaceText } from './app-import.js?v=20261211m';
-import { sectionBoard, setTool } from './app-tools.js?v=20261211m';
-import { hover, hoverPos } from './app-gestures.js?v=20261211m';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211m';
+} from './app-state.js?v=20261211n';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211n';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211n';
+import { updateHandles } from './app-knobs.js?v=20261211n';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211n';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211n';
+import { endLive } from './app-live.js?v=20261211n';
+import { combined } from './app-hollow.js?v=20261211n';
+import { addFaceText } from './app-import.js?v=20261211n';
+import { sectionBoard, setTool } from './app-tools.js?v=20261211n';
+import { hover, hoverPos } from './app-gestures.js?v=20261211n';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211n';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211m';
+} from './app-panels.js?v=20261211n';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211m';
+} from './app-inspector.js?v=20261211n';
 
 // ---------- Commands ----------
 
@@ -414,6 +414,8 @@ export function loftSketches() {
 export const sweepTool = createSweep({
   h, card, segmented, numField, readings, sketchOf, setPrim,
   drawName: (profile) => drawName(profile),
+  sideOf: (profile) => G.profileSide(profile),
+  fitted: (profile, side) => G.fittedProfile(profile, side),
   sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
   syncFields: () => { for (const sync of syncs) sync(); },
   onSync: (sync) => { syncs.push(sync); },
@@ -432,18 +434,22 @@ export const sweepTool = createSweep({
   }
 });
 
-// What was drawn on the board for a sweep's section (sectionBoard) becomes the section, where it
-// was drawn (at): of the line the board stands on, which is swept at once, or of the sweep, in
-// place of the section it had. The board goes, and the view turns back.
+// What was drawn on the board for a sweep's section (sectionBoard) becomes the section: of the
+// line the board stands on, which is swept at once, or of the sweep, in place of the section it
+// had. It says what shape the section is, not how big: it is made the size the Section field
+// says for a new sweep, or the size of the section it takes the place of. The board goes, and
+// the view turns back.
 function sectionDrawn(profile) {
   const { target } = state.sweepBoard;
   setTool('select', false);
-  const section = { profile, at: true };
-  if (target.line != null) return run(() => (sketchOf(target.line) ? sweepNow(sketchOf(target.line), section, sweepTool.choice) : undefined));
+  const shaped = (side) => ({ profile: G.fittedProfile(profile, side) });
+  if (target.line != null) return run(() => (sketchOf(target.line) ? sweepNow(sketchOf(target.line), shaped(sweepTool.choice.size), sweepTool.choice) : undefined));
   const b = body(target.body);
   if (!b || !b.prim || b.prim.kind !== 'sweep') return refresh();
   state.sel = { type: 'bodies', ids: [b.id] };
-  return setPrim(b.id, { section, size: undefined, preset: undefined });
+  const p = b.prim.p;
+  const side = typeof p.section === 'string' ? p.size : p.preset ? p.preset.size : G.profileSide(p.section.profile);
+  return setPrim(b.id, { section: shaped(side), size: undefined, preset: undefined });
 }
 
 // Sweep: a round or square section, or a drawing, carried along a line, which the solid takes the
