@@ -1,36 +1,33 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211i';
+import './app-live.js?v=20261211j';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211i';
-import { icon } from './icons.js?v=20261211i';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261211j';
 import {
   BOOL_OPS, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch, body, bodyIn,
-  boxOf, coilDepth, h, kindName, loftPair, meshOf, modelBox, newId, nextColor, nextName, selectedIds,
-  selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix, toast, translation, view,
-  withBody, withSketch
-} from './app-state.js?v=20261211i';
-import {
-  busyAt, failText, moved, op, placed, run, setBusyAt, setFailText
-} from './app-kernel.js?v=20261211i';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211i';
-import { updateHandles } from './app-knobs.js?v=20261211i';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211i';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211i';
-import { endLive } from './app-live.js?v=20261211i';
-import { combined } from './app-hollow.js?v=20261211i';
-import { addFaceText } from './app-import.js?v=20261211i';
-import { setTool } from './app-tools.js?v=20261211i';
-import { hover, hoverPos } from './app-gestures.js?v=20261211i';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211i';
-import { fontKnown, fontReady, lastFont, numField, syncs, textOp } from './app-panels.js?v=20261211i';
+  boxOf, coilDepth, h, isLine, kindName, lineSketch, loftPair, meshOf, modelBox, newId, nextColor, nextName,
+  selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix, sweepPair, toast,
+  translation, view, withBody, withSketch
+} from './app-state.js?v=20261211j';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211j';
+import { bodyForFeature, setDoc, showSelection } from './app-document.js?v=20261211j';
+import { updateHandles } from './app-knobs.js?v=20261211j';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211j';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211j';
+import { endLive } from './app-live.js?v=20261211j';
+import { combined } from './app-hollow.js?v=20261211j';
+import { addFaceText } from './app-import.js?v=20261211j';
+import { setTool } from './app-tools.js?v=20261211j';
+import { hover, hoverPos } from './app-gestures.js?v=20261211j';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261211j';
+import { fontKnown, fontReady, lastFont, numField, syncs, textOp } from './app-panels.js?v=20261211j';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211i';
+} from './app-inspector.js?v=20261211j';
 
 // ---------- Commands ----------
 
@@ -409,22 +406,29 @@ export function loftSketches() {
 
 // The Inspector's Sweep cards and fields (js/sweep-path.js), given what they need of the app.
 export const sweepTool = createSweep({
-  h, card, segmented, numField, readings, icon, sketchOf, setPrim,
+  h, card, segmented, numField, readings, sketchOf, setPrim,
   drawName: (profile) => drawName(profile),
   sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
-  selectSketches: (ids) => select(sketchSel(ids)),
   syncFields: () => { for (const sync of syncs) sync(); }
 });
 
-// Sweep: a round or square section, or the second of two drawings, carried along the outline of
-// the first, which the solid takes the place of (see js/sweep-path.js).
-function sweepSketches(pathId, sectionId, choice) {
-  return run(async () => {
-    endLive();
-    const [path, section] = [sketchOf(pathId), sectionId != null ? sketchOf(sectionId) : null];
-    if (!path || path.axis || (sectionId != null && (!section || section.axis))) return;
-    setFailText('A sweep could not be made along this drawing.');
-    await madeFrom('sweep', sweepOf(path, section, choice), path, section ? [pathId, sectionId] : [pathId]);
+// Sweep: a round or square section, or a drawing, carried along a line, which the solid takes the
+// place of (see js/sweep-path.js).
+async function sweepNow(path, section, choice) {
+  endLive();
+  if (!isLine(path) || (section && (section.axis || isLine(section)))) return;
+  setFailText('A sweep could not be made along this line.');
+  await madeFrom('sweep', sweepOf(path, section, choice), path, section ? [path.id, section.id] : [path.id]);
+}
+const sweepSketches = (pathId, sectionId, choice) => run(() => sweepNow(sketchOf(pathId), sectionId != null ? sketchOf(sectionId) : null, choice));
+// The button beside a selected line, or beside a line and a drawing: what is selected is swept,
+// with the round or square section last chosen where no drawing is the section. What is selected
+// is looked up when its turn comes, so that a line just drawn is there.
+export function sweepLine() {
+  return run(() => {
+    const pair = sweepPair();
+    const path = pair ? pair.path : lineSketch();
+    return path ? sweepNow(path, pair ? pair.section : null, sweepTool.choice) : undefined;
   });
 }
 
@@ -658,6 +662,7 @@ function combineSketches(kind, ids) {
     endLive();
     const [a, ...others] = ids.map(sketchOf);
     if (!a || !others.length || others.some((k) => !k)) return undefined;
+    if ([a, ...others].some(isLine)) return toast('A line bounds no area, so it cannot be combined.');
     const shifts = others.map((b) => ((a.host == null ? b.host == null : a.host === b.host) && Boolean(a.axis) === Boolean(b.axis) ? G.planeShift(a.plane, b.plane) : null));
     // Beside the Revolve axis, they must all be beside the same axis.
     if (shifts.some((shift) => !shift || (a.axis && (shift[0] || shift[1])))) return toast('Those drawings are not on the same flat surface.');

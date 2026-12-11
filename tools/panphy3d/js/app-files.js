@@ -1,26 +1,26 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261211i';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211i';
-import { cleanSweep } from './sweep-path.js?v=20261211i';
+import './app-chrome.js?v=20261211j';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211j';
+import { cleanSweep } from './sweep-path.js?v=20261211j';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261211i';
-import { failText, keep, run, setFailText } from './app-kernel.js?v=20261211i';
-import { refresh, setDoc } from './app-document.js?v=20261211i';
-import { withShown } from './app-values.js?v=20261211i';
-import { endLive } from './app-live.js?v=20261211i';
-import { setTool } from './app-tools.js?v=20261211i';
-import { clearRulers } from './app-ruler.js?v=20261211i';
-import { fontKnown, inspectorKey, setInspectorKey } from './app-panels.js?v=20261211i';
-import { fitView, updateChrome } from './app-chrome.js?v=20261211i';
-import { closeMenus } from './app-wiring.js?v=20261211i';
+} from './app-state.js?v=20261211j';
+import { keep, run, setFailText } from './app-kernel.js?v=20261211j';
+import { refresh, setDoc } from './app-document.js?v=20261211j';
+import { withShown } from './app-values.js?v=20261211j';
+import { endLive } from './app-live.js?v=20261211j';
+import { setTool } from './app-tools.js?v=20261211j';
+import { clearRulers } from './app-ruler.js?v=20261211j';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261211j';
+import { fitView, updateChrome } from './app-chrome.js?v=20261211j';
+import { closeMenus } from './app-wiring.js?v=20261211j';
 
 // ---------- Files ----------
 
@@ -129,6 +129,17 @@ function cleanProfile(f, depth = 0) {
     // Among the curves, sides that are arcs.
     const bent = Array.isArray(f.bulges) && f.bulges.length === f.pts.length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
     return { kind: 'free', pts: f.pts, runs: runs.map((run) => [run[0], run[1]]), ...(bent ? { bulges: f.bulges } : {}) };
+  }
+  if (f.kind === 'line') {
+    // Two ends, or closed; its curved stretches in order, none round the end unless it is closed.
+    const closed = f.closed === true;
+    if (!isPoints(f.pts, 2)) return null;
+    const runs = Array.isArray(f.runs) ? f.runs : [];
+    const good = runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
+      && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] <= f.pts.length - (closed ? 0 : 1));
+    if (!good) return null;
+    const bent = Array.isArray(f.bulges) && f.bulges.length === f.pts.length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
+    return { kind: 'line', pts: f.pts, ...(runs.length ? { runs: runs.map((run) => [run[0], run[1]]) } : {}), ...(bent ? { bulges: f.bulges } : {}), ...(closed ? { closed: true } : {}) };
   }
   if (f.kind === 'text') {
     if (typeof f.text !== 'string' || !f.text.trim() || f.text.length > TEXT_MAX || ![f.size, f.cx, f.cy].every(isNumber) || f.size <= 0) return null;

@@ -1,39 +1,39 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211i';
-import { AXIS_COLORS } from './handles.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
-import { icon, picArt } from './icons.js?v=20261211i';
+import './app-panels.js?v=20261211j';
+import { AXIS_COLORS } from './handles.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
+import { icon, picArt } from './icons.js?v=20261211j';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, openPad, payloads,
-  selectedIds, shapeOf, sketchOf, state, threaded, toast, translation, view
-} from './app-state.js?v=20261211i';
-import { failText, run, setFailText } from './app-kernel.js?v=20261211i';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211i';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211i';
+  selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
+} from './app-state.js?v=20261211j';
+import { run, setFailText } from './app-kernel.js?v=20261211j';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211j';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211j';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211i';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211i';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211i';
+} from './app-values.js?v=20261211j';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211j';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211j';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211i';
+} from './app-commands.js?v=20261211j';
 import {
   makeHole, printIssues, screwFor, screwSunk, setBed, setScrewSunk
-} from './app-import.js?v=20261211i';
-import { setTool } from './app-tools.js?v=20261211i';
-import { planeUV } from './app-draw.js?v=20261211i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211i';
+} from './app-import.js?v=20261211j';
+import { setTool } from './app-tools.js?v=20261211j';
+import { planeUV } from './app-draw.js?v=20261211j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211j';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211i';
-import { updateChrome } from './app-chrome.js?v=20261211i';
+} from './app-panels.js?v=20261211j';
+import { updateChrome } from './app-chrome.js?v=20261211j';
 
 // ---------- Offset ----------
 
@@ -681,11 +681,11 @@ function inspectorCards() {
   if (s.type === 'sketches') {
     // In the order they were picked: the first is the one the others are merged into or cut from.
     const list = h('ol', { class: 'multi-list' }, ...s.ids.map((id) => h('li', {}, drawName(sketchOf(id).profile))));
-    const pair = s.ids.length === 2 && s.ids.every((id) => !sketchOf(id).axis);
+    const pair = sweepPair();
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${s.ids.length} drawings`), list,
       h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
-      // Two drawings: the second can be swept along the first.
-      ...(pair ? [sweepTool.pairCard(s.ids)] : [])];
+      // A line and a drawing: the drawing can be swept along the line.
+      ...(pair ? [sweepTool.pairCard([pair.path.id, pair.section.id])] : [])];
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
@@ -782,6 +782,13 @@ function sketchCards(id) {
   const axis = Boolean(first.axis);
   const still = () => liveValue() !== 0; // its sizes are settled once it is being pulled
   const edit = (change, fail) => editProfile(id, null, change, fail);
+  // A line is the path of a sweep, and nothing else is made of it.
+  if (kind === 'line') {
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, drawName(first.profile)),
+      readings([['Length', () => G.profileLabel(f())]]),
+      h('div', { class: 'mini-actions is-split' }, action('trash', 'Delete', remove, 'danger'))),
+    sweepTool.pathCard(id)];
+  }
   const fields = profileFields(first.profile, f, edit, still, axis, () => fontPicker(() => f().font || '', (font) => setSketchFont(id, font), { sketch: id }, still));
   // The outline of what a drawing has no sizes of its own for: what it comes to.
   const rimSize = () => {
@@ -853,8 +860,6 @@ function sketchCards(id) {
       }),
       h('div', {}, go)));
   }
-  // Last: its outline can be the path of a sweep, where it is one outline.
-  if (!['combo', 'text'].includes(kind) && !(kind === 'shape' && (first.profile.parts.length !== 1 || first.profile.parts[0].holes.length))) cards.push(sweepTool.pathCard(id));
   return cards;
 }
 

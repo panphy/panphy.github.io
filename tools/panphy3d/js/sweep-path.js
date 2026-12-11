@@ -1,20 +1,24 @@
-/* PanPhy3D sweep: a section carried along the outline of a drawing. This is the Inspector's side
-   of it: the Sweep card of a drawing (the path), or of two (the path, then the section), and the
-   fields of a solid made by one, a primitive of kind `sweep` that keeps what it was made from:
+/* PanPhy3D sweep: a section carried along a line (a drawing of kind `line`, made with the Line
+   tool: see outline2d in geom.js). This is the Inspector's side of it: the Sweep card of a line,
+   or of a line and the drawing to carry along it, and the fields of a solid made by one, a
+   primitive of kind `sweep` that keeps what it was made from:
      p = { path: { profile }, section: 'round' | 'square' | { profile, wall? }, size?, open? }
-   The geometry is alongPath in kernel-core.js. The app's own pieces come in through `app`, so this
+   Before there were lines the path was the outline of a drawing, which a polygon or a freehand
+   one could be followed along without its closing side (open): such solids are still read, and
+   their fields still shown. The geometry is alongPath in kernel-core.js. The app's own pieces come in through `app`, so this
    file needs none of the app's parts (app-*.js). */
 
 export const SWEEP_MESSAGES = {
-  NO_SWEEP: 'A sweep follows one outline, with a section of one outline.',
+  NO_SWEEP: 'A sweep carries a section of one outline along one line.',
   TIGHT_SWEEP: 'The path bends too tightly for a section that wide. Make the section smaller, or the bend wider.'
 };
 
-// A polygon or freehand outline can be followed without the side that closes it: a hook, a handle.
+// In a sweep made along a drawing's outline, a polygon or freehand outline can be followed without
+// the side that closes it. A line has its own two ends, or is closed.
 export const canOpen = (profile) => profile.kind === 'poly' || profile.kind === 'free';
 
-// What the kernel is asked to make. path, section: drawings ({ profile, wall }); section null for
-// a round or square one, of choice's kind and size.
+// What the kernel is asked to make. path: a line; section: a drawing ({ profile, wall }), or null
+// for a round or square one, of choice's kind and size.
 export function sweepOf(path, section, choice) {
   return {
     path: { profile: path.profile },
@@ -42,7 +46,7 @@ const SHAPES = [['round', 'Round'], ['square', 'Square']];
 const ENDS = [[false, 'Closed', 'Follow the whole outline, back to where it starts'], [true, 'Open', 'Leave out the side that closes the outline, for a path with two ends']];
 
 export function createSweep(app) {
-  const { h, card, segmented, numField, readings, icon } = app;
+  const { h, card, segmented, numField, readings } = app;
   const choice = { section: 'round', size: 6, open: false }; // as last chosen, for the next sweep
 
   const goButton = (run) => {
@@ -57,24 +61,19 @@ export function createSweep(app) {
     app.syncFields();
   };
 
-  // For one selected drawing: a round or square section along it.
+  // For a selected line: a round or square section along it.
   function pathCard(id) {
-    const path = app.sketchOf(id);
     return card('Sweep',
       segmented(SHAPES, () => choice.section, choose('section')),
       numField({ label: 'Section', min: 0.2, max: 500, title: 'How wide the round or square section is', get: () => choice.size, set: choose('size') }),
-      ...ends(path.profile, () => choice.open, choose('open')),
       goButton(() => app.sweep(id, null, choice)));
   }
 
-  // For two selected drawings: the second, as the section, along the first.
+  // For a line and a drawing, both selected: the drawing, as the section, along the line.
   function pairCard([pathId, sectionId]) {
-    const [path, section] = [app.sketchOf(pathId), app.sketchOf(sectionId)];
-    const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the path and the section', title: 'Swap the path and the section', html: icon('swap') });
-    swap.addEventListener('click', () => app.selectSketches([sectionId, pathId]));
+    const section = app.sketchOf(sectionId);
     return card('Sweep',
-      h('div', { class: 'icard-head loft-ends' }, readings([['Path', () => app.drawName(path.profile)], ['Section', () => app.drawName(section.profile)]]), swap),
-      ...ends(path.profile, () => choice.open, choose('open')),
+      readings([['Section', () => app.drawName(section.profile)]]),
       goButton(() => app.sweep(pathId, sectionId, choice)));
   }
 

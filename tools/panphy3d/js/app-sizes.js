@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261211i';
+import './app-values.js?v=20261211j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
-  boxMiddle, boxOf, canvas, h, handles, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips, state,
-  stepsFromMatrix, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261211i';
-import { busyAt, failText, op, run, setFailText } from './app-kernel.js?v=20261211i';
-import { setDoc } from './app-document.js?v=20261211i';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211i';
-import { dims, dists, numpad } from './app-values.js?v=20261211i';
-import { endLive } from './app-live.js?v=20261211i';
+  boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
+  state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
+} from './app-state.js?v=20261211j';
+import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261211j';
+import { setDoc } from './app-document.js?v=20261211j';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261211j';
+import { dims, dists, numpad } from './app-values.js?v=20261211j';
+import { endLive } from './app-live.js?v=20261211j';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261211i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211i';
-import { placeRuler } from './app-ruler.js?v=20261211i';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211i';
-import { sizesLinked } from './app-inspector.js?v=20261211i';
+} from './app-commands.js?v=20261211j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211j';
+import { placeRuler } from './app-ruler.js?v=20261211j';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261211j';
+import { sizesLinked } from './app-inspector.js?v=20261211j';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -315,12 +315,14 @@ const besideShape = (item, el) => besideKnobs(el) || besideHandle(item, el);
 export function placeValues() {
   placeBusy();
   placeRuler();
-  // The button that revolves an outline placed corner by corner sits by its last corner.
-  const go = $('btn-revolve');
+  // The button that revolves an outline placed corner by corner sits by its last corner, and so
+  // does the one that sweeps a line that is being drawn.
   const poly = state.poly;
-  go.hidden = !(poly && poly.revolve && poly.pts.length >= 2);
   $('btn-back').hidden = !poly;
-  if (!go.hidden) {
+  for (const [id, shown] of [['btn-revolve', poly && poly.revolve], ['btn-sweep', poly && poly.line]]) {
+    const go = $(id);
+    go.hidden = !(shown && poly.pts.length >= 2);
+    if (go.hidden) continue;
     const last = view.toScreen(V(G.fromPlane(poly.plane, ...poly.pts[poly.pts.length - 1])));
     floatAt(go, last.x + 22, last.y - go.offsetHeight - 14);
   }
@@ -385,7 +387,7 @@ view.onBeforeRender(placeValues);
 
 // Where the chips go for drawings that have no arrow, on the screen; null with none selected.
 function looseCorner() {
-  const list = loftPair() ? state.sel.ids.map(sketchOf) : [axisSketch()].filter(Boolean);
+  const list = loftPair() || sweepPair() ? state.sel.ids.map(sketchOf) : [axisSketch() || lineSketch()].filter(Boolean);
   const corners = list.map((k) => {
     const box = G.box2d(G.rimOf(k));
     return view.toScreen(V(G.fromPlane(k.plane, box[2], box[3])));

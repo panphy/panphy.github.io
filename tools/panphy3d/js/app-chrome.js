@@ -1,23 +1,24 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261211i';
+import './app-inspector.js?v=20261211j';
 import * as THREE from 'three';
-import * as O from './objects.js?v=20261211i';
-import { shapeArt } from './icons.js?v=20261211i';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import { shapeArt } from './icons.js?v=20261211j';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, NONE, PICK_TOOLS, SOLIDS, TOOL_TILES, body,
-  canvas, h, loftPair, meshOf, modelBox, selectedIds, selectedSketches, state, stored, view
-} from './app-state.js?v=20261211i';
-import { refresh } from './app-document.js?v=20261211i';
-import { activeSketch } from './app-knobs.js?v=20261211i';
-import { endLive } from './app-live.js?v=20261211i';
-import { addSolid } from './app-commands.js?v=20261211i';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211i';
-import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211i';
-import { cursor } from './app-gestures.js?v=20261211i';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211i';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211i';
-import { isBlank } from './app-files.js?v=20261211i';
+  canvas, h, isLine, loftPair, meshOf, modelBox, selectedIds, selectedSketches, sketchOf, state, stored, view
+} from './app-state.js?v=20261211j';
+import { refresh } from './app-document.js?v=20261211j';
+import { activeSketch } from './app-knobs.js?v=20261211j';
+import { endLive } from './app-live.js?v=20261211j';
+import { addSolid } from './app-commands.js?v=20261211j';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211j';
+import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211j';
+import { cursor } from './app-gestures.js?v=20261211j';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211j';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211j';
+import { isBlank } from './app-files.js?v=20261211j';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -32,6 +33,9 @@ function hintText() {
 function toolHint() {
   const s = state.sel;
   switch (state.tool) {
+    case 'line':
+      if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
+      return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';
     case 'rect': return 'Drag on the bed or a flat face';
     case 'circle': return 'Drag out from the center';
     case 'ellipse': return 'Drag from the center to a corner';
@@ -67,6 +71,7 @@ function toolHint() {
     const k = activeSketch();
     if (!k) return '';
     if (s.part != null) return 'Shape in a combined drawing';
+    if (isLine(k)) return `Line · ${G.profileLabel(k.profile)}`;
     return k.profile.kind === 'combo' ? 'Combined drawing' : `Drawing${k.axis ? ' beside the axis' : ''}`;
   }
   return '';
@@ -83,7 +88,9 @@ export function updateChrome() {
   $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
-  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
+  // A line has no area to combine.
+  const areas = state.sel.type === 'sketches' && !state.sel.ids.some((id) => isLine(sketchOf(id)));
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || areas);
   $('btn-loft').disabled = !loftPair();
   syncGroupButton(ids);
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);

@@ -385,9 +385,10 @@ async function gears() {
 async function sweep() {
   await open();
   await press('#btn-hide-intro');
-  await press('.part', 'Polygon');
+  await press('.part', 'Line');
+  // Four corners, and the last tapped again to finish the line.
   const corners = [[0.44, 0.555], [0.555, 0.53], [0.585, 0.635], [0.475, 0.675]];
-  for (const [fx, fy] of [...corners, corners[0]]) {
+  for (const [fx, fy] of [...corners, corners[3]]) {
     const at = await canvasPoint(fx, fy);
     await clickAt(at.x, at.y);
   }
@@ -395,7 +396,6 @@ async function sweep() {
   const card = '#inspector-body .icard';
   await press(`${card} .seg button`, 'Round');
   await field('Section', 8);
-  await press(`${card} .seg button`, 'Open');
   await press(`${card} .btn-primary`, 'Sweep');
   await idle();
   await press('#btn-fit');

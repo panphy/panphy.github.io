@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261211i';
+import './app-draw.js?v=20261211j';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
+import { axisParam } from './handles.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261211i';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261211i';
+} from './app-state.js?v=20261211j';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261211j';
 import {
   activeSketch, knobDraft, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
-} from './app-knobs.js?v=20261211i';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261211i';
-import { cornerGesture } from './app-sizes.js?v=20261211i';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261211i';
-import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261211i';
-import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261211i';
+} from './app-knobs.js?v=20261211j';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261211j';
+import { cornerGesture } from './app-sizes.js?v=20261211j';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261211j';
+import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261211j';
+import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261211j';
 import {
   bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint, polySideAt,
   strokeEnded, strokeGesture
-} from './app-draw.js?v=20261211i';
+} from './app-draw.js?v=20261211j';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261211i';
+} from './app-ruler.js?v=20261211j';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261211i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261211i';
+} from './app-panels.js?v=20261211j';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261211j';
 
 // ---------- Pointer gestures ----------
 
@@ -387,9 +387,10 @@ function promote(pending) {
     const ruler = rulerDragGesture(pending);
     if (ruler) return ruler;
   }
-  // With the Freehand tool, and beside the Revolve axis, a drag draws a section of the outline.
+  // With the Freehand and Line tools, and beside the Revolve axis, a drag draws a section of the
+  // outline.
   const tool = drawTool();
-  if ((tool === 'free' || tool === 'revolve') && !pending.shift) return strokeGesture(pending.start, pending.touch);
+  if (['free', 'line', 'revolve'].includes(tool) && !pending.shift) return strokeGesture(pending.start, pending.touch);
   if (tool === 'poly' && !pending.shift) {
     const side = polySideAt(pending.start, pending.touch);
     if (side >= 0) return bendGesture(side);
@@ -404,7 +405,7 @@ function promote(pending) {
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
     const k = state.sel.part != null ? sketchOf(state.sel.id) : null;
     if (k && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start);
-    const hit = view.pickSketch(pending.start.x, pending.start.y);
+    const hit = view.pickSketch(pending.start.x, pending.start.y, pending.touch ? 16 : 8);
     if (hit && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);

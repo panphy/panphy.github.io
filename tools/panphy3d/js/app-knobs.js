@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261211i';
-import { AXIS_COLORS } from './handles.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
+import './app-document.js?v=20261211j';
+import { AXIS_COLORS } from './handles.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
 import {
-  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, sketchOf, state, view
-} from './app-state.js?v=20261211i';
-import { refresh, shownSketches } from './app-document.js?v=20261211i';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261211i';
-import { cornerKnobs } from './app-sizes.js?v=20261211i';
-import { planeRaw } from './app-draw.js?v=20261211i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211i';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211i';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211i';
+  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, sketchOf, state, view
+} from './app-state.js?v=20261211j';
+import { refresh, shownSketches } from './app-document.js?v=20261211j';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211j';
+import { cornerKnobs } from './app-sizes.js?v=20261211j';
+import { planeRaw } from './app-draw.js?v=20261211j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211j';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211j';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211j';
 
 // ---------- Handles ----------
 
@@ -58,8 +58,9 @@ export function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'sketch') {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
+      // Nor has a line, which is swept.
       const sketch = knobDraft || activeSketch();
-      if (sketch && !sketch.axis) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      if (sketch && !sketch.axis && !isLine(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
       list.push(...sketchKnobs());
     }
   }
@@ -129,10 +130,11 @@ export function knobGesture(handle) {
       return arc ? `R ${U.length(arc.radius)}` : 'Straight';
     }
     if (id[0] === 'p') {
-      // The lengths of the two sides that meet at the corner.
+      // The lengths of the two sides that meet at the corner: the one side, at an end of a line.
       const n = profile.pts.length;
       const i = Number(id.slice(1));
-      return `${[(i + n - 1) % n, i].map((k) => U.len(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} ${U.unitName()}`;
+      const open = profile.kind === 'line' && !profile.closed;
+      return `${[(i + n - 1) % n, i].filter((k) => !open || k < n - 1).map((k) => U.len(Math.hypot(profile.pts[(k + 1) % n][0] - profile.pts[k][0], profile.pts[(k + 1) % n][1] - profile.pts[k][1]))).join(', ')} ${U.unitName()}`;
     }
     return G.profileLabel(profile);
   };

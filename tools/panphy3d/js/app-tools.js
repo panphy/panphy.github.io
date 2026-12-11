@@ -1,27 +1,27 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
+import './app-import.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
 import {
   NONE, TOOL_TILES, body, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel, state, toast,
   view
-} from './app-state.js?v=20261211i';
-import { refresh, select } from './app-document.js?v=20261211i';
-import { updateHandles } from './app-knobs.js?v=20261211i';
-import { partAt } from './app-values.js?v=20261211i';
-import { endLive } from './app-live.js?v=20261211i';
-import { landingSpot } from './app-commands.js?v=20261211i';
-import { MESH_TEXT } from './app-import.js?v=20261211i';
-import { polyTap, showUpright } from './app-draw.js?v=20261211i';
-import { hoverKey, setHoverKey } from './app-gestures.js?v=20261211i';
+} from './app-state.js?v=20261211j';
+import { refresh, select } from './app-document.js?v=20261211j';
+import { updateHandles } from './app-knobs.js?v=20261211j';
+import { partAt } from './app-values.js?v=20261211j';
+import { endLive } from './app-live.js?v=20261211j';
+import { landingSpot } from './app-commands.js?v=20261211j';
+import { MESH_TEXT } from './app-import.js?v=20261211j';
+import { polyTap, showUpright } from './app-draw.js?v=20261211j';
+import { setHoverKey } from './app-gestures.js?v=20261211j';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261211i';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261211i';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211i';
-import { updateChrome } from './app-chrome.js?v=20261211i';
-import { closeMenus } from './app-wiring.js?v=20261211i';
+} from './app-ruler.js?v=20261211j';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261211j';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261211j';
+import { updateChrome } from './app-chrome.js?v=20261211j';
+import { closeMenus } from './app-wiring.js?v=20261211j';
 
 // ---------- Tools ----------
 
@@ -104,7 +104,7 @@ export function targetAt(x, y, touch, additive) {
   const hit = view.pick(x, y);
   // A locked object is in the way of what lies behind it, but is not selected, nor is a drawing on it.
   const locked = (id) => id != null && Boolean(body(id)?.locked);
-  const drawn = view.pickSketch(x, y);
+  const drawn = view.pickSketch(x, y, touch ? 16 : 8);
   const sketch = drawn && !locked(sketchOf(drawn.id)?.host) ? drawn : null;
   if (hit && locked(hit.id) && !(sketch && sketch.distance < hit.distance - 0.1)) return { type: 'locked', id: hit.id };
   const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
@@ -135,7 +135,7 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 export function tap(pos, touch, shift, finger = false) {
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && TOOL_TILES.includes(drawTool())) return undefined;
-  if (['poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
+  if (['line', 'poly', 'free', 'revolve'].includes(drawTool())) return polyTap(pos, touch);
   // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
   const adding = state.tool === 'select' && (shift || state.multi);

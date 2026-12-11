@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261211i';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211i';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261211j';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211j';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1018,9 +1018,11 @@ export function createView(canvas) {
       }
     };
     const path = (points) => new THREE.Path(points.map((p) => new THREE.Vector2(p[0], p[1])));
-    // A drawing's areas are filled, and can be tapped; a shape in progress is left open.
+    // A drawing's areas are filled, and can be tapped; a shape in progress is left open, and a
+    // line has no area: it is its outline alone, closed or not.
     const parts = partsOf(sketch).filter((part) => part.outer.length >= 3);
     const open = parts.length ? null : outline2d(sketch.profile);
+    const lined = sketch.profile.kind === 'line';
     let fill = null;
     if (parts.length) {
       const shapes = parts.map((part) => {
@@ -1034,7 +1036,7 @@ export function createView(canvas) {
       fill.userData.sketch = sketch.id;
       fill.renderOrder = 1;
       group.add(fill);
-    } else loop(open, false);
+    } else loop(open, lined && sketch.profile.closed === true);
     if (positions.length >= 6) {
       const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), line);
       lines.renderOrder = style === 'picked' ? 3 : 2;
@@ -1059,7 +1061,8 @@ export function createView(canvas) {
       dot.userData.dot = true;
       group.add(dot);
     }
-    return { group, fill };
+    // A line is tapped along its length (pickSketch): its points, in the plane's coordinates.
+    return { group, fill, path: lined && sketch.id != null && open.length >= 2 ? { points: open, closed: sketch.profile.closed === true } : null };
   }
 
   // A drawing pulled over a slow solid: its filled areas as a prism of unit height in its plane,
@@ -1391,9 +1394,33 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
+  // The line drawn nearest to (x, y) within reach pixels of it: { id, distance }, or null.
+  function pickLine(x, y, reach) {
+    let best = null;
+    for (const [id, entry] of sketches) {
+      if (!entry.path) continue;
+      const { points, closed } = entry.path;
+      const world = points.map((p) => new THREE.Vector3(p[0], p[1], 0).applyMatrix4(entry.group.matrix));
+      const seen = world.map(toScreen);
+      for (let i = 0; i + 1 < seen.length || (closed && i < seen.length); i++) {
+        const [a, b] = [seen[i], seen[(i + 1) % seen.length]];
+        if (a.behind || b.behind) continue;
+        const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+        const t = length2 ? Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length2)) : 0;
+        const away = Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y));
+        if (away > reach || (best && away >= best.away)) continue;
+        best = { id, away, distance: world[i].clone().lerp(world[(i + 1) % world.length], t).distanceTo(camera.position) };
+      }
+    }
+    return best && { id: best.id, distance: best.distance };
+  }
+
   // The drawing under (x, y): { id, distance }, or null. Where drawings overlap on one surface,
-  // the one drawn there later is picked.
-  function pickSketch(x, y) {
+  // the one drawn there later is picked. A line, which has no area, is picked within reach pixels
+  // of it, and before an area it lies over.
+  function pickSketch(x, y, reach = 8) {
+    const line = pickLine(x, y, reach);
+    if (line) return line;
     ray(x, y);
     const fills = [...sketches.values()].map((entry) => entry.fill).filter(Boolean);
     const hits = raycaster.intersectObjects(fills, false);
