@@ -76,11 +76,23 @@
     draw: () => L('M -40 0 H -20 M 20 0 H 40') + BODY(RECT) + arrow(-26, 19, 24, -19, 7)
   };
 
+  // The arrow marks the wiper's place along the track, from A (0 %) to B
+  // (100 %), and can be dragged along it. Its lead steps across from the W
+  // terminal, which stays put, so wires never move as the wiper does.
+  const wiperX = (pos) => n(-16 + 32 * Math.max(0, Math.min(100, Number(pos) || 0)) / 100);
   art.potentiometer = {
     bounds: () => [-42, -32, 84, 44],
     terms: () => ({ a: [-40, 0, -1, 0], w: [0, -30, 0, -1], b: [40, 0, 1, 0] }),
-    draw: (ctx) => L('M -40 0 H -20 M 20 0 H 40 M 0 -30 V -14') + BODY(RECT) + arrowHead(0, -9, 90) +
-      utext(ctx, -34, 9, 'A', 'sch-pin') + utext(ctx, 34, 9, 'B', 'sch-pin') + utext(ctx, 7, -26, 'W', 'sch-pin', 'start')
+    // Grabbed by the arrowhead, which leaves the body for moving the part and
+    // the W terminal for wiring.
+    actuator: (props) => ({ kind: 'slider', x0: -16, x1: 16, rect: [wiperX(props.pos) - 9, -18, 18, 14] }),
+    draw(ctx) {
+      const x = wiperX(ctx.p.pos);
+      // The W label sits on the side the lead does not step to.
+      const w = x > 2 ? utext(ctx, -7, -26, 'W', 'sch-pin', 'end') : utext(ctx, 7, -26, 'W', 'sch-pin', 'start');
+      return L(`M -40 0 H -20 M 20 0 H 40 M 0 -30 V -20 H ${x} V -14`) + BODY(RECT) + arrowHead(x, -9, 90) +
+        utext(ctx, -34, 9, 'A', 'sch-pin') + utext(ctx, 34, 9, 'B', 'sch-pin') + w;
+    }
   };
 
   // ---------- Lamp and switches ----------

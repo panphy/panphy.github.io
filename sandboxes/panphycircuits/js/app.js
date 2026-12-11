@@ -15,6 +15,8 @@
 
   const AUTOSAVE_KEY = 'panphy-circuits-autosave-v1';
   const DISPLAY_KEY = 'panphy-circuits-display-v1';
+  // Set once someone ticks Don't show again on the Clear dialog.
+  const CLEAR_WARNING_KEY = 'panphy-circuits-clear-warning-hidden';
   const DISPLAY_KEYS = ['showLabels', 'showValues', 'currentFlow', 'wireColorsInDiagram', 'logicStyle'];
   const displayPreferences = {};
   try {
@@ -760,7 +762,8 @@
     img.src = url;
   };
   app.newCircuit = async function () {
-    if (app.doc.components.length && !(await ui.confirm('Clear the whole circuit?', 'This removes every component and wire from both views. You can undo it.', 'Clear circuit'))) return;
+    const had = app.doc.components.length > 0;
+    if (had && !(await ui.confirm('Clear the whole circuit?', 'This removes every component and wire from both views. You can undo it.', 'Clear circuit', CLEAR_WARNING_KEY))) return;
     app.editor.abortWiring();
     app.doc.components = []; app.doc.wires = [];
     for (const v of layout.VIEWS) { app.doc.layouts[v].comps = {}; app.doc.layouts[v].wires = {}; }
@@ -773,6 +776,7 @@
     app.sim.reset();
     ui.updateStatus();
     app.graph.draw(true);
+    if (had) ui.toast('Circuit cleared.', { label: 'Undo', run: () => app.undo() });
   };
   app.tidy = function () {
     if (!app.doc.components.length) return;

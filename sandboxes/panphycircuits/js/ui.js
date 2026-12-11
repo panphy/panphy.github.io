@@ -882,15 +882,28 @@
 
     // ---------- Dialogs ----------
 
-    ui.confirm = function (title, text, okLabel) {
+    // With `skipKey`, the dialog offers Don't show again, remembered in this
+    // browser under that key; once ticked, the action goes ahead unasked.
+    const skipped = (key) => { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } };
+    ui.confirm = function (title, text, okLabel, skipKey) {
+      if (skipKey && skipped(skipKey)) return Promise.resolve(true);
       return new Promise((resolve) => {
         const d = $('dlg-confirm');
+        const skip = d.querySelector('.confirm-skip');
         d.querySelector('h2').textContent = title;
         d.querySelector('p').textContent = text;
         d.querySelector('[data-ok]').textContent = okLabel || 'OK';
+        skip.hidden = !skipKey;
+        skip.querySelector('input').checked = false;
         d.returnValue = '';
         d.showModal();
-        d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+        d.addEventListener('close', () => {
+          const ok = d.returnValue === 'ok';
+          if (ok && skipKey && skip.querySelector('input').checked) {
+            try { localStorage.setItem(skipKey, '1'); } catch (e) { /* Asked again next time if storage is blocked. */ }
+          }
+          resolve(ok);
+        }, { once: true });
       });
     };
     ui.message = function (title, lines) {

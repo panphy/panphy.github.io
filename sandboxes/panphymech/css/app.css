@@ -351,6 +351,9 @@ html:has(#dlg-phone[open]), html:has(#dlg-phone[open]) body { overflow: hidden; 
 .dialog-sub { color: var(--ink-2); font-size: 0.9rem; margin: 0 0 14px; }
 .dialog p { line-height: 1.45; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.confirm-skip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.88rem; cursor: pointer; }
+.confirm-skip[hidden] { display: none; }
+.confirm-skip input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .danger-fill { background: var(--danger); }
 .examples-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
 .examples-note { grid-column: 1 / -1; padding: 12px 4px; }
