@@ -269,7 +269,9 @@ Entry point: `tools/panphy3d.html`.
   turn and move.
 - The drawing tools draw on the bed or a flat face, or on an upright board (Front or Side)
   through the middle of the model (`showUpright`); Turn takes any angle, and Round edges rounds
-  or chamfers every edge of the selection except the seams of round faces. A drawing starts only
+  or chamfers every edge of the selection except the seams of round faces, leaving out those that
+  cannot take the size (the kernel's `fillet` with `most`, which halves a failing group of edges
+  and tries each half again). A drawing starts only
   within the edges of the board that is up (Revolve, Front or Side, a sweep's section), or on a
   flat face, or within the bed (`drawSurface` in `js/app-draw.js`); a press anywhere else turns
   the view, so looking round with a drawing tool chosen draws nothing, and a tap there says why

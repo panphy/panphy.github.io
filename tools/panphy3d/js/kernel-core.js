@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211za';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211za';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211za';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261211zb';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261211zb';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261211zb';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -2902,7 +2902,11 @@ export function createKernel(r, { font } = {}) {
     // Round (or chamfer) the chosen edges. Edges that run into a point where a surface closes up,
     // as the ridges of a dome over an outline with corners meet at its top, are left out:
     // OpenCascade fails on them, or works for minutes first. With nothing else chosen: NO_ROUND.
-    fillet({ key, edges, radius, chamfer }) {
+    // most: round as many of the edges as can be, leaving out those that cannot take the size;
+    // the result then says how many were rounded (rounded). The edges are tried all together, and
+    // a group that fails is split in two and each half tried again, so a few edges that cannot be
+    // rounded cost a few tries each rather than one try for every edge.
+    fillet({ key, edges, radius, chamfer, most = false }) {
       const base = get(key);
       const all = base.edges;
       const oc = r.getOC();
@@ -2910,8 +2914,33 @@ export function createKernel(r, { font } = {}) {
       const pointed = (edge) => tips.some((tip) => [edge.startPoint, edge.endPoint].some((end) => len(sub(tuple(end), tip)) < TIGHT));
       const picked = edges.map((i) => all[i]).filter((edge) => !pointed(edge));
       if (!picked.length) throw new Error('NO_ROUND');
-      const size = (edge) => (picked.some((p) => p.isSame(edge)) ? radius : null);
-      return emit(sound(chamfer ? base.chamfer(size) : base.fillet(size)));
+      const made = (list) => {
+        const size = (edge) => (list.some((p) => p.isSame(edge)) ? radius : null);
+        return sound(chamfer ? base.chamfer(size) : base.fillet(size));
+      };
+      if (!most) return emit(made(picked));
+      const kept = [];
+      let shape = null;
+      const grow = (list) => {
+        let next = null;
+        try {
+          next = made([...kept, ...list]);
+        } catch { /* split below */ }
+        if (next) {
+          if (shape) shape.delete();
+          shape = next;
+          kept.push(...list);
+        } else if (list.length > 1) {
+          const half = Math.ceil(list.length / 2);
+          grow(list.slice(0, half));
+          grow(list.slice(half));
+        }
+      };
+      grow(picked);
+      if (!shape) throw new Error('NO_ROUND');
+      const out = emit(shape);
+      out.result.rounded = kept.length;
+      return out;
     },
 
     // The exact length of a straight edge, or the radius of a round one.

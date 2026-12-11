@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261211za';
-import { AXIS_COLORS } from './handles.js?v=20261211za';
-import * as G from './geom.js?v=20261211za';
-import { fontStore } from './files.js?v=20261211za';
-import * as U from './units.js?v=20261211za';
-import { icon, alignArt, picArt } from './icons.js?v=20261211za';
+import './app-ruler.js?v=20261211zb';
+import { AXIS_COLORS } from './handles.js?v=20261211zb';
+import * as G from './geom.js?v=20261211zb';
+import { fontStore } from './files.js?v=20261211zb';
+import * as U from './units.js?v=20261211zb';
+import { icon, alignArt, picArt } from './icons.js?v=20261211zb';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
   faceLoft, kernel, loftPair, meshOf, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261211za';
-import { op, run, slowNotice } from './app-kernel.js?v=20261211za';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261211za';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261211za';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261211za';
-import { endLive } from './app-live.js?v=20261211za';
+} from './app-state.js?v=20261211zb';
+import { op, run, slowNotice } from './app-kernel.js?v=20261211zb';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261211zb';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261211zb';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261211zb';
+import { endLive } from './app-live.js?v=20261211zb';
 import {
   alignBodies, dropToBed, loftHeight, loftSketches, loftTwist, mirrorSelection, setLoftHeight, setLoftTwist, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261211za';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261211za';
+} from './app-commands.js?v=20261211zb';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261211zb';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBed, setHollowWall
-} from './app-import.js?v=20261211za';
-import { setTool } from './app-tools.js?v=20261211za';
-import { planeRaw, planeUV } from './app-draw.js?v=20261211za';
-import { cursor } from './app-gestures.js?v=20261211za';
+} from './app-import.js?v=20261211zb';
+import { setTool } from './app-tools.js?v=20261211zb';
+import { planeRaw, planeUV } from './app-draw.js?v=20261211zb';
+import { cursor } from './app-gestures.js?v=20261211zb';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented
-} from './app-inspector.js?v=20261211za';
-import { updateChrome } from './app-chrome.js?v=20261211za';
-import { scheduleSave } from './app-files.js?v=20261211za';
-import { closeMenus } from './app-wiring.js?v=20261211za';
+} from './app-inspector.js?v=20261211zb';
+import { updateChrome } from './app-chrome.js?v=20261211zb';
+import { scheduleSave } from './app-files.js?v=20261211zb';
+import { closeMenus } from './app-wiring.js?v=20261211zb';
 
 // ---------- Inspector ----------
 
@@ -813,6 +813,8 @@ function roundAll(ids) {
   return run(async () => {
     endLive();
     let doc = state.doc;
+    const done = edgeAll.chamfer ? 'chamfered' : 'rounded';
+    const left = [];
     for (const id of ids) {
       const b = bodyIn(doc, id);
       if (!b || b.mesh) continue;
@@ -820,14 +822,17 @@ function roundAll(ids) {
       const edges = Array.from({ length: payload.edgeGroups.length / 2 }, (_, e) => e).filter((e) => !G.isSeam(payload, e));
       let mesh;
       try {
-        mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer });
+        mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer, most: true });
       } catch {
-        toast(`The edges of ${b.name} cannot be ${edgeAll.chamfer ? 'chamfered' : 'rounded'} that much. Try a smaller size.`);
+        toast(`No edge of ${b.name} can be ${done} that much. Try a smaller size.`);
         continue;
       }
+      if (mesh.rounded < edges.length) left.push(`${mesh.rounded} of ${edges.length} edges of ${b.name}`);
       doc = withBody(doc, id, { key: mesh.key, prim: null });
     }
     if (doc !== state.doc) setDoc(doc);
+    // Edges that could not take the size are left as they were.
+    if (left.length) toast(`${left.join('; ')} were ${done}: the others are too short or tight for that size.`);
   });
 }
 
