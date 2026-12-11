@@ -1,0 +1,245 @@
+/* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
+   the app's parts, which run in the order js/app.js lists. */
+import './app-state.js?v=20261211h';
+import { autosave, fontStore } from './files.js?v=20261211h';
+import { stepsToKeep } from './history-store.js?v=20261211h';
+import {
+  $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast
+} from './app-state.js?v=20261211h';
+import { refresh } from './app-document.js?v=20261211h';
+import { placeBusy } from './app-sizes.js?v=20261211h';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261211h';
+import { endPreview } from './app-commands.js?v=20261211h';
+import { checkSoon, checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261211h';
+import { builtInLoads, inspectorKey, setInspectorKey } from './app-panels.js?v=20261211h';
+import { updateChrome } from './app-chrome.js?v=20261211h';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261211h';
+
+// ---------- Kernel calls and shape lifetime ----------
+
+// A display mesh the kernel has made is kept under its shape's key, and its shape is not freed
+// while the command that made it is still running.
+export function keep(mesh) {
+  payloads.set(mesh.key, mesh);
+  fresh.add(mesh.key);
+  return mesh;
+}
+
+export const op = async (name, args) => keep(await kernel.call(name, args));
+
+// How each shape that is another moved was made from it: its key -> { from, matrix }. A ruler
+// end follows its object through these, and back again on Undo.
+export const keyMoves = new Map();
+export const keyMovedTo = new Map(); // the other way: a key -> [{ to, matrix }]
+// The objects cut from each object: its id -> their ids. A ruler end on the part cut away goes with it.
+export const pieces = new Map();
+export function moved(mesh, from, matrix) {
+  keyMoves.set(mesh.key, { from, matrix: matrix.clone() });
+  keyMovedTo.set(from, [...(keyMovedTo.get(from) || []), { to: mesh.key, matrix: matrix.clone() }]);
+  return mesh;
+}
+
+// A shape moved by a rigid matrix. The kernel only relocates it; its display mesh is the one it
+// already has, moved here, since meshing a curved solid such as a revolve again is slow.
+export async function placed(key, matrix) {
+  const from = payloads.get(key);
+  const steps = stepsFromMatrix(matrix);
+  // A mirror is not a move: steps cannot say it, so it is refused, not made wrongly (see copiesOf).
+  if (matrix.determinant() < 0) throw new Error('NOT_RIGID');
+  if (!from) return moved(await op('xform', { key, steps }), key, matrix);
+  const { key: next, bbox } = await kernel.call('place', { key, steps });
+  const e = matrix.elements;
+  const shifted = (list, shift) => {
+    const out = new Float32Array(list.length);
+    for (let i = 0; i < list.length; i += 3) {
+      const [x, y, z] = [list[i], list[i + 1], list[i + 2]];
+      out[i] = e[0] * x + e[4] * y + e[8] * z + (shift ? e[12] : 0);
+      out[i + 1] = e[1] * x + e[5] * y + e[9] * z + (shift ? e[13] : 0);
+      out[i + 2] = e[2] * x + e[6] * y + e[10] * z + (shift ? e[14] : 0);
+    }
+    return out;
+  };
+  return moved(keep({ ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true) }), key, matrix);
+}
+
+// Frees every shape that no document in the history still shows.
+export function collect() {
+  const used = new Set(fresh);
+  const docs = [...state.history, state.doc];
+  if (state.live) docs.push(state.live.base);
+  for (const doc of docs) for (const b of doc.bodies) used.add(b.key);
+  if (state.clipboard) for (const b of state.clipboard) used.add(b.key);
+  const gone = [...payloads.keys()].filter((key) => !used.has(key));
+  if (!gone.length) return;
+  for (const key of gone) {
+    payloads.delete(key);
+    brepTexts.delete(key);
+  }
+  kernel.call('free', { keys: gone }).catch(() => {});
+}
+
+// "Working…" in the status bar and beside what is being worked on, once a step has taken a
+// moment, so it is not taken for a hang. slowNotice starts the wait and returns what ends it;
+// a command and a drag can overlap, so the label stays while either is still slow.
+let slowWaits = 0;
+export function slowNotice() {
+  let shown = false;
+  const timer = setTimeout(() => {
+    shown = true;
+    slowWaits++;
+    showBusy();
+  }, 350);
+  return () => {
+    clearTimeout(timer);
+    if (!shown) return;
+    slowWaits--;
+    showBusy();
+  };
+}
+function showBusy() {
+  if (state.busy === slowWaits > 0) return;
+  state.busy = slowWaits > 0;
+  // Stop is offered once the work has gone on for STOP_AFTER, while there is kernel work to stop.
+  clearTimeout(stopTimer);
+  $('btn-stop').hidden = true;
+  if (state.busy) {
+    stopTimer = setTimeout(() => {
+      $('btn-stop').hidden = !(state.ready && state.busy && !lost && (kernel.busy() || checker));
+      placeBusy();
+    }, STOP_AFTER);
+  }
+  updateChrome();
+  placeBusy();
+}
+const STOP_AFTER = 2000; // milliseconds
+let stopTimer = 0;
+
+// Commands run one after another, so two kernel operations never interleave.
+export let chain = Promise.resolve();
+export let busyAt = null; // where in the model a command is working, if it says so; else the selection
+export const setBusyAt = (value) => (busyAt = value); // busyAt is set from another part of the app
+export let failText = null; // what to say if the command in progress fails, if it says so
+export const setFailText = (value) => (failText = value); // failText is set from another part of the app
+export let pending = 0; // commands waiting or running: a live operation started meanwhile would undo them
+export function run(task) {
+  pending++;
+  chain = chain.then(async () => {
+    busyAt = null;
+    failText = null;
+    // Say so when the kernel takes a moment, as the first operation after loading does: in the
+    // status bar, and beside what is being worked on, so the app is not taken to have hung.
+    const done = slowNotice();
+    try {
+      if (lost) await recoverKernel().catch(() => {});
+      await task();
+    } catch (error) {
+      // A command that Stop ended says so once its shapes are back; any other says what went wrong.
+      if (lost) await recoverKernel().catch(() => {});
+      else report(error);
+      refresh();
+    } finally {
+      done();
+      fresh.clear();
+      collect();
+      pending--;
+      // The text of each shape now shown is asked for at once, ahead of the next command, so
+      // that the model can be brought back if that command has to be stopped.
+      if (!lost) brepsOf(state.history[state.at].bodies.map((b) => b.key)).catch(() => {});
+    }
+  });
+  return chain;
+}
+
+// ---------- Stop ----------
+
+// Stop, in the Working… label: the kernel is in the middle of something that cannot be told to
+// end, so its worker is stopped and a new one started, which has none of the shapes. They are
+// loaded again from their BREP text (recoverKernel), which is why each shape's text is asked for
+// as soon as it is shown (run). Work on the second kernel (Hollow's tries, a merge) is stopped
+// there alone, and loses nothing.
+let lost = false; // the kernel was started again, and its shapes have still to be loaded
+export function stopWork() {
+  $('btn-stop').hidden = true;
+  if (checker) stopChecker(checker);
+  if (!kernel.busy()) return;
+  lost = true;
+  kernel.restart();
+  run(async () => {}); // the shapes come back even where no command was running
+}
+
+// Loads the shapes again after Stop: the model as it was at its last step, and the steps before
+// it that their saved text allows (stepsToKeep, as the autosave keeps). Redo's steps are let go.
+async function recoverKernel() {
+  lost = false;
+  const live = state.live;
+  if (live) {
+    try { live.steps.close(); } catch { /* already closed */ }
+    clearLivePreview();
+    state.live = null;
+  }
+  endPreview();
+  try {
+    // The last step whose shapes all have their text: a command stopped part-way may have left a
+    // later one with a shape that is gone.
+    let at = state.at;
+    const whole = (doc) => doc.bodies.every((b) => brepTexts.has(b.key));
+    while (at > 0 && !whole(state.history[at])) at--;
+    if (!whole(state.history[at])) throw new Error('NO_TEXT');
+    const steps = stepsToKeep(state.history, at, (key) => brepTexts.get(key)?.length);
+    const copied = (state.clipboard || []).filter((b) => brepTexts.has(b.key));
+    const keys = [...new Set([...steps.flatMap((doc) => doc.bodies.map((b) => b.key)), ...copied.map((b) => b.key)])];
+    const texts = keys.map((key) => brepTexts.get(key));
+    const meshes = keys.length ? await kernel.call('load', { breps: texts }) : [];
+    const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
+    payloads.clear();
+    brepTexts.clear();
+    meshes.forEach((mesh, i) => {
+      keep(mesh);
+      brepTexts.set(mesh.key, texts[i]);
+    });
+    state.history = steps.map((doc) => ({ ...doc, bodies: doc.bodies.map((b) => ({ ...b, key: now.get(b.key) })) }));
+    state.at = steps.length - 1;
+    state.doc = state.history[state.at];
+    state.clipboard = copied.length ? copied.map((b) => ({ ...b, key: now.get(b.key) })) : null;
+    // What else is kept by shape: slow shapes, the moves measurements follow, and their ends.
+    const known = (key) => now.has(key);
+    const slow = [...slowShapes].filter(known).map((key) => now.get(key));
+    slowShapes.clear();
+    for (const key of slow) slowShapes.add(key);
+    const moves = [...keyMoves].filter(([to, { from }]) => known(to) && known(from));
+    keyMoves.clear();
+    keyMovedTo.clear();
+    for (const [to, { from, matrix }] of moves) moved({ key: now.get(to) }, now.get(from), matrix);
+    for (const r of state.rulers) {
+      for (const end of [r.a, r.b]) {
+        if (!end.spots) continue;
+        end.spots = new Map([...end.spots].filter(([key]) => known(key)).map(([key, spot]) => [now.get(key), spot]));
+        end.misses = new Set([...end.misses].filter(known).map((key) => now.get(key)));
+      }
+    }
+  } catch {
+    // Without the text of what is shown, the model comes back as it was last saved.
+    payloads.clear();
+    brepTexts.clear();
+    state.clipboard = null;
+    state.doc = { ...state.doc, bodies: [], sketches: [] };
+    state.history = [state.doc];
+    state.at = 0;
+    const saved = await autosave.load();
+    if (saved) {
+      try {
+        await loadModel(saved, false);
+        state.history = [state.doc];
+      } catch { /* nothing to bring back */ }
+    }
+  }
+  hollowChecks.clear();
+  setCheckSoon({ key: null, faces: [] });
+  // The new kernel has only its own font: added ones are given again, built-in ones when next used.
+  builtInLoads.clear();
+  for (const { name, data } of await fontStore.load()) await kernel.call('font', { name, data }).catch(() => {});
+  setInspectorKey(null);
+  refresh();
+  scheduleSave();
+  toast('Stopped. The model is as it was.');
+}

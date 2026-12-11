@@ -633,7 +633,7 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 }
 
 /* Tablets, in portrait and landscape: the model and the whole toolbar fill the width, and the
-   inspector slides in over the model. Keep the query in step with INSPECTOR_OVER in js/app.js. */
+   inspector slides in over the model. Keep the query in step with INSPECTOR_OVER in js/app-state.js. */
 @media (max-width: 900px), (max-width: 1366px) and (pointer: coarse) {
   .main { grid-template-columns: var(--rail-w) minmax(0, 1fr); padding: 8px; gap: 8px; }
   .inspector {

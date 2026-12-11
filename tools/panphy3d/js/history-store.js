@@ -2,7 +2,7 @@
    is reloaded, and so that the model and its steps can be brought back when the kernel has to be
    stopped. The autosave's `history` record is
      { version: 1, shapes: { key: BREP text }, steps: [the documents, oldest first] }
-   Each step is a document as a file holds it (modelData in app.js), with `#key` in place of each
+   Each step is a document as a file holds it (modelData in app-files.js), with `#key` in place of each
    body's BREP text and the ids of its bodies and drawings beside it, so that an object is the
    same object from step to step. The last step is the document shown, whose shapes the `model`
    record already has: `shapes` holds only what the earlier steps need beyond those. */

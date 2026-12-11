@@ -1,0 +1,233 @@
+/* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
+   the app's parts, which run in the order js/app.js lists. */
+import './app-inspector.js?v=20261211h';
+import * as THREE from 'three';
+import * as O from './objects.js?v=20261211h';
+import { shapeArt } from './icons.js?v=20261211h';
+import {
+  $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, NONE, PICK_TOOLS, SOLIDS, TOOL_TILES, body,
+  canvas, h, loftPair, meshOf, modelBox, selectedIds, selectedSketches, state, stored, view
+} from './app-state.js?v=20261211h';
+import { refresh } from './app-document.js?v=20261211h';
+import { activeSketch } from './app-knobs.js?v=20261211h';
+import { endLive } from './app-live.js?v=20261211h';
+import { addSolid } from './app-commands.js?v=20261211h';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261211h';
+import { BOARD_SHAPES, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261211h';
+import { cursor } from './app-gestures.js?v=20261211h';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261211h';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261211h';
+import { isBlank } from './app-files.js?v=20261211h';
+
+// ---------- Toolbar, shapes rail and status ----------
+
+// Status-bar text: the next tap an action is waiting for, or what is selected. Empty otherwise.
+function hintText() {
+  if (!state.ready) return '';
+  if (state.busy) return 'Working…';
+  // On an upright board the drawing tools draw on the board alone.
+  return state.upright ? toolHint().replace('on the bed or a flat face', 'on the board') : toolHint();
+}
+
+function toolHint() {
+  const s = state.sel;
+  switch (state.tool) {
+    case 'rect': return 'Drag on the bed or a flat face';
+    case 'circle': return 'Drag out from the center';
+    case 'ellipse': return 'Drag from the center to a corner';
+    case 'poly':
+      if (!state.poly) return 'Tap each corner on the bed or a flat face';
+      return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
+    case 'free': return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the outline on the bed or a flat face';
+    case 'revolve':
+      if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis';
+      if (state.revolve.shape === 'circle') return 'Drag out from the center';
+      if (state.revolve.shape === 'ellipse') return 'Drag from the center to a corner';
+      if (state.revolve.shape === 'poly') {
+        if (!state.poly) return 'Tap each corner of half the outline';
+        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish' : 'Tap the next corner';
+      }
+      if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
+      return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
+    case 'pick-hollow': return 'Tap the face to leave open';
+    case 'pick-offset': return 'Tap the flat face to offset';
+    case 'pick-dome': return 'Tap the flat face to dome';
+    case 'ruler':
+      if (state.ruler && !state.ruler.b) return state.ruler.size && state.ruler.size.center ? 'Tap it again to keep its size' : 'Tap the second point';
+      return 'Tap two points to measure';
+    default:
+  }
+  if (state.cut && state.cut.axis === 'line') return cutPrompt();
+  if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
+  if (s.type === 'bodies') return `${s.ids.length} objects selected`;
+  if (s.type === 'sketches') return `${s.ids.length} drawings selected`;
+  if (s.type === 'face') return s.planar ? 'Flat face' : 'Curved face';
+  if (s.type === 'edges') return s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`;
+  if (s.type === 'sketch') {
+    const k = activeSketch();
+    if (!k) return '';
+    if (s.part != null) return 'Shape in a combined drawing';
+    return k.profile.kind === 'combo' ? 'Combined drawing' : `Drawing${k.axis ? ' beside the axis' : ''}`;
+  }
+  return '';
+}
+
+// The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
+// (a private window), it stays away until the page is reloaded.
+export let introHidden = stored(INTRO_KEY);
+export const setIntroHidden = (value) => (introHidden = value); // introHidden is set from another part of the app
+
+export function updateChrome() {
+  const ids = selectedIds();
+  $('btn-undo').disabled = !state.ready || state.at <= 0;
+  $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
+  $('btn-multi').setAttribute('aria-pressed', String(state.multi));
+  // Two objects or more are combined, or two drawings or more.
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || state.sel.type === 'sketches');
+  $('btn-loft').disabled = !loftPair();
+  syncGroupButton(ids);
+  $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
+  $('btn-mirror').disabled = !(ids.length || selectedSketches().length);
+  $('btn-turn').disabled = !ids.length;
+  $('btn-repeat').disabled = ids.length !== 1;
+  $('btn-align').disabled = ids.length < 2;
+  $('btn-hollow').disabled = !canHollow();
+  $('btn-offset').disabled = !canOffset();
+  $('btn-dome').disabled = !canDome();
+  $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
+  $('btn-round').disabled = !ids.length || ids.some((id) => body(id)?.mesh); // a mesh's edges are its triangles'
+  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool);
+  for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
+  $('btn-cut').disabled = !cutTarget();
+  $('btn-cut').setAttribute('aria-pressed', String(Boolean(state.cut)));
+  $('btn-section').setAttribute('aria-pressed', String(Boolean(state.section)));
+  $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
+  $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
+  $('btn-offset').setAttribute('aria-pressed', String(state.tool === 'pick-offset'));
+  $('btn-drop').disabled = !ids.length;
+  if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
+  $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
+  $('btn-ruler').disabled = !state.ready || !O.shownBodies(state.doc).length;
+  $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
+  $('btn-new').disabled = isBlank();
+  for (const tile of document.querySelectorAll('.part')) {
+    // Revolve draws freehand itself, so that tool rests while its board is up.
+    tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve));
+    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw)));
+  }
+  for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
+  $('hint').textContent = hintText();
+  $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
+  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) ? 'pointer' : 'draw');
+  else if (canvas.dataset.cursor === 'draw') cursor('');
+}
+
+// A list with no scrollbar fades, with a chevron, at each edge that has more to scroll to.
+// The chevrons are the list's siblings; new or resized children update them too.
+export function scrollHints(list) {
+  const up = list.parentElement.querySelector('.more-up');
+  const down = list.parentElement.querySelector('.more-down');
+  const update = () => {
+    const above = list.scrollTop > 2;
+    const below = list.scrollTop + list.clientHeight < list.scrollHeight - 2;
+    list.classList.toggle('more-above', above);
+    list.classList.toggle('more-below', below);
+    up.hidden = !above;
+    down.hidden = !below;
+  };
+  for (const button of [up, down]) {
+    button.addEventListener('click', () => list.scrollBy({ top: Number(button.dataset.dir) * list.clientHeight * 0.7, behavior: 'smooth' }));
+  }
+  list.addEventListener('scroll', update, { passive: true });
+  const resize = new ResizeObserver(update);
+  resize.observe(list);
+  new MutationObserver(() => {
+    for (const child of list.children) resize.observe(child);
+    update();
+  }).observe(list, { childList: true });
+  for (const child of list.children) resize.observe(child);
+}
+
+export function buildShapes() {
+  const groups = [['Draw', DRAW_LIST, true], ['Solids', SOLIDS, false]];
+  $('shape-list').replaceChildren(...groups.map(([title, items, draws]) => {
+    const grid = h('div', { class: 'shape-grid' });
+    for (const [kind, text] of items) {
+      const starts = FAMILY_STARTS.includes(kind) ? ' family-start' : '';
+      const look = kind === 'revolve' ? ' part-make' : draws ? ' part-draw' : '';
+      const tile = h('button', { type: 'button', class: `part${look}${starts}`, disabled: true, html: `${shapeArt(kind)}<span class="part-name">${text}</span>` });
+      if (TOOL_TILES.includes(kind)) {
+        tile.dataset.draw = kind;
+        tile.setAttribute('aria-pressed', 'false');
+        tile.addEventListener('click', () => {
+          endLive();
+          state.sel = NONE;
+          // While the Revolve board is up, the shape tools draw on it.
+          if (state.revolve && BOARD_SHAPES.includes(kind)) {
+            if (state.tool !== 'revolve') setTool('revolve', false);
+            setBoardShape(kind);
+          } else setTool(state.tool === kind ? 'select' : kind, false);
+          refresh();
+        });
+      } else if (kind === 'parts') {
+        // The Parts tile opens its menu beside the rail (RAIL_MENUS, placeRailMenu); a chevron marks it.
+        Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, threaded hole, spur gear, rack or worm' });
+        tile.setAttribute('aria-haspopup', 'menu');
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', 'menu-parts');
+        tile.insertAdjacentHTML('beforeend', '<svg class="part-more" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>');
+        tile.classList.remove('family-start');
+        grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
+        continue;
+      } else if (kind === 'text') {
+        // The Text tile asks for the words in a box beside the rail (RAIL_MENUS, placeRailMenu).
+        tile.id = 'btn-text';
+        tile.setAttribute('aria-haspopup', 'dialog');
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', 'menu-text');
+        tile.classList.remove('family-start');
+        grid.append(h('div', { class: 'menu-wrap family-start' }, tile));
+        continue;
+      } else {
+        tile.addEventListener('click', () => addSolid(kind));
+      }
+      grid.append(tile);
+    }
+    return h('div', { class: 'shape-group' }, h('h3', { class: 'ds-label' }, title), grid);
+  }));
+  scrollHints($('shape-list'));
+}
+
+export function fitView() {
+  view.fit(modelBox());
+}
+
+// View cube: a small cube that turns with the camera; its faces are view buttons.
+export function buildCube() {
+  const size = 46;
+  const faces = [
+    ['top', [0, 0, 1], [1, 0, 0], [0, -1, 0]],
+    ['bottom', [0, 0, -1], [1, 0, 0], [0, 1, 0]],
+    ['front', [0, -1, 0], [1, 0, 0], [0, 0, -1]],
+    ['back', [0, 1, 0], [-1, 0, 0], [0, 0, -1]],
+    ['right', [1, 0, 0], [0, 1, 0], [0, 0, -1]],
+    ['left', [-1, 0, 0], [0, -1, 0], [0, 0, -1]]
+  ];
+  const cube = $('cube');
+  for (const [name, n, x, y] of faces) {
+    // Each face is placed by where its right, down and outward directions point on the cube.
+    const corner = [0, 1, 2].map((i) => (n[i] - x[i] - y[i]) * (size / 2));
+    const face = h('button', { type: 'button', class: `cube-face cube-${name}`, style: `transform: matrix3d(${[...x, 0, ...y, 0, ...n, 0, ...corner, 1].join(',')})` }, name);
+    face.addEventListener('click', () => view.setView(name));
+    cube.append(face);
+  }
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const back = new THREE.Vector3();
+  view.onBeforeRender(() => {
+    view.camera.matrixWorld.extractBasis(right, up, back);
+    const m = [right.x, -up.x, back.x, 0, right.y, -up.y, back.y, 0, right.z, -up.z, back.z, 0, 42, 42, 0, 1];
+    cube.style.transform = `matrix3d(${m.map((value) => value.toFixed(5)).join(',')})`;
+  });
+  $('btn-home').addEventListener('click', () => view.setView('home', modelBox()));
+}

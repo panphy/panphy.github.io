@@ -1,0 +1,342 @@
+/* PanPhy3D app: cutting in two, screw holes and text on a face; importing; Repeat; print checks;
+   the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
+import './app-hollow.js?v=20261211h';
+import * as THREE from 'three';
+import * as G from './geom.js?v=20261211h';
+import * as O from './objects.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { svgShape } from './svg.js?v=20261211h';
+import { tracePicture } from './trace.js?v=20261211h';
+import {
+  $, AXES, IMPORT_LIMIT, MESSAGES, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
+  nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
+} from './app-state.js?v=20261211h';
+import {
+  busyAt, failText, keep, op, pieces, placed, run, setBusyAt, setFailText
+} from './app-kernel.js?v=20261211h';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261211h';
+import { throughDepth, withShown } from './app-values.js?v=20261211h';
+import { endLive } from './app-live.js?v=20261211h';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261211h';
+import { setTool } from './app-tools.js?v=20261211h';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261211h';
+import { liveValue } from './app-inspector.js?v=20261211h';
+import { fitView } from './app-chrome.js?v=20261211h';
+import { scheduleSave } from './app-files.js?v=20261211h';
+
+// ---------- Cut in two, and screw holes ----------
+
+// Cuts an object in two along the plane through o with normal n. Both parts stay, selected.
+export function cutBody(id, o, n) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return undefined;
+    setFailText('This object could not be cut there.');
+    let parts;
+    try {
+      parts = await kernel.call('split', { key: b.key, o, n });
+    } catch (error) {
+      if (error.message !== 'EMPTY') throw error;
+      return toast('The cut misses the object.');
+    }
+    parts.forEach(keep);
+    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}) }; // the piece stays in its object's group
+    pieces.set(id, [...(pieces.get(id) || []), other.id]);
+    state.sel = { type: 'bodies', ids: [id, other.id] };
+    const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
+    setDoc({ ...doc, bodies: [...doc.bodies, other] });
+    return undefined;
+  });
+}
+
+// A hole for a screw, where a circle was drawn on a face: straight through the object, and
+// countersunk for a flat-headed screw if asked.
+export let screwSunk = false;
+export const setScrewSunk = (value) => (screwSunk = value); // screwSunk is set from another part of the app
+export const screwFor = (sketch) => SCREWS.find(([, dia]) => Math.abs(dia - sketch.profile.r * 2) < 1e-6);
+export function makeHole(id) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const host = sketch && sketch.host != null && body(sketch.host);
+    const size = host && screwFor(sketch);
+    if (!size) return;
+    const [, dia, head] = size;
+    setFailText('The hole could not be made there.');
+    const mesh = await op('hole', { key: host.key, plane: sketch.plane, at: [sketch.profile.cx, sketch.profile.cy], dia, head: screwSunk ? head : 0, depth: throughDepth(sketch) + 1 });
+    state.sel = { type: 'bodies', ids: [host.id] };
+    const doc = withBody(state.doc, host.id, { key: mesh.key, prim: null });
+    setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== id) });
+  });
+}
+
+// Text drawn on a flat face, in the middle of it: pulled out it stands proud of the face, and
+// pushed in it is engraved.
+export function addFaceText(s, words) {
+  // Once the face is pulled, its place and its index in the mesh are those of the old face.
+  if (liveValue() !== 0) return toast('Select the face again to put text on it.');
+  return run(async () => {
+    endLive();
+    const b = bodyForFeature(s);
+    if (!b) return;
+    setTool('select', false);
+    setFailText('The lettering could not be made.');
+    const plane = G.planeFrom(s.point, s.n);
+    const border = G.faceBorder(meshOf(b), plane, s.face);
+    const profile = { kind: 'text', text: words, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: border.middle[0], cy: border.middle[1], angle: 0 };
+    const id = newId();
+    let sketch = await textOp(profile, (q) => withShown({ id, plane, profile: q, host: b.id }));
+    // Letters too wide for the face are made smaller, to reach across most of it.
+    const box = G.box2d(G.rimOf(sketch));
+    const room = 0.8 * (border.box[2] - border.box[0]);
+    if (room > 0 && box[2] - box[0] > room) {
+      const size = Math.max(1, Math.floor(((profile.size * room) / (box[2] - box[0])) * 2) / 2);
+      sketch = await withShown({ ...sketch, profile: { ...profile, size } });
+    }
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// ---------- Importing ----------
+
+const SVG_ERRORS = {
+  NO_SHAPES: 'That SVG has no closed outlines to bring in.',
+  TOO_MANY: 'That SVG is too detailed to bring in. Simplify it first.'
+};
+
+export function importFile(file) {
+  if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
+  if (/\.(png|jpe?g)$/i.test(file.name) || /^image\/(png|jpeg)$/.test(file.type)) return importPicture(file);
+  if (/\.svg$/i.test(file.name) || file.type === 'image/svg+xml') return importSvg(file);
+  if (/\.stl$/i.test(file.name)) return importStl(file);
+  if (/\.ste?p$/i.test(file.name)) return importStep(file);
+  // Where the picker offers every file (see openPickers), one of another kind can be chosen.
+  return void toast('Import takes STEP, STL and SVG files.');
+}
+
+// The Files picker of an iPad or a phone grays out every file of a kind it has no name for, and
+// it has none for STEP, STL or .pp3d files: with a list of kinds to accept, none of them could be
+// chosen there. On a touch device the pickers for a model and for an import offer every file,
+// and the app says so when one is not of a kind it takes. Fonts and pictures are kinds the picker
+// knows.
+export function openPickers() {
+  if (!(navigator.maxTouchPoints > 0)) return;
+  for (const id of ['file-input', 'import-input']) $(id).removeAttribute('accept');
+}
+
+// The parts of a STEP file become objects, standing together in a clear spot on the bed.
+function importStep(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    setFailText(MESSAGES.BAD_STEP);
+    const meshes = await kernel.call('importStep', { data: await file.arrayBuffer() });
+    meshes.forEach(keep);
+    // Together they go to a clear spot, as a new solid does.
+    const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
+    const made = [];
+    for (const mesh of meshes) {
+      const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
+      made.push({ id: newId(), name: nextName('Part'), color: nextColor(), key, prim: null });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+    fitView();
+  });
+}
+
+// The closed surfaces of an STL file become objects, standing together in a clear spot on the bed.
+// Each is a mesh (`mesh` on the body): a solid with a flat face for every triangle, which can be
+// moved, turned, scaled, cut and combined, but whose faces and edges are not there to pull or round.
+export const MESH_TEXT = 'came from an STL mesh, so its faces cannot be pulled and its edges cannot be rounded. It can be moved, scaled, cut and combined.';
+function importStl(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    setFailText(MESSAGES.BAD_STL);
+    const meshes = await kernel.call('importStl', { data: await file.arrayBuffer() });
+    meshes.forEach(keep);
+    const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
+    const made = [];
+    for (const mesh of meshes) {
+      const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
+      made.push({ id: newId(), name: nextName('Mesh'), color: nextColor(), key, prim: null, mesh: true });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+    fitView();
+  });
+}
+
+// The outlines of an SVG file become one drawing on the middle of the bed, to pull up.
+function importSvg(file) {
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    let shape;
+    try {
+      shape = svgShape(await file.text());
+    } catch (error) {
+      return toast(SVG_ERRORS[error.message] || 'That file could not be read as an SVG drawing.');
+    }
+    const room = 0.8 * Math.min(state.doc.bed.w, state.doc.bed.d);
+    const k = Math.min(1, room / Math.max(shape.w, shape.h));
+    const sketch = { id: newId(), plane: G.GROUND, profile: G.movedProfile({ kind: 'shape', parts: shape.parts }, [0, 0], k), host: null };
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+    if (k < 1) toast(`Made smaller to fit the bed: ${U.len(shape.w * k, 1)} × ${U.length(shape.h * k, 1)}.`);
+    return undefined;
+  });
+}
+
+// File's Import picture: a picture's dark parts, or its light ones, traced as one drawing on the
+// middle of the bed, to pull up (js/trace.js asks how, in a dialog). A picture given to Import
+// goes the same way. A picture has no size of its own: the drawing's
+// longer side is 100 mm, or what fits the bed, and its Width in the Inspector sets it from there.
+const TRACED_SIDE = 100; // millimeters
+export async function importPicture(file) {
+  if (file.size > IMPORT_LIMIT) return void toast('That file is too large (the limit is 20 MB).');
+  let shape;
+  try {
+    shape = await tracePicture(file);
+  } catch {
+    return void toast('That file could not be read as a picture.');
+  }
+  if (!shape) return undefined;
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    setFailText('The traced outline could not be drawn.');
+    const k = Math.min(TRACED_SIDE, 0.8 * Math.min(state.doc.bed.w, state.doc.bed.d)) / Math.max(shape.w, shape.h);
+    const sketch = await withShown({ id: newId(), plane: G.GROUND, profile: G.movedProfile({ kind: 'shape', parts: shape.parts }, [0, 0], k), host: null });
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// Copies of an object in a row (each step its size plus the gap along X or Y) or in a ring about a
+// center on the bed. The count includes the object itself.
+export const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0 };
+export let hollowWall = 2; // millimeters
+export const setHollowWall = (value) => (hollowWall = value); // hollowWall is set from another part of the app
+export function repeatCopies(id) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return;
+    setFailText('The copies could not be made.');
+    const box = meshOf(b).bbox;
+    const n = repeat.count;
+    const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
+    let matrices;
+    if (repeat.mode === 'row') {
+      const i = repeat.along === 'x' ? 0 : 1;
+      const step = box[i + 3] - box[i] + repeat.gap;
+      matrices = steps.map((k) => translation(i === 0 ? k * step : 0, i === 1 ? k * step : 0, 0));
+    } else {
+      const center = new THREE.Vector3(repeat.cx, repeat.cy, 0);
+      matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
+    }
+    setBusyAt(boxMiddle(box));
+    const made = await copiesOf(matrices.map(() => b), (_, index) => matrices[index]);
+    state.sel = { type: 'bodies', ids: [id, ...made.map((c) => c.id)] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+  });
+}
+
+// The faces of each object that would be printed over thin air: those that lean more than 45°
+// past upright, apart from level ones resting on the bed or on the flat top of another object,
+// and from overhangs small enough to print as they are: a flat one less than 2 mm wide (a narrow
+// bridge), level or leaning a little, as the strokes of Chinese letters do, and a curved one that
+// drops less than 1 mm (a small round on a bottom edge). Gives each object's area of them,
+// and the triangles to mark.
+let overhangsFound = { doc: null };
+// doc: the document shown, which during a pull preview is the one from before the drag.
+export function unsupported(doc = state.doc) {
+  if (overhangsFound.doc === doc) return overhangsFound;
+  const tol = 0.05;
+  const bodies = O.shownBodies(doc); // a hidden object is not printed, and holds nothing up
+  const boxes = bodies.map((b) => meshOf(b).bbox);
+  const areas = new Map();
+  const marks = new Map();
+  bodies.forEach((b, index) => {
+    const found = G.overhangsOf(meshOf(b));
+    const held = (face) => face.level && (Math.abs(face.box[2]) <= tol || boxes.some((box, i) => i !== index && Math.abs(box[5] - face.box[2]) <= tol
+      && face.box[0] >= box[0] - tol && face.box[3] <= box[3] + tol && face.box[1] >= box[1] - tol && face.box[4] <= box[4] + tol));
+    // A flat face's width: its narrower side, or its area over its length, for a strip at a slant.
+    const slight = (face) => {
+      const [dx, dy] = [face.box[3] - face.box[0], face.box[4] - face.box[1]];
+      return face.level || face.flat ? Math.min(dx, dy, face.area / Math.max(dx, dy)) < 2 : face.box[5] - face.box[2] < 1;
+    };
+    const faces = found.faces.filter((face) => !held(face) && !slight(face));
+    const area = faces.reduce((sum, face) => sum + face.area, 0);
+    if (area < 1) return;
+    const triangles = new Uint32Array(faces.reduce((sum, face) => sum + face.count, 0));
+    let at = 0;
+    for (const face of faces) {
+      triangles.set(found.triangles.subarray(face.first, face.first + face.count), at);
+      at += face.count;
+    }
+    areas.set(b.id, area);
+    marks.set(b.id, triangles);
+  });
+  overhangsFound = { doc, areas, marks };
+  return overhangsFound;
+}
+
+// What would go wrong when printing each object: off the bed, below it, floating with nothing
+// under it, or with faces that need support. An object counts as held up when it rests on the
+// bed or touches one that is. Hidden objects are left out, as they are from an export.
+export function printIssues() {
+  const bed = state.doc.bed;
+  const tol = 0.01;
+  const items = O.shownBodies(state.doc).map((b) => ({ b, box: meshOf(b).bbox }));
+  const touch = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + tol && c[i] <= a[i + 3] + tol);
+  const held = new Set(items.filter((it) => it.box[2] <= tol).map((it) => it.b.id));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const it of items) {
+      if (held.has(it.b.id) || !items.some((o) => held.has(o.b.id) && touch(it.box, o.box))) continue;
+      held.add(it.b.id);
+      grew = true;
+    }
+  }
+  const issues = new Map();
+  for (const { b, box } of items) {
+    if (box[0] < -bed.w / 2 - tol || box[3] > bed.w / 2 + tol || box[1] < -bed.d / 2 - tol || box[4] > bed.d / 2 + tol) issues.set(b.id, 'Off the bed');
+    else if (box[2] < -tol) issues.set(b.id, 'Below the bed');
+    else if (!held.has(b.id)) issues.set(b.id, `Floating ${U.length(box[2])} up`);
+    else if (unsupported().areas.has(b.id)) issues.set(b.id, 'Overhangs need support');
+  }
+  return issues;
+}
+
+export function setBed(patch) {
+  return run(async () => {
+    endLive();
+    setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } });
+  }).then(() => settingsSync());
+}
+
+export function step(by) {
+  return run(async () => {
+    endLive();
+    const at = state.at + by;
+    if (at < 0 || at >= state.history.length) return;
+    state.at = at;
+    state.doc = state.history[at];
+    scheduleSave();
+    refresh();
+  });
+}
+
+export function nudge(dx, dy, dz) {
+  const ids = selectedIds();
+  if (!ids.length) return;
+  const d = state.snap || 1;
+  transformBodies(ids, translation(dx * d, dy * d, dz * d));
+}

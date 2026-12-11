@@ -1,0 +1,325 @@
+/* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
+   in the order js/app.js lists. */
+import './app-chrome.js?v=20261211h';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211h';
+import * as O from './objects.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211h';
+import { cleanSweep } from './sweep-path.js?v=20261211h';
+import {
+  $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
+  emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
+} from './app-state.js?v=20261211h';
+import { failText, keep, run, setFailText } from './app-kernel.js?v=20261211h';
+import { refresh, setDoc } from './app-document.js?v=20261211h';
+import { withShown } from './app-values.js?v=20261211h';
+import { endLive } from './app-live.js?v=20261211h';
+import { setTool } from './app-tools.js?v=20261211h';
+import { clearRulers } from './app-ruler.js?v=20261211h';
+import { fontKnown, inspectorKey, setInspectorKey } from './app-panels.js?v=20261211h';
+import { fitView, updateChrome } from './app-chrome.js?v=20261211h';
+import { closeMenus } from './app-wiring.js?v=20261211h';
+
+// ---------- Files ----------
+
+// The BREP text of each shape, in order. A shape never changes, so its text is asked of the kernel
+// once and kept until the shape is freed (collect).
+export async function brepsOf(keys) {
+  const missing = [...new Set(keys)].filter((key) => !brepTexts.has(key));
+  if (missing.length) (await kernel.call('brep', { keys: missing })).forEach((text, i) => brepTexts.set(missing[i], text));
+  return keys.map((key) => brepTexts.get(key));
+}
+
+// A document as a file holds it. brepOf(body): what stands for the body's shape.
+function docData(doc, brepOf) {
+  return {
+    format: 'panphy3d',
+    version: 1,
+    units: 'mm',
+    name: doc.name,
+    bed: doc.bed,
+    snap: state.snap,
+    nozzle: state.nozzle,
+    bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}) }))
+  };
+}
+
+async function modelData() {
+  const doc = state.doc;
+  await brepsOf(doc.bodies.map((b) => b.key));
+  return docData(doc, (b) => brepTexts.get(b.key));
+}
+
+// The last undo steps, for the autosave (see js/history-store.js): null where there are none.
+async function historyData() {
+  const { history, at } = state;
+  if (at < 1) return null;
+  // The text of every shape the steps that may be kept use, so that their sizes are known.
+  await brepsOf(history.slice(Math.max(0, at - STEPS_KEPT), at + 1).flatMap((doc) => doc.bodies.map((b) => b.key)));
+  const steps = stepsToKeep(history, at, (key) => brepTexts.get(key)?.length);
+  if (steps.length < 2) return null;
+  return {
+    version: 1,
+    shapes: Object.fromEntries(extraKeys(steps).map((key) => [key, brepTexts.get(key)])),
+    steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
+  };
+}
+
+// The undo steps saved with the model come back behind it, once the model itself is shown.
+export function restoreHistory() {
+  return run(async () => {
+    const shownDoc = state.doc;
+    let docs = null;
+    try {
+      docs = await restoredSteps(await autosave.loadHistory(), shownDoc, {
+        clean: cleanModel,
+        load: async (texts) => (await kernel.call('load', { breps: texts })).map((mesh) => keep(mesh).key),
+        shown: (sketch) => withShown(sketch),
+        newId
+      });
+    } catch { /* the model is back without its steps */ }
+    // Nothing has been done meanwhile: commands run one after another, and this one was first.
+    if (!docs || state.doc !== shownDoc || state.history.length !== 1) return;
+    state.history = [...docs, shownDoc];
+    state.at = docs.length;
+    updateChrome();
+  });
+}
+
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const isPoint = (value, n) => Array.isArray(value) && value.length === n && value.every(isNumber);
+
+const isPlane = (plane) => Boolean(plane) && isPoint(plane.o, 3) && isPoint(plane.x, 3) && isPoint(plane.n, 3);
+const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pts.length <= 500 && pts.every((pt) => isPoint(pt, 2));
+// One loop of an imported shape: where it starts, then its sides, straight or curved.
+const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length <= 5001 && isPoint(loop[0], 2) && loop.slice(1).every((side) => isPoint(side, 2) || isPoint(side, 6));
+
+// A drawing's profile from a file, with only what belongs to it, or null if it is not one. Drawings
+// combined into one may themselves be combined ones, a few deep.
+function cleanProfile(f, depth = 0) {
+  if (!f) return null;
+  if (f.kind === 'combo') {
+    if (depth >= 6 || !BOOL_OPS[f.op] || !Array.isArray(f.parts) || f.parts.length < 2 || f.parts.length > 60) return null;
+    const parts = f.parts.map((part) => {
+      const profile = part && cleanProfile(part.profile, depth + 1);
+      const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
+      return profile && { profile, ...(wall ? { wall } : {}) };
+    });
+    return parts.every(Boolean) ? { kind: 'combo', op: f.op, parts } : null;
+  }
+  if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0 ? { kind: 'rect', cx: f.cx, cy: f.cy, w: f.w, h: f.h } : null;
+  if (f.kind === 'circle') {
+    if (![f.cx, f.cy, f.r].every(isNumber) || f.r <= 0) return null;
+    return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r, ...(isNumber(f.ry) && f.ry > 0 ? { ry: f.ry } : {}) };
+  }
+  if (f.kind === 'poly') {
+    const bent = Array.isArray(f.bulges) && f.bulges.length === (f.pts || []).length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
+    return isPoints(f.pts, bent ? 2 : 3) ? { kind: 'poly', pts: f.pts, ...(bent ? { bulges: f.bulges } : {}) } : null;
+  }
+  if (f.kind === 'free') {
+    if (!isPoints(f.pts, 3)) return null;
+    // Curved stretches among straight sides: in order, three points or more, none round the end.
+    const runs = Array.isArray(f.runs) ? f.runs : [];
+    const good = runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
+      && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] <= f.pts.length);
+    if (!good || !runs.length) return { kind: 'free', pts: f.pts };
+    // Among the curves, sides that are arcs.
+    const bent = Array.isArray(f.bulges) && f.bulges.length === f.pts.length && f.bulges.every(isNumber) && f.bulges.some(Boolean);
+    return { kind: 'free', pts: f.pts, runs: runs.map((run) => [run[0], run[1]]), ...(bent ? { bulges: f.bulges } : {}) };
+  }
+  if (f.kind === 'text') {
+    if (typeof f.text !== 'string' || !f.text.trim() || f.text.length > TEXT_MAX || ![f.size, f.cx, f.cy].every(isNumber) || f.size <= 0) return null;
+    return { kind: 'text', text: f.text, size: f.size, font: typeof f.font === 'string' ? f.font.slice(0, 40) : '', cx: f.cx, cy: f.cy, angle: isNumber(f.angle) ? f.angle : 0 };
+  }
+  if (f.kind === 'shape') {
+    const good = Array.isArray(f.parts) && f.parts.length >= 1 && f.parts.length <= 400
+      && f.parts.every((part) => part && isLoop(part.outer) && Array.isArray(part.holes) && part.holes.length <= 400 && part.holes.every(isLoop));
+    return good ? { kind: 'shape', parts: f.parts.map((part) => ({ outer: part.outer, holes: part.holes })), ...(f.offset === true ? { offset: true } : {}) } : null;
+  }
+  return null;
+}
+const cleanWall = (wall) => (wall && isNumber(wall.t) && wall.t > 0 ? { t: wall.t, out: wall.out === true } : null);
+// Whether a plane is one a Revolve board stands on: upright across the view from the front, with
+// its origin, where the axis stands, on the bed.
+const isAxisPlane = (plane) => Math.abs(plane.o[2]) < 1e-6 && Math.hypot(plane.x[0] - 1, plane.x[1], plane.x[2]) < 1e-6 && Math.hypot(plane.n[0], plane.n[1] + 1, plane.n[2]) < 1e-6;
+
+// Checks a saved model before any of it is used: files can come from anywhere.
+function cleanModel(data) {
+  if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > 500) throw new Error('BAD_FILE');
+  const size = (value) => (isNumber(value) ? Math.max(20, Math.min(1000, value)) : 180);
+  const bodies = data.bodies.map((b) => {
+    if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
+    let prim = null;
+    const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
+    // A revolved drawing; before drawings were kept beside the axis, a revolved outline.
+    const spun = r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && cleanProfile(r.profile);
+    if (spun) {
+      const wall = WALLED.includes(spun.kind) ? cleanWall(r.wall) : null;
+      prim = { kind: 'revolve', p: { profile: spun, ...(wall ? { wall } : {}), angle: r.angle }, m: b.prim.m };
+    } else if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
+      && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
+      prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
+      const runs = Array.isArray(r.runs) ? r.runs : [];
+      // Curves in order, each over at least two points, apart from one another.
+      const good = runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
+        && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] < r.pts.length);
+      if (!good) prim = null;
+      else {
+        if (runs.length) prim.p.runs = runs.map((run) => [run[0], run[1]]);
+        if (Array.isArray(r.bulges) && r.bulges.length === r.pts.length && r.bulges.every(isNumber) && r.bulges.some(Boolean)) prim.p.bulges = r.bulges;
+      }
+    }
+    // A loft, with the drawings it was made from.
+    const drawn = (part) => {
+      const profile = part && cleanProfile(part.profile);
+      const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
+      return profile && { profile, ...(wall ? { wall } : {}) };
+    };
+    const made = b.prim && b.prim.kind === 'loft' && isPoint(b.prim.m, 16) && b.prim.p;
+    if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
+      prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h }, m: b.prim.m };
+    }
+    const swept = b.prim && b.prim.kind === 'sweep' && isPoint(b.prim.m, 16) && cleanSweep(b.prim.p, { cleanProfile, cleanWall, walled: WALLED });
+    if (swept) prim = { kind: 'sweep', p: swept, m: b.prim.m };
+    const t = b.prim && b.prim.kind === 'text' && b.prim.p;
+    if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
+      && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
+      const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
+      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
+    }
+    const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
+    if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
+      prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
+      if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
+      if (b.prim.kind === 'coil' && p.solid === true) prim.p.solid = true;
+      // A cylinder's or prism's top is kept once it is set.
+      if ((b.prim.kind === 'cylinder' || b.prim.kind === 'prism') && isNumber(p.top) && p.top >= 0) prim.p.top = p.top;
+      if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
+    }
+    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
+  });
+  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
+    const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
+    if (!profile) return null;
+    const wall = WALLED.includes(profile.kind) ? cleanWall(k.wall) : null;
+    const taper = isNumber(k.taper) && k.taper && Math.abs(k.taper) <= 60 ? k.taper : 0;
+    const twist = isNumber(k.twist) && k.twist && Math.abs(k.twist) <= 720 ? k.twist : 0;
+    const axis = k.axis === true && isAxisPlane(k.plane);
+    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
+  }).filter(Boolean);
+  const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
+  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
+}
+
+export async function loadModel(data, record, fallbackName = MODEL_NAME) {
+  const model = cleanModel(data);
+  const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
+  clearRulers(); // only once the file has opened
+  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
+  // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
+  // that is not on this device is drawn in the built-in one; a drawing that still cannot be
+  // worked out is left out.
+  const sketches = [];
+  for (const { host, ...k } of model.sketches) {
+    for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
+    try {
+      sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));
+    } catch { /* left out */ }
+  }
+  for (const b of bodies) {
+    const [, base, n] = b.name.match(/^(.*) (\d+)$/) || [];
+    if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
+  }
+  setColorCount(Math.max(colorCount, bodies.length));
+  state.snap = U.snapNow(model.snap); // as one of the steps of the unit in use
+  state.nozzle = model.nozzle;
+  state.sel = NONE;
+  setInspectorKey(null);
+  setDoc({ bodies, sketches, bed: model.bed, name: model.name || fallbackName }, record);
+}
+
+let saveTimer = 0;
+export function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
+  }, 900);
+}
+
+// The model's name as a file name: without the characters file systems refuse.
+const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
+
+export function saveFile() {
+  return run(async () => {
+    endLive();
+    refresh();
+    download(`${fileName()}.pp3d`, new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
+  });
+}
+
+export function openFile(file) {
+  return run(async () => {
+    endLive();
+    try {
+      await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
+      // An outline half drawn on the old model goes with it.
+      setTool('select');
+      fitView();
+    } catch {
+      toast('That file could not be opened as a PanPhy3D model.');
+    }
+  });
+}
+
+// New model removes every object and drawing and resets the name in one step that Undo brings
+// back; the bed size stays.
+export const isBlank = () => !state.doc.bodies.length && !state.doc.sketches.length && state.doc.name === MODEL_NAME;
+
+export function newModel() {
+  if (isBlank()) return undefined;
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    state.sel = NONE;
+    clearRulers();
+    setDoc({ ...emptyDoc(), bed: state.doc.bed });
+    view.setView('home');
+    toast('New model. Undo brings the old one back.');
+  });
+}
+
+// New model asks first, until the person ticks Don't show again.
+export function newButton() {
+  if (stored(NEW_WARN_KEY)) {
+    newModel();
+    return;
+  }
+  closeMenus();
+  $('new-skip').checked = false;
+  $('new-dialog').returnValue = '';
+  $('new-dialog').showModal();
+}
+
+export function exportModel(kind) {
+  return run(async () => {
+    endLive();
+    refresh();
+    // What is shown is what is exported: a hidden object is left out.
+    const bodies = O.shownBodies(state.doc);
+    if (!bodies.length) return;
+    const left = state.doc.bodies.length - bodies.length;
+    if (left) toast(left === 1 ? 'The hidden object was left out of the file.' : `The ${left} hidden objects were left out of the file.`);
+    setFailText('The file could not be made from this model.');
+    const keys = bodies.map((b) => b.key);
+    if (kind === 'step') {
+      download(`${fileName()}.step`, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
+      return;
+    }
+    const parts = await kernel.call('fine', { keys });
+    if (kind === 'stl') download(`${fileName()}.stl`, stlBinary(parts));
+    else download(`${fileName()}.3mf`, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color)));
+  });
+}

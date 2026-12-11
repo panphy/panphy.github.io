@@ -24,6 +24,22 @@ test('the offline lists name every module with the app version', () => {
   }
 });
 
+// The app's parts run in the order app.js lists: each imports the one before it first, and app.js
+// loads the last. The page names every part, so that they are fetched as it is read.
+test('the parts of the app are chained in the order app.js gives, and the page preloads them', () => {
+  const entry = read('tools/panphy3d/js/app.js');
+  const parts = [...entry.matchAll(/^ {5}(app-[\w-]+\.js) /gm)].map((m) => m[1]);
+  assert.deepEqual([...parts].sort(), modules.filter((name) => name.startsWith('app-')).sort());
+  parts.forEach((name, i) => {
+    const first = read(`tools/panphy3d/js/${name}`).match(/^import [^;]+;/m)[0];
+    if (i) assert.equal(first, `import './${parts[i - 1]}?v=${version}';`, name);
+    else assert.doesNotMatch(first, /app-/, name);
+  });
+  assert.ok(entry.includes(`import('./${parts[parts.length - 1]}?v=${version}')`));
+  const preloaded = [...read('tools/panphy3d.html').matchAll(/<link rel="modulepreload" href="panphy3d\/js\/([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(preloaded, parts.map((name) => `${name}?v=${version}`));
+});
+
 // The page fetches the engine itself as it opens, before app.js has loaded: not on a phone, by the
 // same test app.js makes, and the same file the worker would fetch, measured against the same size.
 test('the page fetches the engine the worker would, and not on a phone', () => {

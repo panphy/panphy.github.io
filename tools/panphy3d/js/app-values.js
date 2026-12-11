@@ -1,0 +1,300 @@
+/* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
+   parts, which run in the order js/app.js lists. */
+import './app-knobs.js?v=20261211h';
+import * as G from './geom.js?v=20261211h';
+import * as U from './units.js?v=20261211h';
+import { createNumpad } from './numpad.js?v=20261211h';
+import {
+  $, V, body, h, kernel, loftPair, meshOf, openPad, payloads, sketchOf, staleChips, state, view, withSketch
+} from './app-state.js?v=20261211h';
+import { failText, run, setFailText } from './app-kernel.js?v=20261211h';
+import { setDoc } from './app-document.js?v=20261211h';
+import { activeSketch } from './app-knobs.js?v=20261211h';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211h';
+import { endLive, setLive } from './app-live.js?v=20261211h';
+import { loftSketches, revolveSketch, setEdgeSize } from './app-commands.js?v=20261211h';
+import { hollowCheck } from './app-hollow.js?v=20261211h';
+import { cutGuide, fontReady } from './app-panels.js?v=20261211h';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211h';
+
+// ---------- Values on the canvas ----------
+
+// The sizes of what is selected sit beside its handle. Tapping one opens the number pad, so an
+// exact value can be typed without a keyboard covering the model.
+export const numpad = createNumpad($('numpad'), placeValues);
+export let dims = []; // [{ name, value, min, max, apply }]
+
+// What the one selected edge measures: a length, a radius, or null for any other curve.
+export function edgeSize() {
+  const s = state.sel;
+  return s.type === 'edges' && s.edges.length === 1 ? G.edgeMeasure(payloads.get(s.key), s.edges[0]) : null;
+}
+
+function dimList() {
+  const s = state.sel;
+  if (!state.ready || state.tool !== 'select' || state.cut) return [];
+  const value = liveValue();
+  if (s.type === 'edges') {
+    // A rounded edge is no longer the edge that was measured.
+    const size = value === 0 ? edgeSize() : null;
+    return [
+      ...(size ? [{ name: size.kind === 'circle' ? 'Radius' : 'Length', value: size.value, min: 0.1, max: 2000, apply: setEdgeSize }] : []),
+      { name: s.chamfer ? 'Chamfer' : 'Round', value, min: 0, max: 2000, apply: setLive }
+    ];
+  }
+  if (s.type === 'face') {
+    // Beside the arrow, only what it drags. The face is asked about for Hollow on the toolbar.
+    hollowCheck(s);
+    return s.planar ? [{ name: s.dome ? 'Dome' : 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
+  }
+  // Two drawings that can be lofted have the button that does it beside them.
+  if (loftPair()) return [{ name: 'Loft', go: true, action: loftSketches }];
+  const sketch = s.type === 'sketch' && activeSketch();
+  if (sketch) {
+    // What makes a solid of the drawing comes first, then its own sizes, which are settled once
+    // it is being pulled.
+    const list = [sketch.axis ? { name: 'Revolve', go: true, action: () => revolveSketch(sketch.id) } : { name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+    if (value === 0) list.push(...sketchDims(sketch, s.part));
+    // A drawing on a face can cut right through its object, a millimeter past its far side.
+    const depth = value === 0 ? throughDepth(sketch) : 0;
+    if (depth > 0) list.push({ name: 'Through', action: () => setLive(-(depth + 1)) });
+    return list;
+  }
+  return [];
+}
+
+// The sizes of a drawing that are typed: [{ name, get(profile), set(value, profile) }], where set
+// gives what changes in the profile. axis: it is beside the Revolve axis, so it is measured across
+// and up, and a rectangle keeps its side nearest the axis and its foot as its size changes.
+export function sizeSpecs(f, axis) {
+  const deep = axis ? 'Height' : 'Depth';
+  if (f.kind === 'rect') {
+    return [{ name: 'Width', get: (p) => p.w, set: (w, p) => ({ w, ...(axis ? { cx: p.cx + (w - p.w) / 2 } : {}) }) },
+      { name: deep, get: (p) => p.h, set: (d, p) => ({ h: d, ...(axis ? { cy: p.cy + (d - p.h) / 2 } : {}) }) }];
+  }
+  if (f.kind !== 'circle') return [];
+  return f.ry ? [{ name: 'Width', get: (p) => p.r * 2, set: (w) => ({ r: w / 2 }) }, { name: deep, get: (p) => p.ry * 2, set: (d) => ({ ry: d / 2 }) }]
+    : [{ name: 'Diameter', get: (p) => p.r * 2, set: (d) => ({ r: d / 2 }) }];
+}
+
+// A drawing's profile, or that of one of the drawings combined into it.
+export const partProfile = (sketch, i) => (i == null ? sketch.profile : sketch.profile.parts[i].profile);
+
+// Where a drawing is, as typed: [{ name, min, title, get(sketch), shift(value, sketch) }], where
+// shift gives how far to slide it for a wanted value. Beside the Revolve axis that is how far it
+// is from the axis and, for one of several combined into one, above the bed. Elsewhere, one that
+// is combined into another is placed from the middle of the first to its own middle. i: which of
+// the combined drawings, or null for the drawing itself.
+export function placeSpecs(sketch, i) {
+  const now = (k) => partProfile(k, i);
+  if (sketch.axis) {
+    if (!G.outline2d(now(sketch)).length) return [];
+    const foot = (p) => (p.kind === 'circle' ? p.cy - (p.ry || p.r) : Math.min(...G.outline2d(p).map((q) => q[1])));
+    const list = [{ name: 'From axis', min: 0, title: 'From the axis to the center of a circle or an ellipse, or to the nearest point of any other shape',
+      get: (k) => G.fromAxis(now(k)), shift: (value, k) => [value - G.fromAxis(now(k)), 0] }];
+    if (i != null) list.push({ name: 'Above bed', min: -2000, get: (k) => foot(now(k)), shift: (value, k) => [0, value - foot(now(k))] });
+    return list;
+  }
+  if (!i) return [];
+  const away = (k, c) => G.profileCenter(now(k))[c] - G.profileCenter(k.profile.parts[0].profile)[c];
+  const title = 'From the middle of the first shape to the middle of this one';
+  return [{ name: 'X', min: -2000, title, get: (k) => away(k, 0), shift: (value, k) => [value - away(k, 0), 0] },
+    { name: 'Y', min: -2000, title, get: (k) => away(k, 1), shift: (value, k) => [0, value - away(k, 1)] }];
+}
+
+// A profile with what is new in it; what is new and undefined is taken out.
+export const patched = (f, patch) => Object.fromEntries(Object.entries({ ...f, ...patch }).filter(([, value]) => value !== undefined));
+
+// Changes a drawing's profile, or that of one of the drawings combined into it (i): change(profile)
+// gives what is new in it, or null to leave it alone.
+export function editProfile(id, i, change, fail) {
+  return changeSketch(id, (sketch) => {
+    if (i == null) {
+      const patch = change(sketch.profile);
+      return patch && { profile: patched(sketch.profile, patch) };
+    }
+    const { parts } = sketch.profile;
+    const patch = parts && parts[i] && change(parts[i].profile);
+    return patch && { profile: { ...sketch.profile, parts: parts.map((one, j) => (j === i ? { ...one, profile: patched(one.profile, patch) } : one)) } };
+  }, fail);
+}
+export const slideProfile = (id, i, by) => editProfile(id, i, (p) => G.movedProfile(p, by));
+
+// The typed sizes and place of the selected drawing, beside it on the canvas: its own, or those
+// of the shape in focus within a combined drawing.
+function sketchDims(sketch, part) {
+  const combo = sketch.profile.kind === 'combo';
+  if (combo && (part == null || !sketch.profile.parts[part])) return [];
+  const i = combo ? part : null;
+  const f = partProfile(sketch, i);
+  return [
+    ...sizeSpecs(f, Boolean(sketch.axis)).map((spec) => ({ name: spec.name, value: spec.get(f), min: 0.1, max: 2000, apply: (value) => editProfile(sketch.id, i, (p) => spec.set(value, p)) })),
+    ...placeSpecs(sketch, i).map((spec) => ({ name: spec.name, value: spec.get(sketch), min: spec.min, max: 2000, apply: (value) => slideProfile(sketch.id, i, spec.shift(value, sketch)) }))];
+}
+
+// The shape of a combined drawing under the pointer, the one put in last where they overlap,
+// unless an object is in front of it: its place among the drawing's parts, or null.
+export function partAt(sketch, pos) {
+  if (sketch.profile.kind !== 'combo') return null;
+  const point = view.planePoint(pos.x, pos.y, V(sketch.plane.o), V(sketch.plane.n));
+  if (!point) return null;
+  const hit = view.pick(pos.x, pos.y);
+  if (hit && hit.distance < point.distanceTo(view.camera.position) - 0.1) return null;
+  const at = G.toPlane(sketch.plane, point.toArray());
+  const { parts } = sketch.profile;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const outline = G.outline2d(parts[i].profile);
+    if (outline.length >= 3 && G.pointInside(at, outline)) return i;
+  }
+  return null;
+}
+
+// The outline of the shape in focus within a combined drawing, as the ends of lines in the world.
+function focusGuide() {
+  const s = state.sel;
+  const k = s.type === 'sketch' && s.part != null && liveValue() === 0 ? sketchOf(s.id) : null;
+  if (!k || k.profile.kind !== 'combo' || !k.profile.parts[s.part]) return [];
+  const ring = G.outline2d(k.profile.parts[s.part].profile).map((p) => G.fromPlane(k.plane, ...p));
+  return ring.flatMap((p, i) => [...p, ...ring[(i + 1) % ring.length]]);
+}
+
+// How deep the object under a drawing on one of its faces goes, behind the drawing's plane.
+export function throughDepth(sketch) {
+  const b = sketch.host != null && body(sketch.host);
+  if (!b) return 0;
+  const { positions } = meshOf(b);
+  let depth = 0;
+  for (let i = 0; i < positions.length; i += 3) depth = Math.max(depth, G.vec.dot(G.vec.sub(sketch.plane.o, [positions[i], positions[i + 1], positions[i + 2]]), sketch.plane.n));
+  return depth > 1e-6 ? depth : 0;
+}
+
+// How far a selected drawing on a face is from the face's edges: from its two nearest straight
+// edges that are not parallel, so that both distances place it. A circle is measured from its
+// center, as holes are; any other shape from its nearest point. Typing a distance moves it.
+export let dists = []; // [{ name, value, min, max, apply, from, to }], from and to in the world
+function distList() {
+  const s = state.sel;
+  if (!state.ready || state.tool !== 'select' || s.type !== 'sketch' || liveValue() !== 0) return [];
+  const sketch = activeSketch();
+  const host = sketch && sketch.host != null && body(sketch.host);
+  if (!host) return [];
+  const { plane, profile } = sketch;
+  const c = G.sketchCenter(sketch);
+  const face = G.faceAt(meshOf(host), plane, c);
+  if (face < 0) return [];
+  const border = G.faceBorder(meshOf(host), plane, face);
+  const outline = profile.kind === 'circle' && !sketch.wall ? [] : G.rimOf(sketch);
+  const found = [];
+  for (const { a, b } of border.lines) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 1e-6) continue;
+    const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    const t = (c[0] - a[0]) * dir[0] + (c[1] - a[1]) * dir[1];
+    if (t < -1e-6 || t > length + 1e-6) continue; // the drawing is not beside this edge
+    const foot = [a[0] + dir[0] * t, a[1] + dir[1] * t];
+    // The way from the edge to the drawing; for a drawing on the edge, the way into the face.
+    const across = (p) => (p[0] - foot[0]) * -dir[1] + (p[1] - foot[1]) * dir[0];
+    const way = (Math.abs(across(c)) > 1e-6 ? across(c) : across(border.middle)) < 0 ? -1 : 1;
+    const out = [-dir[1] * way, dir[0] * way];
+    const reach = Math.max(0, ...outline.map((p) => (c[0] - p[0]) * out[0] + (c[1] - p[1]) * out[1]));
+    found.push({ dir, foot, out, reach, value: across(c) * way - reach });
+  }
+  found.sort((p, q) => p.value - q.value);
+  const first = found[0];
+  const second = first && found.find((o) => Math.abs(o.dir[0] * first.dir[1] - o.dir[1] * first.dir[0]) > 0.3);
+  return [first, second].filter(Boolean).map((o) => ({
+    name: 'From edge', value: o.value, min: 0, max: 2000,
+    from: G.fromPlane(plane, c[0] - o.out[0] * o.reach, c[1] - o.out[1] * o.reach),
+    to: G.fromPlane(plane, ...o.foot),
+    apply: (wanted) => moveSketch(sketch.id, [o.out[0] * (wanted - o.value), o.out[1] * (wanted - o.value)])
+  }));
+}
+
+// A drawing slid across its own plane by (du, dv).
+export function shiftedSketch(sketch, [du, dv]) {
+  const moved = ([u, v]) => [u + du, v + dv];
+  const shown = sketch.shown && sketch.shown.map((part) => ({ outer: part.outer.map(moved), holes: part.holes.map((hole) => hole.map(moved)) }));
+  return { ...sketch, profile: G.movedProfile(sketch.profile, [du, dv]), ...(shown ? { shown } : {}) };
+}
+
+// What a drawing with a wall, one of text, one combined from others or one beside the Revolve
+// axis looks like is worked out by the kernel and kept with it as `shown`.
+export async function withShown(sketch) {
+  const { shown, ...plain } = sketch;
+  const texts = G.textsIn(plain.profile);
+  if (!plain.wall && !plain.axis && !texts.length && plain.profile.kind !== 'combo') return plain;
+  for (const text of texts) if (!(await fontReady(text.font))) throw new Error('NO_FONT');
+  const { parts } = await kernel.call('outline', { profile: plain.profile, wall: plain.wall, axis: Boolean(plain.axis) });
+  return { ...plain, shown: parts };
+}
+
+// Changes the drawing: patch holds what is new, or works it out from the drawing as it is (and
+// may return null to leave it alone).
+export function changeSketch(id, patch, fail = 'The drawing cannot be made that way.') {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    const change = sketch && (typeof patch === 'function' ? patch(sketch) : patch);
+    if (!change) return renderInspector();
+    setFailText(fail);
+    const merged = { ...sketch, ...change };
+    for (const name of Object.keys(merged)) if (merged[name] === undefined) delete merged[name];
+    const next = await withShown(merged);
+    return setDoc(withSketch(state.doc, id, next));
+  });
+}
+
+export function moveSketch(id, offset) {
+  return run(async () => {
+    endLive();
+    const sketch = sketchOf(id);
+    if (!sketch) return;
+    // Beside the Revolve axis, how much of the drawing lies across the axis changes as it moves.
+    const moved = sketch.axis ? await withShown(shiftedSketch(sketch, offset)) : shiftedSketch(sketch, offset);
+    setDoc(withSketch(state.doc, id, moved));
+  });
+}
+
+export function renderDists() {
+  dists = distList();
+  const root = $('dists');
+  if (root.children.length !== dists.length || staleChips(root)) {
+    root.replaceChildren(...dists.map((_, i) => {
+      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+      chip.addEventListener('click', () => {
+        const now = dists[i];
+        if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+      });
+      return chip;
+    }));
+  }
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = U.len(dists[i].value); });
+  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
+  view.setFocus(focusGuide());
+}
+
+export function renderDims() {
+  dims = dimList();
+  const root = $('dims');
+  if (root.children.length !== dims.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
+    root.replaceChildren(...dims.map((dim, i) => {
+      // The spaces are for the chip's spoken name; its layout does not show them.
+      const chip = dim.action ? h('button', { type: 'button', class: `dim ${dim.go ? 'dim-spin' : 'dim-act'}`, 'data-name': dim.name }, h('span', { class: 'dim-name' }, dim.name))
+        : h('button', { type: 'button', class: 'dim', 'data-name': dim.name },
+          h('span', { class: 'dim-name' }, dim.name), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+      chip.addEventListener('click', () => {
+        const now = dims[i];
+        if (now && now.action) now.action();
+        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+      });
+      return chip;
+    }));
+  }
+  [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = U.len(dims[i].value); });
+  renderDists();
+  // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
+  const facePad = ['Offset', 'Hollow'].includes(numpad.name()) && state.sel.type === 'face';
+  renderSizes();
+  if (numpad.isOpen() && !facePad && ![...dims, ...dists, ...sizes].some((dim) => dim.name === numpad.name())) numpad.close();
+  view.invalidate();
+}

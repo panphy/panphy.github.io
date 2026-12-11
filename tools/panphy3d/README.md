@@ -19,12 +19,21 @@ Entry point: `tools/panphy3d.html`.
   `tests/kernel.test.mjs` does, where `CDN_DIR` names a `node_modules` folder that has them, and
   is skipped without it. The pull request checks install them (versions read from the worker) and
   run it.
+- **The app is in parts** (`js/app-*.js`), split by area from what was one file. They run in the
+  order `js/app.js` lists: each part's first import is the part before it, and the last
+  (`app-wiring.js`) exports `start`. The parts import from each other in a circle, which works
+  because a function is ready before any part runs, and a part's top level uses only what earlier
+  parts declare. A part exports what another uses; a `let` that another part sets has a setter
+  beside it (`setFailText`), since an import cannot be assigned. `js/app.js` loads the parts with
+  `import()` only where the app starts, so nothing in them waits at the top level, and the page
+  names them in `modulepreload` links so they are fetched at once. A new part goes in the order in
+  `js/app.js`, the page's links, `sw.js` and `index.html`.
 - **One version for every module.** The modules import each other with the `?v=` query the page
   loads `js/app.js` with, so a deploy never pairs a new module with an old one kept at the CDN's
   edge. Change it everywhere at once (`tools/panphy3d.html`, every import, `sw.js`, `index.html`)
   whenever any module changes; `tests/versions.test.mjs` checks that they agree.
 - **Shapes are immutable.** Every operation makes a new shape under a new key and returns its
-  display mesh. The model (`state.doc` in `js/app.js`) is immutable too, so undo is a step through
+  display mesh. The model (`state.doc` in `js/app-state.js`) is immutable too, so undo is a step through
   `state.history`, and a live drag re-runs its operation from the document it started on. Shapes no
   document still shows are freed (`collect`).
 - **Selection drills down.** A tap selects an object, which shows arrows to move it and curved
@@ -35,7 +44,7 @@ Entry point: `tools/panphy3d.html`.
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
 - **Outlines grow a section at a time** with the Polygon, Freehand and Revolve tools (`state.poly`,
-  `addSection` and `strokeGesture` in `js/app.js`): a tap is a corner, a stroke a curve, and a
+  `addSection` and `strokeGesture` in `js/app-draw.js`): a tap is a corner, a stroke a curve, and a
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
   tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
@@ -47,7 +56,7 @@ Entry point: `tools/panphy3d.html`.
   run by `setTool` and `refresh`). While it is up, Rectangle, Circle, Ellipse and Polygon draw on
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
-- **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app.js`), as a
+- **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app-commands.js`), as a
   primitive of kind `loft` that keeps them, so its height can be changed until it is reshaped.
   It takes the two selected drawings (`loftPair`), which must be on one flat surface: the first
   is the bottom and the second is lifted by the height. The toolbar's Loft panel
@@ -73,7 +82,7 @@ Entry point: `tools/panphy3d.html`.
   drawing puts it in focus (`sel.part`, `partAt`): it is then sized, dragged or deleted alone.
   A selected drawing is drawn in the color of what is selected, as an object is; with a shape in
   focus, that shape is marked instead (`setFocus` in `js/view.js`).
-- **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app.js` list a
+- **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app-values.js` list a
   drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
   are both built from them.
 - **Measurements are not part of the model.** The Measurement tool's measurements (`state.rulers`) stay
@@ -86,7 +95,26 @@ Entry point: `tools/panphy3d.html`.
 
 | File | Holds |
 | --- | --- |
-| `js/app.js` | Model, history, selection, gestures, inspector, file commands |
+| `js/app.js` | The entry: the phone notice, or the app's parts, which follow in the order they run |
+| `js/app-state.js` | What every part shares: lists, state, the view, the kernel, helpers |
+| `js/app-kernel.js` | Kernel calls, the life of shapes, the command queue, Stop |
+| `js/app-document.js` | The document and its history, and showing what changed |
+| `js/app-knobs.js` | Handles of what is selected, and the knobs on a drawing |
+| `js/app-values.js` | A drawing's sizes beside it, and changing a drawing |
+| `js/app-sizes.js` | A selected solid's size chips and scaling handle |
+| `js/app-live.js` | Live operations: pulling a face, rounding edges, pulling a drawing |
+| `js/app-commands.js` | The commands that add, move, size, copy, combine and remove |
+| `js/app-hollow.js` | The second kernel: Hollow's checks, and combining on it |
+| `js/app-import.js` | Cut in two, screw holes, importing, Repeat, print checks, the bed |
+| `js/app-tools.js` | Choosing a tool, the Revolve board, and what a tap selects |
+| `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
+| `js/app-gestures.js` | Pointer gestures and hovering |
+| `js/app-ruler.js` | The Measurement tool |
+| `js/app-panels.js` | Fields, fonts, the toolbar's panels, More, and Cut in two as a mode |
+| `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
+| `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |
+| `js/app-files.js` | Saving, opening, exporting and the autosave |
+| `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live pull's, rounding's or drawing pull's kernel steps (tested alone in `tests/live.test.mjs`) |
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
@@ -113,7 +141,7 @@ Entry point: `tools/panphy3d.html`.
   each face's triangles for as long as a shape shows that face (`faceCache` in
   `js/kernel-core.js`): a copy, and the faces a quick cut or merge leaves as they were, are not
   triangulated again. A move or turn does not mesh at all: the kernel's `place` only relocates
-  the shape, and the app moves the display mesh it already has (`placed` in `js/app.js`).
+  the shape, and the app moves the display mesh it already has (`placed` in `js/app-kernel.js`).
 - A face pull previews while it is dragged when the kernel is slow to build it: on a threaded
   rod's flat end (`isRodEnd` also recognizes one on a reshaped rod), on a solid with spline
   surfaces from the start, and on any solid once one of its pull steps takes longer than
@@ -152,8 +180,8 @@ Entry point: `tools/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
-- The Draw list ends with Revolve, in its own gold (`--p3-make`): it chooses its board and drawing tool as the Draw tiles do (`TOOL_TILES`), but makes a solid. The Solids list has the common solids, then Text, then the Parts menu (`SOLIDS` in `js/app.js`). Cylinder, cone, prism and pyramid take a top diameter (`taperedOf`, `prismOf` in `js/kernel-core.js`); a pyramid is a prism with a top of 0, and tiles like it and Threaded rod are `PRESETS` of another kind. The card's kind names what a primitive now is (`shapeOf`: a cylinder with a top of 0 reads Cone). The Parts tile opens a menu and the Text tile a one-line box for the words, both beside the rail (`RAIL_MENUS`, `placeRailMenu`; they lie outside the rail, which scrolls and clips, and follow their tile as the rail scrolls). The Parts menu has Spring and Threaded rod, both coils (a spring's card offers round and diamond wire; the kernel's triangle wires are for the rod and older files), then Threaded hole (kind `tapped`: a block with the rod's thread grown by a clearance cut out of it), then the gears.
-- A single selected solid shows size chips beside its box (`SIZE_CHIPS`, `renderSizes`, `placeSizes` in `js/app.js`), which edit what its Inspector fields edit, and one handle on a top corner (`cornerKnobs`, `cornerGesture`) that scales it evenly about the opposite bottom corner: a primitive's own lengths grow (`SCALED`, `scaleFromCorner`), anything else is scaled whole (`scaleBody`). A gear's module and a thread's pitch snap instead of the largest size (`snapSize`), and parts that fit and whose boxes overlap (gears of one module; a threaded rod and a hole of its thread) scale and move together about the same corner (`fits`, `fittingSet`, `fitsLinked`); typing one of the sizes that decide the fit (`FIT_SIZES`) scales the set the same way, about the middle of the typed part's base (`setPrim`). A threaded hole's card draws it cut through its axis (`holeFigure`), as a coil's does (`coilFigure`). The handle is a slim double arrow like the cut's grip (a `slide` handle in `js/handles.js`, with `choose` and `aim`): it lies along the line on the screen from the fixed corner through its own, which is the way it is dragged, and sits on the top corner with the most room on the screen, clear of the move arrows and of the size chips, keeping its corner while that still has room.
+- The Draw list ends with Revolve, in its own gold (`--p3-make`): it chooses its board and drawing tool as the Draw tiles do (`TOOL_TILES`), but makes a solid. The Solids list has the common solids, then Text, then the Parts menu (`SOLIDS` in `js/app-state.js`). Cylinder, cone, prism and pyramid take a top diameter (`taperedOf`, `prismOf` in `js/kernel-core.js`); a pyramid is a prism with a top of 0, and tiles like it and Threaded rod are `PRESETS` of another kind. The card's kind names what a primitive now is (`shapeOf`: a cylinder with a top of 0 reads Cone). The Parts tile opens a menu and the Text tile a one-line box for the words, both beside the rail (`RAIL_MENUS`, `placeRailMenu`; they lie outside the rail, which scrolls and clips, and follow their tile as the rail scrolls). The Parts menu has Spring and Threaded rod, both coils (a spring's card offers round and diamond wire; the kernel's triangle wires are for the rod and older files), then Threaded hole (kind `tapped`: a block with the rod's thread grown by a clearance cut out of it), then the gears.
+- A single selected solid shows size chips beside its box (`SIZE_CHIPS` in `js/app-state.js`; `renderSizes`, `placeSizes` in `js/app-sizes.js`), which edit what its Inspector fields edit, and one handle on a top corner (`cornerKnobs`, `cornerGesture`) that scales it evenly about the opposite bottom corner: a primitive's own lengths grow (`SCALED`, `scaleFromCorner`), anything else is scaled whole (`scaleBody`). A gear's module and a thread's pitch snap instead of the largest size (`snapSize`), and parts that fit and whose boxes overlap (gears of one module; a threaded rod and a hole of its thread) scale and move together about the same corner (`fits`, `fittingSet`, `fitsLinked`); typing one of the sizes that decide the fit (`FIT_SIZES`) scales the set the same way, about the middle of the typed part's base (`setPrim`). A threaded hole's card draws it cut through its axis (`holeFigure`), as a coil's does (`coilFigure`). The handle is a slim double arrow like the cut's grip (a `slide` handle in `js/handles.js`, with `choose` and `aim`): it lies along the line on the screen from the fixed corner through its own, which is the way it is dragged, and sits on the top corner with the most room on the screen, clear of the move arrows and of the size chips, keeping its corner while that still has room.
 - Gears are primitives of kinds `gear` (spur), `rack` and `worm`. Each takes a module, and any two of one module mesh: teeth with 20° involute sides (straight on a rack and a worm's thread), a module above the pitch line and 1.25 below, and `BACKLASH` thinner at it, so printed teeth do not bind (`js/kernel-core.js`). A worm is the rack's tooth wound round its axis, built as a threaded rod is (`twisted`); a spur gear's straight teeth fit it only once one of the two is turned by the worm's lead angle, which its card shows.
 - A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
   angle are kept, with the axis at the origin of its matrix, so its angle can be changed until it
@@ -217,13 +245,13 @@ Entry point: `tools/panphy3d.html`.
 - Section view is the view's alone (`setSection` in `js/view.js`): a clipping plane, with each
   solid closed off by a sheet drawn where the stencil buffer shows the cut looking into it.
   The half that is cut away is drawn again as a faint shell with its edges, clipped the other way.
-  Dragging its dashed frame, or the grip (a slim double arrow in the frame's color) on its corner nearest the viewer (`nearestCorner` in `js/handles.js`), (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app.js`) moves the cut along its axis.
+  Dragging its dashed frame, or the grip (a slim double arrow in the frame's color) on its corner nearest the viewer (`nearestCorner` in `js/handles.js`), (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app-gestures.js`) moves the cut along its axis.
 - Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
-  more steeply than 45°. `unsupported` in `js/app.js` drops level faces that rest on the bed or
+  more steeply than 45°. `unsupported` in `js/app-import.js` drops level faces that rest on the bed or
   on another object's flat top, flat overhangs under 2 mm wide (level or leaning, as Chinese
   strokes do) and curved ones that drop under 1 mm (a small round). They are hatched in gray
   stripes of a fixed width on the screen, so that they show on an object of any color.
-- The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app.js`) changes nothing in the document. Its ends
+- The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app-ruler.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
   reads from the display mesh, then to edges and faces, those of the object under the pointer
   first. From a flat face it reads straight across (`across`): an end on a parallel face, or close
@@ -249,7 +277,7 @@ Entry point: `tools/panphy3d.html`.
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
   plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
   hollowed at all; `canHollow` finds that first, so Hollow is never offered there.
-- Hollow runs on a second kernel worker (the checker, in `js/app.js`), never the main one: walls
+- Hollow runs on a second kernel worker (the checker, in `js/app-hollow.js`), never the main one: walls
   inside spline faces (coils, threads, lofts) take seconds to try. When an object is selected the
   checker gets a copy of the solid (`brep`, then `adopt`, which keeps face numbers) and asks
   `canHollow` of each flat face at the number pad's thinnest wall (`checkFlatFaces`); curved faces
@@ -260,7 +288,7 @@ Entry point: `tools/panphy3d.html`.
   can only be ended by stopping it, so each try is stopped after `CHECK_LIMIT` (it then counts as
   no) and a hollow after `HOLLOW_LIMIT`, and a try for a face no longer selected after a few
   seconds; the checker also stops after two idle minutes to free its engine (about 50 to 70 MB).
-- Merge, Subtract and Intersect are tried first on the checker too (`combined` in `js/app.js`):
+- Merge, Subtract and Intersect are tried first on the checker too (`combined` in `js/app-hollow.js`):
   two messy freehand solids can keep the kernel at them for minutes. The checker gets copies of
   the objects and makes the result (`boolBrep`), stopped after `BOOL_LIMIT` with nothing
   changed. A result that took under `REDO_LIMIT` is made again on the main kernel, which keeps
@@ -320,7 +348,7 @@ Entry point: `tools/panphy3d.html`.
   command (`restoreHistory`), so opening is no slower; a record that does not fit the model shown is ignored. A shape's
   BREP text is asked of the kernel once and kept while the shape lives (`brepsOf`), so saving no longer serializes every
   body each time. Files (`.pp3d`) do not carry the steps, and what Redo would bring back is not kept.
-- Stop (`stopWork`, `recoverKernel` in `js/app.js`) appears in the Working… label once kernel work has gone on for two
+- Stop (`stopWork`, `recoverKernel` in `js/app-kernel.js`) appears in the Working… label once kernel work has gone on for two
   seconds. A kernel call cannot be ended, so the worker is stopped and a new one started (`restart` in `js/kernel.js`),
   which holds no shapes: they are loaded again from their BREP text, the model as it was at its last whole step and the
   steps before it that `stepsToKeep` allows, with every key the app keeps (documents, the clipboard, slow shapes, the
