@@ -6,22 +6,22 @@
    undo is a step back through `history`, and a live drag (pull, round, extrude) re-runs its
    operation from the document it started on. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211d';
-import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211d';
-import { createKernelClient } from './kernel.js?v=20261211d';
-import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211d';
-import * as G from './geom.js?v=20261211d';
-import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211d';
-import * as O from './objects.js?v=20261211d';
-import * as U from './units.js?v=20261211d';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211d';
-import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211d';
-import { svgShape } from './svg.js?v=20261211d';
-import { tracePicture } from './trace.js?v=20261211d';
-import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211d';
-import { createNumpad } from './numpad.js?v=20261211d';
-import { createTips } from './tips.js?v=20261211d';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261211d';
+import { createView } from './view.js?v=20261211e';
+import { createHandles, axisParam, AXIS_COLORS } from './handles.js?v=20261211e';
+import { createKernelClient } from './kernel.js?v=20261211e';
+import { PRIM_DEFAULTS, COIL_SHAPES, STL_LIMIT } from './kernel-core.js?v=20261211e';
+import * as G from './geom.js?v=20261211e';
+import { stlBinary, threeMf, download, autosave, fontStore } from './files.js?v=20261211e';
+import * as O from './objects.js?v=20261211e';
+import * as U from './units.js?v=20261211e';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211e';
+import { createSweep, sweepOf, cleanSweep, SWEEP_MESSAGES } from './sweep-path.js?v=20261211e';
+import { svgShape } from './svg.js?v=20261211e';
+import { tracePicture } from './trace.js?v=20261211e';
+import { icon, shapeArt, alignArt, picArt } from './icons.js?v=20261211e';
+import { createNumpad } from './numpad.js?v=20261211e';
+import { createTips } from './tips.js?v=20261211e';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261211e';
 
 const $ = (id) => document.getElementById(id);
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -451,9 +451,20 @@ function slowNotice() {
 function showBusy() {
   if (state.busy === slowWaits > 0) return;
   state.busy = slowWaits > 0;
+  // Stop is offered once the work has gone on for STOP_AFTER, while there is kernel work to stop.
+  clearTimeout(stopTimer);
+  $('btn-stop').hidden = true;
+  if (state.busy) {
+    stopTimer = setTimeout(() => {
+      $('btn-stop').hidden = !(state.ready && state.busy && !lost && (kernel.busy() || checker));
+      placeBusy();
+    }, STOP_AFTER);
+  }
   updateChrome();
   placeBusy();
 }
+const STOP_AFTER = 2000; // milliseconds
+let stopTimer = 0;
 
 // Commands run one after another, so two kernel operations never interleave.
 let chain = Promise.resolve();
@@ -469,18 +480,118 @@ function run(task) {
     // status bar, and beside what is being worked on, so the app is not taken to have hung.
     const done = slowNotice();
     try {
+      if (lost) await recoverKernel().catch(() => {});
       await task();
     } catch (error) {
-      report(error);
+      // A command that Stop ended says so once its shapes are back; any other says what went wrong.
+      if (lost) await recoverKernel().catch(() => {});
+      else report(error);
       refresh();
     } finally {
       done();
       fresh.clear();
       collect();
       pending--;
+      // The text of each shape now shown is asked for at once, ahead of the next command, so
+      // that the model can be brought back if that command has to be stopped.
+      if (!lost) brepsOf(state.history[state.at].bodies.map((b) => b.key)).catch(() => {});
     }
   });
   return chain;
+}
+
+// ---------- Stop ----------
+
+// Stop, in the Working… label: the kernel is in the middle of something that cannot be told to
+// end, so its worker is stopped and a new one started, which has none of the shapes. They are
+// loaded again from their BREP text (recoverKernel), which is why each shape's text is asked for
+// as soon as it is shown (run). Work on the second kernel (Hollow's tries, a merge) is stopped
+// there alone, and loses nothing.
+let lost = false; // the kernel was started again, and its shapes have still to be loaded
+function stopWork() {
+  $('btn-stop').hidden = true;
+  if (checker) stopChecker(checker);
+  if (!kernel.busy()) return;
+  lost = true;
+  kernel.restart();
+  run(async () => {}); // the shapes come back even where no command was running
+}
+
+// Loads the shapes again after Stop: the model as it was at its last step, and the steps before
+// it that their saved text allows (stepsToKeep, as the autosave keeps). Redo's steps are let go.
+async function recoverKernel() {
+  lost = false;
+  const live = state.live;
+  if (live) {
+    try { live.steps.close(); } catch { /* already closed */ }
+    clearLivePreview();
+    state.live = null;
+  }
+  endPreview();
+  try {
+    // The last step whose shapes all have their text: a command stopped part-way may have left a
+    // later one with a shape that is gone.
+    let at = state.at;
+    const whole = (doc) => doc.bodies.every((b) => brepTexts.has(b.key));
+    while (at > 0 && !whole(state.history[at])) at--;
+    if (!whole(state.history[at])) throw new Error('NO_TEXT');
+    const steps = stepsToKeep(state.history, at, (key) => brepTexts.get(key)?.length);
+    const copied = (state.clipboard || []).filter((b) => brepTexts.has(b.key));
+    const keys = [...new Set([...steps.flatMap((doc) => doc.bodies.map((b) => b.key)), ...copied.map((b) => b.key)])];
+    const texts = keys.map((key) => brepTexts.get(key));
+    const meshes = keys.length ? await kernel.call('load', { breps: texts }) : [];
+    const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
+    payloads.clear();
+    brepTexts.clear();
+    meshes.forEach((mesh, i) => {
+      keep(mesh);
+      brepTexts.set(mesh.key, texts[i]);
+    });
+    state.history = steps.map((doc) => ({ ...doc, bodies: doc.bodies.map((b) => ({ ...b, key: now.get(b.key) })) }));
+    state.at = steps.length - 1;
+    state.doc = state.history[state.at];
+    state.clipboard = copied.length ? copied.map((b) => ({ ...b, key: now.get(b.key) })) : null;
+    // What else is kept by shape: slow shapes, the moves measurements follow, and their ends.
+    const known = (key) => now.has(key);
+    const slow = [...slowShapes].filter(known).map((key) => now.get(key));
+    slowShapes.clear();
+    for (const key of slow) slowShapes.add(key);
+    const moves = [...keyMoves].filter(([to, { from }]) => known(to) && known(from));
+    keyMoves.clear();
+    keyMovedTo.clear();
+    for (const [to, { from, matrix }] of moves) moved({ key: now.get(to) }, now.get(from), matrix);
+    for (const r of state.rulers) {
+      for (const end of [r.a, r.b]) {
+        if (!end.spots) continue;
+        end.spots = new Map([...end.spots].filter(([key]) => known(key)).map(([key, spot]) => [now.get(key), spot]));
+        end.misses = new Set([...end.misses].filter(known).map((key) => now.get(key)));
+      }
+    }
+  } catch {
+    // Without the text of what is shown, the model comes back as it was last saved.
+    payloads.clear();
+    brepTexts.clear();
+    state.clipboard = null;
+    state.doc = { ...state.doc, bodies: [], sketches: [] };
+    state.history = [state.doc];
+    state.at = 0;
+    const saved = await autosave.load();
+    if (saved) {
+      try {
+        await loadModel(saved, false);
+        state.history = [state.doc];
+      } catch { /* nothing to bring back */ }
+    }
+  }
+  hollowChecks.clear();
+  checkSoon = { key: null, faces: [] };
+  // The new kernel has only its own font: added ones are given again, built-in ones when next used.
+  builtInLoads.clear();
+  for (const { name, data } of await fontStore.load()) await kernel.call('font', { name, data }).catch(() => {});
+  inspectorKey = null;
+  refresh();
+  scheduleSave();
+  toast('Stopped. The model is as it was.');
 }
 
 // ---------- Document and history ----------
@@ -7830,6 +7941,7 @@ function wireToolbar() {
     updateChrome();
     canvas.focus({ preventScroll: true });
   });
+  $('btn-stop').addEventListener('click', stopWork);
   $('btn-undo').addEventListener('click', () => step(-1));
   $('btn-redo').addEventListener('click', () => step(1));
   $('btn-multi').addEventListener('click', () => {

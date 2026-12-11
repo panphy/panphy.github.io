@@ -320,4 +320,11 @@ Entry point: `tools/panphy3d.html`.
   command (`restoreHistory`), so opening is no slower; a record that does not fit the model shown is ignored. A shape's
   BREP text is asked of the kernel once and kept while the shape lives (`brepsOf`), so saving no longer serializes every
   body each time. Files (`.pp3d`) do not carry the steps, and what Redo would bring back is not kept.
+- Stop (`stopWork`, `recoverKernel` in `js/app.js`) appears in the Working… label once kernel work has gone on for two
+  seconds. A kernel call cannot be ended, so the worker is stopped and a new one started (`restart` in `js/kernel.js`),
+  which holds no shapes: they are loaded again from their BREP text, the model as it was at its last whole step and the
+  steps before it that `stepsToKeep` allows, with every key the app keeps (documents, the clipboard, slow shapes, the
+  moves and ends of measurements) changed to its new one. That is why `run` asks for the text of each shape now shown as
+  soon as a command ends, ahead of the next. Work on the second kernel is stopped there alone. Added fonts are given to
+  the new kernel again. Where the text of what is shown is missing, the model comes back from the autosave.
 - Updating replicad means changing both pinned URLs in `js/kernel.worker.js` together.
