@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261211p';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211p';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261211q';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261211q';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -256,7 +256,7 @@ export function createView(canvas) {
     const edge = 24;
     const inView = ({ x, y, behind }) => !behind && x >= edge && x <= size.w - edge && y >= edge && y <= size.h - edge;
     const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
-    let at = bedAxesShown && hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
+    let at = bedAxesShown && !boardUp && hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
     if (at && !inView(toScreen(at))) at = null;
     bedAxes.visible = Boolean(at);
     if (!at) {
@@ -286,9 +286,14 @@ export function createView(canvas) {
   // (x, y), across the view from the front, or with side: true across it from the right. axis: true
   // draws the Revolve axis up its middle. { plane, half } is a square board on any plane instead,
   // its middle at the plane's origin: a solid sheet that hides what is behind it, with a grid of
-  // 5 mm squares, every other line bolder, to draw a shape on. null takes the board away.
+  // 5 mm squares, every other line bolder, to draw a shape on. While it is up the bed is not
+  // shown, so nothing crosses the sheet, and the view is held with the plane's own y upward on the
+  // screen (boardUp), whichever way the plane stands. null takes the board away.
+  let boardUp = null;
   function setBoard(board) {
     clearGroup(boardRoot);
+    boardUp = board && board.plane ? new THREE.Vector3().crossVectors(new THREE.Vector3(...board.plane.n), new THREE.Vector3(...board.plane.x)).normalize() : null;
+    bedRoot.visible = !boardUp;
     if (board && board.plane) {
       const { plane, half } = board;
       const matrix = planeMatrix(plane, 0);
@@ -302,7 +307,9 @@ export function createView(canvas) {
       const rim = new LineSegments2(new LineSegmentsGeometry().setPositions([-half, -half, 0, half, -half, 0, half, -half, 0, half, half, 0, half, half, 0, -half, half, 0, -half, half, 0, -half, -half, 0]), mat.sketch);
       for (const part of [sheet, lines(minor, mat.sheetGrid), lines(major, mat.sheetMajor), rim]) {
         part.matrixAutoUpdate = false;
-        part.matrix.copy(matrix);
+        // The sheet is a hair behind its lines: seen a little aslant, depth alone does not keep
+        // lines that lie in a surface on top of it.
+        part.matrix.copy(part === sheet ? planeMatrix(plane, -0.05) : matrix);
         boardRoot.add(part);
       }
     } else if (board) {
@@ -1249,12 +1256,14 @@ export function createView(canvas) {
 
   // ---------- Camera ----------
 
+  const UP = new THREE.Vector3(0, 0, 1);
   function applyCamera() {
     const cp = Math.cos(cam.pitch);
     camera.position.set(cam.target.x + cam.dist * cp * Math.cos(cam.yaw), cam.target.y + cam.dist * cp * Math.sin(cam.yaw), cam.target.z + cam.dist * Math.sin(cam.pitch));
     camera.near = Math.max(0.05, cam.dist / 300);
     camera.far = cam.dist * 30 + 4000;
     camera.aspect = size.w / size.h;
+    camera.up.copy(boardUp || UP);
     camera.lookAt(cam.target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);

@@ -74,8 +74,10 @@ Entry point: `tools/panphy3d.html`.
   channel) are kept as the drawing they come to (`presetSection`), with what made it beside it (`preset`), so the kernel
   knows nothing of them. Custom, in the Sweep card, puts up a board across the start of the line, with the view turned to
   face it squarely (`sectionBoard` in `js/app-tools.js`, `state.sweepBoard`, the tool `section`; `sectionPlane` and
-  `lineStart` in `js/geom.js` say where the kernel's path begins). The board is a solid sheet and the model is left out of
-  the view while it is up (`showBodies`), so there is nothing else to read. It is drawn on as Revolve's board is, and what
+  `lineStart` in `js/geom.js` say where the kernel's path begins). The board is a solid sheet, and the model and the bed are
+  left out of the view while it is up (`showBodies`, `setBoard` in `js/view.js`), so there is nothing else to read and
+  nothing crosses it; the camera keeps the board's own up upward (`boardUp`), since a line drawn on an upright board has
+  a section whose up is level. It is drawn on as Revolve's board is, and what
   is drawn is the section at once (`sectionDrawn`), as a shape alone: it is centered and made the size the Section field
   says, the longer side of its box (`fittedProfile`), and that field scales it afterwards. A section drawn at the size it
   happened to have on the board was nearly always too wide for the line's bends (`TIGHT_SWEEP`).
@@ -91,7 +93,9 @@ Entry point: `tools/panphy3d.html`.
   The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
 - **Shift keeps a rectangle square and makes an ellipse a circle**, while one is drawn (`drawGesture`) and while one is
   reshaped by a knob (`knobGesture`, `even` in `knobChange` in `js/geom.js`). An ellipse made a circle loses its second
-  radius, so it is a circle from then on.
+  radius, so it is a circle from then on. By touch there is no Shift: a finger or a pen that rests on the knob for
+  `HOLD_MS` before it drags does the same, and a label says when it has (`startGesture`, `knobEven`), as resting before
+  drawing a rectangle or an ellipse does.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261211p';
+import './app-draw.js?v=20261211q';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261211p';
-import * as G from './geom.js?v=20261211p';
-import * as U from './units.js?v=20261211p';
+import { axisParam } from './handles.js?v=20261211q';
+import * as G from './geom.js?v=20261211q';
+import * as U from './units.js?v=20261211q';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261211p';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261211p';
+} from './app-state.js?v=20261211q';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261211q';
 import {
-  activeSketch, knobDraft, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
-} from './app-knobs.js?v=20261211p';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261211p';
-import { cornerGesture } from './app-sizes.js?v=20261211p';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261211p';
-import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261211p';
-import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261211p';
+  activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
+} from './app-knobs.js?v=20261211q';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261211q';
+import { cornerGesture } from './app-sizes.js?v=20261211q';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261211q';
+import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261211q';
+import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261211q';
 import {
-  bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint, polySideAt,
-  strokeEnded, strokeGesture
-} from './app-draw.js?v=20261211p';
+  HOLD_MS, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
+  polySideAt, strokeEnded, strokeGesture
+} from './app-draw.js?v=20261211q';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261211p';
+} from './app-ruler.js?v=20261211q';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261211p';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261211p';
+} from './app-panels.js?v=20261211q';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261211q';
 
 // ---------- Pointer gestures ----------
 
@@ -365,12 +365,32 @@ function startGesture(pos, event) {
   const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
   const handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
   const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
-  return { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+  const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
+  // There is no Shift by touch. A finger or a pen that rests for a moment on a knob of a rectangle
+  // or an ellipse before it drags keeps the one square and makes the other a circle, as resting
+  // before drawing one does; a label says so once it has rested long enough.
+  const even = touch && handle ? knobEven(handle) : null;
+  if (even) {
+    pending.hold = setTimeout(() => {
+      if (gesture !== pending) return;
+      pending.even = true;
+      setLabel(even, () => ({ x: pos.x, y: pos.y - 40 }));
+    }, HOLD_MS);
+  }
+  return pending;
+}
+
+// A press that ends, or becomes a drag, lets go of its wait for a rest on a knob, and of the
+// label that said the rest was long enough.
+function settled(pending) {
+  clearTimeout(pending.hold);
+  if (pending.even) setLabel(null);
 }
 
 // A press that has started to move: drag the handle under it, slide the selected object, or look
 // around.
 function promote(pending) {
+  settled(pending);
   if (pending.finger) return orbitGesture(pending.start, false);
   if (pending.rulerEnd) return rulerEndGesture(pending);
   if (pending.sectionFrame) return sectionDragGesture(pending.sectionFrame, pending.start);
@@ -378,7 +398,7 @@ function promote(pending) {
   if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
   if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
-  if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle);
+  if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle, Boolean(pending.even));
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
@@ -494,6 +514,7 @@ function sectionDragGesture(grab, start) {
 
 export function cancelGesture() {
   if (gesture && gesture.cancel) gesture.cancel();
+  if (gesture && gesture.type === 'pending') settled(gesture);
   gesture = null;
 }
 
@@ -559,8 +580,10 @@ function release(event, cancelled) {
   if (pointers.size) return;
   const done = gesture;
   gesture = null;
-  if (done.type === 'pending') tap(done.start, done.touch, done.shift, done.finger);
-  else done.end();
+  if (done.type === 'pending') {
+    settled(done);
+    tap(done.start, done.touch, done.shift, done.finger);
+  } else done.end();
 }
 canvas.addEventListener('pointerup', (event) => release(event, false));
 canvas.addEventListener('pointercancel', (event) => release(event, true));

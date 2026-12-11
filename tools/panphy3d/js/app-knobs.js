@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261211p';
-import { AXIS_COLORS } from './handles.js?v=20261211p';
-import * as G from './geom.js?v=20261211p';
-import * as U from './units.js?v=20261211p';
+import './app-document.js?v=20261211q';
+import { AXIS_COLORS } from './handles.js?v=20261211q';
+import * as G from './geom.js?v=20261211q';
+import * as U from './units.js?v=20261211q';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, sketchOf, state, view
-} from './app-state.js?v=20261211p';
-import { refresh, shownSketches } from './app-document.js?v=20261211p';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261211p';
-import { cornerKnobs } from './app-sizes.js?v=20261211p';
-import { planeRaw } from './app-draw.js?v=20261211p';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211p';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211p';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211p';
+} from './app-state.js?v=20261211q';
+import { refresh, shownSketches } from './app-document.js?v=20261211q';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261211q';
+import { cornerKnobs } from './app-sizes.js?v=20261211q';
+import { planeRaw } from './app-draw.js?v=20261211q';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211q';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261211q';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261211q';
 
 // ---------- Handles ----------
 
@@ -105,8 +105,19 @@ export function withProfile(sketch, part, profile) {
 // any other drawing is scaled from its far corner. In Snap steps, and worked out again by the
 // kernel, where that is needed, when the knob is let go. While Shift is held a rectangle is kept
 // square and an ellipse is made a circle, as when one is drawn; pressing or letting go of Shift
-// without moving redraws it.
-export function knobGesture(handle) {
+// without moving redraws it. By touch, resting on the knob a moment before dragging does the same
+// (see startGesture in app-gestures.js).
+// What a knob makes of its drawing while Shift is held, or after a finger or a pen has rested on
+// it before dragging: 'Square' for a rectangle's, 'Circle' for an ellipse's, null for any other.
+export function knobEven(handle) {
+  const target = handle.id.startsWith('k-') ? knobTarget() : null;
+  if (!target || target.sketch.axis) return null;
+  const { kind, ry } = target.profile;
+  return kind === 'rect' ? 'Square' : kind === 'circle' && ry ? 'Circle' : null;
+}
+
+// held: a finger or a pen rested on the knob before it dragged, which does what Shift does.
+export function knobGesture(handle, held = false) {
   const target = knobTarget();
   if (!target) return idleGesture();
   const { sketch, part, profile: f, box } = target;
@@ -158,7 +169,7 @@ export function knobGesture(handle) {
       const to = planeRaw(sketch.plane, pos);
       if (!to) return;
       at = pos;
-      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box, even: shift });
+      const change = G.knobChange(f, id, to, { step: state.snap, beside: Boolean(sketch.axis), box, even: shift || held });
       const where = () => ({ x: at.x, y: at.y - 40 });
       if (change && change.crossed) return setLabel('The outline would cross itself', where, true);
       next = !change ? null : change.scale ? G.scaledProfile(f, change.scale.k, change.scale.about) : patched(f, change.patch);
