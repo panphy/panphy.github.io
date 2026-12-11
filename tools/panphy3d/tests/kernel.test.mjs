@@ -932,6 +932,60 @@ kernelTest('a section swept along a path makes its area times the path\'s length
   assert.deepEqual(ring.bbox.map((v) => Math.round(v * 100) / 100), [-23, -23, -3, 23, 23, 3]);
 });
 
+// The Line tool's drawing: points with straight sides, arcs (bulges) and curves (runs) between
+// them, with two ends or closed.
+const linePath = (pts, more = {}) => ({ profile: { kind: 'line', pts, ...more } });
+
+kernelTest('a section swept along a line follows its sides, arcs and curves, to its two ends or round', async () => {
+  const corners = [[0, 0], [40, 0], [40, 30], [0, 30]];
+  // Three sides of a rectangle: the ends are cut square where the line starts and ends.
+  const hook = await sweep({ path: linePath(corners), section: 'square', size: 6 });
+  close(hook.volume, 110 * 36);
+  assert.deepEqual(hook.bbox.map((v) => Math.round(v * 1e3) / 1e3), [0, -3, -3, 43, 33, 3]);
+  // Closed, it runs back to its first point.
+  close((await sweep({ path: linePath(corners, { closed: true }), section: 'square', size: 6 })).volume, 140 * 36);
+  // Two points: a rod.
+  const rod = await sweep({ path: linePath([[0, 0], [50, 0]]), section: 'round', size: 6 });
+  close(rod.volume, 50 * Math.PI * 9, 2e-3);
+  assert.deepEqual(rod.bbox.map((v) => Math.round(v * 100) / 100), [0, -3, -3, 50, 3, 3]);
+  // A side that bows by half its length is half a circle.
+  const arch = await sweep({ path: linePath([[0, 0], [40, 0]], { bulges: [20, 0] }), section: 'round', size: 6 });
+  close(arch.volume, Math.PI * 20 * Math.PI * 9, 3e-3);
+  // A straight side, then a curve through points on a quarter circle of radius 30. (A square
+  // section, whose swept volume the kernel gives closely along a fitted curve; a round one's
+  // comes out a little under.)
+  const bend = Array.from({ length: 13 }, (_, k) => [30 * Math.sin((k * Math.PI) / 24), 30 - 30 * Math.cos((k * Math.PI) / 24)]);
+  const pipe = await sweep({ path: linePath([[-20, 0], ...bend], { runs: [[1, 13]] }), section: 'square', size: 4 });
+  close(pipe.volume, (20 + (Math.PI * 30) / 2) * 16, 2e-3);
+  // A closed line with a curved stretch: the quarter circle, and straight back to its start.
+  const loop = await sweep({ path: linePath([[0, 0], ...bend.slice(1)], { runs: [[0, 12]], closed: true }), section: 'square', size: 2 });
+  close(loop.volume, ((Math.PI * 30) / 2 + Math.hypot(30, 30)) * 4, 5e-3);
+});
+
+kernelTest('a line sweeps where an arc or a curve ends in a corner, and all the way round a loop', async () => {
+  const lengthOf = async (path, section) => (await sweep({ path, section, size: 6 })).volume / (section === 'round' ? Math.PI * 9 : 36);
+  const within = (value, low, high) => assert.ok(value > low && value < high, `${value} is not between ${low} and ${high}`);
+  // An arc that bows 10 over 40, then a straight side of 50 off at a corner. A square section is
+  // mitered; a round one cannot be where an arc ends, so its corner is rounded.
+  const arcLength = 2 * 25 * Math.asin(20 / 25);
+  const cornered = linePath([[0, 0], [40, 0], [80, 30]], { bulges: [10, 0, 0] });
+  within(await lengthOf(cornered, 'square'), arcLength + 50 - 1, arcLength + 50 + 1);
+  within(await lengthOf(cornered, 'round'), arcLength + 50 - 1, arcLength + 50 + 1);
+  // Closed, with one side an arc that meets its neighbors at corners: the path begins in the
+  // middle of a straight side, and a round section is made a side at a time.
+  const frame = linePath([[0, 0], [40, 0], [40, 30], [0, 30]], { bulges: [8, 0, 0, 0], closed: true });
+  const round = 2 * 29 * Math.asin(20 / 29) + 100; // the arc's radius is 29
+  within(await lengthOf(frame, 'square'), round - 1, round + 1);
+  within(await lengthOf(frame, 'round'), round - 1.5, round + 1.5);
+  // Every side an arc.
+  await lengthOf(linePath([[0, 0], [40, 0], [40, 30], [0, 30]], { bulges: [5, 5, 5, 5], closed: true }), 'round');
+  // One curve all the way round, as a loop drawn in one stroke is: a ring near enough.
+  const loop = Array.from({ length: 16 }, (_, k) => [20 * Math.cos((k * Math.PI) / 8), 20 * Math.sin((k * Math.PI) / 8)]);
+  const ring = await sweep({ path: linePath(loop, { runs: [[0, 16]], closed: true }), section: 'square', size: 4 });
+  close(ring.volume, 2 * Math.PI * 20 * 16, 1e-2);
+  assert.deepEqual(ring.bbox.map((v) => Math.round(v * 10) / 10), [-22, -22, -2, 22, 22, 2]);
+});
+
 kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {
   const frame = polyPath([[0, 0], [40, 0], [40, 30], [0, 30]]);
   // A rectangle 2 wide and 10 tall, drawn anywhere: the frame stands 10 high and is 2 thick.

@@ -1,17 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261211i';
+import './app-tools.js?v=20261211j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
+import * as G from './geom.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
 import {
   AXES, DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261211i';
-import { setLabel } from './app-knobs.js?v=20261211i';
-import { addSketch, revolveSketch } from './app-commands.js?v=20261211i';
-import { drawTool, setTool } from './app-tools.js?v=20261211i';
-import { idleGesture } from './app-gestures.js?v=20261211i';
-import { updateChrome } from './app-chrome.js?v=20261211i';
+} from './app-state.js?v=20261211j';
+import { setLabel } from './app-knobs.js?v=20261211j';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261211j';
+import { drawTool, setTool } from './app-tools.js?v=20261211j';
+import { idleGesture } from './app-gestures.js?v=20261211j';
+import { updateChrome } from './app-chrome.js?v=20261211j';
 
 // ---------- Drawing flat shapes ----------
 
@@ -211,7 +211,8 @@ const HOLD_MS = 400; // how long a stroke rests at its end before it is taken as
 // middle, to the right of the way along it; runs are the [first, last] points of each curve; marks
 // are how many points there were before each section, so that the last can be taken back. Beside
 // the Revolve axis the points are [distance from the axis, height].
-const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve) });
+// line: it is drawn with the Line tool, and becomes a line, not the outline of an area.
+const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), line: drawTool() === 'line' });
 const polyBulge = (poly, i) => poly.bulges[i] || 0;
 const polyOutline = (poly) => G.mixedPoints(poly.pts, poly.runs, poly.bulges, false);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -243,13 +244,14 @@ function addSection(poly, section, closes = false) {
   }
 }
 
-// A stroke with the Freehand or Revolve tool: one section of the outline. Left as drawn, it is a
+// A stroke with the Freehand, Line or Revolve tool: one section of the outline. Left as drawn, it is a
 // freehand curve. Rested at its end for a moment, it becomes a straight side or an arc, whichever
 // it is nearer; until the pointer lifts, moving it then moves the end of a straight side, or
 // bends an arc more or less.
 export function strokeGesture(start, touch) {
   const revolve = state.revolve;
   const poly = state.poly;
+  const lined = poly ? poly.line : drawTool() === 'line';
   const surface = poly || (revolve ? { plane: revolve.plane, host: null } : drawSurface(start));
   const begun = surface && planeRaw(surface.plane, start);
   if (!begun) return idleGesture();
@@ -342,13 +344,15 @@ export function strokeGesture(start, touch) {
       // A loop drawn in one stroke, where no outline is begun, is a shape at once.
       const lone = !poly || (poly.pts.length === 1 && joined);
       const round = lone && G.pathLength(screen) > 6 * reach && away(raw[0], last) <= reach; // it ends where it began
-      const loop = lone && (G.trimLoop(raw, Math.max(1.5 * step, reach * px)) || (round && raw));
+      const loop = !lined && lone && (G.trimLoop(raw, Math.max(1.5 * step, reach * px)) || (round && raw));
       if (loop) return void freeLoop(surface, loop, px);
       const pts = G.tidyStroke(raw, false, step);
       if (!pts) return line(raw);
       if (joined) pts[0] = tail;
-      const closes = closesAt(last, joined);
-      return { pts: closes ? G.endAt(pts, head) : pts, closes };
+      // A line drawn round to where it began in one stroke is closed, as one that ends on the
+      // first point of a line begun before it is.
+      const closes = closesAt(last, joined) || (lined && round);
+      return { pts: closes ? G.endAt(pts, head || pts[0]) : pts, closes };
     }
     const side = sideDrawn(raw);
     const all = raw.map((p) => [side * p[0], Math.max(0, p[1])]);
@@ -394,8 +398,8 @@ export function strokeGesture(start, touch) {
       let section = shape ? shapeSection() : curveSection();
       if (section && !section.pts && !section.bulge && gap(section.from, section.to) < 4 * px) section = null;
       const outline = poly || newOutline(surface);
-      if (section && revolve && outline.pts.length + (section.pts ? section.pts.length : 1) > 500) {
-        toast('The outline has too many points. Revolve it, or clear some sections.');
+      if (section && (revolve || lined) && outline.pts.length + (section.pts ? section.pts.length : 1) > 500) {
+        toast(lined ? 'The line has too many points. Finish it, or clear some sections.' : 'The outline has too many points. Revolve it, or clear some sections.');
         section = null;
       }
       if (!section) return void polyDraft(null);
@@ -486,8 +490,10 @@ export function polyTap(pos, touch) {
   // Tapping the first corner closes the shape.
   if (count >= (curved && !poly.revolve ? 2 : 3) && near(poly.pts[0])) return void polyClose(true);
   const last = poly.pts[count - 1];
+  // A line of two points has nothing to close: a tap on its first point is left alone.
+  if (poly.line && count >= 2 && near(poly.pts[0])) return;
   // Tapping the last corner again finishes, as a double tap does: easy to reach with a finger.
-  if (count >= (curved || poly.revolve ? 2 : 3) && near(last)) return void polyClose();
+  if (count >= (curved || poly.revolve || poly.line ? 2 : 3) && near(last)) return void polyClose();
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) {
     poly.marks.push(count);
     poly.pts.push(uv);
@@ -496,12 +502,36 @@ export function polyTap(pos, touch) {
   updateChrome();
 }
 
+// The Line tool's outline becomes a line: with two ends, or closed where it ends on its first
+// point (ring). Returns whether it could. sweep: it is swept at once, with the section last chosen.
+function lineClose(poly, ring, sweep) {
+  const refuse = (text) => {
+    toast(text);
+    return false;
+  };
+  const { pts, runs } = poly;
+  if (pts.length < 2) return refuse('A line needs two points or more.');
+  const sides = ring ? pts.length : pts.length - 1;
+  const bulges = pts.map((_, i) => (i < sides ? polyBulge(poly, i) : 0));
+  const profile = { kind: 'line', pts, ...(runs.length ? { runs } : {}), ...(bulges.some(Boolean) ? { bulges } : {}), ...(ring ? { closed: true } : {}) };
+  const outline = G.outline2d(profile);
+  if (ring && Math.abs(G.polygonArea(outline)) < 1e-6) return refuse('Draw more of the line before closing it.');
+  if (G.crossesItself(outline, ring)) return refuse('The line crosses itself.');
+  // The outline goes at once, so a second tap or key cannot finish it twice.
+  state.poly = null;
+  view.setDraft(null);
+  addSketch(poly.plane, profile, poly.host);
+  if (sweep) sweepLine();
+  return true;
+}
+
 // Closes the outline into a drawing; returns whether it could. Beside the Revolve axis an outline
 // that does not end on its first point (ring false) is joined to the axis and closed along it,
-// and spin then revolves the drawing at once.
+// and spin then revolves the drawing at once. A line is finished, and spin sweeps it at once.
 export function polyClose(ring = false, spin = false) {
   const poly = state.poly;
   if (!poly) return false;
+  if (poly.line) return lineClose(poly, ring, spin);
   const open = poly.revolve && !ring;
   if (open && poly.pts.length < 2) return false;
   const { pts, runs, bulges } = open ? G.joinedToAxis(poly) : { pts: poly.pts, runs: poly.runs, bulges: poly.pts.map((_, i) => polyBulge(poly, i)) };

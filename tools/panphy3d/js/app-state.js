@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211i';
-import { createHandles } from './handles.js?v=20261211i';
-import { createKernelClient } from './kernel.js?v=20261211i';
-import { STL_LIMIT } from './kernel-core.js?v=20261211i';
-import * as G from './geom.js?v=20261211i';
-import * as O from './objects.js?v=20261211i';
-import * as U from './units.js?v=20261211i';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211i';
-import { failText } from './app-kernel.js?v=20261211i';
-import { numpad } from './app-values.js?v=20261211i';
+import { createView } from './view.js?v=20261211j';
+import { createHandles } from './handles.js?v=20261211j';
+import { createKernelClient } from './kernel.js?v=20261211j';
+import { STL_LIMIT } from './kernel-core.js?v=20261211j';
+import * as G from './geom.js?v=20261211j';
+import * as O from './objects.js?v=20261211j';
+import * as U from './units.js?v=20261211j';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211j';
+import { failText } from './app-kernel.js?v=20261211j';
+import { numpad } from './app-values.js?v=20261211j';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -74,12 +74,13 @@ export function shapeOf({ kind, p }) {
 export const TEXT_DEFAULT = { text: 'PanPhy', size: 10, h: 3, font: '' };
 export const FONT_LIMIT = 10 * 1024 * 1024; // bytes
 export const TEXT_MAX = 40;
-const DRAWS = [['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
+// Line comes first: it draws a path to sweep along, where the others draw areas.
+const DRAWS = [['line', 'Line'], ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['poly', 'Polygon'], ['free', 'Freehand']];
 // Revolve ends the Draw list in a color of its own: it is drawn on its board, but makes a solid.
 export const DRAW_LIST = [...DRAWS, ['revolve', 'Revolve']];
 export const DRAW_TOOLS = DRAWS.map(([kind]) => kind);
 export const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
-export const DRAW_NAMES = { rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
+export const DRAW_NAMES = { line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 export const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
@@ -302,7 +303,26 @@ export function loftPair() {
   const s = state.sel;
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
-  return a && b && !a.axis && !b.axis ? { a, b } : null;
+  return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) ? { a, b } : null;
+}
+
+// A line (drawn with the Line tool) is the path of a sweep and nothing else: it bounds no area,
+// so it is not pulled, revolved, lofted or combined.
+export const isLine = (k) => Boolean(k) && k.profile.kind === 'line';
+// The selected drawing, where it is a line.
+export function lineSketch() {
+  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  return isLine(k) ? k : null;
+}
+// The two selected drawings a sweep is made from, { path, section }: a line, and a drawing to
+// carry along it, in either order. Null unless they are those.
+export function sweepPair() {
+  const s = state.sel;
+  if (s.type !== 'sketches' || s.ids.length !== 2) return null;
+  const [a, b] = s.ids.map(sketchOf);
+  if (!a || !b || isLine(a) === isLine(b)) return null;
+  const [path, section] = isLine(a) ? [a, b] : [b, a];
+  return section.axis ? null : { path, section };
 }
 
 // The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its

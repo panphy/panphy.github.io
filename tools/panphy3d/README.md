@@ -43,7 +43,7 @@ Entry point: `tools/panphy3d.html`.
 - **Freehand strokes** are tidied on the main thread (`tidyStroke` in `js/geom.js`) into evenly
   spaced points, and the kernel fits one smooth curve through them, so a freehand solid has one
   side face.
-- **Outlines grow a section at a time** with the Polygon, Freehand and Revolve tools (`state.poly`,
+- **Outlines grow a section at a time** with the Line, Polygon, Freehand and Revolve tools (`state.poly`,
   `addSection` and `strokeGesture` in `js/app-draw.js`): a tap is a corner, a stroke a curve, and a
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
@@ -64,14 +64,19 @@ Entry point: `tools/panphy3d.html`.
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
   A smooth outline lofted to one with corners is first split into one piece per corner
   (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
-- **Sweep carries a section along a drawing's outline** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`), as a
-  primitive of kind `sweep` that keeps its path, its section (`'round'`, `'square'` or a drawing) and whether the path is
-  open, so they can be changed until it is reshaped. It is offered in the Inspector, on a drawing's own Sweep card and on
-  that of two selected drawings (path, then section), not on the toolbar, which is full. OpenCascade's pipe shell is given
-  the plane's normal as its binormal, so the section never twists, and mitered corners. The kernel calls a sweep that
-  folds through itself valid, so a path whose curves bend more tightly than the section reaches inward is refused before
-  it is made (`bendOf`). The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its
-  section changes.
+- **Sweep carries a section along a line** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`). A line is a drawing of kind
+  `line`, `{ pts, runs, bulges, closed }`, made with the Line tool, which draws as Freehand does (`state.poly.line`,
+  `lineClose` in `js/app-draw.js`). It bounds no area, so it has no fill, is picked along its length (`pickLine` in
+  `js/view.js`) and is never pulled, revolved, lofted or combined (`isLine` in `js/app-state.js`): a Sweep button beside it,
+  and beside a line and a drawing selected together (`sweepPair`), is all it offers. The solid is a primitive of kind `sweep`
+  that keeps its path and its section (`'round'`, `'square'` or a drawing), so they can be changed until it is reshaped.
+  Sweeps made when the path was a drawing's outline are still read: their `open` leaves out a polygon's or freehand
+  outline's closing side. OpenCascade's pipe shell is given the plane's normal as its binormal, so the section never twists.
+  Corners are mitered; where it cannot miter one they are rounded, and a round section it can make neither way is a tube
+  along each edge with a ball on each corner (`piped`, `beaded`). A closed line's wire begins in the middle of a side
+  (`closedEdges`), since the kernel fails at a corner the wire begins on. The kernel calls a sweep that folds through itself
+  valid, so a path whose curves bend more tightly than the section reaches inward is refused before it is made (`bendOf`).
+  The solid is made about its path and lifted onto the bed; `setPrim` sets it down again when its section changes.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;
