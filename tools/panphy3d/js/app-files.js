@@ -1,26 +1,26 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261211z';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211z';
-import * as G from './geom.js?v=20261211z';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211z';
-import * as O from './objects.js?v=20261211z';
-import * as U from './units.js?v=20261211z';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211z';
-import { cleanSweep } from './sweep-path.js?v=20261211z';
+import './app-chrome.js?v=20261211za';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261211za';
+import * as G from './geom.js?v=20261211za';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261211za';
+import * as O from './objects.js?v=20261211za';
+import * as U from './units.js?v=20261211za';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261211za';
+import { cleanSweep } from './sweep-path.js?v=20261211za';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261211z';
-import { keep, run, setFailText } from './app-kernel.js?v=20261211z';
-import { refresh, setDoc } from './app-document.js?v=20261211z';
-import { withShown } from './app-values.js?v=20261211z';
-import { endLive } from './app-live.js?v=20261211z';
-import { setTool } from './app-tools.js?v=20261211z';
-import { clearRulers } from './app-ruler.js?v=20261211z';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261211z';
-import { fitView, updateChrome } from './app-chrome.js?v=20261211z';
-import { closeMenus } from './app-wiring.js?v=20261211z';
+} from './app-state.js?v=20261211za';
+import { keep, run, setFailText } from './app-kernel.js?v=20261211za';
+import { refresh, setDoc } from './app-document.js?v=20261211za';
+import { withShown } from './app-values.js?v=20261211za';
+import { endLive } from './app-live.js?v=20261211za';
+import { setTool } from './app-tools.js?v=20261211za';
+import { clearRulers } from './app-ruler.js?v=20261211za';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261211za';
+import { fitView, updateChrome } from './app-chrome.js?v=20261211za';
+import { closeMenus } from './app-wiring.js?v=20261211za';
 
 // ---------- Files ----------
 
@@ -192,7 +192,8 @@ function cleanModel(data) {
     };
     const made = b.prim && b.prim.kind === 'loft' && isPoint(b.prim.m, 16) && b.prim.p;
     if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
-      prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h }, m: b.prim.m };
+      const twist = isNumber(made.twist) && Math.abs(made.twist) <= 720 ? made.twist : 0;
+      prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h, ...(twist ? { twist } : {}) }, m: b.prim.m };
     }
     const swept = b.prim && b.prim.kind === 'sweep' && isPoint(b.prim.m, 16) && cleanSweep(b.prim.p, { cleanProfile, cleanWall, walled: WALLED });
     if (swept) prim = { kind: 'sweep', p: swept, m: b.prim.m };

@@ -229,6 +229,29 @@ kernelTest('a loft between two walls is hollow, and unlike drawings are refused'
   await assert.rejects(loft(drawn(combo('merge', circle(-20, 0, 5), circle(20, 0, 5))), drawn(circle(0, 0, 5))), /NO_LOFT/);
 });
 
+kernelTest('a loft twists its sides as they rise, and its top ends turned', async () => {
+  const twisted = (a, b, twist, h = 30) => run('prim', { kind: 'loft', p: { a, b, h, twist }, steps: [] });
+  // Turning each cross-section about the middle keeps its area, so the volume of a frustum (as
+  // near as the display mesh it is measured on for twisted sides).
+  const frustum = (30 / 3) * (400 + 100 + 200);
+  const straight = await twisted(drawn(rect(0, 0, 20, 20)), drawn(rect(0, 0, 10, 10)), 0);
+  for (const twist of [45, 90, -90, 360]) {
+    const made = await twisted(drawn(rect(0, 0, 20, 20)), drawn(rect(0, 0, 10, 10)), twist);
+    close(made.volume, frustum, 1e-2);
+    assert.equal(made.faceGroups.length / 2, 6);
+    // The sides bow out past the bottom's corners on the way up, as a twisted square's do.
+    assert.ok(made.bbox[3] > straight.bbox[3] + 0.2);
+  }
+  // A top square turned by 45 degrees has its corners on the axes: 5√2 out.
+  const turned = await twisted(drawn(rect(0, 0, 20, 20)), drawn(rect(0, 0, 10, 10)), 45);
+  const top = Array.from({ length: turned.positions.length / 3 }, (_, i) => turned.positions.slice(3 * i, 3 * i + 3)).filter((p) => Math.abs(p[2] - 30) < 1e-4);
+  close(Math.max(...top.map((p) => p[0])), 5 * Math.SQRT2, 1e-3);
+  // A circle to a square still gets one side per corner, and two walls still make a funnel.
+  assert.equal((await twisted(drawn(circle(0, 0, 10)), drawn(rect(0, 0, 10, 10)), 90)).faceGroups.length / 2, 6);
+  const funnel = await twisted(drawn(rect(0, 0, 20, 20), { t: 2 }), drawn(rect(0, 0, 10, 10), { t: 1 }), 90);
+  close(funnel.volume, frustum - (30 / 3) * (256 + 64 + 128), 1e-2);
+});
+
 kernelTest('a drawing on a flat face is lofted from the face, on any side of the object', async () => {
   // A 40 mm cube on the bed, centered over the origin.
   const cube = await run('extrude', { profile: rect(0, 0, 40, 40), plane: FLAT, dist: 40 });
@@ -255,6 +278,11 @@ kernelTest('a drawing on a flat face is lofted from the face, on any side of the
   // A square face to a circle gets one side per corner.
   const round = await loftOn(sides[1], circle(0, 0, 10));
   assert.equal(round.faceGroups.length / 2, 10);
+  // Twisted, from any side, it keeps the frustum's volume.
+  for (const plane of sides.slice(0, 2)) {
+    const twist = await run('loftFace', { key: cube.key, face: faceTo(cube, plane.n), plane, b: drawn(rect(0, 0, 20, 20)), h: 20, twist: 90 });
+    close(twist.volume - cube.volume, frustum, 1e-2);
+  }
   // Off the middle of the face, it leans.
   const leaning = await loftOn(sides[0], rect(10, 5, 20, 20));
   close(leaning.volume - cube.volume, frustum);
