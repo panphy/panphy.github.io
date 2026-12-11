@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211v';
-import { AXIS_COLORS } from './handles.js?v=20261211v';
-import * as G from './geom.js?v=20261211v';
-import { chosenOf } from './sweep-path.js?v=20261211v';
-import * as O from './objects.js?v=20261211v';
-import * as U from './units.js?v=20261211v';
-import { icon, picArt } from './icons.js?v=20261211v';
+import './app-panels.js?v=20261211w';
+import { AXIS_COLORS } from './handles.js?v=20261211w';
+import * as G from './geom.js?v=20261211w';
+import { chosenOf } from './sweep-path.js?v=20261211w';
+import * as O from './objects.js?v=20261211w';
+import * as U from './units.js?v=20261211w';
+import { icon, picArt } from './icons.js?v=20261211w';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211v';
-import { run, setFailText } from './app-kernel.js?v=20261211v';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211v';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211v';
+} from './app-state.js?v=20261211w';
+import { run, setFailText } from './app-kernel.js?v=20261211w';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211w';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211w';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211v';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211v';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211v';
+} from './app-values.js?v=20261211w';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211w';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211w';
 import {
   dropToBed, edgeLinked, ownSizes, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211v';
+} from './app-commands.js?v=20261211w';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211v';
-import { closeBoard, setTool } from './app-tools.js?v=20261211v';
-import { useSection } from './app-commands.js?v=20261211v';
-import { planeUV } from './app-draw.js?v=20261211v';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211v';
+} from './app-import.js?v=20261211w';
+import { closeBoard, setTool } from './app-tools.js?v=20261211w';
+import { useSection } from './app-commands.js?v=20261211w';
+import { planeUV } from './app-draw.js?v=20261211w';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211w';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211v';
-import { updateChrome } from './app-chrome.js?v=20261211v';
+} from './app-panels.js?v=20261211w';
+import { updateChrome } from './app-chrome.js?v=20261211w';
 
 // ---------- Offset ----------
 
@@ -939,7 +939,7 @@ function sketchCards(id) {
       if (!still()) edit(() => ({ r: dia / 2 }));
       resync();
     });
-    const thread = h('div', {},
+    const thread = h('div', { class: 'hole-thread' },
       threadForm(() => holeIso.on, (on) => {
         holeIso.on = on;
         // The pitch of the metric size nearest the circle.

@@ -549,7 +549,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 /* The chosen option: a spectrum outline on a solid fill, as in PanPhyMech. */
 .seg button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box; box-shadow: var(--shadow-1); }
 .seg-mono button { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 500; }
-.seg + .field, .field + .seg { margin-top: 8px; }
+.seg + .field, .seg + [hidden] + .field, .field + .seg, .hole-thread > .seg:first-child { margin-top: 8px; }
 /* A coil's card: its cut-through drawing, the wire shapes as pictures, and the Solid middle switch. */
 .coil-fig { display: block; width: 100%; height: auto; margin: 0 0 4px; }
 .coil-fig .wire { fill: color-mix(in srgb, var(--p3-solid) 28%, var(--surface)); stroke: color-mix(in srgb, var(--p3-solid) 75%, var(--ink-2)); stroke-width: 1.2; stroke-linejoin: round; }
