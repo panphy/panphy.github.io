@@ -287,6 +287,10 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 0.9rem; font-weight: 650;
 }
 .busy-label[hidden] { display: none; }
+/* Stop appears in the label once the work has gone on for a couple of seconds. */
+.busy-stop { pointer-events: auto; min-height: 36px; margin: -4px -10px -4px 2px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-2); color: var(--danger); font: inherit; cursor: pointer; }
+.busy-stop:hover { background: var(--danger-soft); }
+.busy-stop[hidden] { display: none; }
 .busy-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: busy-spin 0.8s linear infinite; }
 @keyframes busy-spin { to { transform: rotate(360deg); } }
 .dim-name { font-weight: 650; color: var(--ink-2); }

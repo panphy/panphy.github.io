@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261211a">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261211b">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -177,7 +177,7 @@
             <button type="button" data-on="front" title="Draw on an upright board facing the front, through the middle of the model">Front</button>
             <button type="button" data-on="side" title="Draw on an upright board facing the right side, through the middle of the model">Side</button>
           </div>
-          <div id="busy-label" class="busy-label" role="status" hidden><span class="busy-spinner" aria-hidden="true"></span>Working…</div>
+          <div id="busy-label" class="busy-label" hidden><span class="busy-spinner" aria-hidden="true"></span><span role="status">Working…</span><button type="button" id="btn-stop" class="busy-stop" title="Stop this and leave the model as it was" hidden>Stop</button></div>
           <div id="numpad" class="numpad" role="dialog" aria-label="Type a value" tabindex="-1" hidden></div>
           <div id="empty-state" class="empty-state" hidden>
             <h2 class="ds-title">Make something to print</h2>
@@ -242,7 +242,7 @@
   <input type="file" id="import-input" accept=".step,.stp,.stl,.svg,.png,.jpg,.jpeg,image/svg+xml,model/stl,image/png,image/jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261211d"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261211e"></script>
 </body>
 
 </html>
