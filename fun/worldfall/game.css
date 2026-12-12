@@ -251,6 +251,10 @@ body[data-state="results"] #worldTag { visibility: hidden; }
 #slipFields dd.good { color: var(--wf-good); }
 
 #slipNote { font-size: 16px; line-height: 1.4; color: var(--wf-ink-2); }
+
+#nextBtn { margin-top: 14px; pointer-events: auto; transition: opacity .2s; }
+#nextBtn[hidden] { display: none; }
+#nextBtn:disabled { opacity: 0; }
 #slipFields:not(:empty) + #slipNote { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--wf-rule); }
 
 body[data-state="menu"] #readout,
