@@ -26,13 +26,31 @@ function drawRuler(pxH) {
   canvas.width = RULER_PX_W;
   canvas.height = pxH;
   const ctx = canvas.getContext('2d');
+  // Planed beech: a warm base, then grain running the length of the rule. Seeded, so a redraw keeps the same grain.
   const face = ctx.createLinearGradient(0, 0, RULER_PX_W, 0);
-  face.addColorStop(0, '#d9dde2');
-  face.addColorStop(.5, '#eef0f2');
-  face.addColorStop(1, '#ccd1d7');
+  face.addColorStop(0, '#d29b5e');
+  face.addColorStop(.45, '#e4b77c');
+  face.addColorStop(1, '#cf9558');
   ctx.fillStyle = face;
   ctx.fillRect(0, 0, RULER_PX_W, pxH);
-  ctx.fillStyle = '#111318';
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let line = 0; line < 70; line += 1) {
+    const x0 = random() * RULER_PX_W;
+    const phase = random() * 6.3;
+    const sway = 3 + random() * 9;
+    const dark = random() < .7;
+    ctx.strokeStyle = dark ? `rgba(122, 66, 24, ${.06 + random() * .2})` : `rgba(255, 226, 170, ${.08 + random() * .14})`;
+    ctx.lineWidth = .8 + random() * 3.2;
+    ctx.beginPath();
+    for (let y = -20; y <= pxH + 20; y += 24) {
+      const x = x0 + sway * Math.sin(y * .0021 + phase) + 1.6 * Math.sin(y * .019 + phase * 3);
+      if (y < 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#20140a';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
   const perMm = (pxH - RULER_MARGIN * 2) / 500;
@@ -164,12 +182,12 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
   lampGlow.scale.setScalar(.42);
   group.add(lampGlow);
 
-  /* Engraved steel rule on two brackets. */
+  /* Wooden rule on two brackets. */
   const rulerX = rodX + .42;
   const rulerPxH = Math.round(height * RULER_PX_PER_UNIT);
   const rulerHeight = height * rulerPxH / (rulerPxH - RULER_MARGIN * 2);
-  const edge = new THREE.MeshStandardMaterial({ color: 0xaeb4bc, metalness: 1, roughness: .28 });
-  const face = new THREE.MeshStandardMaterial({ map: drawRuler(rulerPxH), color: 0x9da2a9, metalness: .12, roughness: .78, roughnessMap: brushed, envMapIntensity: .4 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xa8713c, metalness: 0, roughness: .62 });
+  const face = new THREE.MeshStandardMaterial({ map: drawRuler(rulerPxH), color: 0xe6dccd, metalness: 0, roughness: .58, envMapIntensity: .5 });
   face.map.anisotropy = anisotropy;
   const ruler = new THREE.Mesh(new THREE.BoxGeometry(RULER_W, rulerHeight, .018), [edge, edge, edge, edge, face, edge]);
   ruler.position.set(rulerX, top - height / 2, 0);
