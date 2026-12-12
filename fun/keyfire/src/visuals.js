@@ -2,7 +2,7 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { setLightingActive } from './lighting.js?v=44';
+import { setLightingActive } from './lighting.js?v=45';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
@@ -131,6 +131,8 @@ function createSky(scene) {
   }
 
   // The sky as a still, small enough to reflect: what a place's shiny and shaded faces pick up.
+  // The generator is kept, since making one builds its programs again.
+  let pmrem = null;
   function bakeEnvironment(renderer, lit) {
     const probe = new THREE.Scene();
     const baked = material.clone();
@@ -139,12 +141,11 @@ function createSky(scene) {
     baked.uniforms.uTop.value.setHex(lit.skyTop);
     baked.uniforms.uNebula.value = lit.nebula;
     probe.add(new THREE.Mesh(dome.geometry, baked));
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem ||= new THREE.PMREMGenerator(renderer);
     const toneMapping = renderer.toneMapping;
     renderer.toneMapping = THREE.NoToneMapping;
     const texture = pmrem.fromScene(probe, 0.03, 0.1, 100).texture;
     renderer.toneMapping = toneMapping;
-    pmrem.dispose();
     baked.dispose();
     return texture;
   }
@@ -604,10 +605,12 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
   let windowSlowFrames = 0;
   let slowWindows = 0;
 
+  // Settles once the post-processing is in place, or cannot be had.
+  let ready = Promise.resolve();
   if (available) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = EXPOSURE;
-    loadComposer();
+    ready = loadComposer();
   }
 
   // The add-ons load after the first frame; until then, and if the CDN fails,
@@ -725,10 +728,58 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
     setLightingActive(false);
   }
 
-  // Gives the scene the place's own sky to reflect. Each is baked once, at first use.
+  // Draws `extras` and everything hidden in the scene once, so that their programs are built
+  // and their shapes are in graphics memory. The player must not see this frame. Lights stay
+  // as they are: their number is part of every program.
+  function warm(extras) {
+    if (!available) return;
+    scene.add(extras);
+    const hidden = [];
+    const culled = [];
+    scene.traverse((child) => {
+      if (child.isLight) return;
+      if (!child.visible) hidden.push(child);
+      if (child.frustumCulled) culled.push(child);
+    });
+    for (const child of hidden) child.visible = true;
+    for (const child of culled) child.frustumCulled = false;
+    try {
+      render(0);
+    } finally {
+      for (const child of hidden) child.visible = false;
+      for (const child of culled) child.frustumCulled = true;
+    }
+  }
+
+  // Sends a group's shapes to graphics memory before it joins the scene: drawing it into a
+  // single pixel is enough.
+  const uploadScene = new THREE.Scene();
+  uploadScene.overrideMaterial = new THREE.MeshBasicMaterial();
+  let uploadTarget = null;
+  function upload(group) {
+    if (!available) return;
+    uploadTarget ||= new THREE.WebGLRenderTarget(1, 1);
+    const culled = [];
+    group.traverse((child) => { if (child.frustumCulled) culled.push(child); });
+    for (const child of culled) child.frustumCulled = false;
+    uploadScene.add(group);
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(uploadTarget);
+    renderer.render(uploadScene, camera);
+    renderer.setRenderTarget(previous);
+    group.removeFromParent();
+    for (const child of culled) child.frustumCulled = true;
+  }
+
+  // Each place's sky is baked once, while loading or at first use.
+  function prepareEnvironment(lit) {
+    if (available && !environments.has(lit.name)) environments.set(lit.name, sky.bakeEnvironment(renderer, lit));
+  }
+
+  // Gives the scene the place's own sky to reflect.
   function setEnvironment(lit) {
     if (!available) return;
-    if (!environments.has(lit.name)) environments.set(lit.name, sky.bakeEnvironment(renderer, lit));
+    prepareEnvironment(lit);
     scene.environment = environments.get(lit.name);
   }
 
@@ -747,6 +798,10 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
   }
 
   return {
+    ready,
+    warm,
+    upload,
+    prepareEnvironment,
     setEnvironment,
     syncShafts,
     sky,
