@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261211zg';
+import './app-live.js?v=20261212a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261211zg';
-import * as G from './geom.js?v=20261211zg';
-import * as O from './objects.js?v=20261211zg';
-import * as U from './units.js?v=20261211zg';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261211zg';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212a';
+import * as G from './geom.js?v=20261212a';
+import * as O from './objects.js?v=20261212a';
+import * as U from './units.js?v=20261212a';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261212a';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261211zg';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261211zg';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261211zg';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261211zg';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261211zg';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261211zg';
-import { endLive } from './app-live.js?v=20261211zg';
-import { combined } from './app-hollow.js?v=20261211zg';
-import { addFaceText } from './app-import.js?v=20261211zg';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261211zg';
-import { hover, hoverPos } from './app-gestures.js?v=20261211zg';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261211zg';
+} from './app-state.js?v=20261212a';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212a';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212a';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212a';
+import { endLive } from './app-live.js?v=20261212a';
+import { combined } from './app-hollow.js?v=20261212a';
+import { addFaceText } from './app-import.js?v=20261212a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212a';
+import { hover, hoverPos } from './app-gestures.js?v=20261212a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261212a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261211zg';
+} from './app-panels.js?v=20261212a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261211zg';
+} from './app-inspector.js?v=20261212a';
 
 // ---------- Commands ----------
 
@@ -583,7 +583,9 @@ const drawnPart = (k, profile = k.profile) => ({ profile, ...(k.wall ? { wall: k
 
 // Loft: the two selected drawings, on one flat surface, become a solid that goes from the first,
 // where it is, to the second, lifted straight up from the surface by the loft's height. One
-// drawing on an object's flat face is lifted the same way, and the face's outline goes up to it:
+// drawing selected alone that overlaps another on its surface is the top, and the other the
+// bottom (stackedPair). One drawing on an object's flat face, overlapping no other drawing, is
+// lifted the same way, and the face's outline goes up to it:
 // that becomes part of the object, as a drawing pulled up from a face does.
 export let loftHeight = 20;
 export const setLoftHeight = (value) => (loftHeight = value); // loftHeight is set from another part of the app
@@ -592,7 +594,7 @@ export const setLoftTwist = (value) => (loftTwist = value); // loftTwist is set 
 export function loftSketches() {
   return run(async () => {
     endLive();
-    const pair = loftPair();
+    const pair = loftPair() || stackedPair();
     if (!pair) return loftFromFace();
     const { a, b } = pair;
     const shift = (a.host == null ? b.host == null : a.host === b.host) ? G.planeShift(a.plane, b.plane) : null;

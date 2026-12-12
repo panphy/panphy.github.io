@@ -64,25 +64,25 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261211zg">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261211zg">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261212a">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261212a">
 </head>
 
 <body>
@@ -141,7 +141,7 @@
             <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut the other selected objects out of the one they all overlap, or the drawings out of the one selected first"></button>
             <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the selected objects, or drawings, overlap"></button>
             <div class="menu-wrap" data-fold="10">
-              <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another, or from a flat face up to the drawing on it"></button>
+              <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another, or up to the one selected from the drawing or flat face under it"></button>
               <div id="menu-loft" class="menu menu-left menu-panel" role="dialog" aria-label="Loft" hidden></div>
             </div>
           </div>
@@ -313,7 +313,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261211zg"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261212a"></script>
 </body>
 
 </html>

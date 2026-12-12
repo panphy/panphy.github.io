@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261211zg';
-import { createHandles } from './handles.js?v=20261211zg';
-import { createKernelClient } from './kernel.js?v=20261211zg';
-import { STL_LIMIT } from './kernel-core.js?v=20261211zg';
-import * as G from './geom.js?v=20261211zg';
-import * as O from './objects.js?v=20261211zg';
-import * as U from './units.js?v=20261211zg';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261211zg';
-import { failText } from './app-kernel.js?v=20261211zg';
-import { numpad } from './app-values.js?v=20261211zg';
+import { createView } from './view.js?v=20261212a';
+import { createHandles } from './handles.js?v=20261212a';
+import { createKernelClient } from './kernel.js?v=20261212a';
+import { STL_LIMIT } from './kernel-core.js?v=20261212a';
+import * as G from './geom.js?v=20261212a';
+import * as O from './objects.js?v=20261212a';
+import * as U from './units.js?v=20261212a';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261212a';
+import { failText } from './app-kernel.js?v=20261212a';
+import { numpad } from './app-values.js?v=20261212a';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -322,6 +322,19 @@ export function loftPair() {
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
   return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) && !onBoard(a) ? { a, b } : null;
+}
+
+// The one selected drawing and a drawing it overlaps on the same flat surface, { a, b }: a loft
+// goes up from that drawing, a, to the selected one, b, the top, with nothing else selected.
+// Where several overlap it, the one it overlaps most (G.drawingUnder). It comes before a loft
+// from the face the drawing is on (faceLoft). Null where none overlaps it.
+export function stackedPair() {
+  const b = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  const loftable = (k) => k && !k.axis && !isLine(k) && !onBoard(k);
+  if (!loftable(b)) return null;
+  const sameHost = (k) => (b.host == null ? k.host == null : k.host === b.host);
+  const a = G.drawingUnder(b, state.doc.sketches.filter((k) => k.id !== b.id && loftable(k) && sameHost(k)));
+  return a ? { a, b } : null;
 }
 
 // The one selected drawing a loft goes up to from the flat face it is drawn on, or null: a
