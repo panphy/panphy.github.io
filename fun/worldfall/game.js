@@ -34,28 +34,59 @@ const MUTE_KEY = 'panphy-worldfall-muted';
 
 const USGS = 'USGS Astrogeology';
 const WORLDS = [
-  { id: 'moon', dot: '#b8b8bc', name: 'Moon', g: 1.62, tilt: 6.7, atm: null,
+  { id: 'moon', secret: 'Apollo 15', dot: '#b8b8bc', name: 'Moon', g: 1.62, tilt: 6.7, atm: null,
     fact: 'With no air, a hammer and a feather fall together, as Apollo 15 showed.',
     source: 'Map: NASA Lunar Reconnaissance Orbiter (CGI Moon Kit).' },
-  { id: 'mercury', dot: '#9a8f86', name: 'Mercury', g: 3.70, tilt: 0.03, atm: null, pole: [.8, [.2, .2, .22]],
+  { id: 'mercury', secret: 'Iron heart', dot: '#9a8f86', name: 'Mercury', g: 3.70, tilt: 0.03, atm: null, pole: [.8, [.2, .2, .22]],
     fact: 'Its huge iron core gives this small planet almost the same g as much larger Mars.',
     source: `Map: NASA MESSENGER color mosaic via ${USGS}. Colors are processed, and gaps in the mosaic are blended.` },
-  { id: 'mars', dot: '#d0643c', name: 'Mars', g: 3.71, tilt: 25.2, atm: [.85, .5, .32],
+  { id: 'mars', secret: 'Hello Mars', dot: '#d0643c', name: 'Mars', g: 3.71, tilt: 25.2, atm: [.85, .5, .32],
     fact: 'You would weigh about 38% of your Earth weight. The dark regions are basaltic rock and sand.',
     source: `Map: NASA Viking color mosaic via ${USGS}.` },
-  { id: 'venus', dot: '#e9c46a', name: 'Venus', g: 8.87, tilt: 177.4, atm: [1, .78, .42],
+  { id: 'venus', secret: 'Retrograde', dot: '#e9c46a', name: 'Venus', g: 8.87, tilt: 177.4, atm: [1, .78, .42],
     fact: 'Thick clouds hide the ground, so this surface was mapped by radar. Venus also spins backward.',
     source: `Radar view: NASA Magellan via ${USGS}. Color is synthetic.` },
-  { id: 'earth', dot: '#3d8bfd', name: 'Earth', g: 9.81, tilt: 23.4, atm: [.4, .65, 1],
+  { id: 'earth', secret: 'Home base', dot: '#3d8bfd', name: 'Earth', g: 9.81, tilt: 23.4, atm: [.4, .65, 1],
     fact: 'g is not quite constant: about 9.78 m/s² at the equator and 9.83 m/s² at the poles.',
     source: 'Map: NASA Blue Marble Next Generation, July, cloud-free.' },
-  { id: 'saturn', dot: '#e8d3a2', name: 'Saturn', g: 10.44, tilt: 26.7, atm: [.9, .8, .58], giant: true, rings: true,
+  { id: 'saturn', secret: 'I can float', dot: '#e8d3a2', name: 'Saturn', g: 10.44, tilt: 26.7, atm: [.9, .8, .58], giant: true, rings: true,
     fact: 'Saturn is less dense than water, yet its g near the cloud tops is close to Earth’s.',
     source: `Map: NASA Cassini via ${USGS}. Rings drawn to measured radii.` },
-  { id: 'jupiter', dot: '#d79c6a', name: 'Jupiter', g: 24.79, tilt: 3.1, atm: [.9, .75, .55], giant: true,
+  { id: 'jupiter', secret: 'Big storm', dot: '#d79c6a', name: 'Jupiter', g: 24.79, tilt: 3.1, atm: [.9, .75, .55], giant: true,
     fact: 'The strongest g of any planet. The Great Red Spot is a storm wider than Earth.',
     source: 'Map: NASA Cassini (PIA07782).' },
 ];
+// Each boarding pass carries a real Code 128 barcode of the world's secret, for anyone who scans it.
+const CODE128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 '
+  + '122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 '
+  + '322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 '
+  + '112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 '
+  + '312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 '
+  + '142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 '
+  + '421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 '
+  + '211412 211214 211232 2331112').split(' ');
+const QUIET = 10;
+
+// Bar and space widths, in modules, for text in code set B (printable ASCII).
+function code128(text) {
+  const values = [104, ...[...text].map((ch) => ch.charCodeAt(0) - 32)];
+  const check = values.reduce((sum, value, i) => sum + value * (i || 1), 0) % 103;
+  return [...values, check, 106].map((value) => CODE128[value]).join('');
+}
+
+function drawBarcode(svg, text) {
+  let x = QUIET;
+  let path = '';
+  [...code128(text)].forEach((width, i) => {
+    if (i % 2 === 0) path += `M${x} 0h${width}v1h-${width}z`;
+    x += Number(width);
+  });
+  svg.setAttribute('viewBox', `0 0 ${x + QUIET} 1`);
+  // Two whole pixels a module keeps every bar crisp enough to scan.
+  svg.style.width = `${(x + QUIET) * 2}px`;
+  svg.querySelector('path').setAttribute('d', path);
+}
+
 // The menu and results screens show a random world.
 const randomWorldIndex = () => Math.floor(Math.random() * WORLDS.length);
 
@@ -477,6 +508,7 @@ async function showIntro() {
   $('readyBtn').disabled = true;
   $('introName').textContent = item.name;
   $('introCode').textContent = flightCode(game.index);
+  drawBarcode($('introBarcode'), item.secret);
   $('introG').innerHTML = `${item.g.toFixed(2)}<small> m/s²</small>`;
   $('introFall').innerHTML = `${Math.round(fallMs(item.g))}<small> ms</small>`;
   $('introFact').textContent = item.fact;
