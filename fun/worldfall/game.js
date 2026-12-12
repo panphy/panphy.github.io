@@ -344,7 +344,7 @@ function layout() {
   camera.position.set(0, 0, Math.max(7.2, 3 / aspect));
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
-  rig.position.x = wide ? -Math.min(3, 2.55 * aspect - 1.6) : 0;
+  rig.position.x = wide ? -Math.min(2.55, 2.15 * aspect - 1.35) : 0;
   // Lower the stand until its tip sits a little below the world name and g readout.
   const pxPerUnit = h / (2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const hudBottom = $('hudLeft').getBoundingClientRect().bottom;
@@ -530,7 +530,8 @@ function drawBest() {
 
 function drawTag() {
   const item = world();
-  $('worldTag').innerHTML = `<b>${item.name}</b> <i>g</i> = <span>${item.g.toFixed(2)}&nbsp;m/s²</span>`;
+  $('worldTag').innerHTML = `<span><b>${item.name}</b><i>g</i> = <span class="g">${item.g.toFixed(2)}&nbsp;m/s²</span></span>`
+    + `<span class="count">${game.index + 1}/${WORLDS.length}</span>`;
 }
 
 async function showIntro() {
