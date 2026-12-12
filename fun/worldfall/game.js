@@ -458,7 +458,7 @@ function setState(state) {
 }
 
 // The stamp and slip shown after an attempt. They only ever appear after the response.
-function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '' } = {}) {
+function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '', next = '' } = {}) {
   const readout = $('readout');
   readout.className = stamp ? kind : 'blank';
   $('stampText').textContent = stamp;
@@ -473,6 +473,11 @@ function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '' } =
     return field;
   }));
   $('slipNote').textContent = note;
+  // After a recorded world, the player moves on with this button. It arms after RESULTS_LOCK_MS
+  // so a second tap on the catch cannot skip the result.
+  $('nextBtn').hidden = !next;
+  $('nextBtn').disabled = true;
+  $('nextLabel').textContent = next;
   // Restart the stamp animation for each new stamp.
   void readout.offsetWidth;
   if (stamp) readout.classList.add('stamped');
@@ -584,6 +589,7 @@ function recordResult(rt) {
       sub: stampSub(),
       fields: [['Your time', ms(rt), 'good'], ['Fell', `${fallenCm(item.g, rt).toFixed(1)} cm`]],
       note: `${Math.max(1, Math.round(limit - rt))} ms to spare.`,
+      next: nextLabel(),
     });
   } else {
     if (!game.smashed) burstShards();
@@ -592,12 +598,26 @@ function recordResult(rt) {
       sub: stampSub(),
       fields: [['Your time', ms(rt), 'bad'], ['Ball hit floor at', ms(limit)]],
       note: `${Math.max(1, Math.round(rt - limit))} ms too slow.`,
+      next: nextLabel(),
     });
   }
   drawPips();
   game.advance = true;
-  game.nextAt = performance.now() + BETWEEN_MS;
+  game.nextAt = performance.now() + RESULTS_LOCK_MS;
   setState('between');
+}
+
+const nextLabel = () => (WORLDS[game.index + 1] ? `Next: ${WORLDS[game.index + 1].name}` : 'Mission log');
+
+function nextWorld() {
+  if (game.state !== 'between' || !game.advance || $('nextBtn').disabled) return;
+  showReadout('');
+  if (game.index >= WORLDS.length - 1) {
+    finishRun();
+  } else {
+    game.index += 1;
+    showIntro();
+  }
 }
 
 function finishRun() {
@@ -708,14 +728,9 @@ function frame(ts) {
       }
     }
   } else if (game.state === 'between' && ts >= game.nextAt) {
-    if (!game.advance) {
-      beginAttempt();
-    } else if (game.index >= WORLDS.length - 1) {
-      finishRun();
-    } else {
-      game.index += 1;
-      showIntro();
-    }
+    if (!game.advance) beginAttempt();
+    else $('nextBtn').disabled = false;
+    game.nextAt = Infinity;
   }
 
   updateScene(Math.min(gap / 1000, .05) || 0);
@@ -733,7 +748,7 @@ document.addEventListener('pointerdown', (event) => {
   respond(event);
 });
 
-// Space only ever catches. Enter (or a click) starts, readies and resumes.
+// Space only ever catches. Enter (or a click) starts, readies, resumes and moves to the next world.
 const isTimedState = () => game.state === 'wait' || game.state === 'go';
 const blocksSpace = (event) => isTimedState() || Boolean(event.target.closest?.('.primaryBtn'));
 
@@ -747,6 +762,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code !== 'Enter' || event.repeat || event.target.closest?.('button, a')) return;
   if (game.state === 'menu') beginRun();
   else if (game.state === 'intro' || game.state === 'paused') beginAttempt();
+  else if (game.state === 'between' && game.advance && !$('nextBtn').disabled) nextWorld();
   else if (game.state === 'results' && performance.now() - game.resultsAt > RESULTS_LOCK_MS) beginRun();
   else return;
   event.preventDefault();
@@ -769,6 +785,7 @@ addEventListener('blur', pauseAttempt);
 
 $('startBtn').addEventListener('click', beginRun);
 $('readyBtn').addEventListener('click', beginAttempt);
+$('nextBtn').addEventListener('click', nextWorld);
 $('againBtn').addEventListener('click', () => {
   if (performance.now() - game.resultsAt > RESULTS_LOCK_MS) beginRun();
 });

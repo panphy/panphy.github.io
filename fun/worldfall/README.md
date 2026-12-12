@@ -18,5 +18,7 @@ The measurement rules are in the comment at the top of `game.js`; keep them inta
 - Under `MIN_RT` (100 ms) is a false start and over `MAX_RT` (1000 ms) a lapse; a stalled frame (`MAX_FRAME_GAP`) voids the attempt and the same world is tried again, and `MAX_STALLS` stalls in one wait pause the game. Hiding the page or leaving the window also pauses it until the next tap.
 - Sound never cues a reaction: effects play only after the response, and the music runs on its own clock.
 - A ball is caught if the reaction time is under the world's fall time, √(2d/g). A smashed ball still records its time.
+- Some browsers stamp touch events with the time of the display frame they arrive in (Safari on iPad does), so times there step by a frame: 8.3 ms at 120 Hz, 16.7 ms at 60 Hz. Repeated equal times are expected on those devices.
+- After a recorded world the game waits for the Next button (or Enter), which arms after `RESULTS_LOCK_MS` so a second tap on the catch cannot skip the result. A voided attempt restarts the same world by itself after `BETWEEN_MS`.
 
 The best median and the mute setting are kept in localStorage (`panphy-worldfall-best`, `panphy-worldfall-muted`). There is no online leaderboard.

@@ -78,7 +78,11 @@
 
   <div id="readout" class="blank" role="status" aria-live="polite">
     <div id="stamp"><span id="stampSub"></span><span id="stampText"></span></div>
-    <div id="slip"><dl id="slipFields"></dl><p id="slipNote"></p></div>
+    <div id="slip">
+      <dl id="slipFields"></dl>
+      <p id="slipNote"></p>
+      <button type="button" id="nextBtn" class="primaryBtn" hidden disabled><span id="nextLabel"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </div>
 
   <main id="menu" class="panel">
