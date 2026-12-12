@@ -373,6 +373,7 @@ function layout() {
   ringMaterial.uniforms.uRadius.value = radius;
 }
 addEventListener('resize', layout);
+addEventListener('resize', () => drawPips());
 document.fonts?.ready.then(layout);
 
 function resetRig() {
@@ -518,16 +519,55 @@ const stampOutline = (shape) => '<svg class="stampOutline" viewBox="0 0 100 100"
   + `<g>${shape}</g><g transform="translate(50 50) scale(.86) translate(-50 -50)">${shape}</g></svg>`;
 
 /* ---------- Game flow ---------- */
-const pips = WORLDS.map((item) => {
-  const pip = $('pips').appendChild(document.createElement('li'));
-  pip.style.setProperty('--dot', item.dot);
-  return pip;
-});
-WORLDS.forEach((item, i) => {
-  const stop = $('menuRoute').appendChild(document.createElement('li'));
-  stop.style.setProperty('--dot', item.dot);
+/* Little illustrated worlds for the route maps, drawn in a 40-unit box centered on the world. */
+const WORLD_ART = {
+  moon: '<circle cx="-6" cy="-5" r="4.5" fill="#97979e"/><circle cx="7" cy="4" r="3.6" fill="#97979e"/>'
+    + '<circle cx="-3" cy="9.5" r="2.6" fill="#a2a2a8"/><circle cx="8" cy="-9" r="2" fill="#a2a2a8"/>',
+  mercury: '<circle cx="-7" cy="-3" r="3.2" fill="#80766e"/><circle cx="5" cy="-8" r="2.4" fill="#80766e"/>'
+    + '<circle cx="6" cy="6" r="3.6" fill="#857b73"/><circle cx="-2" cy="10" r="2" fill="#80766e"/><circle cx="-11" cy="7" r="1.6" fill="#857b73"/>',
+  mars: '<ellipse cx="0" cy="-16.5" rx="10" ry="5" fill="#f6efe6"/>'
+    + '<path d="M-11 2C-6-2 2 1 1 5S-7 10-11 2Z" fill="#a8452a" opacity=".75"/><path d="M6-5C10-7 15-3 12 0S6-1 6-5Z" fill="#a8452a" opacity=".75"/>',
+  venus: '<path d="M-20-7C-10-11 0-3 20-8" stroke="#f7e2a8" stroke-width="4.5" fill="none"/>'
+    + '<path d="M-20 3C-8-1 4 8 20 2" stroke="#cf9f40" stroke-width="3.5" fill="none"/><path d="M-20 12C-6 9 6 15 20 11" stroke="#f7e2a8" stroke-width="3" fill="none"/>',
+  earth: '<path d="M-12-8C-6-14 2-12 1-6S-6 0-5 5-10 9-13 4-15-5-12-8Z" fill="#43a047"/>'
+    + '<path d="M6 2C11 0 15 4 13 9S6 12 5 8 4 3 6 2Z" fill="#43a047"/><path d="M4-14C8-15 12-12 10-9S5-9 4-14Z" fill="#43a047"/>'
+    + '<path d="M-14 11C-8 13-2 12 2 14M3-3C7-4 11-2 15-3" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".85"/>',
+  saturn: '<rect x="-20" y="-9" width="40" height="3.5" fill="#d2b67a"/><rect x="-20" y="4" width="40" height="3" fill="#d2b67a"/>',
+  jupiter: '<rect x="-20" y="-12" width="40" height="3.5" fill="#b97d4e"/><rect x="-20" y="-4" width="40" height="4" fill="#ecc9a0"/>'
+    + '<rect x="-20" y="3" width="40" height="3.5" fill="#b97d4e"/><rect x="-20" y="11" width="40" height="3" fill="#c48a5a"/>'
+    + '<ellipse cx="6" cy="7.5" rx="5.5" ry="3.2" fill="#b5452a" stroke="#8a2f1a" stroke-width="1"/>',
+};
+// Saturn's rings: broad, flat bands (the bright B ring, the Cassini gap, the darker A ring), tilted
+// and well clear of the world. The whole set sits behind the world; the near half is drawn again in front.
+const ellipse = (rx, k = .36) => `M${-rx} 0a${rx} ${rx * k} 0 1 0 ${2 * rx} 0a${rx} ${rx * k} 0 1 0 ${-2 * rx} 0Z`;
+const RINGS = `<path d="${ellipse(28)}${ellipse(22.5)}" fill="#dcc48e" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(25.5)}${ellipse(24.5)}" fill="#ecdcb0" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(33)}${ellipse(29)}" fill="#b8955e" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(33)}${ellipse(22.5)}" fill="none" stroke="#1c2541" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+const ringSet = (clip, front) => `<g transform="rotate(-18)">${front ? `<clipPath id="${clip}"><rect x="-40" y="0" width="80" height="20"/></clipPath>` : ''}`
+  + `<g${front ? ` clip-path="url(#${clip})"` : ''}>${RINGS}</g></g>`;
+let artCount = 0;
+function worldArt(item, size) {
+  const px = 40 / size;
+  artCount += 1;
+  const clip = `worldClip${artCount}`;
+  const ringed = item.id === 'saturn';
+  return `<svg viewBox="-20 -20 40 40" aria-hidden="true"><circle class="status" r="${20 + 1.5 * px}" stroke-width="${3 * px}"/>`
+    + `${ringed ? ringSet(`${clip}b`, false) : ''}`
+    + `<clipPath id="${clip}"><circle r="18"/></clipPath>`
+    + `<g clip-path="url(#${clip})"><circle r="18" fill="${item.dot}"/>${WORLD_ART[item.id] || ''}</g>`
+    + '<path d="M-12.5-7.5A14 14 0 0 1-3-14" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".45"/>'
+    + `<circle r="18" fill="none" stroke="#1c2541" stroke-width="${2 * px}"/>`
+    + `${ringed ? ringSet(`${clip}f`, true) : ''}</svg>`;
+}
+const routeStop = (list, item, i) => {
+  const stop = $(list).appendChild(document.createElement('li'));
   stop.style.setProperty('--size', `${14 + i * 2.6}px`);
-});
+  stop.innerHTML = worldArt(item, 14 + i * 2.6);
+  return stop;
+};
+const pips = WORLDS.map((item, i) => routeStop('pips', item, i));
+WORLDS.forEach((item, i) => routeStop('menuRoute', item, i));
 
 function setState(state) {
   game.state = state;
@@ -573,8 +613,10 @@ function drawPips() {
     pip.className = result ? (result.caught ? 'caught' : 'smashed') : current ? 'current' : '';
     pip.setAttribute('aria-label', `${WORLDS[i].name}${result ? (result.caught ? ', caught' : ', smashed') : ''}`);
   });
-  const reached = game.state === 'results' ? WORLDS.length - 1 : Math.min(game.index, WORLDS.length - 1);
-  $('pips').style.setProperty('--progress', String(reached / (WORLDS.length - 1)));
+  // The solid line runs from the first stop's center to the reached stop's; stops differ in size.
+  const reached = pips[game.state === 'results' ? WORLDS.length - 1 : Math.min(game.index, WORLDS.length - 1)];
+  const start = pips[0].offsetLeft + pips[0].offsetWidth / 2;
+  $('pips').style.setProperty('--reach', `${reached.offsetLeft + reached.offsetWidth / 2 - start}px`);
 }
 
 function drawBest() {
@@ -601,8 +643,8 @@ async function showIntro() {
   $('introFact').textContent = item.fact;
   $('introSource').textContent = item.source;
   drawTag();
-  drawPips();
   setState('intro');
+  drawPips();
   const applied = await applyWorld(game.index);
   if (applied && game.state === 'intro') {
     $('readyBtn').disabled = false;

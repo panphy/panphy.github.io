@@ -81,7 +81,7 @@ body[data-state="results"] #worldTag { display: none; }
 
 /* The route map: one stop per world, filled in as the tour goes. */
 #pips {
-  --progress: 0;
+  --reach: 0px;
   position: relative;
   display: flex;
   align-items: center;
@@ -100,28 +100,30 @@ body[data-state="results"] #worldTag { display: none; }
   margin-top: -1px;
 }
 
-#pips::before { right: 25px; border-top: 2px dashed var(--wf-route); }
-#pips::after { width: calc((100% - 50px) * var(--progress)); margin-top: -2px; border-top: 4px solid var(--wf-good); }
+#pips::before { right: 32px; border-top: 2px dashed var(--wf-route); }
+#pips::after { width: var(--reach); margin-top: -2px; border-top: 4px solid var(--wf-good); }
 
-#pips li {
-  position: relative;
-  z-index: 1;
+/* The same little worlds as the menu's route. A ring marks the current world; a ring and badge, each result. */
+/* The ring is drawn in the world's own SVG so it stays concentric at fractional positions. */
+#pips li { z-index: 1; }
+.status { fill: none; stroke: none; }
+#pips li.current .status { stroke: var(--wf-orange); }
+#pips li.caught .status { stroke: var(--wf-good); }
+#pips li.smashed .status { stroke: var(--wf-bad); }
+#pips li.caught::after,
+#pips li.smashed::after {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--wf-paper);
-  border: 2px solid var(--wf-route);
+  color: #fff;
+  font: 800 9px/14px 'Figtree', sans-serif;
+  text-align: center;
 }
-
-#pips li.caught { background: var(--wf-good); border-color: var(--wf-ink); }
-#pips li.smashed { background: var(--wf-bad); border-color: var(--wf-ink); }
-#pips li.current {
-  width: 26px;
-  height: 26px;
-  background: var(--dot);
-  border: 3px solid var(--wf-ink);
-  box-shadow: 0 0 0 4px var(--wf-orange);
-}
+#pips li.caught::after { content: '✓'; background: var(--wf-good); }
+#pips li.smashed::after { content: '✕'; background: var(--wf-bad); }
 
 #worldTag {
   display: flex;
@@ -388,14 +390,15 @@ body[data-state="menu"] #menu { display: flex; flex-direction: column; align-ite
   border-top: 2px dashed var(--wf-route);
 }
 
-.route li {
+.route li,
+#pips li {
   position: relative;
+  flex: none;
   width: var(--size);
   height: var(--size);
-  border-radius: 50%;
-  background: var(--dot);
-  border: 2px solid var(--wf-ink);
 }
+.route li svg,
+#pips li svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 #menuBest { width: 100%; }
 #menuBest[hidden] { display: none; }

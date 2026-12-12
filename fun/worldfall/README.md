@@ -4,9 +4,9 @@ The game behind `fun/worldfall.html`: a reaction-time test played on seven world
 
 - `game.js`: the worlds (`WORLDS`: g, route color, the secret in its boarding pass's barcode, axial tilt, atmosphere tint, a fact and the map's source), the scene with the spinning planet behind the stand, the run, timing and input, and the results. The barcodes are real Code 128 (set B, printable ASCII), drawn at two pixels a module so a phone can scan them; keep each secret to about 11 characters so it fits the pass.
 - `rig.js`: the drop stand: ruler, clamp, ball and the green mark where a caught ball stopped.
-- `music.js`: an original pipe-organ score in D minor, synthesized with Web Audio.
+- `music.js`: an original ambient "starry" score in D Lydian (a slow pad, echoing star chimes and a sparse glass melody), synthesized with Web Audio.
 - `sfx.js`: synthesized catch, smash and false-start sounds.
-- `game.css`: the Mission Log look: the route card (world, g and route map), the boarding-pass world cards, the stamp and slip after each attempt, and the passport-style results, whose stamps draw a random shape and ink each run.
+- `game.css`: the Mission Log look: the route card (world, g and a route map of little illustrated worlds, shared with the menu), the boarding-pass world cards, the stamp and slip after each attempt, and the passport-style results, whose stamps draw a random shape and ink each run.
 - `maps/`: one equirectangular WebP surface map per world, from NASA missions (credited on each world's intro card). Only the current and next maps stay on the GPU, so phones do not run out of memory.
 
 ## Timing
