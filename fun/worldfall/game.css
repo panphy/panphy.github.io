@@ -68,9 +68,16 @@ html, body {
 
 body[data-state="menu"] #hudLeft { visibility: hidden; }
 body[data-state="menu"] #quitBtn { display: none; }
-body[data-state="results"] #worldTag { visibility: hidden; }
+body[data-state="results"] #worldTag { display: none; }
 
 #hudLeft { min-width: 0; }
+
+/* One card: the world's name and g over the route map. */
+#routeCard {
+  width: clamp(300px, 34vw, 380px);
+  border-radius: 22px;
+  background: var(--wf-paper);
+}
 
 /* The route map: one stop per world, filled in as the tour goes. */
 #pips {
@@ -79,11 +86,8 @@ body[data-state="results"] #worldTag { visibility: hidden; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: clamp(250px, 34vw, 380px);
   height: 48px;
   padding: 0 18px;
-  border-radius: 999px;
-  background: var(--wf-paper);
   list-style: none;
 }
 
@@ -120,20 +124,21 @@ body[data-state="results"] #worldTag { visibility: hidden; }
 }
 
 #worldTag {
-  width: fit-content;
-  min-height: 28px;
-  margin-top: 8px;
-  padding: 3px 12px;
-  border-radius: 999px;
-  background: var(--wf-paper);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 9px;
+  border-bottom: 1px dashed var(--wf-rule);
   font-size: 15px;
   line-height: 22px;
   color: var(--wf-ink-2);
   white-space: nowrap;
 }
 
-#worldTag b { color: var(--wf-ink); font-weight: 700; }
-#worldTag span { font-family: 'IBM Plex Mono', monospace; }
+#worldTag b { margin-right: 8px; font: 600 16px 'Unbounded', sans-serif; color: var(--wf-ink); }
+#worldTag .g { font-family: 'IBM Plex Mono', monospace; }
+#worldTag .count { font: 600 12px 'IBM Plex Mono', monospace; letter-spacing: .12em; color: var(--wf-kicker); }
 
 #hudButtons { display: flex; gap: 8px; pointer-events: auto; flex: none; }
 
@@ -490,7 +495,7 @@ footer a { color: inherit; }
 #resultExtra { padding: 10px 14px; border-style: solid; border-color: transparent; background: var(--wf-paper-2); font: 600 13px 'IBM Plex Mono', monospace; letter-spacing: .06em; color: var(--wf-ink-2); }
 
 @media (min-aspect-ratio: 6/5) {
-  .panel { left: auto; right: max(4vw, 20px); bottom: auto; top: 50%; transform: translateY(-46%); }
+  .panel { left: auto; right: max(7.5vw, 20px); bottom: auto; top: 50%; transform: translateY(-46%); }
   /* Beside the stand, over the planet. */
   #readout { left: 42%; right: 3vw; width: auto; bottom: auto; top: 50%; transform: translateY(-40%); }
 }
