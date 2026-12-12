@@ -1,25 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261212f';
+import './app-inspector.js?v=20261212g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212f';
-import * as O from './objects.js?v=20261212f';
-import { shapeArt } from './icons.js?v=20261212f';
+import * as G from './geom.js?v=20261212g';
+import * as O from './objects.js?v=20261212g';
+import { shapeArt } from './icons.js?v=20261212g';
+import { problemSummary } from './beds.js?v=20261212g';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261212f';
-import { refresh } from './app-document.js?v=20261212f';
-import { activeSketch } from './app-knobs.js?v=20261212f';
-import { endLive } from './app-live.js?v=20261212f';
-import { addSolid } from './app-commands.js?v=20261212f';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212f';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212f';
-import { cursor } from './app-gestures.js?v=20261212f';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261212f';
-import { sizeText, syncGroupButton } from './app-inspector.js?v=20261212f';
-import { isBlank } from './app-files.js?v=20261212f';
+} from './app-state.js?v=20261212g';
+import { refresh } from './app-document.js?v=20261212g';
+import { activeSketch } from './app-knobs.js?v=20261212g';
+import { endLive } from './app-live.js?v=20261212g';
+import { addSolid } from './app-commands.js?v=20261212g';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212g';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212g';
+import { cursor } from './app-gestures.js?v=20261212g';
+import { printIssues } from './app-import.js?v=20261212g';
+import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261212g';
+import { sizeText, syncGroupButton } from './app-inspector.js?v=20261212g';
+import { isBlank } from './app-files.js?v=20261212g';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -88,6 +90,17 @@ function toolHint() {
   return '';
 }
 
+// What would go wrong when printing the model, in the middle of the status bar. Only what has
+// changed is drawn, so that a screen reader says it once.
+let warningsShown = '';
+function showWarnings() {
+  const list = state.ready ? problemSummary([...printIssues().values()]) : [];
+  const text = list.join('|');
+  if (text === warningsShown) return;
+  warningsShown = text;
+  $('print-warnings').replaceChildren(...list.map((one) => h('span', {}, one)));
+}
+
 // The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
 // (a private window), it stays away until the page is reloaded.
 export let introHidden = stored(INTRO_KEY);
@@ -141,6 +154,7 @@ export function updateChrome() {
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
+  showWarnings();
   $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
   if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-mate' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');

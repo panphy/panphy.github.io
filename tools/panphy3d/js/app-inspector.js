@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212f';
-import { AXIS_COLORS } from './handles.js?v=20261212f';
-import * as G from './geom.js?v=20261212f';
-import { chosenOf } from './sweep-path.js?v=20261212f';
-import * as O from './objects.js?v=20261212f';
-import * as U from './units.js?v=20261212f';
-import { BEDS, printerOf } from './beds.js?v=20261212f';
-import { icon, picArt } from './icons.js?v=20261212f';
+import './app-panels.js?v=20261212g';
+import { AXIS_COLORS } from './handles.js?v=20261212g';
+import * as G from './geom.js?v=20261212g';
+import { chosenOf } from './sweep-path.js?v=20261212g';
+import * as O from './objects.js?v=20261212g';
+import * as U from './units.js?v=20261212g';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261212g';
+import { icon, picArt } from './icons.js?v=20261212g';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212f';
-import { run, setFailText } from './app-kernel.js?v=20261212f';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212f';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212f';
+} from './app-state.js?v=20261212g';
+import { run, setFailText } from './app-kernel.js?v=20261212g';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212g';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212g';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212f';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212f';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212f';
+} from './app-values.js?v=20261212g';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212g';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212g';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212f';
+} from './app-commands.js?v=20261212g';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212f';
-import { closeBoard, setTool } from './app-tools.js?v=20261212f';
-import { useSection } from './app-commands.js?v=20261212f';
-import { planeUV } from './app-draw.js?v=20261212f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212f';
+} from './app-import.js?v=20261212g';
+import { closeBoard, setTool } from './app-tools.js?v=20261212g';
+import { useSection } from './app-commands.js?v=20261212g';
+import { planeUV } from './app-draw.js?v=20261212g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212g';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212f';
-import { updateChrome } from './app-chrome.js?v=20261212f';
+} from './app-panels.js?v=20261212g';
+import { updateChrome } from './app-chrome.js?v=20261212g';
 
 // ---------- Offset ----------
 
@@ -532,11 +532,11 @@ function bodyCards(id) {
   });
   const onBed = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('drop')}<span>Place on the bed</span>` });
   onBed.addEventListener('click', dropToBed);
-  const issue = h('p', { class: 'print-issue', role: 'status' });
+  const issue = h('div', { class: 'print-issue' }); // the status bar announces it
   syncs.push(() => {
-    const text = printIssues().get(id) || '';
-    issue.textContent = text;
-    issue.hidden = !text;
+    const found = printIssues().get(id) || [];
+    issue.replaceChildren(...found.map((one) => h('p', {}, problemText(one))));
+    issue.hidden = !found.length;
   });
   const position = card('Position', issue,
     numField({ label: 'X', title: 'Center, left to right', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
@@ -1097,8 +1097,8 @@ function objectsCard() {
     const chosen = selectedIds();
     section.hidden = !state.doc.bodies.length;
     const row = (b) => {
-      const text = issues.get(b.id);
-      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), text ? h('span', { class: 'issue-text' }, text) : null);
+      const found = issues.get(b.id) || [];
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), ...found.map((one) => h('span', { class: 'issue-text' }, problemText(one))));
       button.addEventListener('click', (event) => pick([b.id], event));
       return button;
     };
