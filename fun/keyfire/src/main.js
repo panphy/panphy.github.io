@@ -1,25 +1,26 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=44';
-import { createSeasonalEffects } from './seasonal-effects.js?v=44';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=44';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=44';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=44';
-import { createLeaderboard } from './leaderboard.js?v=44';
-import { createEnemyMesh } from './enemy-meshes.js?v=44';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=44';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=44';
-import { createLowPolyCloud } from './lowpoly.js?v=44';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=44';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=44';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=44';
-import { createWordDeck } from './word-decks.js?v=44';
-import { createStage } from './stages.js?v=44';
-import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=44';
-import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=44';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=44';
-import { createStoryteller, settleLantern } from './storyteller.js?v=44';
-import { createPlasmaCannon } from './plasma-cannon.js?v=44';
-import { createRideCart } from './ride-cart.js?v=44';
+import { createKeyFireAudio } from './audio.js?v=45';
+import { createSeasonalEffects } from './seasonal-effects.js?v=45';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=45';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=45';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=45';
+import { createLeaderboard } from './leaderboard.js?v=45';
+import { createEnemyMesh } from './enemy-meshes.js?v=45';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=45';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=45';
+import { createLowPolyCloud } from './lowpoly.js?v=45';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=45';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=45';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=45';
+import { createWordDeck } from './word-decks.js?v=45';
+import { createStage } from './stages.js?v=45';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=45';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=45';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=45';
+import { createStoryteller, settleLantern } from './storyteller.js?v=45';
+import { createPlasmaCannon } from './plasma-cannon.js?v=45';
+import { createRideCart } from './ride-cart.js?v=45';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=45';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -363,6 +364,9 @@ let challengeIntro = null;
 let sceneGround = null;
 let sceneRockMaterial = null;
 const rail = { stage: null, state: 'idle', stopIndex: -1, from: null, to: null, toIndex: 0, t: 0, duration: 1, bursts: [], encounter: null, walkPhase: 0 };
+// A stage built before it is needed (prepareStageAhead): { stage, plan, built }.
+let stageAhead = null;
+let stageAheadTimer = null;
 let hitStopTimer = 0;
 const BOSS_STAND_Z = -15;
 const ROCK_TYPE = { name: 'Rock', body: 0x8a7f72, trim: 0xb8ab98, eye: 0xffb347, scale: 1, score: 20 };
@@ -573,7 +577,7 @@ powerUps = createPowerUpSystem({
   SPAWN_Z,
   WALL_Z
 });
-buildStageFor(1);
+buildTitleStage();
 applySeasonForStage(1, true);
 createLifeMeter();
 
@@ -678,7 +682,32 @@ applyBatterySaver();
 scheduleFrame();
 revealWhenReady();
 
-// The page stays behind the loading screen until the fonts, the title art and the
+// Behind the loading screen: bakes every place's sky and draws one of everything that can
+// turn up later (warm-up.js), so that no first appearance stalls a frame.
+function warmUp() {
+  if (!webGLAvailable) return;
+  try {
+    for (const { palette, late } of CHAPTERS) {
+      visuals.prepareEnvironment(litPalette(palette));
+      if (late) visuals.prepareEnvironment(litPalette(late.palette));
+    }
+    const [plain] = ENEMY_TYPES;
+    const understudies = createUnderstudies([
+      ...[...ENEMY_TYPES, MEDIC_TYPE, MIMIC_TYPE, ...BOSS_TYPES].map(createEnemyMesh),
+      ...STORY_BEATS.map(createStoryteller),
+      createShieldPlate(), createSplitterCores(plain), createCasterOrb(plain), createCasterBolt(plain), createWings(plain), createSpaceBat(BAT_TYPE),
+      createRockMesh({}), createRockMesh({ frost: true }), createRockMesh({ comet: true }), createSatelliteMesh(BAT_TYPE.eye),
+    ]);
+    visuals.warm(understudies);
+    visuals.upload(understudies); // for its own program
+    dismissUnderstudies(understudies);
+  } catch (error) {
+    // The game runs without it: things are then made ready when first seen.
+    console.warn('KeyFire could not warm up.', error);
+  }
+}
+
+// The page stays behind the loading screen until the post-processing, the fonts, the title art and the
 // first few frames of the scene are ready, so nothing pops in piece by piece.
 // Slow third-party scripts (the leaderboard's) are not waited for beyond a few seconds.
 function revealWhenReady() {
@@ -694,7 +723,8 @@ function revealWhenReady() {
     const tick = () => (++count >= 3 ? resolve() : requestAnimationFrame(tick));
     requestAnimationFrame(tick);
   });
-  Promise.race([Promise.all([pageLoaded, fontsReady]), patience])
+  Promise.race([Promise.all([pageLoaded, fontsReady, visuals.ready]), patience])
+    .then(warmUp)
     .then(frames)
     .then(() => {
       screen.classList.add('is-done');
@@ -836,6 +866,7 @@ function resumeGame() {
 
 function endGame() {
   mode = 'gameover';
+  prepareStageAhead(1);
   saveRunTerms();
   clearChainLightningTimers();
   releaseChainBeams();
@@ -2503,41 +2534,45 @@ function planBursts(stage) {
   return sizes;
 }
 
+// Everything about a stage's route that chance decides.
+function planStage(stage) {
+  const bursts = planBursts(stage);
+  const setPiece = chapterForStage(stage).setPiece || null;
+  // The bridge fight and the cart ride take one of the stage's ambushes for themselves.
+  const setPieceCount = (setPiece === 'bridge' || setPiece === 'cart') && bursts.length >= 3 ? bursts.pop() : 0;
+  // One stop of the stage has no ambush: someone waits there with the story.
+  let storyIndex = Math.max(1, Math.min(2, bursts.length - 1));
+  bursts.splice(storyIndex, 0, 0);
+  // The night sky trades its last ambush for two challenges, swarms of bats: one at its
+  // second stop and one at a stop of its own, the last before the boss.
+  let challengeStops = [];
+  if (setPiece === 'flight' && bursts.length >= 4) {
+    bursts.pop();
+    bursts.splice(1, 0, 0);
+    storyIndex += 1;
+    bursts.push(0);
+    challengeStops = [1, bursts.length - 1];
+  }
+  // The stage's last ambush keeps going until all its monsters are out.
+  const lastAmbush = bursts.findLastIndex((count, index) => index !== storyIndex && !challengeStops.includes(index));
+  return { bursts, setPiece, setPieceCount, storyIndex, challengeStops, lastAmbush, seed: Math.floor(Math.random() * 1e6) + stage };
+}
+
 function buildStageFor(stage) {
   bossFight = null;
   bossDeath = null;
   hideBossHpBar();
   endBossSpeech();
-  rail.bursts = planBursts(stage);
-  const chapter = chapterForStage(stage);
-  // The bridge fight and the cart ride take one of the stage's ambushes for themselves.
-  rail.setPiece = chapter.setPiece || null;
-  rail.setPieceDone = false;
-  rail.setPieceCount = 0;
-  rail.ride = null;
-  if ((rail.setPiece === 'bridge' || rail.setPiece === 'cart') && rail.bursts.length >= 3) rail.setPieceCount = rail.bursts.pop();
+  endStory();
+  endChallenge();
   document.body.classList.remove('blizzard');
   if (rideCart) rideCart.group.visible = false;
-  // One stop of the stage has no ambush: someone waits there with the story.
-  endStory();
-  rail.storyIndex = Math.max(1, Math.min(2, rail.bursts.length - 1));
-  rail.bursts.splice(rail.storyIndex, 0, 0);
-  // The night sky trades its last ambush for two challenges, swarms of bats: one at its
-  // second stop and one at a stop of its own, the last before the boss.
-  endChallenge();
-  rail.challengeStops = [];
-  if (rail.setPiece === 'flight' && rail.bursts.length >= 4) {
-    rail.bursts.pop();
-    rail.bursts.splice(1, 0, 0);
-    rail.storyIndex += 1;
-    rail.bursts.push(0);
-    rail.challengeStops = [1, rail.bursts.length - 1];
-  }
-  // The stage's last ambush keeps going until all its monsters are out.
-  rail.lastAmbush = rail.bursts.findLastIndex((count, index) => index !== rail.storyIndex && !rail.challengeStops.includes(index));
-  rail.seed = Math.floor(Math.random() * 1e6) + stage;
-  mountStage(chapter);
-  recolorGround(chapter.palette);
+  const ready = takeStageAhead(stage);
+  Object.assign(rail, ready ? ready.plan : planStage(stage), { setPieceDone: false, ride: null });
+  const { palette } = chapterForStage(stage);
+  if (ready) hangStage(ready.built);
+  else mountStage(stage);
+  recolorGround(palette);
   rail.lateDone = false;
   rail.state = 'idle';
   rail.stopIndex = -1;
@@ -2548,17 +2583,65 @@ function buildStageFor(stage) {
   setRailPose(rail.stage.travelPose(null, rail.stage.stops[0], 0));
 }
 
-// Builds the stage for rail.seed and hangs it from the rig, in place of the last one.
-function mountStage(chapter) {
-  if (rail.stage) rail.stage.dispose();
-  rail.stage = createStage({
-    seed: rail.seed,
-    burstCount: Math.max(1, rail.bursts.length),
+// The run starts in the stage behind the title, so that stage goes on waiting for it.
+function buildTitleStage() {
+  const plan = planStage(1);
+  const title = { stage: 1, plan, built: createStageFrom(1, plan) };
+  stageAhead = title;
+  buildStageFor(1);
+  stageAhead = title;
+}
+
+function createStageFrom(stage, { seed, bursts }) {
+  return createStage({
+    seed,
+    burstCount: Math.max(1, bursts.length),
     materials: { trunk: sceneTrunkMaterial, leaves: sceneLeafMaterials, rock: sceneRockMaterial },
-    kit: chapter.kit,
+    kit: chapterForStage(stage).kit,
   });
-  stageRig.add(rail.stage.group);
-  sceneGround = rail.stage.terrain;
+}
+
+// Hangs a stage from the rig, in place of the last one.
+function hangStage(built) {
+  if (rail.stage && rail.stage !== built) rail.stage.dispose();
+  rail.stage = built;
+  stageRig.add(built.group);
+  sceneGround = built.terrain;
+}
+
+// Builds the stage that rail's plan describes.
+function mountStage(stage) {
+  hangStage(createStageFrom(stage, rail));
+}
+
+// ── The stage ahead ──────────────────────────────────────────────────────
+// Building a stage takes long enough to see, so the next one is built while a panel is up:
+// the second and later ones on the stage-clear panel, the first again on the game-over one.
+// The title screen's own stage is the one the run then starts in.
+const STAGE_AHEAD_DELAY = 900; // ms: the panel's entrance comes first
+function prepareStageAhead(stage, delay = STAGE_AHEAD_DELAY) {
+  dropStageAhead();
+  stageAheadTimer = window.setTimeout(() => {
+    stageAheadTimer = null;
+    const plan = planStage(stage);
+    stageAhead = { stage, plan, built: createStageFrom(stage, plan) };
+    visuals.upload(stageAhead.built.group);
+  }, delay);
+}
+
+function dropStageAhead() {
+  window.clearTimeout(stageAheadTimer);
+  stageAheadTimer = null;
+  if (stageAhead && stageAhead.built !== rail.stage) stageAhead.built.dispose();
+  stageAhead = null;
+}
+
+// Hands over the prepared stage, if it is the one wanted.
+function takeStageAhead(stage) {
+  const ready = stageAhead && stageAhead.stage === stage ? stageAhead : null;
+  if (ready) stageAhead = null;
+  dropStageAhead();
+  return ready;
 }
 
 // Battery saver swaps the fine shapes for the coarse ones (detail.js). The stage is built
@@ -2567,7 +2650,11 @@ function mountStage(chapter) {
 function rebuildSceneryDetail() {
   const fromIndex = rail.stage.stops.indexOf(rail.from);
   const toIndex = rail.stage.stops.indexOf(rail.to);
-  mountStage(chapterForStage(stageNumber));
+  const isTitleStage = stageAhead && stageAhead.built === rail.stage;
+  mountStage(stageNumber);
+  // A stage in waiting has the old detail too.
+  if (isTitleStage) stageAhead.built = rail.stage;
+  else if (stageAhead || stageAheadTimer !== null) prepareStageAhead(mode === 'stage_cleared' ? stageNumber + 1 : 1, 0);
   if (fromIndex >= 0) rail.from = rail.stage.stops[fromIndex];
   if (toIndex >= 0) rail.to = rail.stage.stops[toIndex];
   recolorGround(seasonFade ? seasonFade.palette : currentPalette());
@@ -5911,6 +5998,7 @@ function startStageCleared() {
   );
   renderStageBossGlossary();
   messagePanel.classList.add('is-cleared');
+  prepareStageAhead(stageNumber + 1);
   updateHud(true);
   updatePhaseDisplay();
 }
