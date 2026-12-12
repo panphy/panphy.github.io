@@ -34,25 +34,25 @@ const MUTE_KEY = 'panphy-worldfall-muted';
 
 const USGS = 'USGS Astrogeology';
 const WORLDS = [
-  { id: 'moon', name: 'Moon', g: 1.62, tilt: 6.7, atm: null,
+  { id: 'moon', dot: '#b8b8bc', name: 'Moon', g: 1.62, tilt: 6.7, atm: null,
     fact: 'With no air, a hammer and a feather fall together, as Apollo 15 showed.',
     source: 'Map: NASA Lunar Reconnaissance Orbiter (CGI Moon Kit).' },
-  { id: 'mercury', name: 'Mercury', g: 3.70, tilt: 0.03, atm: null, pole: [.8, [.2, .2, .22]],
+  { id: 'mercury', dot: '#9a8f86', name: 'Mercury', g: 3.70, tilt: 0.03, atm: null, pole: [.8, [.2, .2, .22]],
     fact: 'Its huge iron core gives this small planet almost the same g as much larger Mars.',
     source: `Map: NASA MESSENGER color mosaic via ${USGS}. Colors are processed, and gaps in the mosaic are blended.` },
-  { id: 'mars', name: 'Mars', g: 3.71, tilt: 25.2, atm: [.85, .5, .32],
+  { id: 'mars', dot: '#d0643c', name: 'Mars', g: 3.71, tilt: 25.2, atm: [.85, .5, .32],
     fact: 'You would weigh about 38% of your Earth weight. The dark regions are basaltic rock and sand.',
     source: `Map: NASA Viking color mosaic via ${USGS}.` },
-  { id: 'venus', name: 'Venus', g: 8.87, tilt: 177.4, atm: [1, .78, .42],
+  { id: 'venus', dot: '#e9c46a', name: 'Venus', g: 8.87, tilt: 177.4, atm: [1, .78, .42],
     fact: 'Thick clouds hide the ground, so this surface was mapped by radar. Venus also spins backward.',
     source: `Radar view: NASA Magellan via ${USGS}. Color is synthetic.` },
-  { id: 'earth', name: 'Earth', g: 9.81, tilt: 23.4, atm: [.4, .65, 1],
+  { id: 'earth', dot: '#3d8bfd', name: 'Earth', g: 9.81, tilt: 23.4, atm: [.4, .65, 1],
     fact: 'g is not quite constant: about 9.78 m/s² at the equator and 9.83 m/s² at the poles.',
     source: 'Map: NASA Blue Marble Next Generation, July, cloud-free.' },
-  { id: 'saturn', name: 'Saturn', g: 10.44, tilt: 26.7, atm: [.9, .8, .58], giant: true, rings: true,
+  { id: 'saturn', dot: '#e8d3a2', name: 'Saturn', g: 10.44, tilt: 26.7, atm: [.9, .8, .58], giant: true, rings: true,
     fact: 'Saturn is less dense than water, yet its g near the cloud tops is close to Earth’s.',
     source: `Map: NASA Cassini via ${USGS}. Rings drawn to measured radii.` },
-  { id: 'jupiter', name: 'Jupiter', g: 24.79, tilt: 3.1, atm: [.9, .75, .55], giant: true,
+  { id: 'jupiter', dot: '#d79c6a', name: 'Jupiter', g: 24.79, tilt: 3.1, atm: [.9, .75, .55], giant: true,
     fact: 'The strongest g of any planet. The Great Red Spot is a storm wider than Earth.',
     source: 'Map: NASA Cassini (PIA07782).' },
 ];
@@ -409,7 +409,16 @@ function updateScene(dt) {
 }
 
 /* ---------- Game flow ---------- */
-const pips = WORLDS.map(() => $('pips').appendChild(document.createElement('li')));
+const pips = WORLDS.map((item) => {
+  const pip = $('pips').appendChild(document.createElement('li'));
+  pip.style.setProperty('--dot', item.dot);
+  return pip;
+});
+WORLDS.forEach((item, i) => {
+  const stop = $('menuRoute').appendChild(document.createElement('li'));
+  stop.style.setProperty('--dot', item.dot);
+  stop.style.setProperty('--size', `${14 + i * 2.6}px`);
+});
 
 function setState(state) {
   game.state = state;
@@ -417,17 +426,39 @@ function setState(state) {
   rig.visible = state !== 'menu' && state !== 'results';
 }
 
-function showReadout(value, label = '', bad = false) {
-  $('readoutValue').textContent = value;
-  $('readoutValue').classList.toggle('bad', bad);
-  $('readoutLabel').textContent = label;
+// The stamp and slip shown after an attempt. They only ever appear after the response.
+function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '' } = {}) {
+  const readout = $('readout');
+  readout.className = stamp ? kind : 'blank';
+  $('stampText').textContent = stamp;
+  $('stampSub').textContent = sub;
+  $('slipFields').replaceChildren(...fields.map(([label, value, tone]) => {
+    const field = document.createElement('div');
+    const term = field.appendChild(document.createElement('dt'));
+    const detail = field.appendChild(document.createElement('dd'));
+    term.textContent = label;
+    detail.textContent = value;
+    if (tone) detail.className = tone;
+    return field;
+  }));
+  $('slipNote').textContent = note;
+  // Restart the stamp animation for each new stamp.
+  void readout.offsetWidth;
+  if (stamp) readout.classList.add('stamped');
 }
+
+const flightCode = (index) => `WF-0${index + 1}`;
+const stampSub = () => `${world().name} · ${flightCode(game.index)}`;
 
 function drawPips() {
   pips.forEach((pip, i) => {
     const result = game.results[i];
-    pip.className = result ? (result.caught ? 'caught' : 'smashed') : (i === game.index ? 'current' : '');
+    const current = i === game.index && game.state !== 'results';
+    pip.className = result ? (result.caught ? 'caught' : 'smashed') : current ? 'current' : '';
+    pip.setAttribute('aria-label', `${WORLDS[i].name}${result ? (result.caught ? ', caught' : ', smashed') : ''}`);
   });
+  const reached = game.state === 'results' ? WORLDS.length - 1 : Math.min(game.index, WORLDS.length - 1);
+  $('pips').style.setProperty('--progress', String(reached / (WORLDS.length - 1)));
 }
 
 function drawBest() {
@@ -445,8 +476,9 @@ async function showIntro() {
   const item = world();
   $('readyBtn').disabled = true;
   $('introName').textContent = item.name;
-  $('introG').textContent = `${item.g.toFixed(2)} m/s²`;
-  $('introFall').textContent = ms(fallMs(item.g));
+  $('introCode').textContent = flightCode(game.index);
+  $('introG').innerHTML = `${item.g.toFixed(2)}<small> m/s²</small>`;
+  $('introFall').innerHTML = `${Math.round(fallMs(item.g))}<small> ms</small>`;
   $('introFact').textContent = item.fact;
   $('introSource').textContent = item.source;
   drawTag();
@@ -476,13 +508,13 @@ function beginAttempt() {
   game.onset = null;
   game.stalls = 0;
   game.goAt = performance.now() + foreperiod();
-  showReadout('', '');
+  showReadout('');
   setState('wait');
 }
 
-function retryAfter(value, label) {
+function retryAfter(stamp, note) {
   resetAfterVoid();
-  showReadout(value, label, true);
+  showReadout(stamp, { sub: stampSub(), note });
   game.advance = false;
   game.nextAt = performance.now() + BETWEEN_MS;
   setState('between');
@@ -497,7 +529,7 @@ function falseStart() {
   game.falseStarts += 1;
   playSfx('falseStart');
   fx.shake = reducedMotion ? 0 : .05;
-  retryAfter('Too soon', 'Wait for the release');
+  retryAfter('Too soon', 'Wait for the release.');
 }
 
 function recordResult(rt) {
@@ -515,11 +547,20 @@ function recordResult(rt) {
     setBall(rt);
     apparatus.mark();
     playSfx('catch', rt);
-    showReadout(ms(rt), `Caught after ${fallenCm(item.g, rt).toFixed(1)} cm`);
+    showReadout('Caught', {
+      kind: 'caught',
+      sub: stampSub(),
+      fields: [['Your time', ms(rt), 'good'], ['Fell', `${fallenCm(item.g, rt).toFixed(1)} cm`]],
+      note: `${Math.max(1, Math.round(limit - rt))} ms to spare.`,
+    });
   } else {
     if (!game.smashed) burstShards();
     playSfx('smash', item.g);
-    showReadout(ms(rt), `Smashed. You needed under ${Math.round(limit)} ms`, true);
+    showReadout('Smashed', {
+      sub: stampSub(),
+      fields: [['Your time', ms(rt), 'bad'], ['Ball hit floor at', ms(limit)]],
+      note: `${Math.max(1, Math.round(rt - limit))} ms too slow.`,
+    });
   }
   drawPips();
   game.advance = true;
@@ -537,25 +578,33 @@ function finishRun() {
     store('set', BEST_KEY, String(result));
   }
   drawBest();
-  $('resultTitle').textContent = isBest ? 'New best' : `${caught} of ${WORLDS.length} caught`;
+  $('resultTitle').textContent = isBest ? 'New best!' : 'Tour complete';
   $('median').textContent = ms(result);
-  $('resultRows').replaceChildren(...WORLDS.map((item, i) => {
-    const row = document.createElement('tr');
+  const tilts = [-8, 5, -3, 9, -6, 4, -11];
+  $('stamps').replaceChildren(...WORLDS.map((item, i) => {
     const entry = game.results[i];
-    if (!entry.caught) row.className = 'smashed';
-    [item.name, item.g.toFixed(2), Math.round(entry.rt), entry.caught ? entry.cm.toFixed(1) : 'Smashed'].forEach((text) => {
-      const cell = document.createElement('td');
-      cell.textContent = text;
-      row.appendChild(cell);
-    });
-    return row;
+    const stamp = document.createElement('li');
+    stamp.className = entry.caught ? `${i % 2 ? 'alt' : ''} ${i % 3 ? '' : 'round'}`.trim() : 'smashed';
+    stamp.style.setProperty('--tilt', `${tilts[i]}deg`);
+    const name = document.createElement('b');
+    const time = document.createElement('span');
+    const detail = document.createElement('small');
+    name.textContent = item.name;
+    time.textContent = ms(entry.rt);
+    detail.textContent = entry.caught ? `${entry.cm.toFixed(1)}\u00a0cm` : 'Smashed';
+    stamp.append(name, time, detail);
+    return stamp;
+  }), Object.assign(document.createElement('li'), {
+    className: 'tally',
+    innerHTML: `<span>${caught}/${WORLDS.length}</span><small>CAUGHT</small>`,
   }));
-  $('resultExtra').textContent = `${caught} of ${WORLDS.length} caught. False starts: ${game.falseStarts}. Best: ${ms(game.best)}`;
+  $('resultExtra').innerHTML = `<span>False starts ${game.falseStarts}</span><span>Best ${ms(game.best)}</span>`;
   game.resultsAt = performance.now();
   game.index = randomWorldIndex();
   applyWorld(game.index);
   resetRig();
   setState('results');
+  drawPips();
 }
 
 function quit() {
@@ -571,7 +620,7 @@ function quit() {
 function pauseAttempt() {
   if (game.state !== 'wait' && game.state !== 'go') return;
   resetRig();
-  showReadout('Paused', 'Tap to continue', true);
+  showReadout('Paused', { kind: 'paused', note: 'Tap to continue.' });
   setState('paused');
 }
 
@@ -583,13 +632,13 @@ function respond(event) {
   } else if (game.state === 'go') {
     const t = event.timeStamp;
     if (game.onset === null) {
-      if (t - game.goFrame > MAX_FRAME_GAP) retryAfter('Screen stutter', 'Same world again');
+      if (t - game.goFrame > MAX_FRAME_GAP) retryAfter('Stutter', 'The screen skipped a frame. Same world again.');
       else falseStart();
       return;
     }
     const rt = t - game.onset;
     if (rt < MIN_RT) falseStart();
-    else if (rt > MAX_RT) retryAfter('Too slow', 'Same world again');
+    else if (rt > MAX_RT) retryAfter('Too slow', 'Over a second. Same world again.');
     else recordResult(rt);
   }
 }
@@ -604,7 +653,7 @@ function frame(ts) {
       game.stalls += 1;
       game.goAt = ts + 300;
       if (game.stalls >= MAX_STALLS) {
-        showReadout('Screen too slow', 'Close other apps, then tap', true);
+        showReadout('Screen too slow', { kind: 'paused', note: 'Close other apps, then tap.' });
         setState('paused');
       }
     } else {
@@ -615,12 +664,12 @@ function frame(ts) {
     }
   } else if (game.state === 'go') {
     if (game.onset === null) {
-      if (gap > MAX_FRAME_GAP) retryAfter('Screen stutter', 'Same world again');
+      if (gap > MAX_FRAME_GAP) retryAfter('Stutter', 'The screen skipped a frame. Same world again.');
       else game.onset = ts;
     } else {
       const elapsed = ts - game.onset;
       if (elapsed > MAX_RT) {
-        retryAfter('Too slow', 'Same world again');
+        retryAfter('Too slow', 'Over a second. Same world again.');
       } else {
         if (!game.smashed) setBall(elapsed);
         if (!game.smashed && elapsed >= fallMs(world().g)) burstShards();

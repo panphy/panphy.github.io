@@ -53,6 +53,7 @@
 <!-- /panphy-discovery -->
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/design.css">
   <link rel="stylesheet" href="/assets/standalone-top.css">
   <link rel="stylesheet" href="worldfall/game.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
@@ -62,7 +63,7 @@
 
   <header id="hud">
     <div id="hudLeft">
-      <ol id="pips" aria-label="Worlds completed"></ol>
+      <ol id="pips" aria-label="Route"></ol>
       <div id="worldTag"></div>
     </div>
     <div id="hudButtons">
@@ -75,43 +76,79 @@
     </div>
   </header>
 
-  <div id="readout" role="status" aria-live="polite">
-    <div id="readoutValue"></div>
-    <div id="readoutLabel"></div>
+  <div id="readout" class="blank" role="status" aria-live="polite">
+    <div id="stamp"><span id="stampSub"></span><span id="stampText"></span></div>
+    <div id="slip"><dl id="slipFields"></dl><p id="slipNote"></p></div>
   </div>
 
   <main id="menu" class="panel">
+    <svg class="patch" viewBox="0 0 150 150" aria-hidden="true">
+      <clipPath id="patchClip"><circle cx="75" cy="75" r="56"/></clipPath>
+      <circle cx="75" cy="75" r="72" fill="#1c2541"/>
+      <circle cx="75" cy="75" r="64" fill="none" stroke="#f26b38" stroke-width="4"/>
+      <circle cx="75" cy="75" r="56" fill="#22315e"/>
+      <g clip-path="url(#patchClip)">
+        <circle cx="34" cy="50" r="1.6" fill="#f4ecdc"/><circle cx="114" cy="42" r="1.8" fill="#f4ecdc"/><circle cx="108" cy="62" r="1.2" fill="#f4ecdc"/><circle cx="46" cy="30" r="1.2" fill="#f4ecdc"/>
+        <circle cx="75" cy="178" r="92" fill="#f26b38"/>
+        <ellipse cx="50" cy="104" rx="9" ry="3" fill="#c8501f"/><ellipse cx="100" cy="110" rx="11" ry="3.5" fill="#c8501f"/>
+        <ellipse cx="75" cy="91" rx="10" ry="2.6" fill="#000" opacity=".3"/>
+        <path d="M66 26v14M75 22v14M84 26v14" stroke="#f4ecdc" stroke-width="3" stroke-linecap="round" opacity=".75"/>
+        <circle cx="75" cy="58" r="11" fill="#e23b3b"/><circle cx="71.4" cy="54.4" r="3.5" fill="#ff9a9a"/>
+      </g>
+    </svg>
+    <div class="kicker">Mission WF-7 &middot; Solar tour</div>
     <h1>Worldfall</h1>
-    <p>Catch the ball before it hits the floor, on seven worlds.</p>
-    <button type="button" id="startBtn" class="primaryBtn">Play</button>
-    <div id="menuBest" hidden>
-      <span>Best <b id="menuBestValue"></b></span>
+    <p>Seven worlds. One dropped ball. Catch it before it hits the floor.</p>
+    <ol id="menuRoute" class="route" aria-hidden="true"></ol>
+    <button type="button" id="startBtn" class="primaryBtn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c2-6 6-11 14-14-1 8-6 12-12 14zM9 15l-4 4M14 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Launch
+    </button>
+    <div id="menuBest" class="ticketRow" hidden>
+      <span class="label">Personal best</span>
+      <b id="menuBestValue"></b>
       <button type="button" id="clearBtn" class="textBtn">Clear</button>
     </div>
     <footer>&copy; <a href="https://panphy.app/">PanPhy Labs</a>. All rights reserved. | <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support My Projects</a></footer>
   </main>
 
   <section id="intro" class="panel" aria-labelledby="introName">
-    <h2 id="introName"></h2>
-    <div id="introFacts">
-      <div><span><i>g</i></span><b id="introG"></b></div>
-      <div><span>Time to floor</span><b id="introFall"></b></div>
+    <div class="passHead"><span>Boarding pass</span><span id="introCode"></span></div>
+    <div class="passBody">
+      <div class="label">Destination</div>
+      <h2 id="introName"></h2>
+      <dl id="introFacts">
+        <div><dt>Gravity <i class="nocase">g</i></dt><dd id="introG"></dd></div>
+        <div><dt>Drop</dt><dd>50<small> cm</small></dd></div>
+        <div><dt>To floor</dt><dd id="introFall"></dd></div>
+      </dl>
+      <div class="fieldNote">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12l4 4v10H4zM16 5v4h4M8 12h8M8 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <p id="introFact"></p>
+      </div>
     </div>
-    <p id="introFact"></p>
-    <p id="introSource"></p>
-    <button type="button" id="readyBtn" class="primaryBtn">Ready</button>
+    <div class="passStub">
+      <div class="stubRow">
+        <button type="button" id="readyBtn" class="primaryBtn">Ready</button>
+        <svg class="barcode" viewBox="0 0 104 44" aria-hidden="true"><path d="M0 0h3v44H0zM6 0h1.5v44H6zM10 0h4v44h-4zM17 0h2v44h-2zM22 0h1.5v44H22zM26 0h5v44h-5zM34 0h2v44h-2zM39 0h3v44h-3zM45 0h1.5v44H45zM49 0h4v44h-4zM56 0h2v44h-2zM61 0h1.5v44H61zM65 0h5v44h-5zM73 0h2v44h-2zM78 0h3v44h-3zM84 0h1.5v44H84zM88 0h4v44h-4zM95 0h2v44h-2zM100 0h4v44h-4z" fill="currentColor"/></svg>
+      </div>
+      <p id="introSource"></p>
+    </div>
   </section>
 
   <section id="results" class="panel" aria-labelledby="resultTitle">
-    <h2 id="resultTitle"></h2>
-    <div id="median"></div>
-    <div id="medianLabel">Reaction time (median)</div>
-    <table id="resultTable">
-      <thead><tr><th scope="col">World</th><th scope="col"><i>g</i> (m/s²)</th><th scope="col">Time (ms)</th><th scope="col">Fell (cm)</th></tr></thead>
-      <tbody id="resultRows"></tbody>
-    </table>
-    <div id="resultExtra"></div>
-    <button type="button" id="againBtn" class="primaryBtn">Play again</button>
+    <div class="logHead">
+      <div>
+        <div class="kicker">Mission log &middot; WF-7</div>
+        <h2 id="resultTitle"></h2>
+      </div>
+      <div class="medianBox">
+        <div class="label">Median reaction</div>
+        <div id="median"></div>
+      </div>
+    </div>
+    <ol id="stamps" aria-label="Worlds"></ol>
+    <div id="resultExtra" class="ticketRow"></div>
+    <button type="button" id="againBtn" class="primaryBtn">Fly again</button>
   </section>
 
   <a id="brand" href="https://panphy.app/" aria-label="PanPhy Labs home"><img src="/assets/panphy.png" alt="" width="40" height="40"></a>
