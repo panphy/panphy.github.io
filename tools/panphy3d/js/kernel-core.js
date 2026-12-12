@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212q';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212q';
-import { readThreeMf } from './files.js?v=20261212q';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212q';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212r';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212r';
+import { readThreeMf } from './files.js?v=20261212r';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212r';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -3079,13 +3079,14 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
-  // A mesh as one solid, hollow where it has cavities, or as a compound of those it is in, which
-  // are merged where they overlap, as a slicer reads them.
-  function solidOf(mesh) {
+  // The solids a mesh holds, one for each closed surface that is not a cavity, hollow where it has
+  // cavities. One left open is not taken apart: the kernel may yet sew it shut.
+  function solidsOf(mesh) {
+    if (openSides(mesh)) return solidsIn(stlBytes(mesh));
     const oc = r.getOC();
     const surfaces = surfacesOf(mesh);
     if (surfaces.length > 200) throw new Error('TOO_MANY');
-    const solids = surfaces.flatMap(({ outer, cavities }) => {
+    return surfaces.flatMap(({ outer, cavities }) => {
       const whole = solidsIn(stlBytes(outer));
       if (!cavities.length) return whole;
       const inside = cavities.flatMap((cavity) => solidsIn(stlBytes(cavity)));
@@ -3098,6 +3099,11 @@ export function createKernel(r, { font } = {}) {
         maker.delete();
       }
     });
+  }
+
+  // A mesh as one shape: its solids together, merged where they overlap, as a slicer reads them.
+  function solidOf(mesh) {
+    const solids = solidsOf(mesh);
     const boxes = solids.map(boundsOf);
     const overlap = boxes.some(([low, high], i) => boxes.slice(i + 1).some(([from, to]) => [0, 1, 2].every((k) => low[k] < to[k] && from[k] < high[k])));
     if (overlap) {
@@ -3224,7 +3230,7 @@ export function createKernel(r, { font } = {}) {
       return emitAll(solids.map((solid) => solid.clone().translate(shift)));
     },
 
-    // The closed surfaces of an STL file, each made a solid, moved together so that they stand on
+    // The closed surfaces of an STL file, each made a solid with the cavities in it, moved together so that they stand on
     // the middle of the bed. An STL is triangles with no units: they are read as millimeters.
     // A surface with a gap in it is no solid (OPEN_STL). A face for every triangle (solidsIn)
     // makes each later step slow, so a mesh of more than STL_LIMIT triangles is refused before any
@@ -3236,15 +3242,15 @@ export function createKernel(r, { font } = {}) {
       if (count > STL_LIMIT && !simplify) throw new Error('STL_TOO_BIG');
       const mesh = readStl(data);
       if (!mesh && count > STL_LIMIT) throw new Error('STL_TOO_BIG');
+      let less = null;
       if (mesh) {
         // Without its collapsed triangles, which the kernel cannot draw as faces, and its hairline
         // gaps, which it would close with more of them.
         const whole = mended(mesh);
-        const less = simplified(whole, STL_LIMIT);
+        less = simplified(whole, STL_LIMIT);
         if (less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
-        if (less !== mesh || less.indices.length / 3 < count) data = stlBytes(less);
       }
-      const solids = solidsIn(data);
+      const solids = less ? solidsOf(less) : solidsIn(data);
       const shift = ontoBed(solids);
       return emitAll(solids.map((solid) => solid.translate(shift)));
     },

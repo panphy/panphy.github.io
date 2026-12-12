@@ -1087,6 +1087,21 @@ kernelTest('an STL of separate closed surfaces becomes one solid for each, kept 
   assert.ok(boxes.every((box) => Math.abs(box[2]) < 1e-6));
 });
 
+kernelTest('a hollow STL becomes one hollow solid, whichever way round it was written', async () => {
+  const parts = [boxMesh(20, 20, 20), boxMesh(4, 4, 4, [30, 0, 0]), boxMesh(10, 10, 10, [5, 5, 5])];
+  const flipped = ({ positions, indices }) => ({ positions, indices: indices.map((at, i) => (i % 3 ? indices[i % 3 === 1 ? i + 1 : i - 1] : at)) });
+  for (const inside of [(part, i) => (i === 2 ? flipped(part) : part), (part, i) => (i === 2 ? part : flipped(part))]) {
+    const made = await run('importStl', { data: await stlOf(...parts.map(inside)) });
+    assert.deepEqual(made.map((solid) => Math.round(solid.volume)), [7000, 64]);
+    const [mesh] = await run('fine', { keys: [made[0].key] });
+    assert.equal(openSides(mesh), 0);
+    // Printed again, it is still one.
+    const [again, ...more] = await run('importStl', { data: await stlOf(mesh) });
+    close(again.volume, 7000);
+    assert.equal(more.length, 0);
+  }
+});
+
 kernelTest('every solid is exported closed, with no collapsed triangles', async () => {
   for (const kind of Object.keys(PRIM_DEFAULTS)) {
     const { key } = await run('prim', { kind, p: PRIM_DEFAULTS[kind], steps: [] });
