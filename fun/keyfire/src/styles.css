@@ -1729,9 +1729,9 @@ body.is-running:not(.is-paused) .hud-grid {
   }
 }
 
-/* — God Mode — */
+/* — Golden — */
 
-.god-mode-veil {
+.golden-veil {
   position: fixed;
   inset: 0;
   z-index: 2;
@@ -1741,13 +1741,13 @@ body.is-running:not(.is-paused) .hud-grid {
   transition: opacity 1.4s ease;
 }
 
-body.is-god-mode .god-mode-veil {
+body.is-golden .golden-veil {
   opacity: 1;
 }
 
-/* GOD MODE: chunky gold lettering with the title's ink outline, in the top-right
+/* Chunky gold lettering with the title's ink outline, in the top-right
    corner, clear of the action. No box. */
-.god-mode-badge {
+.golden-badge {
   position: fixed;
   top: calc(max(14px, env(safe-area-inset-top)));
   right: max(16px, env(safe-area-inset-right));
@@ -1770,65 +1770,65 @@ body.is-god-mode .god-mode-veil {
   transform-origin: top right;
   transition: opacity 0.2s ease;
   animation:
-    godMode-appear 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both,
-    godMode-glow 2.4s ease-in-out 0.5s infinite;
+    golden-appear 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both,
+    golden-glow 2.4s ease-in-out 0.5s infinite;
 }
 
-.god-mode-badge .god-mode-spark {
+.golden-badge .golden-spark {
   color: #fff3b0;
   font-size: 0.62em;
   -webkit-text-stroke: 5px var(--key-ink, #3d2b1c);
-  animation: godMode-twinkle 1.6s ease-in-out infinite;
+  animation: golden-twinkle 1.6s ease-in-out infinite;
 }
 
-.god-mode-badge .god-mode-spark:last-child {
+.golden-badge .golden-spark:last-child {
   animation-delay: 0.8s;
 }
 
 /* Where the boss's health bar spans the top, the lettering sits just below it. */
 @media (max-width: 960px) {
-  .god-mode-badge {
+  .golden-badge {
     top: calc(max(14px, env(safe-area-inset-top)) + 72px);
     font-size: clamp(1.1rem, 3.6vw, 1.6rem);
   }
   /* There the paused high scores take the corner. */
-  body:is(:not(.is-running), .is-paused) .god-mode-badge { opacity: 0; }
+  body:is(:not(.is-running), .is-paused) .golden-badge { opacity: 0; }
 }
 
-@keyframes godMode-appear {
+@keyframes golden-appear {
   from { opacity: 0; transform: translateY(-14px) scale(0.6); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes godMode-glow {
+@keyframes golden-glow {
   0%, 100% { text-shadow: 0 4px 0 var(--key-ink, #3d2b1c), 0 0 14px rgba(255, 196, 0, 0.35); }
   50% { text-shadow: 0 4px 0 var(--key-ink, #3d2b1c), 0 0 30px rgba(255, 210, 60, 0.85); }
 }
 
-@keyframes godMode-twinkle {
+@keyframes golden-twinkle {
   0%, 100% { opacity: 0.55; transform: scale(0.8) rotate(0deg); }
   50% { opacity: 1; transform: scale(1.15) rotate(45deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .god-mode-badge,
-  .god-mode-badge .god-mode-spark { animation: none; }
+  .golden-badge,
+  .golden-badge .golden-spark { animation: none; }
 }
 
-body.is-god-mode .life-heart svg {
+body.is-golden .life-heart svg {
   filter: drop-shadow(0 0 8px rgba(255, 196, 0, 0.58));
 }
 
-body.is-god-mode .life-heart .heart-fill {
+body.is-golden .life-heart .heart-fill {
   fill: #ffd060;
   stroke: rgba(255, 240, 150, 0.86);
 }
 
-body.is-god-mode .life-heart .heart-shell {
+body.is-golden .life-heart .heart-shell {
   stroke: rgba(255, 220, 80, 0.52);
 }
 
-body.is-god-mode .damage-flash.show {
+body.is-golden .damage-flash.show {
   background: radial-gradient(circle, rgba(255, 255, 200, 0.58), rgba(255, 200, 50, 0.3) 44%, transparent 72%);
 }
 

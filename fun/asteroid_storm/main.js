@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261129-chase';
-import { createAudio } from './audio.js?v=20261129-chase';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261129-chase';
-import { createTrophies, trophyArt } from './trophies.js?v=20261129-chase';
-import { mountTitle } from './title.js?v=20261129-chase';
-import { createJoystick } from './joystick.js?v=20261129-chase';
-import { createPilot } from './pilot.js?v=20261129-chase';
-import { createFilm } from './ending.js?v=20261129-chase';
+} from './art.js?v=20261212-gold';
+import { createAudio } from './audio.js?v=20261212-gold';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261212-gold';
+import { createTrophies, trophyArt } from './trophies.js?v=20261212-gold';
+import { mountTitle } from './title.js?v=20261212-gold';
+import { createJoystick } from './joystick.js?v=20261212-gold';
+import { createPilot } from './pilot.js?v=20261212-gold';
+import { createFilm } from './ending.js?v=20261212-gold';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -308,8 +308,8 @@ const state = {
   pickups: 0,
   best: 0,
   newBest: false,
-  god: false, // god mode: nothing can hit the ship
-  cheatRun: false, // a cheat (god mode, or the jump to the ending) was used this run, so it is unranked
+  golden: false, // the pilot is in gold
+  unranked: false, // this run does not count
   readyT: 0, // s into the Get Ready countdown after the ending film
   endingDone: false, // the film has played in this run
   approach: 0, // story lines shown on the way to the film: 1 almost through, 2 the edge
@@ -845,7 +845,7 @@ function updateCapsules(dt, collect) {
 function applyCapsule(kind) {
   const s = state.ship;
   state.pickups += 1;
-  if (!state.cheatRun && trophies.noteCapsule(kind)) awardTrophy('fullset');
+  if (!state.unranked && trophies.noteCapsule(kind)) awardTrophy('fullset');
   pilot.react({ shield: 'shield', mini: 'mini', wave: 'shockwave' }[kind] || 'capsule');
   const label = { shield: 'SHIELD', slow: 'SLOW TIME', mini: 'MINI SHIP', wave: 'SHOCKWAVE', radar: 'RADAR', auto: 'AUTOPILOT' }[kind];
   if (kind === 'shield') s.shield = true;
@@ -1010,12 +1010,12 @@ function nearMiss(rock) {
   if (rock.kind === 'comet') awardTrophy('comet');
 }
 
-// Trophies are never earned in a run that used a cheat.
+// Trophies are never earned in an unranked run.
 // Skill trophies are not earned while the autopilot is flying.
 const PILOT_TROPHIES = new Set(['daredevil', 'untouchable', 'comet', 'flare', 'horizon']);
 
 function awardTrophy(id) {
-  if (state.cheatRun || state.mode !== 'playing') return;
+  if (state.unranked || state.mode !== 'playing') return;
   if (state.auto > 0 && PILOT_TROPHIES.has(id)) return;
   if (!trophies.award(id)) return;
   state.runTrophies += 1;
@@ -1175,9 +1175,9 @@ function drawFlareBeams() {
   }
 }
 
-// The ship can be hit unless it is recovering, on autopilot or in god mode.
+// The ship can be hit unless it is recovering, on autopilot or golden.
 function canBeHit() {
-  return state.ship.grace <= 0 && state.auto <= 0 && !state.god;
+  return state.ship.grace <= 0 && state.auto <= 0 && !state.golden;
 }
 
 function shieldBreak(rock) {
@@ -1286,7 +1286,7 @@ function startIntro() {
   pilot.reset();
   state.rocks = leftover;
   state.mode = 'intro';
-  state.cheatRun = state.god;
+  state.unranked = state.golden;
   state.introT = 0;
   state.ship.y = H + 30;
   audio.unlock();
@@ -1311,14 +1311,14 @@ function endRun() {
   state.overAt = state.clock;
   // The run counts in whole hundredths, so the screen, the best and the board agree.
   state.time = Math.floor(state.time * 100) / 100;
-  // A run that used a cheat is unranked: no personal best and no leaderboard entry.
+  // An unranked run sets no personal best and has no leaderboard entry.
   // The personal best keeps any length of run; the board takes only what it accepts.
-  if (!state.cheatRun && state.time > state.best) {
+  if (!state.unranked && state.time > state.best) {
     state.best = state.time;
     state.newBest = true;
     try { localStorage.setItem(BEST_KEY, String(state.time)); } catch {}
   }
-  const score = state.cheatRun ? null : board.sanitize(state.time);
+  const score = state.unranked ? null : board.sanitize(state.time);
   updateButtons();
   if (score !== null && board.qualifies(score)) {
     // No restart until the initials dialog has had its chance to open.
@@ -1385,7 +1385,7 @@ function startFilm(kind) {
   joystick.reset();
   audio.unlock();
   audio.stopMusic();
-  film.start({ calm: reduceMotion.matches, god: state.god });
+  film.start({ calm: reduceMotion.matches, golden: state.golden });
   audio.playFilm(0);
   skipFilmButton.hidden = false;
   updateButtons();
@@ -1416,11 +1416,11 @@ function watchEnding() {
   startFilm('watch');
 }
 
-// The cheat: from a run it cuts to the film now and resumes after it, as reaching ENDING_AT does,
+// From a run it cuts to the film now and resumes after it, as reaching ENDING_AT does,
 // but the run is unranked; from the title or game-over screen the film is just shown.
 function jumpToEnding() {
   if (state.mode === 'ending') return;
-  if (inRun()) state.cheatRun = true;
+  if (inRun()) state.unranked = true;
   startFilm(state.mode === 'playing' || state.mode === 'ready' ? 'run' : 'watch');
 }
 
@@ -2267,8 +2267,8 @@ function drawHud() {
   if (state.mini > 0) { timerBar('MINI', 8, row, state.mini / MINI_SECONDS, CAPSULES.mini.light); row += 10; }
   if (state.radar > 0) { timerBar('RADAR', 8, row, state.radar / RADAR_SECONDS, CAPSULES.radar.light); row += 10; }
   if (state.auto > 0) timerBar('AUTOPILOT', 8, row, state.auto / AUTO_SECONDS, CAPSULES.auto.light);
-  if (state.god) drawText(ctx, 'GOD MODE', W / 2, H - 14, { align: 'center', color: blink(1) ? PAL.gold : PAL.amber });
-  else if (state.cheatRun) drawText(ctx, 'UNRANKED', W / 2, H - 14, { align: 'center', color: PAL.steel });
+  if (state.golden) drawText(ctx, 'GOD MODE', W / 2, H - 14, { align: 'center', color: blink(1) ? PAL.gold : PAL.amber });
+  else if (state.unranked) drawText(ctx, 'UNRANKED', W / 2, H - 14, { align: 'center', color: PAL.steel });
 }
 
 function drawBanner(b) {
@@ -2331,7 +2331,7 @@ function drawTitle() {
     if (blink(1.5)) drawText(ctx, 'TAP OR PRESS ENTER', W / 2, 148, { align: 'center', color: PAL.mint });
   }
   if (state.best > 0) drawText(ctx, `BEST ${formatTime(state.best)}`, W / 2, 182, { align: 'center', color: PAL.steel });
-  if (state.god) drawText(ctx, 'GOD MODE', W / 2, 196, { align: 'center', color: blink(1) ? PAL.gold : PAL.amber });
+  if (state.golden) drawText(ctx, 'GOD MODE', W / 2, 196, { align: 'center', color: blink(1) ? PAL.gold : PAL.amber });
   if (phoneUpright.matches && state.clock > 1.5) drawText(ctx, 'ROTATE FOR THE BEST EXPERIENCE', W / 2, 214, { align: 'center', color: PAL.glass });
 }
 
@@ -2393,8 +2393,8 @@ function drawGameOver() {
   drawText(ctx, 'GAME OVER', W / 2, 54, { scale: 3, align: 'center', color: PAL.hull });
   drawText(ctx, 'SURVIVED', W / 2, 84, { align: 'center', color: PAL.steel });
   drawText(ctx, formatTime(state.time), W / 2, 96, { scale: 3, align: 'center', color: PAL.white });
-  if (state.cheatRun) {
-    drawText(ctx, 'CHEAT USED: UNRANKED', W / 2, 124, { align: 'center', color: PAL.gold });
+  if (state.unranked) {
+    drawText(ctx, 'UNRANKED RUN', W / 2, 124, { align: 'center', color: PAL.gold });
   } else if (state.newBest) {
     if (blink(3)) drawText(ctx, 'NEW PERSONAL BEST!', W / 2, 124, { align: 'center', color: PAL.gold });
   } else {
@@ -2556,7 +2556,7 @@ function pilotView() {
     mini: live && state.mini > 0,
     hole: well ? sideOf(well.x) : 0,
     comet: comet ? sideOf(comet.ex) : 0,
-    god: state.god,
+    golden: state.golden,
     flareWarn: warn ? sideOf(warn.cx) : 0,
     flare: fire ? sideOf(fire.cx) : 0,
   };
@@ -2672,18 +2672,18 @@ function fnv1a(text) {
   return hash >>> 0;
 }
 
-// The last five letters typed, compared by hash so the code never appears in the source.
+// The last five letters typed.
 let inputTrace = '';
 function traceKey(key) {
   if (key.length !== 1 || !/[a-z]/i.test(key)) return;
   inputTrace = (inputTrace + key.toLowerCase()).slice(-5);
   if (inputTrace.length === 5 && fnv1a(inputTrace) === TRAIL_PHASE_SEED) {
     inputTrace = '';
-    toggleGodMode();
+    toggleGolden();
   }
 }
 
-// The last ten keys, compared by hash in the same way.
+// The last ten keys.
 let sequenceTrace = [];
 function traceSequence(key) {
   sequenceTrace.push(key.length === 1 ? key.toLowerCase() : key);
@@ -2694,13 +2694,13 @@ function traceSequence(key) {
   }
 }
 
-function toggleGodMode() {
-  state.god = !state.god;
-  if (state.god && inRun()) state.cheatRun = true;
+function toggleGolden() {
+  state.golden = !state.golden;
+  if (state.golden && inRun()) state.unranked = true;
   const s = state.ship;
   const where = state.mode === 'title' ? [W / 2, 206] : [s.x, s.y - 16];
-  popup(state.god ? 'GOD MODE ON' : 'GOD MODE OFF', where[0], where[1], PAL.gold);
-  audio.sfx(state.god ? 'power' : 'shield');
+  popup(state.golden ? 'GOD MODE ON' : 'GOD MODE OFF', where[0], where[1], PAL.gold);
+  audio.sfx(state.golden ? 'power' : 'shield');
 }
 
 document.addEventListener('keydown', (e) => {

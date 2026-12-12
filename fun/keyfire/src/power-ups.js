@@ -1,8 +1,7 @@
 /**
  * Power-up system for KeyFire
  * Encapsulates power-up states, SVG icon templates, active timers,
- * 3D visual indicators for Shockwave travelling waves,
- * and the power-up cheat.
+ * 3D visual indicators for Shockwave travelling waves.
  */
 
 export const POWER_UP_TYPES = ['time_freeze', 'chain_lightning', 'shockwave', 'shield', 'railgun'];
@@ -22,8 +21,8 @@ export function createPowerUpSystem({
   playShockwaveSound,
   playShieldActivateSound,
   playShieldBlockSound,
-  playGodModeOnSound,
-  playGodModeOffSound,
+  playGoldOnSound,
+  playGoldOffSound,
   playStartSound,
   playChainPrimeSound,
   playRailgunChargeSound,
@@ -47,7 +46,7 @@ export function createPowerUpSystem({
     railgunPips.innerHTML = '<span></span>'.repeat(RAILGUN_SHOTS);
     (powerUpBar.parentElement || document.body).append(railgunPips);
   }
-  let powerUpCheatActive = false;
+  let endless = false;
 
   // Shield state
   let shieldActive = false;
@@ -330,7 +329,7 @@ export function createPowerUpSystem({
       }
     }
 
-    if (powerUpCheatActive) {
+    if (endless) {
       // immediately refill the slot with a random power-up
       powerUps[index] = randomPowerUp();
     }
@@ -516,9 +515,9 @@ export function createPowerUpSystem({
     }
   }
 
-  function togglePowerUpCheat() {
-    powerUpCheatActive = !powerUpCheatActive;
-    if (powerUpCheatActive) {
+  function toggleEndless() {
+    endless = !endless;
+    if (endless) {
       // Fill all slots
       for (let i = 0; i < 4; i++) {
         if (powerUps[i] === null) {
@@ -526,11 +525,11 @@ export function createPowerUpSystem({
         }
       }
       updatePowerUpUI();
-      playGodModeOnSound();
-      showBanner('POWER-UP CHEAT ON!', 'cheat');
+      playGoldOnSound();
+      showBanner('ENDLESS POWER-UPS ON!', 'endless');
     } else {
-      playGodModeOffSound();
-      showBanner('POWER-UP CHEAT OFF!', 'cheat');
+      playGoldOffSound();
+      showBanner('ENDLESS POWER-UPS OFF!', 'endless');
     }
   }
 
@@ -552,7 +551,7 @@ export function createPowerUpSystem({
     timeFreezeTimer = 0;
     chainLightningPrimed = false;
     setRailgunShots(0);
-    powerUpCheatActive = false;
+    endless = false;
     shieldActive = false;
     shieldCharges = 0;
     shieldHitProgress = 0;
@@ -589,7 +588,7 @@ export function createPowerUpSystem({
     activatePowerUpSlot,
     update,
     clear,
-    togglePowerUpCheat,
+    toggleEndless,
     isTimeFrozen: () => timeFreezeTimer > 0,
     isChainLightningPrimed: () => chainLightningPrimed,
     clearChainLightningPrimed: clearChainLightning,
@@ -601,7 +600,7 @@ export function createPowerUpSystem({
       setRailgunShots(railgunShots - 1);
       return true;
     },
-    isPowerUpCheatActive: () => powerUpCheatActive,
+    isEndless: () => endless,
     isShieldActive: () => shieldActive,
     deactivateShield,
     blockLeak,
