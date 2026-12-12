@@ -189,6 +189,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
 | `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/beds.js` | The printers in Settings, with each one's bed and height limit, and custom beds, which have no height limit (tested alone in `tests/beds.test.mjs`) |
 | `js/history-store.js` | Which undo steps are kept with the autosave, and how they come back (tested alone in `tests/history-store.test.mjs`) |
 | `js/sweep-path.js` | Sweep: the Inspector's cards for it and what it asks of the kernel (tested alone in `tests/sweep-path.test.mjs`) |
 | `js/objects.js` | Hiding, locking and grouping objects, as changes to a document (tested alone in `tests/objects.test.mjs`) |

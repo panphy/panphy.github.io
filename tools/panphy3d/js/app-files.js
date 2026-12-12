@@ -1,26 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212e';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261212e';
-import * as G from './geom.js?v=20261212e';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212e';
-import * as O from './objects.js?v=20261212e';
-import * as U from './units.js?v=20261212e';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212e';
-import { cleanSweep } from './sweep-path.js?v=20261212e';
+import './app-chrome.js?v=20261212f';
+import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261212f';
+import * as G from './geom.js?v=20261212f';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212f';
+import * as O from './objects.js?v=20261212f';
+import * as U from './units.js?v=20261212f';
+import { cleanBed } from './beds.js?v=20261212f';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212f';
+import { cleanSweep } from './sweep-path.js?v=20261212f';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212e';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212e';
-import { refresh, setDoc } from './app-document.js?v=20261212e';
-import { withShown } from './app-values.js?v=20261212e';
-import { endLive } from './app-live.js?v=20261212e';
-import { setTool } from './app-tools.js?v=20261212e';
-import { clearRulers } from './app-ruler.js?v=20261212e';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212e';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212e';
-import { closeMenus } from './app-wiring.js?v=20261212e';
+} from './app-state.js?v=20261212f';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212f';
+import { refresh, setDoc } from './app-document.js?v=20261212f';
+import { withShown } from './app-values.js?v=20261212f';
+import { endLive } from './app-live.js?v=20261212f';
+import { setTool } from './app-tools.js?v=20261212f';
+import { clearRulers } from './app-ruler.js?v=20261212f';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212f';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212f';
+import { closeMenus } from './app-wiring.js?v=20261212f';
 
 // ---------- Files ----------
 
@@ -161,7 +162,6 @@ const isAxisPlane = (plane) => Math.abs(plane.o[2]) < 1e-6 && Math.hypot(plane.x
 // Checks a saved model before any of it is used: files can come from anywhere.
 function cleanModel(data) {
   if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > 500) throw new Error('BAD_FILE');
-  const size = (value) => (isNumber(value) ? Math.max(20, Math.min(1000, value)) : 180);
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
     let prim = null;
@@ -224,7 +224,7 @@ function cleanModel(data) {
     return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
-  return { name, bed: { w: size(data.bed && data.bed.w), d: size(data.bed && data.bed.d) }, snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
+  return { name, bed: cleanBed(data.bed), snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
 }
 
 export async function loadModel(data, record, fallbackName = MODEL_NAME) {
