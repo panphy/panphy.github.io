@@ -153,8 +153,8 @@ test('with Shift a knob keeps a rectangle square and makes an ellipse a circle',
   assert.deepEqual(G.knobChange(oval, 'e1', [0, 12], { even: true }).patch, { r: 12, ry: undefined });
   assert.deepEqual(G.knobChange(oval, 'e0', [25, 0], { even: true }).patch, { r: 25, ry: undefined });
   assert.deepEqual(G.knobChange(oval, 'e1', [0, 12]).patch, { ry: 12 });
-  // Beside the Revolve axis the shapes keep to their own rules.
-  assert.deepEqual(G.knobChange(oval, 'e1', [0, 12], { even: true, beside: true }).patch, { ry: 12 });
+  // Beside the Revolve axis too, where the circle is lifted to stand on the bed.
+  assert.deepEqual(G.knobChange(oval, 'e1', [0, 12], { even: true, beside: true }).patch, { cy: 12, r: 12, ry: undefined });
 });
 
 // A hook: three sides of a rectangle.
