@@ -71,6 +71,10 @@ Entry point: `tools/panphy3d.html`.
   each corner of the one with more goes to a corner or a point along a side of the other (`paired`).
   Smooth sides (`smooth` on the loft, Flat or Smooth in its panel and the Inspector) are one face: each outline,
   curved sides sampled, is one curve of straight pieces between the paired points (`smoothPair`, `linkedCurve`).
+  A corner paired with a point along a side would leave a crease all the way up, so it is rounded off over
+  the first quarter of the height (`roundedSections`), and the side is a B-spline face through those sections
+  (`sideSurface`) closed by ends made from its own edges (`closed`). The curves' parameters are spaced by
+  length (`knotsAlong`): evenly spaced ones beside very uneven pieces leave OpenCascade unable to mesh an end.
   One drawing selected alone is lofted from the drawing on its flat surface that it overlaps most
   (`stackedPair`; `drawingUnder` and `overlapShare` in `js/geom.js`, by points on a grid over its box,
   the smaller drawing on a tie), so a top drawn over a bottom takes one tap; the swap button selects

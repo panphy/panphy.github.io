@@ -255,6 +255,11 @@ kernelTest('smooth sides are one face, keeping both outlines', async () => {
     assert.equal(made.faceGroups.length / 2, 3);
     assert.deepEqual([made.bbox[2], made.bbox[5]].map((v) => Math.round(v * 1e6) / 1e6), [0, 20]);
   }
+  // A corner with no corner to meet is rounded off a quarter of the way up: the solid holds a
+  // little less than the straight sides would, and its mesh stays light.
+  const rounded = await smooth(rect(0, 0, 20, 28), tri);
+  assert.ok(rounded.volume < 5914 && rounded.volume > 5700, `${rounded.volume}`);
+  assert.ok(rounded.indices.length / 3 < 30000, `${rounded.indices.length / 3} triangles`);
   // A rectangle to a rectangle is the same frustum either way.
   close((await smooth(rect(0, 0, 20, 20), rect(0, 0, 10, 10))).volume, (20 / 3) * (400 + 100 + 200));
   // Smooth with walls: the hole has one side too.

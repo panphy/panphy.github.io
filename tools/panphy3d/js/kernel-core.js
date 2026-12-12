@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212d';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212d';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212d';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212e';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212e';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212e';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1121,9 +1121,10 @@ export function createKernel(r, { font } = {}) {
   }
 
   // Smooth sides: each outline becomes one curve of straight pieces between matched points (paired),
-  // curved sides followed closely, so the sides are one face. A corner of one outline that meets no
-  // corner of the other leaves a crease that fades out as the side rises.
-  function linkedCurve(points) {
+  // curved sides followed closely, so the sides are one face (a corner of one outline that meets no
+  // corner of the other is rounded off: roundedSections). at: the curve's parameter
+  // at each point and back at the first, knotsAlong(rows) for curves made to match.
+  function linkedCurve(points, at = knotsAlong([points])) {
     const oc = r.getOC();
     const n = points.length;
     const poles = new oc.NCollection_Array1_gp_Pnt(1, n + 1);
@@ -1134,7 +1135,7 @@ export function createKernel(r, { font } = {}) {
       const pnt = new oc.gp_Pnt(x, y, z);
       poles.SetValue(i + 1, pnt);
       pnt.delete();
-      knots.SetValue(i + 1, i);
+      knots.SetValue(i + 1, at[i]);
       mults.SetValue(i + 1, i === 0 || i === n ? 2 : 1);
     }
     const curve = new oc.Geom_BSplineCurve(poles, knots, mults, 1, false);
@@ -1145,10 +1146,164 @@ export function createKernel(r, { font } = {}) {
       for (const temp of [maker, poles, knots, mults]) temp.delete();
     }
   }
+  // Parameters spaced by the rows' mean distance from point to point: evenly spaced ones, where
+  // short steps sit beside long ones, can leave OpenCascade unable to mesh a face they bound.
+  function knotsAlong(rows) {
+    const n = rows[0].length;
+    const steps = Array.from({ length: n }, (_, i) => rows.reduce((sum, row) => sum + dist(row[i], row[(i + 1) % n]), 0) / rows.length);
+    const least = 1e-6 * steps.reduce((sum, step) => sum + step, 0);
+    const at = [0];
+    for (const step of steps) at.push(at[at.length - 1] + Math.max(step, least));
+    return at;
+  }
   function smoothPair(from, to, flat) {
     const [low, high] = [cornersRound(from, flat, 96), cornersRound(to, flat, 96)];
-    if (low.length < 3 || high.length < 3) return [from, to];
-    return paired(low, high, flat).map(linkedCurve);
+    if (low.length < 3 || high.length < 3) return null;
+    return paired(low, high, flat);
+  }
+  // A corner of one outline whose partner on the other lies along a side (a lone corner) would
+  // leave a crease all the way up, fading only as the side reaches the other outline. Instead the
+  // corner is rounded off as the side rises: points are added along its two sides near it, and
+  // in each section between the outlines those points move toward a curve that meets both sides
+  // at a tangent, fully by a quarter of the way up. The section's own points are the two outlines
+  // mixed by height. Null where no corner is lone.
+  const LONE_TURN = (5 * Math.PI) / 180; // a corner turns more than this; a point along a side, next to nothing
+  const ROUNDED_BY = 0.25; // of the way up from the lone corner's outline
+  const ROUND_POINTS = 12; // added along each side of a lone corner
+  function roundedSections(low, high, flat) {
+    const n = low.length;
+    const turnAt = (pts, i) => {
+      const [a, b, c] = [flat(pts[(i + n - 1) % n]), flat(pts[i]), flat(pts[(i + 1) % n])];
+      const t = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+      return Math.abs(Math.atan2(Math.sin(t), Math.cos(t)));
+    };
+    const lone = low.map((_, i) => {
+      const [tl, th] = [turnAt(low, i), turnAt(high, i)];
+      if (tl > LONE_TURN && th < 1e-3) return 'low';
+      if (th > LONE_TURN && tl < 1e-3) return 'high';
+      return null;
+    });
+    if (!lone.some(Boolean)) return null;
+    // How far along each side the rounding reaches, from each end: a share of the shorter side
+    // at the corner, on the outline the corner is on.
+    const reach = lone.map((end, i) => {
+      if (!end) return 0;
+      const pts = end === 'low' ? low : high;
+      return 0.35 * Math.min(dist(pts[i], pts[(i + n - 1) % n]), dist(pts[i], pts[(i + 1) % n]));
+    });
+    const [L, H] = [[], []];
+    const corners = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (lone[i]) corners.push({ at: L.length, end: lone[i] });
+      L.push(low[i]);
+      H.push(high[i]);
+      const len = dist(...(lone[i] === 'high' || lone[j] === 'high' ? [high[i], high[j]] : [low[i], low[j]])) || 1;
+      const shares = [];
+      for (let k = 1; k <= ROUND_POINTS; k++) {
+        if (lone[i]) shares.push((reach[i] * k) / ROUND_POINTS / len);
+        if (lone[j]) shares.push(1 - (reach[j] * k) / ROUND_POINTS / len);
+      }
+      for (const t of shares.sort((x, y) => x - y)) {
+        L.push(add(low[i], mul(sub(low[j], low[i]), t)));
+        H.push(add(high[i], mul(sub(high[j], high[i]), t)));
+      }
+    }
+    const count = L.length;
+    return {
+      heights: Array.from({ length: 21 }, (_, k) => k / 20), // evenly spaced, five to the rounding
+      at(v) {
+        const pts = L.map((p, i) => add(p, mul(sub(H[i], p), v)));
+        for (const { at, end } of corners) {
+          const up = (end === 'low' ? v : 1 - v) / ROUNDED_BY;
+          const g = up >= 1 ? 1 : up * up * (3 - 2 * up);
+          if (!g) continue;
+          const m = ROUND_POINTS;
+          const [a, c, b] = [pts[(at - m + count) % count], pts[at], pts[(at + m) % count]];
+          const moved = [];
+          for (let k = -m; k <= m; k++) {
+            const t = (k + m) / (2 * m);
+            const curve = add(add(mul(a, (1 - t) * (1 - t)), mul(c, 2 * t * (1 - t))), mul(b, t * t));
+            const i = (at + k + count) % count;
+            moved.push([i, add(pts[i], mul(sub(curve, pts[i]), g))]);
+          }
+          for (const [i, p] of moved) pts[i] = p;
+        }
+        return pts;
+      }
+    };
+  }
+  // Smooth sides from one outline to another h along n, turned by twist degrees about the line up
+  // n through at (see loftJoin): one face, through the rounded sections where a corner is lone.
+  function smoothSides(from, to, { n, h, twist, at, flat }) {
+    const pair = smoothPair(from, to, flat);
+    if (!pair) return null;
+    const sections = roundedSections(...pair, flat);
+    if (!sections) return twist ? null : r.loft(pair.map((pts) => linkedCurve(pts, knotsAlong(pair))), { ruled: true });
+    const foot = sub(at, mul(n, h));
+    const turned = (p, v) => {
+      if (!twist) return p;
+      const a = (twist * v * Math.PI) / 180, d = sub(p, foot);
+      const along = mul(n, dot(n, d));
+      const across = sub(d, along);
+      return add(add(foot, along), add(mul(across, Math.cos(a)), mul(cross(n, across), Math.sin(a))));
+    };
+    // A twist needs sections close enough to follow the turn.
+    const heights = new Set(sections.heights);
+    const steps = Math.ceil(Math.abs(twist) / 10);
+    for (let k = 1; k < steps; k++) heights.add(k / steps);
+    const rows = [...heights].sort((x, y) => x - y).map((v) => sections.at(v).map((p) => turned(p, v)));
+    const knots = knotsAlong(rows);
+    return closed(sideSurface(rows, knots));
+  }
+  // A solid of a side face round an outline and flat ends on its two open edges, made from those
+  // edges so they need no matching.
+  function closed(side) {
+    const oc = r.getOC();
+    const face = oc.TopoDS.Face(side.wrapped);
+    const ends = side.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, face)).map((edge) => r.makeFace(r.assembleWire([edge])));
+    return r.makeSolid([side, ...ends]);
+  }
+  // One face through rows of points round an outline, bottom to top: straight from point to point
+  // along a row, as linkedCurve, so its first and last rows are those curves exactly; the rows
+  // between steer it as a B-spline's poles do, so it rises smoothly without wobbling between them.
+  function sideSurface(rows, at) {
+    const oc = r.getOC();
+    const [count, high] = [rows[0].length, rows.length];
+    const degree = Math.min(3, high - 1);
+    const poles = new oc.NCollection_Array2_gp_Pnt(1, count + 1, 1, high);
+    rows.forEach((pts, j) => {
+      for (let i = 0; i <= count; i++) {
+        const [x, y, z] = pts[i % count];
+        const pnt = new oc.gp_Pnt(x, y, z);
+        poles.SetValue(i + 1, j + 1, pnt);
+        pnt.delete();
+      }
+    });
+    const knotsOf = (list) => {
+      const array = new oc.NCollection_Array1_double(1, list.length);
+      list.forEach((v, i) => array.SetValue(i + 1, v));
+      return array;
+    };
+    const multsOf = (list) => {
+      const array = new oc.NCollection_Array1_int(1, list.length);
+      list.forEach((v, i) => array.SetValue(i + 1, v));
+      return array;
+    };
+    const spans = high - degree;
+    const temps = [poles,
+      knotsOf(at), knotsOf(Array.from({ length: spans + 1 }, (_, i) => i)),
+      multsOf(Array.from({ length: count + 1 }, (_, i) => (i === 0 || i === count ? 2 : 1))),
+      multsOf(Array.from({ length: spans + 1 }, (_, i) => (i === 0 || i === spans ? degree + 1 : 1)))];
+    try {
+      const surface = new oc.Geom_BSplineSurface(...temps, 1, degree, false, false);
+      const maker = new oc.BRepBuilderAPI_MakeFace(surface, 1e-6);
+      temps.push(maker);
+      if (!maker.IsDone()) throw new Error('FAILED');
+      return new r.Face(maker.Face());
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
   }
 
   // A loft's holes, cut from its solid: each lower hole joined to the upper one whose middle is
@@ -1171,21 +1326,30 @@ export function createKernel(r, { font } = {}) {
   // so its sides turn evenly as they rise. flat: as for matched.
   function loftJoin({ n, h, twist, at, flat, smooth = false }) {
     // Two smooth outlines already make one side; otherwise smooth sides join one curve to another.
-    const ends = (from, to) => (smooth && !(smoothOutline(from) && smoothOutline(to)) ? smoothPair(from, to, flat) : matched(from, to, flat));
-    if (!twist) {
-      return (from, to) => {
-        if (smooth) return r.loft(ends(from, to), { ruled: true });
-        const sides = cornersOf(from).length !== cornersOf(to).length && straightPair(from, to, flat);
-        if (sides && sides.every((pts) => convex(pts, flat))) {
-          try {
-            return faceted(...sides, flat);
-          } catch {
-            // Joined corner to corner below instead.
-          }
+    const smoothly = (from, to) => smooth && !(smoothOutline(from) && smoothOutline(to));
+    const ends = (from, to) => {
+      const pair = smoothly(from, to) && smoothPair(from, to, flat);
+      return pair ? pair.map((pts) => linkedCurve(pts, knotsAlong(pair))) : matched(from, to, flat);
+    };
+    const twisting = twist ? pipeJoin({ n, h, twist, at, ends }) : null;
+    return (from, to) => {
+      const sides = smoothly(from, to) && smoothSides(from, to, { n, h, twist, at, flat });
+      if (sides) return sides;
+      if (twisting) return twisting(from, to);
+      if (smooth) return r.loft(ends(from, to), { ruled: true });
+      const flatSides = cornersOf(from).length !== cornersOf(to).length && straightPair(from, to, flat);
+      if (flatSides && flatSides.every((pts) => convex(pts, flat))) {
+        try {
+          return faceted(...flatSides, flat);
+        } catch {
+          // Joined corner to corner below instead.
         }
-        return r.loft(matched(from, to, flat), { ruled: true });
-      };
-    }
+      }
+      return r.loft(matched(from, to, flat), { ruled: true });
+    };
+  }
+  // A twisted loft: a pipe along the line up n through at, the two outlines (ends) as its ends.
+  function pipeJoin({ n, h, twist, at, ends }) {
     const oc = r.getOC();
     const foot = sub(at, mul(n, h));
     return (from, to) => {
