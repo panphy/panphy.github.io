@@ -108,7 +108,7 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
 
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8ebef, metalness: 1, roughness: .13 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9bec6, metalness: .95, roughness: .34 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x20252c, metalness: .45, roughness: .58, bumpMap: hammer, bumpScale: 1.4 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x20252c, metalness: .45, roughness: .58 });
   const aluminum = new THREE.MeshStandardMaterial({ color: 0x8e959e, metalness: .9, roughness: .46, bumpMap: hammer, bumpScale: .25 });
   const anodized = new THREE.MeshStandardMaterial({ color: 0x15171c, metalness: .72, roughness: .36 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x08090b, metalness: 0, roughness: .86 });
@@ -123,13 +123,12 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
   };
   const alongZ = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
 
-  /* Cast-iron base with rubber feet and a landing pad whose top is the zero-height floor. */
-  const baseTop = floorY - .012;
+  /* Smooth enameled base on rubber feet; its top is the zero-height floor. */
+  const baseTop = floorY;
   add(new RoundedBoxGeometry(2, .09, .92, 5, .036), iron, -.12, baseTop - .045);
   [[-1.02, .36], [.78, .36], [-1.02, -.36], [.78, -.36]].forEach(([x, z]) => {
     add(new THREE.CylinderGeometry(.06, .07, .035, 20), rubber, x, baseTop - .105, z);
   });
-  add(new THREE.CylinderGeometry(.235, .25, .012, 56), rubber, 0, floorY - .006);
 
   /* Chrome rod, hex collar and domed cap. */
   const rodX = -.86;
