@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212u';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212u';
-import { readThreeMf } from './files.js?v=20261212u';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212u';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212v';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212v';
+import { readThreeMf } from './files.js?v=20261212v';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212v';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -712,10 +712,12 @@ export function createKernel(r, { font } = {}) {
   }
 
   function drawing(profile) {
-    if (profile.kind === 'rect') return r.drawRectangle(profile.w, profile.h).translate(profile.cx, profile.cy);
+    // A rectangle or an ellipse that has been turned has an angle.
+    const set = (flat) => (profile.angle ? flat.rotate(profile.angle, [0, 0]) : flat).translate(profile.cx, profile.cy);
+    if (profile.kind === 'rect') return set(r.drawRectangle(profile.w, profile.h));
     if (profile.kind === 'circle') {
       const round = !profile.ry || Math.abs(profile.ry - profile.r) < TIGHT;
-      return (round ? r.drawSingleCircle(profile.r) : r.drawEllipse(profile.r, profile.ry)).translate(profile.cx, profile.cy);
+      return set(round ? r.drawSingleCircle(profile.r) : r.drawEllipse(profile.r, profile.ry));
     }
     const { pts, bulges = [] } = profile;
     const pen = r.draw(pts[0]);

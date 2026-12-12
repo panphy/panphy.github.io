@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
-import { faceToFace, isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
+import { box2d, faceToFace, isRodEnd, outline2d, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -131,6 +131,21 @@ kernelTest('combined drawings take walls, curves and other combined drawings', a
   const cut = combo('subtract', { kind: 'poly', pts: [[0, 0], [20, 0], [20, 10], [0, 10]], bulges: [0, 3, 0, 0] }, free);
   const profile = combo('merge', cut, { profile: circle(0, 0, 6), wall: { t: 1, out: false } });
   assert.ok((await run('extrude', { profile, plane: FLAT, dist: 3 })).volume > 0);
+});
+
+kernelTest('a turned rectangle or ellipse is the shape shown, alone, combined and beside the axis', async () => {
+  const size = ({ bbox }) => [bbox[3] - bbox[0], bbox[4] - bbox[1]];
+  const near = (got, want, by = 0.02) => got.forEach((value, i) => assert.ok(Math.abs(value - want[i]) <= by, `${got} is not ${want}`));
+  for (const profile of [{ ...rect(5, 3, 30, 10), angle: 30 }, { ...circle(5, 3, 15, 6), angle: -50 }, { ...circle(5, 3, 6, 15), angle: 20 }]) {
+    const box = box2d(outline2d(profile));
+    const solid = await run('extrude', { profile, plane: FLAT, dist: 4 });
+    near(size(solid), [box[2] - box[0], box[3] - box[1]], 0.1);
+    close(solid.volume, (profile.kind === 'rect' ? 300 : Math.PI * 90) * 4, 0.01);
+  }
+  const slot = { ...rect(0, 0, 20, 4), angle: 45 };
+  close((await run('extrude', { profile: combo('subtract', rect(0, 0, 40, 40), slot), plane: FLAT, dist: 2 })).volume, (1600 - 80) * 2);
+  // A square ring on its corner: its area times the way round its middle.
+  close((await spin({ profile: { ...rect(30, 20, 10, 10), angle: 45 } })).volume, 100 * 2 * Math.PI * 30, 0.01);
 });
 
 kernelTest('a combined drawing on a face cuts into its object', async () => {

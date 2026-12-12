@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261212u';
+import './app-draw.js?v=20261212v';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
+import { axisParam } from './handles.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261212u';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261212v';
 import {
-  activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
-} from './app-knobs.js?v=20261212u';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261212u';
-import { cornerGesture } from './app-sizes.js?v=20261212u';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261212u';
-import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261212u';
-import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261212u';
+  activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
+} from './app-knobs.js?v=20261212v';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261212v';
+import { cornerGesture } from './app-sizes.js?v=20261212v';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261212v';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261212v';
+import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261212v';
 import {
   HOLD_MS, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261212u';
+} from './app-draw.js?v=20261212v';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261212u';
+} from './app-ruler.js?v=20261212v';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261212u';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261212u';
+} from './app-panels.js?v=20261212v';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261212v';
 
 // ---------- Pointer gestures ----------
 
@@ -274,14 +274,21 @@ function turnStep(raw, coarse) {
   return Math.abs(raw - key) <= TURN_CATCH ? key : G.snapTo(raw, coarse ? 5 : 1);
 }
 
-function rotateGesture(handle, start) {
-  const ids = selectedIds().slice();
+// base: the angle what is turned has already, which then shows and catches as a whole. show(angle,
+// whole), done(angle) and cancel() say what the turn does. flat(pos): the direction of the pointer
+// from the middle on the plane of a drawing, which then follows the pointer however the view is
+// tilted; without it, or where it is null, the direction on the screen is what counts.
+const EDGE_ON = 0.2; // a plane seen this near its edge (the sine of the angle) is turned by the screen
+function turnGesture(handle, start, { base = 0, flat = null, show: preview, done, cancel }) {
   const center = handle.origin.clone();
   const axis = handle.dir;
   const middle = view.toScreen(center);
   // A turn about an axis pointing at the viewer looks counterclockwise on screen.
-  const facing = new THREE.Vector3().subVectors(view.camera.position, center).dot(axis) >= 0 ? 1 : -1;
-  let previous = Math.atan2(middle.y - start.y, start.x - middle.x);
+  const toEye = new THREE.Vector3().subVectors(view.camera.position, center).normalize().dot(axis);
+  const onPlane = flat && Math.abs(toEye) > EDGE_ON && flat(start) != null;
+  const facing = onPlane || toEye >= 0 ? 1 : -1;
+  const wayTo = (pos) => (onPlane ? flat(pos) : Math.atan2(middle.y - pos.y, pos.x - middle.x));
+  let previous = wayTo(start);
   let swept = 0;
   let angle = 0;
   let coarse = false;
@@ -291,14 +298,18 @@ function rotateGesture(handle, start) {
     setLabel(null);
   };
   const show = () => {
-    angle = turnStep((swept * facing * 180) / Math.PI, coarse);
-    showPreview(ids, turnAbout(center, axis, angle));
-    setLabel(`${G.fmt(angle)}°`);
+    angle = turnStep(base + (swept * facing * 180) / Math.PI, coarse) - base;
+    preview(angle);
+    setLabel(`${G.fmt(base ? G.tidyAngle(base + angle) : angle)}°`, flat && (() => {
+      const item = handles.items().find((it) => it.id === handle.id);
+      return item ? handles.tip(item) : null;
+    }));
   };
   return {
     type: 'handle',
     move(pos, event) {
-      const now = Math.atan2(middle.y - pos.y, pos.x - middle.x);
+      const now = wayTo(pos);
+      if (now == null) return;
       swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
       previous = now;
       coarse = Boolean(event && event.shiftKey);
@@ -311,13 +322,58 @@ function rotateGesture(handle, start) {
     },
     end() {
       stop();
-      transformBodies(ids, turnAbout(center, axis, angle));
+      done(angle);
     },
     cancel() {
       stop();
-      endPreview();
+      cancel();
     }
   };
+}
+
+function rotateGesture(handle, start) {
+  if (handle.id === 'd-turn') return turnDrawingsGesture(handle, start);
+  const ids = selectedIds().slice();
+  const matrix = (angle) => turnAbout(handle.origin, handle.dir, angle);
+  return turnGesture(handle, start, {
+    show: (angle) => showPreview(ids, matrix(angle)),
+    done: (angle) => transformBodies(ids, matrix(angle)),
+    cancel: endPreview
+  });
+}
+
+// The selected drawings, or the shape in focus within a combined one, turned in their own plane.
+function turnDrawingsGesture(handle, start) {
+  const target = turnTarget();
+  if (!target) return idleGesture();
+  const { list, part } = target;
+  const f = part != null ? list[0].profile.parts[part].profile : list.length === 1 ? list[0].profile : null;
+  const stop = () => {
+    setKnobDraft(null);
+    view.setDraft(null);
+  };
+  return turnGesture(handle, start, {
+    base: f && G.keepsAngle(f) ? f.angle || 0 : 0,
+    flat(pos) {
+      const at = planeRaw(list[0].plane, pos);
+      return at && Math.atan2(at[1] - target.about[1], at[0] - target.about[0]);
+    },
+    show(angle) {
+      const turned = turnedDrawings(target, angle);
+      // The kernel works a combined drawing out again when it is let go: the shape is drawn over it.
+      if (part != null) view.setDraft({ plane: turned[0].plane, profile: turned[0].profile.parts[part].profile });
+      else view.setSketches(shownSketches().map((k) => turned.find((one) => one.id === k.id) || k), turned.map((k) => k.id));
+    },
+    done(angle) {
+      stop();
+      if (angle) turnDrawings(angle);
+      else refresh();
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  });
 }
 
 // The orange arrow: pull a face or a drawing, or round the selected edges.

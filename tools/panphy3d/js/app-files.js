@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212u';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212u';
-import * as O from './objects.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
-import { cleanBed } from './beds.js?v=20261212u';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212u';
-import { cleanSweep } from './sweep-path.js?v=20261212u';
+import './app-chrome.js?v=20261212v';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212v';
+import * as O from './objects.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
+import { cleanBed } from './beds.js?v=20261212v';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212v';
+import { cleanSweep } from './sweep-path.js?v=20261212v';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212u';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212u';
-import { refresh, setDoc } from './app-document.js?v=20261212u';
-import { withShown } from './app-values.js?v=20261212u';
-import { endLive } from './app-live.js?v=20261212u';
-import { setTool } from './app-tools.js?v=20261212u';
-import { clearRulers } from './app-ruler.js?v=20261212u';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212u';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212u';
-import { closeMenus } from './app-wiring.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212v';
+import { refresh, setDoc } from './app-document.js?v=20261212v';
+import { withShown } from './app-values.js?v=20261212v';
+import { endLive } from './app-live.js?v=20261212v';
+import { setTool } from './app-tools.js?v=20261212v';
+import { clearRulers } from './app-ruler.js?v=20261212v';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212v';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212v';
+import { closeMenus } from './app-wiring.js?v=20261212v';
 
 // ---------- Files ----------
 
@@ -122,10 +122,11 @@ function cleanProfile(f, depth = 0) {
     });
     return parts.every(Boolean) ? { kind: 'combo', op: f.op, parts } : null;
   }
-  if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0 ? { kind: 'rect', cx: f.cx, cy: f.cy, w: f.w, h: f.h } : null;
+  const angle = isNumber(f.angle) && G.tidyAngle(f.angle) ? { angle: G.tidyAngle(f.angle) } : {}; // of a rectangle or an ellipse that has been turned
+  if (f.kind === 'rect') return [f.cx, f.cy, f.w, f.h].every(isNumber) && f.w > 0 && f.h > 0 ? { kind: 'rect', cx: f.cx, cy: f.cy, w: f.w, h: f.h, ...angle } : null;
   if (f.kind === 'circle') {
     if (![f.cx, f.cy, f.r].every(isNumber) || f.r <= 0) return null;
-    return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r, ...(isNumber(f.ry) && f.ry > 0 ? { ry: f.ry } : {}) };
+    return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r, ...(isNumber(f.ry) && f.ry > 0 ? { ry: f.ry, ...angle } : {}) };
   }
   if (f.kind === 'poly') {
     const bent = Array.isArray(f.bulges) && f.bulges.length === (f.pts || []).length && f.bulges.every(isNumber) && f.bulges.some(Boolean);

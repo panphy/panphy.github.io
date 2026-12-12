@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212u';
+import * as U from './units.js?v=20261212v';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -176,6 +176,17 @@ function loopPoints([start, ...sides]) {
   return out;
 }
 
+// Points turned counterclockwise about (0, 0) by an angle in degrees. A quarter turn is exact, so
+// what was on the grid stays on it.
+function spin([u, v], degrees) {
+  const quarter = degrees / 90;
+  const [c, s] = Number.isInteger(quarter) ? [[1, 0], [0, 1], [-1, 0], [0, -1]][((quarter % 4) + 4) % 4] : [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return [u * c - v * s + 0, u * s + v * c + 0];
+}
+// Points measured from the middle of a rectangle, a circle or an ellipse, and along its own sides,
+// in the plane's coordinates. A rectangle and an ellipse have an angle where they have been turned.
+const leaning = (f, pts) => pts.map((p) => { const [u, v] = f.angle ? spin(p, f.angle) : p; return [f.cx + u, f.cy + v]; });
+
 // The points of a profile's outline. A circle becomes a many-sided polygon and arcs become short
 // sides; a path is left open, and so is a line that is not closed. Text, imported shapes and
 // combined drawings have areas instead: see partsOf.
@@ -188,13 +199,13 @@ export function outline2d(profile) {
   if (profile.kind === 'rect') {
     const hw = profile.w / 2;
     const hh = profile.h / 2;
-    return [[profile.cx - hw, profile.cy - hh], [profile.cx + hw, profile.cy - hh], [profile.cx + hw, profile.cy + hh], [profile.cx - hw, profile.cy + hh]];
+    return leaning(profile, [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]);
   }
   if (profile.kind === 'circle') {
     const points = [];
     const ry = profile.ry || profile.r;
-    for (let i = 0; i < 72; i++) points.push([profile.cx + profile.r * Math.cos((i / 72) * 2 * Math.PI), profile.cy + ry * Math.sin((i / 72) * 2 * Math.PI)]);
-    return points;
+    for (let i = 0; i < 72; i++) points.push([profile.r * Math.cos((i / 72) * 2 * Math.PI), ry * Math.sin((i / 72) * 2 * Math.PI)]);
+    return leaning(profile, points);
   }
   if (['text', 'shape', 'combo'].includes(profile.kind)) return [];
   const { pts } = profile;
@@ -335,6 +346,77 @@ export function movedProfile(f, [du, dv], k = 1) {
   return { ...f, cx: f.cx * k + du, cy: f.cy * k + dv };
 }
 
+// An angle as it is kept and shown: over -180°, up to 180°.
+export const tidyAngle = (degrees) => {
+  const angle = Math.round((((degrees % 360) + 540) % 360 - 180) * 1e6) / 1e6 + 0;
+  return angle === -180 ? 180 : angle;
+};
+// Whether a profile keeps the angle it has been turned by. The rest are made of points, which turn;
+// a plain circle looks the same however it is turned.
+export const keepsAngle = (f) => f.kind === 'rect' || f.kind === 'text' || (f.kind === 'circle' && Boolean(f.ry));
+
+// A profile turned counterclockwise by an angle in degrees about a point.
+export function turnedProfile(f, degrees, [au, av]) {
+  const at = ([u, v]) => { const [x, y] = spin([u - au, v - av], degrees); return [au + x, av + y]; };
+  if (f.kind === 'shape') {
+    const loop = (sides) => sides.map((s) => (s.length === 2 ? at(s) : [...at(s), ...at(s.slice(2)), ...at(s.slice(4))]));
+    return { ...f, parts: f.parts.map((part) => ({ outer: loop(part.outer), holes: part.holes.map(loop) })) };
+  }
+  if (f.kind === 'combo') return { ...f, parts: f.parts.map((part) => ({ ...part, profile: turnedProfile(part.profile, degrees, [au, av]) })) };
+  if (f.pts) return { ...f, pts: f.pts.map(at) };
+  const [cx, cy] = at([f.cx, f.cy]);
+  if (!keepsAngle(f)) return { ...f, cx, cy };
+  const angle = tidyAngle((f.angle || 0) + degrees);
+  return { ...f, cx, cy, angle: angle || (f.kind === 'text' ? 0 : undefined) };
+}
+
+// The point a drawing turns about: a middle that turning does not move, as the middle of the box
+// round it would. So turning a drawing one way and back leaves it where it was.
+export function turnCenter(sketch) {
+  const { profile } = sketch;
+  if (profile.cx != null) return [profile.cx, profile.cy];
+  let [area, u, v] = [0, 0, 0];
+  const add = (loop, sign) => {
+    if (loop.length < 3) return;
+    const own = Math.abs(polygonArea(loop)) * sign;
+    const [cu, cv] = profileCenter({ kind: 'poly', pts: loop });
+    area += own;
+    u += own * cu;
+    v += own * cv;
+  };
+  for (const part of partsOf(sketch)) {
+    add(part.outer, 1);
+    for (const hole of part.holes) add(hole, -1);
+  }
+  if (area > 1e-9) return [u / area, v / area];
+  // A line bounds no area: the middle of its length.
+  const pts = outline2d(profile);
+  let length = 0;
+  for (let i = 0; i + 1 < pts.length + (profile.closed ? 1 : 0); i++) {
+    const [a, b] = [pts[i], pts[(i + 1) % pts.length]];
+    const own = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    length += own;
+    u += (own * (a[0] + b[0])) / 2;
+    v += (own * (a[1] + b[1])) / 2;
+  }
+  return length > 1e-9 ? [u / length, v / length] : sketchCenter(sketch);
+}
+
+// A drawing turned about a point in its plane, with what it looks like.
+export function turnedSketch(sketch, degrees, about) {
+  const at = ([u, v]) => { const [x, y] = spin([u - about[0], v - about[1]], degrees); return [about[0] + x, about[1] + y]; };
+  return { ...sketch, profile: turnedProfile(sketch.profile, degrees, about),
+    ...(sketch.shown ? { shown: sketch.shown.map((part) => ({ outer: part.outer.map(at), holes: part.holes.map((hole) => hole.map(at)) })) } : {}) };
+}
+
+// How far what was beside the Revolve axis has to move to be clear of the axis and the bed again,
+// given its points before and after a change. What lay across either already is left as it is.
+export function clearOfAxis(before, after) {
+  if (!before.length || !after.length) return [0, 0];
+  const [from, to] = [box2d(before), box2d(after)];
+  return [0, 1].map((c) => (from[c] > -1e-6 && to[c] < -1e-9 ? -to[c] : 0));
+}
+
 // A profile reflected in its plane: (u, v) goes to (su u + tu, sv v + tv), where one of su and sv
 // is -1 and the other 1. Outlines are turned back round to run the same way as before, arcs bulge
 // to their mirrored side, and lettering lies along its mirrored line but still reads the right way.
@@ -355,6 +437,7 @@ export function mirroredProfile(f, su, sv, [tu, tv]) {
   }
   const [cx, cy] = at([f.cx, f.cy]);
   if (f.kind === 'text') return { ...f, cx, cy, angle: -(f.angle || 0) + 0 };
+  if (f.angle) return { ...f, cx, cy, angle: -f.angle };
   return { ...f, cx, cy };
 }
 
@@ -405,7 +488,7 @@ export function profileKnobs(f, box = null) {
   }
   if (f.kind === 'circle') {
     const ry = f.ry || f.r;
-    return [[f.r, 0], [0, ry], [-f.r, 0], [0, -ry]].map(([du, dv], i) => ({ id: `e${i}`, at: [f.cx + du, f.cy + dv] }));
+    return leaning(f, [[f.r, 0], [0, ry], [-f.r, 0], [0, -ry]]).map((at, i) => ({ id: `e${i}`, at }));
   }
   if (cornered(f)) {
     const n = f.pts.length;
@@ -420,6 +503,31 @@ export function profileKnobs(f, box = null) {
   }
   if (!box) return [];
   return boxCorners(box).map((at, i) => ({ id: `z${i}`, at }));
+}
+
+// The same for a rectangle or an ellipse that has been turned: worked out along its own sides, and
+// turned back. Its sizes go in Snap steps, as its sides are off the grid.
+function turnedKnobChange(f, id, to, { step, beside, even }) {
+  const own = spin([to[0] - f.cx, to[1] - f.cy], -f.angle);
+  if (f.kind === 'circle') {
+    const change = knobChange({ ...f, cx: 0, cy: 0, angle: undefined }, id, own, { step, even });
+    if (!change || !even) return change && { patch: change.patch };
+    // A circle has no angle.
+    const round = { cx: f.cx, cy: f.cy, r: change.patch.r };
+    const { cy, r } = beside ? axisShape({ kind: 'circle', ...round }) : round;
+    return { patch: { ...(cy === f.cy ? {} : { cy }), r, ry: undefined, angle: undefined } };
+  }
+  const i = Number(id.slice(1));
+  const moved = id[0] === 's' ? [i] : [[0, 3], [0, 1], [2, 1], [2, 3]][i];
+  // Measured from the sides that stay, so that its width and height are what snaps.
+  const still = [moved.includes(1) ? -f.w / 2 : moved.includes(3) ? f.w / 2 : 0, moved.includes(2) ? -f.h / 2 : moved.includes(0) ? f.h / 2 : 0];
+  const change = knobChange({ kind: 'rect', cx: -still[0], cy: -still[1], w: f.w, h: f.h }, id, [own[0] - still[0], own[1] - still[1]], { step, even });
+  if (!change) return null;
+  const { cx, cy, w, h } = change.patch;
+  const next = { ...f, w, h };
+  [[next.cx, next.cy]] = leaning(f, [[cx + still[0], cy + still[1]]]);
+  const clear = beside ? clearOfAxis(outline2d(f), outline2d(next)) : [0, 0];
+  return { patch: { cx: next.cx + clear[0], cy: next.cy + clear[1], w, h } };
 }
 
 // A polygon's corners made regular: as many of them, evenly round the middle the polygon has, going
@@ -449,6 +557,7 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null, ev
   const low = beside ? 0 : -Infinity;
   const snapped = [Math.max(low, snapTo(to[0], step)), Math.max(low, snapTo(to[1], step))];
   const least = Math.max(0.1, step); // nothing is dragged smaller than a Snap step
+  if (f.angle && (f.kind === 'rect' || f.ry)) return turnedKnobChange(f, id, to, { step, beside, even });
   if (f.kind === 'rect') {
     // Its sides: bottom, right, top and left. A corner moves the two sides that meet at it.
     const sides = [f.cy - f.h / 2, f.cx + f.w / 2, f.cy + f.h / 2, f.cx - f.w / 2];

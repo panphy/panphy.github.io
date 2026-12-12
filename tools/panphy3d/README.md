@@ -141,6 +141,11 @@ Entry point: `tools/panphy3d.html`.
   evenly round the middle it has, with the dragged corner under the pointer and its sides straight (`regularPoints`).
   All of this holds beside the Revolve axis too, where a square dragged by a corner stops at the axis and the bed, and
   any other shape that would cross them is moved clear or, for a circle, made no wider than the axis lets it be.
+- **Drawings turn in their own plane**, by a curved arrow (`turnHandle` in `js/app-knobs.js`) and the Turn panel. A
+  rectangle, an ellipse and text keep an `angle`, so their sizes can still be typed and their knobs work along their own
+  sides (`turnedKnobChange` in `js/geom.js`); every other drawing has its points turned. They turn about `turnCenter`, a
+  middle that turning does not move, so there and back leaves a drawing where it was. Several on one surface turn together
+  (`turnTarget`), and beside the Revolve axis they are moved clear of the axis and the bed (`clearOfAxis`).
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

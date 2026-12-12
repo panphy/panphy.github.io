@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -363,4 +363,67 @@ test('beside the Revolve axis Shift makes regular shapes that stay clear of the 
   assert.deepEqual(knobChange(circle(20, 5, 10, 5), 'e0', [32, 5], beside).patch, { cy: 12, r: 12, ry: undefined });
   assert.deepEqual(knobChange(circle(20, 30, 10, 5), 'e0', [45, 30], beside).patch, { r: 20, ry: undefined });
   assert.deepEqual(knobChange(circle(0, 30, 10, 5), 'e0', [25, 30], beside).patch, { r: 25, ry: undefined });
+});
+
+const near = (a, b, tol = 1e-9) => a.forEach((p, i) => [0, 1].forEach((c) => close(p[c], b[i][c], tol)));
+
+test('a drawing turns in its plane, and a rectangle, an ellipse and text keep the angle', () => {
+  assert.deepEqual([0, 90, 180, -180, 270, 360, 450, -90.5].map(tidyAngle), [0, 90, 180, 180, -90, 0, 90, -90.5]);
+  const plate = rect(10, 0, 20, 10);
+  assert.deepEqual(turnedProfile(plate, 90, [0, 0]), { kind: 'rect', cx: 0, cy: 10, w: 20, h: 10, angle: 90 });
+  near(outline2d(turnedProfile(plate, 90, [0, 0])), [[5, 0], [5, 20], [-5, 20], [-5, 0]]);
+  // All the way round, it is as it was.
+  assert.equal(turnedProfile(turnedProfile(plate, 200, [10, 0]), 160, [10, 0]).angle, undefined);
+  near(outline2d(turnedProfile(circle(0, 0, 10, 4), 90, [0, 0])).slice(0, 1), [[0, 10]]);
+  assert.deepEqual(turnedProfile(circle(10, 0, 3), 90, [0, 0]), { kind: 'circle', cx: 0, cy: 10, r: 3 });
+  assert.equal(turnedProfile({ kind: 'text', text: 'A', size: 10, cx: 0, cy: 0, angle: 20 }, -20, [0, 0]).angle, 0);
+  // Points turn, and the arcs between them stay as they are.
+  assert.deepEqual(turnedProfile({ kind: 'poly', pts: [[0, 0], [10, 0], [0, 5]], bulges: [2, 0, 0] }, 90, [0, 0]), { kind: 'poly', pts: [[0, 0], [0, 10], [-5, 0]], bulges: [2, 0, 0] });
+  assert.equal(mirroredProfile({ ...plate, angle: 30 }, -1, 1, [0, 0]).angle, -30);
+});
+
+test('turning a drawing there and back leaves it where it was', () => {
+  const bent = { kind: 'poly', pts: [[0, 0], [30, 0], [30, 8], [0, 20]], bulges: [4, 0, 0, 0] };
+  const open = { kind: 'line', pts: [[0, 0], [20, 0], [20, 5]] };
+  for (const profile of [bent, open]) {
+    const sketch = { profile };
+    const turned = turnedSketch(sketch, 37, turnCenter(sketch));
+    near([turnCenter(turned)], [turnCenter(sketch)]);
+    near(turnedSketch(turned, -37, turnCenter(turned)).profile.pts, profile.pts);
+  }
+  // A combined drawing is measured by what it looks like, its holes left out.
+  const shown = [{ outer: [[0, 0], [20, 0], [20, 20], [0, 20]], holes: [[[12, 5], [18, 5], [18, 15], [12, 15]]] }];
+  const both = { profile: combo('subtract', rect(10, 10, 20, 20), rect(15, 10, 6, 10)), shown };
+  const about = turnCenter(both);
+  assert.ok(about[0] < 10);
+  const turned = turnedSketch(both, 90, about);
+  near([turnCenter(turned)], [about]);
+  assert.deepEqual(turned.profile.parts.map((part) => part.profile.angle), [90, 90]);
+});
+
+test('the knobs of a turned rectangle or ellipse work along its own sides', () => {
+  const plate = { ...rect(0, 0, 20, 10), angle: 90 }; // 20 up the page, 10 across
+  near(profileKnobs(plate).map((knob) => knob.at).slice(0, 1), [[5, -10]]);
+  // Its right side is now at the top: dragged up by 4, it is 24 wide, and the far side stays.
+  const { patch } = knobChange(plate, 's1', [3, 14.2], { step: 1 });
+  close(patch.w, 24);
+  close(patch.h, 10);
+  close(patch.cy, 2);
+  close(patch.cx, 0);
+  const slanted = { ...rect(3, 4, 20, 10), angle: 30 };
+  for (const [i, knob] of profileKnobs(slanted).slice(0, 4).entries()) {
+    assert.equal(knobChange(slanted, knob.id, knob.at, { step: 1 }), null);
+    const out = [knob.at[0] * 2 - 3, knob.at[1] * 2 - 4];
+    const next = { ...slanted, ...knobChange(slanted, knob.id, out, { step: 1, even: true }).patch };
+    close(next.w, next.h);
+    near([outline2d(next)[(i + 2) % 4]], [outline2d(slanted)[(i + 2) % 4]]);
+  }
+  const oval = { ...circle(0, 0, 10, 4), angle: 90 };
+  assert.deepEqual(knobChange(oval, 'e0', [0, 13], { step: 1 }).patch, { r: 13 });
+  assert.deepEqual(knobChange(oval, 'e0', [0, 13], { step: 1, even: true }).patch, { r: 13, ry: undefined, angle: undefined });
+  // Beside the Revolve axis what was clear of the axis and the bed is kept clear.
+  const beside = rect(10, 5, 20, 10);
+  const up = turnedProfile(beside, 90, [10, 5]);
+  assert.deepEqual(clearOfAxis(outline2d(beside), outline2d(up)), [0, 5]);
+  assert.deepEqual(clearOfAxis([[-3, 1], [4, 1]], [[-5, 1], [4, 1]]), [0, 0]);
 });
