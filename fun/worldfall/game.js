@@ -288,7 +288,7 @@ shards.material.opacity = 0;
 rig.add(shards);
 // Highest point of the apparatus (the post tip), in rig coordinates, so layout() can keep it clear of the HUD.
 const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
-const HUD_GAP_PX = 14;
+const HUD_GAP_PX = 32;
 
 const fx = { shard: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
