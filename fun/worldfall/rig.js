@@ -103,9 +103,8 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
   const hammer = dataMap(128, 5, 3, (x, y) => 128
     + 46 * Math.sin(x * .31 + 2 * Math.sin(y * .17)) * Math.sin(y * .29 + 2 * Math.sin(x * .13))
     + (Math.random() - .5) * 26);
-  const brushed = dataMap(128, 1, 7, (x) => 112 + 44 * Math.sin(x * 1.9) * Math.sin(x * .37) + (Math.random() - .5) * 34);
   const knurl = dataMap(64, 3, 1, (x, y) => (((x + y) % 8 < 4) !== (((x - y + 64) % 8) < 4) ? 230 : 25));
-  [hammer, brushed, knurl].forEach((texture) => { texture.anisotropy = anisotropy; });
+  [hammer, knurl].forEach((texture) => { texture.anisotropy = anisotropy; });
 
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8ebef, metalness: 1, roughness: .13 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9bec6, metalness: .95, roughness: .34 });
