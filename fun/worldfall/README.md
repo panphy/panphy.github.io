@@ -6,7 +6,7 @@ The game behind `fun/worldfall.html`: a reaction-time test played on seven world
 - `rig.js`: the drop stand: ruler, clamp, ball and the green mark where a caught ball stopped.
 - `music.js`: an original pipe-organ score in D minor, synthesized with Web Audio.
 - `sfx.js`: synthesized catch, smash and false-start sounds.
-- `game.css`: the Mission Log look: the route map, the boarding-pass world cards, the stamp and slip after each attempt, and the passport-style results.
+- `game.css`: the Mission Log look: the route map, the boarding-pass world cards, the stamp and slip after each attempt, and the passport-style results, whose stamps draw a random shape and ink each run.
 - `maps/`: one equirectangular WebP surface map per world, from NASA missions (credited on each world's intro card). Only the current and next maps stay on the GPU, so phones do not run out of memory.
 
 ## Timing

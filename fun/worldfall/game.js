@@ -439,6 +439,32 @@ function updateScene(dt) {
   }
 }
 
+/* ---------- Results stamps ---------- */
+const STAMP_INKS = ['teal', 'blue', 'plum', 'ochre'];
+// Outlines in a 100-unit box, drawn twice (outer and inset) for a double-ruled stamp.
+const scallop = Array.from({ length: 121 }, (_, i) => {
+  const a = (i / 120) * Math.PI * 2;
+  const r = 44 + 3 * Math.cos(a * 15);
+  return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`;
+}).join('') + 'Z';
+const STAMP_SHAPES = [
+  '<rect x="3" y="3" width="94" height="94" rx="14"/>',
+  '<circle cx="50" cy="50" r="47"/>',
+  '<path d="M31 3h38l28 28v38L69 97H31L3 69V31z"/>',
+  `<path d="${scallop}"/>`,
+];
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+const stampOutline = (shape) => '<svg class="stampOutline" viewBox="0 0 100 100" aria-hidden="true">'
+  + `<g>${shape}</g><g transform="translate(50 50) scale(.86) translate(-50 -50)">${shape}</g></svg>`;
+
 /* ---------- Game flow ---------- */
 const pips = WORLDS.map((item) => {
   const pip = $('pips').appendChild(document.createElement('li'));
@@ -632,12 +658,16 @@ function finishRun() {
   drawBest();
   $('resultTitle').textContent = isBest ? 'New best!' : 'Tour complete';
   $('median').textContent = ms(result);
-  const tilts = [-8, 5, -3, 9, -6, 4, -11];
+  // Stamps take a random shape and ink each run; each appears at most twice, and red is kept for smashes.
+  const shapes = shuffle([...STAMP_SHAPES, ...STAMP_SHAPES]);
+  const inks = shuffle([...STAMP_INKS, ...STAMP_INKS]);
   $('stamps').replaceChildren(...WORLDS.map((item, i) => {
     const entry = game.results[i];
     const stamp = document.createElement('li');
-    stamp.className = entry.caught ? `${i % 2 ? 'alt' : ''} ${i % 3 ? '' : 'round'}`.trim() : 'smashed';
-    stamp.style.setProperty('--tilt', `${tilts[i]}deg`);
+    if (!entry.caught) stamp.className = 'smashed';
+    else stamp.style.setProperty('--stamp', `var(--wf-ink-${inks[i]})`);
+    stamp.style.setProperty('--tilt', `${Math.round(Math.random() * 22 - 11)}deg`);
+    stamp.insertAdjacentHTML('afterbegin', stampOutline(shapes[i]));
     const name = document.createElement('b');
     const time = document.createElement('span');
     const detail = document.createElement('small');
