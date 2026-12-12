@@ -521,7 +521,8 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .print-issue p { margin: 0; }
-.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* Rows that are selected one after the other stay apart. */
+.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 /* An object's name stays whole on one line; what is wrong with it goes underneath. */
 .issue { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 8px; width: 100%; min-height: 40px; padding: 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
 .issue:hover { background: var(--surface-3); }
@@ -546,7 +547,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .obj-mark[aria-pressed="true"] { color: var(--accent); }
 .obj-group-name { color: var(--ink-2); }
 .obj-group-name .icon { width: 16px; height: 16px; margin-left: -1px; }
-.obj-members { margin-left: 13px; padding-left: 7px; border-left: 1.5px solid var(--line); }
+.obj-members { margin: 6px 0 0 13px; padding-left: 7px; border-left: 1.5px solid var(--line); }
 .icard[hidden] { display: none; }
 
 .field { padding: 7px 0; }
