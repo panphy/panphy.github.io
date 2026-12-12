@@ -3,7 +3,7 @@
    none, even at the size of a listed printer. A bed saved before Custom was kept has no mark, and
    counts as the printer of its size, if there is one. Also what keeps an object from printing on
    a bed, and the words for it. */
-import * as U from './units.js?v=20261212g';
+import * as U from './units.js?v=20261212h';
 
 // Common print beds, width by depth by the tallest print in millimeters, with printers that have
 // them. The sizes are the makers' own.
@@ -35,18 +35,15 @@ const TOL = 0.01;
 
 // Everything that would go wrong when printing an object with this box on this bed, as
 // { kind, by }, by being the length in question, if any. held: it rests on the bed or on something
-// that does; overhangs: it has faces that need support, which is left out while the object is above
-// or below the bed, where its underside always does.
-export function problemsOf(box, bed, { held, overhangs }) {
+// that does. Overhangs are not among them: the slicer supports those (Show overhangs marks them).
+export function problemsOf(box, bed, held) {
   const tallest = heightOf(bed);
   const below = box[2] < -TOL;
-  const floating = !below && !held;
   return [
     (box[0] < -bed.w / 2 - TOL || box[3] > bed.w / 2 + TOL || box[1] < -bed.d / 2 - TOL || box[4] > bed.d / 2 + TOL) && { kind: 'off' },
     below && { kind: 'below' },
-    floating && { kind: 'floating', by: box[2] },
-    box[5] > tallest + TOL && { kind: 'tall', by: box[5] - tallest },
-    overhangs && !below && !floating && { kind: 'overhangs' }
+    !below && !held && { kind: 'floating', by: box[2] },
+    box[5] > tallest + TOL && { kind: 'tall', by: box[5] - tallest }
   ].filter(Boolean);
 }
 
@@ -55,8 +52,7 @@ const WORDS = {
   off: [() => 'Off the bed', (n) => `${n} off the bed`],
   below: [() => 'Below the bed', (n) => `${n} below the bed`],
   floating: [(by) => `Floating ${U.length(by)} up`, (n) => `${n} floating`],
-  tall: [(by) => `Too tall by ${U.length(by)}`, (n) => `${n} too tall`],
-  overhangs: [() => 'Overhangs need support', (n) => `${n} need support`]
+  tall: [(by) => `Too tall by ${U.length(by)}`, (n) => `${n} too tall`]
 };
 export const problemText = ({ kind, by }) => WORDS[kind][0](by);
 

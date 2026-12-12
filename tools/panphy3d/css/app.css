@@ -394,9 +394,14 @@ button, input, select { font: inherit; color: inherit; }
   border-top: 1px solid var(--line); background: var(--surface-2); font-size: 0.76rem; color: var(--ink-3);
 }
 /* Equal sides keep the print warnings in the middle; short of room, they wrap and the sides stay whole. */
-footer.panphy-footer.statusbar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-content: center; }
+footer.panphy-footer.statusbar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-content: center; overflow: clip; }
 .print-warnings { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; line-height: 1.15; color: var(--danger); font-weight: 600; text-align: center; }
 .print-warnings span { white-space: nowrap; }
+/* Blue, as it is no warning, and can be tapped: over more than its text, for a finger. The bar
+   clips that area, which would otherwise make the page scroll. */
+.hidden-note { position: relative; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.hidden-note::before { content: ''; position: absolute; inset: -14px -12px; }
+.hidden-note:hover { text-decoration: underline; }
 .print-warnings span:not(:last-child)::after { content: '|'; content: '|' / ''; margin-left: 8px; color: var(--ink-3); font-weight: 400; }
 .statusbar-status { min-width: 0; max-width: 40vw; display: flex; align-items: center; gap: 12px; }
 .hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); text-align: left; }
@@ -516,7 +521,8 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .print-issue p { margin: 0; }
-.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* Rows that are selected one after the other stay apart. */
+.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 /* An object's name stays whole on one line; what is wrong with it goes underneath. */
 .issue { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 8px; width: 100%; min-height: 40px; padding: 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
 .issue:hover { background: var(--surface-3); }
@@ -541,7 +547,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .obj-mark[aria-pressed="true"] { color: var(--accent); }
 .obj-group-name { color: var(--ink-2); }
 .obj-group-name .icon { width: 16px; height: 16px; margin-left: -1px; }
-.obj-members { margin-left: 13px; padding-left: 7px; border-left: 1.5px solid var(--line); }
+.obj-members { margin: 6px 0 0 13px; padding-left: 7px; border-left: 1.5px solid var(--line); }
 .icard[hidden] { display: none; }
 
 .field { padding: 7px 0; }

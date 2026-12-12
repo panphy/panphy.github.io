@@ -30,18 +30,13 @@ test('a bed from a file is kept to a size the app can draw', () => {
 });
 
 const BED = { w: 180, d: 180 };
-const kinds = (box, marks = {}) => problemsOf(box, BED, { held: true, overhangs: false, ...marks }).map((one) => one.kind);
+const kinds = (box, held = true) => problemsOf(box, BED, held).map((one) => one.kind);
 
 test('an object that fits has no problems, and one with several has them all', () => {
   assert.deepEqual(kinds([-90, -90, 0, 90, 90, 180]), []);
-  assert.deepEqual(kinds([80, 0, 0, 100, 20, 192], { overhangs: true }), ['off', 'tall', 'overhangs']);
-  assert.deepEqual(kinds([80, 0, 5, 100, 20, 192], { held: false }), ['off', 'floating', 'tall']);
+  assert.deepEqual(kinds([80, 0, 0, 100, 20, 192]), ['off', 'tall']);
+  assert.deepEqual(kinds([80, 0, 5, 100, 20, 192], false), ['off', 'floating', 'tall']);
   assert.deepEqual(kinds([0, 0, -5, 20, 20, 15]), ['below']);
-});
-
-test('an object above or below the bed is not also said to need support', () => {
-  assert.deepEqual(kinds([0, 0, 5, 20, 20, 25], { held: false, overhangs: true }), ['floating']);
-  assert.deepEqual(kinds([0, 0, -5, 20, 20, 15], { overhangs: true }), ['below']);
 });
 
 test('the summary names each kind once, and counts the objects that share it', () => {

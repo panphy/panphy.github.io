@@ -266,7 +266,7 @@ Entry point: `tools/panphy3d.html`.
   Threaded hole (`tapped`) and the threaded hole a circle on a face makes (`threadHole`) all build that rod; a hole's is
   grown by `clear`, its outline moved out square to itself, and an ISO rod's is shrunk by its `clear` so a metal nut
   fits. A rod and a hole fit (`fits` in `js/app-sizes.js`) when both are PanPhy3D's or both ISO, of one diameter and
-  pitch, and for PanPhy3D's of one `wire`. An ISO thread's sides lean 30° from level, so the print check lets a curved
+  pitch, and for PanPhy3D's of one `wire`. An ISO thread's sides lean 30° from level, so Show overhangs lets a curved
   overhang through when it is a band under 2 mm wide (`band` in `overhangsOf`), as it does a narrow flat ledge.
 - Gears are primitives of kinds `gear` (spur), `rack` and `worm`. Each takes a module, and any two of one module mesh: teeth with 20° involute sides (straight on a rack and a worm's thread), a module above the pitch line and 1.25 below, and `BACKLASH` thinner at it, so printed teeth do not bind (`js/kernel-core.js`). A worm is the rack's tooth wound round its axis, built as a threaded rod is (`twisted`); a spur gear's straight teeth fit it only once one of the two is turned by the worm's lead angle, which its card shows.
 - A revolved solid is a primitive of kind `revolve`: its drawing (`p.profile`, with `p.wall`) and
@@ -342,7 +342,8 @@ Entry point: `tools/panphy3d.html`.
   more steeply than 45°. `unsupported` in `js/app-import.js` drops level faces that rest on the bed or
   on another object's flat top, flat overhangs under 2 mm wide (level or leaning, as Chinese
   strokes do), curved ones that drop under 1 mm (a small round) and curved bands under 2 mm wide (an ISO thread's sides). They are hatched in gray
-  stripes of a fixed width on the screen, so that they show on an object of any color.
+  stripes of a fixed width on the screen, so that they show on an object of any color, and only while Show
+  overhangs is on: they are no print warning (`problemsOf` in `js/beds.js`), since a slicer adds supports.
 - The Measurement tool (`rulerPoint`, `rulerTap` and `rulerDragGesture` in `js/app-ruler.js`) changes nothing in the document. Its ends
   snap to the corners, straight-edge middles and round-edge centers `snapPoints` in `js/geom.js`
   reads from the display mesh, then to edges and faces, those of the object under the pointer
@@ -399,7 +400,8 @@ Entry point: `tools/panphy3d.html`.
 - An object may be hidden, locked or in a group (`hidden`, `locked` and `group` on a body; `js/objects.js`). Neither a hidden
   nor a locked object can be selected (`fixSelection`, `targetAt`), which is what keeps every command off them, so the Objects
   list's eye and padlock bring them back (`objectsCard`, `setMark`). A hidden object is not drawn, checked for printing or
-  exported (`O.shownBodies`), and a drawing or measurement on it is hidden with it; a locked one is still drawn, measured and
+  exported (`O.shownBodies`), and a drawing or measurement on it is hidden with it; the status bar counts the hidden ones,
+  and a tap there goes to the first one's eye (`findHidden`); a locked one is still drawn, measured and
   in the way of a tap, but cannot be drawn on (`drawSurface`). A tap selects a group, then the tapped object alone
   (`O.tapped`). A group is hidden or locked as a whole and one left with a single object is no group: `setDoc` tidies every
   document (`O.tidied`). Copies of grouped objects make a group of their own (`O.copyGroups`), a piece cut from a grouped
