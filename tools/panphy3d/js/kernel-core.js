@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212a';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212a';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212a';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212b';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212b';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212b';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -988,7 +988,128 @@ export function createKernel(r, { font } = {}) {
     const [nf, nt] = [cornersOf(from).length, cornersOf(to).length];
     if (nf < nt && smoothOutline(from)) return [splitAt(from, to, flat), to];
     if (nt < nf && smoothOutline(to)) return [from, splitAt(to, from, flat)];
+    const sides = nf !== nt && straightPair(from, to, flat);
+    if (sides) return paired(...sides, flat).map(polyWire);
     return [from, to];
+  }
+
+  // Outlines of straight sides with different numbers of corners. OpenCascade splits sides of both
+  // where it sees fit, so a rectangle lofted to a triangle had seven twisted sides. Instead, where
+  // both outlines bulge outward everywhere and there is no twist, the sides are the flat faces that
+  // wrap both (faceted); otherwise each corner of one is joined to a corner of the other, or to a
+  // point along one of its sides (paired), so each side face spans one side of each outline.
+  const allLines = (wire) => wire.edges.every((e) => String(e.geomType) === 'LINE');
+  const polyWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(new r.Vector(p), new r.Vector(pts[(i + 1) % pts.length]))));
+  // A straight outline's corners, counterclockwise in flat, without any where it runs straight on.
+  // A face's edges need not come in order round it, so they are chained end to end.
+  function cornersRound(wire, flat) {
+    const ends = wire.edges.map((e) => [tuple(e.startPoint), tuple(e.endPoint)]);
+    let pts = [ends[0][0]];
+    let at = ends.shift()[1];
+    while (ends.length) {
+      const i = ends.findIndex(([a, b]) => dist(a, at) < 1e-5 || dist(b, at) < 1e-5);
+      if (i < 0) return [];
+      const [a, b] = ends.splice(i, 1)[0];
+      pts.push(at);
+      at = dist(a, at) < 1e-5 ? b : a;
+    }
+    const uv = pts.map((p) => flat(p));
+    const turnAt = (i) => {
+      const [a, b, c] = [uv[(i + uv.length - 1) % uv.length], uv[i], uv[(i + 1) % uv.length]];
+      const [u, v] = [[b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]];
+      return (u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+    };
+    const keep = pts.map((_, i) => Math.abs(turnAt(i)) > 1e-9);
+    const area = uv.reduce((sum, a, i) => { const b = uv[(i + 1) % uv.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0);
+    pts = pts.filter((_, i) => keep[i]);
+    return area < 0 ? pts.reverse() : pts;
+  }
+  function straightPair(from, to, flat) {
+    if (!allLines(from) || !allLines(to)) return null;
+    const [low, high] = [cornersRound(from, flat), cornersRound(to, flat)];
+    return low.length >= 3 && high.length >= 3 ? [low, high] : null;
+  }
+  const convex = (pts, flat) => pts.every((p, i) => {
+    const [a, b, c] = [flat(pts[(i + pts.length - 1) % pts.length]), flat(p), flat(pts[(i + 1) % pts.length])];
+    return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0;
+  });
+  // Two convex outlines, counterclockwise in flat, joined by the faces of the solid that wraps both:
+  // their sides taken in the order they face round, each side of one making a triangle with the
+  // corner of the other that faces the same way. Faces that share a plane are then made one.
+  function faceted(low, high, flat) {
+    const heading = (pts) => pts.map((p, i) => {
+      const [a, b] = [flat(p), flat(pts[(i + 1) % pts.length])];
+      return Math.atan2(b[1] - a[1], b[0] - a[0]);
+    });
+    // Each side's heading, turned from that of the low outline's last side, in (0, 2π].
+    const from = heading(low)[low.length - 1];
+    const turned = (a) => {
+      const d = (((a - from) % TAU) + TAU) % TAU;
+      return d < 1e-9 ? d + TAU : d;
+    };
+    const lows = heading(low).map(turned);
+    const highs = heading(high).map(turned);
+    const first = highs.reduce((best, a, j) => (a < highs[best] ? j : best), 0);
+    const top = [...high.slice(first), ...high.slice(0, first)];
+    const tops = [...highs.slice(first), ...highs.slice(0, first)];
+    const faces = [r.makePolygon(low), r.makePolygon(top)];
+    for (let i = 0, j = 0; i < low.length || j < top.length;) {
+      const [p, q] = [low[i % low.length], top[j % top.length]];
+      if (j >= top.length || (i < low.length && lows[i] <= tops[j])) faces.push(r.makePolygon([p, low[++i % low.length], q]));
+      else faces.push(r.makePolygon([p, top[++j % top.length], q]));
+    }
+    return r.makeSolid(faces).simplify();
+  }
+  // The corners of the outline with more (many), and points on the other (few) in the same order,
+  // one for each: a corner where one faces the same way from its middle, and the rest spread along
+  // the side between, as far along it as their corners are along the sides between.
+  function paired(low, high, flat) {
+    const swap = high.length > low.length;
+    const [many, few] = swap ? [high, low] : [low, high];
+    const [n, m] = [many.length, few.length];
+    const around = (pts) => {
+      const [mu, mv] = flat(middleOf(polyWire(pts)));
+      return pts.map((p) => { const [u, v] = flat(p); return Math.atan2(v - mv, u - mu); });
+    };
+    const [a, b] = [around(many), around(few)];
+    const off = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+    // Corner i of few goes to corner at[i] of many, in order round: the least turn in all.
+    let best = null;
+    for (let s = 0; s < n; s++) {
+      // cost[i][k]: few's corners 0..i placed, corner i on many's corner s + k.
+      const cost = Array.from({ length: m }, () => new Array(n).fill(Infinity));
+      const from = Array.from({ length: m }, () => new Array(n).fill(-1));
+      cost[0][0] = off(b[0], a[s]);
+      for (let i = 1; i < m; i++) {
+        for (let k = i; k <= n - m + i; k++) {
+          for (let k0 = i - 1; k0 < k; k0++) {
+            const c = cost[i - 1][k0] + off(b[i], a[(s + k) % n]);
+            if (c < cost[i][k]) [cost[i][k], from[i][k]] = [c, k0];
+          }
+        }
+      }
+      let end = m - 1;
+      for (let k = m - 1; k < n; k++) if (cost[m - 1][k] < cost[m - 1][end]) end = k;
+      if (!best || cost[m - 1][end] < best.cost) {
+        const at = new Array(m);
+        for (let i = m - 1, k = end; i >= 0; k = from[i][k], i--) at[i] = (s + k) % n;
+        best = { cost: cost[m - 1][end], at };
+      }
+    }
+    const points = new Array(n);
+    best.at.forEach((k, i) => {
+      const next = best.at[(i + 1) % m];
+      const span = ((next - k + n - 1) % n) + 1;
+      const steps = Array.from({ length: span }, (_, d) => dist(many[(k + d) % n], many[(k + d + 1) % n]));
+      const total = steps.reduce((sum, s) => sum + s, 0) || 1;
+      const [p, q] = [few[i], few[(i + 1) % m]];
+      let gone = 0;
+      for (let d = 0; d < span; d++) {
+        points[(k + d) % n] = add(p, mul(sub(q, p), gone / total));
+        gone += steps[d];
+      }
+    });
+    return swap ? [points, many] : [many, points];
   }
 
   // A loft's holes, cut from its solid: each lower hole joined to the upper one whose middle is
@@ -1010,7 +1131,19 @@ export function createKernel(r, { font } = {}) {
   // is a pipe along that line with the two outlines as its ends, kept square to a helix round it,
   // so its sides turn evenly as they rise. flat: as for matched.
   function loftJoin({ n, h, twist, at, flat }) {
-    if (!twist) return (from, to) => r.loft(matched(from, to, flat), { ruled: true });
+    if (!twist) {
+      return (from, to) => {
+        const sides = cornersOf(from).length !== cornersOf(to).length && straightPair(from, to, flat);
+        if (sides && sides.every((pts) => convex(pts, flat))) {
+          try {
+            return faceted(...sides, flat);
+          } catch {
+            // Joined corner to corner below instead.
+          }
+        }
+        return r.loft(matched(from, to, flat), { ruled: true });
+      };
+    }
     const oc = r.getOC();
     const foot = sub(at, mul(n, h));
     return (from, to) => {

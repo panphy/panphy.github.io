@@ -221,6 +221,30 @@ kernelTest('a smooth outline lofted to corners gets one side per corner', async 
   close((await loft(drawn(circle(0, 0, 20)), drawn(rect(0, 0, 20, 20)))).volume, 15829, 1e-3);
 });
 
+kernelTest('straight outlines with different numbers of corners are joined by flat or untwisted sides', async () => {
+  const sides = async (a, b, twist) => {
+    const made = await run('prim', { kind: 'loft', p: { a: drawn(a), b: drawn(b), h: 20, ...(twist ? { twist } : {}) }, steps: [] });
+    return { faces: made.faceGroups.length / 2, flat: made.facePlanar.every(Boolean), volume: made.volume };
+  };
+  // A rectangle to a triangle is the solid that wraps both, all of its faces flat: a triangle
+  // for each side of either that faces a corner of the other, and one trapezoid where the two
+  // bottom sides are parallel. Its volume is the prismatoid's, h/6 (A + a + 4M).
+  const tri = { kind: 'poly', pts: [[0, 8], [-7, -6], [7, -6]] };
+  const hull = { faces: 8, flat: true, volume: (20 / 6) * (560 + 98 + 4 * 332.5) };
+  for (const made of [await sides(rect(0, 0, 20, 28), tri), await sides(tri, rect(0, 0, 20, 28))]) {
+    assert.deepEqual([made.faces, made.flat], [hull.faces, hull.flat]);
+    close(made.volume, hull.volume);
+  }
+  // A pentagon to a square: one face for each side of either, all flat.
+  const pentagon = { kind: 'poly', pts: Array.from({ length: 5 }, (_, i) => [15 * Math.cos(0.3 + (i * 2 * Math.PI) / 5), 15 * Math.sin(0.3 + (i * 2 * Math.PI) / 5)]) };
+  assert.deepEqual(Object.values(await sides(pentagon, rect(0, 0, 10, 10))).slice(0, 2), [11, true]);
+  // Twisted, or with a corner pointing inward, each side of the one with more corners goes to a
+  // side of the other: one side face for each.
+  assert.equal((await sides(rect(0, 0, 20, 28), tri, 30)).faces, 6);
+  const ell = { kind: 'poly', pts: [[-10, -10], [10, -10], [10, 0], [0, 0], [0, 10], [-10, 10]] };
+  assert.equal((await sides(ell, { kind: 'poly', pts: [[0, 6], [-5, -4], [5, -4]] })).faces, 8);
+});
+
 kernelTest('a loft between two walls is hollow, and unlike drawings are refused', async () => {
   const solid = await loft(drawn(circle(0, 0, 10)), drawn(circle(0, 0, 5)), 30);
   const funnel = await loft(drawn(circle(0, 0, 10), { t: 1 }), drawn(circle(0, 0, 5), { t: 1 }), 30);
@@ -278,6 +302,13 @@ kernelTest('a drawing on a flat face is lofted from the face, on any side of the
   // A square face to a circle gets one side per corner.
   const round = await loftOn(sides[1], circle(0, 0, 10));
   assert.equal(round.faceGroups.length / 2, 10);
+  // A square face to a triangle has flat sides on every side of the cube: h/6 (A + a + 4M).
+  for (const plane of sides) {
+    const made = await loftOn(plane, triangle);
+    close(made.volume - cube.volume, (20 / 6) * (1600 + 129.9 + 4 * ((1600 + 129.9 + 40 * 15 + 40 * 17.32) / 4)), 1e-4);
+    assert.equal(made.faceGroups.length / 2, 12);
+    assert.ok(made.facePlanar.every(Boolean));
+  }
   // Twisted, from any side, it keeps the frustum's volume.
   for (const plane of sides.slice(0, 2)) {
     const twist = await run('loftFace', { key: cube.key, face: faceTo(cube, plane.n), plane, b: drawn(rect(0, 0, 20, 20)), h: 20, twist: 90 });
