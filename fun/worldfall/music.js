@@ -2,7 +2,7 @@
    high melody. It runs on its own clock and never reacts to the game, so it cannot signal when the
    ball will drop; the twinkles are random but have nothing to do with the drop. */
 const CHORD_S = 10;
-const LEVEL = 0.32;
+const LEVEL = 0.4;
 const LOOKAHEAD_S = 1.4;
 
 // MIDI notes, D Lydian: a bass root, the pad voicing and the notes the twinkles pick from.

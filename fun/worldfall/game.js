@@ -537,30 +537,33 @@ const WORLD_ART = {
     + '<rect x="-20" y="3" width="40" height="3.5" fill="#b97d4e"/><rect x="-20" y="11" width="40" height="3" fill="#c48a5a"/>'
     + '<ellipse cx="6" cy="7.5" rx="5.5" ry="3.2" fill="#b5452a" stroke="#8a2f1a" stroke-width="1"/>',
 };
-// Saturn's rings: a wide, flat, pale band (the bright B ring, the dark Cassini gap, the dimmer A ring),
-// tilted, with space between it and the world. The far half sits behind the world, the near half in front.
-const ellipse = (rx, k = .29) => `M${-rx} 0a${rx} ${rx * k} 0 1 0 ${2 * rx} 0a${rx} ${rx * k} 0 1 0 ${-2 * rx} 0Z`;
-const RINGS = `<path d="${ellipse(27)}${ellipse(21.5)}" fill="#ecdcb2" fill-rule="evenodd"/>`
-  + `<path d="${ellipse(31)}${ellipse(28)}" fill="#c9ad78" fill-rule="evenodd"/>`
-  + `<path d="${ellipse(31)}${ellipse(21.5)}" fill="none" stroke="#1c2541" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
-const ringHalf = (clip, front) => `<g transform="rotate(-18)"><clipPath id="${clip}"><rect x="-40" y="${front ? 0 : -20}" width="80" height="20"/></clipPath>`
-  + `<g clip-path="url(#${clip})">${RINGS}</g></g>`;
+// Saturn's rings: broad, flat bands (the bright B ring, the Cassini gap, the darker A ring), tilted
+// and well clear of the world. The whole set sits behind the world; the near half is drawn again in front.
+const ellipse = (rx, k = .36) => `M${-rx} 0a${rx} ${rx * k} 0 1 0 ${2 * rx} 0a${rx} ${rx * k} 0 1 0 ${-2 * rx} 0Z`;
+const RINGS = `<path d="${ellipse(28)}${ellipse(22.5)}" fill="#dcc48e" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(25.5)}${ellipse(24.5)}" fill="#ecdcb0" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(33)}${ellipse(29)}" fill="#b8955e" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(33)}${ellipse(22.5)}" fill="none" stroke="#1c2541" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+const ringSet = (clip, front) => `<g transform="rotate(-18)">${front ? `<clipPath id="${clip}"><rect x="-40" y="0" width="80" height="20"/></clipPath>` : ''}`
+  + `<g${front ? ` clip-path="url(#${clip})"` : ''}>${RINGS}</g></g>`;
 let artCount = 0;
-function worldArt(item) {
+function worldArt(item, size) {
+  const px = 40 / size;
   artCount += 1;
   const clip = `worldClip${artCount}`;
   const ringed = item.id === 'saturn';
-  return `<svg viewBox="-20 -20 40 40" aria-hidden="true">${ringed ? ringHalf(`${clip}b`, false) : ''}`
+  return `<svg viewBox="-20 -20 40 40" aria-hidden="true"><circle class="status" r="${20 + 1.5 * px}" stroke-width="${3 * px}"/>`
+    + `${ringed ? ringSet(`${clip}b`, false) : ''}`
     + `<clipPath id="${clip}"><circle r="18"/></clipPath>`
     + `<g clip-path="url(#${clip})"><circle r="18" fill="${item.dot}"/>${WORLD_ART[item.id] || ''}</g>`
     + '<path d="M-12.5-7.5A14 14 0 0 1-3-14" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".45"/>'
-    + '<circle r="18" fill="none" stroke="#1c2541" stroke-width="2" vector-effect="non-scaling-stroke"/>'
-    + `${ringed ? ringHalf(`${clip}f`, true) : ''}</svg>`;
+    + `<circle r="18" fill="none" stroke="#1c2541" stroke-width="${2 * px}"/>`
+    + `${ringed ? ringSet(`${clip}f`, true) : ''}</svg>`;
 }
 const routeStop = (list, item, i) => {
   const stop = $(list).appendChild(document.createElement('li'));
   stop.style.setProperty('--size', `${14 + i * 2.6}px`);
-  stop.innerHTML = worldArt(item);
+  stop.innerHTML = worldArt(item, 14 + i * 2.6);
   return stop;
 };
 const pips = WORLDS.map((item, i) => routeStop('pips', item, i));

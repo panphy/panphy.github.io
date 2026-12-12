@@ -104,10 +104,12 @@ body[data-state="results"] #worldTag { display: none; }
 #pips::after { width: var(--reach); margin-top: -2px; border-top: 4px solid var(--wf-good); }
 
 /* The same little worlds as the menu's route. A ring marks the current world; a ring and badge, each result. */
-#pips li { z-index: 1; border-radius: 50%; }
-#pips li.current { box-shadow: 0 0 0 3px var(--wf-orange); }
-#pips li.caught { box-shadow: 0 0 0 3px var(--wf-good); }
-#pips li.smashed { box-shadow: 0 0 0 3px var(--wf-bad); }
+/* The ring is drawn in the world's own SVG so it stays concentric at fractional positions. */
+#pips li { z-index: 1; }
+.status { fill: none; stroke: none; }
+#pips li.current .status { stroke: var(--wf-orange); }
+#pips li.caught .status { stroke: var(--wf-good); }
+#pips li.smashed .status { stroke: var(--wf-bad); }
 #pips li.caught::after,
 #pips li.smashed::after {
   position: absolute;
