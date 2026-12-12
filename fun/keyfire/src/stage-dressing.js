@@ -6,7 +6,8 @@
 // numbers: the route, the hiding spots and the kit's props stay as they are without it.
 // Nothing here adds a light.
 import * as THREE from 'three';
-import { isDetailed } from './detail.js?v=45';
+import { isDetailed } from './detail.js?v=46';
+import { keepInSky } from './sky-layers.js?v=46';
 
 const CHUNK = 40; // length of road merged into one set of meshes
 const LIVE_REACH = 72; // beyond this the haze hides small moving things, so they are not drawn
@@ -147,19 +148,15 @@ function createMaterials() {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;');
   };
   glowing.customProgramCacheKey = () => 'keyfire-painted-glow';
-  // The skyline lies in the same thin band at the back of the depth range as the moon and
-  // clouds (keepInSky in main.js), ordered by distance, so all the stage's land covers it.
-  const band = (material, key) => {
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        gl_Position.z = gl_Position.w * (0.9998 + clamp(-mvPosition.z / 150.0, 0.0, 1.0) * 0.00018);`);
-    };
-    material.customProgramCacheKey = () => key;
-    return material;
+  // The far skyline, lights in it, what floats before it and figures among the stars.
+  const unlit = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+  return {
+    paint, soft: softly, glow: glowing,
+    far: keepInSky(flat({ side: THREE.DoubleSide }), 'skyline'),
+    farGlow: keepInSky(unlit(), 'skyline'),
+    afloat: keepInSky(flat({ side: THREE.DoubleSide }), 'clouds'),
+    starry: keepInSky(unlit(), 'heavens'),
   };
-  const far = band(flat({ side: THREE.DoubleSide }), 'keyfire-skyline');
-  const farGlow = band(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), 'keyfire-skyline-glow');
-  return { paint, soft: softly, glow: glowing, far, farGlow };
 }
 
 // Made once and shared by every stage, so a new stage compiles no shaders for them.
@@ -985,18 +982,18 @@ const SKYLINES = {
     });
   },
   forest(d, { far }) {
-    skylineRing(far, d.random, { radius: 102, height: 30, rough: 16, parts: 46, hex: 0x41618f, snow: 0x9db8e0, snowAt: 30 });
+    skylineRing(far, d.random, { radius: 102, height: 27, rough: 14, parts: 46, hex: 0x41618f, snow: 0x9db8e0, snowAt: 28 });
     skylineRing(far, d.random, { radius: 90, height: 15, rough: 6, parts: 190, hex: 0x1f4a58, ends: 2.6 });
     const tower = groupOf(cyl(0x4a5a78, 2.1, 2.6, 15, 8, 0, 7.5, 0), cyl(0x4a5a78, 2.7, 2.2, 1.6, 8, 0, 15.6, 0), cone(0x2c3c5c, 3.1, 5.4, 8, 0, 19, 0), cyl(0x4a5a78, 1.3, 1.5, 9, 7, 4, 4.5, 0), cone(0x2c3c5c, 1.9, 3.4, 7, 4, 10.6, 0));
     d.skyline(onSkyline(tower, Math.PI + 0.46, 96, 7, 1.15), 'far');
     d.skyline(onSkyline(groupOf(box(0xffc46a, 0.9, 1.7, 0.4, 0, 12, 2.3), box(0xffc46a, 0.7, 1.2, 0.4, 3.8, 7, 1.5)), Math.PI + 0.46, 95.2, 7, 1.15), 'farGlow');
   },
   mountain(d, { far }) {
-    skylineRing(far, d.random, { radius: 103, height: 40, rough: 22, parts: 44, hex: 0x8a6a86, snow: 0xf2dfd6, snowAt: 37, ends: 5 });
+    skylineRing(far, d.random, { radius: 103, height: 35, rough: 18, parts: 44, hex: 0x8a6a86, snow: 0xf2dfd6, snowAt: 33, ends: 5 });
     skylineRing(far, d.random, { radius: 90, height: 24, rough: 13, parts: 56, hex: 0xa06a52, ends: 3 });
   },
   winter(d, { far }) {
-    skylineRing(far, d.random, { radius: 103, height: 34, rough: 20, parts: 44, hex: 0x6f88b0, snow: 0xf4f7ff, snowAt: 20, ends: 5.5 });
+    skylineRing(far, d.random, { radius: 103, height: 24, rough: 14, parts: 44, hex: 0x6f88b0, snow: 0xf4f7ff, snowAt: 16, ends: 4.5 });
     skylineRing(far, d.random, { radius: 90, height: 12, rough: 7, parts: 150, hex: 0x5f7f98, snow: 0xdfe9f6, snowAt: 11, ends: 1.6 });
   },
   sky(d) {
@@ -1009,7 +1006,7 @@ const SKYLINES = {
         sign.add(gem(0xe8f4ff, 0.42, x, y, 0));
         if (i) sign.add(beam(0x4a6a9c, [...points[i - 1], 0], [x, y, 0], 0.06, 3));
       });
-      d.skyline(onSkyline(sign, Math.PI - 1.0 + index * 1.05, 98, 26 + (index % 3) * 8 + random() * 4), 'farGlow', 1.2);
+      d.skyline(onSkyline(sign, Math.PI - 1.0 + index * 1.05, 98, 26 + (index % 3) * 8 + random() * 4), 'starry', 1.2);
     });
   },
 };
@@ -1034,7 +1031,7 @@ export function dressStage(ctx, kitName, { random, group }) {
   const steps = [];
   const lives = []; // small moving things: { mount, step }
   const backdrop = new THREE.Group();
-  const skySoups = { far: new Soup(), farGlow: new Soup() };
+  const skySoups = { far: new Soup(), farGlow: new Soup(), starry: new Soup() };
   const inverse = new THREE.Matrix4();
   const local = new THREE.Matrix4();
   // The slight change of shade from face to face has random numbers of its own, so leaving
@@ -1082,8 +1079,8 @@ export function dressStage(ctx, kitName, { random, group }) {
       const soup = new Soup();
       const inner = mount.children[0];
       mount.clear();
-      pour({ only: 'far', far: soup }, inner);
-      mount.add(soup.build(mats.far));
+      pour({ only: 'afloat', afloat: soup }, inner);
+      mount.add(soup.build(mats.afloat));
       backdrop.add(mount);
       steps.push(step);
     },
@@ -1449,7 +1446,7 @@ export function dressStage(ctx, kitName, { random, group }) {
       for (const kind of ['paint', 'soft', 'glow']) if (soups[kind].count) group.add(soups[kind].build(mats[kind]));
     }
     SKYLINES[kitName](d, skySoups);
-    for (const kind of ['far', 'farGlow']) if (skySoups[kind].count) backdrop.add(skySoups[kind].build(mats[kind]));
+    for (const kind of Object.keys(skySoups)) if (skySoups[kind].count) backdrop.add(skySoups[kind].build(mats[kind]));
     backdrop.traverse((part) => { if (part.isMesh) { part.frustumCulled = false; part.receiveShadow = false; } });
     group.add(backdrop);
     ctx.animate((seconds) => {

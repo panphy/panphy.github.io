@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=45';
-import { createSeasonalEffects } from './seasonal-effects.js?v=45';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=45';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=45';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=45';
-import { createLeaderboard } from './leaderboard.js?v=45';
-import { createEnemyMesh } from './enemy-meshes.js?v=45';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=45';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=45';
-import { createLowPolyCloud } from './lowpoly.js?v=45';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=45';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=45';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=45';
-import { createWordDeck } from './word-decks.js?v=45';
-import { createStage } from './stages.js?v=45';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=45';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=45';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=45';
-import { createStoryteller, settleLantern } from './storyteller.js?v=45';
-import { createPlasmaCannon } from './plasma-cannon.js?v=45';
-import { createRideCart } from './ride-cart.js?v=45';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=45';
+import { createKeyFireAudio } from './audio.js?v=46';
+import { createSeasonalEffects } from './seasonal-effects.js?v=46';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=46';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=46';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=46';
+import { createLeaderboard } from './leaderboard.js?v=46';
+import { createEnemyMesh } from './enemy-meshes.js?v=46';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=46';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=46';
+import { createLowPolyCloud } from './lowpoly.js?v=46';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=46';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=46';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=46';
+import { createWordDeck } from './word-decks.js?v=46';
+import { createStage } from './stages.js?v=46';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=46';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=46';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=46';
+import { createStoryteller, settleLantern } from './storyteller.js?v=46';
+import { createPlasmaCannon } from './plasma-cannon.js?v=46';
+import { createRideCart } from './ride-cart.js?v=46';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=46';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=46';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -111,12 +112,6 @@ const BOSS_SIZE = 1.35;
 const FINAL_STAGE_NUMBER = STAGE_COUNT;
 // The camera rides a route through each stage (stages.js) and stops for each ambush.
 const CAMERA_HEIGHT = 3.5;
-// The moons and clouds hang at fixed places in the world, nearer than the far hills,
-// islands and trees of a stage, which they would otherwise cover. keepInSky squeezes their
-// depth into a thin band at the back of the depth range, so all scenery nearer than
-// about 107 units covers them. Within the band they keep their order by distance:
-// a flat depth made the overlapping puffs of a cloud flicker as they fought.
-const SKY_BAND = { near: 0.9998, width: 0.00018, reach: 150 };
 const CAMERA_DISTANCE = 10.5;
 const RAIL_WALK_SPEED = 7;
 // Monsters rush to this line, wind up, then strike.
@@ -4758,25 +4753,11 @@ function createSceneryMaterials() {
   sceneRockMaterial = new THREE.MeshStandardMaterial({ color: 0xd6ccb4, roughness: 1, flatShading: true });
 }
 
-// Drawn at the back of the depth range, like a skybox, the moons and clouds stay behind
-// all scenery (see SKY_BAND); the band is in NDC z, ordered by distance from the camera.
-function keepInSky(material) {
-  const { near, width, reach } = SKY_BAND;
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-  gl_Position.z = gl_Position.w * (${near.toFixed(6)} + clamp(-mvPosition.z / ${reach.toFixed(1)}, 0.0, 1.0) * ${width.toFixed(6)});`
-    );
-  };
-  material.customProgramCacheKey = () => 'keyfire-sky';
-  return material;
-}
-
 function createSky() {
   const moonGeometry = new THREE.SphereGeometry(3.2, 24, 16);
-  const moonMaterial = keepInSky(new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, fog: false }));
+  const moonMaterial = keepInSky(new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, fog: false }), 'heavens');
   moon = new THREE.Mesh(moonGeometry, moonMaterial);
+  moon.renderOrder = SKY_ORDER.moon;
   positionMoonOnArc();
   scene.add(moon);
 
@@ -4817,6 +4798,10 @@ function createMeteors() {
     core.position.x = 0.42;
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 8), glowMaterial);
     glow.position.x = 0.42;
+    for (const part of [tail, core, glow]) {
+      keepInSky(part.material, 'meteors');
+      part.renderOrder = SKY_ORDER.meteors;
+    }
     group.add(tail, core, glow);
     group.rotation.z = -0.16;
     group.visible = false;
@@ -4890,14 +4875,14 @@ function createClouds() {
     transparent: true,
     opacity: 0.92,
     flatShading: true,
-  }));
+  }), 'clouds');
   weatherCloudMaterial = keepInSky(new THREE.MeshLambertMaterial({
     color: 0xd8e4f2,
     emissive: 0x5a5a66,
     transparent: true,
     opacity: 0,
     flatShading: true,
-  }));
+  }), 'clouds');
   const configs = [
     { x: -38, y: 17.5, z: -50, scale: 1.05, speed: 0.55, t: 0 },
     { x: -18, y: 19.0, z: -58, scale: 0.80, speed: 0.40, t: 1 },
@@ -5921,12 +5906,12 @@ function createFinalStageScenery() {
     { position: [34, 13, -60], radius: 2.2, color: 0xf2a65a, ring: null },
   ];
   for (const spec of moonSpecs) {
-    const material = keepInSky(new THREE.MeshStandardMaterial({ color: spec.color, emissive: spec.color, emissiveIntensity: 0.22, roughness: 1, flatShading: true, fog: false }));
+    const material = keepInSky(new THREE.MeshStandardMaterial({ color: spec.color, emissive: spec.color, emissiveIntensity: 0.22, roughness: 1, flatShading: true, fog: false }), 'heavens');
     const body = new THREE.Mesh(new THREE.IcosahedronGeometry(spec.radius, 1), material);
     body.position.set(...spec.position);
     group.add(body);
     if (spec.ring) {
-      const ringMaterial = keepInSky(new THREE.MeshStandardMaterial({ color: spec.ring, emissive: spec.ring, emissiveIntensity: 0.4, roughness: 1, flatShading: true, fog: false }));
+      const ringMaterial = keepInSky(new THREE.MeshStandardMaterial({ color: spec.ring, emissive: spec.ring, emissiveIntensity: 0.4, roughness: 1, flatShading: true, fog: false }), 'heavens');
       const ring = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * 1.7, spec.radius * 0.09, 4, 14), ringMaterial);
       ring.position.set(...spec.position);
       ring.rotation.set(1.25, 0.3, 0);

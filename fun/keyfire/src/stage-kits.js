@@ -5,8 +5,9 @@
 // Nothing here adds a light: glows are emissive materials, so the light count never
 // changes between stages. A kit's own materials are made per stage and disposed with it.
 import * as THREE from 'three';
-import { firCrown } from './lowpoly.js?v=45';
-import { roundSides, polyDetail, roughen } from './detail.js?v=45';
+import { firCrown } from './lowpoly.js?v=46';
+import { roundSides, polyDetail, roughen } from './detail.js?v=46';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=46';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...extra });
 const lit = (color, intensity = 1.6, extra = {}) => flat(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.5, ...extra });
@@ -1133,7 +1134,7 @@ function winterKit() {
     drift.scale.set(1.5, 0.32, 1.1);
     return groupOf(drift);
   };
-  // A thin, folded curtain above the storm tower. Vertex alpha tapers each end
+  // A thin, folded curtain above the storm tower and the far peaks, which stand before it. Vertex alpha tapers each end
   // and the upper edge into the sky without textures or post-processing.
   function hangAurora(ctx) {
     const { stops, mats } = ctx;
@@ -1145,7 +1146,7 @@ function winterKit() {
         const x = (t - 0.5) * 103;
         const sweep = Math.sin(t * 6.3 + n);
         const point = ctx.at(pose, x, -56 + sweep * 9 + Math.sin(t * 14.2) * 2);
-        const y = 13 + 4 * sweep + 1.5 * Math.cos(t * 12.4);
+        const y = 21 + 4 * sweep + 1.5 * Math.cos(t * 12.4);
         const fade = Math.sin(t * Math.PI) ** 0.7;
         for (const [rise,r,g,b,alpha] of [[0,0.17,0.76,0.57,0],[1.0,0.3,0.92,0.71,0.52],[5.4,0.45,0.55,0.89,0.19],[10,0.49,0.34,0.72,0]]) {
           points.push(point.x, y + rise * (0.83 + 0.17 * Math.sin(t * 32)), point.z - rise * 0.3);
@@ -1161,6 +1162,7 @@ function winterKit() {
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors,4));
       geometry.setIndex(indices);
       const ribbon = new THREE.Mesh(geometry, mats.aurora);
+      ribbon.renderOrder = SKY_ORDER.aurora;
       ctx.live(ribbon);
       ctx.animate(seconds => { ribbon.position.y = Math.sin(seconds * 0.19 + n) * 0.64; });
     }
@@ -1230,8 +1232,8 @@ function winterKit() {
 
   return {
     materials: () => ({
-      aurora: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
+      aurora: keepInSky(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }), 'aurora'),
       ice: flat(0x83c9e2, { roughness: 0.3, emissive: 0x2a6f92, emissiveIntensity: 0.45 }), snow: flat(0xf2f6fc),
       stone: flat(0x7d8794), timber: flat(0x5a4636), plank: flat(0x8a7458), wall: flat(0x8c6a4a),
       door: flat(0x33261e), pane: lit(0xffc66a, 1.4), coal: flat(0x1c1d22), carrot: flat(0xf08a2c), scarf: flat(0xc8323c), sail: flat(0xd9d2c0),
