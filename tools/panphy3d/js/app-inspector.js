@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212k';
-import { AXIS_COLORS } from './handles.js?v=20261212k';
-import * as G from './geom.js?v=20261212k';
-import { chosenOf } from './sweep-path.js?v=20261212k';
-import * as O from './objects.js?v=20261212k';
-import * as U from './units.js?v=20261212k';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261212k';
-import { icon, picArt } from './icons.js?v=20261212k';
+import './app-panels.js?v=20261212l';
+import { AXIS_COLORS } from './handles.js?v=20261212l';
+import * as G from './geom.js?v=20261212l';
+import { chosenOf } from './sweep-path.js?v=20261212l';
+import * as O from './objects.js?v=20261212l';
+import * as U from './units.js?v=20261212l';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261212l';
+import { icon, picArt } from './icons.js?v=20261212l';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212k';
-import { run, setFailText } from './app-kernel.js?v=20261212k';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212k';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212k';
+} from './app-state.js?v=20261212l';
+import { run, setFailText } from './app-kernel.js?v=20261212l';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212l';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212l';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212k';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212k';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212k';
+} from './app-values.js?v=20261212l';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212l';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212l';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212k';
+} from './app-commands.js?v=20261212l';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212k';
-import { closeBoard, setTool } from './app-tools.js?v=20261212k';
-import { useSection } from './app-commands.js?v=20261212k';
-import { planeUV } from './app-draw.js?v=20261212k';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212k';
+} from './app-import.js?v=20261212l';
+import { closeBoard, setTool } from './app-tools.js?v=20261212l';
+import { useSection } from './app-commands.js?v=20261212l';
+import { planeUV } from './app-draw.js?v=20261212l';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212l';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212k';
-import { updateChrome } from './app-chrome.js?v=20261212k';
+} from './app-panels.js?v=20261212l';
+import { updateChrome } from './app-chrome.js?v=20261212l';
 
 // ---------- Offset ----------
 
@@ -296,7 +296,7 @@ function threadForm(get, set) {
   return segmented([[false, 'PanPhy3D', "PanPhy3D's own thread, with 45° sides: a printed rod screws into a printed hole"],
     [true, 'ISO metric', "A metal bolt's or nut's thread, with 60° sides, made looser by the clearance"]], get, set);
 }
-function isoSizes(getDia, choose) {
+function isoSizes(getDia, getPitch, choose) {
   const id = `field-${setFieldCount(fieldCount + 1)}`;
   const list = h('select', { id, class: 'bed-select' }, h('option', { value: '' }, 'Custom'), ...ISO_THREADS.map(([name, , pitch]) => h('option', { value: name }, `${name} × ${pitch}`)));
   list.addEventListener('change', () => {
@@ -304,7 +304,7 @@ function isoSizes(getDia, choose) {
     if (chosen) choose(...chosen);
   });
   syncs.push(() => {
-    const named = isoNamed(getDia());
+    const named = isoNamed(getDia(), getPitch()); // another pitch is no longer that size: Custom
     list.value = named ? named[0] : '';
   });
   return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title: 'Sets the diameter and the coarse pitch of that metric size' }, 'Size'), list);
@@ -453,7 +453,7 @@ function bodyCards(id) {
           const [, dia, pitch] = isoNamed(p[threadDia]) || isoNearest(p[threadDia]);
           setPrim(id, { iso: true, ...isoSized(p, dia, pitch), ...(rod ? { clear: p.clear ?? ISO_CLEAR } : {}) });
         }),
-        isoSizes(() => get().prim.p[threadDia], (name, dia, pitch) => setPrim(id, isoSized(get().prim.p, dia, pitch))));
+        isoSizes(() => get().prim.p[threadDia], () => get().prim.p.pitch, (name, dia, pitch) => setPrim(id, isoSized(get().prim.p, dia, pitch))));
       const list = threadControls.lastChild;
       syncs.push(() => { list.hidden = !get().prim.p.iso; });
     }
@@ -991,7 +991,7 @@ function sketchCards(id) {
       resync();
     };
     const width = numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') });
-    const sizeList = isoSizes(() => k().profile.r * 2, (name, dia, pitch) => {
+    const sizeList = isoSizes(() => k().profile.r * 2, () => holeIso.pitch, (name, dia, pitch) => {
       holeIso.pitch = pitch;
       if (!still()) edit(() => ({ r: dia / 2 }));
       resync();

@@ -1,40 +1,40 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261212k';
-import { AXIS_COLORS } from './handles.js?v=20261212k';
-import * as G from './geom.js?v=20261212k';
-import { fontStore } from './files.js?v=20261212k';
-import * as U from './units.js?v=20261212k';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261212k';
-import { icon, alignArt, picArt } from './icons.js?v=20261212k';
+import './app-ruler.js?v=20261212l';
+import { AXIS_COLORS } from './handles.js?v=20261212l';
+import * as G from './geom.js?v=20261212l';
+import { fontStore } from './files.js?v=20261212l';
+import * as U from './units.js?v=20261212l';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261212l';
+import { icon, alignArt, picArt } from './icons.js?v=20261212l';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261212k';
-import { op, run, slowNotice } from './app-kernel.js?v=20261212k';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212k';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212k';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212k';
-import { endLive } from './app-live.js?v=20261212k';
+} from './app-state.js?v=20261212l';
+import { op, run, slowNotice } from './app-kernel.js?v=20261212l';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212l';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212l';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212l';
+import { endLive } from './app-live.js?v=20261212l';
 import {
   alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261212k';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212k';
+} from './app-commands.js?v=20261212l';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212l';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261212k';
-import { setTool } from './app-tools.js?v=20261212k';
-import { planeRaw, planeUV } from './app-draw.js?v=20261212k';
-import { cursor } from './app-gestures.js?v=20261212k';
+} from './app-import.js?v=20261212l';
+import { setTool } from './app-tools.js?v=20261212l';
+import { planeRaw, planeUV } from './app-draw.js?v=20261212l';
+import { cursor } from './app-gestures.js?v=20261212l';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261212k';
-import { updateChrome } from './app-chrome.js?v=20261212k';
-import { scheduleSave } from './app-files.js?v=20261212k';
-import { closeMenus } from './app-wiring.js?v=20261212k';
+} from './app-inspector.js?v=20261212l';
+import { updateChrome } from './app-chrome.js?v=20261212l';
+import { scheduleSave } from './app-files.js?v=20261212l';
+import { closeMenus } from './app-wiring.js?v=20261212l';
 
 // ---------- Inspector ----------
 
@@ -264,10 +264,8 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
 
 export function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
-  // Lining up needs two objects selected; Face to face chooses its own two by their faces.
-  const few = ids().length < 2;
   const button = (name, text, title, onClick) => {
-    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>`, disabled: few });
+    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>` });
     el.addEventListener('click', onClick);
     return el;
   };
@@ -292,6 +290,14 @@ export function drawAlignPanel(root = $('menu-align')) {
     ...row('z', [['Bottom', 'bottoms'], ['Middle', 'middles'], ['Top', 'tops']],
       ['On top', 'Put each object on top of the one selected before it']),
     mate));
+  syncAlign();
+}
+
+// Lining up needs two objects selected; Face to face chooses its own two by their faces. The panel
+// stays open while objects are picked, so its buttons follow the selection (updateChrome).
+export function syncAlign() {
+  const few = selectedIds().length < 2;
+  for (const button of document.querySelectorAll('.align-grid .align-btn:not(.align-mate)')) button.disabled = few;
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: the icons of what is folded

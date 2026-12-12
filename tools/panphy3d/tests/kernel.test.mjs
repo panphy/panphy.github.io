@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
+import { cleanSizes, createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary } from '../js/files.js';
 import { faceToFace, isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
 
@@ -38,6 +38,21 @@ const combo = (op, ...parts) => ({ kind: 'combo', op, parts: parts.map((part) =>
 const close = (got, want, by = 1e-3) => assert.ok(Math.abs(got - want) <= by * Math.abs(want), `${got} is not ${want}`);
 const spin = (p) => run('prim', { kind: 'revolve', p: { angle: 360, ...p }, steps: [] });
 const kernelTest = (name, body) => test(name, { skip: !have && 'set CDN_DIR to run it' }, body);
+
+test('the sizes of a solid from a file keep an ISO thread, and nothing that is not a size', () => {
+  const rod = { dia: 8, wire: 1.5, pitch: 1.25, turns: 12, shape: 'triangle', solid: true, iso: true };
+  assert.deepEqual(cleanSizes('coil', { ...rod, clear: 0.3 }), { ...rod, clear: 0.3 });
+  assert.deepEqual(cleanSizes('coil', { ...rod, clear: 0 }), { ...rod, clear: 0 }); // no clearance is one too
+  const hole = { dia: 20, h: 10, thread: 8, wire: 1.5, pitch: 1.25, clear: 0.2, iso: true };
+  assert.deepEqual(cleanSizes('tapped', hole), hole);
+  // Only a thread is ISO, and only where the file says just that.
+  assert.deepEqual(cleanSizes('coil', { ...rod, solid: false }), { dia: 8, wire: 1.5, pitch: 1.25, turns: 12, shape: 'triangle' });
+  assert.equal('iso' in cleanSizes('tapped', { ...hole, iso: 'yes' }), false);
+  assert.deepEqual(cleanSizes('cylinder', { dia: 20, h: 10, top: 5, iso: true, extra: 1 }), { dia: 20, h: 10, top: 5 });
+  assert.equal(cleanSizes('box', { w: 20, d: '20', h: 20 }), null);
+  assert.equal(cleanSizes('box', null), null);
+  assert.equal(cleanSizes('revolve', { angle: 360 }), null);
+});
 
 kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async () => {
   const prism = (p) => run('prim', { kind: 'prism', p, steps: [] });
@@ -219,6 +234,11 @@ kernelTest('a smooth outline lofted to corners gets one side per corner', async 
   assert.equal(await faces(rect(0, 0, 20, 20), circle(0, 0, 20)), 6);
   assert.equal(await faces(circle(0, 0, 20, 12), triangle), 5);
   close((await loft(drawn(circle(0, 0, 20)), drawn(rect(0, 0, 20, 20)))).volume, 15829, 1e-3);
+  // An L's corners do not go round the middle of its box: still one side each, in order.
+  const ell = { kind: 'poly', pts: [[0, 0], [20, 0], [20, 6], [6, 6], [6, 20], [0, 20]] };
+  for (const [a, b] of [[circle(10, 10, 10), ell], [ell, circle(10, 10, 10, 7)], [{ ...ell, pts: [...ell.pts].reverse() }, circle(10, 10, 10)]]) {
+    assert.equal(await faces(a, b), 8);
+  }
 });
 
 kernelTest('straight outlines with different numbers of corners are joined by flat or untwisted sides', async () => {
@@ -262,6 +282,13 @@ kernelTest('smooth sides are one face, keeping both outlines', async () => {
   assert.ok(rounded.indices.length / 3 < 30000, `${rounded.indices.length / 3} triangles`);
   // A rectangle to a rectangle is the same frustum either way.
   close((await smooth(rect(0, 0, 20, 20), rect(0, 0, 10, 10))).volume, (20 / 3) * (400 + 100 + 200));
+  // Outlines of many arcs: the points along them are matched at once (it took four minutes).
+  const petals = { kind: 'poly', pts: Array.from({ length: 8 }, (_, i) => [15 * Math.cos((i * Math.PI) / 4), 15 * Math.sin((i * Math.PI) / 4)]), bulges: Array(8).fill(0.2) };
+  const from = performance.now();
+  const petaled = await smooth(petals, circle(0, 0, 8));
+  assert.ok(performance.now() - from < 10000);
+  assert.equal(petaled.faceGroups.length / 2, 3);
+  close(petaled.volume, 8069, 2e-3);
   // Smooth with walls: the hole has one side too.
   const funnel = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 20, 28), { t: 1 }), b: drawn(tri, { t: 1 }), h: 20, smooth: true }, steps: [] });
   assert.equal(funnel.faceGroups.length / 2, 4);

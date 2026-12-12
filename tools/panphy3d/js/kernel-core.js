@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212k';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212k';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212k';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212l';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212l';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212l';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -51,6 +51,25 @@ const COIL_WIRES = {
   'triangle-in': (w) => [w / 2, [[0, -w / 2], [0, w / 2], [-w / 2, 0]]]
 };
 export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
+
+// A primitive's own sizes from a saved file, which can come from anywhere: those its kind has, and
+// the ones it may have besides; null where a size is missing or is no length.
+export function cleanSizes(kind, p) {
+  const size = (value) => Number.isFinite(value) && value >= 0;
+  const names = Object.keys(PRIM_DEFAULTS[kind] || {});
+  if (!names.length || !p || !names.every((name) => size(p[name]))) return null;
+  const out = Object.fromEntries(names.map((name) => [name, p[name]]));
+  if (kind === 'coil') {
+    if (COIL_SHAPES.includes(p.shape) && p.shape !== 'round') out.shape = p.shape;
+    if (p.solid === true) out.solid = true;
+    if (size(p.clear) && p.clear <= 1) out.clear = p.clear;
+  }
+  // A threaded rod's or hole's thread is PanPhy3D's unless it says it is ISO metric.
+  if ((kind === 'tapped' || (kind === 'coil' && out.solid && out.shape === 'triangle')) && p.iso === true) out.iso = true;
+  // A cylinder's or prism's top is kept once it is set.
+  if ((kind === 'cylinder' || kind === 'prism') && size(p.top)) out.top = p.top;
+  return out;
+}
 
 // Whether a drawing has lettering in it, on its own or among the drawings combined into it.
 const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (profile.kind === 'combo' && (profile.parts || []).some((part) => hasText(part && part.profile))));
@@ -956,6 +975,8 @@ export function createKernel(r, { font } = {}) {
     if (pts.length > 1 && near(pts[0], pts[pts.length - 1])) pts.pop();
     return pts;
   }
+  // Twice the area in an outline of [u, v] points, less than 0 where it runs clockwise.
+  const area2 = (uv) => uv.reduce((sum, [u0, v0], i) => { const [u1, v1] = uv[(i + 1) % uv.length]; return sum + u0 * v1 - u1 * v0; }, 0);
   // flat gives a point's [u, v] across the outlines, which are flat and face the same way: the
   // bed's x and y unless said otherwise.
   function splitAt(smooth, cornered, flat) {
@@ -967,10 +988,26 @@ export function createKernel(r, { font } = {}) {
     };
     const turn = (d) => Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
     const at = pts.map((p) => angle(p, ms));
-    const marks = [...new Set(cornersOf(cornered).map((c) => {
+    const nearest = (c) => {
       const want = angle(c, mc);
       return at.reduce((best, a, i) => (turn(a - want) < turn(at[best] - want) ? i : best), 0);
-    }))].sort((x, y) => x - y);
+    };
+    let marks = [...new Set(cornersOf(cornered).map(nearest))];
+    // An outline that does not go round its middle, such as an L, has corners in the same direction
+    // from it, or out of order: each then goes to a point of the smooth one in order round it.
+    const round = cornersRound(cornered, flat);
+    const clockwise = area2(pts.map(flat)) < 0;
+    const places = round.map(nearest);
+    if (clockwise) places.reverse();
+    const falls = places.filter((place, i) => place >= places[(i + 1) % places.length]).length;
+    if (round.length === cornersOf(cornered).length && falls !== 1) {
+      if (clockwise) {
+        pts.reverse();
+        at.reverse();
+      }
+      marks = inOrder(round.map((c) => angle(c, mc)), at, Math.max(1, Math.floor(pts.length / (4 * round.length))));
+    }
+    marks.sort((x, y) => x - y);
     if (marks.length < 2) return smooth;
     const edges = marks.map((from, k) => {
       const to = k + 1 < marks.length ? marks[k + 1] : marks[0] + pts.length;
@@ -1000,8 +1037,17 @@ export function createKernel(r, { font } = {}) {
   // point along one of its sides (paired), so each side face spans one side of each outline.
   const allLines = (wire) => wire.edges.every((e) => String(e.geomType) === 'LINE');
   const polyWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(new r.Vector(p), new r.Vector(pts[(i + 1) % pts.length]))));
+  // How far an edge's direction turns along it, in radians, whichever way it turns.
+  function turning(edge) {
+    const steps = 24;
+    const pts = Array.from({ length: steps + 1 }, (_, i) => tuple(edge.pointAt(i / steps)));
+    const ways = pts.slice(1).map((p, i) => unit(sub(p, pts[i])));
+    const turned = ways.slice(1).reduce((sum, way, i) => sum + Math.acos(Math.max(-1, Math.min(1, dot(way, ways[i])))), 0);
+    return (turned * steps) / (steps - 1);
+  }
   // An outline's corners, counterclockwise in flat, without any where it runs straight on; a curved
-  // side gives perCurve points along it (none: only its ends). A face's edges need not come in order
+  // side gives points along it, as many as its turning asks for, up to perCurve for one that turns
+  // all the way round (none: only its ends). A face's edges need not come in order
   // round it, so they are chained end to end.
   function cornersRound(wire, flat, perCurve = 0) {
     const ends = wire.edges.map((e) => ({ e, a: tuple(e.startPoint), b: tuple(e.endPoint) }));
@@ -1018,7 +1064,7 @@ export function createKernel(r, { font } = {}) {
     }
     let pts = [];
     for (const { e, back } of chain) {
-      const k = perCurve && String(e.geomType) !== 'LINE' ? perCurve : 1;
+      const k = perCurve && String(e.geomType) !== 'LINE' ? Math.min(perCurve, Math.max(8, Math.ceil((perCurve * turning(e)) / TAU - 1e-6))) : 1;
       for (let j = 0; j < k; j++) pts.push(tuple(e.pointAt(back ? 1 - j / k : j / k)));
     }
     const uv = pts.map((p) => flat(p));
@@ -1028,7 +1074,7 @@ export function createKernel(r, { font } = {}) {
       return (u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
     };
     const keep = pts.map((_, i) => Math.abs(turnAt(i)) > 1e-9);
-    const area = uv.reduce((sum, a, i) => { const b = uv[(i + 1) % uv.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0);
+    const area = area2(uv);
     pts = pts.filter((_, i) => keep[i]);
     return area < 0 ? pts.reverse() : pts;
   }
@@ -1068,6 +1114,42 @@ export function createKernel(r, { font } = {}) {
     }
     return r.makeSolid(faces).simplify();
   }
+  // Which point of many each of few goes to, as their places in many: few and many are the directions
+  // of points round two outlines, both counterclockwise. The places run the same way round and are
+  // at least gap apart, with the least turn in all between each of few and its point.
+  function inOrder(few, many, gap = 1) {
+    const [m, n] = [few.length, many.length];
+    // off[i * n + j]: the turn between few's i and many's j, worked out once, as each is asked for many times.
+    const off = new Float64Array(m * n);
+    for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) off[i * n + j] = Math.abs(Math.atan2(Math.sin(few[i] - many[j]), Math.cos(few[i] - many[j])));
+    let best = null;
+    // cost[k]: few's 0 to i placed, i on many's s + k, where from[i * n + k] is the k of i - 1. The
+    // least cost of the row before, up to k, is carried along the row.
+    let [cost, next] = [new Float64Array(n), new Float64Array(n)];
+    const from = new Int32Array(m * n);
+    for (let s = 0; s < n; s++) {
+      cost.fill(Infinity);
+      cost[0] = off[s];
+      for (let i = 1; i < m; i++) {
+        next.fill(Infinity);
+        let least = (i - 1) * gap;
+        for (let k = i * gap; k <= n - (m - i) * gap; k++) {
+          if (cost[k - gap] < cost[least]) least = k - gap;
+          next[k] = cost[least] + off[i * n + ((s + k) % n)];
+          from[i * n + k] = least;
+        }
+        [cost, next] = [next, cost];
+      }
+      let end = (m - 1) * gap;
+      for (let k = end; k < n; k++) if (cost[k] < cost[end]) end = k;
+      if (!best || cost[end] < best.cost) {
+        const at = new Array(m);
+        for (let i = m - 1, k = end; i >= 0; k = from[i * n + k], i--) at[i] = (s + k) % n;
+        best = { cost: cost[end], at };
+      }
+    }
+    return best.at;
+  }
   // The corners of the outline with more (many), and points on the other (few) in the same order,
   // one for each: a corner where one faces the same way from its middle, and the rest spread along
   // the side between, as far along it as their corners are along the sides between.
@@ -1080,33 +1162,10 @@ export function createKernel(r, { font } = {}) {
       return pts.map((p) => { const [u, v] = flat(p); return Math.atan2(v - mv, u - mu); });
     };
     const [a, b] = [around(many), around(few)];
-    const off = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
-    // Corner i of few goes to corner at[i] of many, in order round: the least turn in all.
-    let best = null;
-    for (let s = 0; s < n; s++) {
-      // cost[i][k]: few's corners 0..i placed, corner i on many's corner s + k.
-      const cost = Array.from({ length: m }, () => new Array(n).fill(Infinity));
-      const from = Array.from({ length: m }, () => new Array(n).fill(-1));
-      cost[0][0] = off(b[0], a[s]);
-      for (let i = 1; i < m; i++) {
-        for (let k = i; k <= n - m + i; k++) {
-          for (let k0 = i - 1; k0 < k; k0++) {
-            const c = cost[i - 1][k0] + off(b[i], a[(s + k) % n]);
-            if (c < cost[i][k]) [cost[i][k], from[i][k]] = [c, k0];
-          }
-        }
-      }
-      let end = m - 1;
-      for (let k = m - 1; k < n; k++) if (cost[m - 1][k] < cost[m - 1][end]) end = k;
-      if (!best || cost[m - 1][end] < best.cost) {
-        const at = new Array(m);
-        for (let i = m - 1, k = end; i >= 0; k = from[i][k], i--) at[i] = (s + k) % n;
-        best = { cost: cost[m - 1][end], at };
-      }
-    }
+    const spots = inOrder(b, a); // corner i of few goes to corner spots[i] of many
     const points = new Array(n);
-    best.at.forEach((k, i) => {
-      const next = best.at[(i + 1) % m];
+    spots.forEach((k, i) => {
+      const next = spots[(i + 1) % m];
       const span = ((next - k + n - 1) % n) + 1;
       const steps = Array.from({ length: span }, (_, d) => dist(many[(k + d) % n], many[(k + d + 1) % n]));
       const total = steps.reduce((sum, s) => sum + s, 0) || 1;

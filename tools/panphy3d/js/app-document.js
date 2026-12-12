@@ -1,23 +1,24 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261212k';
-import * as O from './objects.js?v=20261212k';
+import './app-kernel.js?v=20261212l';
+import * as O from './objects.js?v=20261212l';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261212k';
-import { updateHandles } from './app-knobs.js?v=20261212k';
-import { renderDims } from './app-values.js?v=20261212k';
-import { endLive } from './app-live.js?v=20261212k';
-import { checkFlatFaces } from './app-hollow.js?v=20261212k';
-import { unsupported } from './app-import.js?v=20261212k';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261212k';
-import { showUprightBoard } from './app-draw.js?v=20261212k';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261212k';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261212k';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261212k';
-import { updateChrome } from './app-chrome.js?v=20261212k';
-import { scheduleSave } from './app-files.js?v=20261212k';
+} from './app-state.js?v=20261212l';
+import { updateHandles } from './app-knobs.js?v=20261212l';
+import { renderDims } from './app-values.js?v=20261212l';
+import { endLive } from './app-live.js?v=20261212l';
+import { checkMate } from './app-commands.js?v=20261212l';
+import { checkFlatFaces } from './app-hollow.js?v=20261212l';
+import { unsupported } from './app-import.js?v=20261212l';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261212l';
+import { showUprightBoard } from './app-draw.js?v=20261212l';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261212l';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261212l';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261212l';
+import { updateChrome } from './app-chrome.js?v=20261212l';
+import { scheduleSave } from './app-files.js?v=20261212l';
 
 // ---------- Document and history ----------
 
@@ -114,6 +115,7 @@ function fixSelection() {
 let shownBed = null;
 export function refresh() {
   fixSelection();
+  checkMate();
   // With nothing left to measure the Ruler is put away; the measurements made stay.
   if (state.tool === 'ruler' && !O.shownBodies(state.doc).length) setTool('select', false);
   // Selecting anything else lets a measurement go.

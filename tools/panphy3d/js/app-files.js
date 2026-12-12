@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212k';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261212k';
-import * as G from './geom.js?v=20261212k';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212k';
-import * as O from './objects.js?v=20261212k';
-import * as U from './units.js?v=20261212k';
-import { cleanBed } from './beds.js?v=20261212k';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212k';
-import { cleanSweep } from './sweep-path.js?v=20261212k';
+import './app-chrome.js?v=20261212l';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212l';
+import * as G from './geom.js?v=20261212l';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212l';
+import * as O from './objects.js?v=20261212l';
+import * as U from './units.js?v=20261212l';
+import { cleanBed } from './beds.js?v=20261212l';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212l';
+import { cleanSweep } from './sweep-path.js?v=20261212l';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212k';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212k';
-import { refresh, setDoc } from './app-document.js?v=20261212k';
-import { withShown } from './app-values.js?v=20261212k';
-import { endLive } from './app-live.js?v=20261212k';
-import { setTool } from './app-tools.js?v=20261212k';
-import { clearRulers } from './app-ruler.js?v=20261212k';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212k';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212k';
-import { closeMenus } from './app-wiring.js?v=20261212k';
+} from './app-state.js?v=20261212l';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212l';
+import { refresh, setDoc } from './app-document.js?v=20261212l';
+import { withShown } from './app-values.js?v=20261212l';
+import { endLive } from './app-live.js?v=20261212l';
+import { setTool } from './app-tools.js?v=20261212l';
+import { clearRulers } from './app-ruler.js?v=20261212l';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212l';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212l';
+import { closeMenus } from './app-wiring.js?v=20261212l';
 
 // ---------- Files ----------
 
@@ -203,15 +203,8 @@ function cleanModel(data) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
       prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
     }
-    const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
-    if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
-      prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
-      if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
-      if (b.prim.kind === 'coil' && p.solid === true) prim.p.solid = true;
-      // A cylinder's or prism's top is kept once it is set.
-      if ((b.prim.kind === 'cylinder' || b.prim.kind === 'prism') && isNumber(p.top) && p.top >= 0) prim.p.top = p.top;
-      if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
-    }
+    const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
+    if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
