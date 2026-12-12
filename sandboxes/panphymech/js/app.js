@@ -14,6 +14,8 @@
 
   const SCENE_KEY = 'panphy-mech-scene-v1';
   const PREFS_KEY = 'panphy-mech-prefs-v1';
+  // Set in ui.js once someone ticks Don't show again on the start card.
+  const START_CARD_KEY = 'panphy-mech-start-card-hidden';
   const UNDO_LIMIT = 100;
   const STEP_SECONDS = 1 / 60;
 
@@ -48,7 +50,7 @@
     graphGroup: 'energy',
     graphRange: null,
     track: { type: 'system' },
-    emptyDismissed: false
+    emptyDismissed: store.get(START_CARD_KEY) === '1'
   };
 
   // ---------- Preferences ----------
