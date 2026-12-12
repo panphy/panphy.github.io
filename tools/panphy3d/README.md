@@ -69,6 +69,8 @@ Entry point: `tools/panphy3d.html`.
   Outlines of straight sides with different numbers of corners would get sides OpenCascade split where it
   saw fit, twisted: two convex ones untwisted are instead wrapped in flat faces (`faceted`), and otherwise
   each corner of the one with more goes to a corner or a point along a side of the other (`paired`).
+  Smooth sides (`smooth` on the loft, Flat or Smooth in its panel and the Inspector) are one face: each outline,
+  curved sides sampled, is one curve of straight pieces between the paired points (`smoothPair`, `linkedCurve`).
   One drawing selected alone is lofted from the drawing on its flat surface that it overlaps most
   (`stackedPair`; `drawingUnder` and `overlapShare` in `js/geom.js`, by points on a grid over its box,
   the smaller drawing on a tie), so a top drawn over a bottom takes one tap; the swap button selects

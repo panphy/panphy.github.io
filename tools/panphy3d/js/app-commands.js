@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261212b';
+import './app-live.js?v=20261212c';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212b';
-import * as G from './geom.js?v=20261212b';
-import * as O from './objects.js?v=20261212b';
-import * as U from './units.js?v=20261212b';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261212b';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212c';
+import * as G from './geom.js?v=20261212c';
+import * as O from './objects.js?v=20261212c';
+import * as U from './units.js?v=20261212c';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261212c';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261212b';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212b';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212b';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212b';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212b';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212b';
-import { endLive } from './app-live.js?v=20261212b';
-import { combined } from './app-hollow.js?v=20261212b';
-import { addFaceText } from './app-import.js?v=20261212b';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212b';
-import { hover, hoverPos } from './app-gestures.js?v=20261212b';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261212b';
+} from './app-state.js?v=20261212c';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212c';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212c';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212c';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212c';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212c';
+import { endLive } from './app-live.js?v=20261212c';
+import { combined } from './app-hollow.js?v=20261212c';
+import { addFaceText } from './app-import.js?v=20261212c';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212c';
+import { hover, hoverPos } from './app-gestures.js?v=20261212c';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261212c';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261212b';
+} from './app-panels.js?v=20261212c';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261212b';
+} from './app-inspector.js?v=20261212c';
 
 // ---------- Commands ----------
 
@@ -591,6 +591,8 @@ export let loftHeight = 20;
 export const setLoftHeight = (value) => (loftHeight = value); // loftHeight is set from another part of the app
 export let loftTwist = 0; // degrees the top is turned by, counterclockwise seen from above
 export const setLoftTwist = (value) => (loftTwist = value); // loftTwist is set from another part of the app
+export let loftSmooth = false; // the sides one curved face, rather than a flat face for each side
+export const setLoftSmooth = (value) => (loftSmooth = value); // loftSmooth is set from another part of the app
 export function loftSketches() {
   return run(async () => {
     endLive();
@@ -601,7 +603,7 @@ export function loftSketches() {
     if (!shift) return toast('Loft joins two drawings on the same flat surface: the second becomes the top.');
     setFailText('A loft could not be made between these drawings.');
     const top = shift[0] || shift[1] ? G.movedProfile(b.profile, shift) : b.profile;
-    await madeFrom('loft', { a: drawnPart(a), b: drawnPart(b, top), h: loftHeight, ...(loftTwist ? { twist: loftTwist } : {}) }, a, [a.id, b.id]);
+    await madeFrom('loft', { a: drawnPart(a), b: drawnPart(b, top), h: loftHeight, ...(loftTwist ? { twist: loftTwist } : {}), ...(loftSmooth ? { smooth: true } : {}) }, a, [a.id, b.id]);
     return undefined;
   });
 }
@@ -615,7 +617,7 @@ async function loftFromFace() {
   const rim = G.box2d(G.rimOf(sketch));
   setBusyAt(G.fromPlane(sketch.plane, (rim[0] + rim[2]) / 2, (rim[1] + rim[3]) / 2));
   setFailText('A loft could not be made from this face to the drawing.');
-  const made = await op('loftFace', { key: host.key, face, plane: sketch.plane, b: drawnPart(sketch), h: loftHeight, twist: loftTwist });
+  const made = await op('loftFace', { key: host.key, face, plane: sketch.plane, b: drawnPart(sketch), h: loftHeight, twist: loftTwist, smooth: loftSmooth });
   state.multi = false;
   state.sel = { type: 'bodies', ids: [host.id] };
   const doc = withBody(state.doc, host.id, { key: made.key, prim: null });

@@ -245,6 +245,23 @@ kernelTest('straight outlines with different numbers of corners are joined by fl
   assert.equal((await sides(ell, { kind: 'poly', pts: [[0, 6], [-5, -4], [5, -4]] })).faces, 8);
 });
 
+kernelTest('smooth sides are one face, keeping both outlines', async () => {
+  const smooth = (a, b, twist, h = 20) => run('prim', { kind: 'loft', p: { a: drawn(a), b: drawn(b), h, smooth: true, ...(twist ? { twist } : {}) }, steps: [] });
+  const tri = { kind: 'poly', pts: [[0, 8], [-7, -6], [7, -6]] };
+  // Bottom, top and one side, whichever outlines and twist.
+  for (const [a, b, twist] of [[rect(0, 0, 20, 28), tri], [tri, rect(0, 0, 20, 28)], [rect(0, 0, 20, 28), tri, 60], [circle(0, 0, 12), tri],
+    [{ kind: 'poly', pts: [[-10, -10], [10, -10], [10, 0], [0, 0], [0, 10], [-10, 10]] }, triangle]]) {
+    const made = await smooth(a, b, twist);
+    assert.equal(made.faceGroups.length / 2, 3);
+    assert.deepEqual([made.bbox[2], made.bbox[5]].map((v) => Math.round(v * 1e6) / 1e6), [0, 20]);
+  }
+  // A rectangle to a rectangle is the same frustum either way.
+  close((await smooth(rect(0, 0, 20, 20), rect(0, 0, 10, 10))).volume, (20 / 3) * (400 + 100 + 200));
+  // Smooth with walls: the hole has one side too.
+  const funnel = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 20, 28), { t: 1 }), b: drawn(tri, { t: 1 }), h: 20, smooth: true }, steps: [] });
+  assert.equal(funnel.faceGroups.length / 2, 4);
+});
+
 kernelTest('a loft between two walls is hollow, and unlike drawings are refused', async () => {
   const solid = await loft(drawn(circle(0, 0, 10)), drawn(circle(0, 0, 5)), 30);
   const funnel = await loft(drawn(circle(0, 0, 10), { t: 1 }), drawn(circle(0, 0, 5), { t: 1 }), 30);
@@ -308,6 +325,11 @@ kernelTest('a drawing on a flat face is lofted from the face, on any side of the
     close(made.volume - cube.volume, (20 / 6) * (1600 + 129.9 + 4 * ((1600 + 129.9 + 40 * 15 + 40 * 17.32) / 4)), 1e-4);
     assert.equal(made.faceGroups.length / 2, 12);
     assert.ok(made.facePlanar.every(Boolean));
+  }
+  // Smooth, the sides from the face are one face: the cube's five other faces, the side and the top.
+  for (const plane of sides.slice(0, 2)) {
+    const made = await run('loftFace', { key: cube.key, face: faceTo(cube, plane.n), plane, b: drawn(triangle), h: 20, smooth: true });
+    assert.equal(made.faceGroups.length / 2, 7);
   }
   // Twisted, from any side, it keeps the frustum's volume.
   for (const plane of sides.slice(0, 2)) {

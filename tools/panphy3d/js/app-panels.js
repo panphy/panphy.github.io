@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261212b';
-import { AXIS_COLORS } from './handles.js?v=20261212b';
-import * as G from './geom.js?v=20261212b';
-import { fontStore } from './files.js?v=20261212b';
-import * as U from './units.js?v=20261212b';
-import { icon, alignArt, picArt } from './icons.js?v=20261212b';
+import './app-ruler.js?v=20261212c';
+import { AXIS_COLORS } from './handles.js?v=20261212c';
+import * as G from './geom.js?v=20261212c';
+import { fontStore } from './files.js?v=20261212c';
+import * as U from './units.js?v=20261212c';
+import { icon, alignArt, picArt } from './icons.js?v=20261212c';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261212b';
-import { op, run, slowNotice } from './app-kernel.js?v=20261212b';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212b';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212b';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212b';
-import { endLive } from './app-live.js?v=20261212b';
+} from './app-state.js?v=20261212c';
+import { op, run, slowNotice } from './app-kernel.js?v=20261212c';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212c';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212c';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212c';
+import { endLive } from './app-live.js?v=20261212c';
 import {
-  alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftTwist, mirrorSelection, setLoftHeight, setLoftTwist, setPrim, touchBodies,
+  alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261212b';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212b';
+} from './app-commands.js?v=20261212c';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212c';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBed, setHollowWall
-} from './app-import.js?v=20261212b';
-import { setTool } from './app-tools.js?v=20261212b';
-import { planeRaw, planeUV } from './app-draw.js?v=20261212b';
-import { cursor } from './app-gestures.js?v=20261212b';
+} from './app-import.js?v=20261212c';
+import { setTool } from './app-tools.js?v=20261212c';
+import { planeRaw, planeUV } from './app-draw.js?v=20261212c';
+import { cursor } from './app-gestures.js?v=20261212c';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
-  renderInspector, segmented
-} from './app-inspector.js?v=20261212b';
-import { updateChrome } from './app-chrome.js?v=20261212b';
-import { scheduleSave } from './app-files.js?v=20261212b';
-import { closeMenus } from './app-wiring.js?v=20261212b';
+  renderInspector, segmented, LOFT_SIDES
+} from './app-inspector.js?v=20261212c';
+import { updateChrome } from './app-chrome.js?v=20261212c';
+import { scheduleSave } from './app-files.js?v=20261212c';
+import { closeMenus } from './app-wiring.js?v=20261212c';
 
 // ---------- Inspector ----------
 
@@ -389,6 +389,7 @@ export function drawLoftPanel(root = $('menu-loft')) {
         top ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', () => 'Face'], ['Top', name(top)]])) : null,
         numField({ label: 'Height', min: 0.2, max: 2000, title: top ? 'From the face to the drawing' : 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { setLoftHeight(value); } }),
         numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise', get: () => loftTwist, set: (value) => { setLoftTwist(value); } }),
+        segmented(LOFT_SIDES, () => loftSmooth, (value) => { setLoftSmooth(value); sync(); }),
         h('div', {}, go)
       ].filter(Boolean);
     });

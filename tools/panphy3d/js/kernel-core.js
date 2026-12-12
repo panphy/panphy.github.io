@@ -5,9 +5,9 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212b';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212b';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212b';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212c';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212c';
+import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212c';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
@@ -1000,18 +1000,26 @@ export function createKernel(r, { font } = {}) {
   // point along one of its sides (paired), so each side face spans one side of each outline.
   const allLines = (wire) => wire.edges.every((e) => String(e.geomType) === 'LINE');
   const polyWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(new r.Vector(p), new r.Vector(pts[(i + 1) % pts.length]))));
-  // A straight outline's corners, counterclockwise in flat, without any where it runs straight on.
-  // A face's edges need not come in order round it, so they are chained end to end.
-  function cornersRound(wire, flat) {
-    const ends = wire.edges.map((e) => [tuple(e.startPoint), tuple(e.endPoint)]);
-    let pts = [ends[0][0]];
-    let at = ends.shift()[1];
+  // An outline's corners, counterclockwise in flat, without any where it runs straight on; a curved
+  // side gives perCurve points along it (none: only its ends). A face's edges need not come in order
+  // round it, so they are chained end to end.
+  function cornersRound(wire, flat, perCurve = 0) {
+    const ends = wire.edges.map((e) => ({ e, a: tuple(e.startPoint), b: tuple(e.endPoint) }));
+    const first = ends.shift();
+    const chain = [{ e: first.e, back: false }];
+    let at = first.b;
     while (ends.length) {
-      const i = ends.findIndex(([a, b]) => dist(a, at) < 1e-5 || dist(b, at) < 1e-5);
+      const i = ends.findIndex(({ a, b }) => dist(a, at) < 1e-5 || dist(b, at) < 1e-5);
       if (i < 0) return [];
-      const [a, b] = ends.splice(i, 1)[0];
-      pts.push(at);
-      at = dist(a, at) < 1e-5 ? b : a;
+      const { e, a, b } = ends.splice(i, 1)[0];
+      const back = dist(a, at) >= 1e-5;
+      chain.push({ e, back });
+      at = back ? a : b;
+    }
+    let pts = [];
+    for (const { e, back } of chain) {
+      const k = perCurve && String(e.geomType) !== 'LINE' ? perCurve : 1;
+      for (let j = 0; j < k; j++) pts.push(tuple(e.pointAt(back ? 1 - j / k : j / k)));
     }
     const uv = pts.map((p) => flat(p));
     const turnAt = (i) => {
@@ -1112,6 +1120,37 @@ export function createKernel(r, { font } = {}) {
     return swap ? [points, many] : [many, points];
   }
 
+  // Smooth sides: each outline becomes one curve of straight pieces between matched points (paired),
+  // curved sides followed closely, so the sides are one face. A corner of one outline that meets no
+  // corner of the other leaves a crease that fades out as the side rises.
+  function linkedCurve(points) {
+    const oc = r.getOC();
+    const n = points.length;
+    const poles = new oc.NCollection_Array1_gp_Pnt(1, n + 1);
+    const knots = new oc.NCollection_Array1_double(1, n + 1);
+    const mults = new oc.NCollection_Array1_int(1, n + 1);
+    for (let i = 0; i <= n; i++) {
+      const [x, y, z] = points[i % n];
+      const pnt = new oc.gp_Pnt(x, y, z);
+      poles.SetValue(i + 1, pnt);
+      pnt.delete();
+      knots.SetValue(i + 1, i);
+      mults.SetValue(i + 1, i === 0 || i === n ? 2 : 1);
+    }
+    const curve = new oc.Geom_BSplineCurve(poles, knots, mults, 1, false);
+    const maker = new oc.BRepBuilderAPI_MakeEdge(curve);
+    try {
+      return r.assembleWire([new r.Edge(maker.Edge())]);
+    } finally {
+      for (const temp of [maker, poles, knots, mults]) temp.delete();
+    }
+  }
+  function smoothPair(from, to, flat) {
+    const [low, high] = [cornersRound(from, flat, 96), cornersRound(to, flat, 96)];
+    if (low.length < 3 || high.length < 3) return [from, to];
+    return paired(low, high, flat).map(linkedCurve);
+  }
+
   // A loft's holes, cut from its solid: each lower hole joined to the upper one whose middle is
   // nearest its own, so two walls make a funnel. between lofts one outline to another.
   function holesJoined(solid, lows, highs, between) {
@@ -1130,9 +1169,12 @@ export function createKernel(r, { font } = {}) {
   // up n through the top outline's middle, at, so the top ends turned by that much. A twisted loft
   // is a pipe along that line with the two outlines as its ends, kept square to a helix round it,
   // so its sides turn evenly as they rise. flat: as for matched.
-  function loftJoin({ n, h, twist, at, flat }) {
+  function loftJoin({ n, h, twist, at, flat, smooth = false }) {
+    // Two smooth outlines already make one side; otherwise smooth sides join one curve to another.
+    const ends = (from, to) => (smooth && !(smoothOutline(from) && smoothOutline(to)) ? smoothPair(from, to, flat) : matched(from, to, flat));
     if (!twist) {
       return (from, to) => {
+        if (smooth) return r.loft(ends(from, to), { ruled: true });
         const sides = cornersOf(from).length !== cornersOf(to).length && straightPair(from, to, flat);
         if (sides && sides.every((pts) => convex(pts, flat))) {
           try {
@@ -1147,7 +1189,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const foot = sub(at, mul(n, h));
     return (from, to) => {
-      const [low, high] = matched(from, to, flat);
+      const [low, high] = ends(from, to);
       const top = high.clone().rotate(twist, at, n);
       const spine = r.assembleWire([r.makeLine(new r.Vector(foot), new r.Vector(at))]);
       const helix = r.makeHelix((360 / twist) * h, h, 1, foot, n);
@@ -1169,13 +1211,13 @@ export function createKernel(r, { font } = {}) {
   // Loft: a solid from one drawing (a) on z = 0 to another (b) straight above it at z = h, each
   // { profile, wall }, with straight sides between their outlines, or twisted by twist degrees.
   // Each must be one area. Holes (a wall makes one) are joined hole to hole, the nearest first,
-  // so two walls make a funnel.
-  function lofted({ a, b, h, twist = 0 }) {
+  // so two walls make a funnel. smooth: the sides are one face (see smoothPair).
+  function lofted({ a, b, h, twist = 0, smooth = false }) {
     const [low, ...lowRest] = areasOf(a.profile, HOME, a.wall);
     const [high, ...highRest] = areasOf(b.profile, { ...HOME, o: [0, 0, h] }, b.wall);
     if (lowRest.length || highRest.length || low.holes.length !== high.holes.length) throw new Error('NO_LOFT');
     const [x, y] = middleOf(high.outer);
-    const between = loftJoin({ n: [0, 0, 1], h, twist, at: [x, y, h], flat: (p) => p });
+    const between = loftJoin({ n: [0, 0, 1], h, twist, at: [x, y, h], flat: (p) => p, smooth });
     return firm(holesJoined(between(low.outer, high.outer), low.holes, high.holes, between));
   }
 
@@ -2953,8 +2995,9 @@ export function createKernel(r, { font } = {}) {
     // ({ profile, wall }, on plane), lifted h along the face's outward normal, and added to the
     // object. A drawing with a wall needs as many holes in the face, which are joined hole to
     // hole; the face's holes are otherwise covered, as a drawing pulled up over them covers them.
-    // A twist turns the sides as they rise, about the line up through the drawing's middle.
-    loftFace({ key, face, plane, b, h, twist = 0 }) {
+    // A twist turns the sides as they rise, about the line up through the drawing's middle;
+    // smooth makes the sides one face, as for a loft between drawings.
+    loftFace({ key, face, plane, b, h, twist = 0, smooth = false }) {
       const base = get(key);
       const target = base.faces[face];
       if (!target || String(target.geomType) !== 'PLANE') throw new Error('NO_LOFT_FACE');
@@ -2968,7 +3011,7 @@ export function createKernel(r, { font } = {}) {
       // The top's middle, in its plane: middleOf is the middle of the box round it in space.
       const [u, v] = flat(middleOf(high.outer));
       const at = add(add(on.o, mul(n, h)), add(mul(on.x, u), mul(y, v)));
-      const between = loftJoin({ n, h, twist, at, flat });
+      const between = loftJoin({ n, h, twist, at, flat, smooth });
       const solid = firm(holesJoined(between(target.clone().outerWire(), high.outer), high.holes.length ? holes : [], high.holes, between));
       return emit(sound(base.fuse(solid)));
     },
