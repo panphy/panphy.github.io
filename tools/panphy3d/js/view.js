@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261212i';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212i';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261212j';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212j';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -583,7 +583,7 @@ export function createView(canvas) {
 
   // Shows hidden bodies for a moment as ghosts: { color, payload, soft } each. They come in, stay
   // and fade out, seen through whatever is in front, and are never there to be picked.
-  const FLASH = { in: 150, stay: 1500, out: 700 };
+  const FLASH = { in: 100, stay: 650, out: 450 }; // in all, as long as row-found in app.css
   let flashFrame = 0;
   let flashTimer = 0;
   function endFlash() {
