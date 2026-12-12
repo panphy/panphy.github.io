@@ -541,6 +541,9 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .issue:disabled { cursor: default; }
 .issue:disabled:hover { background: none; }
 .is-hidden .issue > * { opacity: 0.45; }
+/* A hidden object's row, while the status bar's reminder shows the object on the canvas. */
+.is-found { border-radius: 8px; animation: row-found 2.35s ease; }
+@keyframes row-found { 0%, 100% { background: transparent; } 8%, 70% { background: var(--accent-soft); } }
 .obj-mark { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .obj-mark .icon { width: 18px; height: 18px; }
 .obj-mark:hover { background: var(--surface-3); color: var(--ink); }

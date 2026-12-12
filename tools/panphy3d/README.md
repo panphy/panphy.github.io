@@ -401,7 +401,7 @@ Entry point: `tools/panphy3d.html`.
   nor a locked object can be selected (`fixSelection`, `targetAt`), which is what keeps every command off them, so the Objects
   list's eye and padlock bring them back (`objectsCard`, `setMark`). A hidden object is not drawn, checked for printing or
   exported (`O.shownBodies`), and a drawing or measurement on it is hidden with it; the status bar counts the hidden ones,
-  and a tap there goes to the first one's eye (`findHidden`); a locked one is still drawn, measured and
+  and a tap there shows them as ghosts for a moment (`flashHidden`, and `flash` in `js/view.js`); a locked one is still drawn, measured and
   in the way of a tap, but cannot be drawn on (`drawSurface`). A tap selects a group, then the tapped object alone
   (`O.tapped`). A group is hidden or locked as a whole and one left with a single object is no group: `setDoc` tidies every
   document (`O.tidied`). Copies of grouped objects make a group of their own (`O.copyGroups`), a piece cut from a grouped
