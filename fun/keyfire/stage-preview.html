@@ -40,6 +40,7 @@
     <label>Seed <input id="seed" type="number" min="1" max="999999" value="1"></label>
     <button id="reseed" type="button">New seed</button>
     <button id="overhead" type="button" aria-pressed="false">Overhead</button>
+    <button id="dressed" type="button" aria-pressed="true">Roadside scenery</button>
     <button id="spots" type="button" aria-pressed="false">Hiding spots</button>
     <span id="stats" role="status"></span>
   </header>
@@ -54,8 +55,8 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { createStage } from './src/stages.js?v=42';
-    import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './src/chapters.js?v=42';
+    import { createStage } from './src/stages.js?v=43';
+    import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './src/chapters.js?v=43';
 
     const $ = (id) => document.getElementById(id);
     const canvas = $('canvas');
@@ -94,7 +95,7 @@
       rock: new THREE.MeshStandardMaterial({ color: 0xd6ccb4, roughness: 1, flatShading: true }),
     };
 
-    const state = { stage: null, arc: 0, playing: false, overhead: false, spots: false, look: 0, pitch: 0 };
+    const state = { stage: null, arc: 0, playing: false, overhead: false, spots: false, dressed: !new URLSearchParams(location.search).has('old'), look: 0, pitch: 0 };
 
     for (let stage = 1; stage <= STAGE_COUNT; stage += 1) {
       $('stage').add(new Option(`${stage} · ${chapterForStage(stage).title}`, stage));
@@ -140,6 +141,7 @@
         burstCount: THREE.MathUtils.clamp(Number($('bursts').value) || 1, 1, 7),
         materials,
         kit: chapter.kit,
+        dressed: state.dressed,
       });
       state.buildTime = performance.now() - started;
       stageRig.add(state.stage.group);
@@ -233,6 +235,7 @@
       syncControls();
     });
     $('overhead').addEventListener('click', () => { state.overhead = !state.overhead; syncControls(); });
+    $('dressed').addEventListener('click', () => { const { arc } = state; state.dressed = !state.dressed; $('dressed').setAttribute('aria-pressed', String(state.dressed)); build(); state.arc = arc; syncControls(); });
     $('spots').addEventListener('click', () => { state.spots = !state.spots; syncControls(); });
     $('arc').addEventListener('input', () => {
       const { stage } = state;

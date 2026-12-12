@@ -11,9 +11,10 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=42';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=42';
-import { createStageKit } from './stage-kits.js?v=42';
+import { isDetailed } from './detail.js?v=43';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=43';
+import { createStageKit } from './stage-kits.js?v=43';
+import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=43';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
@@ -228,11 +229,11 @@ function disposeTree(root, keepMaterials) {
 // burstCount ambush stops, then the boss arena. `materials` are the scene's shared
 // tree and rock materials, so the palette recolours the stage's trees as well. `kit`
 // chooses the scenery (chapters.js).
-export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName = 'meadow' }) {
+export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName = 'meadow', dressed = true }) {
   const random = mulberry32(seed * 9973 + 17);
   const kit = createStageKit(kitName);
   const mats = kit.materials();
-  const keepMaterials = new Set([materials.trunk, ...materials.leaves, materials.rock]);
+  const keepMaterials = new Set([materials.trunk, ...materials.leaves, materials.rock, ...DRESSING_MATERIALS]);
   const group = new THREE.Group();
 
   // Route: a short first leg so the first ambush comes quickly, then legs that bend
@@ -524,6 +525,8 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
   }
 
   kit.decorate(ctx);
+  // `dressed: false` leaves out the life beside the road, for comparing in stage-preview.html.
+  const dressing = dressed ? dressStage(ctx, kitName, { random: mulberry32(seed * 7919 + 5), group }) : null;
 
   // Trees on the slopes, as thick as the kit asks.
   const area = (bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ);
@@ -538,6 +541,7 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
     place(tree(choice.kind, choice.scale), x, z, 1.2);
   }
   kit.scatter(ctx);
+  if (dressing) dressing.finish();
 
   const merged = mergeStatic(staticRoot);
   group.add(merged);
