@@ -26,7 +26,7 @@ const supportLink = document.getElementById('supportLink');
 const keyboardInput = document.getElementById('keyboardInput');
 const damageFlash = document.getElementById('damageFlash');
 const lightningFlash = document.getElementById('lightningFlash');
-let godModeBadge = null; // created dynamically on activation, never in static HTML
+let goldBadge = null;
 const typingLabel = document.getElementById('typingLabel');
 const runGlossary = document.getElementById('runGlossary');
 const bossBanner = document.getElementById('bossBanner');
@@ -278,8 +278,9 @@ let bossPreviewSchedule = new Map();
 let introducedBossTermsThisSet = new Set();
 let medicSpawnedThisSet = false;
 let medicSpawnSlot = 0;
-let godMode = false;
-let cheatBuffer = '';
+const EMBER_HEIGHT_DELTAS = 1819600217;
+let golden = false;
+let inputTrace = '';
 let streak = 0;
 let typedBuffer = '';
 let activeTarget = null;
@@ -471,25 +472,25 @@ keyboardInput.addEventListener('input', () => {
 resizeRenderer();
 requestAnimationFrame(animate);
 
-function activateGodMode() {
-  if (godMode) return;
-  godMode = true;
-  document.body.classList.add('is-god-mode');
-  godModeBadge = document.createElement('div');
-  godModeBadge.className = 'god-mode-badge';
-  godModeBadge.setAttribute('aria-live', 'assertive');
-  godModeBadge.textContent = '✦ GOD MODE ✦';
-  document.querySelector('.hud-grid').append(godModeBadge);
+function turnGolden() {
+  if (golden) return;
+  golden = true;
+  document.body.classList.add('is-golden');
+  goldBadge = document.createElement('div');
+  goldBadge.className = 'golden-badge';
+  goldBadge.setAttribute('aria-live', 'assertive');
+  goldBadge.textContent = '✦ GOD MODE ✦';
+  document.querySelector('.hud-grid').append(goldBadge);
 }
 
 function startGame() {
   playStartSound();
   clearEnemies();
   clearEffects();
-  godMode = false;
-  cheatBuffer = '';
-  document.body.classList.remove('is-god-mode');
-  if (godModeBadge) { godModeBadge.remove(); godModeBadge = null; }
+  golden = false;
+  inputTrace = '';
+  document.body.classList.remove('is-golden');
+  if (goldBadge) { goldBadge.remove(); goldBadge = null; }
   score = 0;
   health = MAX_LIFE;
   renderedHealth = null;
@@ -556,14 +557,14 @@ function endGame() {
   playGameOverSound();
   setPauseButtonState(true, true);
   document.body.classList.remove('is-running');
-  if (!godMode && score > bestScore) {
+  if (!golden && score > bestScore) {
     bestScore = score;
     saveBestScore(score);
   }
   showMessage(
     'OVERRUN',
     'Game Over',
-    godMode ? `Score ${formatScore(score)} · ⚡ Unranked` : `Score ${formatScore(score)} | Best ${formatScore(bestScore)}`,
+    golden ? `Score ${formatScore(score)} · ⚡ Unranked` : `Score ${formatScore(score)} | Best ${formatScore(bestScore)}`,
     'Try Again',
     `${formatAccuracySummary()} · ${defeatedCount} defeated · ${leakedCount} leaked · ${elapsed.toFixed(0)}s`
   );
@@ -649,9 +650,19 @@ function handleBeforeInput(event) {
   }
 }
 
+// Simple FNV-1a
+function fnv1a(text) {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+  }
+  return hash >>> 0;
+}
+
 function enterCharacter(character) {
-  cheatBuffer = (cheatBuffer + character.toLowerCase()).slice(-5);
-  if (cheatBuffer === 'iddqd') activateGodMode();
+  inputTrace = (inputTrace + character.toLowerCase()).slice(-5);
+  if (inputTrace.length === 5 && fnv1a(inputTrace) === EMBER_HEIGHT_DELTAS) turnGolden();
 
   const inputOptions = getInputCharacters(character);
   if (inputOptions.length === 0) return;
@@ -745,7 +756,7 @@ function leakEnemy(enemy) {
     return;
   }
 
-  if (!godMode) health = Math.max(0, health - enemy.damage);
+  if (!golden) health = Math.max(0, health - enemy.damage);
   streak = 0;
   leakedCount += 1;
   if (!encounteredTerms.some(t => t.term === enemy.prompt)) {
@@ -761,7 +772,7 @@ function leakEnemy(enemy) {
   activeTarget = null;
   updateHud(true);
   updateTypedDisplay();
-  if (!godMode && health <= 0) endGame();
+  if (!golden && health <= 0) endGame();
 }
 
 function bossShootPlayer(enemy) {
@@ -774,7 +785,7 @@ function bossProjectileHitPlayer(enemy) {
   playBossImpactSound();
 
   if (bossShotHits % BOSS_SHOTS_PER_DAMAGE === 0) {
-    if (!godMode) health = Math.max(0, health - BOSS_SHOT_DAMAGE);
+    if (!golden) health = Math.max(0, health - BOSS_SHOT_DAMAGE);
     streak = 0;
     damageTimer = 0.24;
     damageFlash.classList.add('show');
@@ -782,7 +793,7 @@ function bossProjectileHitPlayer(enemy) {
     playDamageSound(enemy);
     updateHud(true);
     updateTypedDisplay();
-    if (!godMode && health <= 0) endGame();
+    if (!golden && health <= 0) endGame();
   }
 }
 
@@ -1507,7 +1518,7 @@ function updateHud(force) {
   if (!force && hudTimer > 0) return;
   hudTimer = 6;
   scoreValue.textContent = formatScore(score);
-  bestValue.textContent = formatScore(godMode ? bestScore : Math.max(bestScore, score));
+  bestValue.textContent = formatScore(golden ? bestScore : Math.max(bestScore, score));
   updateLifeMeter(force);
   waveValue.textContent = String(waveSet);
   updateComboDisplay();

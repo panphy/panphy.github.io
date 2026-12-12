@@ -36,7 +36,7 @@ const FACES = {
 };
 // Lasting states, applied in this order; later ones win.
 const STATES = [
-  ['god', { gold: 1, smirk: 1, wobble: 0, sweat: 0 }],
+  ['golden', { gold: 1, smirk: 1, wobble: 0, sweat: 0 }],
   ['shield', { shieldRim: 1, smile: 0.35 }],
   ['slow', { eyeOpen: 0.5, smile: 0.45, browIn: 0, browOut: 0, desat: 1, wobble: 0 }],
   ['auto', { shades: 1, smirk: 1, wobble: 0 }],
@@ -67,7 +67,7 @@ function mixHex(a, b, k) {
   return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * clamp(k, 0, 1))).join(',')})`;
 }
 
-// The helmet shell never changes, so it is drawn once: in silver, and in gold for god mode.
+// The helmet shell never changes, so it is drawn once: in silver, and in gold.
 const SILVER = [C.pale, C.steel, C.slate];
 const GOLD_SUIT = ['#fff1c2', C.gold, C.amber];
 function helmetLayer([light, mid, dark] = SILVER) {
@@ -96,7 +96,7 @@ function drawFace(g, helmet, P, t) {
   const look = clamp(Math.round(P.gazeX * 1.4), -1, 1);
   g.clearRect(0, 0, 32, 32);
 
-  // Suit collar, helmet, stripe, ear pods with blinking lights; all gold in god mode.
+  // Suit collar, helmet, stripe, ear pods with blinking lights; or all gold.
   const golden = P.gold > 0.5;
   const suit = golden ? C.gold : C.hull;
   const suitDark = golden ? C.amber : C.hullDark;
@@ -119,10 +119,9 @@ function drawFace(g, helmet, P, t) {
   px(16 + fs, 18, C.skinShade); px(16 + fs, 19, C.skinShade);
 
   // Eyes: left at x 10-13, right at x 18-21 (plus the head turn).
-  // God mode turns the eyes gold, with amber pupils and a white glint.
-  const god = P.gold > 0.5;
-  const white = god ? C.gold : C.white;
-  const pupil = god ? C.hullDark : C.ink;
+  // The golden pilot's eyes are gold, with amber pupils and a white glint.
+  const white = golden ? C.gold : C.white;
+  const pupil = golden ? C.hullDark : C.ink;
   const eye = (ex, side) => {
     if (P.dead > 0.5) { [[0, 14], [3, 14], [1, 15], [2, 15], [0, 16], [3, 16]].forEach(([dx, y]) => px(ex + dx, y, C.ink)); return; }
     if (P.happy > 0.5) { px(ex, 16, C.ink); R(ex + 1, 15, 2, 1, C.ink); px(ex + 3, 16, C.ink); return; }
@@ -132,7 +131,7 @@ function drawFace(g, helmet, P, t) {
     if (o < 0.62) { R(ex, 14, 4, 1, C.ink); R(ex, 15, 4, 2, white); R(ex + 1 + look, 15, 2, 2, pupil); }
     else if (o < 1.15) { R(ex, 14, 4, 3, white); R(ex + 1 + look, 15, 2, 2, pupil); }
     else { R(ex, 13, 4, 4, white); R(ex + 1 + look, P.gazeY > 0.3 ? 15 : 14, 2, 2, pupil); }
-    if (god && o >= 0.2) px(ex + 1 + look, 15, C.white);
+    if (golden && o >= 0.2) px(ex + 1 + look, 15, C.white);
   };
   eye(10 + fs, -1); eye(18 + fs, 1);
 
@@ -223,7 +222,7 @@ function render(c, off, helmet, P, t) {
   const fx = 32 - size / 2 + Math.round(P.shake);
   const fy = 64 - size + Math.round(P.bob);
   if (P.gold > 0.05) {
-    // God mode: a flickering golden power aura behind the pilot.
+    // A flickering golden power aura behind the golden pilot.
     const cx = 32 + Math.round(P.shake);
     const cy = fy + 30 * P.scale;
     c.globalAlpha = 0.85 * clamp(P.gold, 0, 1);
@@ -348,7 +347,7 @@ export function createPilot(canvas) {
   }
 
   // view: { danger, threat (-1..1, where the nearest rock is), shield, radar, slow, auto, mini,
-  // god, comet, flareWarn, flare, hole (each 0 when off, or the side it is on: -1 left, 1 right) }
+  // golden, comet, flareWarn, flare, hole (each 0 when off, or the side it is on: -1 left, 1 right) }
   function frame(dt, view) {
     t += dt;
     danger += (view.danger - danger) * (1 - Math.exp(-dt * 2));

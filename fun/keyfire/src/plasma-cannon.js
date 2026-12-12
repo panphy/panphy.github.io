@@ -274,7 +274,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
     }),
   };
 
-  // God mode gilds the gun: the same parts in gold, with warm light in the line and coils.
+  // The gilded gun: the same parts in gold, with warm light in the line and coils.
   const GOLD = {
     metal: [0xb8862b, 0x4a3008],
     plate: [0xf2c14e, 0x5a3d08],

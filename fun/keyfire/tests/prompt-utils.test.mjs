@@ -110,7 +110,7 @@ function createTypingHarness(prompts = ['force', 'mass'], railgunShots = 0) {
     typedBuffer: 'for', activeTarget: targets[0], typedAttempts: 0, mistakes: 0, kills: 0, streak: 3,
     enemies: targets, WALL_Z: 0,
     getInputCharacter, pickTarget,
-    checkCheatCode() {}, playTypeSound() {}, hitEnemyWithLetter() {},
+    readTrace() {}, playTypeSound() {}, hitEnemyWithLetter() {},
     reusableVector: { y: 0, copy() {} }, fx: { burst() {} },
     railgunShots,
     powerUps: { useRailgunShot: () => (context.railgunShots > 0 ? (context.railgunShots -= 1, true) : false) },

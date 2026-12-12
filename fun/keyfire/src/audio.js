@@ -3028,14 +3028,14 @@ export function createKeyFireAudio({
     thud(64, 0.8, 0.07, { delay: 0.5 });
   }
 
-  function playGodModeOnSound() {
+  function playGoldOnSound() {
     [523.25, 659.25, 783.99, 1046.5, 1567.98].forEach((frequency, index) => {
       zap(frequency, frequency, 0.14, 0.024, { delay: index * 0.045, pan: index % 2 === 0 ? -0.3 : 0.3, cutoff: 4200 });
     });
     zap(196, 784, 0.26, 0.022, { type: 'sawtooth', cutoff: 600, endCutoff: 3600, q: 3 });
   }
 
-  function playGodModeOffSound() {
+  function playGoldOffSound() {
     [1567.98, 1046.5, 783.99, 659.25, 523.25].forEach((frequency, index) => {
       zap(frequency, frequency, 0.14, 0.024, { delay: index * 0.045, pan: index % 2 === 0 ? 0.3 : -0.3, cutoff: 4200 });
     });
@@ -3084,8 +3084,8 @@ export function createKeyFireAudio({
     stopVictoryScore,
     getAudioTime,
     playGameOverSound,
-    playGodModeOnSound,
-    playGodModeOffSound,
+    playGoldOnSound,
+    playGoldOffSound,
     playChestClackSound,
     playChestOpenSound,
     playChestLootSound,

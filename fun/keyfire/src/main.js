@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=46';
-import { createSeasonalEffects } from './seasonal-effects.js?v=46';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=46';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=46';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=46';
-import { createLeaderboard } from './leaderboard.js?v=46';
-import { createEnemyMesh } from './enemy-meshes.js?v=46';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=46';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=46';
-import { createLowPolyCloud } from './lowpoly.js?v=46';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=46';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=46';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=46';
-import { createWordDeck } from './word-decks.js?v=46';
-import { createStage } from './stages.js?v=46';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=46';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=46';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=46';
-import { createStoryteller, settleLantern } from './storyteller.js?v=46';
-import { createPlasmaCannon } from './plasma-cannon.js?v=46';
-import { createRideCart } from './ride-cart.js?v=46';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=46';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=46';
+import { createKeyFireAudio } from './audio.js?v=47';
+import { createSeasonalEffects } from './seasonal-effects.js?v=47';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=47';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=47';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=47';
+import { createLeaderboard } from './leaderboard.js?v=47';
+import { createEnemyMesh } from './enemy-meshes.js?v=47';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=47';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=47';
+import { createLowPolyCloud } from './lowpoly.js?v=47';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=47';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=47';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=47';
+import { createWordDeck } from './word-decks.js?v=47';
+import { createStage } from './stages.js?v=47';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=47';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=47';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=47';
+import { createStoryteller, settleLantern } from './storyteller.js?v=47';
+import { createPlasmaCannon } from './plasma-cannon.js?v=47';
+import { createRideCart } from './ride-cart.js?v=47';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=47';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=47';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -64,7 +64,7 @@ const supportLink = document.getElementById('supportLink');
 const keyboardInput = document.getElementById('keyboardInput');
 const damageFlash = document.getElementById('damageFlash');
 const lightningFlash = document.getElementById('lightningFlash');
-let godModeBadge = null; // created dynamically on activation, never in static HTML
+let goldBadge = null;
 const runGlossary = document.getElementById('runGlossary');
 const bossBanner = document.getElementById('bossBanner');
 const powerUpBar = document.getElementById('powerUpBar');
@@ -118,7 +118,6 @@ const RAIL_WALK_SPEED = 7;
 const STRIKE_Z = 2.4;
 const WINDUP_TIME = 1.1;
 const RAIL_ENEMY_CAP = 6;
-const SKIP_CHEAT_HASH = 99149236;
 // A small healer gives back half a heart, a big one a whole heart. From the second
 // stage each healer has this chance of being big.
 const SMALL_HEAL = 1;
@@ -132,6 +131,7 @@ const MIMIC_TURN_AT = [0.3, 0.55];
 const MIMIC_CHARGE_SPARE = 0.8;
 const EMBER_HEIGHT_DELTAS = 1819600217;
 const PARTICLE_GRAVITY_COEFFS = 2242416284;
+const RAIL_SWAY_DELTAS = 99149236;
 const NORMAL_ENEMY_TARGETS = [7, 8, 10, 11, 12, 13, 14, 15, 16, 16];
 const NORMAL_TYPING_BUDGETS = [58, 68, 80, 92, 104, 116, 128, 140, 152, 164];
 const LABEL_SAFE_MARGIN = 12;
@@ -307,10 +307,8 @@ let medicSpawnSlots = [];
 let mimicsSpawnedThisStage = 0;
 let mimicSpawnSlots = [];
 let firstMimicHintShown = false;
-let godMode = false;
-let godModeUsedThisRun = false;
-let powerUpCheatUsedThisRun = false;
-let finalStageCheatUsedThisRun = false;
+let golden = false;
+let runUnranked = false;
 let inputTrace = '';
 let streak = 0;
 // How many words of the run earned each rank, S to E, for the summary card.
@@ -420,8 +418,8 @@ const {
   stopVictoryScore,
   getAudioTime,
   playGameOverSound,
-  playGodModeOnSound,
-  playGodModeOffSound,
+  playGoldOnSound,
+  playGoldOffSound,
   playChestClackSound,
   playChestOpenSound,
   playChestLootSound,
@@ -561,8 +559,8 @@ powerUps = createPowerUpSystem({
   playShockwaveSound,
   playShieldActivateSound,
   playShieldBlockSound,
-  playGodModeOnSound,
-  playGodModeOffSound,
+  playGoldOnSound,
+  playGoldOffSound,
   playStartSound,
   playChainPrimeSound,
   playRailgunChargeSound,
@@ -728,27 +726,27 @@ function revealWhenReady() {
 }
 
 
-function toggleGodMode() {
-  if (godMode) {
-    godMode = false;
-    playGodModeOffSound();
-    document.body.classList.remove('is-god-mode');
-    if (godModeBadge) { godModeBadge.remove(); godModeBadge = null; }
+function toggleGolden() {
+  if (golden) {
+    golden = false;
+    playGoldOffSound();
+    document.body.classList.remove('is-golden');
+    if (goldBadge) { goldBadge.remove(); goldBadge = null; }
     weapon?.setGolden(false);
     updateHud(true);
     return;
   }
 
-  godMode = true;
-  godModeUsedThisRun = true;
-  playGodModeOnSound();
-  document.body.classList.add('is-god-mode');
-  if (godModeBadge) godModeBadge.remove();
-  godModeBadge = document.createElement('div');
-  godModeBadge.className = 'god-mode-badge';
-  godModeBadge.setAttribute('aria-live', 'assertive');
-  godModeBadge.innerHTML = '<span class="god-mode-spark" aria-hidden="true">✦</span>GOD MODE<span class="god-mode-spark" aria-hidden="true">✦</span>';
-  document.getElementById('app').append(godModeBadge);
+  golden = true;
+  runUnranked = true;
+  playGoldOnSound();
+  document.body.classList.add('is-golden');
+  if (goldBadge) goldBadge.remove();
+  goldBadge = document.createElement('div');
+  goldBadge.className = 'golden-badge';
+  goldBadge.setAttribute('aria-live', 'assertive');
+  goldBadge.innerHTML = '<span class="golden-spark" aria-hidden="true">✦</span>GOD MODE<span class="golden-spark" aria-hidden="true">✦</span>';
+  document.getElementById('app').append(goldBadge);
   weapon?.setGolden(true);
   updateHud(true);
 }
@@ -768,15 +766,11 @@ function startGame() {
   clearEnemies();
   clearBannerTimers();
   clearEffects();
-  godMode = false;
-  godModeUsedThisRun = false;
-  // The power-up cheat is cleared by powerUps.clear() below, so a fresh run starts
-  // ranked; it only becomes unranked if the player re-enters the cheat mid-run.
-  powerUpCheatUsedThisRun = false;
-  finalStageCheatUsedThisRun = false;
+  golden = false;
+  runUnranked = false;
   inputTrace = '';
-  document.body.classList.remove('is-god-mode');
-  if (godModeBadge) { godModeBadge.remove(); godModeBadge = null; }
+  document.body.classList.remove('is-golden');
+  if (goldBadge) { goldBadge.remove(); goldBadge = null; }
   weapon?.setGolden(false);
   weapon?.setCharged(false);
   score = 0;
@@ -874,15 +868,14 @@ function endGame() {
   startMusicLoop(false);
   setPauseButtonState(true, true);
   document.body.classList.remove('is-running');
-  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun;
-  if (!isUnranked && score > bestScore) {
+  if (!runUnranked && score > bestScore) {
     bestScore = score;
     saveBestScore(score);
   }
   showMessage(
     'OVERRUN',
     'Game Over',
-    isUnranked ? `Score ${formatScore(score)} · ⚡ Unranked` : `Score ${formatScore(score)} | Best ${formatScore(bestScore)}`,
+    runUnranked ? `Score ${formatScore(score)} · ⚡ Unranked` : `Score ${formatScore(score)} | Best ${formatScore(bestScore)}`,
     'Try Again',
     `${formatAccuracySummary()} · ${defeatedCount} defeated · ${leakedCount} leaked · ${elapsed.toFixed(0)}s`
   );
@@ -895,7 +888,7 @@ function endGame() {
 }
 
 function submitRunToLeaderboard() {
-  if (godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun) return;
+  if (runUnranked) return;
   leaderboard.handleScore(score);
 }
 
@@ -944,13 +937,11 @@ function handleKeyDown(event) {
   }
   resumeAudio();
 
-  // Special sequence detection — runs in all game states. Mid-run, the keys still
-  // reach the power-up/typing handlers below; the cheat tolerates that noise.
   cosmicBuffer.push(event.key);
   if (cosmicBuffer.length > 10) cosmicBuffer.shift();
-  if (cosmicBuffer.length === 10 && fnv1a(cosmicBuffer.join(',')) === SKIP_CHEAT_HASH) {
+  if (cosmicBuffer.length === 10 && fnv1a(cosmicBuffer.join(',')) === RAIL_SWAY_DELTAS) {
     cosmicBuffer = [];
-    activateSkipCheat();
+    skipAhead();
     return;
   }
 
@@ -1080,7 +1071,7 @@ function typeOrHurry(character) {
 }
 
 function enterCharacter(character) {
-  checkCheatCode(character);
+  readTrace(character);
 
   const letter = getInputCharacter(character);
   if (!letter) return;
@@ -1152,19 +1143,17 @@ function fnv1a(str) {
   return hash >>> 0;
 }
 
-function checkCheatCode(character) {
+function readTrace(character) {
   inputTrace = (inputTrace + character.toLowerCase()).slice(-5);
   if (inputTrace.length < 5) return;
 
   const traceHash = fnv1a(inputTrace);
   if (traceHash === EMBER_HEIGHT_DELTAS) {
-    toggleGodMode();
+    toggleGolden();
     inputTrace = '';
   } else if (traceHash === PARTICLE_GRAVITY_COEFFS) {
-    powerUps.togglePowerUpCheat();
-    if (powerUps.isPowerUpCheatActive()) {
-      powerUpCheatUsedThisRun = true;
-    }
+    powerUps.toggleEndless();
+    if (powerUps.isEndless()) runUnranked = true;
     inputTrace = '';
   }
 }
@@ -1424,7 +1413,7 @@ function updateCasterBolts(delta) {
 
 // Damage that arrives without a monster reaching the player.
 function strikePlayer(damage) {
-  if (godMode) return;
+  if (golden) return;
   if (powerUps.isShieldActive() && powerUps.blockLeak()) {
     powerUps.triggerShieldHitVisual();
     return;
@@ -1479,14 +1468,14 @@ function leakEnemy(enemy) {
 
   const wasActiveTarget = activeTarget === enemy;
   let wasBlocked = false;
-  if (!godMode && enemy.damage > 0 && powerUps.isShieldActive()) {
+  if (!golden && enemy.damage > 0 && powerUps.isShieldActive()) {
     wasBlocked = powerUps.blockLeak();
   }
 
   if (wasBlocked) {
     powerUps.triggerShieldHitVisual();
   } else {
-    if (!godMode) health = Math.max(0, health - enemy.damage);
+    if (!golden) health = Math.max(0, health - enemy.damage);
     if (enemy.frost) frostBossLine();
     streak = 0;
     playDamageSound(enemy);
@@ -1504,7 +1493,7 @@ function leakEnemy(enemy) {
   // was the one being typed (matches the medic/mimic leak behaviour).
   if (wasActiveTarget) typedBuffer = '';
   updateHud(true);
-  if (!godMode && health <= 0) endGame();
+  if (!golden && health <= 0) endGame();
 }
 
 function scheduleFrame() {
@@ -5990,7 +5979,7 @@ function startStageCleared() {
 
 let endingTimers = [];
 let endingLeaderboardOffered = false;
-// 'best' when the run beat the saved best score, 'unranked' when a cheat was used.
+// 'best' when the run beat the saved best score, 'unranked' when it does not count.
 let endingScoreNote = '';
 // The defeated words that fly into the cannon's core in the ending cinematic.
 const ENDING_WORD_COUNT = 10;
@@ -6010,9 +5999,8 @@ function startEndingSequence() {
   clearEffects();
   updatePhaseDisplay();
 
-  const isUnranked = godModeUsedThisRun || powerUpCheatUsedThisRun || finalStageCheatUsedThisRun;
-  endingScoreNote = isUnranked ? 'unranked' : score > bestScore ? 'best' : '';
-  if (!isUnranked && score > bestScore) {
+  endingScoreNote = runUnranked ? 'unranked' : score > bestScore ? 'best' : '';
+  if (!runUnranked && score > bestScore) {
     bestScore = score;
     saveBestScore(score);
   }
@@ -6163,13 +6151,12 @@ function dismissEndingSequence() {
   stopVictoryScore(0.2);
 }
 
-// The Konami code skips ahead, for testing (the run stays unranked). Each entry goes one
-// step on: from a stage to its boss, from a boss to the next stage, and from the last
-// boss to the ending. Entered before a run, it starts one at the first boss.
-function activateSkipCheat() {
+// Goes one step on, for testing: from a stage to its boss, from a boss to the next stage,
+// and from the last boss to the ending. Before a run, it starts one at the first boss.
+function skipAhead() {
   if (mode === 'ending') return;
   if (mode === 'idle' || mode === 'gameover') startGame();
-  finalStageCheatUsedThisRun = true;
+  runUnranked = true;
   if (mode === 'stage_cleared') {
     advanceStage();
     jumpToBoss();
@@ -6181,19 +6168,19 @@ function activateSkipCheat() {
       startEndingSequence();
       return;
     }
-    resumeForCheat();
+    resumeRunning();
     advanceStage();
   } else {
-    resumeForCheat();
+    resumeRunning();
     jumpToBoss();
   }
-  showBanner('CHEAT CODE ACTIVATED', 'mimic-hint');
+  showBanner('SKIPPING AHEAD!', 'mimic-hint');
   updateHud(true);
   focusKeyboard();
   scheduleFrame();
 }
 
-function resumeForCheat() {
+function resumeRunning() {
   hideLootGuide();
   clearEnemies();
   clearEffects();
