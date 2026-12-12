@@ -2,7 +2,8 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { setLightingActive } from './lighting.js?v=45';
+import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=46';
+import { setLightingActive } from './lighting.js?v=46';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
@@ -183,6 +184,7 @@ function createStars(scene, count = 420) {
         vTwinkle = 0.62 + 0.38 * sin(uTime * (0.8 + seed.x * 2.4) + seed.x * 40.0);
         gl_PointSize = (1.6 + seed.y * 3.4) * uSize * uPixelRatio;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        ${skyDepth('stars')}
       }
     `,
     fragmentShader: `
@@ -202,7 +204,7 @@ function createStars(scene, count = 420) {
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
-  points.renderOrder = -999;
+  points.renderOrder = SKY_ORDER.stars;
   scene.add(points);
 
   return {
@@ -541,10 +543,8 @@ function createBurstEffects(scene, glowTexture) {
 }
 
 // Samples the depth from each pixel toward the light: where sky shows through, light comes.
-// SKY_DEPTH is nearer than the band the moon and clouds are drawn in (SKY_BAND in main.js).
 function createShafts(post) {
-  const SKY_DEPTH = '0.99989';
-  return new post.Effect('LightShafts', `
+  return new post.Effect('LightShafts', `${OPEN_SKY}
     uniform vec2 uSunUv;
     uniform vec3 uGlow;
     uniform float uStrength;
@@ -559,13 +559,13 @@ function createShafts(post) {
       vec2 p = uv + stride * fract(sin(dot(gl_FragCoord.xy, vec2(127.1, 311.7))) * 43758.5453);
       for (int i = 0; i < 24; i++) {
         vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));
-        light += weight * mix(1.0, step(${SKY_DEPTH}, readDepth(clamp(p, 0.0, 1.0))), inside.x * inside.y);
+        light += weight * mix(1.0, openSky(readDepth(clamp(p, 0.0, 1.0))), inside.x * inside.y);
         total += weight;
         weight *= 0.97;
         p += stride;
       }
       light /= total;
-      float reach = depth < ${SKY_DEPTH} ? 0.5 * smoothstep(10.0, 60.0, -getViewZ(depth)) : 0.2;
+      float reach = openSky(depth) < 0.5 ? 0.5 * smoothstep(10.0, 60.0, -getViewZ(depth)) : 0.2;
       outputColor = vec4(inputColor.rgb + uGlow * light * light * near * uStrength * reach, inputColor.a);
     }`, {
     attributes: post.EffectAttribute.DEPTH,
