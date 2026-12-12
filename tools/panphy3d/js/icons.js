@@ -308,6 +308,38 @@ function loftArt() {
     { faces, center: mean3([...base, ...top]), tone: 'a', motion: { cls: 'm-after', style: '' } }]);
 }
 
+// A loft's sides, as the kernel makes them from a rectangle to a triangle above it, a corner of the
+// triangle to the front. Flat: the faces that wrap both, a triangle for each side of either that
+// faces a corner of the other, and a trapezoid at the back where two sides are parallel. Smooth:
+// the triangle's corners joined to the rectangle's that face most nearly the same way, and the
+// rectangle's front left corner to a point along the triangle's left side, the sides one surface
+// of straight lines from point to point. Faint seams run up where corners meet; the crease from
+// the lone corner fades out.
+function loftSidesArt(smooth) {
+  const W = 1.7, D = 1.2, H = 1.2, steps = 8;
+  const base = [[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]];
+  const tri = [[0.85, 0.25, H], [1.4, 0.95, H], [0.3, 0.95, H]];
+  const center = mean3([...base, ...tri]);
+  const ends = [{ ps: base }, { ps: tri }];
+  const [A0, A1, A2, A3] = base, [T0, T1, T2] = tri;
+  if (!smooth) {
+    const sides = [[A0, T0, T2], [A0, A1, T0], [A1, T1, T0], [A1, A2, T1], [A2, A3, T2, T1], [A3, A0, T2]];
+    return picture([{ faces: [...ends, ...sides.map((ps) => ({ ps }))], center, tone: 'a' }]);
+  }
+  const along = (u, v, s) => u.map((x, i) => x + (v[i] - x) * s);
+  const tops = [along(T2, T0, D / (D + W)), T0, T1, T2];
+  const faces = [...ends];
+  base.forEach((a, k) => {
+    const [b, p, q] = [base[(k + 1) % 4], tops[k], tops[(k + 1) % 4]];
+    for (let m = 0; m < steps; m++) {
+      const [s0, s1] = [m / steps, (m + 1) / steps];
+      const ps = [along(a, b, s0), along(a, b, s1), along(p, q, s1), along(p, q, s0)];
+      faces.push({ ps, smooth: true, ends: [[ps[0], ps[1]], [ps[2], ps[3]]], seams: m || !k ? [] : [[ps[3], ps[0]]] });
+    }
+  });
+  return picture([{ faces, center, tone: 'a' }]);
+}
+
 // Face to face: a gray block stays; a blue bar stands on its end on the block's top, the face set
 // down in orange (as the app marks the face tapped), its rim showing round the bar's foot. The
 // bar is 1.3 tall and 0.8 × 0.45 across; the block's top is at 0.7.
@@ -392,6 +424,8 @@ const PIC_ART = {
       return cuboid(x - s / 2, x + s / 2, y - s / 2, y + s / 2, 0, s, i ? 'a' : 'g', i ? appear([px - x, py - y, 0], (i - 1) * 0.12) : '');
     }), { under: ({ line }) => line(ring, 'a3-cutline') });
   },
+  loftFlat: () => loftSidesArt(false),
+  loftSmooth: () => loftSidesArt(true),
   round: () => edged(false),
   chamfer: () => edged(true),
   cutX: () => cutAcross('x'),
