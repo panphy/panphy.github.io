@@ -393,10 +393,14 @@ button, input, select { font: inherit; color: inherit; }
   padding: 4px max(14px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left));
   border-top: 1px solid var(--line); background: var(--surface-2); font-size: 0.76rem; color: var(--ink-3);
 }
-footer.panphy-footer.statusbar { flex-wrap: nowrap; }
-.statusbar-status { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+/* Equal sides keep the print warnings in the middle; short of room, they wrap and the sides stay whole. */
+footer.panphy-footer.statusbar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-content: center; }
+.print-warnings { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; line-height: 1.15; color: var(--danger); font-weight: 600; text-align: center; }
+.print-warnings span { white-space: nowrap; }
+.print-warnings span:not(:last-child)::after { content: '|'; content: '|' / ''; margin-left: 8px; color: var(--ink-3); font-weight: 400; }
+.statusbar-status { min-width: 0; max-width: 40vw; display: flex; align-items: center; gap: 12px; }
 .hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); text-align: left; }
-footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
+footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap; }
 
 /* ---------- Inspector ---------- */
 
@@ -511,6 +515,7 @@ footer.panphy-footer .panphy-footer-legal { flex: none; white-space: nowrap; }
 body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; }
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
+.print-issue p { margin: 0; }
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 /* An object's name stays whole on one line; what is wrong with it goes underneath. */
 .issue { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 8px; width: 100%; min-height: 40px; padding: 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
@@ -686,10 +691,12 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 }
 
 @media (max-width: 900px) {
-  /* A tool's hint does not fit beside the legal line here, so it gets a line of its own. */
+  /* The print warnings do not fit between the hint and the legal line here, so they get a line of their own above them. */
   .app { --statusbar-h: 52px; }
-  footer.panphy-footer.statusbar { flex-direction: column; align-items: stretch; gap: 2px; }
-  .statusbar-status { flex: none; width: 100%; min-height: 18px; }
+  footer.panphy-footer.statusbar { grid-template: 18px auto / minmax(0, 1fr) auto; row-gap: 2px; }
+  .print-warnings { grid-area: 1 / 1 / auto / -1; }
+  .statusbar-status { grid-area: 2 / 1; max-width: none; }
+  footer.panphy-footer .panphy-footer-legal { grid-area: 2 / 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
