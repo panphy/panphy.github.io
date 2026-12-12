@@ -286,9 +286,14 @@ const shards = pointCloud(SHARDS, () => {}, .075);
 shards.visible = false;
 shards.material.opacity = 0;
 rig.add(shards);
-// Highest point of the apparatus (the post tip), in rig coordinates, so layout() can keep it clear of the HUD.
-const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
-const HUD_GAP_PX = 14;
+// Highest and lowest points of the apparatus (post tip and base), in rig coordinates, so layout() can keep it clear of the HUD.
+const RIG_BOX = new THREE.Box3().setFromObject(rig);
+const RIG_TIP_Y = RIG_BOX.max.y;
+const RIG_MID_Y = (RIG_BOX.max.y + RIG_BOX.min.y) / 2;
+const HUD_GAP_PX = 20;
+// The apparatus is drawn a little under its modeled size so it has room around it.
+const RIG_SCALE = .88;
+rig.scale.setScalar(RIG_SCALE);
 
 const fx = { shard: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
@@ -345,10 +350,13 @@ function layout() {
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
   rig.position.x = wide ? -Math.min(2.55, 2.15 * aspect - 1.35) : 0;
-  // Lower the stand until its tip sits a little below the world name and g readout.
+  // Keep the post tip clear of the route card. Wide, the stand is centered in the space below the card;
+  // in portrait the boarding pass covers the bottom, so it only drops as far as it must.
   const pxPerUnit = h / (2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const hudBottom = $('hudLeft').getBoundingClientRect().bottom;
-  rig.position.y = Math.min(0, (h / 2 - hudBottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y);
+  const belowHud = (h / 2 - hudBottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y * RIG_SCALE;
+  const centered = -hudBottom / (2 * pxPerUnit) - RIG_MID_Y * RIG_SCALE;
+  rig.position.y = Math.min(wide ? centered : 0, belowHud);
   const item = WORLDS[game.index];
   const radius = item?.rings ? (wide ? 3.1 : 1.45) : (wide ? 5 : 4.1);
   planet.scale.setScalar(radius);
