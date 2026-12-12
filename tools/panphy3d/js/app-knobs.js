@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261212v';
-import { AXIS_COLORS } from './handles.js?v=20261212v';
-import * as G from './geom.js?v=20261212v';
-import * as U from './units.js?v=20261212v';
+import './app-document.js?v=20261212w';
+import { AXIS_COLORS } from './handles.js?v=20261212w';
+import * as G from './geom.js?v=20261212w';
+import * as U from './units.js?v=20261212w';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261212v';
-import { refresh, shownSketches } from './app-document.js?v=20261212v';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261212v';
-import { cornerKnobs } from './app-sizes.js?v=20261212v';
-import { planeRaw } from './app-draw.js?v=20261212v';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212v';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212v';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212v';
+} from './app-state.js?v=20261212w';
+import { refresh, shownSketches } from './app-document.js?v=20261212w';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261212w';
+import { cornerKnobs } from './app-sizes.js?v=20261212w';
+import { planeRaw } from './app-draw.js?v=20261212w';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212w';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212w';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212w';
 
 // ---------- Handles ----------
 
@@ -106,12 +106,13 @@ export function turnedDrawings({ list, part, shifts, about }, degrees) {
   return clear.some(Boolean) ? out.map((k) => shiftedSketch(k, clear)) : out;
 }
 
-// The curved arrow that turns them in their own plane.
+// The curved arrow that turns them in their own plane: blue, as the one that turns an object flat on
+// the bed is, so that it stands out from the orange of the drawing and its other handles.
 function turnHandle() {
   const target = turnTarget();
   if (!target || !target.about) return [];
   const { plane } = target.list[0];
-  return [{ id: 'd-turn', kind: 'turn', origin: V(G.fromPlane(plane, ...target.about)), dir: V(plane.n), u: V(plane.x), v: V(G.vec.cross(plane.n, plane.x)), color: HANDLE_COLOR }];
+  return [{ id: 'd-turn', kind: 'turn', origin: V(G.fromPlane(plane, ...target.about)), dir: V(plane.n), u: V(plane.x), v: V(G.vec.cross(plane.n, plane.x)), color: AXIS_COLORS.z }];
 }
 
 // ---------- Knobs on a drawing ----------
