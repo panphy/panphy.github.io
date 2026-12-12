@@ -5,7 +5,8 @@ import { radialTexture, rgbaTexture } from '/assets/three-textures.js';
 
 const RULER_W = 0.34;
 const RULER_PX_W = 320;
-const RULER_PX_H = 2048;
+// Texture pixels per scene unit of rule, so its marks keep their proportions at any rig height.
+const RULER_PX_PER_UNIT = 640;
 const RULER_MARGIN = 16;
 
 function dataMap(size, repeatX, repeatY, value) {
@@ -20,21 +21,21 @@ function dataMap(size, repeatX, repeatY, value) {
   return texture;
 }
 
-function drawRuler() {
+function drawRuler(pxH) {
   const canvas = document.createElement('canvas');
   canvas.width = RULER_PX_W;
-  canvas.height = RULER_PX_H;
+  canvas.height = pxH;
   const ctx = canvas.getContext('2d');
   const face = ctx.createLinearGradient(0, 0, RULER_PX_W, 0);
   face.addColorStop(0, '#d9dde2');
   face.addColorStop(.5, '#eef0f2');
   face.addColorStop(1, '#ccd1d7');
   ctx.fillStyle = face;
-  ctx.fillRect(0, 0, RULER_PX_W, RULER_PX_H);
+  ctx.fillRect(0, 0, RULER_PX_W, pxH);
   ctx.fillStyle = '#111318';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
-  const perMm = (RULER_PX_H - RULER_MARGIN * 2) / 500;
+  const perMm = (pxH - RULER_MARGIN * 2) / 500;
   for (let mm = 0; mm <= 500; mm += 1) {
     const y = RULER_MARGIN + mm * perMm;
     const isCm = mm % 10 === 0;
@@ -44,7 +45,7 @@ function drawRuler() {
     ctx.fillRect(0, y - weight / 2, length, weight);
     if (isFive) {
       ctx.font = `600 ${mm % 100 === 0 ? 62 : 46}px "IBM Plex Mono", monospace`;
-      ctx.fillText(String(mm / 10), RULER_PX_W - 22, Math.max(36, Math.min(RULER_PX_H - 36, y)));
+      ctx.fillText(String(mm / 10), RULER_PX_W - 22, Math.max(36, Math.min(pxH - 36, y)));
     }
   }
   ctx.font = '500 30px "IBM Plex Mono", monospace';
@@ -165,16 +166,17 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
 
   /* Engraved steel rule on two brackets. */
   const rulerX = rodX + .42;
-  const rulerHeight = height * RULER_PX_H / (RULER_PX_H - RULER_MARGIN * 2);
+  const rulerPxH = Math.round(height * RULER_PX_PER_UNIT);
+  const rulerHeight = height * rulerPxH / (rulerPxH - RULER_MARGIN * 2);
   const edge = new THREE.MeshStandardMaterial({ color: 0xaeb4bc, metalness: 1, roughness: .28 });
-  const face = new THREE.MeshStandardMaterial({ map: drawRuler(), color: 0x9da2a9, metalness: .12, roughness: .78, roughnessMap: brushed, envMapIntensity: .4 });
+  const face = new THREE.MeshStandardMaterial({ map: drawRuler(rulerPxH), color: 0x9da2a9, metalness: .12, roughness: .78, roughnessMap: brushed, envMapIntensity: .4 });
   face.map.anisotropy = anisotropy;
   const ruler = new THREE.Mesh(new THREE.BoxGeometry(RULER_W, rulerHeight, .018), [edge, edge, edge, edge, face, edge]);
   ruler.position.set(rulerX, top - height / 2, 0);
   group.add(ruler);
   document.fonts?.ready.then(() => {
     const old = face.map;
-    face.map = drawRuler();
+    face.map = drawRuler(rulerPxH);
     face.map.anisotropy = anisotropy;
     face.needsUpdate = true;
     old.dispose();
