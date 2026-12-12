@@ -2,16 +2,14 @@
 //   node --test tools/panphy3d/tests/history-store.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extraKeys, restoredSteps, stepsToKeep } from '../js/history-store.js';
+import { STEPS_KEPT, extraKeys, restoredSteps, stepsToKeep } from '../js/history-store.js';
 
 const doc = (...keys) => ({ bodies: keys.map((key, i) => ({ id: i + 1, key })), sketches: [] });
 
 test('the document shown and the steps before it are kept, up to a number of steps', () => {
   const history = Array.from({ length: 30 }, (_, i) => doc(i));
   const kept = stepsToKeep(history, 29, () => 10);
-  assert.equal(kept.length, 21);
-  assert.equal(kept[0], history[9]);
-  assert.equal(kept[20], history[29]);
+  assert.deepEqual(kept, history.slice(29 - STEPS_KEPT));
   // What Redo would bring back is left out.
   assert.deepEqual(stepsToKeep(history, 5, () => 10), history.slice(0, 6));
   assert.deepEqual(stepsToKeep(history, 0, () => 10), [history[0]]);
@@ -66,6 +64,15 @@ test('the steps before the document shown come back with its objects as the same
   assert.deepEqual(docs[1].sketches, [{ id: 43, wide: 10, host: 41, shown: true }]);
   assert.equal(tools.made.shown, 1);
   assert.deepEqual(docs[0].bed, { w: 180, d: 180 });
+});
+
+test('a record saved with more steps than are kept now gives its last ones', async () => {
+  const keys = Array.from({ length: 21 }, (_, i) => i + 1);
+  const record = { version: 1, shapes: Object.fromEntries(keys.map((key) => [key, `box ${key}`])), steps: keys.map((key) => step([[1, key, 'Box 1']])) };
+  const tools = app();
+  const docs = await restoredSteps(record, { name: 'Tag', bodies: [{ id: 41, key: 301 }], sketches: [] }, tools);
+  assert.equal(docs.length, STEPS_KEPT);
+  assert.deepEqual(tools.made.loads, [keys.slice(-STEPS_KEPT - 1, -1).map((key) => `box ${key}`)]);
 });
 
 test('a record that does not fit the document shown, or is not whole, is left alone', async () => {

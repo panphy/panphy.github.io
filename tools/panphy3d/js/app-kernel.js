@@ -1,19 +1,19 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261212n';
-import { autosave, fontStore } from './files.js?v=20261212n';
-import { stepsToKeep } from './history-store.js?v=20261212n';
+import './app-state.js?v=20261212o';
+import { autosave, fontStore } from './files.js?v=20261212o';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261212o';
 import {
   $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast
-} from './app-state.js?v=20261212n';
-import { refresh } from './app-document.js?v=20261212n';
-import { placeBusy } from './app-sizes.js?v=20261212n';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261212n';
-import { endPreview } from './app-commands.js?v=20261212n';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261212n';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261212n';
-import { updateChrome } from './app-chrome.js?v=20261212n';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261212n';
+} from './app-state.js?v=20261212o';
+import { refresh } from './app-document.js?v=20261212o';
+import { placeBusy } from './app-sizes.js?v=20261212o';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261212o';
+import { endPreview } from './app-commands.js?v=20261212o';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261212o';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261212o';
+import { updateChrome } from './app-chrome.js?v=20261212o';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261212o';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -185,7 +185,7 @@ async function recoverKernel() {
     const whole = (doc) => doc.bodies.every((b) => brepTexts.has(b.key));
     while (at > 0 && !whole(state.history[at])) at--;
     if (!whole(state.history[at])) throw new Error('NO_TEXT');
-    const steps = stepsToKeep(state.history, at, (key) => brepTexts.get(key)?.length);
+    const steps = stepsToKeep(state.history, at, (key) => brepTexts.get(key)?.length, { steps: STOP_STEPS });
     const copied = (state.clipboard || []).filter((b) => brepTexts.has(b.key));
     const keys = [...new Set([...steps.flatMap((doc) => doc.bodies.map((b) => b.key)), ...copied.map((b) => b.key)])];
     const texts = keys.map((key) => brepTexts.get(key));

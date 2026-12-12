@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261212n';
+import './app-values.js?v=20261212o';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212n';
-import * as O from './objects.js?v=20261212n';
-import * as U from './units.js?v=20261212n';
+import * as G from './geom.js?v=20261212o';
+import * as O from './objects.js?v=20261212o';
+import * as U from './units.js?v=20261212o';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261212n';
-import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261212n';
-import { setDoc } from './app-document.js?v=20261212n';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212n';
-import { dims, dists, numpad } from './app-values.js?v=20261212n';
-import { endLive } from './app-live.js?v=20261212n';
+} from './app-state.js?v=20261212o';
+import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261212o';
+import { setDoc } from './app-document.js?v=20261212o';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212o';
+import { dims, dists, numpad } from './app-values.js?v=20261212o';
+import { endLive } from './app-live.js?v=20261212o';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261212n';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212n';
-import { placeRuler } from './app-ruler.js?v=20261212n';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261212n';
-import { sizesLinked } from './app-inspector.js?v=20261212n';
+} from './app-commands.js?v=20261212o';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212o';
+import { placeRuler } from './app-ruler.js?v=20261212o';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261212o';
+import { sizesLinked } from './app-inspector.js?v=20261212o';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -402,7 +402,7 @@ function looseCorner() {
 // The working label sits over what is being worked on, or in the middle of the view.
 export function placeBusy() {
   const el = $('busy-label');
-  el.hidden = !state.busy;
+  el.hidden = !state.busy || !state.ready; // while the app opens, the loader says so
   if (el.hidden) return;
   let at = busyAt && V(busyAt);
   const ids = at ? [] : state.sel.type === 'bodies' ? state.sel.ids : state.sel.bodyId != null ? [state.sel.bodyId] : [];

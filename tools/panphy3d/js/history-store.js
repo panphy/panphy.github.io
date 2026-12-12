@@ -7,7 +7,8 @@
    same object from step to step. The last step is the document shown, whose shapes the `model`
    record already has: `shapes` holds only what the earlier steps need beyond those. */
 
-export const STEPS_KEPT = 20; // undo steps, beside the document shown
+export const STEPS_KEPT = 5; // undo steps saved, beside the document shown: each adds to the wait on opening
+export const STOP_STEPS = 20; // undo steps that survive Stop, where the work is still going on
 export const BYTES_KEPT = 6e6; // characters of BREP text the kept steps may add
 
 // The steps to keep, oldest first: the document shown (history[at]) and the steps before it,
@@ -46,9 +47,10 @@ const ints = (list, length) => Array.isArray(list) && list.length === length && 
 //   shown(sketch)  a drawing with what it looks like worked out
 //   newId()        an id no object has
 export async function restoredSteps(record, shownDoc, { clean, load, shown, newId }) {
-  if (!record || record.version !== 1 || !Array.isArray(record.steps) || record.steps.length < 2 || record.steps.length > STEPS_KEPT + 1) return null;
+  if (!record || record.version !== 1 || !Array.isArray(record.steps) || record.steps.length < 2) return null;
   const steps = [];
-  for (const step of record.steps) {
+  // An older save may hold more steps than are kept now.
+  for (const step of record.steps.slice(-STEPS_KEPT - 1)) {
     let model;
     try {
       model = clean(step);

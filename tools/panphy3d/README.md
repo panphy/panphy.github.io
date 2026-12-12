@@ -449,20 +449,22 @@ Entry point: `tools/panphy3d.html`.
   `U.len`, never with a number and " mm"; `numField` converts a field whose unit is `mm`; `openPad` converts for the number
   pad; the chips are made again when the unit changes. The snap steps are round numbers in each unit (`U.snaps`), and a
   step from a file in the other unit becomes the one in the same place (`U.snapNow`). The nozzle stays in millimeters.
-- The autosave keeps the last undo steps too (`js/history-store.js`): up to 20 steps before the document shown, or fewer
-  where the BREP text of the shapes they add would pass 6 MB. They are a second record, `history`, written in the same
-  transaction as `model`, with each step as a file holds a model but `#key` in place of BREP text and its objects' ids
-  beside it. On opening, the model is shown first, as before, and the steps come back behind it as the first queued
-  command (`restoreHistory`), so opening is no slower; a record that does not fit the model shown is ignored. A shape's
-  BREP text is asked of the kernel once and kept while the shape lives (`brepsOf`), so saving no longer serializes every
-  body each time. Files (`.pp3d`) do not carry the steps, and what Redo would bring back is not kept.
-- Stop (`stopWork`, `recoverKernel` in `js/app-kernel.js`) appears in the Working… label once kernel work has gone on for two
-  seconds. A kernel call cannot be ended, so the worker is stopped and a new one started (`restart` in `js/kernel.js`),
-  which holds no shapes: they are loaded again from their BREP text, the model as it was at its last whole step and the
-  steps before it that `stepsToKeep` allows, with every key the app keeps (documents, the clipboard, slow shapes, the
-  moves and ends of measurements) changed to its new one. That is why `run` asks for the text of each shape now shown as
-  soon as a command ends, ahead of the next. Work on the second kernel is stopped there alone. Added fonts are given to
-  the new kernel again. Where the text of what is shown is missing, the model comes back from the autosave.
+- The autosave keeps the last undo steps too (`js/history-store.js`): up to 5 steps before the document shown
+  (`STEPS_KEPT`; each adds to the wait on opening), or fewer where the BREP text of the shapes they add would pass 6 MB.
+  They are a second record, `history`, written in the same transaction as `model`, with each step as a file holds a
+  model but `#key` in place of BREP text and its objects' ids beside it. On opening, the model is loaded first and then
+  the steps behind it (`restoreHistory`), and the loader stays until both are back, so no Working… label follows it; a
+  record that does not fit the model shown is ignored. A shape's BREP text is asked of the kernel once and kept while
+  the shape lives (`brepsOf`), so saving no longer serializes every body each time. Files (`.pp3d`) do not carry the
+  steps, and what Redo would bring back is not kept.
+- Stop (`stopWork`, `recoverKernel` in `js/app-kernel.js`) appears in the Working… label once kernel work has gone on
+  for two seconds. A kernel call cannot be ended, so the worker is stopped and a new one started (`restart` in
+  `js/kernel.js`), which holds no shapes: they are loaded again from their BREP text, the model as it was at its last
+  whole step and the steps before it that `stepsToKeep` allows (up to 20, `STOP_STEPS`), with every key the app keeps
+  (documents, the clipboard, slow shapes, the moves and ends of measurements) changed to its new one. That is why `run`
+  asks for the text of each shape now shown as soon as a command ends, ahead of the next. Work on the second kernel is
+  stopped there alone. Added fonts are given to the new kernel again. Where the text of what is shown is missing, the
+  model comes back from the autosave.
 - The file inputs for Open file and Import list the kinds they accept, which gives a desktop picker its filter. The Files
   picker of an iPad or a phone grays out every file of a kind it has no name for, which is every STEP, STL and `.pp3d`
   file, so on a touch device the list is taken off (`openPickers`) and `importFile` says so when a file is not one it takes.

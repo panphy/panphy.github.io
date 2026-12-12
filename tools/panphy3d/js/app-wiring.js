@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261212n';
-import { AXIS_COLORS } from './handles.js?v=20261212n';
-import { autosave, fontStore } from './files.js?v=20261212n';
-import { icon, shapeArt, picArt } from './icons.js?v=20261212n';
-import { createTips } from './tips.js?v=20261212n';
+import './app-files.js?v=20261212o';
+import { AXIS_COLORS } from './handles.js?v=20261212o';
+import { autosave, fontStore } from './files.js?v=20261212o';
+import { icon, shapeArt, picArt } from './icons.js?v=20261212o';
+import { createTips } from './tips.js?v=20261212o';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, modelBox, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261212n';
-import { run, stopWork } from './app-kernel.js?v=20261212n';
-import { refresh, select } from './app-document.js?v=20261212n';
-import { updateHandles } from './app-knobs.js?v=20261212n';
-import { numpad } from './app-values.js?v=20261212n';
+} from './app-state.js?v=20261212o';
+import { run, stopWork } from './app-kernel.js?v=20261212o';
+import { refresh, select } from './app-document.js?v=20261212o';
+import { updateHandles } from './app-knobs.js?v=20261212o';
+import { numpad } from './app-values.js?v=20261212o';
 import {
   addSolid, addText, boolButton, copySelection, dropToBed, duplicate, lastWords, mirrorSelection, paste,
   remove
-} from './app-commands.js?v=20261212n';
+} from './app-commands.js?v=20261212o';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261212n';
-import { closeBoard, setTool } from './app-tools.js?v=20261212n';
-import { useSection } from './app-commands.js?v=20261212n';
-import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261212n';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261212n';
+} from './app-import.js?v=20261212o';
+import { closeBoard, setTool } from './app-tools.js?v=20261212o';
+import { useSection } from './app-commands.js?v=20261212o';
+import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261212o';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261212o';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, drawTurnPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261212n';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261212n';
+} from './app-panels.js?v=20261212o';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261212o';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261212n';
+} from './app-chrome.js?v=20261212o';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261212n';
+} from './app-files.js?v=20261212o';
 
 // ---------- Wiring ----------
 
@@ -352,23 +352,32 @@ export async function start() {
     $('loader-text').textContent = 'The 3D engine could not be loaded. Check the internet connection and reload the page.';
     return;
   }
-  // The loader stays until the saved model is back, so nothing can be added under it.
+  // The loader stays until the saved model and its undo steps are back, so nothing can be added
+  // under it and no "Working…" follows it.
   for (const { name, data } of await fontStore.load()) await addFont(name, data);
   const saved = await autosave.load();
+  let back = false;
   if (saved) {
+    // The engine is here, and how long the model takes is not known: the bar slides again.
+    $('loader').classList.remove('is-progress');
+    $('loader-bar').removeAttribute('aria-valuenow');
+    $('loader-bar').setAttribute('aria-label', 'Your model');
+    $('loader-part').textContent = '';
+    $('loader-text').textContent = 'Loading your model…';
     await run(async () => {
       try {
         await loadModel(saved, false);
         state.history = [state.doc];
         state.at = 0;
         if (modelBox()) view.fit(modelBox(), false);
-        // Said, so the model is not taken for a sample: New model starts a blank one.
-        if (state.doc.bodies.length || state.doc.sketches.length) toast('Your model from last time is back. New model starts a blank one.');
+        back = state.doc.bodies.length > 0 || state.doc.sketches.length > 0;
       } catch { /* an unreadable autosave is dropped */ }
     });
+    await restoreHistory();
   }
   state.ready = true;
   $('loader').hidden = true;
   refresh();
-  if (saved) restoreHistory();
+  // Said, so the model is not taken for a sample: New model starts a blank one.
+  if (back) toast('Your model from last time is back. New model starts a blank one.');
 }
