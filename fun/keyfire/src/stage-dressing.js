@@ -6,9 +6,10 @@
 // numbers: the route, the hiding spots and the kit's props stay as they are without it.
 // Nothing here adds a light.
 import * as THREE from 'three';
-import { isDetailed } from './detail.js?v=43';
+import { isDetailed } from './detail.js?v=44';
 
 const CHUNK = 40; // length of road merged into one set of meshes
+const LIVE_REACH = 72; // beyond this the haze hides small moving things, so they are not drawn
 const TAU = Math.PI * 2;
 const colour = new THREE.Color();
 
@@ -47,52 +48,75 @@ function beam(hex, a, b, radius = 0.06, sides = 5, end = radius) {
   return part;
 }
 
-// Triangles gathered into one buffer. `lift` says how far each corner sways.
-class Soup {
-  constructor(leafy = 0) { this.leafy = leafy; this.position = []; this.normal = []; this.color = []; this.lift = []; }
+// Triangles gathered into one buffer, which grows as it fills. `lift` says how far each
+// corner sways. A `leafy` soup takes its light mostly from above.
+const NO_LIFT = [0, 0, 0];
+const corners = [0, 1, 2].map(() => new THREE.Vector3());
+const lifts = [0, 0, 0];
 
-  triangle(a, b, c, tint, lift = [0, 0, 0]) {
+class Soup {
+  constructor(leafy = 0) {
+    this.leafy = leafy;
+    this.count = 0; // corners
+    this.room(384);
+  }
+
+  room(size) {
+    const grown = (old, width) => {
+      const array = new Float32Array(size * width);
+      if (old) array.set(old);
+      return array;
+    };
+    this.size = size;
+    this.position = grown(this.position, 3);
+    this.normal = grown(this.normal, 3);
+    this.color = grown(this.color, 3);
+    this.lift = grown(this.lift, 1);
+  }
+
+  triangle(a, b, c, tint, lift = NO_LIFT) {
+    if (this.count + 3 > this.size) this.room(this.size * 2);
     const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
     const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const size = Math.hypot(nx, ny, nz) || 1;
-    for (const [index, p] of [a, b, c].entries()) {
-      this.position.push(p.x, p.y, p.z);
-      if (this.leafy) this.normal.push(nx / size * this.leafy, ny / size * this.leafy + 1, nz / size * this.leafy);
-      else this.normal.push(nx / size, ny / size, nz / size);
-      this.color.push(tint.r, tint.g, tint.b);
-      this.lift.push(lift[index]);
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const share = (this.leafy || 1) / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    nx *= share;
+    ny = ny * share + (this.leafy ? 1 : 0);
+    nz *= share;
+    for (let k = 0; k < 3; k += 1) {
+      const p = k === 0 ? a : k === 1 ? b : c;
+      const at = this.count * 3;
+      this.position[at] = p.x; this.position[at + 1] = p.y; this.position[at + 2] = p.z;
+      this.normal[at] = nx; this.normal[at + 1] = ny; this.normal[at + 2] = nz;
+      this.color[at] = tint.r; this.color[at + 1] = tint.g; this.color[at + 2] = tint.b;
+      this.lift[this.count] = lift[k];
+      this.count += 1;
     }
   }
 
-  // Adds a painted object; heights for the sway are measured from the object's own foot.
-  add(object, shade) {
-    const own = new THREE.Matrix4();
-    const corners = [0, 1, 2].map(() => new THREE.Vector3());
-    const part = object;
-    const geometry = part.geometry;
-    const index = geometry.index;
-    const source = geometry.attributes.position;
-    const count = index ? index.count : source.count;
-    own.copy(part.userData.matrix);
+  // Adds a painted part: `local` places it in its object, `world` places the object. Heights
+  // for the sway are measured from the object's own foot.
+  add(part, local, world, shade) {
+    const { index, attributes: { position } } = part.geometry;
+    const count = index ? index.count : position.count;
     for (let i = 0; i < count; i += 3) {
-      const lift = [0, 0, 0];
       for (let k = 0; k < 3; k += 1) {
-        corners[k].fromBufferAttribute(source, index ? index.getX(i + k) : i + k).applyMatrix4(part.userData.local);
-        lift[k] = Math.max(0, corners[k].y);
-        corners[k].applyMatrix4(own);
+        const corner = corners[k].fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(local);
+        lifts[k] = Math.max(0, corner.y);
+        corner.applyMatrix4(world);
       }
       colour.setHex(part.userData.hex).multiplyScalar(0.94 + shade() * 0.12);
-      this.triangle(corners[0], corners[1], corners[2], colour, lift);
+      this.triangle(corners[0], corners[1], corners[2], colour, lifts);
     }
   }
 
   build(material) {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
-    if (material.userData.sways) geometry.setAttribute('lift', new THREE.Float32BufferAttribute(this.lift, 1));
+    const attribute = (array, width) => new THREE.BufferAttribute(array.slice(0, this.count * width), width);
+    geometry.setAttribute('position', attribute(this.position, 3));
+    geometry.setAttribute('normal', attribute(this.normal, 3));
+    geometry.setAttribute('color', attribute(this.color, 3));
+    if (material.userData.sways) geometry.setAttribute('lift', attribute(this.lift, 1));
     const built = new THREE.Mesh(geometry, material);
     built.castShadow = Boolean(material.userData.shadow);
     built.receiveShadow = true;
@@ -178,7 +202,8 @@ function campfire(d) {
     glow(scaled(gem(0xff7a22, 0.32, 0, 0.55, 0), 1, 1.9, 1)),
     glow(scaled(gem(0xffc24a, 0.2, 0.06, 0.5, 0.06), 1, 1.8, 1)),
   );
-  return { group, flames, step: (s) => { flames.scale.set(1 + Math.sin(s * 11) * 0.12, 1 + Math.sin(s * 8.3) * 0.18, 1 + Math.cos(s * 9.7) * 0.12); flames.rotation.y = s * 1.2 + d.random(); } };
+  const turn = d.random() * TAU;
+  return { group, flames, step: (s) => { flames.scale.set(1 + Math.sin(s * 11) * 0.12, 1 + Math.sin(s * 8.3) * 0.18, 1 + Math.cos(s * 9.7) * 0.12); flames.rotation.y = s * 1.2 + turn; } };
 }
 
 function tuft(hexes, random, { blades = 6, height = 0.5, spread = 0.28, width = 0.07 } = {}) {
@@ -463,8 +488,8 @@ const FOREST = {
     for (let i = 0; i < 9; i += 1) group.add(at(tuft([0x3f7a6c, 0x58907a], random, { height: 0.8 }), (random() - 0.5) * 4, 0, (random() - 0.5) * 3));
     const live = [[0, 0, 1.35, true], [1.9, 1.0, 1.05, false], [-1.7, 1.2, 0.7, false]].map(([x, z, size, antlers], i) => {
       const deer = animal({ body: 0x9c7a68, head: 0x8a6a5c, legs: 0x6a5450, size, long: 1.3, tall: 0.95, neck: 0.62, antlers });
-      deer.position.set(x, 0, z); deer.rotation.y = i * 1.9 + random();
-      return { object: deer, step: (s) => { deer.rotation.y += Math.sin(s * 0.4 + i * 2) * 0.0008; deer.rotation.z = Math.sin(s * 0.7 + i * 3) * 0.025; } };
+      deer.position.set(x, 0, z); const facing = i * 1.9 + random(); deer.rotation.y = facing;
+      return { object: deer, step: (s) => { deer.rotation.y = facing + Math.sin(s * 0.4 + i * 2) * 0.12; deer.rotation.z = Math.sin(s * 0.7 + i * 3) * 0.025; } };
     });
     return { group, live, r: 2.9 };
   },
@@ -992,10 +1017,10 @@ const SKYLINES = {
 // ── Putting it together ────────────────────────────────────────────────────
 
 const DECKS = { meadow: MEADOW, forest: FOREST, mountain: PASS, mine: MINE, winter: WINTER, sky: SKY };
-// How far out the scenes may stand from the middle of the road, and how much the ground
-// under one may slope.
 // Too striking to meet twice in one stage.
 const ONCE = new Set([WINTER.shipwreck, WINTER.mammoth, MINE.fossil, SKY.observatory, SKY.stairs, FOREST.treeHouse, PASS.headframe]);
+// How far out the scenes may stand from the middle of the road, and how much the ground
+// under one may slope.
 const SITES = {
   meadow: { near: 12.5, far: 22, step: 12, slope: 3.3 }, forest: { near: 12.5, far: 22, step: 12, slope: 2.2 },
   mountain: { near: 10.8, far: 15, step: 11, slope: 6.5 }, mine: { near: 9, far: 12.5, step: 9, slope: 7, clear: 9.6 },
@@ -1007,9 +1032,18 @@ const STOP_CLEAR = 10.8;
 export function dressStage(ctx, kitName, { random, group }) {
   const chunks = new Map();
   const steps = [];
+  const lives = []; // small moving things: { mount, step }
   const backdrop = new THREE.Group();
   const skySoups = { far: new Soup(), farGlow: new Soup() };
   const inverse = new THREE.Matrix4();
+  const local = new THREE.Matrix4();
+  // The slight change of shade from face to face has random numbers of its own, so leaving
+  // plants out (battery saver) moves nothing that comes after them.
+  let shadeState = 1;
+  const shade = () => {
+    shadeState = (shadeState * 48271) % 2147483647;
+    return shadeState / 2147483647;
+  };
 
   const soupsAt = (arc) => {
     const key = Math.floor(arc / CHUNK);
@@ -1022,15 +1056,12 @@ export function dressStage(ctx, kitName, { random, group }) {
     inverse.copy(object.matrixWorld).invert();
     object.traverse((part) => {
       if (!part.isMesh) return;
-      const kind = soups.only || (part.userData.kind === 'cloth' ? 'soft' : part.userData.kind);
-      part.userData.local = new THREE.Matrix4().multiplyMatrices(inverse, part.matrixWorld);
-      part.userData.matrix = object.matrixWorld;
-      const soup = soups[kind];
-      const from = soup.color.length;
-      const lifts = soup.lift.length;
-      soup.add(part, random);
-      if (part.userData.kind === 'cloth') for (let i = lifts; i < soup.lift.length; i += 1) soup.lift[i] = 0.9 * Math.abs(Math.sin(i * 2.1));
-      if (gain !== 1) for (let i = from; i < soup.color.length; i += 1) soup.color[i] *= gain;
+      const cloth = part.userData.kind === 'cloth';
+      const soup = soups[soups.only || (cloth ? 'soft' : part.userData.kind)];
+      const from = soup.count;
+      soup.add(part, local.multiplyMatrices(inverse, part.matrixWorld), object.matrixWorld, shade);
+      if (cloth) for (let i = from; i < soup.count; i += 1) soup.lift[i] = 0.9 * Math.abs(Math.sin(i * 2.1));
+      if (gain !== 1) for (let i = from * 3; i < soup.count * 3; i += 1) soup.color[i] *= gain;
       part.geometry.dispose();
     });
   };
@@ -1040,7 +1071,7 @@ export function dressStage(ctx, kitName, { random, group }) {
     const inner = groupOf(...object.children.slice());
     pour(soups, inner);
     object.clear();
-    for (const kind of Object.keys(soups)) if (soups[kind].position.length) object.add(soups[kind].build(mats[kind]));
+    for (const kind of Object.keys(soups)) if (soups[kind].count) object.add(soups[kind].build(mats[kind]));
     return object;
   };
 
@@ -1071,19 +1102,46 @@ export function dressStage(ctx, kitName, { random, group }) {
     seat.position.set(...home);
     mount.add(seat);
     group.add(mount);
-    steps.push(step);
+    lives.push({ mount, step });
   };
 
-  const stopsClear = (x, z, r, clear = STOP_CLEAR) => ctx.stops.every((stop) => {
+  const inStop = (stop, x, z) => {
     const dx = x - stop.pose.x, dz = z - stop.pose.z;
     const c = Math.cos(stop.pose.yaw), s = Math.sin(stop.pose.yaw);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;
-    const ahead = stop.isBoss ? -60 : -30;
-    // Healers and chests run right across a stop here (pathClear in stages.js).
-    const solid = r * 1.3 + 0.8;
-    if (!stop.isBoss && lz < solid - 3 && lz > -16 - solid && Math.abs(lx) < 12 + solid) return false;
-    return lz > 8 || lz < ahead || Math.abs(lx) > (stop.isBoss ? Math.max(12, clear + 3) : clear) + r * 0.4;
+    return { x: dx * c - dz * s, z: dx * s + dz * c };
+  };
+  // Healers and chests run right across a stop here (findCrossing in main.js).
+  const inLane = (x, z, r) => ctx.stops.some((stop) => {
+    const p = inStop(stop, x, z);
+    return !stop.isBoss && p.z < r - 3 && p.z > -16 - r && Math.abs(p.x) < 12 + r;
   });
+  const besidePlayer = (x, z) => ctx.stops.some((stop) => {
+    const p = inStop(stop, x, z);
+    return p.z > -4 && p.z < 11 && Math.abs(p.x) < 18;
+  });
+  const stopsClear = (x, z, r, clear = STOP_CLEAR) => !inLane(x, z, r * 1.3 + 0.8) && ctx.stops.every((stop) => {
+    const p = inStop(stop, x, z);
+    return p.z > 8 || p.z < (stop.isBoss ? -60 : -30) || Math.abs(p.x) > (stop.isBoss ? Math.max(12, clear + 3) : clear) + r * 0.4;
+  });
+  // The nearest arc to `arc` where something can span the road: its feet, `reach` to either
+  // side, stand on free ground, out of the runners' lanes and not right beside the player at
+  // a stop. Null if there is none.
+  const spanArc = (arc, reach, r, highest = last) => {
+    for (let step = 0; step <= 32; step += 1) {
+      const spot = arc + Math.ceil(step / 2) * (step % 2 ? 1 : -1);
+      if (spot < 8 || spot > highest) continue;
+      if (ctx.crossing && Math.abs(spot - ctx.crossing.arc) < ctx.crossing.halfWidth + 6) continue;
+      const pose = ctx.poseAtArc(spot);
+      const fits = [-reach, reach].every((x) => {
+        const p = ctx.at(pose, x, 0);
+        return ctx.isFree(p.x, p.z, r) && !inLane(p.x, p.z, r) && !besidePlayer(p.x, p.z) && ctx.heightAt(p.x, p.z) > -0.6;
+      });
+      if (!fits) continue;
+      for (const x of [-reach, reach]) { const p = ctx.at(pose, x, 0); ctx.occupy(p.x, p.z, Math.min(r, 1.4)); }
+      return spot;
+    }
+    return null;
+  };
   const shuffled = (list) => {
     const deck = list.slice();
     for (let i = deck.length - 1; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
@@ -1166,24 +1224,24 @@ export function dressStage(ctx, kitName, { random, group }) {
   // 2. Larger things further off, and what crosses over the road.
   const FAR_AND_OVER = {
     meadow() {
-      for (let arc = 26; arc < last; arc += 62) {
+      for (let wanted = 26; wanted < last; wanted += 62) {
+        const arc = spanArc(wanted, 9.4, 0.5);
+        if (arc === null) continue;
         const pose = ctx.poseAtArc(arc);
-        if (ctx.arenaDistance(pose.x, pose.z) > 60) continue;
         const hues = [0xd8452e, 0xf2c14a, 0x3f9a8a, 0xf4ead2, 0x4a78b8];
         const span = groupOf(cyl(WOOD, 0.1, 0.14, 7.6, 6, -9.4, 3.8, 0), cyl(WOOD, 0.1, 0.14, 7.6, 6, 9.4, 3.8, 0), garland(0xf0e2c0, [-9.4, 7.5, 0], [9.4, 7.5, 0], 1.3, 26, (i) => flag(hues[i % 5], 0.5, 0.72)));
-        for (const x of [-9.4, 9.4]) { const p = ctx.at(pose, x, 0); ctx.occupy(p.x, p.z, 0.5); }
         put(span, pose.x, -0.1, pose.z, pose.yaw, arc);
       }
     },
     forest() {
-      for (let arc = 30; arc < last; arc += 27) {
-        if (ctx.crossing && Math.abs(arc - ctx.crossing.arc) < 16) continue;
+      for (let wanted = 30; wanted < last; wanted += 27) {
+        const arc = spanArc(wanted, 10, 1);
+        if (arc === null || (ctx.crossing && Math.abs(arc - ctx.crossing.arc) < 16)) continue;
         const pose = ctx.poseAtArc(arc);
         const span = groupOf(garland(0x3a3340, [-10, 7.6, 0], [10, 7.9, 0.5], 1.4, 11, lanternHang(0xffb55a)));
         for (const [x, lean] of [[-10, 0.4], [10, -0.4]]) {
           span.add(beam(0x463946, [x, -0.2, 0], [x + lean, 9.4, 0], 0.55, 7, 0.3), beam(0x463946, [x + lean * 0.8, 6.4, 0], [x + lean * 5, 9.2, -0.6], 0.2, 5, 0.06));
           for (let i = 0; i < 5; i += 1) span.add(lump(0x255752, 1.5 + random() * 0.6, x + lean + (random() - 0.5) * 3, 9.8 + random() * 1.4, (random() - 0.5) * 2.6, 1));
-          const p = ctx.at(pose, x, 0); ctx.occupy(p.x, p.z, 1.0);
         }
         put(span, pose.x, 0, pose.z, pose.yaw, arc);
         const bird = owl(d);
@@ -1194,7 +1252,9 @@ export function dressStage(ctx, kitName, { random, group }) {
     },
     mountain() {
       const hues = [0xd8452e, 0xf2c14a, 0x3f9a8a, 0xf4ead2, 0x4a78b8];
-      for (let arc = 27; arc < ctx.lateArc - 14; arc += 25) {
+      for (let wanted = 27; wanted < ctx.lateArc - 14; wanted += 25) {
+        const arc = spanArc(wanted, 15, 0.3, ctx.lateArc - 14);
+        if (arc === null) continue;
         const pose = ctx.poseAtArc(arc);
         put(groupOf(garland(0xd9c9a4, [-15, 11.5, 0], [15, 12.5, 2], 2.8, 26, (i) => flag(hues[i % 5], 0.62, 0.7)), beam(WOOD, [-15, 0, 0], [-15, 11.7, 0], 0.16), beam(WOOD, [15, 0, 2], [15, 12.7, 2], 0.16)), pose.x, 0, pose.z, pose.yaw, arc);
       }
@@ -1246,7 +1306,8 @@ export function dressStage(ctx, kitName, { random, group }) {
           const h = 1.2 + random() * 2.4;
           const shard = groupOf(turned(cone(0x5d4f70, 0.28 + h * 0.13, h, 6, 0, 0, 0), Math.PI, 0, 0), turned(cone(0x5d4f70, 0.25, h * 0.6, 5, 0.6, h * 0.2, 0.2), Math.PI, 0, 0));
           if (random() < 0.3) shard.add(glow(scaled(gem([0x58e6d4, 0xb48cff][Math.floor(random() * 2)], 0.22, -0.5, 0, 0), 1, 2.6, 1)));
-          put(shard, p.x, 11 - h * 0.35, p.z, random() * 6, arc);
+          // Its root is sunk into the roof, which rises and falls.
+          put(shard, p.x, ctx.roofAt(p.x, p.z) + 0.5 - h * 0.5, p.z, random() * 6, arc);
         }
         for (let arc = ctx.lateArc + 14; arc < last; arc += 11) {
           const pose = ctx.poseAtArc(arc);
@@ -1270,7 +1331,9 @@ export function dressStage(ctx, kitName, { random, group }) {
         }
       }
       // Arches of ice span the safe line.
-      for (let arc = 50; arc < last - 8; arc += 72) {
+      for (let wanted = 50; wanted < last - 8; wanted += 72) {
+        const arc = spanArc(wanted, 10.4, 1.9, last - 8);
+        if (arc === null) continue;
         const pose = ctx.poseAtArc(arc);
         const arch = new THREE.Group();
         const parts = 14;
@@ -1282,14 +1345,14 @@ export function dressStage(ctx, kitName, { random, group }) {
           if (i > 2 && i < parts - 2) arch.add(scaled(lump(SNOW, girth(i), from[0], from[1] + girth(i) * 0.62, from[2], 1), 1.5, 0.5, 1.05));
           if (i > 1) for (const k of [0, 0.5]) arch.add(turned(cone(0xc4ecf7, 0.16, 0.7 + random() * 1.3, 5, from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k - girth(i) - 0.25, from[2]), Math.PI, 0, 0));
         }
-        for (const x of [-10.4, 10.4]) { const p = ctx.at(pose, x, 0); ctx.occupy(p.x, p.z, 1.4); }
         put(arch, pose.x, -0.2, pose.z, pose.yaw, arc);
       }
     },
     sky() {
       // Broken arches over the road.
-      for (let arc = 30; arc < last - 6; arc += 38) {
-        if (ctx.crossing && Math.abs(arc - ctx.crossing.arc) < 10) continue;
+      for (let wanted = 30; wanted < last - 6; wanted += 38) {
+        const arc = spanArc(wanted, 9.8, 1.4, last - 6);
+        if (arc === null) continue;
         const pose = ctx.poseAtArc(arc);
         const arch = new THREE.Group();
         for (let i = 0; i <= 14; i += 1) {
@@ -1300,7 +1363,6 @@ export function dressStage(ctx, kitName, { random, group }) {
           arch.add(block);
           if (i % 2 === 0) arch.add(glow(turned(box(0xca72ea, 0.5, 0.5, 1.4, Math.cos(a) * 9.8, block.position.y, 0), 0, 0, a + 0.78)));
         }
-        for (const x of [-9.8, 9.8]) { const p = ctx.at(pose, x, 0); ctx.occupy(p.x, p.z, 1.3); }
         put(arch, pose.x, -0.4, pose.z, pose.yaw, arc);
       }
       // Star whales swim slow circles off either side of the road.
@@ -1384,10 +1446,10 @@ export function dressStage(ctx, kitName, { random, group }) {
     birds();
     const centre = new THREE.Vector3();
     for (const soups of chunks.values()) {
-      for (const kind of ['paint', 'soft', 'glow']) if (soups[kind].position.length) group.add(soups[kind].build(mats[kind]));
+      for (const kind of ['paint', 'soft', 'glow']) if (soups[kind].count) group.add(soups[kind].build(mats[kind]));
     }
     SKYLINES[kitName](d, skySoups);
-    for (const kind of ['far', 'farGlow']) if (skySoups[kind].position.length) backdrop.add(skySoups[kind].build(mats[kind]));
+    for (const kind of ['far', 'farGlow']) if (skySoups[kind].count) backdrop.add(skySoups[kind].build(mats[kind]));
     backdrop.traverse((part) => { if (part.isMesh) { part.frustumCulled = false; part.receiveShadow = false; } });
     group.add(backdrop);
     ctx.animate((seconds) => {
@@ -1397,6 +1459,10 @@ export function dressStage(ctx, kitName, { random, group }) {
       // world's origin while the stage moves. Underground there is none.
       group.updateWorldMatrix(true, false);
       group.worldToLocal(centre.set(0, 0, 0));
+      for (const { mount, step } of lives) {
+        mount.visible = (mount.position.x - centre.x) ** 2 + (mount.position.z - centre.z) ** 2 < LIVE_REACH ** 2;
+        if (mount.visible) step(seconds);
+      }
       backdrop.position.set(centre.x, 0, centre.z);
       backdrop.visible = !(kitName === 'mountain' && ctx.isLate(centre.x, centre.z));
     });

@@ -1,25 +1,25 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=43';
-import { createSeasonalEffects } from './seasonal-effects.js?v=43';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=43';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=43';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=43';
-import { createLeaderboard } from './leaderboard.js?v=43';
-import { createEnemyMesh } from './enemy-meshes.js?v=43';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=43';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=43';
-import { createLowPolyCloud } from './lowpoly.js?v=43';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=43';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=43';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=43';
-import { createWordDeck } from './word-decks.js?v=43';
-import { createStage } from './stages.js?v=43';
-import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=43';
-import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=43';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=43';
-import { createStoryteller, settleLantern } from './storyteller.js?v=43';
-import { createPlasmaCannon } from './plasma-cannon.js?v=43';
-import { createRideCart } from './ride-cart.js?v=43';
+import { createKeyFireAudio } from './audio.js?v=44';
+import { createSeasonalEffects } from './seasonal-effects.js?v=44';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=44';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=44';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=44';
+import { createLeaderboard } from './leaderboard.js?v=44';
+import { createEnemyMesh } from './enemy-meshes.js?v=44';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=44';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=44';
+import { createLowPolyCloud } from './lowpoly.js?v=44';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=44';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=44';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=44';
+import { createWordDeck } from './word-decks.js?v=44';
+import { createStage } from './stages.js?v=44';
+import { chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=44';
+import { storyBeatForStage, BOSS_SPEECHES } from './story.js?v=44';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=44';
+import { createStoryteller, settleLantern } from './storyteller.js?v=44';
+import { createPlasmaCannon } from './plasma-cannon.js?v=44';
+import { createRideCart } from './ride-cart.js?v=44';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -2581,6 +2581,8 @@ function rebuildSceneryDetail() {
     scene.add(fresh);
     cloud.group = fresh;
   }
+  // Put what moves, and the skyline, in their places: no frame does it while paused.
+  rail.stage.update(gameTimeSeconds);
   // Nothing is drawn while paused, so show the change now.
   if (mode === 'paused') visuals.render(0, { measure: false });
 }
