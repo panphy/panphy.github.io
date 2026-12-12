@@ -136,7 +136,8 @@ Entry point: `tools/panphy3d.html`.
   reshaped by a knob (`knobGesture`, `even` in `knobChange` in `js/geom.js`). An ellipse made a circle loses its second
   radius, so it is a circle from then on. By touch there is no Shift: a finger or a pen that rests on the knob for
   `HOLD_MS` before it drags does the same, and a label says when it has (`startGesture`, `knobEven`), as resting before
-  drawing a rectangle or an ellipse does.
+  drawing a rectangle or an ellipse does. On a corner of a polygon either makes the polygon regular: as many corners,
+  evenly round the middle it has, with the dragged corner under the pointer and its sides straight (`regularPoints`).
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;
@@ -479,7 +480,8 @@ Entry point: `tools/panphy3d.html`.
   They are a second record, `history`, written in the same transaction as `model`, with each step as a file holds a
   model but `#key` in place of BREP text and its objects' ids beside it. On opening, the model is loaded first and then
   the steps behind it (`restoreHistory`), and the loader stays until both are back, so no Working… label follows it; a
-  record that does not fit the model shown is ignored. A shape's BREP text is asked of the kernel once and kept while
+  record that does not fit the model shown is ignored. A model left empty is saved without steps, so the app opens
+  with nothing to undo. A shape's BREP text is asked of the kernel once and kept while
   the shape lives (`brepsOf`), so saving no longer serializes every body each time. Files (`.pp3d`) do not carry the
   steps, and what Redo would bring back is not kept. A save waits 0.9 s for the next change, unless the page is hidden or
   closed first (`visibilitychange` in `js/app-files.js`): then it is made at once, over a database kept open for it.

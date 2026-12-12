@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261212s';
+import './app-draw.js?v=20261212t';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261212s';
-import * as G from './geom.js?v=20261212s';
-import * as U from './units.js?v=20261212s';
+import { axisParam } from './handles.js?v=20261212t';
+import * as G from './geom.js?v=20261212t';
+import * as U from './units.js?v=20261212t';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261212s';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261212s';
+} from './app-state.js?v=20261212t';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261212t';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, updateHandles, withProfile
-} from './app-knobs.js?v=20261212s';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261212s';
-import { cornerGesture } from './app-sizes.js?v=20261212s';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261212s';
-import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261212s';
-import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261212s';
+} from './app-knobs.js?v=20261212t';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261212t';
+import { cornerGesture } from './app-sizes.js?v=20261212t';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261212t';
+import { endPreview, showPreview, transformBodies } from './app-commands.js?v=20261212t';
+import { drawTool, setTool, tap, targetAt } from './app-tools.js?v=20261212t';
 import {
   HOLD_MS, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261212s';
+} from './app-draw.js?v=20261212t';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261212s';
+} from './app-ruler.js?v=20261212t';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261212s';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261212s';
+} from './app-panels.js?v=20261212t';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261212t';
 
 // ---------- Pointer gestures ----------
 
@@ -375,7 +375,8 @@ function startGesture(pos, event) {
   const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
   // There is no Shift by touch. A finger or a pen that rests for a moment on a knob of a rectangle
   // or an ellipse before it drags keeps the one square and makes the other a circle, as resting
-  // before drawing one does; a label says so once it has rested long enough.
+  // before drawing one does, and on a corner of a polygon it makes the polygon regular; a
+  // label says so once it has rested long enough.
   const even = touch && handle ? knobEven(handle) : null;
   if (even) {
     pending.hold = setTimeout(() => {

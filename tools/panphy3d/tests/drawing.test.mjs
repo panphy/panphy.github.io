@@ -314,3 +314,30 @@ test('what is near is found in the cells beside it too', () => {
   }
   assert.ok(!cellsOf([0.5, 0.5], 0.01, 1).includes(at([1.5, 0.5])[0]));
 });
+
+test('a corner dragged with Shift makes a polygon regular about its middle', () => {
+  const close2 = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9, `${a} is not ${b}`);
+  const f = { kind: 'poly', pts: [[0, 0], [30, 0], [34, 20], [10, 26], [-6, 12]], bulges: [3, 0, 0, 0, 0] };
+  const middle = profileCenter(f);
+  for (const shape of [f, { ...f, pts: [...f.pts].reverse() }]) {
+    const { patch } = knobChange(shape, 'p1', [41.2, -3.1], { step: 1, even: true });
+    assert.equal(patch.bulges, undefined);
+    close2(patch.pts[1], [41, -3]);
+    close2(profileCenter({ ...shape, ...patch }), middle);
+    const sides = patch.pts.map((p, k) => Math.hypot(patch.pts[(k + 1) % 5][0] - p[0], patch.pts[(k + 1) % 5][1] - p[1]));
+    for (const p of patch.pts) close(Math.hypot(p[0] - middle[0], p[1] - middle[1]), Math.hypot(41 - middle[0], -3 - middle[1]));
+    for (const side of sides) close(side, sides[0]);
+    assert.equal(Math.sign(polygonArea(patch.pts)), Math.sign(polygonArea(shape.pts)));
+    // Already regular, and the corner where it was: nothing changes.
+    assert.equal(knobChange({ kind: 'poly', pts: patch.pts }, 'p1', [41, -3], { step: 1, even: true }), null);
+  }
+  // Put back where it was, the corner still makes the polygon regular; without Shift nothing changes.
+  assert.ok(knobChange(f, 'p1', [30, 0], { step: 1, even: true }).patch);
+  assert.equal(knobChange(f, 'p1', [30, 0], { step: 1 }), null);
+  // Dragged onto the middle it stays a Snap step across.
+  const small = knobChange(f, 'p1', middle, { even: true, step: 0 }).patch.pts;
+  for (const p of small) close(Math.hypot(p[0] - middle[0], p[1] - middle[1]), 0.1);
+  // A line keeps its own corners, and so does an outline beside the Revolve axis.
+  assert.deepEqual(knobChange({ kind: 'line', pts: f.pts }, 'p1', [32, 1], { step: 1, even: true }).patch.pts[0], [0, 0]);
+  assert.deepEqual(knobChange({ kind: 'poly', pts: [[0, 0], [9, 0], [9, 9]] }, 'p1', [12, 1], { step: 1, even: true, beside: true }).patch.pts[0], [0, 0]);
+});

@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261212s';
-import { AXIS_COLORS } from './handles.js?v=20261212s';
-import * as G from './geom.js?v=20261212s';
-import * as U from './units.js?v=20261212s';
+import './app-document.js?v=20261212t';
+import { AXIS_COLORS } from './handles.js?v=20261212t';
+import * as G from './geom.js?v=20261212t';
+import * as U from './units.js?v=20261212t';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, sketchOf, state, view
-} from './app-state.js?v=20261212s';
-import { refresh, shownSketches } from './app-document.js?v=20261212s';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261212s';
-import { cornerKnobs } from './app-sizes.js?v=20261212s';
-import { planeRaw } from './app-draw.js?v=20261212s';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212s';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212s';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212s';
+} from './app-state.js?v=20261212t';
+import { refresh, shownSketches } from './app-document.js?v=20261212t';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261212t';
+import { cornerKnobs } from './app-sizes.js?v=20261212t';
+import { planeRaw } from './app-draw.js?v=20261212t';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212t';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212t';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212t';
 
 // ---------- Handles ----------
 
@@ -104,15 +104,18 @@ export function withProfile(sketch, part, profile) {
 // an ellipse grows about its center; a corner of a polygon moves, and a side bends into an arc;
 // any other drawing is scaled from its far corner. In Snap steps, and worked out again by the
 // kernel, where that is needed, when the knob is let go. While Shift is held a rectangle is kept
-// square and an ellipse is made a circle, as when one is drawn; pressing or letting go of Shift
-// without moving redraws it. By touch, resting on the knob a moment before dragging does the same
-// (see startGesture in app-gestures.js).
+// square and an ellipse is made a circle, as when one is drawn, and a corner of a polygon makes
+// the polygon regular; pressing or letting go of Shift without moving redraws it. By
+// touch, resting on the knob a moment before dragging does the same (see startGesture in
+// app-gestures.js).
 // What a knob makes of its drawing while Shift is held, or after a finger or a pen has rested on
-// it before dragging: 'Square' for a rectangle's, 'Circle' for an ellipse's, null for any other.
+// it before dragging: 'Square' for a rectangle's, 'Circle' for an ellipse's,
+// 'Regular' for a corner of a polygon, null for any other.
 export function knobEven(handle) {
   const target = handle.id.startsWith('k-') ? knobTarget() : null;
   if (!target || target.sketch.axis) return null;
   const { kind, ry } = target.profile;
+  if (kind === 'poly') return handle.id.startsWith('k-p') ? 'Regular' : null;
   return kind === 'rect' ? 'Square' : kind === 'circle' && ry ? 'Circle' : null;
 }
 
