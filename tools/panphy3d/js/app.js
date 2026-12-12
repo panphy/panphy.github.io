@@ -40,5 +40,5 @@ if (PHONE.matches) {
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261212v').then(({ start }) => start());
+  import('./app-wiring.js?v=20261212w').then(({ start }) => start());
 }
