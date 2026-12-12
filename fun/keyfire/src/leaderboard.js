@@ -210,6 +210,15 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     return [...topScores].sort((a, b) => b.score - a.score).slice(0, BOARD_SIZE);
   }
 
+  // The display font has no equal-width digits, so each digit gets a cell of its own.
+  function digitCell(character) {
+    if (!/\d/.test(character)) return character;
+    const cell = document.createElement('span');
+    cell.className = 'kf-digit';
+    cell.textContent = character;
+    return cell;
+  }
+
   function renderTopScores() {
     if (!scoreList) return;
     scoreList.innerHTML = '';
@@ -226,7 +235,9 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
       initialsSpan.textContent = entry.initials;
       const scoreSpan = document.createElement('span');
       scoreSpan.className = 'kf-score-val';
-      scoreSpan.textContent = formatScore(entry.score);
+      const scoreText = formatScore(entry.score);
+      scoreSpan.append(...[...scoreText].map(digitCell));
+      li.setAttribute('aria-label', `${entry.initials}, ${scoreText}`);
       li.append(initialsSpan, scoreSpan);
       scoreList.appendChild(li);
     });

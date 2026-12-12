@@ -4107,6 +4107,13 @@ body.battery-saver .power-up-bar {
   font-size: 1.05rem;
 }
 
+.kf-score-list .kf-digit {
+  display: inline-block;
+  width: 0.66em;
+  letter-spacing: 0;
+  text-align: center;
+}
+
 .kf-score-list li:first-child::before {
   background: linear-gradient(#d9fffa, #4fd8d0);
   color: var(--key-ink);
