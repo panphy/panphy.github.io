@@ -109,8 +109,8 @@ async function open() {
 const hideToast = () => evaluate(`(() => { document.getElementById('toast').hidden = true; return true; })()`);
 
 async function capture(name, width = W, height = H) {
-  // Park the pointer on the status bar, so nothing in the picture is hovered.
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width / 2, y: height - 4 });
+  // Park the pointer on the status bar, clear of its middle, so nothing in the picture is hovered.
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width / 4, y: height - 4 });
   for (const theme of ['light', 'dark']) {
     await evaluate(`PanPhyTheme.set('${theme}'); true`);
     await hideToast();

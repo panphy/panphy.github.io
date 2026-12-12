@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261212g';
+import './app-hollow.js?v=20261212h';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261212g';
-import * as G from './geom.js?v=20261212g';
-import * as O from './objects.js?v=20261212g';
-import * as U from './units.js?v=20261212g';
-import { problemsOf } from './beds.js?v=20261212g';
-import { svgShape } from './svg.js?v=20261212g';
-import { tracePicture } from './trace.js?v=20261212g';
+import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261212h';
+import * as G from './geom.js?v=20261212h';
+import * as O from './objects.js?v=20261212h';
+import * as U from './units.js?v=20261212h';
+import { problemsOf } from './beds.js?v=20261212h';
+import { svgShape } from './svg.js?v=20261212h';
+import { tracePicture } from './trace.js?v=20261212h';
 import {
   $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261212g';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212g';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212g';
-import { throughDepth, withShown } from './app-values.js?v=20261212g';
-import { endLive } from './app-live.js?v=20261212g';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212g';
-import { setTool } from './app-tools.js?v=20261212g';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212g';
-import { liveValue } from './app-inspector.js?v=20261212g';
-import { fitView } from './app-chrome.js?v=20261212g';
-import { scheduleSave } from './app-files.js?v=20261212g';
+} from './app-state.js?v=20261212h';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212h';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212h';
+import { throughDepth, withShown } from './app-values.js?v=20261212h';
+import { endLive } from './app-live.js?v=20261212h';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212h';
+import { setTool } from './app-tools.js?v=20261212h';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212h';
+import { liveValue } from './app-inspector.js?v=20261212h';
+import { fitView } from './app-chrome.js?v=20261212h';
+import { scheduleSave } from './app-files.js?v=20261212h';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -293,8 +293,8 @@ export function repeatCopies(id) {
 // past upright, apart from level ones resting on the bed or on the flat top of another object,
 // and from overhangs small enough to print as they are: a flat one less than 2 mm wide (a narrow
 // bridge), level or leaning a little, as the strokes of Chinese letters do, and a curved one that
-// drops less than 1 mm (a small round on a bottom edge). Gives each object's area of them,
-// and the triangles to mark.
+// drops less than 1 mm (a small round on a bottom edge). Gives the triangles to mark on each
+// object that has any, for Show overhangs.
 let overhangsFound = { doc: null };
 // doc: the document shown, which during a pull preview is the one from before the drag.
 export function unsupported(doc = state.doc) {
@@ -302,7 +302,6 @@ export function unsupported(doc = state.doc) {
   const tol = 0.05;
   const bodies = O.shownBodies(doc); // a hidden object is not printed, and holds nothing up
   const boxes = bodies.map((b) => meshOf(b).bbox);
-  const areas = new Map();
   const marks = new Map();
   bodies.forEach((b, index) => {
     const found = G.overhangsOf(meshOf(b));
@@ -324,10 +323,9 @@ export function unsupported(doc = state.doc) {
       triangles.set(found.triangles.subarray(face.first, face.first + face.count), at);
       at += face.count;
     }
-    areas.set(b.id, area);
     marks.set(b.id, triangles);
   });
-  overhangsFound = { doc, areas, marks };
+  overhangsFound = { doc, marks };
   return overhangsFound;
 }
 
@@ -350,10 +348,9 @@ export function printIssues() {
       grew = true;
     }
   }
-  const { areas } = unsupported(doc);
   const issues = new Map();
   for (const { b, box } of items) {
-    const found = problemsOf(box, doc.bed, { held: held.has(b.id), overhangs: areas.has(b.id) });
+    const found = problemsOf(box, doc.bed, held.has(b.id));
     if (found.length) issues.set(b.id, found);
   }
   issuesFound = { doc, issues };

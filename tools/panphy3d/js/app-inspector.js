@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212g';
-import { AXIS_COLORS } from './handles.js?v=20261212g';
-import * as G from './geom.js?v=20261212g';
-import { chosenOf } from './sweep-path.js?v=20261212g';
-import * as O from './objects.js?v=20261212g';
-import * as U from './units.js?v=20261212g';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261212g';
-import { icon, picArt } from './icons.js?v=20261212g';
+import './app-panels.js?v=20261212h';
+import { AXIS_COLORS } from './handles.js?v=20261212h';
+import * as G from './geom.js?v=20261212h';
+import { chosenOf } from './sweep-path.js?v=20261212h';
+import * as O from './objects.js?v=20261212h';
+import * as U from './units.js?v=20261212h';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261212h';
+import { icon, picArt } from './icons.js?v=20261212h';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212g';
-import { run, setFailText } from './app-kernel.js?v=20261212g';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212g';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212g';
+} from './app-state.js?v=20261212h';
+import { run, setFailText } from './app-kernel.js?v=20261212h';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212h';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212h';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212g';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212g';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212g';
+} from './app-values.js?v=20261212h';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212h';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212h';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212g';
+} from './app-commands.js?v=20261212h';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212g';
-import { closeBoard, setTool } from './app-tools.js?v=20261212g';
-import { useSection } from './app-commands.js?v=20261212g';
-import { planeUV } from './app-draw.js?v=20261212g';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212g';
+} from './app-import.js?v=20261212h';
+import { closeBoard, setTool } from './app-tools.js?v=20261212h';
+import { useSection } from './app-commands.js?v=20261212h';
+import { planeUV } from './app-draw.js?v=20261212h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212h';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212g';
-import { updateChrome } from './app-chrome.js?v=20261212g';
+} from './app-panels.js?v=20261212h';
+import { updateChrome } from './app-chrome.js?v=20261212h';
 
 // ---------- Offset ----------
 
@@ -1085,7 +1085,7 @@ function objectsCard() {
   // The eye and the padlock of an object, or of a group (named by its first object).
   const marks = (b, name) => [['hidden', 'eyeOff', 'eye', 'Show', 'Hide'], ['locked', 'lock', 'unlock', 'Unlock', 'Lock']].map(([flag, onIcon, offIcon, undo, verb]) => {
     const on = Boolean(b[flag]);
-    const button = h('button', { type: 'button', class: 'obj-mark', 'aria-pressed': String(on), 'aria-label': `${on ? undo : verb} ${name}`, title: on ? undo : verb, html: icon(on ? onIcon : offIcon) });
+    const button = h('button', { type: 'button', class: 'obj-mark', 'data-flag': flag, 'aria-pressed': String(on), 'aria-label': `${on ? undo : verb} ${name}`, title: on ? undo : verb, html: icon(on ? onIcon : offIcon) });
     button.addEventListener('click', () => setMark(b.id, flag, !on));
     return button;
   });
@@ -1117,6 +1117,18 @@ function objectsCard() {
   syncs.push(sync);
   sync();
   return section;
+}
+
+// Opens the Inspector at the first hidden object of the Objects list, its eye ready to press.
+export function findHidden() {
+  if ($('btn-show-inspector').getAttribute('aria-expanded') !== 'true') $('btn-show-inspector').click();
+  const body = $('inspector-body');
+  const eye = body.querySelector('.obj-mark[data-flag="hidden"][aria-pressed="true"]');
+  if (!eye) return;
+  if (body.querySelector('.obj-fold.is-folded')) body.querySelector('.obj-more').click(); // none of the hidden ones stays folded away
+  eye.focus({ preventScroll: true });
+  const [at, room] = [eye.getBoundingClientRect(), body.getBoundingClientRect()];
+  body.scrollTop += (at.top + at.bottom - room.top - room.bottom) / 2;
 }
 
 // Hides or locks an object, or shows or unlocks it, and the group it is in with it.
