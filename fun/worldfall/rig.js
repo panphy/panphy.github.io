@@ -130,8 +130,6 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
     add(new THREE.CylinderGeometry(.06, .07, .035, 20), rubber, x, baseTop - .105, z);
   });
   add(new THREE.CylinderGeometry(.235, .25, .012, 56), rubber, 0, floorY - .006);
-  const padRim = add(new THREE.TorusGeometry(.25, .006, 10, 64), steel, 0, floorY - .005);
-  padRim.rotation.x = Math.PI / 2;
 
   /* Chrome rod, hex collar and domed cap. */
   const rodX = -.86;
