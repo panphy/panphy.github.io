@@ -65,7 +65,8 @@ Entry point: `tools/panphy3d.html`.
   (`drawLoftPanel`) sets the order and the height. The solid is made in the drawing's own plane
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
   A smooth outline lofted to one with corners is first split into one piece per corner
-  (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
+  (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts. Where the
+  corners do not go round the outline's middle (an L), they are matched in order round it instead (`inOrder`).
   Outlines of straight sides with different numbers of corners would get sides OpenCascade split where it
   saw fit, twisted: two convex ones untwisted are instead wrapped in flat faces (`faceted`), and otherwise
   each corner of the one with more goes to a corner or a point along a side of the other (`paired`).
@@ -77,7 +78,7 @@ Entry point: `tools/panphy3d.html`.
   length (`knotsAlong`): evenly spaced ones beside very uneven pieces leave OpenCascade unable to mesh an end.
   One drawing selected alone is lofted from the drawing on its flat surface that it overlaps most
   (`stackedPair`; `drawingUnder` and `overlapShare` in `js/geom.js`, by points on a grid over its box,
-  the smaller drawing on a tie), so a top drawn over a bottom takes one tap; the swap button selects
+  the smaller drawing on a tie; kept for each two drawings, as every refresh asks), so a top drawn over a bottom takes one tap; the swap button selects
   both the other way round. Failing that, one drawing on an object's flat face (`faceLoft`) is lofted from that face instead
   (`loftFromFace`, kernel op `loftFace`): the face's outline goes up to the drawing, lifted by the
   height, and is added to the object, which keeps no loft primitive.
@@ -128,7 +129,9 @@ Entry point: `tools/panphy3d.html`.
   tilted face gets a tidy result. Which way the object meets the other is chosen by the faces tapped. Each change in the
   Inspector's Face to face card is made again from the document before the move (`base`), so nothing
   drifts; the card stays while the document is still the one the move made and its objects are still
-  selected (`mateShown`).
+  selected (`mateShown`). However often it is adjusted it is one undo step, as a pull is, and the card is not
+  rebuilt while the objects are placed, so the slider in use keeps its focus. Anything else done to the object
+  to move before the second face is tapped lets its face go (`checkMate`).
 - **Shift keeps a rectangle square and makes an ellipse a circle**, while one is drawn (`drawGesture`) and while one is
   reshaped by a knob (`knobGesture`, `even` in `knobChange` in `js/geom.js`). An ellipse made a circle loses its second
   radius, so it is a circle from then on. By touch there is no Shift: a finger or a pen that rests on the knob for

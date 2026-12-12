@@ -264,10 +264,8 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
 
 export function drawAlignPanel(root = $('menu-align')) {
   const ids = () => selectedIds();
-  // Lining up needs two objects selected; Face to face chooses its own two by their faces.
-  const few = ids().length < 2;
   const button = (name, text, title, onClick) => {
-    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>`, disabled: few });
+    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>` });
     el.addEventListener('click', onClick);
     return el;
   };
@@ -292,6 +290,14 @@ export function drawAlignPanel(root = $('menu-align')) {
     ...row('z', [['Bottom', 'bottoms'], ['Middle', 'middles'], ['Top', 'tops']],
       ['On top', 'Put each object on top of the one selected before it']),
     mate));
+  syncAlign();
+}
+
+// Lining up needs two objects selected; Face to face chooses its own two by their faces. The panel
+// stays open while objects are picked, so its buttons follow the selection (updateChrome).
+export function syncAlign() {
+  const few = selectedIds().length < 2;
+  for (const button of document.querySelectorAll('.align-grid .align-btn:not(.align-mate)')) button.disabled = few;
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: the icons of what is folded

@@ -283,6 +283,22 @@ test('one selected drawing is lofted from the drawing it overlaps most, the smal
   assert.equal(drawingUnder(on('near', circle(-12, 0, 5)), [slid]).id, 'slid');
 });
 
+test('traced drawings of many outlines are compared at once', async () => {
+  const { overlapShare, GROUND } = await import('../js/geom.js');
+  // Forty rings of 400 points a side, and the same set slid so that they fall between the first's.
+  const ring = (cx, cy, r) => Array.from({ length: 400 }, (_, k) => [cx + r * Math.cos((k * Math.PI) / 200), cy + r * Math.sin((k * Math.PI) / 200)]);
+  const traced = (dx) => ({ plane: GROUND, profile: { kind: 'shape', parts: [] },
+    shown: Array.from({ length: 40 }, (_, i) => ({ outer: ring(dx + (i % 8) * 12, Math.floor(i / 8) * 12, 5), holes: [ring(dx + (i % 8) * 12, Math.floor(i / 8) * 12, 3)] })) });
+  const from = performance.now();
+  const all = { plane: GROUND, profile: rect(42, 24, 200, 200) };
+  // All that is in the rings: 40 (25 - 9) pi of the 94 by 58 box round them.
+  close(overlapShare(traced(0), all), (40 * 16 * Math.PI) / (94 * 58), 0.02);
+  assert.equal(overlapShare(traced(0), { ...traced(0), shown: [{ outer: ring(0, 0, 2.5), holes: [] }] }), 0); // in a ring's hole
+  assert.ok(overlapShare(traced(0), traced(1)) > 0);
+  for (let i = 2; i < 12; i++) overlapShare(traced(0), traced(i));
+  assert.ok(performance.now() - from < 2000); // the points of one pair alone took 150 ms
+});
+
 test('a drawing in the hole of another does not overlap it', async () => {
   const { overlapShare, GROUND } = await import('../js/geom.js');
   const ring = { id: 'ring', plane: GROUND, profile: { kind: 'circle', cx: 0, cy: 0, r: 20 }, shown: [{ outer: outline2d(circle(0, 0, 20)), holes: [outline2d(circle(0, 0, 10))] }] };

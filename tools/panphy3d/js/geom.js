@@ -563,43 +563,93 @@ export function pointInside([x, y], pts) {
   return inside;
 }
 
-// The areas of a drawing to test points against: its parts, or its outline where it has none.
+// The areas of a drawing to test points against: its parts, or its outline where it has none, each
+// loop with the box round it, and the box round them all. Worked out once for each drawing, which
+// never changes.
+const areasFound = new WeakMap();
 function areasOf(sketch) {
-  const parts = partsOf(sketch);
-  return parts.length ? parts : [{ outer: outline2d(sketch.profile), holes: [] }];
+  let found = areasFound.get(sketch);
+  if (!found) {
+    const parts = partsOf(sketch);
+    const loop = (pts) => ({ pts, box: box2d(pts) });
+    const areas = (parts.length ? parts : [{ outer: outline2d(sketch.profile), holes: [] }]).map(({ outer, holes }) => ({ outer: loop(outer), holes: holes.map(loop) }));
+    const boxes = areas.map(({ outer }) => outer.box);
+    const box = [0, 1].map((k) => Math.min(...boxes.map((b) => b[k]))).concat([2, 3].map((k) => Math.max(...boxes.map((b) => b[k]))));
+    const size = areas.reduce((sum, { outer }) => sum + Math.abs(polygonArea(outer.pts)), 0);
+    found = { areas, box, size };
+    areasFound.set(sketch, found);
+  }
+  return found;
 }
 
 // Whether a point, in a drawing's own plane, is inside one of its areas and not in a hole of it.
 function insideAreas([x, y], areas) {
-  return areas.some(({ outer, holes }) => pointInside([x, y], outer) && !holes.some((hole) => pointInside([x, y], hole)));
+  const inside = ({ pts, box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && pointInside([x, y], pts);
+  return areas.some(({ outer, holes }) => inside(outer) && !holes.some(inside));
+}
+
+// Which points of a grid, n by n in the middles of its cells over a box, are inside areas, as
+// insideAreas says of each: a 1 for each, row by row. Every side of an outline is gone over once,
+// where asking of each point goes over all of them every time.
+function gridInside(areas, box, n) {
+  const [w, h] = [(box[2] - box[0]) / n, (box[3] - box[1]) / n];
+  const all = new Uint8Array(n * n);
+  const fill = ({ pts }) => {
+    // turns[j * n + i]: sides crossed just right of point i of row j. A point is inside where an odd
+    // number of sides cross its row to its right.
+    const turns = new Uint8Array(n * n);
+    for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+      const [xa, ya] = pts[a];
+      const [xb, yb] = pts[b];
+      if (ya === yb) continue;
+      // A row either side of those the side should cross is tried too, for what rounding leaves.
+      const from = Math.max(0, Math.floor((Math.min(ya, yb) - box[1]) / h - 0.5));
+      const to = Math.min(n - 1, Math.ceil((Math.max(ya, yb) - box[1]) / h - 0.5));
+      for (let j = from; j <= to; j++) {
+        const y = box[1] + (j + 0.5) * h;
+        if ((ya > y) === (yb > y)) continue;
+        const x = ((xb - xa) * (y - ya)) / (yb - ya) + xa;
+        const i = Math.min(n, Math.ceil((x - box[0]) / w - 0.5)) - 1; // the last point left of it
+        if (i >= 0) turns[j * n + i] ^= 1;
+      }
+    }
+    for (let j = 0; j < n; j++) for (let i = n - 2; i >= 0; i--) turns[j * n + i] ^= turns[j * n + i + 1];
+    return turns;
+  };
+  const meets = ({ box: b }) => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
+  for (const { outer, holes } of areas) {
+    if (!meets(outer)) continue;
+    const mine = fill(outer);
+    for (const hole of holes) if (meets(hole)) fill(hole).forEach((one, i) => { if (one) mine[i] = 0; });
+    mine.forEach((one, i) => { if (one) all[i] = 1; });
+  }
+  return all;
 }
 
 // How much of drawing `top` drawing `k` covers, as a share of the box round top (0 to 1), or null
 // when k is not on top's flat surface. Points on a grid over top's box are tested in both; a
 // touch too small for the grid still counts, a little, where a corner of one is inside the other.
-export function overlapShare(top, k, n = 48) {
+// Kept for each two drawings, as the Loft button asks at every change of the view or the selection.
+const sharesFound = new WeakMap();
+export function overlapShare(top, k) {
+  if (!sharesFound.has(top)) sharesFound.set(top, new WeakMap());
+  const found = sharesFound.get(top);
+  if (!found.has(k)) found.set(k, shareOf(top, k));
+  return found.get(k);
+}
+function shareOf(top, k, n = 48) {
   const shift = planeShift(k.plane, top.plane); // top's origin in k's plane
   if (!shift) return null;
-  const mine = areasOf(top);
-  const theirs = areasOf(k);
-  const rim = mine.flatMap((part) => part.outer);
-  const box = box2d(rim);
-  const far = box2d(theirs.flatMap((part) => part.outer));
-  // Boxes that do not meet: no overlap, without testing points.
-  if (box[0] + shift[0] > far[2] + 1e-6 || box[2] + shift[0] < far[0] - 1e-6 || box[1] + shift[1] > far[3] + 1e-6 || box[3] + shift[1] < far[1] - 1e-6) return 0;
-  const w = box[2] - box[0];
-  const ht = box[3] - box[1];
-  let hits = 0;
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      const p = [box[0] + ((i + 0.5) / n) * w, box[1] + ((j + 0.5) / n) * ht];
-      if (insideAreas(p, mine) && insideAreas([p[0] + shift[0], p[1] + shift[1]], theirs)) hits++;
-    }
-  }
+  const { areas: mine, box } = areasOf(top);
+  const { areas: theirs, box: far } = areasOf(k);
+  // Top's box in k's plane. Boxes that do not meet: no overlap, without testing points.
+  const there = box.map((value, i) => value + shift[i % 2]);
+  if (there[0] > far[2] + 1e-6 || there[2] < far[0] - 1e-6 || there[1] > far[3] + 1e-6 || there[3] < far[1] - 1e-6) return 0;
+  const inMine = gridInside(mine, box, n);
+  const hits = gridInside(theirs, there, n).reduce((sum, one, i) => sum + (one & inMine[i]), 0);
   if (hits) return hits / (n * n);
-  const back = [-shift[0], -shift[1]];
-  const touch = rim.some(([x, y]) => insideAreas([x + shift[0], y + shift[1]], theirs))
-    || theirs.flatMap((part) => part.outer).some(([x, y]) => insideAreas([x + back[0], y + back[1]], mine));
+  const touch = mine.some(({ outer }) => outer.pts.some(([x, y]) => insideAreas([x + shift[0], y + shift[1]], theirs)))
+    || theirs.some(({ outer }) => outer.pts.some(([x, y]) => insideAreas([x - shift[0], y - shift[1]], mine)));
   return touch ? 1e-6 : 0;
 }
 
@@ -611,7 +661,7 @@ export function drawingUnder(top, others) {
   for (const k of others) {
     const share = overlapShare(top, k);
     if (!share) continue;
-    const size = areasOf(k).reduce((sum, { outer }) => sum + Math.abs(polygonArea(outer)), 0);
+    const { size } = areasOf(k);
     if (!best || share > best.share + 1e-9 || (Math.abs(share - best.share) <= 1e-9 && size < best.size)) best = { k, share, size };
   }
   return best ? best.k : null;

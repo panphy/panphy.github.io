@@ -9,6 +9,7 @@ import {
 import { updateHandles } from './app-knobs.js?v=20261212j';
 import { renderDims } from './app-values.js?v=20261212j';
 import { endLive } from './app-live.js?v=20261212j';
+import { checkMate } from './app-commands.js?v=20261212j';
 import { checkFlatFaces } from './app-hollow.js?v=20261212j';
 import { unsupported } from './app-import.js?v=20261212j';
 import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261212j';
@@ -114,6 +115,7 @@ function fixSelection() {
 let shownBed = null;
 export function refresh() {
   fixSelection();
+  checkMate();
   // With nothing left to measure the Ruler is put away; the measurements made stay.
   if (state.tool === 'ruler' && !O.shownBodies(state.doc).length) setTool('select', false);
   // Selecting anything else lets a measurement go.

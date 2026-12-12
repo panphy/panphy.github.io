@@ -192,10 +192,20 @@ export function faceToFaceTool() {
   }
   refresh();
 }
+// Whether the object to move, and its group, are still as they were when its face was tapped.
+const mateHolds = (from) => body(from.id)?.key === from.key && from.ids.every((id) => body(id) && O.isFree(body(id)));
+// Anything else done to it before the second face is tapped (an Undo, a nudge, a delete) lets the
+// face go, for another to be tapped.
+export function checkMate() {
+  if (state.tool === 'pick-mate' && state.mate?.from && !mateHolds(state.mate.from)) state.mate = {};
+}
 export function mateShown() {
   const m = state.mate;
   const s = state.sel;
-  if (!m || !m.doc || m.placing) return null;
+  // While the objects are being put down the card stays as it is, so the field or the slider in use
+  // keeps its focus: rebuilt, it lost it, and the next arrow key moved the objects instead.
+  if (m && m.placing) return m;
+  if (!m || !m.doc) return null;
   if (m.doc === state.doc && s.type === 'bodies' && s.ids.length === m.ids.length && s.ids.every((id) => m.ids.includes(id))) return m;
   state.mate = null;
   return null;
@@ -239,6 +249,8 @@ export function previewMate(patch) {
   const m = mateShown();
   if (!m || !m.exact || !m.applied) return null;
   if (!patch) {
+    // Let go of as they are being placed, the objects stay where they are shown until they are.
+    if (m.waiting) return null;
     endPreview();
     setLabel(null);
     view.setParallel(null);
@@ -297,7 +309,8 @@ export function setMate(patch) {
   const m = mateShown();
   if (!m) return undefined;
   m.opts = { ...m.opts, ...patch };
-  return placeMate();
+  m.waiting = (m.waiting || 0) + 1;
+  return placeMate().finally(() => { m.waiting--; });
 }
 
 // Turns and moves the objects of state.mate from where they were (in base) by the options.
@@ -306,6 +319,16 @@ function placeMate() {
   return run(async () => {
     endLive();
     if (state.mate !== m) return;
+    // A command that was still waiting when the second face was tapped, or when an option changed,
+    // has run by now: what it did to the rest of the model is kept.
+    if (m.doc ? m.doc !== state.doc : m.base !== state.doc) {
+      if (m.doc || !mateHolds(m.from) || body(m.to.id)?.key !== m.to.key) {
+        state.mate = null;
+        toast('The solid changed. Tap the faces again.');
+        return;
+      }
+      m.base = state.doc;
+    }
     setFailText('Those faces could not be brought together.');
     if (!m.exact) {
       const [from, to] = await Promise.all([
@@ -326,6 +349,9 @@ function placeMate() {
     if (state.mate !== m) return;
     state.sel = { type: 'bodies', ids: m.ids };
     m.placing = true;
+    // However often it is adjusted, the move is one undo step, as a pull is: the step that the
+    // last placing made gives way to this one.
+    if (m.doc && state.at > 0 && state.history[state.at] === m.doc) state.at--;
     // A spin previewed on the slider gives way to the objects placed there, in the same frame.
     endPreview();
     setLabel(null);

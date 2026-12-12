@@ -1,7 +1,7 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
 import './app-chrome.js?v=20261212j';
-import { PRIM_DEFAULTS, COIL_SHAPES } from './kernel-core.js?v=20261212j';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212j';
 import * as G from './geom.js?v=20261212j';
 import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212j';
 import * as O from './objects.js?v=20261212j';
@@ -203,15 +203,8 @@ function cleanModel(data) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
       prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
     }
-    const p = b.prim && PRIM_DEFAULTS[b.prim.kind] && b.prim.p;
-    if (p && isPoint(b.prim.m, 16) && Object.keys(PRIM_DEFAULTS[b.prim.kind]).every((name) => isNumber(p[name]) && p[name] >= 0)) {
-      prim = { kind: b.prim.kind, p: Object.fromEntries(Object.keys(PRIM_DEFAULTS[b.prim.kind]).map((name) => [name, p[name]])), m: b.prim.m };
-      if (b.prim.kind === 'coil' && COIL_SHAPES.includes(p.shape) && p.shape !== 'round') prim.p.shape = p.shape;
-      if (b.prim.kind === 'coil' && p.solid === true) prim.p.solid = true;
-      // A cylinder's or prism's top is kept once it is set.
-      if ((b.prim.kind === 'cylinder' || b.prim.kind === 'prism') && isNumber(p.top) && p.top >= 0) prim.p.top = p.top;
-      if (b.prim.kind === 'coil' && isNumber(p.clear) && p.clear > 0 && p.clear <= 1) prim.p.clear = p.clear;
-    }
+    const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
+    if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {

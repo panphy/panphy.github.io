@@ -296,7 +296,7 @@ function threadForm(get, set) {
   return segmented([[false, 'PanPhy3D', "PanPhy3D's own thread, with 45° sides: a printed rod screws into a printed hole"],
     [true, 'ISO metric', "A metal bolt's or nut's thread, with 60° sides, made looser by the clearance"]], get, set);
 }
-function isoSizes(getDia, choose) {
+function isoSizes(getDia, getPitch, choose) {
   const id = `field-${setFieldCount(fieldCount + 1)}`;
   const list = h('select', { id, class: 'bed-select' }, h('option', { value: '' }, 'Custom'), ...ISO_THREADS.map(([name, , pitch]) => h('option', { value: name }, `${name} × ${pitch}`)));
   list.addEventListener('change', () => {
@@ -304,7 +304,7 @@ function isoSizes(getDia, choose) {
     if (chosen) choose(...chosen);
   });
   syncs.push(() => {
-    const named = isoNamed(getDia());
+    const named = isoNamed(getDia(), getPitch()); // another pitch is no longer that size: Custom
     list.value = named ? named[0] : '';
   });
   return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title: 'Sets the diameter and the coarse pitch of that metric size' }, 'Size'), list);
@@ -453,7 +453,7 @@ function bodyCards(id) {
           const [, dia, pitch] = isoNamed(p[threadDia]) || isoNearest(p[threadDia]);
           setPrim(id, { iso: true, ...isoSized(p, dia, pitch), ...(rod ? { clear: p.clear ?? ISO_CLEAR } : {}) });
         }),
-        isoSizes(() => get().prim.p[threadDia], (name, dia, pitch) => setPrim(id, isoSized(get().prim.p, dia, pitch))));
+        isoSizes(() => get().prim.p[threadDia], () => get().prim.p.pitch, (name, dia, pitch) => setPrim(id, isoSized(get().prim.p, dia, pitch))));
       const list = threadControls.lastChild;
       syncs.push(() => { list.hidden = !get().prim.p.iso; });
     }
@@ -991,7 +991,7 @@ function sketchCards(id) {
       resync();
     };
     const width = numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') });
-    const sizeList = isoSizes(() => k().profile.r * 2, (name, dia, pitch) => {
+    const sizeList = isoSizes(() => k().profile.r * 2, () => holeIso.pitch, (name, dia, pitch) => {
       holeIso.pitch = pitch;
       if (!still()) edit(() => ({ r: dia / 2 }));
       resync();

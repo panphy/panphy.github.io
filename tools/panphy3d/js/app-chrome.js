@@ -19,7 +19,7 @@ import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212j';
 import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212j';
 import { cursor } from './app-gestures.js?v=20261212j';
 import { printIssues } from './app-import.js?v=20261212j';
-import { cutPrompt, cutTarget, syncMoreTool } from './app-panels.js?v=20261212j';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261212j';
 import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261212j';
 import { isBlank } from './app-files.js?v=20261212j';
 
@@ -135,6 +135,7 @@ export function updateChrome() {
   // Align lines up two objects or more; its Face to face needs two solids in the model, selected or not.
   $('btn-align').disabled = ids.length < 2 && state.doc.bodies.filter((b) => O.isFree(b) && !b.mesh).length < 2 && state.tool !== 'pick-mate';
   $('btn-align').setAttribute('aria-pressed', String(state.tool === 'pick-mate'));
+  syncAlign();
   $('btn-hollow').disabled = !canHollow();
   $('btn-offset').disabled = !canOffset();
   $('btn-dome').disabled = !canDome();

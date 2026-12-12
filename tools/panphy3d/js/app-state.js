@@ -92,7 +92,8 @@ export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; 
 export const ISO_THREADS = [['M2', 2, 0.4], ['M2.5', 2.5, 0.45], ['M3', 3, 0.5], ['M4', 4, 0.7], ['M5', 5, 0.8], ['M6', 6, 1], ['M8', 8, 1.25],
   ['M10', 10, 1.5], ['M12', 12, 1.75], ['M16', 16, 2], ['M20', 20, 2.5], ['M24', 24, 3]];
 export const ISO_CLEAR = 0.2;
-export const isoNamed = (dia) => ISO_THREADS.find(([, size]) => Math.abs(size - dia) < 1e-6);
+// The metric size of a diameter, or of a diameter and a pitch.
+export const isoNamed = (dia, pitch = null) => ISO_THREADS.find(([, size, coarse]) => Math.abs(size - dia) < 1e-6 && (pitch == null || Math.abs(coarse - pitch) < 1e-6));
 // The ISO size nearest a diameter.
 export const isoNearest = (dia) => ISO_THREADS.reduce((best, one) => (Math.abs(one[1] - dia) < Math.abs(best[1] - dia) ? one : best));
 export const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
