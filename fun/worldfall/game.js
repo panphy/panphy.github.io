@@ -537,22 +537,25 @@ const WORLD_ART = {
     + '<rect x="-20" y="3" width="40" height="3.5" fill="#b97d4e"/><rect x="-20" y="11" width="40" height="3" fill="#c48a5a"/>'
     + '<ellipse cx="6" cy="7.5" rx="5.5" ry="3.2" fill="#b5452a" stroke="#8a2f1a" stroke-width="1"/>',
 };
-// Saturn's ring: the far half behind the world, the near half in front.
-const RING_BACK = '<g transform="rotate(-16)"><ellipse rx="28" ry="7" fill="none" stroke="#1c2541" stroke-width="6.5"/>'
-  + '<ellipse rx="28" ry="7" fill="none" stroke="#cdb27a" stroke-width="3.5"/></g>';
-const RING_FRONT = '<g transform="rotate(-16)"><path d="M-28 0A28 7 0 0 0 28 0" fill="none" stroke="#1c2541" stroke-width="6.5"/>'
-  + '<path d="M-28 0A28 7 0 0 0 28 0" fill="none" stroke="#cdb27a" stroke-width="3.5"/></g>';
+// Saturn's rings: a wide, flat, pale band (the bright B ring, the dark Cassini gap, the dimmer A ring),
+// tilted, with space between it and the world. The far half sits behind the world, the near half in front.
+const ellipse = (rx, k = .29) => `M${-rx} 0a${rx} ${rx * k} 0 1 0 ${2 * rx} 0a${rx} ${rx * k} 0 1 0 ${-2 * rx} 0Z`;
+const RINGS = `<path d="${ellipse(27)}${ellipse(21.5)}" fill="#ecdcb2" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(31)}${ellipse(28)}" fill="#c9ad78" fill-rule="evenodd"/>`
+  + `<path d="${ellipse(31)}${ellipse(21.5)}" fill="none" stroke="#1c2541" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+const ringHalf = (clip, front) => `<g transform="rotate(-18)"><clipPath id="${clip}"><rect x="-40" y="${front ? 0 : -20}" width="80" height="20"/></clipPath>`
+  + `<g clip-path="url(#${clip})">${RINGS}</g></g>`;
 let artCount = 0;
 function worldArt(item) {
   artCount += 1;
   const clip = `worldClip${artCount}`;
   const ringed = item.id === 'saturn';
-  return `<svg viewBox="-20 -20 40 40" aria-hidden="true">${ringed ? RING_BACK : ''}`
+  return `<svg viewBox="-20 -20 40 40" aria-hidden="true">${ringed ? ringHalf(`${clip}b`, false) : ''}`
     + `<clipPath id="${clip}"><circle r="18"/></clipPath>`
     + `<g clip-path="url(#${clip})"><circle r="18" fill="${item.dot}"/>${WORLD_ART[item.id] || ''}</g>`
     + '<path d="M-12.5-7.5A14 14 0 0 1-3-14" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".45"/>'
     + '<circle r="18" fill="none" stroke="#1c2541" stroke-width="2" vector-effect="non-scaling-stroke"/>'
-    + `${ringed ? RING_FRONT : ''}</svg>`;
+    + `${ringed ? ringHalf(`${clip}f`, true) : ''}</svg>`;
 }
 const routeStop = (list, item, i) => {
   const stop = $(list).appendChild(document.createElement('li'));
