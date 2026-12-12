@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261212t';
+import './app-import.js?v=20261212u';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212t';
-import * as O from './objects.js?v=20261212t';
+import * as G from './geom.js?v=20261212u';
+import * as O from './objects.js?v=20261212u';
 import {
   NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261212t';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261212t';
-import { updateHandles } from './app-knobs.js?v=20261212t';
-import { partAt } from './app-values.js?v=20261212t';
-import { endLive } from './app-live.js?v=20261212t';
-import { landingSpot, mateTap } from './app-commands.js?v=20261212t';
-import { MESH_TEXT } from './app-import.js?v=20261212t';
-import { polyTap, showUpright } from './app-draw.js?v=20261212t';
-import { setHoverKey } from './app-gestures.js?v=20261212t';
+} from './app-state.js?v=20261212u';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261212u';
+import { updateHandles } from './app-knobs.js?v=20261212u';
+import { partAt } from './app-values.js?v=20261212u';
+import { endLive } from './app-live.js?v=20261212u';
+import { landingSpot, mateTap } from './app-commands.js?v=20261212u';
+import { MESH_TEXT } from './app-import.js?v=20261212u';
+import { polyTap, showUpright } from './app-draw.js?v=20261212u';
+import { setHoverKey } from './app-gestures.js?v=20261212u';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261212t';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261212t';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261212t';
-import { updateChrome } from './app-chrome.js?v=20261212t';
-import { closeMenus } from './app-wiring.js?v=20261212t';
+} from './app-ruler.js?v=20261212u';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261212u';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261212u';
+import { updateChrome } from './app-chrome.js?v=20261212u';
+import { closeMenus } from './app-wiring.js?v=20261212u';
 
 // ---------- Tools ----------
 
@@ -306,11 +306,13 @@ export function tap(pos, touch, shift, finger = false) {
   } else if (target.type === 'mesh') {
     toast(`${body(target.id).name} ${MESH_TEXT}`);
   } else if (target.type === 'locked') {
-    if (!additive) state.sel = NONE;
+    if (!additive && !state.revolve) state.sel = NONE;
     toast(`${body(target.id).name} is locked. Unlock it in the Objects list to change it.`);
   } else if (!shift) {
     // A tap on empty space selects nothing, with Select several on too, and closes any open menu.
-    state.sel = NONE;
+    // While the Revolve board is up the drawing on it stays selected: without it the board would
+    // go, and the view would turn away. Esc or the Revolve tile puts the board away.
+    if (!state.revolve) state.sel = NONE;
     closeMenus();
   }
   refresh();

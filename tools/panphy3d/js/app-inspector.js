@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212t';
-import { AXIS_COLORS } from './handles.js?v=20261212t';
-import * as G from './geom.js?v=20261212t';
-import { chosenOf } from './sweep-path.js?v=20261212t';
-import * as O from './objects.js?v=20261212t';
-import * as U from './units.js?v=20261212t';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261212t';
-import { icon, picArt } from './icons.js?v=20261212t';
+import './app-panels.js?v=20261212u';
+import { AXIS_COLORS } from './handles.js?v=20261212u';
+import * as G from './geom.js?v=20261212u';
+import { chosenOf } from './sweep-path.js?v=20261212u';
+import * as O from './objects.js?v=20261212u';
+import * as U from './units.js?v=20261212u';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261212u';
+import { icon, picArt } from './icons.js?v=20261212u';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212t';
-import { run, setFailText } from './app-kernel.js?v=20261212t';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212t';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212t';
+} from './app-state.js?v=20261212u';
+import { run, setFailText } from './app-kernel.js?v=20261212u';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212u';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212u';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212t';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212t';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212t';
+} from './app-values.js?v=20261212u';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212u';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212u';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212t';
+} from './app-commands.js?v=20261212u';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212t';
-import { closeBoard, setTool } from './app-tools.js?v=20261212t';
-import { useSection } from './app-commands.js?v=20261212t';
-import { planeUV } from './app-draw.js?v=20261212t';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212t';
+} from './app-import.js?v=20261212u';
+import { closeBoard, setTool } from './app-tools.js?v=20261212u';
+import { useSection } from './app-commands.js?v=20261212u';
+import { planeUV } from './app-draw.js?v=20261212u';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212u';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212t';
-import { updateChrome } from './app-chrome.js?v=20261212t';
+} from './app-panels.js?v=20261212u';
+import { updateChrome } from './app-chrome.js?v=20261212u';
 
 // ---------- Offset ----------
 

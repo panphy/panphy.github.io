@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261212t';
-import * as G from './geom.js?v=20261212t';
-import * as U from './units.js?v=20261212t';
+import './app-tools.js?v=20261212u';
+import * as G from './geom.js?v=20261212u';
+import * as U from './units.js?v=20261212u';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261212t';
-import { setLabel } from './app-knobs.js?v=20261212t';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261212t';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261212t';
-import { orbitGesture } from './app-gestures.js?v=20261212t';
-import { updateChrome } from './app-chrome.js?v=20261212t';
+} from './app-state.js?v=20261212u';
+import { setLabel } from './app-knobs.js?v=20261212u';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261212u';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261212u';
+import { orbitGesture } from './app-gestures.js?v=20261212u';
+import { updateChrome } from './app-chrome.js?v=20261212u';
 
 // ---------- Drawing flat shapes ----------
 
@@ -180,11 +180,14 @@ export function drawGesture(start, touch) {
       wandered = Math.max(wandered, Math.hypot(pos.x - start.x, pos.y - start.y));
       let b = planeUV(plane, pos);
       if (!b) return;
-      if (even && (shift || held)) {
-        const side = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
-        b = [a[0] + (b[0] < a[0] ? -side : side), a[1] + (b[1] < a[1] ? -side : side)];
-      }
       if (revolve) b = beside(b);
+      if (even && (shift || held)) {
+        const back = [0, 1].map((c) => b[c] < a[c]);
+        // Beside the Revolve axis a square stops at the axis and the bed (axisShape sees to a circle).
+        const room = revolve && tool === 'rect' ? back.map((is, c) => (is ? a[c] : Infinity)) : [];
+        const side = Math.min(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])), ...room);
+        b = a.map((value, c) => value + (back[c] ? -side : side));
+      }
       at = pos;
       if (tool === 'rect') {
         const w = Math.abs(b[0] - a[0]);

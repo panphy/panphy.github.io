@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212t';
+import * as U from './units.js?v=20261212u';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -423,15 +423,19 @@ export function profileKnobs(f, box = null) {
 }
 
 // A polygon's corners made regular: as many of them, evenly round the middle the polygon has, going
-// round the same way, with corner i at a point, or no nearer the middle than least.
-function regularPoints(pts, i, to, least) {
+// round the same way, with corner i at a point, or no nearer the middle than least. low: the least either coordinate can
+// be. Beside the Revolve axis that is 0, and a polygon that would cross the axis or the bed is
+// moved clear of it, keeping its size.
+function regularPoints(pts, i, to, least, low) {
   const [cx, cy] = profileCenter({ kind: 'poly', pts });
   const away = Math.hypot(to[0] - cx, to[1] - cy);
   const from = away > 1e-6 ? to : pts[i]; // a corner dragged onto the middle keeps its direction
   const start = Math.atan2(from[1] - cy, from[0] - cx);
   const r = Math.max(least, away);
   const turn = ((polygonArea(pts) < 0 ? -2 : 2) * Math.PI) / pts.length;
-  return pts.map((_, k) => (k === i && away >= least ? to : [cx + r * Math.cos(start + (k - i) * turn), cy + r * Math.sin(start + (k - i) * turn)]));
+  const out = pts.map((_, k) => (k === i && away >= least ? to : [cx + r * Math.cos(start + (k - i) * turn), cy + r * Math.sin(start + (k - i) * turn)]));
+  const clear = [0, 1].map((c) => Math.max(0, low - Math.min(...out.map((p) => p[c]))));
+  return clear.some(Boolean) ? out.map((p) => p.map((value, c) => Math.max(low, value + clear[c]))) : out;
 }
 
 // What dragging a knob to a point makes of a drawing's profile: { patch }, what is new in it;
@@ -454,20 +458,22 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null, ev
       const wanted = snapped[k % 2 ? 0 : 1];
       sides[k] = k === 1 || k === 2 ? Math.max(across + least, wanted) : Math.min(across - least, wanted);
     }
-    if (even && !beside) {
+    if (even) {
       // A square, as big as the longer of the two sides the knob has made. A corner keeps the
       // corner across from it where it is; a side keeps the middle of the sides beside it.
+      // Beside the Revolve axis a corner's square stops at the axis and the bed, and a side's is
+      // moved clear of them.
       const [w, h] = [sides[1] - sides[3], sides[2] - sides[0]];
       if (id[0] === 'c') {
-        const side = Math.max(w, h);
         const [level, upright] = moved;
+        const side = Math.min(Math.max(w, h), level === 0 ? sides[2] - low : Infinity, upright === 3 ? sides[1] - low : Infinity);
         sides[level] = level === 2 ? sides[0] + side : sides[2] - side;
         sides[upright] = upright === 1 ? sides[3] + side : sides[1] - side;
       } else if (i % 2 === 0) {
-        const mid = (sides[1] + sides[3]) / 2;
+        const mid = Math.max(low + h / 2, (sides[1] + sides[3]) / 2);
         [sides[3], sides[1]] = [mid - h / 2, mid + h / 2];
       } else {
-        const mid = (sides[0] + sides[2]) / 2;
+        const mid = Math.max(low + w / 2, (sides[0] + sides[2]) / 2);
         [sides[0], sides[2]] = [mid - w / 2, mid + w / 2];
       }
     }
@@ -478,8 +484,12 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null, ev
     // An ellipse is as wide, or as tall, as the knob is from its center; a circle as far.
     const away = f.ry ? Math.abs(to[i % 2] - (i % 2 ? f.cy : f.cx)) : Math.hypot(to[0] - f.cx, to[1] - f.cy);
     const size = Math.max(least, snapTo(away, step));
-    // An ellipse made a circle is one: it has the one radius.
-    if (even && f.ry && !beside) return { patch: { r: size, ry: undefined } };
+    // An ellipse made a circle is one: it has the one radius. Beside the Revolve axis it is kept as
+    // one drawn there is.
+    if (even && f.ry) {
+      const { cy, r } = beside ? axisShape({ ...f, r: size, ry: undefined }) : { cy: f.cy, r: size };
+      return { patch: { ...(cy === f.cy ? {} : { cy }), r, ry: undefined } };
+    }
     const name = f.ry && i % 2 ? 'ry' : 'r';
     return Math.abs(size - f[name]) > 1e-9 ? { patch: { [name]: size } } : null;
   }
@@ -489,8 +499,8 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null, ev
     let pts = f.pts;
     const bulges = f.pts.map((_, k) => (k < sides && f.bulges && f.bulges[k]) || 0);
     const chord = (k) => Math.hypot(pts[(k + 1) % n][0] - pts[k][0], pts[(k + 1) % n][1] - pts[k][1]);
-    if (id[0] === 'p' && even && f.kind === 'poly' && !beside) {
-      const regular = regularPoints(f.pts, i, snapped, least);
+    if (id[0] === 'p' && even && f.kind === 'poly' && n > 2) {
+      const regular = regularPoints(f.pts, i, snapped, least, low);
       const same = !bulges.some(Boolean) && regular.every((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]) < 1e-9);
       return same ? null : { patch: { pts: regular, bulges: undefined } };
     }
