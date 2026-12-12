@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261212r';
+import './app-values.js?v=20261212s';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
+import * as G from './geom.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261212r';
-import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261212r';
-import { setDoc } from './app-document.js?v=20261212r';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212r';
-import { dims, dists, numpad } from './app-values.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261212s';
+import { setDoc } from './app-document.js?v=20261212s';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212s';
+import { dims, dists, numpad } from './app-values.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261212r';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212r';
-import { placeRuler } from './app-ruler.js?v=20261212r';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261212r';
-import { sizesLinked } from './app-inspector.js?v=20261212r';
+} from './app-commands.js?v=20261212s';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212s';
+import { placeRuler } from './app-ruler.js?v=20261212s';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261212s';
+import { sizesLinked } from './app-inspector.js?v=20261212s';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -80,7 +80,8 @@ export function renderSizes() {
         const r = chip.getBoundingClientRect();
         const origin = canvas.getBoundingClientRect();
         sizeAt = { x: r.right - origin.left, y: r.top - origin.top };
-        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        // The size it has already is no change, and no undo step.
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: (value) => (Math.abs(value - now.value) > 1e-9 ? now.apply(value) : undefined) });
       });
       return chip;
     }));
@@ -91,13 +92,13 @@ export function renderSizes() {
 // Each chip sits out from the middle of its edge: a width or diameter on the bottom edge nearest the
 // viewer that runs along X, a depth on the one along Y, a height on the upright edge furthest right,
 // and a top diameter over the top's furthest edge. They hide while anything is dragged or worked
-// on, and when the object is too small on the screen to tell them apart.
+// on or a cut is set up, and when the object is too small on the screen to tell them apart.
 function placeSizes() {
   const root = $('sizes');
   const lines = $('size-lines');
   const b = soleBody();
   const open = sizePad();
-  const show = b && sizes.length && state.ready && !state.busy && !label.text && !state.previewM && !state.live && !open;
+  const show = b && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open;
   if (open && sizeAt) floatAt($('numpad'), sizeAt.x + 8, sizeAt.y - 20);
   if (!show) {
     root.hidden = true;
@@ -110,8 +111,12 @@ function placeSizes() {
   const bottom = cols.map(([x, y]) => at(x, y, z0));
   const top = cols.map(([x, y]) => at(x, y, z1));
   const middle = at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  const span = Math.max(...[...bottom, ...top].map((p) => Math.hypot(p.x - middle.x, p.y - middle.y)));
-  root.hidden = span < 30 || middle.behind;
+  const ends = [...bottom, ...top];
+  const span = Math.max(...ends.map((p) => Math.hypot(p.x - middle.x, p.y - middle.y)));
+  // Out of the view, its sizes would wait at the edge, over the buttons there.
+  const { w, h: high0 } = view.size;
+  const out = ends.every((p) => p.x < 0) || ends.every((p) => p.x > w) || ends.every((p) => p.y < 0) || ends.every((p) => p.y > high0);
+  root.hidden = span < 30 || middle.behind || out;
   if (root.hidden) {
     lines.replaceChildren();
     return;

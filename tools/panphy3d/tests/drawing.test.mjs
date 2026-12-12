@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline } from '../js/geom.js';
+import { box2d, domeMiddle, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -304,4 +304,13 @@ test('a drawing in the hole of another does not overlap it', async () => {
   const ring = { id: 'ring', plane: GROUND, profile: { kind: 'circle', cx: 0, cy: 0, r: 20 }, shown: [{ outer: outline2d(circle(0, 0, 20)), holes: [outline2d(circle(0, 0, 10))] }] };
   assert.equal(overlapShare({ id: 'dot', plane: GROUND, profile: circle(0, 0, 4) }, ring), 0);
   assert.ok(overlapShare({ id: 'edge', plane: GROUND, profile: circle(12, 0, 4) }, ring) > 0);
+});
+
+test('what is near is found in the cells beside it too', () => {
+  const at = (values) => cellsOf(values, 0, 1);
+  assert.equal(at([0.2, 3.9]).length, 1);
+  for (const [a, b] of [[[0.999, 1.5], [1.001, 1.5]], [[-0.001, 2.001], [0.001, 1.999]], [[0.5, 0.5], [0.501, 0.499]]]) {
+    assert.ok(cellsOf(a, 0.01, 1).includes(at(b)[0]), `${a} and ${b}`);
+  }
+  assert.ok(!cellsOf([0.5, 0.5], 0.01, 1).includes(at([1.5, 0.5])[0]));
 });

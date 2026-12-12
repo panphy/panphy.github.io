@@ -1135,6 +1135,56 @@ kernelTest('merging, cutting and intersecting run the kernel once, with the resu
   assert.equal(engine.makeBaseBox(20, 20, 20).fuse(engine.makeBaseBox(20, 20, 20).translate([20, 0, 0])).faces.length, 6);
 });
 
+kernelTest('merges, cuts and what is shared of balls and rings are right, and leave the solids whole', async () => {
+  // The kernel's own tidying of a result gave a tenth of the first of these, and spoiled the ring.
+  const ball = (t) => run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [{ t }] });
+  const ring = (t) => run('prim', { kind: 'torus', p: { dia: 30, tube: 8 }, steps: [{ t }] });
+  const box = (t) => run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [{ t }] });
+  for (const [a, b, fused] of [[await ball([0, 0, 0]), await ring([-1, -7, 0]), 8594.6], [await ball([0, 0, 0]), await box([-4, 0, 0]), 8435.6], [await ball([0, 0, 0]), await ball([2, 2, 0]), null]]) {
+    const keys = [a.key, b.key];
+    const [whole, less, both] = [await run('bool', { op: 'fuse', keys }), await run('bool', { op: 'cut', keys }), await run('bool', { op: 'intersect', keys })];
+    if (fused) close(whole.volume, fused);
+    close(whole.volume + both.volume, a.volume + b.volume, 5e-3);
+    close(less.volume + both.volume, a.volume, 5e-3);
+    for (const mesh of await run('fine', { keys: [whole.key, less.key, both.key, ...keys] })) {
+      assert.ok(mesh.indices.length > 0);
+      assert.equal(openSides(mesh), 0);
+    }
+  }
+  // Two balls share a lens, whose volume is known: here their middles are 8 apart.
+  const lens = await run('bool', { op: 'intersect', keys: [(await ball([0, 0, 0])).key, (await ball([8, 0, 0])).key] });
+  close(lens.volume, (Math.PI * (40 + 8) * (20 - 8) ** 2) / 12, 5e-3);
+});
+
+kernelTest('a solid is saved without the triangles it was exported with', async () => {
+  const spring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 8 }, steps: [] });
+  const [before] = await run('brep', { keys: [spring.key] });
+  await run('fine', { keys: [spring.key] });
+  const moved = await run('place', { key: spring.key, steps: [{ t: [5, 0, 0] }] });
+  const [after] = await run('brep', { keys: [moved.key] });
+  assert.ok(after.length < before.length + 1000, `${after.length} after ${before.length}`);
+  const [back] = await run('load', { breps: [after] });
+  close(back.volume, spring.volume);
+});
+
+kernelTest('the box of a twisted smooth loft holds all of it', async () => {
+  const cube = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 10 }, steps: [] });
+  const plane = { o: [0, 0, 10], x: [1, 0, 0], n: [0, 0, 1] };
+  const face = [...cube.facePlanar].findIndex((_, f) => cube.normals[cube.indices[cube.faceGroups[f * 2]] * 3 + 2] > 0.99);
+  const loft = await run('loftFace', { key: cube.key, face, plane, b: { profile: circle(0, 0, 10) }, h: 20, twist: 90, smooth: true });
+  for (let i = 0; i < loft.positions.length; i++) {
+    assert.ok(loft.positions[i] >= loft.bbox[i % 3] - 1e-3 && loft.positions[i] <= loft.bbox[3 + i % 3] + 1e-3, `${loft.positions[i]} is outside ${loft.bbox}`);
+  }
+});
+
+kernelTest('a push takes something away, however little, or fails', async () => {
+  const block = await run('prim', { kind: 'box', p: { w: 180, d: 180, h: 180 }, steps: [] });
+  const plane = { o: [0, 0, 180], x: [1, 0, 0], n: [0, 0, 1] };
+  const push = (profile) => run('extrude', { profile, plane, dist: -0.05, host: block.key });
+  assert.ok((await push(rect(0, 0, 0.3, 0.3))).key);
+  await assert.rejects(push(rect(150, 0, 10, 10)), { message: 'FAILED' });
+});
+
 kernelTest('a threaded hole goes through a face, the thread of the Threaded hole of the same sizes', async () => {
   const thread = { thread: 10, wire: 1.5, pitch: 1.75, clear: 0.2 };
   // A Threaded hole 15 tall: what its thread takes out of a round block.

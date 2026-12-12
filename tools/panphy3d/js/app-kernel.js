@@ -1,19 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261212r';
-import { autosave, fontStore } from './files.js?v=20261212r';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261212r';
+import './app-state.js?v=20261212s';
+import { autosave, fontStore } from './files.js?v=20261212s';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261212s';
 import {
-  $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast
-} from './app-state.js?v=20261212r';
-import { refresh } from './app-document.js?v=20261212r';
-import { placeBusy } from './app-sizes.js?v=20261212r';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261212r';
-import { endPreview } from './app-commands.js?v=20261212r';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261212r';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261212r';
-import { updateChrome } from './app-chrome.js?v=20261212r';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261212r';
+  $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
+} from './app-state.js?v=20261212s';
+import { refresh } from './app-document.js?v=20261212s';
+import { placeBusy } from './app-sizes.js?v=20261212s';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261212s';
+import { endPreview } from './app-commands.js?v=20261212s';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261212s';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261212s';
+import { setTool } from './app-tools.js?v=20261212s';
+import { updateChrome } from './app-chrome.js?v=20261212s';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261212s';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -136,7 +137,8 @@ export function run(task) {
       // A command that Stop ended says so once its shapes are back; any other says what went wrong.
       if (lost) await recoverKernel().catch(() => {});
       else report(error);
-      refresh();
+      // Should this fail too, the commands after it must still run.
+      try { refresh(); } catch (again) { console.error(again); }
     } finally {
       done();
       fresh.clear();
@@ -197,8 +199,14 @@ async function recoverKernel() {
       keep(mesh);
       brepTexts.set(mesh.key, texts[i]);
     });
+    const board = state.sweepBoard;
+    const from = board ? steps.indexOf(board.from) : -1;
     state.history = steps.map((doc) => ({ ...doc, bodies: doc.bodies.map((b) => ({ ...b, key: now.get(b.key) })) }));
     state.at = steps.length - 1;
+    // The board for a sweep's section goes back to the step it came up on, or, with that one
+    // gone, to the oldest there is without what was drawn on it.
+    if (board && from < 0) state.history[0] = { ...state.history[0], sketches: state.history[0].sketches.filter((k) => board.old.has(k.id)) };
+    if (board) board.from = state.history[Math.max(from, 0)];
     state.doc = state.history[state.at];
     state.clipboard = copied.length ? copied.map((b) => ({ ...b, key: now.get(b.key) })) : null;
     // What else is kept by shape: slow shapes, the moves measurements follow, and their ends.
@@ -221,6 +229,9 @@ async function recoverKernel() {
     // Without the text of what is shown, the model comes back as it was last saved.
     payloads.clear();
     brepTexts.clear();
+    state.sweepBoard = null;
+    setTool('select', false);
+    view.setBoard(null);
     state.clipboard = null;
     state.doc = { ...state.doc, bodies: [], sketches: [] };
     state.history = [state.doc];

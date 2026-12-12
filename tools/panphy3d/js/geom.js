@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212r';
+import * as U from './units.js?v=20261212s';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -18,6 +18,19 @@ export const vec = { sub, add, mul, dot, cross, len, unit };
 export function fmt(value, digits = 2) {
   const rounded = Number(value.toFixed(digits));
   return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+// The number typed in a field, or NaN for what is not one, such as 3/8, of which only the 3 would
+// count. A decimal comma and a unit after the number are taken.
+export function typedNumber(text) {
+  const [, number] = /^\s*([+-]?(?:\d+[.,]?\d*|[.,]\d+))\s*(?:mm|in|°|%|")?\s*$/i.exec(text.replace('\u2212', '-')) || [];
+  return number === undefined ? NaN : Number(number.replace(',', '.'));
+}
+
+// A value typed just outside a range whose ends were shown rounded to a step: the end itself.
+export function withinShown(value, min, max, step) {
+  const near = step * 0.5 + 1e-9;
+  return value < min && value >= min - near ? min : value > max && value <= max + near ? max : value;
 }
 
 export function snapTo(value, step) {
@@ -1168,6 +1181,20 @@ export function roundEdge(mesh, edge) {
   return { center, radius, whole: len(sub(last, first)) < slack };
 }
 
+// The cells, size wide each way, that hold what lies within near of these values: one, or more
+// beside the border of a cell. What is filed under its own cell (near = 0) is found again by all
+// that is that near it, without a look at everything else. size must be over twice near.
+export function cellsOf(values, near, size) {
+  let cells = [''];
+  for (const value of values) {
+    const [low, high] = [Math.floor((value - near) / size), Math.floor((value + near) / size)];
+    const all = cells.map((cell) => `${cell}${low},`);
+    if (high !== low) for (const cell of cells) all.push(`${cell}${high},`);
+    cells = all;
+  }
+  return cells;
+}
+
 // The points a ruler's end snaps to on a mesh, in order of preference: its corners, the middles of
 // its straight edges and the centers of its round ones. Worked out once per mesh.
 const snapsOf = new WeakMap();
@@ -1177,7 +1204,15 @@ export function snapPoints(mesh) {
   const corners = [];
   const middles = [];
   const centers = [];
-  const add1 = (list, p) => { if (!list.some((q) => len(sub(p, q)) < 1e-4)) list.push(p); };
+  const filed = new Map([[corners, new Map()], [middles, new Map()], [centers, new Map()]]);
+  const add1 = (list, p) => { // unless it is there already
+    const cells = filed.get(list);
+    if (cellsOf(p, 1e-4, 1e-2).some((cell) => cells.get(cell)?.some((q) => len(sub(p, q)) < 1e-4))) return;
+    const [own] = cellsOf(p, 0, 1e-2);
+    if (!cells.has(own)) cells.set(own, []);
+    cells.get(own).push(p);
+    list.push(p);
+  };
   for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
     if (isSeam(mesh, e)) continue;
     const start = mesh.edgeGroups[e * 2];
@@ -1454,14 +1489,32 @@ export function stretchAt(mesh, axis, by) {
   const levels = all.filter((v, i) => i === 0 || v - all[i - 1] > 1e-4);
   if (levels.length < 2) return null;
   // The gap between two neighboring levels is plain when no triangle across it leans along the axis.
-  const plain = new Array(levels.length - 1).fill(true);
+  // Each triangle that does marks the first gap it is across and the one after its last, so that
+  // a running sum tells of every gap: to mark them one by one took seconds on a rounded gear.
+  const marks = new Int32Array(levels.length + 1);
+  const firstFrom = (value) => { // the first level no lower than this
+    let [low, high] = [0, levels.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (levels[middle] < value) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
   for (let t = 0; t < indices.length; t += 3) {
     const [a, b, c] = [0, 1, 2].map((k) => at(positions, indices[t + k]));
     const lo = Math.min(a[axis], b[axis], c[axis]);
     const hi = Math.max(a[axis], b[axis], c[axis]);
     if (hi - lo < 1e-4 || Math.abs(unit(cross(sub(b, a), sub(c, a)))[axis]) < 1e-3) continue;
-    for (let g = 0; g < plain.length; g++) if (levels[g] >= lo - 1e-4 && levels[g + 1] <= hi + 1e-4) plain[g] = false;
+    const from = firstFrom(lo - 1e-4);
+    let to = firstFrom(hi + 1e-4);
+    if (!(levels[to] <= hi + 1e-4)) to--;
+    if (to <= from) continue;
+    marks[from]++;
+    marks[to]--;
   }
+  let across = 0;
+  const plain = levels.slice(1).map((_, g) => (across += marks[g]) === 0);
   const mid = (levels[0] + levels[levels.length - 1]) / 2;
   const room = Math.max(0, -by);
   let best = null;

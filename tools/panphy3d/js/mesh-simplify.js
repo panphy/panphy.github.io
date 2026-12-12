@@ -154,11 +154,26 @@ export function mended(mesh) {
 function patchOf(gap, p) {
   const n = gap.length;
   if (n < 3 || n > LONGEST_GAP) return [];
-  const at = gap.map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
+  // From the first point, which keeps the sums small.
+  const [x, y, z] = [0, 1, 2].map((k) => Float64Array.from(gap, (i) => p[i * 3 + k] - p[gap[0] * 3 + k]));
   const area = (a, b, c) => {
-    const [ux, uy, uz, vx, vy, vz] = [0, 1, 2].map((k) => at[b][k] - at[a][k]).concat([0, 1, 2].map((k) => at[c][k] - at[a][k]));
-    return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    const ux = x[b] - x[a], uy = y[b] - y[a], uz = z[b] - z[a];
+    const vx = x[c] - x[a], vy = y[c] - y[a], vz = z[c] - z[a];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    return Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
   };
+  // A strip's area is its width times half the way round it. No surface across the gap has less
+  // area than the gap has seen from its widest side, so most real holes are known at once, without
+  // the search below, which takes seconds for a few hundred points.
+  let [round, nx, ny, nz] = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    round += Math.hypot(x[j] - x[i], y[j] - y[i], z[j] - z[i]);
+    nx += y[i] * z[j] - z[i] * y[j];
+    ny += z[i] * x[j] - x[i] * z[j];
+    nz += x[i] * y[j] - y[i] * x[j];
+  }
+  if (Math.hypot(nx, ny, nz) > REACH * round) return [];
   // The least area that fills the points from i to j, for longer and longer runs of them, and
   // the point between that the triangle on side i to j reaches to.
   const least = new Float64Array(n * n);
@@ -174,8 +189,7 @@ function patchOf(gap, p) {
       least[i * n + j] = best;
     }
   }
-  const round = at.reduce((sum, one, i) => sum + Math.hypot(...one.map((v, k) => v - at[(i + 1) % n][k])), 0);
-  if (2 * least[n - 1] > REACH * round) return []; // a strip's area is its width times half the way round it
+  if (2 * least[n - 1] > REACH * round) return [];
   const out = [];
   const runs = [[0, n - 1]];
   while (runs.length) {
@@ -212,8 +226,9 @@ function holds({ positions: p, indices }, at) {
 }
 
 // The closed surfaces a mesh is made of, each with the cavities inside it: [{ outer, cavities }].
-// A surface whose triangles face the other way from the largest one's is a cavity.
-export function surfacesOf(mesh) {
+// A surface whose triangles face the other way from the largest one's is a cavity. One that holds
+// no more than speck (mm³) is left out, as it is no solid, unless there is nothing else.
+export function surfacesOf(mesh, speck = 0) {
   const { positions: p, indices } = mesh;
   const stands = Uint32Array.from({ length: p.length / 3 }, (_, i) => i); // a point -> one it is joined to
   const standing = (a) => {
@@ -238,6 +253,7 @@ export function surfacesOf(mesh) {
   const way = Math.sign(all[0]?.six) || 1;
   const out = [];
   for (const { one, six } of all) {
+    if (out.length && Math.abs(six) <= 6 * speck) break; // and so are the rest
     // The smallest surface round a cavity is the one it is in: they come largest first.
     const at = [0, 1, 2].map((k) => p[one.indices[0] * 3 + k]);
     const round = six * way < 0 ? out.findLast(({ outer }) => holds(outer, at)) : null;

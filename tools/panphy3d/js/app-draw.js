@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261212r';
-import * as G from './geom.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
+import './app-tools.js?v=20261212s';
+import * as G from './geom.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
 import {
-  DRAW_TOOLS, STROKE_STEP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261212r';
-import { setLabel } from './app-knobs.js?v=20261212r';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261212r';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261212r';
-import { orbitGesture } from './app-gestures.js?v=20261212r';
-import { updateChrome } from './app-chrome.js?v=20261212r';
+  DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
+} from './app-state.js?v=20261212s';
+import { setLabel } from './app-knobs.js?v=20261212s';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261212s';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261212s';
+import { orbitGesture } from './app-gestures.js?v=20261212s';
+import { updateChrome } from './app-chrome.js?v=20261212s';
 
 // ---------- Drawing flat shapes ----------
 
@@ -212,7 +212,8 @@ export function drawGesture(start, touch) {
     },
     end() {
       this.cancel();
-      if (!profile) return;
+      // A press that slipped is a tap, as everywhere else, and no speck of a drawing.
+      if (!profile || wandered < (touch ? 9 : TAP_SLOP)) return;
       addSketch(plane, profile, host, revolve ? { axis: true } : {});
     },
     cancel() {

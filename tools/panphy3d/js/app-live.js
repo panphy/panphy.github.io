@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261212r';
-import * as G from './geom.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261212r';
+import './app-sizes.js?v=20261212s';
+import * as G from './geom.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261212s';
 import {
   body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261212r';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261212r';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261212r';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212r';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261212r';
-import { renderInspector } from './app-inspector.js?v=20261212r';
-import { updateChrome } from './app-chrome.js?v=20261212r';
-import { scheduleSave } from './app-files.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261212s';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261212s';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261212s';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261212s';
+import { renderInspector } from './app-inspector.js?v=20261212s';
+import { updateChrome } from './app-chrome.js?v=20261212s';
+import { scheduleSave } from './app-files.js?v=20261212s';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -34,7 +34,7 @@ export function beginLive() {
     const mesh = payloads.get(s.key);
     const cap = prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(mesh, s.face);
     live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
-  } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId };
+  } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId, sel: s };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
     if (!sketch || sketch.axis || isLine(sketch) || onBoard(sketch)) return null;
@@ -53,7 +53,7 @@ export function beginLive() {
 }
 
 function liveCall(live, value) {
-  const s = live.sel || state.sel;
+  const s = live.sel; // not what is selected now: another tap may have come while this was waiting
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
@@ -92,7 +92,7 @@ function ridersOf(live) {
 }
 
 function liveLabel(live, value) {
-  return `${live.kind === 'fillet' && !state.sel.chamfer ? 'R ' : ''}${U.length(value)}`;
+  return `${live.kind === 'fillet' && !live.sel.chamfer ? 'R ' : ''}${U.length(value)}`;
 }
 
 // A rounding's preview is its outline on the solid as it was before the drag.
@@ -107,7 +107,7 @@ function showLivePreview(live, first = false) {
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
   else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null);
   else if (live.kind === 'fillet') {
-    const s = state.sel;
+    const s = live.sel;
     live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
     view.previewRound(live.bodyId, target > 0 ? G.roundOutline(live.frames, target, s.chamfer) : null);
   } else if (live.kind === 'extrude') {

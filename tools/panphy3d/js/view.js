@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261212r';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212r';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261212s';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212s';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -460,18 +460,36 @@ export function createView(canvas) {
   }
 
   // An object's box and flat faces where it is shown: carried by its matrix while it is dragged.
+  // The faces are worked out only where its box meets another's.
   function placedFaces(item) {
-    const flats = flatFaces(item.payload);
-    if (!item.matrix) return { bbox: item.payload.bbox, flats };
+    if (!item.matrix) return { bbox: item.payload.bbox, flats: () => flatFaces(item.payload) };
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(item.matrix);
+    let flats = null;
     return {
       bbox: movedBox(item.payload.bbox, item.matrix),
-      flats: flats.map(({ face, n, d, box }) => {
+      flats: () => (flats ||= flatFaces(item.payload).map(({ face, n, d, box }) => {
         const normal = new THREE.Vector3(...n).applyMatrix3(normalMatrix).normalize();
         const point = new THREE.Vector3(...n).multiplyScalar(d).applyMatrix4(item.matrix);
         return { face, n: normal.toArray(), d: normal.dot(point), box: movedBox(box, item.matrix) };
-      })
+      }))
     };
+  }
+
+  // The faces in one list that share a plane with any in another. An imported mesh has a flat face
+  // for each of its thousands of triangles, so beyond a few, those of the second are filed by their
+  // planes: how far out, and which way they face, where in or out does not matter.
+  const PLANE_CELL = 0.05;
+  const planeOf = ({ n, d }) => [Math.abs(d), Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
+  function facesMet(own, other) {
+    if (own.length * other.length < 2000) return own.filter((p) => other.some((q) => samePlane(p, q)));
+    const cells = new Map();
+    for (const q of other) {
+      const [cell] = cellsOf(planeOf(q), 0, PLANE_CELL);
+      if (!cells.has(cell)) cells.set(cell, []);
+      cells.get(cell).push(q);
+    }
+    // Normals within samePlane's reach of each other are less than 0.0015 apart each way.
+    return own.filter((p) => cellsOf(planeOf(p), 1.5e-3, PLANE_CELL).some((cell) => cells.get(cell)?.some((q) => samePlane(p, q))));
   }
 
   // For each object, its level (how many steps back its shared faces go) and those faces. A face
@@ -485,8 +503,8 @@ export function createView(canvas) {
       for (let j = i + 1; j < list.length; j++) {
         const other = placed[j];
         if (!boxesMeet(own.bbox, other.bbox)) continue;
-        for (const p of own.flats) {
-          if (!other.flats.some((q) => samePlane(p, q))) continue;
+        const near = (from, box) => from.flats().filter((p) => boxesMeet(p.box, box));
+        for (const p of facesMet(near(own, other.bbox), near(other, own.bbox))) {
           shared[i].add(p.face);
           levels[i] = Math.max(levels[i], Math.min(levels[j] + 1, DEPTH_LEVELS));
         }
@@ -940,10 +958,22 @@ export function createView(canvas) {
     syncPullSection();
   }
 
+  // Slides the cut along its axis. Its materials stay: made anew, each step of a drag had the
+  // browser compile their shaders again.
+  function slideSection() {
+    const { axis, at } = section;
+    placeFrame();
+    cut.constant = (cut.normal.getComponent(axis) > 0 ? -at : at) - 0.01;
+    away.copy(cut).negate();
+    for (const sheet of capRoot.children) sheet.position.setComponent(axis, at);
+  }
+
   // { axis: 0, 1 or 2, at, flip } cuts the view across that axis at that place; null shows it whole.
   function setSection(next) {
+    const slid = section && next && section.axis === next.axis && Boolean(section.flip) === Boolean(next.flip);
     section = next;
-    syncSection();
+    if (slid) slideSection();
+    else syncSection();
     // The outline stands out for a moment when the cut moves.
     emphasizeFrame(Boolean(section));
     if (section) {
@@ -1393,11 +1423,11 @@ export function createView(canvas) {
   }
 
   // Zooms about the screen point (x, y), which stays put.
-  function zoomAt(factor, x, y) {
+  // anchor: what is there, where that is known, as it is all through a pinch (zoomAnchor).
+  function zoomAt(factor, x, y, anchor = zoomAnchor(x, y)) {
     cancelTween();
     const next = Math.max(4, Math.min(6000, cam.dist * factor));
     const applied = next / cam.dist;
-    const anchor = zoomAnchor(x, y);
     if (anchor) cam.target.lerp(anchor, 1 - applied);
     cam.dist = next;
     invalidate();
@@ -1522,6 +1552,57 @@ export function createView(canvas) {
     return { id, face, point: hit.point.clone(), normal, planar: payload.facePlanar[face] === 1, distance: hit.distance };
   }
 
+  // Whether nothing of the model lies in front of a point, as far as can be told on the screen. It
+  // stops at the first thing found and makes nothing on the way, so it takes a fraction of a pick.
+  const eyeIn = new THREE.Vector3();
+  const wayIn = new THREE.Vector3();
+  const found = new THREE.Vector3();
+  const back = new THREE.Matrix4();
+  function inSight(point) {
+    settle();
+    const far = camera.position.distanceTo(point);
+    const reach = far - (wpp(point) * 4 + 0.05);
+    for (const { payload, group } of bodies.values()) {
+      back.copy(group.matrix).invert();
+      eyeIn.copy(camera.position).applyMatrix4(back);
+      wayIn.copy(point).applyMatrix4(back).sub(eyeIn).divideScalar(far);
+      const { positions: p, indices, bbox } = payload;
+      const [ox, oy, oz, dx, dy, dz] = [eyeIn.x, eyeIn.y, eyeIn.z, wayIn.x, wayIn.y, wayIn.z];
+      let near = 0;
+      let last = reach;
+      for (const [o, d, low, high] of [[ox, dx, bbox[0], bbox[3]], [oy, dy, bbox[1], bbox[4]], [oz, dz, bbox[2], bbox[5]]]) {
+        if (Math.abs(d) < 1e-12) {
+          if (o < low - 1e-3 || o > high + 1e-3) last = -1;
+          continue;
+        }
+        const [one, two] = [(low - 1e-3 - o) / d, (high + 1e-3 - o) / d];
+        near = Math.max(near, Math.min(one, two));
+        last = Math.min(last, Math.max(one, two));
+      }
+      if (near > last) continue;
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+        const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+        const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+        const qx = dy * vz - dz * vy, qy = dz * vx - dx * vz, qz = dx * vy - dy * vx;
+        const det = ux * qx + uy * qy + uz * qz;
+        if (det === 0) continue;
+        const tx = ox - p[a], ty = oy - p[a + 1], tz = oz - p[a + 2];
+        const s = (tx * qx + ty * qy + tz * qz) / det;
+        if (s < 0 || s > 1) continue;
+        const rx = ty * uz - tz * uy, ry = tz * ux - tx * uz, rz = tx * uy - ty * ux;
+        const t = (dx * rx + dy * ry + dz * rz) / det;
+        if (t < 0 || s + t > 1) continue;
+        const along = (vx * rx + vy * ry + vz * rz) / det;
+        if (along <= 0 || along > reach) continue;
+        // What a section has cut away is not in front of anything.
+        if (section && hidden(found.set(ox + dx * along, oy + dy * along, oz + dz * along).applyMatrix4(group.matrix))) continue;
+        return false;
+      }
+    }
+    return true;
+  }
+
   // The line drawn nearest to (x, y) within reach pixels of it: { id, distance }, or null.
   function pickLine(x, y, reach) {
     let best = null;
@@ -1599,26 +1680,43 @@ export function createView(canvas) {
 
   // ---------- Rendering ----------
 
+  let ratio = 0;
+  const sizeNow = () => [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight), Math.min(window.devicePixelRatio || 1, 2)];
+  function resized() {
+    const [w, h, sharp] = sizeNow();
+    return w !== size.w || h !== size.h || sharp !== ratio;
+  }
   function resize() {
-    const w = Math.max(1, canvas.clientWidth);
-    const h = Math.max(1, canvas.clientHeight);
-    if (w === size.w && h === size.h) return;
+    if (!resized()) return;
+    const [w, h, sharp] = sizeNow();
     size.w = w;
     size.h = h;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    ratio = sharp;
+    renderer.setPixelRatio(sharp);
     stripe.value = 14 * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();
   }
 
+  // Puts the camera and everything placed by it where they are to be drawn. fresh: that is done,
+  // and nothing has changed since.
   let rendering = false;
-  function render() {
-    frame = 0;
+  let fresh = false;
+  function place() {
     rendering = true;
+    fresh = true;
     resize();
     applyCamera();
     for (const callback of beforeRender) callback();
+    scene.updateMatrixWorld();
+    overlay.updateMatrixWorld();
+    rendering = false;
+  }
+  function render() {
+    frame = 0;
+    if (!fresh) place();
+    rendering = true;
     // A clear leaves depth alone while writing to it is off, as the last line drawn (a ruler's) left it.
     const depth = renderer.state.buffers.depth;
     depth.setMask(true);
@@ -1630,18 +1728,30 @@ export function createView(canvas) {
     rendering = false;
   }
 
-  // Picking reads the camera and the object matrices, so a pending redraw is done first.
+  // Picking reads the camera and the object matrices, so what a pending redraw would put in place
+  // is put there first. The drawing itself waits for its frame: a pinch, which picks at every
+  // move of either finger, drew everything three times a frame. A new size clears the canvas, so
+  // that one is drawn.
   function settle() {
-    if (!frame || rendering) return;
+    if (!frame || rendering || fresh) return;
+    if (!resized()) return place();
     cancelAnimationFrame(frame);
     render();
   }
 
   function invalidate() {
+    fresh = false;
     if (!frame) frame = requestAnimationFrame(render);
   }
 
   new ResizeObserver(invalidate).observe(canvas);
+  // A window moved to a sharper screen, or a less sharp one, keeps its size.
+  (function watchSharpness() {
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => {
+      invalidate();
+      watchSharpness();
+    }, { once: true });
+  })();
   canvas.addEventListener('webglcontextrestored', invalidate);
   applyCamera();
   applyTheme();
@@ -1649,7 +1759,7 @@ export function createView(canvas) {
   return {
     camera, overlay, size, cam,
     invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
-    orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
+    orbit, pan, zoomAt, zoomAnchor, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
 }

@@ -1,24 +1,24 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
+import './app-kernel.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261212r';
-import { updateHandles } from './app-knobs.js?v=20261212r';
-import { renderDims } from './app-values.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
-import { checkMate } from './app-commands.js?v=20261212r';
-import { checkFlatFaces } from './app-hollow.js?v=20261212r';
-import { unsupported } from './app-import.js?v=20261212r';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261212r';
-import { showUprightBoard } from './app-draw.js?v=20261212r';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261212r';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261212r';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261212r';
-import { updateChrome } from './app-chrome.js?v=20261212r';
-import { scheduleSave } from './app-files.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { updateHandles } from './app-knobs.js?v=20261212s';
+import { renderDims } from './app-values.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
+import { checkMate } from './app-commands.js?v=20261212s';
+import { checkFlatFaces } from './app-hollow.js?v=20261212s';
+import { unsupported } from './app-import.js?v=20261212s';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261212s';
+import { showUprightBoard } from './app-draw.js?v=20261212s';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261212s';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261212s';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261212s';
+import { updateChrome } from './app-chrome.js?v=20261212s';
+import { scheduleSave } from './app-files.js?v=20261212s';
 
 // ---------- Document and history ----------
 
@@ -60,6 +60,7 @@ export function setDoc(next, record = true) {
   if (board && !(next.bodies === state.doc.bodies && next.bed === state.doc.bed && next.name === state.doc.name && kept.every((k) => next.sketches.includes(k)))) {
     next = { ...next, sketches: next.sketches.filter((k) => board.old.has(k.id)) };
     leaveBoard();
+    if (state.tool === 'section') setTool('select', false); // its tool goes with it
     view.look(board.back);
   }
   const doc = O.tidied(next); // a group left with one object is no group

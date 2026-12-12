@@ -215,3 +215,12 @@ test('a mesh is taken apart into its closed surfaces, each with the cavities in 
     assert.deepEqual(found.map(({ outer, cavities }) => [radius(outer), cavities.map(radius).sort()]), [[10, [8]], [9, [2, 3]], [4, [2]]]);
   }
 });
+
+test('a surface that holds next to nothing is left out, unless there is nothing else', () => {
+  const [big, speck] = [ball(10, 2), ball(1e-3, 1)];
+  const from = big.positions.length / 3;
+  const both = { positions: [...big.positions, ...speck.positions.map((v, i) => (i % 3 ? v : v + 30))], indices: [...big.indices, ...speck.indices.map((i) => i + from)] };
+  assert.equal(surfacesOf(both).length, 2);
+  assert.equal(surfacesOf(both, 1e-6).length, 1);
+  assert.equal(surfacesOf(speck, 1e-6).length, 1);
+});

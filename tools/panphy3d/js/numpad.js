@@ -1,8 +1,8 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
    model. open() fills it; it answers through the apply(value) it was opened with. The value, its
    range and its unit come as they are to be shown: the app converts (openPad in app-state.js). */
-import { fmt } from './geom.js?v=20261212r';
-import { icon } from './icons.js?v=20261212r';
+import { fmt, withinShown } from './geom.js?v=20261212s';
+import { icon } from './icons.js?v=20261212s';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
@@ -22,7 +22,7 @@ function make(tag, className, text) {
 
 // root is the pad's (hidden) container; changed() is called whenever the pad opens or closes.
 export function createNumpad(root, changed) {
-  let entry = null; // { name, text, fresh, min, max, apply }
+  let entry = null; // { name, value, text, fresh, min, max, apply }
 
   const name = make('span', 'numpad-name');
   const value = make('output', 'numpad-value');
@@ -58,7 +58,8 @@ export function createNumpad(root, changed) {
   }
 
   function submit() {
-    const number = parseFloat(entry.text);
+    // Unless another was typed, the value the pad opened with, and not as it is shown, rounded.
+    const number = withinShown(entry.fresh ? entry.value : parseFloat(entry.text), entry.min, entry.max, 10 ** -MAX_DECIMALS);
     if (!Number.isFinite(number) || number < entry.min || number > entry.max) {
       // The name gives way to the range that is allowed, until the next key.
       name.textContent = `${fmt(entry.min, MAX_DECIMALS)} to ${fmt(entry.max, MAX_DECIMALS)}`;
@@ -97,7 +98,7 @@ export function createNumpad(root, changed) {
   }
 
   function open({ name: title, value: now, min, max, apply, unit: unitName = 'mm' }) {
-    entry = { name: title, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
+    entry = { name: title, value: now, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
     buttons.sign.disabled = min >= 0;
     unit.textContent = unitName;
     root.setAttribute('aria-label', `${title} in ${unitName}`);

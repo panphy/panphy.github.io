@@ -39,22 +39,19 @@ export function stlBinary(parts) {
 // ---------- 3MF ----------
 
 // The kernel meshes each face separately. 3MF wants one closed mesh, so corners that share a
-// position are joined.
+// position are joined: those that are written the same, and no others. Joining any that were near
+// folded slivers over, and the mesh that came back could not be made solid.
 function weld({ positions, indices }) {
   const seen = new Map();
-  const vertices = new Float32Array(positions.length);
-  let count = 0;
+  const vertices = []; // as they are written
   const remap = new Uint32Array(positions.length / 3);
   for (let i = 0; i < positions.length / 3; i++) {
-    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
-    const key = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    const key = `<vertex x="${num(positions[i * 3])}" y="${num(positions[i * 3 + 1])}" z="${num(positions[i * 3 + 2])}"/>`;
     let id = seen.get(key);
     if (id === undefined) {
-      id = count++;
+      id = vertices.length;
       seen.set(key, id);
-      vertices[id * 3] = x;
-      vertices[id * 3 + 1] = y;
-      vertices[id * 3 + 2] = z;
+      vertices.push(key);
     }
     remap[i] = id;
   }
@@ -69,11 +66,11 @@ function weld({ positions, indices }) {
       kept += 3;
     }
   }
-  return { vertices: vertices.subarray(0, count * 3), triangles: triangles.subarray(0, kept) };
+  return { vertices, triangles: triangles.subarray(0, kept) };
 }
 
 const xmlText = (text) => String(text).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const num = (value) => String(Number(value.toFixed(5)));
+const num = (value) => String(Number(value.toFixed(6)));
 
 // Each object's color is written as a color group of the materials extension, one group for each
 // color with that color alone in it, named by the object's pid. That is the form the slicers that
@@ -101,7 +98,7 @@ export async function threeMf(parts, names, colors = []) {
     const id = groups.size + index + 1;
     const group = groups.get(colorOf(colors[index]));
     const text = [`<object id="${id}" type="model" name="${xmlText(names[index] || 'Object')}"${group ? ` pid="${group}" pindex="0"` : ''}><mesh><vertices>`];
-    for (let i = 0; i < vertices.length; i += 3) text.push(`<vertex x="${num(vertices[i])}" y="${num(vertices[i + 1])}" z="${num(vertices[i + 2])}"/>`);
+    for (const vertex of vertices) text.push(vertex);
     text.push('</vertices><triangles>');
     for (let i = 0; i < triangles.length; i += 3) text.push(`<triangle v1="${triangles[i]}" v2="${triangles[i + 1]}" v3="${triangles[i + 2]}"/>`);
     text.push('</triangles></mesh></object>');
@@ -563,18 +560,42 @@ function open() {
   });
 }
 
+// The database stays open, so that a save begun as the page closes is under way before it is gone
+// (see scheduleSave in app-files.js).
+let opened = null;
+function connected() {
+  opened ||= open().then((db) => {
+    const lost = () => { opened = null; };
+    db.onclose = lost;
+    db.onversionchange = () => { db.close(); lost(); };
+    return db;
+  }).catch((error) => {
+    opened = null;
+    throw error;
+  });
+  return opened;
+}
+
 async function transact(mode, work) {
-  const db = await open();
-  try {
-    return await new Promise((resolve, reject) => {
+  const attempt = async () => {
+    const db = await connected();
+    return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const request = work(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(request.result);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
+      if (mode === 'readwrite') tx.commit?.(); // now: one left open when the page goes is undone
     });
-  } finally {
-    db.close();
+  };
+  try {
+    return await attempt();
+  } catch {
+    // A tablet can drop the connection of an app that was put away: once more, over a new one.
+    const db = await opened?.catch(() => null);
+    db?.close();
+    opened = null;
+    return attempt();
   }
 }
 
