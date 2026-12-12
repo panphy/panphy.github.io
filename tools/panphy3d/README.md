@@ -66,6 +66,9 @@ Entry point: `tools/panphy3d.html`.
   and placed by `planeMatrix`; one that reaches below the bed is raised onto it (`lifted`).
   A smooth outline lofted to one with corners is first split into one piece per corner
   (`matched` in `js/kernel-core.js`), or OpenCascade adds a side of its own where the curve starts.
+  Outlines of straight sides with different numbers of corners would get sides OpenCascade split where it
+  saw fit, twisted: two convex ones untwisted are instead wrapped in flat faces (`faceted`), and otherwise
+  each corner of the one with more goes to a corner or a point along a side of the other (`paired`).
   One drawing selected alone is lofted from the drawing on its flat surface that it overlaps most
   (`stackedPair`; `drawingUnder` and `overlapShare` in `js/geom.js`, by points on a grid over its box,
   the smaller drawing on a tie), so a top drawn over a bottom takes one tap; the swap button selects
