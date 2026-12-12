@@ -900,12 +900,12 @@
     });
     $('btn-examples').addEventListener('click', () => $('dlg-examples').showModal());
     $('examples-list').addEventListener('click', (e) => { const b = e.target.closest('[data-example]'); if (b) app.loadExample(Number(b.dataset.example)); });
-    $('empty-start').addEventListener('click', () => app.loadExample(0));
+    $('empty-start').addEventListener('click', () => $('dlg-examples').showModal());
     $('empty-clean').addEventListener('click', () => {
       app.emptyDismissed = true;
       ui.updateStatus();
       $('workspace').focus();
-      ui.toast('Clean canvas. Drag a component from the library to start building.');
+      ui.toast('Empty canvas. Drag a component from the library to start building.');
     });
     // Saved as soon as it is ticked, because the card also closes when a part is added.
     const emptySkip = $('empty-skip');

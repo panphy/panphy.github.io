@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261212l';
+import './app-inspector.js?v=20261212m';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212l';
-import * as O from './objects.js?v=20261212l';
-import { shapeArt } from './icons.js?v=20261212l';
-import { problemSummary } from './beds.js?v=20261212l';
+import * as G from './geom.js?v=20261212m';
+import * as O from './objects.js?v=20261212m';
+import { shapeArt } from './icons.js?v=20261212m';
+import { problemSummary } from './beds.js?v=20261212m';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261212l';
-import { refresh } from './app-document.js?v=20261212l';
-import { activeSketch } from './app-knobs.js?v=20261212l';
-import { endLive } from './app-live.js?v=20261212l';
-import { addSolid } from './app-commands.js?v=20261212l';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212l';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212l';
-import { cursor } from './app-gestures.js?v=20261212l';
-import { printIssues } from './app-import.js?v=20261212l';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261212l';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261212l';
-import { isBlank } from './app-files.js?v=20261212l';
+} from './app-state.js?v=20261212m';
+import { refresh } from './app-document.js?v=20261212m';
+import { activeSketch } from './app-knobs.js?v=20261212m';
+import { endLive } from './app-live.js?v=20261212m';
+import { addSolid } from './app-commands.js?v=20261212m';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212m';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212m';
+import { cursor } from './app-gestures.js?v=20261212m';
+import { printIssues } from './app-import.js?v=20261212m';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261212m';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261212m';
+import { isBlank } from './app-files.js?v=20261212m';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -111,8 +111,8 @@ function showWarnings() {
   $('print-warnings').replaceChildren(...items);
 }
 
-// The first-steps card on an empty bed can be put away for good. Where the browser keeps nothing
-// (a private window), it stays away until the page is reloaded.
+// The first-steps card on an empty bed can be put away until the page is reloaded or, with Don't
+// show again ticked, for good (where the browser keeps anything; a private window does not).
 export let introHidden = stored(INTRO_KEY);
 export const setIntroHidden = (value) => (introHidden = value); // introHidden is set from another part of the app
 
@@ -166,7 +166,10 @@ export function updateChrome() {
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
   showWarnings();
-  $('empty-state').hidden = introHidden || !(state.ready && state.tool === 'select' && !state.doc.bodies.length && !state.doc.sketches.length);
+  // With Don't show again ticked, the card stays away once a shape is started, even if that is undone.
+  const started = !!(state.doc.bodies.length || state.doc.sketches.length || state.tool !== 'select');
+  if (state.ready && started && $('intro-skip').checked) introHidden = true;
+  $('empty-state').hidden = introHidden || !state.ready || started;
   if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-mate' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
