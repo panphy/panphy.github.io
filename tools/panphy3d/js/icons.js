@@ -312,11 +312,11 @@ function loftArt() {
 // triangle to the front. Flat: the faces that wrap both, a triangle for each side of either that
 // faces a corner of the other, and a trapezoid at the back where two sides are parallel. Smooth:
 // the triangle's corners joined to the rectangle's that face most nearly the same way, and the
-// rectangle's front left corner to a point along the triangle's left side, the sides one surface
-// of straight lines from point to point. Faint seams run up where corners meet; the crease from
-// the lone corner fades out.
+// rectangle's front left corner to a point along the triangle's left side, the sides one surface.
+// Faint seams run up where corners meet; the lone corner is rounded off as the side rises, its
+// crease gone a quarter of the way up.
 function loftSidesArt(smooth) {
-  const W = 1.7, D = 1.2, H = 1.2, steps = 8;
+  const W = 1.7, D = 1.2, H = 1.2;
   const base = [[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]];
   const tri = [[0.85, 0.25, H], [1.4, 0.95, H], [0.3, 0.95, H]];
   const center = mean3([...base, ...tri]);
@@ -328,15 +328,43 @@ function loftSidesArt(smooth) {
   }
   const along = (u, v, s) => u.map((x, i) => x + (v[i] - x) * s);
   const tops = [along(T2, T0, D / (D + W)), T0, T1, T2];
-  const faces = [...ends];
-  base.forEach((a, k) => {
-    const [b, p, q] = [base[(k + 1) % 4], tops[k], tops[(k + 1) % 4]];
-    for (let m = 0; m < steps; m++) {
-      const [s0, s1] = [m / steps, (m + 1) / steps];
-      const ps = [along(a, b, s0), along(a, b, s1), along(p, q, s1), along(p, q, s0)];
-      faces.push({ ps, smooth: true, ends: [[ps[0], ps[1]], [ps[2], ps[3]]], seams: m || !k ? [] : [[ps[3], ps[0]]] });
+  // Points round the outlines, close together near the lone corner (A0, the first) and the rest
+  // eight to a side; seams marks the corners that meet corners.
+  const m = 4, reach = 0.35 * Math.min(W, D);
+  const shares = [
+    [...Array.from({ length: m }, (_, k) => (reach * k) / m / W), 0.25, 0.375, 0.5, 0.625, 0.75, 0.875],
+    Array.from({ length: 8 }, (_, k) => k / 8),
+    Array.from({ length: 8 }, (_, k) => k / 8),
+    [0, 0.125, 0.25, 0.375, 0.5, 0.625, ...Array.from({ length: m }, (_, k) => 1 - (reach * (m - k)) / m / D)]
+  ];
+  const low = [], high = [], seams = [];
+  shares.forEach((list, k) => list.forEach((t, i) => {
+    if (!i && k) seams.push(low.length);
+    low.push(along(base[k], base[(k + 1) % 4], t));
+    high.push(along(tops[k], tops[(k + 1) % 4], t));
+  }));
+  const n = low.length;
+  const row = (v) => {
+    const pts = low.map((p, i) => along(p, high[i], v));
+    const up = v / 0.25, g = up >= 1 ? 1 : up * up * (3 - 2 * up);
+    const [a, c, b] = [pts[n - m], pts[0], pts[m]];
+    for (let k = -m; k <= m; k++) {
+      const t = (k + m) / (2 * m), i = (k + n) % n;
+      const curve = [0, 1, 2].map((x) => a[x] * (1 - t) * (1 - t) + c[x] * 2 * t * (1 - t) + b[x] * t * t);
+      pts[i] = along(pts[i], curve, g);
     }
-  });
+    return pts;
+  };
+  const rows = [0, 0.06, 0.12, 0.18, 0.25, 0.5, 0.75, 1].map(row);
+  const faces = [...ends];
+  for (let j = 0; j + 1 < rows.length; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n, [lo, hi] = [rows[j], rows[j + 1]];
+      const ps = [lo[i], lo[k], hi[k], hi[i]];
+      const edge = [...(j ? [] : [[ps[0], ps[1]]]), ...(j + 2 < rows.length ? [] : [[ps[2], ps[3]]])];
+      faces.push({ ps, smooth: true, ends: edge, seams: seams.includes(i) ? [[ps[3], ps[0]]] : [] });
+    }
+  }
   return picture([{ faces, center, tone: 'a' }]);
 }
 
