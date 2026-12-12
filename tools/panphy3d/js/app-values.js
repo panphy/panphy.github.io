@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
-import { createNumpad } from './numpad.js?v=20261212u';
+import './app-knobs.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
+import { createNumpad } from './numpad.js?v=20261212v';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261212u';
-import { run, setFailText } from './app-kernel.js?v=20261212u';
-import { setDoc } from './app-document.js?v=20261212u';
-import { activeSketch } from './app-knobs.js?v=20261212u';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261212u';
-import { endLive, setLive } from './app-live.js?v=20261212u';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261212u';
-import { hollowCheck } from './app-hollow.js?v=20261212u';
-import { cutGuide, fontReady } from './app-panels.js?v=20261212u';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { run, setFailText } from './app-kernel.js?v=20261212v';
+import { setDoc } from './app-document.js?v=20261212v';
+import { activeSketch } from './app-knobs.js?v=20261212v';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261212v';
+import { endLive, setLive } from './app-live.js?v=20261212v';
+import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261212v';
+import { hollowCheck } from './app-hollow.js?v=20261212v';
+import { cutGuide, fontReady } from './app-panels.js?v=20261212v';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261212v';
 
 // ---------- Values on the canvas ----------
 
@@ -73,8 +73,9 @@ function dimList() {
 export function sizeSpecs(f, axis) {
   const deep = axis ? 'Height' : 'Depth';
   if (f.kind === 'rect') {
-    return [{ name: 'Width', get: (p) => p.w, set: (w, p) => ({ w, ...(axis ? { cx: p.cx + (w - p.w) / 2 } : {}) }) },
-      { name: deep, get: (p) => p.h, set: (d, p) => ({ h: d, ...(axis ? { cy: p.cy + (d - p.h) / 2 } : {}) }) }];
+    const grown = (p, by) => { const [cx, cy] = G.turnedProfile({ kind: 'line', pts: [by] }, p.angle || 0, [0, 0]).pts[0]; return axis ? { cx: p.cx + cx, cy: p.cy + cy } : {}; };
+    return [{ name: 'Width', get: (p) => p.w, set: (w, p) => ({ w, ...grown(p, [(w - p.w) / 2, 0]) }) },
+      { name: deep, get: (p) => p.h, set: (d, p) => ({ h: d, ...grown(p, [0, (d - p.h) / 2]) }) }];
   }
   if (f.kind !== 'circle') return [];
   return f.ry ? [{ name: 'Width', get: (p) => p.r * 2, set: (w) => ({ r: w / 2 }) }, { name: deep, get: (p) => p.ry * 2, set: (d) => ({ ry: d / 2 }) }]
@@ -93,7 +94,7 @@ export function placeSpecs(sketch, i) {
   const now = (k) => partProfile(k, i);
   if (sketch.axis) {
     if (!G.outline2d(now(sketch)).length) return [];
-    const foot = (p) => (p.kind === 'circle' ? p.cy - (p.ry || p.r) : Math.min(...G.outline2d(p).map((q) => q[1])));
+    const foot = (p) => (p.kind === 'circle' && !p.angle ? p.cy - (p.ry || p.r) : Math.min(...G.outline2d(p).map((q) => q[1])));
     const list = [{ name: 'From axis', min: 0, title: 'From the axis to the center of a circle or an ellipse, or to the nearest point of any other shape',
       get: (k) => G.fromAxis(now(k)), shift: (value, k) => [value - G.fromAxis(now(k)), 0] }];
     if (i != null) list.push({ name: 'Above bed', min: -2000, get: (k) => foot(now(k)), shift: (value, k) => [0, value - foot(now(k))] });

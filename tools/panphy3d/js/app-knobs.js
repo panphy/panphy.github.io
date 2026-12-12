@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261212u';
-import { AXIS_COLORS } from './handles.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
+import './app-document.js?v=20261212v';
+import { AXIS_COLORS } from './handles.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
 import {
-  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, sketchOf, state, view
-} from './app-state.js?v=20261212u';
-import { refresh, shownSketches } from './app-document.js?v=20261212u';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261212u';
-import { cornerKnobs } from './app-sizes.js?v=20261212u';
-import { planeRaw } from './app-draw.js?v=20261212u';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212u';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212u';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212u';
+  $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
+} from './app-state.js?v=20261212v';
+import { refresh, shownSketches } from './app-document.js?v=20261212v';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261212v';
+import { cornerKnobs } from './app-sizes.js?v=20261212v';
+import { planeRaw } from './app-draw.js?v=20261212v';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212v';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212v';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212v';
 
 // ---------- Handles ----------
 
@@ -61,10 +61,57 @@ export function updateHandles() {
       // Nor has a line, which is swept, nor a shape drawn for a sweep's section.
       const sketch = knobDraft || activeSketch();
       if (sketch && !sketch.axis && !isLine(sketch) && !onBoard(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
-      list.push(...sketchKnobs());
-    }
+      list.push(...sketchKnobs(), ...turnHandle());
+    } else if (s.type === 'sketches') list.push(...turnHandle());
   }
   handles.set(list);
+}
+
+// ---------- Turning drawings ----------
+
+// What a turn acts on: the selected drawings, or the shape in focus within a combined one (part).
+// Drawings on one flat surface turn together about the middle of them all; others each about its
+// own. Null where a turn would do nothing (a plain circle on its own) or a drawing is being pulled.
+// together: the point they turn about, in the coordinates of the first.
+export function turnTarget(ids = selectedSketches(), part = state.sel.type === 'sketch' ? state.sel.part : null) {
+  const list = ids.map(sketchOf).filter(Boolean);
+  if (!list.length || liveValue() !== 0) return null;
+  const [first] = list;
+  if (list.length === 1 && part != null && first.profile.kind === 'combo') {
+    const one = first.profile.parts[part];
+    return one && !plainCircle(one.profile) ? { list, part, shifts: [[0, 0]], about: G.turnCenter({ profile: one.profile }) } : null;
+  }
+  if (list.length === 1 && plainCircle(first.profile)) return null;
+  const shifts = list.map((k) => (Boolean(k.axis) === Boolean(first.axis) ? G.planeShift(first.plane, k.plane) : null));
+  if (shifts.includes(null)) return { list, part: null, shifts: null, about: null };
+  const centers = list.map((k, i) => G.turnCenter(k).map((value, c) => value + shifts[i][c]));
+  return { list, part: null, shifts, about: [0, 1].map((c) => centers.reduce((sum, p) => sum + p[c], 0) / centers.length) };
+}
+const plainCircle = (f) => f.kind === 'circle' && !f.ry;
+
+// Those drawings turned counterclockwise by an angle in degrees. Beside the Revolve axis they are
+// moved, together, clear of the axis and the bed.
+export function turnedDrawings({ list, part, shifts, about }, degrees) {
+  if (part != null) {
+    const [sketch] = list;
+    const f = sketch.profile.parts[part].profile;
+    let next = G.turnedProfile(f, degrees, about);
+    if (sketch.axis) next = G.movedProfile(next, G.clearOfAxis(G.outline2d(f), G.outline2d(next)));
+    return [withProfile(sketch, part, next)];
+  }
+  const out = list.map((k, i) => G.turnedSketch(k, degrees, shifts ? about.map((value, c) => value - shifts[i][c]) : G.turnCenter(k)));
+  if (!shifts || !list[0].axis) return out;
+  const rim = (k) => { const own = G.outline2d(k.profile); return own.length ? own : G.rimOf(k); };
+  const clear = G.clearOfAxis(list.flatMap(rim), out.flatMap(rim));
+  return clear.some(Boolean) ? out.map((k) => shiftedSketch(k, clear)) : out;
+}
+
+// The curved arrow that turns them in their own plane.
+function turnHandle() {
+  const target = turnTarget();
+  if (!target || !target.about) return [];
+  const { plane } = target.list[0];
+  return [{ id: 'd-turn', kind: 'turn', origin: V(G.fromPlane(plane, ...target.about)), dir: V(plane.n), u: V(plane.x), v: V(G.vec.cross(plane.n, plane.x)), color: HANDLE_COLOR }];
 }
 
 // ---------- Knobs on a drawing ----------
@@ -194,8 +241,8 @@ export function knobGesture(handle, held = false) {
       // A polygon is kept counterclockwise, as it is when it is drawn.
       const turned = next.kind === 'poly' && G.polygonArea(G.outline2d(next)) < 0 ? G.reversedLoop(next) : null;
       // next is the whole profile: bulges it no longer has must be taken out, not kept, and so
-      // must the second radius of an ellipse that was made a circle.
-      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges, ry: next.ry }));
+      // must the second radius and the angle of an ellipse that was made a circle.
+      editProfile(sketch.id, part, () => (turned ? { ...next, pts: turned.pts, bulges: next.bulges ? turned.bulges : undefined } : { ...next, bulges: next.bulges, ry: next.ry, angle: next.angle }));
     },
     cancel() {
       stop();

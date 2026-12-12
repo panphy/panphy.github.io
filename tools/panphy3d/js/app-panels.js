@@ -1,40 +1,40 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261212u';
-import { AXIS_COLORS } from './handles.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import { fontStore } from './files.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261212u';
-import { icon, alignArt, picArt } from './icons.js?v=20261212u';
+import './app-ruler.js?v=20261212v';
+import { AXIS_COLORS } from './handles.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import { fontStore } from './files.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261212v';
+import { icon, alignArt, picArt } from './icons.js?v=20261212v';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
-  faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
+  faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261212u';
-import { op, run, slowNotice } from './app-kernel.js?v=20261212u';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212u';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212u';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212u';
-import { endLive } from './app-live.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { op, run, slowNotice } from './app-kernel.js?v=20261212v';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212v';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212v';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212v';
+import { endLive } from './app-live.js?v=20261212v';
 import {
   alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
-  transformEach
-} from './app-commands.js?v=20261212u';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212u';
+  transformEach, turnDrawings
+} from './app-commands.js?v=20261212v';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212v';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261212u';
-import { setTool } from './app-tools.js?v=20261212u';
-import { planeRaw, planeUV } from './app-draw.js?v=20261212u';
-import { cursor } from './app-gestures.js?v=20261212u';
+} from './app-import.js?v=20261212v';
+import { setTool } from './app-tools.js?v=20261212v';
+import { planeRaw, planeUV } from './app-draw.js?v=20261212v';
+import { cursor } from './app-gestures.js?v=20261212v';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261212u';
-import { updateChrome } from './app-chrome.js?v=20261212u';
-import { scheduleSave } from './app-files.js?v=20261212u';
-import { closeMenus } from './app-wiring.js?v=20261212u';
+} from './app-inspector.js?v=20261212v';
+import { updateChrome } from './app-chrome.js?v=20261212v';
+import { scheduleSave } from './app-files.js?v=20261212v';
+import { closeMenus } from './app-wiring.js?v=20261212v';
 
 // ---------- Inspector ----------
 
@@ -448,10 +448,24 @@ export function drawTurnPanel(root = $('menu-turn')) {
       });
       axes.append(button);
     }
-    return [numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, title: 'Counterclockwise looking down the axis; negative turns the other way', get: () => turnAngle, set: (value) => { turnAngle = value; } }), axes];
+    // A drawing turns in its own plane alone.
+    const turn = h('button', { type: 'button', class: 'btn-primary' }, 'Turn');
+    turn.addEventListener('click', () => { if (turnAngle) turnDrawings(turnAngle); });
+    return [numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, title: 'Counterclockwise looking down the axis, or at a drawing from its front; negative turns the other way', get: () => turnAngle, set: (value) => { turnAngle = value; } }), axes, h('div', { class: 'turn-flat' }, turn)];
   });
   root.replaceChildren(...children);
+  syncTurn();
   sync();
+}
+// The panel stays open while objects and drawings are picked: it has an axis to choose for objects
+// alone (updateChrome).
+export function syncTurn() {
+  const drawings = selectedSketches().length > 0;
+  for (const axes of document.querySelectorAll('.turn-axes')) axes.hidden = drawings;
+  for (const flat of document.querySelectorAll('.turn-flat')) {
+    flat.hidden = !drawings;
+    flat.firstChild.disabled = $('btn-turn').disabled;
+  }
 }
 
 // Cut in two: across X, Y or Z at a typed place, or along a line drawn on a flat face. While its

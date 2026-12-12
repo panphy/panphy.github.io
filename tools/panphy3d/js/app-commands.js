@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261212u';
+import './app-live.js?v=20261212v';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212u';
-import * as G from './geom.js?v=20261212u';
-import * as O from './objects.js?v=20261212u';
-import * as U from './units.js?v=20261212u';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261212u';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212v';
+import * as G from './geom.js?v=20261212v';
+import * as O from './objects.js?v=20261212v';
+import * as U from './units.js?v=20261212v';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261212v';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261212u';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212u';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212u';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212u';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212u';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212u';
-import { endLive } from './app-live.js?v=20261212u';
-import { combined } from './app-hollow.js?v=20261212u';
-import { addFaceText } from './app-import.js?v=20261212u';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212u';
-import { hover, hoverPos } from './app-gestures.js?v=20261212u';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212v';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212v';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261212v';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212v';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212v';
+import { endLive } from './app-live.js?v=20261212v';
+import { combined } from './app-hollow.js?v=20261212v';
+import { addFaceText } from './app-import.js?v=20261212v';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212v';
+import { hover, hoverPos } from './app-gestures.js?v=20261212v';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261212v';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261212u';
+} from './app-panels.js?v=20261212v';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261212u';
+} from './app-inspector.js?v=20261212v';
 
 // ---------- Commands ----------
 
@@ -880,6 +880,22 @@ function copySketches(ids) {
     }
     state.sel = sketchSel(made.map((k) => k.id));
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, ...made] });
+  });
+}
+
+// The selected drawings turned in their own plane (see turnTarget). What is selected is asked for
+// now, and where it is when the turn runs, after any turn before it.
+export function turnDrawings(degrees) {
+  const ids = selectedSketches().slice();
+  const part = state.sel.type === 'sketch' ? state.sel.part : null;
+  return run(async () => {
+    endLive();
+    const target = turnTarget(ids, part);
+    if (!target || !degrees) return refresh();
+    setFailText('The drawing cannot be turned that way.');
+    let doc = state.doc;
+    for (const k of turnedDrawings(target, degrees)) doc = withSketch(doc, k.id, k.axis || part != null ? await withShown(k) : k);
+    return setDoc(doc);
   });
 }
 

@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261212u';
+import './app-inspector.js?v=20261212v';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212u';
-import * as O from './objects.js?v=20261212u';
-import { shapeArt } from './icons.js?v=20261212u';
-import { problemSummary } from './beds.js?v=20261212u';
+import * as G from './geom.js?v=20261212v';
+import * as O from './objects.js?v=20261212v';
+import { shapeArt } from './icons.js?v=20261212v';
+import { problemSummary } from './beds.js?v=20261212v';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261212u';
-import { refresh } from './app-document.js?v=20261212u';
-import { activeSketch } from './app-knobs.js?v=20261212u';
-import { endLive } from './app-live.js?v=20261212u';
-import { addSolid } from './app-commands.js?v=20261212u';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212u';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212u';
-import { cursor } from './app-gestures.js?v=20261212u';
-import { printIssues } from './app-import.js?v=20261212u';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261212u';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261212u';
-import { isBlank } from './app-files.js?v=20261212u';
+} from './app-state.js?v=20261212v';
+import { refresh } from './app-document.js?v=20261212v';
+import { activeSketch, turnTarget } from './app-knobs.js?v=20261212v';
+import { endLive } from './app-live.js?v=20261212v';
+import { addSolid } from './app-commands.js?v=20261212v';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261212v';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261212v';
+import { cursor } from './app-gestures.js?v=20261212v';
+import { printIssues } from './app-import.js?v=20261212v';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool, syncTurn } from './app-panels.js?v=20261212v';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261212v';
+import { isBlank } from './app-files.js?v=20261212v';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -130,7 +130,8 @@ export function updateChrome() {
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
   // A shape for a sweep's section stays on its board, which a mirror would turn it off.
   $('btn-mirror').disabled = !(ids.length || selectedSketches().length) || Boolean(state.sweepBoard);
-  $('btn-turn').disabled = !ids.length;
+  $('btn-turn').disabled = !(ids.length || turnTarget());
+  syncTurn();
   $('btn-repeat').disabled = ids.length !== 1;
   // Align lines up two objects or more; its Face to face needs two solids in the model, selected or not.
   $('btn-align').disabled = ids.length < 2 && state.doc.bodies.filter((b) => O.isFree(b) && !b.mesh).length < 2 && state.tool !== 'pick-mate';
