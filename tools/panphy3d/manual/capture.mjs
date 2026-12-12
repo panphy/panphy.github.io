@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|dome|gears|objects|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|dome|gears|objects|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -478,6 +478,60 @@ async function objects() {
   await capture('objects');
 }
 
+// Where on the page a flat face of an object lies, the face whose outward normal is n: the first
+// point of it found on a grid over the canvas, by the app's own picking.
+async function facePoint(name, n) {
+  const at = await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const c = document.getElementById('scene-canvas').getBoundingClientRect();
+    const n = ${JSON.stringify(n)};
+    for (let y = 10; y < c.height; y += 5) {
+      for (let x = 10; x < c.width; x += 5) {
+        const hit = S.view.pick(x, y);
+        if (!hit || !hit.planar || S.body(hit.id).name !== ${JSON.stringify(name)}) continue;
+        if (hit.normal.x * n[0] + hit.normal.y * n[1] + hit.normal.z * n[2] > 0.99) return { x: c.left + x, y: c.top + y };
+      }
+    }
+    return null;
+  })()`);
+  if (!at) throw new Error(`no face of ${name} facing ${n}`);
+  return at;
+}
+
+// The reference: Face to face, a bar's end set on a block's top and spun 30 degrees, its card open.
+async function mate() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Box');
+  await field('Width', 50);
+  await field('Depth', 40);
+  await field('Height', 10);
+  await press('.part', 'Box');
+  await field('Width', 30);
+  await field('Depth', 12);
+  await field('Height', 8);
+  await field('X', -55);
+  await key('Escape');
+  await press('#btn-fit');
+  await idle();
+  await press('#btn-align');
+  await press('#menu-align .align-mate');
+  const end = await facePoint('Box 2', [1, 0, 0]);
+  await clickAt(end.x, end.y);
+  const top = await facePoint('Box 1', [0, 0, 1]);
+  await clickAt(top.x, top.y);
+  await idle();
+  // Spin's row holds its slider first: the angle is typed in its number box.
+  await evaluate(`(() => { const input = document.querySelector('.mate-spin .num input'); input.focus(); input.select(); return true; })()`);
+  await enter(30);
+  await idle();
+  await press('#btn-fit');
+  await idle();
+  await zoom(-200);
+  await capture('mate');
+}
+
 // The folded toolbar on a portrait tablet, with an object selected.
 async function more() {
   const width = 768, height = 1024;
@@ -513,6 +567,7 @@ try {
   if (!only || only === 'dome') await dome();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
+  if (!only || only === 'mate') await mate();
   if (!only || only === 'sweep') await sweep();
   if (!only || only === 'trace') await trace();
   if (!only || only === 'more') await more();

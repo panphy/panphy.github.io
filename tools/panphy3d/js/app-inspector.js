@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261211zf';
-import { AXIS_COLORS } from './handles.js?v=20261211zf';
-import * as G from './geom.js?v=20261211zf';
-import { chosenOf } from './sweep-path.js?v=20261211zf';
-import * as O from './objects.js?v=20261211zf';
-import * as U from './units.js?v=20261211zf';
-import { icon, picArt } from './icons.js?v=20261211zf';
+import './app-panels.js?v=20261211zg';
+import { AXIS_COLORS } from './handles.js?v=20261211zg';
+import * as G from './geom.js?v=20261211zg';
+import { chosenOf } from './sweep-path.js?v=20261211zg';
+import * as O from './objects.js?v=20261211zg';
+import * as U from './units.js?v=20261211zg';
+import { icon, picArt } from './icons.js?v=20261211zg';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261211zf';
-import { run, setFailText } from './app-kernel.js?v=20261211zf';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zf';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zf';
+} from './app-state.js?v=20261211zg';
+import { run, setFailText } from './app-kernel.js?v=20261211zg';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261211zg';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261211zg';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261211zf';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zf';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zf';
+} from './app-values.js?v=20261211zg';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261211zg';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261211zg';
 import {
-  dropToBed, edgeLinked, mateShown, ownSizes, previewMateSpin, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
+  dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261211zf';
+} from './app-commands.js?v=20261211zg';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261211zf';
-import { closeBoard, setTool } from './app-tools.js?v=20261211zf';
-import { useSection } from './app-commands.js?v=20261211zf';
-import { planeUV } from './app-draw.js?v=20261211zf';
-import { cursor, idleGesture } from './app-gestures.js?v=20261211zf';
+} from './app-import.js?v=20261211zg';
+import { closeBoard, setTool } from './app-tools.js?v=20261211zg';
+import { useSection } from './app-commands.js?v=20261211zg';
+import { planeUV } from './app-draw.js?v=20261211zg';
+import { cursor, idleGesture } from './app-gestures.js?v=20261211zg';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261211zf';
-import { updateChrome } from './app-chrome.js?v=20261211zf';
+} from './app-panels.js?v=20261211zg';
+import { updateChrome } from './app-chrome.js?v=20261211zg';
 
 // ---------- Offset ----------
 
@@ -706,15 +706,25 @@ function mateCard() {
   // The spin shown can catch on an angle where edges run the same way, between the slider's steps.
   let shown = null;
   slider.addEventListener('input', () => {
-    shown = previewMateSpin(Number(slider.value)) ?? Number(slider.value);
+    shown = previewMate({ spin: Number(slider.value) }) ?? Number(slider.value);
     typed.value = G.fmt(shown, 1);
   });
   slider.addEventListener('change', () => setMate({ spin: shown ?? Number(slider.value) }));
-  const settle = () => { if (Number(slider.value) === (opts().spin || 0)) previewMateSpin(null); };
+  const settle = () => { if (Number(slider.value) === (opts().spin || 0)) previewMate(null); };
   for (const type of ['pointerup', 'keyup', 'blur']) slider.addEventListener(type, settle);
   syncs.push(() => { if (document.activeElement !== slider) slider.value = String(opts().spin || 0); });
   slider.value = String(opts().spin || 0);
   spin.classList.add('mate-spin');
+  // Gap moves the objects on the model as it is typed, the gap beside them; leaving the field (or
+  // Enter) places them there, and leaving it unchanged puts them back.
+  const gap = numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (value) => setMate({ gap: value }) });
+  const gapInput = gap.querySelector('input');
+  const typedGap = () => U.typed(parseFloat(gapInput.value.replace(',', '.')));
+  gapInput.addEventListener('input', () => {
+    const value = typedGap();
+    previewMate(Number.isFinite(value) && value >= 0 && value <= 2000 ? { gap: value } : null);
+  });
+  gapInput.addEventListener('blur', () => { if (!(Math.abs(typedGap() - (opts().gap || 0)) > 1e-9)) previewMate(null); });
   spin.prepend(h('div', { class: 'mate-spin-head' }, row.querySelector('label'), h('span', { class: 'mate-spin-art', html: picArt('mateSpin') })));
   row.insertBefore(slider, row.querySelector('.num'));
   return h('section', { class: 'icard icard-top mate-card' }, h('h3', { class: 'icard-label' }, 'Face to face'),
@@ -722,7 +732,7 @@ function mateCard() {
       [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s', 'mateLined'],
       [false, 'Where it is', 'Moved only straight toward the other face', 'mateKept']
     ], () => opts().center, (center) => setMate({ center }))),
-    numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (gap) => setMate({ gap }) }),
+    gap,
     spin);
 }
 
