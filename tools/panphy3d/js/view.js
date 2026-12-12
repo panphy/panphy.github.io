@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261212j';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212j';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261212k';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212k';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1441,7 +1441,10 @@ export function createView(canvas) {
   // Frames the given box with room to work around it, or the whole bed. facing: { yaw, pitch } to
   // turn to as well.
   function fit(box, animate = true, facing = {}) {
-    const around = box ? framing(box, 1.9) : framing([-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0], 1.12);
+    resize(); // the first fit comes before anything is drawn
+    // The bed is seen lying flat, so on a wide canvas it has room to come closer than a ball would.
+    const wide = Math.min(1.4, Math.max(1, size.w / size.h));
+    const around = box ? framing(box, 1.9) : framing([-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0], 1.12 / wide);
     moveTo({ ...facing, ...around }, animate);
   }
 
