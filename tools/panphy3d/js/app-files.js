@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212s';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212s';
-import * as G from './geom.js?v=20261212s';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212s';
-import * as O from './objects.js?v=20261212s';
-import * as U from './units.js?v=20261212s';
-import { cleanBed } from './beds.js?v=20261212s';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212s';
-import { cleanSweep } from './sweep-path.js?v=20261212s';
+import './app-chrome.js?v=20261212t';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212t';
+import * as G from './geom.js?v=20261212t';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212t';
+import * as O from './objects.js?v=20261212t';
+import * as U from './units.js?v=20261212t';
+import { cleanBed } from './beds.js?v=20261212t';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212t';
+import { cleanSweep } from './sweep-path.js?v=20261212t';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212s';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212s';
-import { refresh, setDoc } from './app-document.js?v=20261212s';
-import { withShown } from './app-values.js?v=20261212s';
-import { endLive } from './app-live.js?v=20261212s';
-import { setTool } from './app-tools.js?v=20261212s';
-import { clearRulers } from './app-ruler.js?v=20261212s';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212s';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212s';
-import { closeMenus } from './app-wiring.js?v=20261212s';
+} from './app-state.js?v=20261212t';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212t';
+import { refresh, setDoc } from './app-document.js?v=20261212t';
+import { withShown } from './app-values.js?v=20261212t';
+import { endLive } from './app-live.js?v=20261212t';
+import { setTool } from './app-tools.js?v=20261212t';
+import { clearRulers } from './app-ruler.js?v=20261212t';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212t';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212t';
+import { closeMenus } from './app-wiring.js?v=20261212t';
 
 // ---------- Files ----------
 
@@ -55,10 +55,14 @@ async function modelData() {
   return docData(doc, (b) => brepTexts.get(b.key));
 }
 
+// With nothing on the bed there is nothing to come back to: a model left empty opens afresh, with
+// no undo steps.
+const isEmpty = (doc) => !doc.bodies.length && !doc.sketches.length;
+
 // The last undo steps, for the autosave (see js/history-store.js): null where there are none.
 async function historyData() {
   const { history, at } = state;
-  if (at < 1) return null;
+  if (at < 1 || isEmpty(state.doc)) return null;
   // The text of every shape the steps that may be kept use, so that their sizes are known.
   await brepsOf(history.slice(Math.max(0, at - STEPS_KEPT), at + 1).flatMap((doc) => doc.bodies.map((b) => b.key)));
   const steps = stepsToKeep(history, at, (key) => brepTexts.get(key)?.length);
@@ -72,6 +76,7 @@ async function historyData() {
 
 // The undo steps saved with the model come back behind it, before the loader goes.
 export function restoreHistory() {
+  if (isEmpty(state.doc)) return undefined; // an older save may have steps behind an empty model
   return run(async () => {
     const shownDoc = state.doc;
     let docs = null;
@@ -293,7 +298,7 @@ export function openFile(file) {
 
 // New model removes every object and drawing and resets the name in one step that Undo brings
 // back; the bed size stays.
-export const isBlank = () => !state.doc.bodies.length && !state.doc.sketches.length && state.doc.name === MODEL_NAME;
+export const isBlank = () => isEmpty(state.doc) && state.doc.name === MODEL_NAME;
 
 export function newModel() {
   if (isBlank()) return undefined;

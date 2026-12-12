@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212s';
+import * as U from './units.js?v=20261212t';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -422,11 +422,24 @@ export function profileKnobs(f, box = null) {
   return boxCorners(box).map((at, i) => ({ id: `z${i}`, at }));
 }
 
+// A polygon's corners made regular: as many of them, evenly round the middle the polygon has, going
+// round the same way, with corner i at a point, or no nearer the middle than least.
+function regularPoints(pts, i, to, least) {
+  const [cx, cy] = profileCenter({ kind: 'poly', pts });
+  const away = Math.hypot(to[0] - cx, to[1] - cy);
+  const from = away > 1e-6 ? to : pts[i]; // a corner dragged onto the middle keeps its direction
+  const start = Math.atan2(from[1] - cy, from[0] - cx);
+  const r = Math.max(least, away);
+  const turn = ((polygonArea(pts) < 0 ? -2 : 2) * Math.PI) / pts.length;
+  return pts.map((_, k) => (k === i && away >= least ? to : [cx + r * Math.cos(start + (k - i) * turn), cy + r * Math.sin(start + (k - i) * turn)]));
+}
+
 // What dragging a knob to a point makes of a drawing's profile: { patch }, what is new in it;
 // { scale: { k, about } }, for a drawing that is scaled; { crossed: true } where its outline
 // would cross itself; or null where nothing changes. step: the Snap step. beside: it is beside
 // the Revolve axis, and stays on its side of the axis and above the bed. box: see profileKnobs.
-// even: a rectangle is kept square and an ellipse made a circle, as Shift does while one is drawn.
+// even: a rectangle is kept square and an ellipse made a circle, as Shift does while one is drawn,
+// and dragging a corner of a polygon makes the polygon regular.
 export function knobChange(f, id, to, { step = 0, beside = false, box = null, even = false } = {}) {
   const i = Number(id.slice(1));
   const low = beside ? 0 : -Infinity;
@@ -476,6 +489,11 @@ export function knobChange(f, id, to, { step = 0, beside = false, box = null, ev
     let pts = f.pts;
     const bulges = f.pts.map((_, k) => (k < sides && f.bulges && f.bulges[k]) || 0);
     const chord = (k) => Math.hypot(pts[(k + 1) % n][0] - pts[k][0], pts[(k + 1) % n][1] - pts[k][1]);
+    if (id[0] === 'p' && even && f.kind === 'poly' && !beside) {
+      const regular = regularPoints(f.pts, i, snapped, least);
+      const same = !bulges.some(Boolean) && regular.every((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]) < 1e-9);
+      return same ? null : { patch: { pts: regular, bulges: undefined } };
+    }
     if (id[0] === 'p') {
       if (snapped[0] === f.pts[i][0] && snapped[1] === f.pts[i][1]) return null;
       pts = f.pts.map((p, k) => (k === i ? snapped : p));
