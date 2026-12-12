@@ -1,41 +1,41 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212b';
-import { AXIS_COLORS } from './handles.js?v=20261212b';
-import * as G from './geom.js?v=20261212b';
-import { chosenOf } from './sweep-path.js?v=20261212b';
-import * as O from './objects.js?v=20261212b';
-import * as U from './units.js?v=20261212b';
-import { icon, picArt } from './icons.js?v=20261212b';
+import './app-panels.js?v=20261212c';
+import { AXIS_COLORS } from './handles.js?v=20261212c';
+import * as G from './geom.js?v=20261212c';
+import { chosenOf } from './sweep-path.js?v=20261212c';
+import * as O from './objects.js?v=20261212c';
+import * as U from './units.js?v=20261212c';
+import { icon, picArt } from './icons.js?v=20261212c';
 import {
   $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212b';
-import { run, setFailText } from './app-kernel.js?v=20261212b';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212b';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212b';
+} from './app-state.js?v=20261212c';
+import { run, setFailText } from './app-kernel.js?v=20261212c';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212c';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212c';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212b';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212b';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212b';
+} from './app-values.js?v=20261212c';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212c';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212c';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212b';
+} from './app-commands.js?v=20261212c';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212b';
-import { closeBoard, setTool } from './app-tools.js?v=20261212b';
-import { useSection } from './app-commands.js?v=20261212b';
-import { planeUV } from './app-draw.js?v=20261212b';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212b';
+} from './app-import.js?v=20261212c';
+import { closeBoard, setTool } from './app-tools.js?v=20261212c';
+import { useSection } from './app-commands.js?v=20261212c';
+import { planeUV } from './app-draw.js?v=20261212c';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212c';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212b';
-import { updateChrome } from './app-chrome.js?v=20261212b';
+} from './app-panels.js?v=20261212c';
+import { updateChrome } from './app-chrome.js?v=20261212c';
 
 // ---------- Offset ----------
 
@@ -113,6 +113,9 @@ export function bedPicker() {
   sync();
   return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label' }, 'Printer'), select);
 }
+
+// A loft's sides: a flat face for each side of the outlines, or one curved face all round.
+export const LOFT_SIDES = [[false, 'Flat', 'A face for each side'], [true, 'Smooth', 'One curved face all round: a corner that meets no corner fades out as the sides rise']];
 
 export function segmented(options, get, set, extra = '') {
   const el = h('div', { class: `seg ${extra}`, style: `--n:${options.length}`, role: 'group' });
@@ -402,7 +405,8 @@ function bodyCards(id) {
     size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
       get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }),
     numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise',
-      get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }), ...scaleFields()]);
+      get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }),
+    segmented(LOFT_SIDES, () => Boolean(get().prim.p.smooth), (smooth) => setPrim(id, { smooth: smooth || undefined })), ...scaleFields()]);
   } else if (b.prim && b.prim.kind === 'sweep') {
     size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
   } else if (b.prim) {
