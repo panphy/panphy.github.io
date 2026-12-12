@@ -1,39 +1,40 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261212e';
-import { AXIS_COLORS } from './handles.js?v=20261212e';
-import * as G from './geom.js?v=20261212e';
-import { fontStore } from './files.js?v=20261212e';
-import * as U from './units.js?v=20261212e';
-import { icon, alignArt, picArt } from './icons.js?v=20261212e';
+import './app-ruler.js?v=20261212f';
+import { AXIS_COLORS } from './handles.js?v=20261212f';
+import * as G from './geom.js?v=20261212f';
+import { fontStore } from './files.js?v=20261212f';
+import * as U from './units.js?v=20261212f';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261212f';
+import { icon, alignArt, picArt } from './icons.js?v=20261212f';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261212e';
-import { op, run, slowNotice } from './app-kernel.js?v=20261212e';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212e';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212e';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212e';
-import { endLive } from './app-live.js?v=20261212e';
+} from './app-state.js?v=20261212f';
+import { op, run, slowNotice } from './app-kernel.js?v=20261212f';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212f';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212f';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212f';
+import { endLive } from './app-live.js?v=20261212f';
 import {
   alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261212e';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212e';
+} from './app-commands.js?v=20261212f';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212f';
 import {
-  cutBody, hollowWall, repeat, repeatCopies, setBed, setHollowWall
-} from './app-import.js?v=20261212e';
-import { setTool } from './app-tools.js?v=20261212e';
-import { planeRaw, planeUV } from './app-draw.js?v=20261212e';
-import { cursor } from './app-gestures.js?v=20261212e';
+  cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
+} from './app-import.js?v=20261212f';
+import { setTool } from './app-tools.js?v=20261212f';
+import { planeRaw, planeUV } from './app-draw.js?v=20261212f';
+import { cursor } from './app-gestures.js?v=20261212f';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261212e';
-import { updateChrome } from './app-chrome.js?v=20261212e';
-import { scheduleSave } from './app-files.js?v=20261212e';
-import { closeMenus } from './app-wiring.js?v=20261212e';
+} from './app-inspector.js?v=20261212f';
+import { updateChrome } from './app-chrome.js?v=20261212f';
+import { scheduleSave } from './app-files.js?v=20261212f';
+import { closeMenus } from './app-wiring.js?v=20261212f';
 
 // ---------- Inspector ----------
 
@@ -791,8 +792,8 @@ export function drawSettingsPanel() {
     segmented([[false, 'mm'], [true, 'in']], U.isInch, setUnits, 'seg-mono'),
     heading('Print bed'),
     bedPicker(),
-    numField({ label: 'Width', min: 20, max: 1000, get: () => state.doc.bed.w, set: (w) => setBed({ w }) }),
-    numField({ label: 'Depth', min: 20, max: 1000, get: () => state.doc.bed.d, set: (d) => setBed({ d }) }),
+    numField({ label: 'Width', min: BED_MIN, max: BED_MAX, get: () => state.doc.bed.w, set: (w) => setBedSide({ w }) }),
+    numField({ label: 'Depth', min: BED_MIN, max: BED_MAX, get: () => state.doc.bed.d, set: (d) => setBedSide({ d }) }),
     heading('Nozzle (<span class="nocase">mm</span>)', 'A push into a face stops when twice this is left behind it'),
     segmented(NOZZLES.map((value) => [value, G.fmt(value)]), () => state.nozzle, (value) => {
       state.nozzle = value;

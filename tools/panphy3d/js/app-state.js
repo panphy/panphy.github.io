@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261212e';
-import { createHandles } from './handles.js?v=20261212e';
-import { createKernelClient } from './kernel.js?v=20261212e';
-import { STL_LIMIT } from './kernel-core.js?v=20261212e';
-import * as G from './geom.js?v=20261212e';
-import * as O from './objects.js?v=20261212e';
-import * as U from './units.js?v=20261212e';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261212e';
-import { failText } from './app-kernel.js?v=20261212e';
-import { numpad } from './app-values.js?v=20261212e';
+import { createView } from './view.js?v=20261212f';
+import { createHandles } from './handles.js?v=20261212f';
+import { createKernelClient } from './kernel.js?v=20261212f';
+import { STL_LIMIT } from './kernel-core.js?v=20261212f';
+import * as G from './geom.js?v=20261212f';
+import * as O from './objects.js?v=20261212f';
+import * as U from './units.js?v=20261212f';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261212f';
+import { failText } from './app-kernel.js?v=20261212f';
+import { numpad } from './app-values.js?v=20261212f';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -183,14 +183,6 @@ export const MESSAGES = {
   ...SWEEP_MESSAGES
 };
 
-// Common print beds, width by depth in millimeters, with printers that have them.
-export const BEDS = [
-  [180, 180, 'Bambu Lab A1 mini, Prusa MINI+'],
-  [220, 220, 'Creality Ender-3'],
-  [250, 210, 'Prusa MK4'],
-  [256, 256, 'Bambu Lab A1, P1S, X1C'],
-  [300, 300, 'Creality CR-10']
-];
 export const MODEL_NAME = 'PanPhy3D model';
 // The document: what Undo steps through. name names the files that are saved and exported.
 export const emptyDoc = () => ({ bodies: [], sketches: [], bed: { w: 180, d: 180 }, name: MODEL_NAME });

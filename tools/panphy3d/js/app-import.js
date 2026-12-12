@@ -1,27 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261212e';
+import './app-hollow.js?v=20261212f';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261212e';
-import * as G from './geom.js?v=20261212e';
-import * as O from './objects.js?v=20261212e';
-import * as U from './units.js?v=20261212e';
-import { svgShape } from './svg.js?v=20261212e';
-import { tracePicture } from './trace.js?v=20261212e';
+import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261212f';
+import * as G from './geom.js?v=20261212f';
+import * as O from './objects.js?v=20261212f';
+import * as U from './units.js?v=20261212f';
+import { heightOf } from './beds.js?v=20261212f';
+import { svgShape } from './svg.js?v=20261212f';
+import { tracePicture } from './trace.js?v=20261212f';
 import {
   $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261212e';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212e';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212e';
-import { throughDepth, withShown } from './app-values.js?v=20261212e';
-import { endLive } from './app-live.js?v=20261212e';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212e';
-import { setTool } from './app-tools.js?v=20261212e';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212e';
-import { liveValue } from './app-inspector.js?v=20261212e';
-import { fitView } from './app-chrome.js?v=20261212e';
-import { scheduleSave } from './app-files.js?v=20261212e';
+} from './app-state.js?v=20261212f';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212f';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212f';
+import { throughDepth, withShown } from './app-values.js?v=20261212f';
+import { endLive } from './app-live.js?v=20261212f';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212f';
+import { setTool } from './app-tools.js?v=20261212f';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212f';
+import { liveValue } from './app-inspector.js?v=20261212f';
+import { fitView } from './app-chrome.js?v=20261212f';
+import { scheduleSave } from './app-files.js?v=20261212f';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -331,10 +332,11 @@ export function unsupported(doc = state.doc) {
 }
 
 // What would go wrong when printing each object: off the bed, below it, floating with nothing
-// under it, or with faces that need support. An object counts as held up when it rests on the
+// under it, reaching higher than the printer can, or with faces that need support. An object counts as held up when it rests on the
 // bed or touches one that is. Hidden objects are left out, as they are from an export.
 export function printIssues() {
   const bed = state.doc.bed;
+  const tallest = heightOf(bed);
   const tol = 0.01;
   const items = O.shownBodies(state.doc).map((b) => ({ b, box: meshOf(b).bbox }));
   const touch = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + tol && c[i] <= a[i + 3] + tol);
@@ -352,16 +354,24 @@ export function printIssues() {
     if (box[0] < -bed.w / 2 - tol || box[3] > bed.w / 2 + tol || box[1] < -bed.d / 2 - tol || box[4] > bed.d / 2 + tol) issues.set(b.id, 'Off the bed');
     else if (box[2] < -tol) issues.set(b.id, 'Below the bed');
     else if (!held.has(b.id)) issues.set(b.id, `Floating ${U.length(box[2])} up`);
+    else if (box[5] > tallest + tol) issues.set(b.id, `Too tall by ${U.length(box[5] - tallest)}`);
     else if (unsupported().areas.has(b.id)) issues.set(b.id, 'Overhangs need support');
   }
   return issues;
 }
 
-export function setBed(patch) {
+export function setBed(bed) {
   return run(async () => {
     endLive();
-    setDoc({ ...state.doc, bed: { ...state.doc.bed, ...patch } });
+    setDoc({ ...state.doc, bed });
   }).then(() => settingsSync());
+}
+
+// A side typed in makes the bed a custom one, unless it is the size the bed already has.
+export function setBedSide(side) {
+  const { bed } = state.doc;
+  if (Object.entries(side).every(([key, value]) => Math.abs(bed[key] - value) < 1e-6)) return undefined;
+  return setBed({ ...bed, ...side, custom: true });
 }
 
 export function step(by) {

@@ -1,41 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261212e';
-import { AXIS_COLORS } from './handles.js?v=20261212e';
-import * as G from './geom.js?v=20261212e';
-import { chosenOf } from './sweep-path.js?v=20261212e';
-import * as O from './objects.js?v=20261212e';
-import * as U from './units.js?v=20261212e';
-import { icon, picArt } from './icons.js?v=20261212e';
+import './app-panels.js?v=20261212f';
+import { AXIS_COLORS } from './handles.js?v=20261212f';
+import * as G from './geom.js?v=20261212f';
+import { chosenOf } from './sweep-path.js?v=20261212f';
+import * as O from './objects.js?v=20261212f';
+import * as U from './units.js?v=20261212f';
+import { BEDS, printerOf } from './beds.js?v=20261212f';
+import { icon, picArt } from './icons.js?v=20261212f';
 import {
-  $, BEDS, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
+  $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261212e';
-import { run, setFailText } from './app-kernel.js?v=20261212e';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212e';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212e';
+} from './app-state.js?v=20261212f';
+import { run, setFailText } from './app-kernel.js?v=20261212f';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261212f';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261212f';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261212e';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212e';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212e';
+} from './app-values.js?v=20261212f';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261212f';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261212f';
 import {
   dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261212e';
+} from './app-commands.js?v=20261212f';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261212e';
-import { closeBoard, setTool } from './app-tools.js?v=20261212e';
-import { useSection } from './app-commands.js?v=20261212e';
-import { planeUV } from './app-draw.js?v=20261212e';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212e';
+} from './app-import.js?v=20261212f';
+import { closeBoard, setTool } from './app-tools.js?v=20261212f';
+import { useSection } from './app-commands.js?v=20261212f';
+import { planeUV } from './app-draw.js?v=20261212f';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212f';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261212e';
-import { updateChrome } from './app-chrome.js?v=20261212e';
+} from './app-panels.js?v=20261212f';
+import { updateChrome } from './app-chrome.js?v=20261212f';
 
 // ---------- Offset ----------
 
@@ -94,20 +95,21 @@ function offsetFace(s, dist) {
   });
 }
 
-// A menu of common beds; a size typed in that matches none shows as Custom.
+// A menu of common printers, each with its bed and height. Custom keeps the size as it is, without
+// a height limit, and a size typed in is a custom one.
 export function bedPicker() {
   const id = `field-${setFieldCount(fieldCount + 1)}`;
   const select = h('select', { id, class: 'bed-select' },
     h('option', { value: '' }, 'Custom'),
-    ...BEDS.map(([w, d, names], i) => h('option', { value: String(i) }, `${U.len(w, 1)} × ${U.length(d, 1)}: ${names}`)));
+    ...BEDS.map(([w, d, tall, names], i) => h('option', { value: String(i) }, `${names}: ${U.len(w, 1)} × ${U.len(d, 1)} × ${U.length(tall, 1)}`)));
   const sync = () => {
-    const { w, d } = state.doc.bed;
-    const i = BEDS.findIndex((bed) => bed[0] === w && bed[1] === d);
+    const i = printerOf(state.doc.bed);
     select.value = i < 0 ? '' : String(i);
   };
   select.addEventListener('change', () => {
-    const bed = BEDS[Number(select.value)];
-    if (select.value !== '' && bed) setBed({ w: bed[0], d: bed[1] });
+    if (select.value === '') return setBed({ ...state.doc.bed, custom: true });
+    const [w, d] = BEDS[Number(select.value)];
+    return setBed({ w, d });
   });
   syncs.push(sync);
   sync();
