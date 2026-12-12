@@ -337,7 +337,30 @@ test('a corner dragged with Shift makes a polygon regular about its middle', () 
   // Dragged onto the middle it stays a Snap step across.
   const small = knobChange(f, 'p1', middle, { even: true, step: 0 }).patch.pts;
   for (const p of small) close(Math.hypot(p[0] - middle[0], p[1] - middle[1]), 0.1);
-  // A line keeps its own corners, and so does an outline beside the Revolve axis.
+  // A line keeps its own corners, and a shape of two corners and an arc has none to make regular.
   assert.deepEqual(knobChange({ kind: 'line', pts: f.pts }, 'p1', [32, 1], { step: 1, even: true }).patch.pts[0], [0, 0]);
-  assert.deepEqual(knobChange({ kind: 'poly', pts: [[0, 0], [9, 0], [9, 9]] }, 'p1', [12, 1], { step: 1, even: true, beside: true }).patch.pts[0], [0, 0]);
+  assert.deepEqual(knobChange({ kind: 'poly', pts: [[0, 0], [9, 0]], bulges: [4, 0] }, 'p1', [12, 1], { step: 1, even: true }).patch, { pts: [[0, 0], [12, 1]], bulges: [4, 0] });
+});
+
+test('beside the Revolve axis Shift makes regular shapes that stay clear of the axis and the bed', () => {
+  const beside = { step: 1, even: true, beside: true };
+  const half = { kind: 'poly', pts: [[0, 0], [12, 0], [15, 30], [0, 34]] };
+  const { pts } = knobChange(half, 'p2', [25, 34], beside).patch;
+  const sides = pts.map((p, k) => Math.hypot(pts[(k + 1) % 4][0] - p[0], pts[(k + 1) % 4][1] - p[1]));
+  for (const side of sides) close(side, sides[0]);
+  close(Math.min(...pts.map((p) => p[0])), 0);
+  assert.ok(pts.every((p) => p[0] >= 0 && p[1] >= 0));
+  // One clear of both keeps its middle.
+  const far = { kind: 'poly', pts: [[40, 40], [50, 40], [50, 52]] };
+  const ring = { ...far, ...knobChange(far, 'p1', [52, 38], beside).patch };
+  profileCenter(ring).forEach((value, c) => close(value, profileCenter(far)[c]));
+  // A square by a corner stops at the axis and the bed; by a side it is moved clear of them.
+  assert.deepEqual(knobChange(rect(10, 5, 10, 10), 'c2', [25, 8], beside).patch, { cx: 15, cy: 10, w: 20, h: 20 });
+  assert.deepEqual(knobChange(rect(10, 20, 10, 10), 'c0', [12, 2], beside).patch, { cx: 7.5, cy: 17.5, w: 15, h: 15 });
+  assert.deepEqual(knobChange(rect(10, 5, 10, 10), 's1', [35, 5], beside).patch, { cx: 20, cy: 15, w: 30, h: 30 });
+  assert.deepEqual(knobChange(rect(5, 10, 10, 20), 's2', [5, 30], beside).patch, { cx: 15, cy: 15, w: 30, h: 30 });
+  // A circle is no wider than the axis lets it be, and stands on the bed.
+  assert.deepEqual(knobChange(circle(20, 5, 10, 5), 'e0', [32, 5], beside).patch, { cy: 12, r: 12, ry: undefined });
+  assert.deepEqual(knobChange(circle(20, 30, 10, 5), 'e0', [45, 30], beside).patch, { r: 20, ry: undefined });
+  assert.deepEqual(knobChange(circle(0, 30, 10, 5), 'e0', [25, 30], beside).patch, { r: 25, ry: undefined });
 });

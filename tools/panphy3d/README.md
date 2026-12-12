@@ -53,7 +53,8 @@ Entry point: `tools/panphy3d.html`.
   (`revolveSketch`). An outline that ends off its first point is closed along the axis
   (`joinedToAxis`). The board (`state.revolve`) is up while the Revolve tool is on and while such a
   drawing is selected, so selecting one brings its board and the face-on view back (`syncBoards`,
-  run by `setTool` and `refresh`). While it is up, Rectangle, Circle, Ellipse and Polygon draw on
+  run by `setTool` and `refresh`). A tap on empty space therefore keeps the drawing selected (`tap`); Esc or the
+  Revolve tile puts the board away. While it is up, Rectangle, Circle, Ellipse and Polygon draw on
   it (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape` keeps a round shape
   on its side of the axis and `spunOutline` draws it while it is dragged.
 - **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app-commands.js`), as a
@@ -138,6 +139,8 @@ Entry point: `tools/panphy3d.html`.
   `HOLD_MS` before it drags does the same, and a label says when it has (`startGesture`, `knobEven`), as resting before
   drawing a rectangle or an ellipse does. On a corner of a polygon either makes the polygon regular: as many corners,
   evenly round the middle it has, with the dragged corner under the pointer and its sides straight (`regularPoints`).
+  All of this holds beside the Revolve axis too, where a square dragged by a corner stops at the axis and the bed, and
+  any other shape that would cross them is moved clear or, for a circle, made no wider than the axis lets it be.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

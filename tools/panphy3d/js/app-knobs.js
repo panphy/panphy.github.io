@@ -1,19 +1,19 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261212t';
-import { AXIS_COLORS } from './handles.js?v=20261212t';
-import * as G from './geom.js?v=20261212t';
-import * as U from './units.js?v=20261212t';
+import './app-document.js?v=20261212u';
+import { AXIS_COLORS } from './handles.js?v=20261212u';
+import * as G from './geom.js?v=20261212u';
+import * as U from './units.js?v=20261212u';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, sketchOf, state, view
-} from './app-state.js?v=20261212t';
-import { refresh, shownSketches } from './app-document.js?v=20261212t';
-import { editProfile, partProfile, patched } from './app-values.js?v=20261212t';
-import { cornerKnobs } from './app-sizes.js?v=20261212t';
-import { planeRaw } from './app-draw.js?v=20261212t';
-import { cursor, idleGesture } from './app-gestures.js?v=20261212t';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212t';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212t';
+} from './app-state.js?v=20261212u';
+import { refresh, shownSketches } from './app-document.js?v=20261212u';
+import { editProfile, partProfile, patched } from './app-values.js?v=20261212u';
+import { cornerKnobs } from './app-sizes.js?v=20261212u';
+import { planeRaw } from './app-draw.js?v=20261212u';
+import { cursor, idleGesture } from './app-gestures.js?v=20261212u';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261212u';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261212u';
 
 // ---------- Handles ----------
 
@@ -113,9 +113,9 @@ export function withProfile(sketch, part, profile) {
 // 'Regular' for a corner of a polygon, null for any other.
 export function knobEven(handle) {
   const target = handle.id.startsWith('k-') ? knobTarget() : null;
-  if (!target || target.sketch.axis) return null;
-  const { kind, ry } = target.profile;
-  if (kind === 'poly') return handle.id.startsWith('k-p') ? 'Regular' : null;
+  if (!target) return null;
+  const { kind, ry, pts } = target.profile;
+  if (kind === 'poly') return handle.id.startsWith('k-p') && pts.length > 2 ? 'Regular' : null;
   return kind === 'rect' ? 'Square' : kind === 'circle' && ry ? 'Circle' : null;
 }
 
