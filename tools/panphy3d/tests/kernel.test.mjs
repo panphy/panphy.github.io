@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { cleanSizes, createKernel, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
+import { cleanSizes, createKernel, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary } from '../js/files.js';
+import { openSides, uncollapsed } from '../js/mesh-simplify.js';
 import { faceToFace, isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
@@ -1084,6 +1085,15 @@ kernelTest('an STL of separate closed surfaces becomes one solid for each, kept 
   const boxes = made.map((solid) => solid.bbox).sort((a, b) => a[0] - b[0]);
   close(boxes[1][0] - boxes[0][0], 20);
   assert.ok(boxes.every((box) => Math.abs(box[2]) < 1e-6));
+});
+
+kernelTest('every solid is exported closed, with no collapsed triangles', async () => {
+  for (const kind of Object.keys(PRIM_DEFAULTS)) {
+    const { key } = await run('prim', { kind, p: PRIM_DEFAULTS[kind], steps: [] });
+    const [mesh] = await run('fine', { keys: [key] });
+    assert.equal(openSides(mesh), 0, kind);
+    assert.equal(uncollapsed(mesh), mesh, kind);
+  }
 });
 
 kernelTest('a curved STL keeps a face for every triangle, and still cuts', async () => {

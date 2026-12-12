@@ -7,10 +7,49 @@
    metric). A collapse is refused where it would fold the surface over, or join parts that only
    touch, so a closed surface stays closed.
 
+   It also finds what is wrong with a mesh: triangles collapsed to a line, and edges left open.
+
    No DOM and no kernel: it runs in the kernel's worker, and alone in Node for its tests. */
 
-// The triangles of an STL file, binary or text, with corners that share a place made one point:
-// { positions: [x, y, z, ...], indices: [a, b, c, ...] }, or null if it holds none.
+// A mesh without the triangles that have two corners in one place, as a file holds places (single
+// precision). They cover nothing, so leaving them out opens no gap; made a face, one has an edge
+// of no length, which the kernel cannot draw. A slicer can trip on them too.
+export function uncollapsed(mesh) {
+  const { positions: p, indices } = mesh;
+  const same = (a, b) => a === b || [0, 1, 2].every((k) => Math.fround(p[a * 3 + k]) === Math.fround(p[b * 3 + k]));
+  const kept = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
+    if (!same(a, b) && !same(b, c) && !same(c, a)) kept.push(a, b, c);
+  }
+  return kept.length === indices.length ? mesh : { ...mesh, indices: indices.constructor.from(kept) };
+}
+
+// How many sides of a mesh's triangles have no triangle against them: none where it is closed.
+// Corners that share a place are one point.
+export function openSides({ positions: p, indices }) {
+  const places = new Map();
+  const points = new Uint32Array(p.length / 3);
+  for (let i = 0; i < points.length; i++) {
+    const name = `${p[i * 3]},${p[i * 3 + 1]},${p[i * 3 + 2]}`;
+    if (!places.has(name)) places.set(name, places.size);
+    points[i] = places.get(name);
+  }
+  // Each side counts one way round, and the triangle against it counts the other way.
+  const sides = new Map();
+  for (let i = 0; i < indices.length; i++) {
+    const [a, b] = [points[indices[i]], points[indices[i % 3 === 2 ? i - 2 : i + 1]]];
+    const name = Math.min(a, b) * places.size + Math.max(a, b);
+    sides.set(name, (sides.get(name) || 0) + (a < b ? 1 : -1));
+  }
+  let open = 0;
+  for (const left of sides.values()) open += Math.abs(left);
+  return open;
+}
+
+// The triangles of an STL file, binary or text, with corners that share a place made one point and
+// collapsed triangles left out: { positions: [x, y, z, ...], indices: [a, b, c, ...] }, or null if
+// it holds none.
 export function readStl(data) {
   const bytes = new Uint8Array(data);
   const places = new Map();
@@ -40,11 +79,117 @@ export function readStl(data) {
     for (const [, x, y, z] of text.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) corner(Math.fround(Number(x)), Math.fround(Number(y)), Math.fround(Number(z)));
     indices.length -= indices.length % 3;
   }
-  return indices.length ? { positions, indices } : null;
+  const mesh = uncollapsed({ positions, indices });
+  return mesh.indices.length ? mesh : null;
+}
+
+// A mesh with its hairline gaps closed: a run of open sides with no more room across it than REACH
+// is filled with the triangles that take the least area. A mesher that leaves out a sliver of a
+// face leaves such a gap, and the kernel, left to sew it shut, makes faces of no area there. A
+// wider gap is a real hole, and stays. Corners that share a place must already be one point.
+const REACH = 1e-2; // millimeters
+const NEAR = 1e-4; // points this close along a gap are one
+const LONGEST_GAP = 400; // sides: the work grows with their cube
+export function mended(mesh) {
+  const { positions: p } = mesh;
+  const points = p.length / 3;
+  let indices = mesh.indices;
+  const between = (a, b) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
+  // The open sides, each the way a triangle against it would run: [from, to].
+  const openIn = () => {
+    const sides = new Map();
+    const sideAt = (i) => [indices[i], indices[i % 3 === 2 ? i - 2 : i + 1]];
+    for (let i = 0; i < indices.length; i++) {
+      const [a, b] = sideAt(i);
+      sides.set(a * points + b, (sides.get(a * points + b) || 0) + 1);
+    }
+    const out = [];
+    for (const [name, count] of sides) {
+      const [a, b] = [Math.floor(name / points), name % points];
+      for (let k = sides.get(b * points + a) || 0; k < count; k++) out.push([b, a]);
+    }
+    return out;
+  };
+  let open = openIn();
+  if (!open.length) return mesh;
+  const stands = new Map(); // a point -> the one that stands for it
+  const standing = (a) => { while (stands.has(a)) a = stands.get(a); return a; };
+  for (const [a, b] of open) {
+    const [one, two] = [standing(a), standing(b)];
+    if (one !== two && between(a, b) <= NEAR) stands.set(one, two);
+  }
+  if (stands.size) {
+    const moved = indices.map(standing);
+    indices = [];
+    for (let i = 0; i < moved.length; i += 3) {
+      const [a, b, c] = [moved[i], moved[i + 1], moved[i + 2]];
+      if (a !== b && b !== c && c !== a) indices.push(a, b, c);
+    }
+    open = openIn();
+  }
+  const onward = new Map();
+  for (const [a, b] of open) onward.set(a, [...(onward.get(a) || []), b]);
+  const filled = [];
+  for (const start of onward.keys()) {
+    while (onward.get(start).length) {
+      // Along the open sides until they come back to a point already passed: that part is a gap.
+      const path = [start];
+      const passed = new Map([[start, 0]]);
+      for (let on = onward.get(start).pop(); on !== undefined; on = (onward.get(on) || []).pop()) {
+        if (passed.has(on)) {
+          const gap = path.splice(passed.get(on));
+          for (const one of gap) passed.delete(one);
+          filled.push(...patchOf(gap, p));
+        }
+        passed.set(on, path.length);
+        path.push(on);
+      }
+    }
+  }
+  return { positions: p, indices: [...indices, ...filled] };
+}
+
+// The triangles that close a gap, given its points in order, or none if it is wider than REACH.
+function patchOf(gap, p) {
+  const n = gap.length;
+  if (n < 3 || n > LONGEST_GAP) return [];
+  const at = gap.map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
+  const area = (a, b, c) => {
+    const [ux, uy, uz, vx, vy, vz] = [0, 1, 2].map((k) => at[b][k] - at[a][k]).concat([0, 1, 2].map((k) => at[c][k] - at[a][k]));
+    return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+  };
+  // The least area that fills the points from i to j, for longer and longer runs of them, and
+  // the point between that the triangle on side i to j reaches to.
+  const least = new Float64Array(n * n);
+  const reach = new Uint16Array(n * n);
+  for (let span = 2; span < n; span++) {
+    for (let i = 0; i + span < n; i++) {
+      const j = i + span;
+      let best = Infinity;
+      for (let k = i + 1; k < j; k++) {
+        const sum = least[i * n + k] + least[k * n + j] + area(i, k, j);
+        if (sum < best) [best, reach[i * n + j]] = [sum, k];
+      }
+      least[i * n + j] = best;
+    }
+  }
+  const round = at.reduce((sum, one, i) => sum + Math.hypot(...one.map((v, k) => v - at[(i + 1) % n][k])), 0);
+  if (2 * least[n - 1] > REACH * round) return []; // a strip's area is its width times half the way round it
+  const out = [];
+  const runs = [[0, n - 1]];
+  while (runs.length) {
+    const [i, j] = runs.pop();
+    if (j - i < 2) continue;
+    const k = reach[i * n + j];
+    out.push(gap[i], gap[k], gap[j]);
+    runs.push([i, k], [k, j]);
+  }
+  return out;
 }
 
 // A mesh as a binary STL file's bytes.
-export function stlBytes({ positions: p, indices }) {
+export function stlBytes(mesh) {
+  const { positions: p, indices } = uncollapsed(mesh);
   const count = indices.length / 3;
   const buffer = new ArrayBuffer(84 + count * 50);
   const view = new DataView(buffer);

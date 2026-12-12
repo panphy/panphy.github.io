@@ -5,12 +5,19 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212o';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212o';
-import { readStl, simplified, stlBytes } from './mesh-simplify.js?v=20261212o';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212p';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212p';
+import { mended, openSides, readStl, simplified, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261212p';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
-const EXPORT = { tolerance: 0.02, angularTolerance: 0.1 };
+// The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
+const EXPORT = [
+  { tolerance: 0.02, angularTolerance: 0.1 },
+  { tolerance: 0.02, angularTolerance: 0.12 },
+  { tolerance: 0.02, angularTolerance: 0.2 },
+  { tolerance: 0.03, angularTolerance: 0.2 },
+  { tolerance: 0.05, angularTolerance: 0.2 }
+];
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
@@ -2183,10 +2190,24 @@ export function createKernel(r, { font } = {}) {
     for (let i = 1; i <= 3; i++) for (let j = 1; j <= 4; j++) m.push(trsf.Value(i, j));
     return m;
   }
-  // Fine triangles for printing, { positions, indices }, read straight from the kernel's memory.
+  // Fine triangles for printing, { positions, indices }. At some settings the kernel leaves out a
+  // face of a complicated solid, or a few of a face's triangles, and says nothing: the file would
+  // have a hole. Other settings close it, so they are tried until one does; if none does, the
+  // mesh with the fewest open sides is the one given.
   function fineMesh(shape) {
+    let best = null;
+    for (const setting of EXPORT) {
+      const mesh = uncollapsed(meshAt(shape, setting));
+      const open = openSides(mesh);
+      if (!best || open < best.open) best = { ...mesh, open };
+      if (!open) break;
+    }
+    return best;
+  }
+  // A shape's triangles at a setting, read straight from the kernel's memory.
+  function meshAt(shape, { tolerance, angularTolerance }) {
     const oc = r.getOC();
-    const raw = oc.ReplicadMeshExtractor.extract(shape, EXPORT.tolerance, EXPORT.angularTolerance, false);
+    const raw = oc.ReplicadMeshExtractor.extract(shape, tolerance, angularTolerance, false);
     try {
       const buffer = oc.wasmMemory.buffer;
       return {
@@ -3114,11 +3135,16 @@ export function createKernel(r, { font } = {}) {
     importStl({ data, simplify = false }) {
       const count = stlTriangles(data);
       if (!count) throw new Error('BAD_STL');
-      if (count > STL_LIMIT) {
-        const mesh = simplify && readStl(data);
-        const less = mesh && simplified(mesh, STL_LIMIT);
-        if (!less || less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
-        data = stlBytes(less);
+      if (count > STL_LIMIT && !simplify) throw new Error('STL_TOO_BIG');
+      const mesh = readStl(data);
+      if (!mesh && count > STL_LIMIT) throw new Error('STL_TOO_BIG');
+      if (mesh) {
+        // Without its collapsed triangles, which the kernel cannot draw as faces, and its hairline
+        // gaps, which it would close with more of them.
+        const whole = mended(mesh);
+        const less = simplified(whole, STL_LIMIT);
+        if (less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
+        if (less !== mesh || less.indices.length / 3 < count) data = stlBytes(less);
       }
       const oc = r.getOC();
       const temps = [];

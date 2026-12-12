@@ -156,7 +156,7 @@ Entry point: `tools/panphy3d.html`.
   its attachment point and returns if Undo restores it.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
-  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages), made once for each shape the kernel holds and moved to each copy of it (`fine`): twenty threaded rods took 22 s when each was meshed. A 3MF's text is turned into bytes an object at a time, never held whole; STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
+  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages), made once for each shape the kernel holds and moved to each copy of it (`fine`): twenty threaded rods took 22 s when each was meshed. At some settings the kernel leaves out a face of a complicated solid, or a few of its triangles, without saying so, and the file would have a hole: the mesh is checked (`openSides`), and the next of the `EXPORT` settings is tried until one is closed (`fineMesh`). A 3MF's text is turned into bytes an object at a time, never held whole; STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
 
 | File | Holds |
 | --- | --- |
@@ -181,7 +181,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live pull's, rounding's or drawing pull's kernel steps (tested alone in `tests/live.test.mjs`) |
-| `js/mesh-simplify.js` | Reads an STL as a mesh and takes triangles out of one that has too many (tested alone in `tests/mesh-simplify.test.mjs`) |
+| `js/mesh-simplify.js` | Reads an STL as a mesh, mends its collapsed triangles and hairline gaps, and takes triangles out of one that has too many (tested alone in `tests/mesh-simplify.test.mjs`) |
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
@@ -434,7 +434,9 @@ Entry point: `tools/panphy3d.html`.
   32,000, of a spring 190,000. So a mesh over the limit is taken down to it first, if the user agrees (`askSimplify` in
   `js/app-import.js`), by `simplified` in `js/mesh-simplify.js`: edges are collapsed, the one that moves the surface least
   first, and never where that would fold the surface or pinch it, so a closed surface stays closed. Those three then come
-  in within 0.3% of their volume, in 2 to 4 s. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
+  in within 0.3% of their volume, in 2 to 4 s. Two faults are mended first, since each leaves a face of no area, which the
+  kernel's edge lines (`edgesOf`) fail on: triangles with two corners in one place are dropped (`uncollapsed`), and gaps no
+  more than 0.01 mm across are filled (`mended`). A wider gap is a real hole, and the STL is refused. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
   a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
   offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
   creases (`visibleEdgeLines`), not the edge round every triangle.
