@@ -26,24 +26,39 @@ function hash(a, b, c = 0) {
   return value - Math.floor(value);
 }
 
-// Nudges each corner of a subdivided shape in or out a little, so a finer leaf clump or
-// rock stays lumpy and hand-made instead of turning into a smooth ball. Shared corners
+// Which corners of a shape are the same point: `point` numbers each corner's, `first` is the
+// first corner at each. Shapes of one kind are welded alike whatever their size, so each
+// kind is worked out once: a stage has over a thousand leaf clumps.
+const welds = new Map();
+
+function weldOf(geometry) {
+  const { type, parameters, attributes: { position } } = geometry;
+  const key = `${type}/${parameters.detail}`;
+  if (!welds.has(key)) {
+    const bare = new THREE.BufferGeometry();
+    bare.setAttribute('position', position);
+    const point = Array.from(mergeVertices(bare).index.array);
+    const first = [];
+    point.forEach((number, corner) => { if (first[number] === undefined) first[number] = corner; });
+    welds.set(key, { point, first });
+  }
+  return welds.get(key);
+}
+
+// Nudges each corner of a subdivided polyhedron in or out a little, so a finer leaf clump
+// or rock stays lumpy and hand-made instead of turning into a smooth ball. Shared corners
 // move together, so no cracks open.
 export function roughen(geometry, amount = 0.12, seed = 1) {
   if (!isDetailed()) return geometry;
-  // Normals and UVs differ per face, so drop them before welding the corners together.
-  geometry.deleteAttribute('normal');
-  geometry.deleteAttribute('uv');
-  const merged = mergeVertices(geometry);
-  const position = merged.attributes.position;
-  const vertex = new THREE.Vector3();
-  for (let index = 0; index < position.count; index += 1) {
-    vertex.fromBufferAttribute(position, index);
-    const scale = 1 + (hash(index, seed, 3) - 0.5) * 2 * amount;
-    vertex.multiplyScalar(scale);
-    position.setXYZ(index, vertex.x, vertex.y, vertex.z);
-  }
-  const faceted = merged.toNonIndexed();
+  const { point, first } = weldOf(geometry);
+  const source = geometry.attributes.position.array;
+  const scales = first.map((corner, index) => 1 + (hash(index, seed, 3) - 0.5) * 2 * amount);
+  const positions = new Float32Array(point.length * 3);
+  point.forEach((number, corner) => {
+    for (let axis = 0; axis < 3; axis += 1) positions[corner * 3 + axis] = source[first[number] * 3 + axis] * scales[number];
+  });
+  const faceted = new THREE.BufferGeometry();
+  faceted.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   faceted.computeVertexNormals();
   return faceted;
 }

@@ -11,10 +11,10 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=43';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=43';
-import { createStageKit } from './stage-kits.js?v=43';
-import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=43';
+import { isDetailed } from './detail.js?v=44';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=44';
+import { createStageKit } from './stage-kits.js?v=44';
+import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=44';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
@@ -36,6 +36,8 @@ const CROSSING_EXTRA = 18;
 // (the mine cart), so the ride has somewhere to go.
 const RIDE_EXTRA = 90;
 const GROUND_Y = -0.1;
+// Depth of the strips the ground is drawn in.
+const STRIP = 40;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -146,8 +148,21 @@ function createStageTerrain({ bounds, heightAt, isPath, seed, cell = cellSize(),
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = !flip;
+  // The sheet is drawn in strips across the route, so those behind the camera are skipped.
+  // The strips share one set of buffers and each draws its own stretch of them.
+  const mesh = new THREE.Group();
+  const stripCorners = 3 * Math.max(1, Math.ceil(faces.length / Math.max(1, Math.round((bounds.maxZ - bounds.minZ) / STRIP))));
+  for (let start = 0; start < positions.length / 3; start += stripCorners) {
+    const strip = new THREE.BufferGeometry();
+    const count = Math.min(stripCorners, positions.length / 3 - start);
+    for (const name of ['position', 'color', 'normal']) strip.setAttribute(name, geometry.attributes[name]);
+    strip.setDrawRange(start, count);
+    strip.boundingBox = new THREE.Box3().setFromArray(positions.slice(start * 3, (start + count) * 3));
+    strip.boundingSphere = strip.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const part = new THREE.Mesh(strip, material);
+    part.receiveShadow = !flip;
+    mesh.add(part);
+  }
 
   let blendFrom = null;
   let blendTo = null;
@@ -185,7 +200,12 @@ function createStageTerrain({ bounds, heightAt, isPath, seed, cell = cellSize(),
   };
 }
 
-// Static props are merged into one mesh per material, so a stage costs a handful of draw calls.
+// Static props are merged into one mesh per material, so a stage costs a handful of draw
+// calls. A material with many triangles (the leaves) is merged by patch of ground instead,
+// so that what is behind the camera, or out of the shadows' reach, is not drawn.
+const PATCH = 64;
+const PATCH_TRIANGLES = 6000;
+
 function mergeStatic(root, castShadow = true) {
   root.updateMatrixWorld(true);
   const buckets = new Map();
@@ -200,17 +220,26 @@ function mergeStatic(root, castShadow = true) {
     }
     if (!geometry.attributes.normal) geometry.computeVertexNormals();
     geometry.applyMatrix4(matrix);
-    const list = buckets.get(child.material) || [];
-    list.push(geometry);
-    buckets.set(child.material, list);
+    const bucket = buckets.get(child.material) || { triangles: 0, parts: [] };
+    bucket.triangles += geometry.attributes.position.count / 3;
+    bucket.parts.push({ geometry, patch: `${Math.floor(matrix.elements[12] / PATCH)},${Math.floor(matrix.elements[14] / PATCH)}` });
+    buckets.set(child.material, bucket);
   });
   const merged = new THREE.Group();
-  for (const [material, geometries] of buckets) {
-    const mesh = new THREE.Mesh(mergeGeometries(geometries, false), material);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    merged.add(mesh);
-    for (const geometry of geometries) geometry.dispose();
+  for (const [material, { triangles, parts }] of buckets) {
+    const patches = new Map();
+    for (const { geometry, patch } of parts) {
+      const key = triangles > PATCH_TRIANGLES ? patch : '';
+      if (!patches.has(key)) patches.set(key, []);
+      patches.get(key).push(geometry);
+    }
+    for (const geometries of patches.values()) {
+      const mesh = new THREE.Mesh(mergeGeometries(geometries, false), material);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      merged.add(mesh);
+      for (const geometry of geometries) geometry.dispose();
+    }
   }
   return merged;
 }
@@ -300,32 +329,43 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
 
   const arenaOf = (stop) => (stop.isBoss ? BOSS_ARENA : ARENA);
   // How far a stage point lies outside every arena (0 inside one).
+  const arenas = [{ pose: startPose, isBoss: false }, ...stops].map((stop) => ({ ...arenaOf(stop), x: stop.pose.x, z: stop.pose.z, c: Math.cos(stop.pose.yaw), s: Math.sin(stop.pose.yaw) }));
   const arenaDistance = (px, pz) => {
     let best = Infinity;
-    for (const stop of [{ pose: startPose, isBoss: false }, ...stops]) {
-      const local = stageToFrame(stop.pose, px, pz);
-      const arena = arenaOf(stop);
-      const dx = Math.max(0, Math.abs(local.x) - arena.halfWidth);
-      const dz = Math.max(0, arena.minZ - local.z, local.z - arena.maxZ);
-      best = Math.min(best, Math.hypot(dx, dz));
+    for (const arena of arenas) {
+      const ax = px - arena.x;
+      const az = pz - arena.z;
+      const z = ax * arena.s + az * arena.c;
+      const dx = Math.max(0, Math.abs(ax * arena.c - az * arena.s) - arena.halfWidth);
+      const dz = Math.max(0, arena.minZ - z, z - arena.maxZ);
+      best = Math.min(best, dx * dx + dz * dz);
+      if (best === 0) return 0;
     }
-    return best;
+    return Math.sqrt(best);
   };
   // Distance to the route, and (in nearestArc) how far along it the nearest point is.
+  // Asked for every corner and face of the ground, so it skips ahead: from a sample at
+  // distance d, none nearer than `best` can come within (d − best) / (the widest gap) samples.
   let nearestArc = 0;
+  let nearestIndex = 0;
+  let widestGap = 0;
+  for (let index = 1; index < samples.length; index += 1) widestGap = Math.max(widestGap, samples[index].distanceTo(samples[index - 1]));
   const routeDistance = (px, pz) => {
-    let best = Infinity;
-    let bestIndex = 0;
-    for (let index = 0; index < samples.length; index += 1) {
-      const sample = samples[index];
-      const d = (sample.x - px) ** 2 + (sample.z - pz) ** 2;
-      if (d < best) {
-        best = d;
-        bestIndex = index;
+    // Neighbouring points ask in turn, so the last answer is a good first guess.
+    const guess = samples[nearestIndex];
+    let best = Math.sqrt((guess.x - px) ** 2 + (guess.z - pz) ** 2);
+    for (let index = 0; index < samples.length;) {
+      const dx = samples[index].x - px;
+      const dz = samples[index].z - pz;
+      const distance = Math.sqrt(dx * dx + dz * dz);
+      if (distance < best) {
+        best = distance;
+        nearestIndex = index;
       }
+      index += Math.max(1, Math.ceil((distance - best) / widestGap));
     }
-    nearestArc = (bestIndex / (samples.length - 1)) * length;
-    return Math.sqrt(best);
+    nearestArc = (nearestIndex / (samples.length - 1)) * length;
+    return best;
   };
   // Where the late part begins: past the ambush before it, at the next stop's doorstep.
   const lateArc = lateStop > 0 ? stops[lateStop - 1].arc + 23 : Infinity;
@@ -407,8 +447,8 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
   });
   group.add(ground.mesh);
   const sheets = [ground];
+  const roofHeight = (px, pz) => kit.roof.height({ x: px, z: pz, noise: (frequency, salt) => valueNoise(px * frequency, pz * frequency, seed + salt) });
   if (kit.roof) {
-    const roofHeight = (px, pz) => kit.roof.height({ x: px, z: pz, noise: (frequency, salt) => valueNoise(px * frequency, pz * frequency, seed + salt) });
     const roof = createStageTerrain({
       bounds,
       heightAt: roofHeight,
@@ -458,7 +498,7 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
   const ctx = {
     random, mats, shared: materials,
     stops, bossStop: stops[stops.length - 1], length, crossing, lateArc,
-    poseAtArc, heightAt, routeDistance, openness, arenaDistance, isFree, isLate, occupy, place, tree,
+    poseAtArc, heightAt, roofAt: roofHeight, routeDistance, openness, arenaDistance, isFree, isLate, occupy, place, tree,
     at: frameToStage,
     rock: (scale) => {
       const rock = createLowPolyRock(materials.rock, Math.floor(random() * 1000));
@@ -549,7 +589,9 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
 
   let triangles = 0;
   group.traverse((child) => {
-    if (child.isMesh) triangles += (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count) / 3;
+    if (!child.isMesh) return;
+    const { index, attributes, drawRange } = child.geometry;
+    triangles += Math.min(drawRange.count, index ? index.count : attributes.position.count) / 3;
   });
 
   return {
