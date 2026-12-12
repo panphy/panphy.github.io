@@ -2,7 +2,7 @@
 //   node --test tools/panphy3d/tests/mesh-simplify.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readStl, simplified, stlBytes } from '../js/mesh-simplify.js';
+import { mended, openSides, readStl, simplified, stlBytes, uncollapsed } from '../js/mesh-simplify.js';
 
 // A ball of radius r: an icosahedron with each face split in four, `splits` times over.
 function ball(r, splits) {
@@ -143,4 +143,47 @@ test('an STL file is read, binary or text, with shared corners made one', () => 
   close(volumeOf(text), 1000, 1e-9);
   assert.equal(readStl(new TextEncoder().encode('ISO-10303-21; a STEP file').buffer), null);
   assert.equal(readStl(new ArrayBuffer(10)), null);
+});
+
+test('collapsed triangles are left out, and that leaves no gap', () => {
+  const { positions, indices } = gridBox(10, 2);
+  const [a, b] = indices.slice(-3); // on the side at 10, where single precision is coarser than 1e-9
+  // The same point twice over, and a point that is the same once a file has rounded it.
+  const near = positions.length / 3;
+  const mesh = { positions: [...positions, positions[b * 3], positions[b * 3 + 1], positions[b * 3 + 2] + 1e-9], indices: [...indices, a, a, b, a, b, b, a, b, near] };
+  assert.deepEqual(uncollapsed(mesh).indices, indices);
+  assert.equal(openSides({ positions, indices }), 0);
+  assert.equal(readStl(stlBytes(mesh)).indices.length, indices.length);
+  // Kept as the kind of list it came in, and the same mesh where there is nothing to leave out.
+  const typed = { positions: Float32Array.from(mesh.positions), indices: Uint32Array.from(mesh.indices) };
+  assert.deepEqual(uncollapsed(typed).indices, Uint32Array.from(indices));
+  const clean = { positions, indices };
+  assert.equal(uncollapsed(clean), clean);
+});
+
+test('a hairline gap is closed, and a real hole is not', () => {
+  const box = gridBox(10, 4);
+  assert.equal(mended(box), box);
+  // One triangle's corner drawn back leaves a slit that closes on itself.
+  const slit = (by) => {
+    const at = box.positions.length / 3;
+    const v = box.indices.at(-1);
+    return { positions: [...box.positions, ...box.positions.slice(v * 3, v * 3 + 3).map((c) => c * (1 - by))], indices: [...box.indices.slice(0, -1), at] };
+  };
+  const thin = slit(0.0005);
+  assert.ok(openSides(thin) > 0);
+  const whole = mended(thin);
+  assert.equal(openSides(whole), 0);
+  close(volumeOf(whole), 1000, 1e-3);
+  // Points next to each other along a gap and all but in one place are made one: here the
+  // needle between them is missing, and no triangle is needed in its stead.
+  const [p, q, r] = box.indices.slice(-3);
+  const at = box.positions.length / 3;
+  const needle = { positions: [...box.positions, ...box.positions.slice(q * 3, q * 3 + 3).map((c) => c * (1 - 5e-6))], indices: [...box.indices.slice(0, -3), p, at, r, at, q, r] };
+  assert.equal(openSides(needle), 3);
+  assert.equal(openSides(mended(needle)), 0);
+  assert.equal(mended(needle).indices.length, box.indices.length);
+  const hole = { positions: box.positions, indices: box.indices.slice(3) };
+  assert.equal(openSides(hole), 3);
+  assert.equal(openSides(mended(hole)), 3);
 });
