@@ -118,7 +118,7 @@ function foreperiod() {
 
 const game = {
   state: 'menu', index: 0, results: [], falseStarts: 0, goAt: 0, goFrame: 0, onset: null, nextAt: 0,
-  resultsAt: 0, lastFrame: 0, stalls: 0, smashed: false, advance: false, token: 0,
+  resultsAt: 0, lastFrame: 0, stalls: 0, smashed: false, advance: false, choice: false, slowStreak: 0, token: 0,
   muted: store('get', MUTE_KEY) === '1', best: Number(store('get', BEST_KEY)) || null,
 };
 const world = () => WORLDS[game.index];
@@ -280,17 +280,31 @@ spinner.add(rings);
 const apparatus = createRig({ renderer, scene, height: RIG_H, top: RIG_TOP, ballRadius: BALL_R });
 const { group: rig, ball, floorY: FLOOR_Y, clampY: CLAMP_Y } = apparatus;
 
-const SHARDS = 170;
-const shardVel = new Float32Array(SHARDS * 3);
-const shards = pointCloud(SHARDS, () => {}, .075);
-shards.visible = false;
-shards.material.opacity = 0;
-rig.add(shards);
+// The smash: fine spray, heavier red chunks, a flash at the impact and a shock ring across the base.
+const SHARDS = 260;
+const CHUNKS = 44;
+const debris = [[SHARDS, .075], [CHUNKS, .17]].map(([count, size]) => {
+  const cloud = pointCloud(count, () => {}, size);
+  cloud.visible = false;
+  cloud.material.opacity = 0;
+  rig.add(cloud);
+  return { cloud, count, vel: new Float32Array(count * 3) };
+});
+const impactFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc58a, ...additive }));
+impactFlash.visible = false;
+rig.add(impactFlash);
+const shockRing = new THREE.Mesh(
+  new THREE.RingGeometry(.86, 1, 72),
+  new THREE.MeshBasicMaterial({ color: 0xff9a5c, side: THREE.DoubleSide, ...additive }),
+);
+shockRing.rotation.x = -Math.PI / 2;
+shockRing.visible = false;
+rig.add(shockRing);
 // Highest point of the apparatus (the post tip), in rig coordinates, so layout() can keep it clear of the HUD.
 const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
 const HUD_GAP_PX = 32;
 
-const fx = { shard: 0, shake: 0, fade: 0, ring: 0, ready: false };
+const fx = { shard: 0, flash: 0, wave: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
 const loader = new THREE.TextureLoader();
 
@@ -365,8 +379,7 @@ function resetRig() {
   ball.visible = true;
   ball.position.set(0, CLAMP_Y, 0);
   apparatus.reset();
-  shards.visible = false;
-  fx.shard = 0;
+  clearDebris();
   game.smashed = false;
 }
 
@@ -379,25 +392,50 @@ function setBall(t) {
   ball.position.y = CLAMP_Y - d * UNITS_PER_M;
 }
 
+function clearDebris() {
+  fx.shard = 0;
+  fx.flash = 0;
+  fx.wave = 0;
+  debris.forEach(({ cloud }) => { cloud.visible = false; });
+  impactFlash.visible = false;
+  shockRing.visible = false;
+}
+
 function burstShards() {
   game.smashed = true;
   ball.visible = false;
-  const position = shards.geometry.attributes.position;
-  const colors = shards.geometry.attributes.color;
-  for (let i = 0; i < SHARDS; i += 1) {
-    const a = Math.random() * Math.PI * 2;
-    const speed = .6 + Math.random() * 2.6;
-    position.setXYZ(i, Math.random() * .1 - .05, FLOOR_Y + .04, Math.random() * .1 - .05);
-    shardVel.set([Math.cos(a) * speed, .6 + Math.random() * 3.2, Math.sin(a) * speed * .6], i * 3);
-    const b = .65 + Math.random() * .35;
-    colors.setXYZ(i, b, b * (.28 + Math.random() * .3), b * .16);
-  }
-  position.needsUpdate = true;
-  colors.needsUpdate = true;
-  shards.visible = true;
-  shards.material.opacity = 1;
+  debris.forEach(({ cloud, count, vel }, heavy) => {
+    const position = cloud.geometry.attributes.position;
+    const colors = cloud.geometry.attributes.color;
+    for (let i = 0; i < count; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = heavy ? .4 + Math.random() * 1.6 : .8 + Math.random() * 3.4;
+      const up = heavy ? .6 + Math.random() * 2.2 : .8 + Math.random() * 4;
+      position.setXYZ(i, Math.random() * .12 - .06, FLOOR_Y + .05, Math.random() * .12 - .06);
+      vel.set([Math.cos(a) * speed, up, Math.sin(a) * speed * .6], i * 3);
+      const b = .65 + Math.random() * .35;
+      if (heavy) colors.setXYZ(i, b * .78, b * .1, b * .06);
+      else colors.setXYZ(i, b, b * (.28 + Math.random() * .34), b * .16);
+    }
+    position.needsUpdate = true;
+    colors.needsUpdate = true;
+    cloud.visible = true;
+    cloud.material.opacity = 1;
+  });
+  impactFlash.position.set(0, FLOOR_Y + .12, .15);
+  shockRing.position.set(0, FLOOR_Y + .004, 0);
+  impactFlash.visible = true;
+  shockRing.visible = true;
   fx.shard = 1;
-  fx.shake = reducedMotion ? 0 : .07;
+  fx.flash = 1;
+  fx.wave = 1;
+  fx.shake = reducedMotion ? 0 : .17;
+  if (!reducedMotion) {
+    const flash = $('smashFlash');
+    flash.classList.remove('on');
+    void flash.offsetWidth;
+    flash.classList.add('on');
+  }
 }
 
 function updateScene(dt) {
@@ -407,24 +445,38 @@ function updateScene(dt) {
   ringMaterial.uniforms.uFade.value = fx.fade;
 
   if (fx.shard > 0) {
-    fx.shard = Math.max(0, fx.shard - dt * .7);
-    const p = shards.geometry.attributes.position.array;
+    fx.shard = Math.max(0, fx.shard - dt * .55);
     const gravity = world().g * UNITS_PER_M * .22;
-    for (let i = 0; i < SHARDS; i += 1) {
-      const j = i * 3;
-      shardVel[j + 1] -= gravity * dt;
-      p[j] += shardVel[j] * dt;
-      p[j + 1] += shardVel[j + 1] * dt;
-      p[j + 2] += shardVel[j + 2] * dt;
-      if (p[j + 1] < FLOOR_Y + .01) {
-        p[j + 1] = FLOOR_Y + .01;
-        shardVel[j + 1] *= -.32;
-        shardVel[j] *= .6;
+    debris.forEach(({ cloud, count, vel }) => {
+      const p = cloud.geometry.attributes.position.array;
+      for (let i = 0; i < count; i += 1) {
+        const j = i * 3;
+        vel[j + 1] -= gravity * dt;
+        p[j] += vel[j] * dt;
+        p[j + 1] += vel[j + 1] * dt;
+        p[j + 2] += vel[j + 2] * dt;
+        if (p[j + 1] < FLOOR_Y + .01) {
+          p[j + 1] = FLOOR_Y + .01;
+          vel[j + 1] *= -.32;
+          vel[j] *= .6;
+        }
       }
-    }
-    shards.geometry.attributes.position.needsUpdate = true;
-    shards.material.opacity = Math.min(1, fx.shard * 2);
-    shards.visible = fx.shard > 0;
+      cloud.geometry.attributes.position.needsUpdate = true;
+      cloud.material.opacity = Math.min(1, fx.shard * 2);
+      cloud.visible = fx.shard > 0;
+    });
+  }
+  if (fx.flash > 0) {
+    fx.flash = Math.max(0, fx.flash - dt * 3);
+    impactFlash.material.opacity = fx.flash;
+    impactFlash.scale.setScalar(.5 + (1 - fx.flash) * 2.6);
+    impactFlash.visible = fx.flash > 0;
+  }
+  if (fx.wave > 0) {
+    fx.wave = Math.max(0, fx.wave - dt * 1.9);
+    shockRing.material.opacity = fx.wave * .9;
+    shockRing.scale.setScalar(.15 + (1 - fx.wave) ** .6 * 1.05);
+    shockRing.visible = fx.wave > 0;
   }
 
   apparatus.sync();
@@ -432,7 +484,7 @@ function updateScene(dt) {
   if (fx.shake > .001) {
     camera.position.x = (Math.random() - .5) * fx.shake;
     camera.position.y = (Math.random() - .5) * fx.shake;
-    fx.shake *= Math.exp(-dt * 11);
+    fx.shake *= Math.exp(-dt * 7);
   } else {
     camera.position.x = 0;
     camera.position.y = 0;
@@ -484,7 +536,7 @@ function setState(state) {
 }
 
 // The stamp and slip shown after an attempt. They only ever appear after the response.
-function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '', next = '' } = {}) {
+function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '', next = '', leave = false } = {}) {
   const readout = $('readout');
   readout.className = stamp ? kind : 'blank';
   $('stampText').textContent = stamp;
@@ -504,6 +556,8 @@ function showReadout(stamp, { kind = 'bad', sub = '', fields = [], note = '', ne
   $('nextBtn').hidden = !next;
   $('nextBtn').disabled = true;
   $('nextLabel').textContent = next;
+  $('leaveBtn').hidden = !leave;
+  $('leaveBtn').disabled = true;
   // Restart the stamp animation for each new stamp.
   void readout.offsetWidth;
   if (stamp) readout.classList.add('stamped');
@@ -536,6 +590,7 @@ function drawTag() {
 
 async function showIntro() {
   resetRig();
+  game.slowStreak = 0;
   const item = world();
   $('readyBtn').disabled = true;
   $('introName').textContent = item.name;
@@ -580,13 +635,28 @@ function retryAfter(stamp, note) {
   resetAfterVoid();
   showReadout(stamp, { sub: stampSub(), note });
   game.advance = false;
+  game.choice = false;
   game.nextAt = performance.now() + BETWEEN_MS;
   setState('between');
 }
 
 function resetAfterVoid() {
-  fx.shard = 0;
-  shards.visible = false;
+  clearDebris();
+}
+
+// A second slow attempt in a row on one world stops the automatic retry: the player tries again or leaves.
+function tooSlow() {
+  game.slowStreak += 1;
+  if (game.slowStreak < 2) {
+    retryAfter('Too slow', 'Over a second. Same world again.');
+    return;
+  }
+  resetAfterVoid();
+  showReadout('Too slow', { sub: stampSub(), note: 'Over a second again.', next: 'Try again', leave: true });
+  game.advance = false;
+  game.choice = true;
+  game.nextAt = performance.now() + RESULTS_LOCK_MS;
+  setState('between');
 }
 
 function falseStart() {
@@ -601,11 +671,12 @@ function recordResult(rt) {
   const limit = fallMs(item.g);
   const caught = rt < limit;
   game.results[game.index] = { rt, caught, cm: fallenCm(item.g, rt) };
+  game.slowStreak = 0;
+  game.choice = false;
   if (caught) {
     if (game.smashed) {
       game.smashed = false;
-      fx.shard = 0;
-      shards.visible = false;
+      clearDebris();
       ball.visible = true;
     }
     setBall(rt);
@@ -637,7 +708,13 @@ function recordResult(rt) {
 const nextLabel = () => (WORLDS[game.index + 1] ? `Next: ${WORLDS[game.index + 1].name}` : 'Mission log');
 
 function nextWorld() {
-  if (game.state !== 'between' || !game.advance || $('nextBtn').disabled) return;
+  if (game.state !== 'between' || $('nextBtn').disabled) return;
+  if (game.choice) {
+    game.choice = false;
+    beginAttempt();
+    return;
+  }
+  if (!game.advance) return;
   showReadout('');
   if (game.index >= WORLDS.length - 1) {
     finishRun();
@@ -691,6 +768,8 @@ function finishRun() {
 }
 
 function quit() {
+  game.choice = false;
+  game.slowStreak = 0;
   game.index = randomWorldIndex();
   game.results = [];
   resetRig();
@@ -721,7 +800,7 @@ function respond(event) {
     }
     const rt = t - game.onset;
     if (rt < MIN_RT) falseStart();
-    else if (rt > MAX_RT) retryAfter('Too slow', 'Over a second. Same world again.');
+    else if (rt > MAX_RT) tooSlow();
     else recordResult(rt);
   }
 }
@@ -752,15 +831,18 @@ function frame(ts) {
     } else {
       const elapsed = ts - game.onset;
       if (elapsed > MAX_RT) {
-        retryAfter('Too slow', 'Over a second. Same world again.');
+        tooSlow();
       } else {
         if (!game.smashed) setBall(elapsed);
         if (!game.smashed && elapsed >= fallMs(world().g)) burstShards();
       }
     }
   } else if (game.state === 'between' && ts >= game.nextAt) {
-    if (!game.advance) beginAttempt();
-    else $('nextBtn').disabled = false;
+    if (!game.advance && !game.choice) beginAttempt();
+    else {
+      $('nextBtn').disabled = false;
+      $('leaveBtn').disabled = false;
+    }
     game.nextAt = Infinity;
   }
 
@@ -793,7 +875,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code !== 'Enter' || event.repeat || event.target.closest?.('button, a')) return;
   if (game.state === 'menu') beginRun();
   else if (game.state === 'intro' || game.state === 'paused') beginAttempt();
-  else if (game.state === 'between' && game.advance && !$('nextBtn').disabled) nextWorld();
+  else if (game.state === 'between' && (game.advance || game.choice) && !$('nextBtn').disabled) nextWorld();
   else if (game.state === 'results' && performance.now() - game.resultsAt > RESULTS_LOCK_MS) beginRun();
   else return;
   event.preventDefault();
@@ -821,6 +903,7 @@ $('againBtn').addEventListener('click', () => {
   if (performance.now() - game.resultsAt > RESULTS_LOCK_MS) beginRun();
 });
 $('quitBtn').addEventListener('click', quit);
+$('leaveBtn').addEventListener('click', quit);
 $('clearBtn').addEventListener('click', () => {
   game.best = null;
   store('remove', BEST_KEY);

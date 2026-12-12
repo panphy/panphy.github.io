@@ -263,6 +263,24 @@ body[data-state="results"] #worldTag { display: none; }
 #nextBtn { margin-top: 14px; pointer-events: auto; transition: opacity .2s; }
 #nextBtn[hidden] { display: none; }
 #nextBtn:disabled { opacity: 0; }
+#leaveBtn { display: block; margin: 4px auto -6px; pointer-events: auto; transition: opacity .2s; }
+#leaveBtn[hidden] { display: none; }
+#leaveBtn:disabled { opacity: 0; }
+
+/* A red pulse at the screen's edges when the ball smashes. */
+#smashFlash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(214, 48, 30, .55) 100%);
+}
+#smashFlash.on { animation: smashFlash .6s ease-out; }
+@keyframes smashFlash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
 #slipFields:not(:empty) + #slipNote { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--wf-rule); }
 
 body[data-state="menu"] #readout,
