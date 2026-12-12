@@ -105,6 +105,7 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button:disabled { opacity: 0.4; cursor: default; background: transparent; }
 .menu > button strong { display: block; font-weight: 650; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
+.menu-line { height: 1px; margin: 6px 12px; background: var(--line); }
 .menu[hidden] { display: none; }
 /* When the toolbar would wrap, its buttons fold into the More menu one at a time, in data-fold
    order, and a group with nothing left in it goes too (fitToolbar). */
@@ -132,7 +133,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
 .btn-primary:disabled { opacity: 0.45; cursor: default; }
-#menu-export { min-width: 250px; }
+#menu-file, #menu-export { min-width: 250px; }
 
 /* ---------- Panes ---------- */
 

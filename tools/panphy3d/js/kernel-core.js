@@ -5,9 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212p';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212p';
-import { mended, openSides, readStl, simplified, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261212p';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212q';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212q';
+import { readThreeMf } from './files.js?v=20261212q';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212q';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -86,6 +87,26 @@ const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
 // The most triangles an STL may have to be brought in (see importStl).
 export const STL_LIMIT = 10000;
+
+// A 3MF of several objects may have that many in each, since each is worked on by itself, but no
+// more than this in all of them: 10,000 take the kernel 2 s to make solid, and 10 MB to save.
+export const FILE_LIMIT = 30000;
+
+// How many triangles each of a file's meshes may have, given how many they do: the small ones
+// keep all of theirs, and the rest share what is left evenly.
+export function meshShares(counts) {
+  let each = STL_LIMIT;
+  let left = FILE_LIMIT;
+  for (const [i, count] of [...counts].sort((a, b) => a - b).entries()) {
+    const even = Math.floor(left / (counts.length - i));
+    if (count > even) {
+      each = Math.min(each, even);
+      break;
+    }
+    left -= count;
+  }
+  return counts.map((count) => Math.min(count, each));
+}
 
 // How many triangles an STL file holds: a binary one says, and a text one has a line for each.
 // 0 for a file that is neither.
@@ -3014,6 +3035,85 @@ export function createKernel(r, { font } = {}) {
     return out;
   }
 
+  // The closed surfaces of an STL file's bytes, each made a solid where it is. Every triangle
+  // becomes a face, flat neighbors are joined into one, and the faces are sewn into shells.
+  function solidsIn(data) {
+    const oc = r.getOC();
+    const temps = [];
+    const kept = (value) => { temps.push(value); return value; };
+    const name = `/import-${nextKey}.stl`;
+    oc.FS.writeFile(name, new Uint8Array(data));
+    try {
+      const read = kept(new oc.TopoDS_Shell());
+      let ok = false;
+      try {
+        ok = kept(new oc.StlAPI_Reader()).Read(read, name);
+      } catch { /* not an STL */ }
+      if (!ok) throw new Error('BAD_STL');
+      // Corners that should meet can be a rounding error apart, so a mesh with gaps is sewn
+      // once more with more room before it is given up as open.
+      let sewn = null;
+      for (const reach of [1e-4, 1e-2]) {
+        const sewer = kept(new oc.BRepBuilderAPI_Sewing(reach, true, true, true, false));
+        sewer.Add(read);
+        sewer.Perform();
+        if (sewer.NbFreeEdges() > 0) continue;
+        sewn = kept(sewer.SewedShape());
+        break;
+      }
+      if (!sewn || sewn.IsNull()) throw new Error('OPEN_STL');
+      const unifier = kept(new oc.ShapeUpgrade_UnifySameDomain(sewn, true, true, false));
+      unifier.Build();
+      const whole = r.cast(unifier.Shape());
+      const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
+      if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
+      const fixer = kept(new oc.ShapeFix_Solid());
+      return shells.map((shell) => {
+        const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
+        if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
+        return solid;
+      });
+    } finally {
+      try { oc.FS.unlink(name); } catch { /* never written */ }
+      for (const temp of temps) temp.delete();
+    }
+  }
+
+  // A mesh as one solid, hollow where it has cavities, or as a compound of those it is in, which
+  // are merged where they overlap, as a slicer reads them.
+  function solidOf(mesh) {
+    const oc = r.getOC();
+    const surfaces = surfacesOf(mesh);
+    if (surfaces.length > 200) throw new Error('TOO_MANY');
+    const solids = surfaces.flatMap(({ outer, cavities }) => {
+      const whole = solidsIn(stlBytes(outer));
+      if (!cavities.length) return whole;
+      const inside = cavities.flatMap((cavity) => solidsIn(stlBytes(cavity)));
+      if (whole.length > 1) return atOnce('BRepAlgoAPI_Cut', together(whole), inside).solids;
+      const maker = new oc.BRepBuilderAPI_MakeSolid(shellsOf(whole[0])[0].wrapped);
+      try {
+        for (const solid of inside) maker.Add(oc.TopoDS.Shell(shellsOf(solid)[0].wrapped.Reversed()));
+        return [firm(r.cast(maker.Shape()))];
+      } finally {
+        maker.delete();
+      }
+    });
+    const boxes = solids.map(boundsOf);
+    const overlap = boxes.some(([low, high], i) => boxes.slice(i + 1).some(([from, to]) => [0, 1, 2].every((k) => low[k] < to[k] && from[k] < high[k])));
+    if (overlap) {
+      try {
+        return firm(atOnce('BRepAlgoAPI_Fuse', solids[0], solids.slice(1)));
+      } catch { /* left as they are, one through the other */ }
+    }
+    return together(solids);
+  }
+
+  // The move that stands shapes, kept together, on the middle of the bed.
+  function ontoBed(list) {
+    const [low, high] = boundsOf(together(list.map((shape) => shape.clone())));
+    return [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
+  }
+
   // ---------- Operations ----------
 
   const ops = {
@@ -3120,15 +3220,13 @@ export function createKernel(r, { font } = {}) {
       }
       const solids = shape.solids;
       if (!solids.length || solids.length > 200) throw new Error(solids.length ? 'TOO_MANY' : 'BAD_STEP');
-      const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
-      const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
+      const shift = ontoBed(solids);
       return emitAll(solids.map((solid) => solid.clone().translate(shift)));
     },
 
     // The closed surfaces of an STL file, each made a solid, moved together so that they stand on
     // the middle of the bed. An STL is triangles with no units: they are read as millimeters.
-    // Every triangle becomes a face, flat neighbors are joined into one, and the faces are sewn
-    // into shells; a surface with a gap in it is no solid (OPEN_STL). A face for every triangle
+    // A surface with a gap in it is no solid (OPEN_STL). A face for every triangle (solidsIn)
     // makes each later step slow, so a mesh of more than STL_LIMIT triangles is refused before any
     // of that (STL_TOO_BIG), unless it is to be simplified first: taken down to that many, its
     // shape kept as nearly as they can (js/mesh-simplify.js).
@@ -3146,48 +3244,37 @@ export function createKernel(r, { font } = {}) {
         if (less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
         if (less !== mesh || less.indices.length / 3 < count) data = stlBytes(less);
       }
-      const oc = r.getOC();
-      const temps = [];
-      const kept = (value) => { temps.push(value); return value; };
-      const name = `/import-${nextKey}.stl`;
-      oc.FS.writeFile(name, new Uint8Array(data));
-      try {
-        const read = kept(new oc.TopoDS_Shell());
-        let ok = false;
+      const solids = solidsIn(data);
+      const shift = ontoBed(solids);
+      return emitAll(solids.map((solid) => solid.translate(shift)));
+    },
+
+    // The objects of a 3MF file, each a mesh: { name, color, set, positions, indices } (readThreeMf
+    // in js/files.js).
+    async readThreeMf({ data }) {
+      const result = await readThreeMf(data);
+      return { result, transfer: result.flatMap((one) => [one.positions.buffer, one.indices.buffer]) };
+    },
+
+    // Meshes, in each of which corners that share a place are one point, made solid as an STL's is:
+    // each one shape however many pieces it is in, and moved
+    // together so that they stand on the middle of the bed. Those that have more triangles than
+    // meshShares gives them are simplified to that many, or refused (STL_TOO_BIG) where that was
+    // not asked for. A mesh that is not a closed surface is named by its number: OPEN_MESH 2.
+    importMeshes({ meshes, simplify = false }) {
+      const shares = meshShares(meshes.map(({ indices }) => indices.length / 3));
+      if (!simplify && meshes.some(({ indices }, i) => indices.length / 3 > shares[i])) throw new Error('STL_TOO_BIG');
+      const solids = meshes.map((mesh, i) => {
+        const less = simplified(mended(uncollapsed(mesh)), simplify ? shares[i] : STL_LIMIT);
+        if (less.indices.length / 3 > STL_LIMIT) throw new Error('STL_TOO_BIG');
         try {
-          ok = kept(new oc.StlAPI_Reader()).Read(read, name);
-        } catch { /* not an STL */ }
-        if (!ok) throw new Error('BAD_STL');
-        // Corners that should meet can be a rounding error apart, so a mesh with gaps is sewn
-        // once more with more room before it is given up as open.
-        let sewn = null;
-        for (const reach of [1e-4, 1e-2]) {
-          const sewer = kept(new oc.BRepBuilderAPI_Sewing(reach, true, true, true, false));
-          sewer.Add(read);
-          sewer.Perform();
-          if (sewer.NbFreeEdges() > 0) continue;
-          sewn = kept(sewer.SewedShape());
-          break;
+          return solidOf(less);
+        } catch (error) {
+          throw error instanceof Error && error.message === 'TOO_MANY' ? error : new Error(`OPEN_MESH ${i}`);
         }
-        if (!sewn || sewn.IsNull()) throw new Error('OPEN_STL');
-        const unifier = kept(new oc.ShapeUpgrade_UnifySameDomain(sewn, true, true, false));
-        unifier.Build();
-        const whole = r.cast(unifier.Shape());
-        const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
-        if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
-        const fixer = kept(new oc.ShapeFix_Solid());
-        const solids = shells.map((shell) => {
-          const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
-          if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
-          return solid;
-        });
-        const [low, high] = boundsOf(together(solids.map((solid) => solid.clone())));
-        const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]];
-        return emitAll(solids.map((solid) => solid.translate(shift)));
-      } finally {
-        try { oc.FS.unlink(name); } catch { /* never written */ }
-        for (const temp of temps) temp.delete();
-      }
+      });
+      const shift = ontoBed(solids);
+      return emitAll(solids.map((solid) => solid.translate(shift)));
     },
 
     // Push or pull a flat face along its outward normal n.

@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261212p';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212p';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261212q';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212q';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -346,7 +346,7 @@ export function createView(canvas) {
 
   // Edge segments without the seams of round faces, which are not real edges.
   const CREASE = Math.cos((30 * Math.PI) / 180);
-  // soft: the body is a mesh (a solid from an STL file), with an edge round every triangle. Only
+  // soft: the body is a mesh (a solid from an STL or 3MF file), with an edge round every triangle. Only
   // its creases are drawn: the edges whose two faces lean more than CREASE apart.
   function visibleEdgeLines(payload, soft = false) {
     const out = [];

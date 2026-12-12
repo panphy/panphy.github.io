@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261212p';
+import './app-hollow.js?v=20261212q';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS, STL_LIMIT, stlTriangles } from './kernel-core.js?v=20261212p';
-import * as G from './geom.js?v=20261212p';
-import * as O from './objects.js?v=20261212p';
-import * as U from './units.js?v=20261212p';
-import { problemsOf } from './beds.js?v=20261212p';
-import { svgShape } from './svg.js?v=20261212p';
-import { tracePicture } from './trace.js?v=20261212p';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261212q';
+import * as G from './geom.js?v=20261212q';
+import * as O from './objects.js?v=20261212q';
+import * as U from './units.js?v=20261212q';
+import { problemsOf } from './beds.js?v=20261212q';
+import { svgShape } from './svg.js?v=20261212q';
+import { tracePicture } from './trace.js?v=20261212q';
 import {
-  $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, kernel, kindName, meshOf, newId,
+  $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261212p';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212p';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212p';
-import { throughDepth, withShown } from './app-values.js?v=20261212p';
-import { endLive } from './app-live.js?v=20261212p';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212p';
-import { setTool } from './app-tools.js?v=20261212p';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212p';
-import { liveValue } from './app-inspector.js?v=20261212p';
-import { fitView } from './app-chrome.js?v=20261212p';
-import { scheduleSave } from './app-files.js?v=20261212p';
+} from './app-state.js?v=20261212q';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212q';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212q';
+import { throughDepth, withShown } from './app-values.js?v=20261212q';
+import { endLive } from './app-live.js?v=20261212q';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212q';
+import { setTool } from './app-tools.js?v=20261212q';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212q';
+import { liveValue } from './app-inspector.js?v=20261212q';
+import { fitView } from './app-chrome.js?v=20261212q';
+import { scheduleSave } from './app-files.js?v=20261212q';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -136,13 +136,14 @@ export function importFile(file) {
   if (/\.(png|jpe?g)$/i.test(file.name) || /^image\/(png|jpeg)$/.test(file.type)) return importPicture(file);
   if (/\.svg$/i.test(file.name) || file.type === 'image/svg+xml') return importSvg(file);
   if (/\.stl$/i.test(file.name)) return importStl(file);
+  if (/\.3mf$/i.test(file.name) || file.type === 'model/3mf') return importThreeMf(file);
   if (/\.ste?p$/i.test(file.name)) return importStep(file);
   // Where the picker offers every file (see openPickers), one of another kind can be chosen.
-  return void toast('Import takes STEP, STL and SVG files.');
+  return void toast('Import takes STEP, STL, 3MF and SVG files.');
 }
 
 // The Files picker of an iPad or a phone grays out every file of a kind it has no name for, and
-// it has none for STEP, STL or .pp3d files: with a list of kinds to accept, none of them could be
+// it has none for STEP, STL, 3MF or .pp3d files: with a list of kinds to accept, none of them could be
 // chosen there. On a touch device the pickers for a model and for an import offer every file,
 // and the app says so when one is not of a kind it takes. Fonts and pictures are kinds the picker
 // knows.
@@ -173,11 +174,15 @@ function importStep(file) {
   });
 }
 
-// Asks whether a mesh of `count` triangles is to be simplified: whether the answer was yes.
-function askSimplify(count) {
+// Asks whether a file's `count` triangles, in so many meshes, are to be simplified: whether the
+// answer was yes.
+function askSimplify(kind, count, meshes = 1) {
   const dialog = $('stl-dialog');
   const number = (value) => value.toLocaleString('en-US');
-  $('stl-dialog-text').textContent = `This STL has ${number(count)} triangles. PanPhy3D makes a solid of up to ${number(STL_LIMIT)}, so the mesh will be simplified to fit: it keeps its shape, with a little less detail on its curves.`;
+  $('stl-dialog-title').textContent = meshes > 1 ? 'Simplify these meshes?' : 'Simplify this mesh?';
+  $('stl-dialog-text').textContent = `This ${kind} has ${number(count)} triangles. ` + (meshes > 1
+    ? `PanPhy3D makes a solid of up to ${number(STL_LIMIT)}, and takes up to ${number(FILE_LIMIT)} from a file, so its larger meshes will be simplified to fit: they keep their shapes, with a little less detail on their curves.`
+    : `PanPhy3D makes a solid of up to ${number(STL_LIMIT)}, so the mesh will be simplified to fit: it keeps its shape, with a little less detail on its curves.`);
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise((done) => dialog.addEventListener('close', () => done(dialog.returnValue === 'simplify'), { once: true }));
@@ -186,14 +191,14 @@ function askSimplify(count) {
 // The closed surfaces of an STL file become objects, standing together in a clear spot on the bed.
 // Each is a mesh (`mesh` on the body): a solid with a flat face for every triangle, which can be
 // moved, turned, scaled, cut and combined, but whose faces and edges are not there to pull or round.
-export const MESH_TEXT = 'came from an STL mesh, so its faces cannot be pulled and its edges cannot be rounded. It can be moved, scaled, cut and combined.';
+export const MESH_TEXT = 'is an imported mesh, so its faces cannot be pulled and its edges cannot be rounded. It can be moved, scaled, cut and combined.';
 // A mesh of more triangles than the kernel works with (STL_LIMIT) is simplified to fit, if the
 // user agrees: a model with a few round parts has that many, as the app's own STL files do.
 async function importStl(file) {
   const data = await file.arrayBuffer();
   const count = stlTriangles(data);
   const simplify = count > STL_LIMIT;
-  if (simplify && !(await askSimplify(count))) return undefined;
+  if (simplify && !(await askSimplify('STL', count))) return undefined;
   return run(async () => {
     endLive();
     setTool('select', false);
@@ -210,6 +215,57 @@ async function importStl(file) {
     state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
     fitView();
+  });
+}
+
+// The objects of a 3MF file become objects with the names and colors it gives them, in their places
+// beside one another, in a clear spot on the bed. Each is a mesh, as one from an STL is, and those
+// the file puts together as one object are a group. The file is read in the kernel's worker, as a
+// large one takes seconds, and before its meshes are sent to be made solid the user is asked
+// whether any are to be simplified (see meshShares).
+async function importThreeMf(file) {
+  let found = null;
+  await run(async () => {
+    endLive();
+    setFailText(MESSAGES.BAD_3MF);
+    found = await kernel.call('readThreeMf', { data: await file.arrayBuffer() });
+  });
+  if (!found) return undefined;
+  const counts = found.map(({ indices }) => indices.length / 3);
+  const shares = meshShares(counts);
+  const simplify = counts.some((count, i) => count > shares[i]);
+  if (simplify && !(await askSimplify('3MF', counts.reduce((sum, count) => sum + count, 0), found.length))) return undefined;
+  return run(async () => {
+    endLive();
+    setTool('select', false);
+    setFailText('That 3MF could not be made solid. Repair it in your slicer or a mesh editor first.');
+    let meshes;
+    try {
+      meshes = await kernel.call('importMeshes', { meshes: found.map(({ positions, indices }) => ({ positions, indices })), simplify });
+    } catch (error) {
+      if (error.message === 'STL_TOO_BIG') return toast(MESSAGES.BIG_3MF);
+      const [, open] = /^OPEN_MESH (\d+)$/.exec(error.message) || [];
+      if (open === undefined) throw error;
+      const { name } = found[open];
+      return toast(`${name && found.length > 1 ? `“${name}” in that 3MF` : 'That 3MF'} is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.`);
+    }
+    meshes.forEach(keep);
+    const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
+    const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
+    const groups = new Map(); // a set of two or more -> its group's number
+    let group = Math.max(0, ...state.doc.bodies.map((b) => b.group || 0));
+    for (const [i, { set }] of found.entries()) if (found[i + 1]?.set === set && !groups.has(set)) groups.set(set, ++group);
+    countNames(found);
+    const made = [];
+    for (const [i, mesh] of meshes.entries()) {
+      const { name, color, set } = found[i];
+      const { key } = x || y ? await placed(mesh.key, translation(x, y, 0)) : mesh;
+      made.push({ id: newId(), name: name || nextName('Mesh'), color: color || nextColor(), key, prim: null, ...(groups.has(set) ? { group: groups.get(set) } : {}), mesh: true });
+    }
+    state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
+    fitView();
+    return undefined;
   });
 }
 
