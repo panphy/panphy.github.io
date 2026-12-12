@@ -1,23 +1,23 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261211zf';
-import * as O from './objects.js?v=20261211zf';
+import './app-kernel.js?v=20261211zg';
+import * as O from './objects.js?v=20261211zg';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261211zf';
-import { updateHandles } from './app-knobs.js?v=20261211zf';
-import { renderDims } from './app-values.js?v=20261211zf';
-import { endLive } from './app-live.js?v=20261211zf';
-import { checkFlatFaces } from './app-hollow.js?v=20261211zf';
-import { unsupported } from './app-import.js?v=20261211zf';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211zf';
-import { showUprightBoard } from './app-draw.js?v=20261211zf';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261211zf';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211zf';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211zf';
-import { updateChrome } from './app-chrome.js?v=20261211zf';
-import { scheduleSave } from './app-files.js?v=20261211zf';
+} from './app-state.js?v=20261211zg';
+import { updateHandles } from './app-knobs.js?v=20261211zg';
+import { renderDims } from './app-values.js?v=20261211zg';
+import { endLive } from './app-live.js?v=20261211zg';
+import { checkFlatFaces } from './app-hollow.js?v=20261211zg';
+import { unsupported } from './app-import.js?v=20261211zg';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261211zg';
+import { showUprightBoard } from './app-draw.js?v=20261211zg';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261211zg';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261211zg';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261211zg';
+import { updateChrome } from './app-chrome.js?v=20261211zg';
+import { scheduleSave } from './app-files.js?v=20261211zg';
 
 // ---------- Document and history ----------
 
