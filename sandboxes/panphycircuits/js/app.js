@@ -17,6 +17,8 @@
   const DISPLAY_KEY = 'panphy-circuits-display-v1';
   // Set once someone ticks Don't show again on the Clear dialog.
   const CLEAR_WARNING_KEY = 'panphy-circuits-clear-warning-hidden';
+  // Set once someone ticks Don't show again on the start card.
+  const START_CARD_KEY = 'panphy-circuits-start-card-hidden';
   const DISPLAY_KEYS = ['showLabels', 'showValues', 'currentFlow', 'wireColorsInDiagram', 'logicStyle'];
   const displayPreferences = {};
   try {
@@ -47,6 +49,7 @@
     paused: false, // User intent, independent of whether the circuit needs time.
     emptyDismissed: false
   };
+  try { app.emptyDismissed = localStorage.getItem(START_CARD_KEY) === '1'; } catch (e) { /* storage unavailable */ }
   PPC.app = app;
 
   // ---------- History ----------
@@ -903,6 +906,14 @@
       ui.updateStatus();
       $('workspace').focus();
       ui.toast('Clean canvas. Drag a component from the library to start building.');
+    });
+    // Saved as soon as it is ticked, because the card also closes when a part is added.
+    const emptySkip = $('empty-skip');
+    if (emptySkip) emptySkip.addEventListener('change', () => {
+      try {
+        if (emptySkip.checked) localStorage.setItem(START_CARD_KEY, '1');
+        else localStorage.removeItem(START_CARD_KEY);
+      } catch (e) { /* Shown again next time if storage is blocked. */ }
     });
     $('btn-tidy').addEventListener('click', () => app.tidy());
     $('btn-clear').addEventListener('click', () => app.newCircuit());

@@ -431,6 +431,14 @@
     $('btn-examples').addEventListener('click', () => openDialog($('dlg-examples')));
     $('empty-examples').addEventListener('click', () => openDialog($('dlg-examples')));
     $('empty-clean').addEventListener('click', () => { app.emptyDismissed = true; ui.syncToolbar(); app.canvas.focus(); });
+    // Saved as soon as it is ticked, because the card also closes when a part is added.
+    const emptySkip = $('empty-skip');
+    if (emptySkip) emptySkip.addEventListener('change', () => {
+      try {
+        if (emptySkip.checked) localStorage.setItem('panphy-mech-start-card-hidden', '1');
+        else localStorage.removeItem('panphy-mech-start-card-hidden');
+      } catch (e) { /* Shown again next time if storage is blocked. */ }
+    });
 
     // With `skipKey`, the dialog offers Don't show again, remembered in this
     // browser under that key; once ticked, the action goes ahead unasked.

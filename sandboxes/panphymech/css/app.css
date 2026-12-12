@@ -205,6 +205,7 @@ button, input, select { font: inherit; color: inherit; }
 .empty-state ol { margin: 0 0 12px; padding-left: 1.2rem; display: grid; gap: 6px; color: var(--ink-2); font-size: 0.92rem; line-height: 1.4; }
 .empty-state p { margin: 0 0 16px; color: var(--ink-2); font-size: 0.9rem; line-height: 1.45; }
 .empty-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.empty-skip { margin: 10px 0 -10px; color: var(--ink-2); }
 
 /* ---------- Graph ---------- */
 

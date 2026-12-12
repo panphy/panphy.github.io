@@ -823,6 +823,9 @@
       $('btn-mirror').disabled = !app.canMirrorSelection();
       ['btn-tidy', 'btn-clear'].forEach((id) => { $(id).disabled = app.doc.components.length === 0; });
       $('zoom-readout').textContent = 'Zoom: ' + Math.round(app.cameras[app.doc.view].z * 100) + ' %';
+      // With Don't show again ticked, the card stays away once a part is added, even if that is undone.
+      const emptySkip = $('empty-skip');
+      if (app.doc.components.length && emptySkip && emptySkip.checked) app.emptyDismissed = true;
       $('empty-state').hidden = app.doc.components.length > 0 || app.emptyDismissed;
       const probs = app.problems();
       const btn = $('btn-problems');
