@@ -256,3 +256,36 @@ test('a front–back mirror on the Revolve board preserves curved sides', () => 
   const profile = { kind: 'poly', pts: [[2, 0], [5, 3], [2, 3]], bulges: [1, 0, 0] };
   assert.deepEqual(mirroredProfile(profile, 1, 1, [0, 0]), profile);
 });
+
+test('one selected drawing is lofted from the drawing it overlaps most, the smaller on a tie', async () => {
+  const { drawingUnder, overlapShare, GROUND } = await import('../js/geom.js');
+  const on = (id, profile, plane = GROUND) => ({ id, plane, profile });
+  const top = on('top', circle(0, 0, 5));
+  const big = on('big', rect(0, 0, 40, 40));
+  const mid = on('mid', rect(0, 0, 20, 20));
+  const side = on('side', rect(9, 0, 10, 10)); // covers a sliver of the circle's right edge
+  const away = on('away', rect(100, 0, 10, 10));
+  // A board of its own, slid along the bed: the same flat surface, read from another origin.
+  const slid = on('slid', rect(10, 0, 20, 20), { ...GROUND, o: [-30, 0, 0] });
+  const lifted = on('lifted', rect(0, 0, 40, 40), { ...GROUND, o: [0, 0, 5] });
+  close(overlapShare(top, big), Math.PI / 4, 0.02); // the circle fills pi/4 of its box
+  assert.equal(overlapShare(top, away), 0);
+  assert.equal(overlapShare(top, lifted), null);
+  assert.ok(overlapShare(top, side) > 0 && overlapShare(top, side) < overlapShare(top, big));
+  assert.equal(drawingUnder(top, [big, mid, side, away]).id, 'mid');
+  assert.equal(drawingUnder(top, [big, side]).id, 'big');
+  assert.equal(drawingUnder(top, [side, away]).id, 'side');
+  assert.equal(drawingUnder(top, [away, lifted]), null);
+  // The selected outer drawing overlaps the inner one, which becomes its bottom.
+  assert.equal(drawingUnder(big, [top, away]).id, 'top');
+  // Slid planes are compared in one frame: this square sits at x = -30..-10, the circle at -5..5.
+  assert.equal(overlapShare(top, slid), 0);
+  assert.equal(drawingUnder(on('near', circle(-12, 0, 5)), [slid]).id, 'slid');
+});
+
+test('a drawing in the hole of another does not overlap it', async () => {
+  const { overlapShare, GROUND } = await import('../js/geom.js');
+  const ring = { id: 'ring', plane: GROUND, profile: { kind: 'circle', cx: 0, cy: 0, r: 20 }, shown: [{ outer: outline2d(circle(0, 0, 20)), holes: [outline2d(circle(0, 0, 10))] }] };
+  assert.equal(overlapShare({ id: 'dot', plane: GROUND, profile: circle(0, 0, 4) }, ring), 0);
+  assert.ok(overlapShare({ id: 'edge', plane: GROUND, profile: circle(12, 0, 4) }, ring) > 0);
+});

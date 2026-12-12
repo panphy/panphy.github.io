@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261211zg';
+import * as U from './units.js?v=20261212a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -561,6 +561,60 @@ export function pointInside([x, y], pts) {
     if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+// The areas of a drawing to test points against: its parts, or its outline where it has none.
+function areasOf(sketch) {
+  const parts = partsOf(sketch);
+  return parts.length ? parts : [{ outer: outline2d(sketch.profile), holes: [] }];
+}
+
+// Whether a point, in a drawing's own plane, is inside one of its areas and not in a hole of it.
+function insideAreas([x, y], areas) {
+  return areas.some(({ outer, holes }) => pointInside([x, y], outer) && !holes.some((hole) => pointInside([x, y], hole)));
+}
+
+// How much of drawing `top` drawing `k` covers, as a share of the box round top (0 to 1), or null
+// when k is not on top's flat surface. Points on a grid over top's box are tested in both; a
+// touch too small for the grid still counts, a little, where a corner of one is inside the other.
+export function overlapShare(top, k, n = 48) {
+  const shift = planeShift(k.plane, top.plane); // top's origin in k's plane
+  if (!shift) return null;
+  const mine = areasOf(top);
+  const theirs = areasOf(k);
+  const rim = mine.flatMap((part) => part.outer);
+  const box = box2d(rim);
+  const far = box2d(theirs.flatMap((part) => part.outer));
+  // Boxes that do not meet: no overlap, without testing points.
+  if (box[0] + shift[0] > far[2] + 1e-6 || box[2] + shift[0] < far[0] - 1e-6 || box[1] + shift[1] > far[3] + 1e-6 || box[3] + shift[1] < far[1] - 1e-6) return 0;
+  const w = box[2] - box[0];
+  const ht = box[3] - box[1];
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const p = [box[0] + ((i + 0.5) / n) * w, box[1] + ((j + 0.5) / n) * ht];
+      if (insideAreas(p, mine) && insideAreas([p[0] + shift[0], p[1] + shift[1]], theirs)) hits++;
+    }
+  }
+  if (hits) return hits / (n * n);
+  const back = [-shift[0], -shift[1]];
+  const touch = rim.some(([x, y]) => insideAreas([x + shift[0], y + shift[1]], theirs))
+    || theirs.flatMap((part) => part.outer).some(([x, y]) => insideAreas([x + back[0], y + back[1]], mine));
+  return touch ? 1e-6 : 0;
+}
+
+// Which of the drawings `others` drawing `top` is lofted up from when it is the only one
+// selected: the one it overlaps most, on its own flat surface; of two that overlap it as much,
+// the smaller (the one nearer under it). Null when none overlaps it.
+export function drawingUnder(top, others) {
+  let best = null;
+  for (const k of others) {
+    const share = overlapShare(top, k);
+    if (!share) continue;
+    const size = areasOf(k).reduce((sum, { outer }) => sum + Math.abs(polygonArea(outer)), 0);
+    if (!best || share > best.share + 1e-9 || (Math.abs(share - best.share) <= 1e-9 && size < best.size)) best = { k, share, size };
+  }
+  return best ? best.k : null;
 }
 
 function segmentsCross(a, b, c, d) {

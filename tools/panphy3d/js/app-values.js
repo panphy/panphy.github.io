@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261211zg';
-import * as G from './geom.js?v=20261211zg';
-import * as U from './units.js?v=20261211zg';
-import { createNumpad } from './numpad.js?v=20261211zg';
+import './app-knobs.js?v=20261212a';
+import * as G from './geom.js?v=20261212a';
+import * as U from './units.js?v=20261212a';
+import { createNumpad } from './numpad.js?v=20261212a';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261211zg';
-import { run, setFailText } from './app-kernel.js?v=20261211zg';
-import { setDoc } from './app-document.js?v=20261211zg';
-import { activeSketch } from './app-knobs.js?v=20261211zg';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261211zg';
-import { endLive, setLive } from './app-live.js?v=20261211zg';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261211zg';
-import { hollowCheck } from './app-hollow.js?v=20261211zg';
-import { cutGuide, fontReady } from './app-panels.js?v=20261211zg';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261211zg';
+} from './app-state.js?v=20261212a';
+import { run, setFailText } from './app-kernel.js?v=20261212a';
+import { setDoc } from './app-document.js?v=20261212a';
+import { activeSketch } from './app-knobs.js?v=20261212a';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261212a';
+import { endLive, setLive } from './app-live.js?v=20261212a';
+import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261212a';
+import { hollowCheck } from './app-hollow.js?v=20261212a';
+import { cutGuide, fontReady } from './app-panels.js?v=20261212a';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261212a';
 
 // ---------- Values on the canvas ----------
 

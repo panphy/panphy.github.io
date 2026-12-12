@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261211zg';
-import { AXIS_COLORS } from './handles.js?v=20261211zg';
-import * as G from './geom.js?v=20261211zg';
-import { fontStore } from './files.js?v=20261211zg';
-import * as U from './units.js?v=20261211zg';
-import { icon, alignArt, picArt } from './icons.js?v=20261211zg';
+import './app-ruler.js?v=20261212a';
+import { AXIS_COLORS } from './handles.js?v=20261212a';
+import * as G from './geom.js?v=20261212a';
+import { fontStore } from './files.js?v=20261212a';
+import * as U from './units.js?v=20261212a';
+import { icon, alignArt, picArt } from './icons.js?v=20261212a';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
-  faceLoft, kernel, loftPair, meshOf, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
+  faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261211zg';
-import { op, run, slowNotice } from './app-kernel.js?v=20261211zg';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261211zg';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261211zg';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261211zg';
-import { endLive } from './app-live.js?v=20261211zg';
+} from './app-state.js?v=20261212a';
+import { op, run, slowNotice } from './app-kernel.js?v=20261212a';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261212a';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212a';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261212a';
+import { endLive } from './app-live.js?v=20261212a';
 import {
   alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftTwist, mirrorSelection, setLoftHeight, setLoftTwist, setPrim, touchBodies,
   transformEach
-} from './app-commands.js?v=20261211zg';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261211zg';
+} from './app-commands.js?v=20261212a';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261212a';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBed, setHollowWall
-} from './app-import.js?v=20261211zg';
-import { setTool } from './app-tools.js?v=20261211zg';
-import { planeRaw, planeUV } from './app-draw.js?v=20261211zg';
-import { cursor } from './app-gestures.js?v=20261211zg';
+} from './app-import.js?v=20261212a';
+import { setTool } from './app-tools.js?v=20261212a';
+import { planeRaw, planeUV } from './app-draw.js?v=20261212a';
+import { cursor } from './app-gestures.js?v=20261212a';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented
-} from './app-inspector.js?v=20261211zg';
-import { updateChrome } from './app-chrome.js?v=20261211zg';
-import { scheduleSave } from './app-files.js?v=20261211zg';
-import { closeMenus } from './app-wiring.js?v=20261211zg';
+} from './app-inspector.js?v=20261212a';
+import { updateChrome } from './app-chrome.js?v=20261212a';
+import { scheduleSave } from './app-files.js?v=20261212a';
+import { closeMenus } from './app-wiring.js?v=20261212a';
 
 // ---------- Inspector ----------
 
@@ -367,12 +367,13 @@ function foldedTools() {
 export function drawLoftPanel(root = $('menu-loft')) {
   const draw = () => {
     const { children, sync } = panel(() => {
-      const pair = loftPair();
+      const pair = loftPair() || stackedPair();
       const top = pair ? null : faceLoft();
       const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the bottom and the top', title: 'Swap the bottom and the top', html: icon('swap') });
       swap.addEventListener('click', () => {
         endLive();
-        state.sel = { type: 'sketches', ids: [...state.sel.ids].reverse() };
+        // Both drawings are selected the other way round: a one-tap loft's bottom becomes the top.
+        state.sel = { type: 'sketches', ids: [pair.b.id, pair.a.id] };
         refresh();
         draw();
       });
