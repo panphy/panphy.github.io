@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, duplicate, align (by their boxes, or face to face) and repeat objects (mirror and duplicate drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes (PanPhy3D's thread or ISO metric)
-and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL and SVG, trace a picture, then
+and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL, 3MF and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -181,7 +181,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live pull's, rounding's or drawing pull's kernel steps (tested alone in `tests/live.test.mjs`) |
-| `js/mesh-simplify.js` | Reads an STL as a mesh, mends its collapsed triangles and hairline gaps, and takes triangles out of one that has too many (tested alone in `tests/mesh-simplify.test.mjs`) |
+| `js/mesh-simplify.js` | Reads an STL as a mesh, mends its collapsed triangles and hairline gaps, takes triangles out of one that has too many, and takes one apart into its closed surfaces (tested alone in `tests/mesh-simplify.test.mjs`) |
 | `js/view.js` | Three.js scene, camera, picking |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
 | `js/numpad.js` | The number pad |
@@ -191,7 +191,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/geom.js` | Drawing planes, outlines, reading a display mesh (tested alone in `tests/drawing.test.mjs` and `tests/stroke.test.mjs`) |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis (coils, threaded rods, revolves), without the kernel |
-| `js/files.js` | STL, 3MF, download, autosave, added fonts |
+| `js/files.js` | Writes STL and 3MF, reads 3MF (`readThreeMf`), download, autosave, added fonts (the files are tested alone in `tests/files.test.mjs`) |
 | `js/beds.js` | The printers in Settings, with each one's bed and height limit, and custom beds, which have no height limit; what keeps an object from printing on a bed, and the words for it (tested alone in `tests/beds.test.mjs`) |
 | `js/history-store.js` | Which undo steps are kept with the autosave, and how they come back (tested alone in `tests/history-store.test.mjs`) |
 | `js/sweep-path.js` | Sweep: the Inspector's cards for it and what it asks of the kernel (tested alone in `tests/sweep-path.test.mjs`) |
@@ -440,6 +440,19 @@ Entry point: `tools/panphy3d.html`.
   a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
   offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
   creases (`visibleEdgeLines`), not the edge round every triangle.
+- A 3MF comes in through `importThreeMf` in `js/app-import.js`. The worker reads it first (`readThreeMf` in `js/files.js`,
+  by hand, since a worker has no `DOMParser` and a model's text can be longer than a string may be), so the question about
+  simplifying can be asked before anything is made solid (`importMeshes`). The reader follows the build's items through
+  components and other model parts, each with its own unit. Pieces put together as one object come in as a group, not one
+  solid, so each keeps its name and color. Bambu Studio, OrcaSlicer and PrusaSlicer keep names in their settings files,
+  with which pieces are modifiers, support blockers or holes to take away (left out), and PrusaSlicer, which puts a whole
+  object in one mesh, which triangles are whose. A project's filament colors are not read. The sizes a
+  file states may be false, so what it unpacks to is counted as it comes (`UNPACKED_LIMIT`), and so are its triangles,
+  objects and nested components.
+  A mesh is first taken apart into its closed surfaces (`surfacesOf`). One facing inward is a cavity of the solid round it, where
+  an STL would give two solids; the rest stay one object, merged where they overlap, as a slicer reads them. Each object
+  may have `STL_LIMIT` triangles, since each is worked on by itself, and the file `FILE_LIMIT` (30,000), shared so that
+  small objects keep all of theirs (`meshShares`): each 10,000 take 2 s, 40 MB of the engine's memory and 10 MB of BREP.
 - A picture is traced on the main thread (`js/trace.js`), from its pixels made at most `TRACE_SIDE` (360) along the longer
   side: the border between inside and outside is followed along the pixels' edges, eased (`eased`: a corner between two
   runs of three pixels or more is the picture's own and stays exact; any other is a step, and the middles of the runs
@@ -468,8 +481,8 @@ Entry point: `tools/panphy3d.html`.
   stopped there alone. Added fonts are given to the new kernel again. Where the text of what is shown is missing, the
   model comes back from the autosave.
 - The file inputs for Open file and Import list the kinds they accept, which gives a desktop picker its filter. The Files
-  picker of an iPad or a phone grays out every file of a kind it has no name for, which is every STEP, STL and `.pp3d`
-  file, so on a touch device the list is taken off (`openPickers`) and `importFile` says so when a file is not one it takes.
+  picker of an iPad or a phone grays out every file of a kind it has no name for, which is every STEP, STL, 3MF and
+  `.pp3d` file, so on a touch device the list is taken off (`openPickers`) and `importFile` says so when a file is not one it takes.
 - The engine's 6 MB file is most of a first open, so `panphy3d.html` fetches it itself as soon as the page is read, while
   the app's modules load, compiles it as it comes (`WebAssembly.compileStreaming`) and counts what has come for the
   loader's progress bar. `js/kernel.js` gives the compiled module to its first worker, which waits for it

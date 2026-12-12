@@ -7,7 +7,8 @@
    metric). A collapse is refused where it would fold the surface over, or join parts that only
    touch, so a closed surface stays closed.
 
-   It also finds what is wrong with a mesh: triangles collapsed to a line, and edges left open.
+   It also finds what is wrong with a mesh (triangles collapsed to a line, and edges left open), and
+   takes one apart into its closed surfaces.
 
    No DOM and no kernel: it runs in the kernel's worker, and alone in Node for its tests. */
 
@@ -183,6 +184,65 @@ function patchOf(gap, p) {
     const k = reach[i * n + j];
     out.push(gap[i], gap[k], gap[j]);
     runs.push([i, k], [k, j]);
+  }
+  return out;
+}
+
+// Six times the volume a closed mesh encloses, below zero where its triangles face inward.
+const sixVolumes = ({ positions: p, indices }) => {
+  let sum = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+    sum += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  return sum;
+};
+
+// Whether a closed mesh holds a point: its triangles then go all the way round it.
+function holds({ positions: p, indices }, at) {
+  let round = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => p[indices[i + k] * 3 + j] - at[j]));
+    const [la, lb, lc] = [Math.hypot(...a), Math.hypot(...b), Math.hypot(...c)];
+    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const six = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    round += 2 * Math.atan2(six, la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb);
+  }
+  return Math.abs(round) > 2 * Math.PI;
+}
+
+// The closed surfaces a mesh is made of, each with the cavities inside it: [{ outer, cavities }].
+// A surface whose triangles face the other way from the largest one's is a cavity.
+export function surfacesOf(mesh) {
+  const { positions: p, indices } = mesh;
+  const stands = Uint32Array.from({ length: p.length / 3 }, (_, i) => i); // a point -> one it is joined to
+  const standing = (a) => {
+    while (stands[a] !== a) a = stands[a] = stands[stands[a]];
+    return a;
+  };
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = standing(indices[i]);
+    stands[standing(indices[i + 1])] = a;
+    stands[standing(indices[i + 2])] = a;
+  }
+  const found = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const at = standing(indices[i]);
+    if (!found.has(at)) found.set(at, []);
+    found.get(at).push(indices[i], indices[i + 1], indices[i + 2]);
+  }
+  const all = [...found.values()].map((part) => {
+    const one = { positions: p, indices: part };
+    return { one, six: sixVolumes(one) };
+  }).sort((a, b) => Math.abs(b.six) - Math.abs(a.six));
+  const way = Math.sign(all[0]?.six) || 1;
+  const out = [];
+  for (const { one, six } of all) {
+    // The smallest surface round a cavity is the one it is in: they come largest first.
+    const at = [0, 1, 2].map((k) => p[one.indices[0] * 3 + k]);
+    const round = six * way < 0 ? out.findLast(({ outer }) => holds(outer, at)) : null;
+    if (round) round.cavities.push(one);
+    else out.push({ outer: one, cavities: [] });
   }
   return out;
 }

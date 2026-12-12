@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212p';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212p';
-import * as G from './geom.js?v=20261212p';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212p';
-import * as O from './objects.js?v=20261212p';
-import * as U from './units.js?v=20261212p';
-import { cleanBed } from './beds.js?v=20261212p';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212p';
-import { cleanSweep } from './sweep-path.js?v=20261212p';
+import './app-chrome.js?v=20261212q';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212q';
+import * as G from './geom.js?v=20261212q';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212q';
+import * as O from './objects.js?v=20261212q';
+import * as U from './units.js?v=20261212q';
+import { cleanBed } from './beds.js?v=20261212q';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212q';
+import { cleanSweep } from './sweep-path.js?v=20261212q';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
-  emptyDoc, kernel, nameCount, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212p';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212p';
-import { refresh, setDoc } from './app-document.js?v=20261212p';
-import { withShown } from './app-values.js?v=20261212p';
-import { endLive } from './app-live.js?v=20261212p';
-import { setTool } from './app-tools.js?v=20261212p';
-import { clearRulers } from './app-ruler.js?v=20261212p';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212p';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212p';
-import { closeMenus } from './app-wiring.js?v=20261212p';
+  countNames, emptyDoc, kernel, newId, setColorCount, state, stored, toast, view
+} from './app-state.js?v=20261212q';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212q';
+import { refresh, setDoc } from './app-document.js?v=20261212q';
+import { withShown } from './app-values.js?v=20261212q';
+import { endLive } from './app-live.js?v=20261212q';
+import { setTool } from './app-tools.js?v=20261212q';
+import { clearRulers } from './app-ruler.js?v=20261212q';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212q';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212q';
+import { closeMenus } from './app-wiring.js?v=20261212q';
 
 // ---------- Files ----------
 
@@ -235,10 +235,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
       sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));
     } catch { /* left out */ }
   }
-  for (const b of bodies) {
-    const [, base, n] = b.name.match(/^(.*) (\d+)$/) || [];
-    if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
-  }
+  countNames(bodies);
   setColorCount(Math.max(colorCount, bodies.length));
   state.snap = U.snapNow(model.snap); // as one of the steps of the unit in use
   state.nozzle = model.nozzle;

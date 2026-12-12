@@ -1,5 +1,5 @@
-/* PanPhy3D files: printable exports (binary STL and 3MF), downloads, and the autosave in the
-   browser's IndexedDB. A part is { positions: Float32Array, indices: Uint32Array } in millimeters. */
+/* PanPhy3D files: printable exports (binary STL and 3MF), reading a 3MF, downloads, and the
+   autosave in the browser's IndexedDB. A part is { positions: Float32Array, indices: Uint32Array } in millimeters. */
 
 // ---------- STL ----------
 
@@ -195,6 +195,345 @@ async function zip(files) {
   end.setUint32(12, centralSize, true);
   end.setUint32(16, offset, true);
   return new Blob([...chunks, ...central, new Uint8Array(end.buffer)]);
+}
+
+// ---------- Reading a 3MF ----------
+
+// What a file may unpack to and hold, so that one that is huge, or made to be, is refused
+// (BIG_3MF) and not read until the memory runs out.
+const UNPACKED_LIMIT = 400 * 1024 * 1024; // bytes
+const TRIANGLE_LIMIT = 5e5; // a little more than the largest STL the app takes
+const OBJECT_LIMIT = 200;
+const ENTRY_LIMIT = 10000;
+const TAG_LIMIT = 1 << 20; // characters in one tag or comment
+
+const MILLIMETERS = { micron: 1e-3, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+const badFile = () => new Error('BAD_3MF');
+
+// The files of a zip, from the list at its end: name -> where its bytes are. The names are in
+// lower case with no slash before them, as a 3MF's parts are found whatever case they are in.
+// ZIP64 (longer numbers, beside the old ones) is read too: slicers write it for small files.
+function zipEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const [u16, u32, u64] = [(at) => view.getUint16(at, true), (at) => view.getUint32(at, true), (at) => Number(view.getBigUint64(at, true))];
+  let end = bytes.length - 22;
+  const first = Math.max(0, end - 0xFFFF); // a comment can follow the list's end
+  while (end >= first && u32(end) !== 0x06054B50) end--;
+  if (end < first) throw badFile();
+  let count = u16(end + 10);
+  let at = u32(end + 16);
+  if (end >= 20 && u32(end - 20) === 0x07064B50) {
+    const far = u64(end - 12);
+    if (u32(far) !== 0x06064B50) throw badFile();
+    count = u64(far + 32);
+    at = u64(far + 48);
+  }
+  if (count > ENTRY_LIMIT) throw badFile();
+  const files = new Map();
+  for (let i = 0; i < count; i++) {
+    if (u32(at) !== 0x02014B50) throw badFile();
+    const entry = { locked: Boolean(u16(at + 8) & 1), method: u16(at + 10), crc: u32(at + 16), packed: u32(at + 20), at: u32(at + 42) };
+    const size = u32(at + 24);
+    const extra = at + 46 + u16(at + 28);
+    const extraEnd = extra + u16(at + 30);
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, extra)).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+    for (let k = extra; k + 4 <= extraEnd; k += 4 + u16(k + 2)) {
+      if (u16(k) !== 1) continue;
+      let from = k + 4; // only the numbers too long for their old places are here, in this order
+      if (size === 0xFFFFFFFF) from += 8;
+      if (entry.packed === 0xFFFFFFFF) { entry.packed = u64(from); from += 8; }
+      if (entry.at === 0xFFFFFFFF) entry.at = u64(from);
+      break;
+    }
+    if (!files.has(name)) files.set(name, entry);
+    at = extraEnd + u16(at + 32);
+  }
+  return files;
+}
+
+// Unpacks one file of a zip, a piece at a time, to each(bytes). room.left is what may still be
+// unpacked: it counts what comes out, as what the zip says of a file's size may not be so.
+async function unpack(bytes, { locked, method, crc, packed, at }, room, each) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (locked || (method !== 0 && method !== 8) || view.getUint32(at, true) !== 0x04034B50) throw badFile();
+  const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
+  if (start + packed > bytes.length) throw badFile();
+  let stream = new Blob([bytes.subarray(start, start + packed)]).stream();
+  if (method === 8) stream = stream.pipeThrough(new DecompressionStream('deflate-raw'));
+  const reader = stream.getReader();
+  let sum = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    room.left -= value.length;
+    if (room.left < 0) {
+      reader.cancel().catch(() => {});
+      throw new Error('BIG_3MF');
+    }
+    sum = crc32(value, sum);
+    each(value);
+  }
+  if (sum !== crc) throw badFile();
+}
+
+const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+const plainText = (text) => (text.includes('&') ? text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (whole, hex, dec, name) => {
+  if (name) return ENTITIES[name] ?? whole;
+  const code = hex ? parseInt(hex, 16) : Number(dec);
+  return code <= 0x10FFFF ? String.fromCodePoint(code) : whole;
+}) : text);
+
+// Reads XML that comes in pieces, and calls open(name, attributes) and close(name) for its tags:
+// a worker has no DOMParser, and a model's text can be longer than one string may be. Names come
+// without their prefix, which each program chooses for itself; what is between tags is let go.
+function tagReader(open, close) {
+  let rest = '';
+  // Where the tag that begins at `from` ends, past any > inside its quotes, or -1.
+  const endOf = (from) => {
+    for (const [mark, finish] of [['<!--', '-->'], ['<![CDATA[', ']]>'], ['<?', '?>']]) {
+      if (!rest.startsWith(mark, from)) continue;
+      const end = rest.indexOf(finish, from + mark.length);
+      return end < 0 ? -1 : end + finish.length - 1;
+    }
+    for (let i = from + 1; i < rest.length; i++) {
+      const code = rest.charCodeAt(i);
+      if (code === 62) return i; // >
+      if (code !== 34 && code !== 39) continue; // a quote
+      i = rest.indexOf(rest[i], i + 1);
+      if (i < 0) return -1;
+    }
+    return -1;
+  };
+  return {
+    push(text) {
+      rest += text;
+      let at = rest.indexOf('<');
+      while (at >= 0) {
+        const end = endOf(at);
+        if (end < 0) break;
+        const sort = rest[at + 1];
+        if (sort === '/') close(rest.slice(at + 2, end).trim().replace(/^.*:/, ''));
+        else if (sort !== '!' && sort !== '?') {
+          const whole = rest[end - 1] === '/';
+          const tag = rest.slice(at + 1, whole ? end - 1 : end);
+          const space = tag.search(/\s/);
+          const name = (space < 0 ? tag : tag.slice(0, space)).replace(/^.*:/, '');
+          const attrs = {};
+          if (space >= 0) for (const [, key, a, b] of tag.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[key] = plainText(a ?? b);
+          open(name, attrs);
+          if (whole) close(name);
+        }
+        at = rest.indexOf('<', end + 1);
+      }
+      rest = at < 0 ? '' : rest.slice(at);
+      if (rest.length > TAG_LIMIT) throw badFile();
+    },
+    end() { if (rest) throw badFile(); }
+  };
+}
+
+// The 12 numbers of a 3MF transform, with its move in millimeters: a point is a row, times it.
+function matrixOf(text, unit) {
+  if (text === undefined) return IDENTITY;
+  const m = text.trim().split(/\s+/).map(Number);
+  if (m.length !== 12 || !m.every(Number.isFinite)) throw badFile();
+  return m.map((value, i) => (i < 9 ? value : value * unit));
+}
+// One transform, then another.
+const then = (a, b) => Array.from({ length: 12 }, (_, i) => {
+  const [row, k] = [Math.floor(i / 3) * 3, i % 3];
+  return a[row] * b[k] + a[row + 1] * b[k + 3] + a[row + 2] * b[k + 6] + (row === 9 ? b[k + 9] : 0);
+});
+
+const partName = (path) => {
+  let name = String(path);
+  try { name = decodeURIComponent(name); } catch { /* as it is written */ }
+  return name.replace(/^(\.?\/)+/, '').toLowerCase();
+};
+// p:path, the part another object is in (the production extension), whatever its prefix is.
+const pathIn = (attrs) => {
+  const key = Object.keys(attrs).find((name) => /(^|:)path$/.test(name));
+  return key && partName(attrs[key]);
+};
+
+// Reads one model part: { unit, objects, colors, items }. count.triangles is how many have been
+// read from the file so far.
+function modelReader(count) {
+  const model = { unit: 0, objects: new Map(), colors: new Map(), items: [] };
+  let object = null;
+  let colors = null;
+  let build = false;
+  const open = (name, a) => {
+    if (object) {
+      if (name === 'vertex') object.points.push(Number(a.x), Number(a.y), Number(a.z));
+      else if (name === 'triangle') {
+        if (++count.triangles > TRIANGLE_LIMIT) throw new Error('BIG_3MF');
+        object.corners.push(Number(a.v1), Number(a.v2), Number(a.v3));
+        // What colors the triangle: its own, or else the object's.
+        const paint = `${a.pid ?? object.pid}/${a.p1 ?? object.pindex}`;
+        object.paints.set(paint, (object.paints.get(paint) || 0) + 1);
+      } else if (name === 'component') object.components.push({ id: a.objectid, path: pathIn(a), matrix: matrixOf(a.transform, model.unit) });
+    } else if (name === 'object') {
+      object = { id: a.id, type: a.type || 'model', name: a.name || '', pid: a.pid, pindex: a.pindex ?? '0', points: [], corners: [], components: [], paints: new Map() };
+      if (!model.objects.has(a.id)) model.objects.set(a.id, object);
+    } else if (name === 'model') {
+      model.unit = MILLIMETERS[a.unit || 'millimeter'];
+      if (!model.unit) throw badFile();
+    } else if (name === 'colorgroup' || name === 'basematerials') model.colors.set(a.id, (colors = []));
+    else if (colors && (name === 'color' || name === 'base')) {
+      const [, color] = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec((a.color || a.displaycolor || '').trim()) || [];
+      colors.push(color ? `#${color.toUpperCase()}` : null);
+    } else if (name === 'build') build = true;
+    else if (build && name === 'item') model.items.push({ id: a.objectid, path: pathIn(a), matrix: matrixOf(a.transform, model.unit) });
+  };
+  const close = (name) => {
+    if (name === 'object') object = null;
+    else if (name === 'colorgroup' || name === 'basematerials') colors = null;
+    else if (name === 'build') build = false;
+  };
+  return { model, open, close };
+}
+
+// The color most of an object's triangles have, or null where the file gives none.
+function colorIn(model, object) {
+  const [paint = ''] = [...object.paints].reduce((best, one) => (one[1] > best[1] ? one : best), ['', 0]);
+  const [pid, index] = paint.split('/');
+  return (model.colors.get(pid) || [])[Number(index)] || null;
+}
+
+// An object's mesh where it is placed, in millimeters: corners that share a place (as an STL
+// holds places, in single precision) made one point, and turned the other way round by a mirror.
+function meshAt(points, corners, unit, m) {
+  const places = new Map();
+  const positions = [];
+  if (!corners.every((corner) => Number.isInteger(corner) && corner >= 0 && corner < points.length / 3)) throw badFile();
+  const remap = new Uint32Array(points.length / 3);
+  for (const i of new Set(corners)) {
+    const [x, y, z] = [points[i * 3] * unit, points[i * 3 + 1] * unit, points[i * 3 + 2] * unit];
+    const at = [0, 1, 2].map((k) => Math.fround(x * m[k] + y * m[k + 3] + z * m[k + 6] + m[k + 9]));
+    if (!at.every(Number.isFinite)) throw badFile();
+    const name = at.join();
+    let id = places.get(name);
+    if (id === undefined) {
+      places.set(name, (id = places.size));
+      positions.push(...at);
+    }
+    remap[i] = id;
+  }
+  const turned = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]) < 0;
+  const indices = new Uint32Array(corners.length);
+  for (let i = 0; i < corners.length; i += 3) {
+    indices[i] = remap[corners[i]];
+    indices[i + 1] = remap[corners[i + (turned ? 2 : 1)]];
+    indices[i + 2] = remap[corners[i + (turned ? 1 : 2)]];
+  }
+  return { positions: new Float32Array(positions), indices };
+}
+
+// The objects a 3MF is to print, in order: [{ name, color, set, positions, indices }], each a mesh
+// in millimeters where the file puts it. name is '' and color null where the file gives none (a name is cut to the 40 letters one has here). An
+// object put together from others (components) is all of those, with the same number as their set.
+// Slicers' project files keep names in a settings file, which says as well which pieces are no solid
+// but a place for a setting, or a piece to take away: those are left out. Bambu Studio's and
+// OrcaSlicer's pieces are components; PrusaSlicer's are runs of the triangles of one mesh.
+// Fails as BAD_3MF, NO_3MF_MESH, BIG_3MF or TOO_MANY. limit: how many bytes it may unpack to.
+export async function readThreeMf(data, limit = UNPACKED_LIMIT) {
+  try {
+    const bytes = new Uint8Array(data);
+    const files = zipEntries(bytes);
+    const room = { left: limit };
+    const count = { triangles: 0 };
+    const readXml = async (name, open, close = () => {}) => {
+      const entry = files.get(name);
+      if (!entry) throw badFile();
+      const tags = tagReader(open, close);
+      let decoder = null;
+      await unpack(bytes, entry, room, (chunk) => {
+        // The first two bytes of UTF-16 say which it is; all else is UTF-8.
+        decoder ||= new TextDecoder(chunk[0] === 0xFF && chunk[1] === 0xFE ? 'utf-16le' : chunk[0] === 0xFE && chunk[1] === 0xFF ? 'utf-16be' : 'utf-8');
+        tags.push(decoder.decode(chunk, { stream: true }));
+      });
+      tags.end();
+    };
+    const models = new Map();
+    const modelAt = async (path) => {
+      if (!models.has(path)) {
+        const { model, open, close } = modelReader(count);
+        await readXml(path, open, close);
+        if (!model.unit) throw badFile(); // no <model> in it
+        models.set(path, model);
+      }
+      return models.get(path);
+    };
+
+    let root = '3d/3dmodel.model';
+    if (files.has('_rels/.rels')) {
+      await readXml('_rels/.rels', (name, a) => {
+        if (name === 'Relationship' && /\/3dmodel$/.test(a.Type || '') && a.Target) root = partName(a.Target);
+      });
+    }
+
+    // What slicers' settings say of an object, under its id, and of each piece of it: under both
+    // ids (part), or in the object's volumes, with its first triangle and its last (volume).
+    const told = new Map();
+    for (const name of ['metadata/model_settings.config', 'metadata/slic3r_pe_model.config']) {
+      if (!files.has(name)) continue;
+      let id = null;
+      let object = null;
+      let piece = null;
+      await readXml(name, (tag, a) => {
+        if (tag === 'object') told.set((id = a.id), (object = { name: '', solid: true, volumes: [] }));
+        else if (tag === 'part' && object) told.set(`${id}/${a.id}`, (piece = { name: '', solid: !a.subtype || a.subtype === 'normal_part' }));
+        else if (tag === 'volume' && object) object.volumes.push((piece = { name: '', solid: true, first: Number(a.firstid), last: Number(a.lastid) }));
+        else if (tag === 'metadata' && object) {
+          const one = piece || object;
+          if (a.key === 'name') one.name ||= a.value || '';
+          else if (piece && ((a.key === 'volume_type' && a.value !== 'ModelPart') || (a.key === 'modifier' && a.value === '1'))) one.solid = false;
+        }
+      }, (tag) => {
+        if (tag === 'part' || tag === 'volume') piece = null;
+        else if (tag === 'object') object = piece = null;
+      });
+    }
+
+    const out = [];
+    let visits = 0;
+    let triangles = 0;
+    const { items } = await modelAt(root);
+    for (const [set, item] of items.entries()) {
+      const pieces = [];
+      const visit = async (path, id, matrix, deep) => {
+        // An object inside itself would go on for ever, and a few, each twice in the next, for as long.
+        if (deep > 30 || ++visits > ENTRY_LIMIT) throw new Error('TOO_MANY');
+        const model = await modelAt(path);
+        const object = model.objects.get(id);
+        if (!object) throw badFile();
+        if (object.type !== 'model' || told.get(`${item.id}/${id}`)?.solid === false) return;
+        if (object.corners.length) {
+          const volumes = (path === root && told.get(id)?.volumes) || [];
+          for (const { name, solid, first, last } of volumes.length ? volumes : [{ name: '', solid: true, first: 0, last: Infinity }]) {
+            const corners = solid ? object.corners.slice(first * 3, (last + 1) * 3) : [];
+            if (!corners.length) continue;
+            if (out.length + pieces.length >= OBJECT_LIMIT) throw new Error('TOO_MANY');
+            if ((triangles += corners.length / 3) > TRIANGLE_LIMIT) throw new Error('BIG_3MF');
+            pieces.push({ name: name || told.get(`${item.id}/${id}`)?.name || object.name, color: colorIn(model, object), set, ...meshAt(object.points, corners, model.unit, matrix) });
+          }
+        }
+        for (const part of object.components) await visit(part.path || path, part.id, then(part.matrix, matrix), deep + 1);
+      };
+      await visit(item.path || root, item.id, item.matrix, 0);
+      const whole = (await modelAt(item.path || root)).objects.get(item.id).name || told.get(item.id)?.name || '';
+      for (const piece of pieces) {
+        out.push({ ...piece, name: (pieces.length > 1 ? piece.name || whole : whole || piece.name).trim().slice(0, 40).trim() });
+      }
+    }
+    if (!out.length) throw new Error('NO_3MF_MESH');
+    return out;
+  } catch (error) {
+    // Anything else that goes wrong comes of a file that is not what it should be.
+    throw /^(BAD_3MF|NO_3MF_MESH|BIG_3MF|TOO_MANY)$/.test(error?.message) ? error : badFile();
+  }
 }
 
 // ---------- Download ----------

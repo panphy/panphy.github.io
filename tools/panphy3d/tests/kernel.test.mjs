@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { cleanSizes, createKernel, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
-import { stlBinary } from '../js/files.js';
+import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
+import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
 import { faceToFace, isRodEnd, snapPoints, threadProfile } from '../js/geom.js';
 
@@ -1204,13 +1204,14 @@ kernelTest('an STL that is open, too large or no STL is refused, each for its ow
   await fails(() => run('importStl', { data: big }), 'STL_TOO_BIG');
 });
 
-kernelTest('an STL of more triangles than can be made solid is simplified to fit, where that is asked for', async () => {
-  // A ball of 20,480 triangles: an icosahedron with each face split in four, five times over.
+// A ball 20 mm across, centered on the origin: an icosahedron with each face split in four, five
+// times over for 20,480 triangles.
+function ballMesh(splits = 5) {
   const t = (1 + Math.sqrt(5)) / 2;
   let points = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
   let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
     [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let s = 0; s < 5; s++) {
+  for (let s = 0; s < splits; s++) {
     const mids = new Map();
     const mid = (a, b) => {
       const name = a < b ? `${a},${b}` : `${b},${a}`;
@@ -1220,12 +1221,100 @@ kernelTest('an STL of more triangles than can be made solid is simplified to fit
     faces = faces.flatMap(([a, b, c]) => { const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)]; return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
   }
   points = points.map((q) => { const l = Math.hypot(...q); return q.map((v) => (v * 10) / l); });
-  const data = await stlOf({ positions: points.flat(), indices: faces.flat() });
+  return { positions: new Float32Array(points.flat()), indices: new Uint32Array(faces.flat()) };
+}
+
+kernelTest('an STL of more triangles than can be made solid is simplified to fit, where that is asked for', async () => {
+  const data = await stlOf(ballMesh());
   assert.ok(stlTriangles(data) > STL_LIMIT);
   await fails(() => run('importStl', { data }), 'STL_TOO_BIG');
   const [ball] = await run('importStl', { data, simplify: true });
   close(ball.volume, (4 / 3) * Math.PI * 1000, 0.01);
   assert.deepEqual(ball.bbox.map((v) => Math.round(v)), [-10, -10, 0, 10, 10, 20]);
+});
+
+// ---------- 3MF import ----------
+
+const read3mf = async (parts, names = [], colors = []) => run('readThreeMf', { data: await (await threeMf(parts, names, colors)).arrayBuffer() });
+// A mesh of several, one after another, the last `inward` of them facing inward.
+function joined(parts, inward = 0) {
+  const positions = [];
+  const indices = [];
+  parts.forEach((part, i) => {
+    const from = positions.length / 3;
+    const turned = i >= parts.length - inward;
+    positions.push(...part.positions);
+    for (let k = 0; k < part.indices.length; k += 3) indices.push(...[0, turned ? 2 : 1, turned ? 1 : 2].map((c) => from + part.indices[k + c]));
+  });
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices) };
+}
+
+test('the triangles a file may have are shared, the small meshes keeping theirs', () => {
+  assert.deepEqual(meshShares([12, STL_LIMIT]), [12, STL_LIMIT]);
+  assert.deepEqual(meshShares([12, 50000]), [12, STL_LIMIT]);
+  assert.deepEqual(meshShares([50000, 50000, 50000]), [STL_LIMIT, STL_LIMIT, STL_LIMIT]);
+  const many = meshShares([50000, 600, 8000, 50000, 8000, 900, 9000]);
+  assert.deepEqual([many[1], many[5]], [600, 900]);
+  assert.ok(many[0] === many[3] && many[0] < 8000 && many.every((share) => share <= many[0]));
+  const sum = many.reduce((total, share) => total + share, 0);
+  assert.ok(sum <= FILE_LIMIT && sum > FILE_LIMIT - 10, `${sum}`);
+});
+
+kernelTest('the objects of an exported 3MF come back with their names, colors, sizes and places', async () => {
+  const shapes = [
+    await run('prim', { kind: 'box', p: { w: 20, d: 30, h: 10 }, steps: [{ t: [40, 20, 0] }] }),
+    await run('prim', { kind: 'cylinder', p: { dia: 12, h: 25 }, steps: [{ t: [-30, 0, 5] }] }),
+    await run('prim', { kind: 'prism', p: { sides: 6, dia: 20, h: 8 }, steps: [{ r: { angle: 30, axis: [1, 0, 0], center: [0, 0, 0] } }, { t: [0, -40, 12] }] })
+  ];
+  const [names, colors] = [['Box 1', 'Pin', 'Nut 2'], ['#5B8DEF', '#E57373', '#81C784']];
+  const found = await read3mf(await run('fine', { keys: shapes.map((one) => one.key) }), names, colors);
+  assert.deepEqual(found.map((one) => one.name), names);
+  assert.deepEqual(found.map((one) => one.color), colors);
+  const made = await run('importMeshes', { meshes: found });
+  assert.equal(made.length, 3);
+  made.forEach((solid, i) => close(solid.volume, shapes[i].volume, 5e-3));
+  // All have moved by the same amount, to stand on the middle of the bed.
+  const shift = made[0].bbox.slice(0, 3).map((v, k) => v - shapes[0].bbox[k]);
+  made.forEach((solid, i) => solid.bbox.forEach((v, k) => assert.ok(Math.abs(v - shift[k % 3] - shapes[i].bbox[k]) < 0.02, `${names[i]} ${k}`)));
+  const ends = [0, 1, 2, 3, 4, 5].map((k) => Math[k < 3 ? 'min' : 'max'](...made.map((solid) => solid.bbox[k])));
+  assert.ok(Math.abs(ends[0] + ends[3]) < 1e-5 && Math.abs(ends[1] + ends[4]) < 1e-5 && Math.abs(ends[2]) < 1e-5);
+  // Flat neighbors are joined, as an STL's are.
+  assert.equal(made[0].faceGroups.length / 2, 6);
+});
+
+kernelTest('a mesh of several surfaces is one object: hollow, in pieces, or merged where they overlap', async () => {
+  const [hollow, apart, over, inward] = await run('importMeshes', { meshes: await read3mf([
+    joined([boxMesh(20, 20, 20), boxMesh(10, 10, 10, [5, 5, 5]), boxMesh(2, 2, 2, [1, 1, 1])], 2),
+    joined([boxMesh(10, 10, 10, [30, 0, 0]), boxMesh(4, 4, 4, [50, 0, 0])]),
+    joined([boxMesh(10, 10, 10, [60, 0, 0]), boxMesh(10, 10, 10, [65, 5, 5])]),
+    joined([boxMesh(10, 10, 10, [80, 0, 0])], 1) // all of it faces inward
+  ]) });
+  close(hollow.volume, 8000 - 1000 - 8);
+  close(apart.volume, 1064);
+  close(over.volume, 2000 - 125);
+  close(inward.volume, 1000);
+  // Each is worked with like any other solid, its hollow with it.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 4, h: 40 }, steps: [{ t: [(hollow.bbox[0] + hollow.bbox[3]) / 2, (hollow.bbox[1] + hollow.bbox[4]) / 2, 0] }] });
+  close((await run('bool', { op: 'cut', keys: [hollow.key, post.key] })).volume, 6992 - Math.PI * 4 * 10);
+  const [mesh] = await run('fine', { keys: [hollow.key] });
+  assert.equal(openSides(mesh), 0);
+  const [again] = await run('importMeshes', { meshes: await read3mf([mesh]) });
+  close(again.volume, hollow.volume);
+  const letters = await run('prim', { kind: 'text', p: { text: 'Big', size: 20, h: 3 }, steps: [] });
+  const back = await run('importMeshes', { meshes: await read3mf(await run('fine', { keys: [letters.key] })) });
+  assert.equal(back.length, 1);
+  close(back[0].volume, letters.volume, 5e-3);
+});
+
+kernelTest('meshes of too many triangles are simplified to fit, and an open one is named', async () => {
+  const [box, ball, open] = await read3mf([boxMesh(10, 10, 10, [20, 0, -10]), ballMesh(), { ...boxMesh(1, 2, 3), indices: boxMesh(1, 2, 3).indices.slice(6) }]);
+  await fails(() => run('importMeshes', { meshes: [box, ball] }), 'STL_TOO_BIG');
+  const [first, round] = await run('importMeshes', { meshes: [box, ball], simplify: true });
+  close(first.volume, 1000);
+  close(round.volume, (4 / 3) * Math.PI * 1000, 0.01);
+  close(first.bbox[0] - round.bbox[0], 30, 1e-2);
+  await fails(() => run('importMeshes', { meshes: [box, open] }), 'OPEN_MESH 1');
+  await fails(() => run('readThreeMf', { data: new TextEncoder().encode('not a zip').buffer }), 'BAD_3MF');
 });
 
 kernelTest('faces and edges are listed as replicad lists them, in the same order', async () => {

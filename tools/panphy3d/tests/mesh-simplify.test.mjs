@@ -2,7 +2,7 @@
 //   node --test tools/panphy3d/tests/mesh-simplify.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mended, openSides, readStl, simplified, stlBytes, uncollapsed } from '../js/mesh-simplify.js';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from '../js/mesh-simplify.js';
 
 // A ball of radius r: an icosahedron with each face split in four, `splits` times over.
 function ball(r, splits) {
@@ -186,4 +186,32 @@ test('a hairline gap is closed, and a real hole is not', () => {
   const hole = { positions: box.positions, indices: box.indices.slice(3) };
   assert.equal(openSides(hole), 3);
   assert.equal(openSides(mended(hole)), 3);
+});
+
+test('a mesh is taken apart into its closed surfaces, each with the cavities in it', () => {
+  // A ball in a hollow ball, and another to one side with two hollows: [radius, x, facing inward].
+  const parts = [[10, 0], [8, 0, true], [4, 0], [2, 0, true], [9, 30], [2, 26, true], [3, 34, true]];
+  const build = (flip) => {
+    const positions = [];
+    const indices = [];
+    for (const [r, x, inward] of parts) {
+      const one = ball(r, 2);
+      const from = positions.length / 3;
+      positions.push(...one.positions.map((v, i) => (i % 3 ? v : v + x)));
+      for (let i = 0; i < one.indices.length; i += 3) {
+        const [a, b, c] = one.indices.slice(i, i + 3).map((at) => at + from);
+        indices.push(...(Boolean(inward) !== flip ? [a, c, b] : [a, b, c]));
+      }
+    }
+    return { positions, indices };
+  };
+  const radius = ({ positions: p, indices }) => {
+    const along = indices.map((at) => p[at * 3 + 1]);
+    return Math.round((Math.max(...along) - Math.min(...along)) / 2);
+  };
+  // The same where the whole mesh is inside out.
+  for (const flip of [false, true]) {
+    const found = surfacesOf(build(flip));
+    assert.deepEqual(found.map(({ outer, cavities }) => [radius(outer), cavities.map(radius).sort()]), [[10, [8]], [9, [2, 3]], [4, [2]]]);
+  }
 });

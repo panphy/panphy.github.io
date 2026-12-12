@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261212p';
-import { createHandles } from './handles.js?v=20261212p';
-import { createKernelClient } from './kernel.js?v=20261212p';
-import { STL_LIMIT } from './kernel-core.js?v=20261212p';
-import * as G from './geom.js?v=20261212p';
-import * as O from './objects.js?v=20261212p';
-import * as U from './units.js?v=20261212p';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261212p';
-import { failText } from './app-kernel.js?v=20261212p';
-import { numpad } from './app-values.js?v=20261212p';
+import { createView } from './view.js?v=20261212q';
+import { createHandles } from './handles.js?v=20261212q';
+import { createKernelClient } from './kernel.js?v=20261212q';
+import { STL_LIMIT } from './kernel-core.js?v=20261212q';
+import * as G from './geom.js?v=20261212q';
+import * as O from './objects.js?v=20261212q';
+import * as U from './units.js?v=20261212q';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261212q';
+import { failText } from './app-kernel.js?v=20261212q';
+import { numpad } from './app-values.js?v=20261212q';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -180,6 +180,9 @@ export const MESSAGES = {
   BAD_STL: 'That file could not be read as an STL file.',
   STL_TOO_BIG: `That STL could not be simplified to ${STL_LIMIT.toLocaleString('en-US')} triangles, which is as many as can be made solid here. Reduce its triangles in a mesh editor first.`,
   OPEN_STL: 'That STL is not a closed surface, so it cannot be made solid. Repair it in your slicer or a mesh editor first.',
+  BAD_3MF: 'That file could not be read as a 3MF file.',
+  NO_3MF_MESH: 'That 3MF has no mesh in it.',
+  BIG_3MF: 'That 3MF has too many triangles to bring in. Reduce them in your slicer or a mesh editor first.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.',
   ...SWEEP_MESSAGES
 };
@@ -261,6 +264,13 @@ export const nameCount = {};
 export function nextName(base) {
   nameCount[base] = (nameCount[base] || 0) + 1;
   return `${base} ${nameCount[base]}`;
+}
+// The numbers of objects that came with their names: nextName goes on from them.
+export function countNames(bodies) {
+  for (const b of bodies) {
+    const [, base, n] = b.name.match(/^(.*) (\d+)$/) || [];
+    if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
+  }
 }
 export let colorCount = 0;
 export const setColorCount = (value) => (colorCount = value); // colorCount is set from another part of the app
