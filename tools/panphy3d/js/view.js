@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { isSeam, outline2d, partsOf } from './geom.js?v=20261212h';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212h';
+import { isSeam, outline2d, partsOf } from './geom.js?v=20261212i';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261212i';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -51,9 +51,10 @@ export function createView(canvas) {
   const bedAxes = new THREE.Group();
   const boardRoot = new THREE.Group();
   const bodyRoot = new THREE.Group();
+  const flashRoot = new THREE.Group();
   const sketchRoot = new THREE.Group();
   const markRoot = new THREE.Group();
-  scene.add(bedRoot, boardRoot, bodyRoot, sketchRoot, markRoot);
+  scene.add(bedRoot, boardRoot, bodyRoot, flashRoot, sketchRoot, markRoot);
   overlay.add(bedAxes);
 
   const size = { w: 1, h: 1 };
@@ -103,6 +104,7 @@ export function createView(canvas) {
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
     edgeHover: lineMaterial({ linewidth: 2 }),
     bounds: lineMaterial({ linewidth: 1.1, transparent: true, opacity: 0.55 }),
+    flashEdge: lineMaterial({ linewidth: 1.1, transparent: true, depthTest: false, depthWrite: false }),
     ghostEdge: lineMaterial({ linewidth: 1.2, transparent: true, opacity: 0.55, depthWrite: false }),
     sectionFrame: lineMaterial({ linewidth: 1.6, transparent: true, opacity: 0.7, depthWrite: false, dashed: true }),
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
@@ -151,6 +153,7 @@ export function createView(canvas) {
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
+    mat.flashEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
@@ -520,6 +523,7 @@ export function createView(canvas) {
   }
 
   function setBodies(list) {
+    endFlash();
     const seen = new Set();
     const { levels, shared } = sharedFaces(list);
     for (const [index, item] of list.entries()) {
@@ -575,6 +579,57 @@ export function createView(canvas) {
     }
     if (section) syncSection();
     invalidate();
+  }
+
+  // Shows hidden bodies for a moment as ghosts: { color, payload, soft } each. They come in, stay
+  // and fade out, seen through whatever is in front, and are never there to be picked.
+  const FLASH = { in: 150, stay: 1500, out: 700 };
+  let flashFrame = 0;
+  let flashTimer = 0;
+  function endFlash() {
+    cancelAnimationFrame(flashFrame);
+    clearTimeout(flashTimer);
+    if (!flashRoot.children.length) return;
+    for (const part of flashRoot.children) {
+      part.geometry.dispose();
+      if (part.material !== mat.flashEdge) part.material.dispose();
+    }
+    flashRoot.clear();
+    invalidate();
+  }
+  function flash(list) {
+    endFlash();
+    const skins = list.map(({ color, payload, soft }) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(payload.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
+      geometry.setIndex(new THREE.BufferAttribute(payload.indices, 1));
+      const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, transparent: true, depthTest: false, depthWrite: false });
+      const lines = new LineSegments2(new LineSegmentsGeometry(), mat.flashEdge);
+      setLines(lines, visibleEdgeLines(payload, soft));
+      lines.renderOrder = 1;
+      flashRoot.add(new THREE.Mesh(geometry, skin), lines);
+      return skin;
+    });
+    const show = (k) => {
+      for (const skin of skins) skin.opacity = 0.32 * k;
+      mat.flashEdge.opacity = 0.3 * k;
+      invalidate();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      show(1);
+      flashTimer = setTimeout(endFlash, FLASH.in + FLASH.stay + FLASH.out);
+      return;
+    }
+    const started = performance.now();
+    const step = (now) => {
+      const t = Math.max(0, now - started);
+      const left = FLASH.in + FLASH.stay + FLASH.out - t;
+      if (left <= 0) return endFlash();
+      show(Math.min(1, t / FLASH.in, left / FLASH.out));
+      flashFrame = requestAnimationFrame(step);
+    };
+    step(started);
   }
 
   // Shows the bodies under a transform while they are being dragged (null ends the preview).
@@ -1590,7 +1645,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
