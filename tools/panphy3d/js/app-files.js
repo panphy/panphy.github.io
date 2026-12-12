@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261212r';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212r';
-import * as G from './geom.js?v=20261212r';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
-import { cleanBed } from './beds.js?v=20261212r';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212r';
-import { cleanSweep } from './sweep-path.js?v=20261212r';
+import './app-chrome.js?v=20261212s';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261212s';
+import * as G from './geom.js?v=20261212s';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
+import { cleanBed } from './beds.js?v=20261212s';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261212s';
+import { cleanSweep } from './sweep-path.js?v=20261212s';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261212r';
-import { keep, run, setFailText } from './app-kernel.js?v=20261212r';
-import { refresh, setDoc } from './app-document.js?v=20261212r';
-import { withShown } from './app-values.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
-import { setTool } from './app-tools.js?v=20261212r';
-import { clearRulers } from './app-ruler.js?v=20261212r';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212r';
-import { fitView, updateChrome } from './app-chrome.js?v=20261212r';
-import { closeMenus } from './app-wiring.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { keep, run, setFailText } from './app-kernel.js?v=20261212s';
+import { refresh, setDoc } from './app-document.js?v=20261212s';
+import { withShown } from './app-values.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
+import { setTool } from './app-tools.js?v=20261212s';
+import { clearRulers } from './app-ruler.js?v=20261212s';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261212s';
+import { fitView, updateChrome } from './app-chrome.js?v=20261212s';
+import { closeMenus } from './app-wiring.js?v=20261212s';
 
 // ---------- Files ----------
 
@@ -95,16 +95,21 @@ const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const isPoint = (value, n) => Array.isArray(value) && value.length === n && value.every(isNumber);
 
 const isPlane = (plane) => Boolean(plane) && isPoint(plane.o, 3) && isPoint(plane.x, 3) && isPoint(plane.n, 3);
-const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pts.length <= 500 && pts.every((pt) => isPoint(pt, 2));
+// More than anything drawn in the app has, so that nothing drawn is lost when it is opened again.
+const MOST_POINTS = 5000;
+const MOST_PARTS = 400; // in a combined drawing, which can itself be made of combined ones
+const MOST_DEEP = 50;
+const MOST_OBJECTS = 5000;
+const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pts.length <= MOST_POINTS && pts.every((pt) => isPoint(pt, 2));
 // One loop of an imported shape: where it starts, then its sides, straight or curved.
 const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length <= 5001 && isPoint(loop[0], 2) && loop.slice(1).every((side) => isPoint(side, 2) || isPoint(side, 6));
 
 // A drawing's profile from a file, with only what belongs to it, or null if it is not one. Drawings
-// combined into one may themselves be combined ones, a few deep.
+// combined into one may themselves be combined ones.
 function cleanProfile(f, depth = 0) {
   if (!f) return null;
   if (f.kind === 'combo') {
-    if (depth >= 6 || !BOOL_OPS[f.op] || !Array.isArray(f.parts) || f.parts.length < 2 || f.parts.length > 60) return null;
+    if (depth >= MOST_DEEP || !BOOL_OPS[f.op] || !Array.isArray(f.parts) || f.parts.length < 2 || f.parts.length > MOST_PARTS) return null;
     const parts = f.parts.map((part) => {
       const profile = part && cleanProfile(part.profile, depth + 1);
       const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
@@ -161,7 +166,7 @@ const isAxisPlane = (plane) => Math.abs(plane.o[2]) < 1e-6 && Math.hypot(plane.x
 
 // Checks a saved model before any of it is used: files can come from anywhere.
 function cleanModel(data) {
-  if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > 500) throw new Error('BAD_FILE');
+  if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > MOST_OBJECTS) throw new Error('BAD_FILE');
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
     let prim = null;
@@ -207,7 +212,7 @@ function cleanModel(data) {
     if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
   });
-  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, 500).map((k) => {
+  const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, MOST_OBJECTS).map((k) => {
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
     if (!profile) return null;
     const wall = WALLED.includes(profile.kind) ? cleanWall(k.wall) : null;
@@ -248,10 +253,18 @@ let saveTimer = 0;
 export function scheduleSave() {
   if (state.sweepBoard) return; // the model is as it was last saved
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
-  }, 900);
+  saveTimer = setTimeout(save, 900);
 }
+async function save() {
+  saveTimer = 0;
+  try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
+}
+// Left within that moment (closed, reloaded, or put behind another app), the page saves at once.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !saveTimer) return;
+  clearTimeout(saveTimer);
+  save();
+});
 
 // The model's name as a file name: without the characters file systems refuse.
 const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;

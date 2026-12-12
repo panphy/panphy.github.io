@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement tool. One of the app's parts, which run in the order js/app.js
    lists. */
-import './app-gestures.js?v=20261212r';
+import './app-gestures.js?v=20261212s';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
-import { $, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261212r';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261212r';
-import { refresh } from './app-document.js?v=20261212r';
-import { floatAt } from './app-sizes.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
-import { setTool } from './app-tools.js?v=20261212r';
-import { updateChrome } from './app-chrome.js?v=20261212r';
+import * as G from './geom.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
+import { $, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261212s';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261212s';
+import { refresh } from './app-document.js?v=20261212s';
+import { floatAt } from './app-sizes.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
+import { setTool } from './app-tools.js?v=20261212s';
+import { updateChrome } from './app-chrome.js?v=20261212s';
 
 // ---------- Ruler ----------
 
@@ -88,10 +88,21 @@ function piecesOf(id) {
 
 // Puts each end of the measurements made where it is on its object now: end.on is the object
 // it is on, which is one cut from the object it was put on when it lies on that piece.
+// The one being made, with its first end alone, is let go when that has no place any more, or when
+// the round whose size it shows is another.
 function placeRulerEnds() {
-  for (const r of state.rulers) {
+  const making = state.ruler;
+  const was = making && making.a.p;
+  placeEnds([...state.rulers, ...(making ? [making] : [])]);
+  if (!making || !(making.gone || making.stale || (making.size && G.vec.len(G.vec.sub(making.a.p, was)) > 1e-6))) return;
+  state.ruler = null;
+  rulerShown = null;
+}
+
+function placeEnds(list) {
+  for (const r of list) {
     r.gone = false;
-    for (const end of [r.a, r.b]) {
+    for (const end of [r.a, r.b].filter(Boolean)) {
       if (end.bodyId == null) continue;
       const list = piecesOf(end.bodyId);
       if (!list.length) {
@@ -125,7 +136,7 @@ function placeRulerEnds() {
       end.p = spot.p;
       if (spot.n) end.n = spot.n;
     }
-    r.stale = Boolean(r.a.stale || r.b.stale);
+    r.stale = Boolean(r.a.stale || r.b?.stale);
   }
 }
 
@@ -136,12 +147,6 @@ function shownAt(end) {
 }
 const shownRulers = () => state.rulers.filter((r) => !r.gone);
 
-// A point is in sight when nothing of the model lies in front of it. at: where it is on the screen.
-function inSight(p, at) {
-  const front = view.pick(at.x, at.y);
-  return !front || front.distance > view.camera.position.distanceTo(p) - (view.wpp(p) * 4 + 0.05);
-}
-
 // Where a ruler's end lands under (x, y): a corner, the middle of a straight edge or the center of
 // a round one nearby; else the nearest point of an edge nearby; else the point of the face, or of
 // the bed, under the pointer. { p: [x, y, z], kind, bodyId?, edge?, face? }, or null.
@@ -149,21 +154,24 @@ function rulerPoint(x, y, touch) {
   const reach = touch ? 24 : 12;
   const eye = view.camera.position;
   const hit = view.pick(x, y);
-  const seen = (p, at) => !view.isHidden(p) && inSight(p, at);
+  const seen = (p) => !view.isHidden(p) && view.inSight(p);
   // The object under the pointer comes first, so a point beside a narrow gap stays on the side tapped.
   const under = hit ? state.doc.bodies.filter((b) => b.id === hit.id) : [];
   const near = (list) => {
     let best = null;
+    const found = [];
+    const p = new THREE.Vector3();
     for (const b of list) {
       for (const snap of G.snapPoints(meshOf(b))) {
-        const p = V(snap.p);
-        const at = view.toScreen(p);
+        const at = view.toScreen(p.fromArray(snap.p));
         const d = Math.hypot(at.x - x, at.y - y);
-        if (at.behind || d > reach || (best && d >= best.d) || !seen(p, at)) continue;
-        best = { d, point: { p: snap.p, kind: snap.kind, bodyId: b.id } };
+        if (!at.behind && d <= reach) found.push({ d, point: { p: snap.p, kind: snap.kind, bodyId: b.id } });
       }
     }
-    if (best) return best.point;
+    // The nearest in sight. Whether one is takes a look through the whole model, so the nearest is
+    // tried first, and no more than it takes.
+    const snapped = found.sort((one, two) => one.d - two.d).find((one) => seen(V(one.point.p)));
+    if (snapped) return snapped.point;
     for (const b of list) {
       const edge = view.pickEdge(x, y, b.id, reach * 0.75);
       if (edge && (!best || edge.d < best.d)) best = { d: edge.d, point: { p: edge.point.toArray(), kind: 'edge', bodyId: b.id, edge: edge.edge } };
@@ -350,6 +358,30 @@ export function rulerTap(pos, touch) {
   updateChrome();
 }
 
+// Finding the point under a drag can take longer than a pointer waits before it moves again, so it
+// is done once a frame, for where the pointer is by then. now() does what is still to be done.
+function eachFrame(work) {
+  let frame = 0;
+  let last = null;
+  const now = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (last) work(last);
+    last = null;
+  };
+  return {
+    move(pos) {
+      last = pos;
+      frame ||= requestAnimationFrame(now);
+    },
+    now,
+    stop() {
+      last = null;
+      now();
+    }
+  };
+}
+
 // A drag measures from where it starts to where it is let go; it starts only on the model, so a
 // drag from the bed or from empty space still looks around.
 export function rulerDragGesture(pending) {
@@ -358,13 +390,16 @@ export function rulerDragGesture(pending) {
   if (!a || (a.kind === 'bed' && !from)) return null;
   const r = { a, b: null, size: null, ...(from ? { from: from.id } : {}) };
   state.ruler = r;
+  const drag = eachFrame((pos) => {
+    if (state.ruler !== r) return;
+    rulerShown = across(a, rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
+    showRuler();
+  });
   return {
     type: 'ruler',
-    move(pos) {
-      rulerShown = across(a, rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
-      showRuler();
-    },
+    move: drag.move,
     end() {
+      drag.now();
       const end = rulerShown;
       rulerShown = null;
       if (state.ruler !== r) return;
@@ -375,6 +410,7 @@ export function rulerDragGesture(pending) {
       updateChrome();
     },
     cancel() {
+      drag.stop();
       if (state.ruler === r) clearRuler();
       updateChrome();
     }
@@ -388,20 +424,23 @@ export function rulerEndGesture(pending) {
   const other = end === 'a' ? 'b' : 'a';
   const was = r[end];
   const size = r.size;
+  const drag = eachFrame((pos) => {
+    const point = across(r[other], rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
+    if (point && apart(point, r[other])) {
+      r[end] = point;
+      delete r.size; // a size whose end is moved is a length
+    }
+    showRuler();
+  });
   return {
     type: 'ruler',
-    move(pos) {
-      const point = across(r[other], rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
-      if (point && apart(point, r[other])) {
-        r[end] = point;
-        delete r.size; // a size whose end is moved is a length
-      }
-      showRuler();
-    },
+    move: drag.move,
     end() {
+      drag.now();
       updateChrome();
     },
     cancel() {
+      drag.stop();
       r[end] = was;
       if (size) r.size = size;
       showRuler();
@@ -568,6 +607,36 @@ export function showRuler() {
   view.invalidate();
 }
 
+// Whether the model hides an end takes a look through all of it, so it is asked once the view has
+// come to rest, and once for each place: with a few measurements on threaded rods, turning the
+// view took 50 ms a frame.
+const REST = 100; // milliseconds
+let poseSeen = '';
+let resting = true;
+let restTimer = 0;
+const sights = new WeakMap(); // an end's dot -> { name: what its answer was for, hidden }
+function watchView() {
+  const pose = view.camera.matrixWorld.elements.join();
+  if (pose === poseSeen) return;
+  resting = poseSeen === '';
+  poseSeen = pose;
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => {
+    resting = true;
+    view.invalidate();
+  }, REST);
+}
+function hiddenEnd(el, p) {
+  if (state.previewM) return false;
+  const was = sights.get(el);
+  if (!resting && was) return was.hidden;
+  const name = `${poseSeen} ${view.size.w} ${view.size.h} ${p.toArray()} ${O.shownBodies(state.doc).map((b) => b.key)}`;
+  if (was?.name === name) return was.hidden;
+  const hidden = !view.inSight(p);
+  sights.set(el, { name, hidden });
+  return hidden;
+}
+
 // Puts a dot on the screen where a point is: its place, or null where it is hidden.
 function putRulerEnd(el, point) {
   el.hidden = !point;
@@ -578,7 +647,7 @@ function putRulerEnd(el, point) {
   el.dataset.kind = point.kind;
   el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
   // An end the model hides is drawn faintly, as the hidden part of its line is.
-  el.classList.toggle('is-hidden', !at.behind && !state.previewM && !inSight(p, at));
+  el.classList.toggle('is-hidden', !at.behind && hiddenEnd(el, p));
   return at;
 }
 
@@ -644,6 +713,7 @@ export function placeRuler() {
   const root = $('ruler');
   root.hidden = state.tool !== 'ruler' && !state.rulers.length;
   if (root.hidden) return;
+  watchView();
   // The selected length is placed first, so it stays beside the middle of its line.
   const taken = [];
   const order = [...state.rulers].sort((x, y) => (y.id === state.rulerSel) - (x.id === state.rulerSel));

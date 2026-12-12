@@ -2,6 +2,7 @@
 //   node --test tools/panphy3d/tests/units.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { typedNumber, withinShown } from '../js/geom.js';
 import * as U from '../js/units.js';
 
 test('in millimeters a length is shown as it is', () => {
@@ -49,4 +50,18 @@ test('snap steps are round numbers in each unit, and keep their place when the u
   } finally {
     U.setInch(false);
   }
+});
+
+test('a number is taken as typed, and what is not one number is refused', () => {
+  for (const [text, want] of [['12.5', 12.5], [' 12,5 ', 12.5], ['-3', -3], ['\u22123', -3], ['+.5', 0.5], ['7.', 7], ['20 mm', 20], ['0.5in', 0.5], ['45°', 45]]) assert.equal(typedNumber(text), want, text);
+  for (const text of ['', '3/8', '1 2', '1.2.3', 'ten', '5 cm', '-']) assert.ok(Number.isNaN(typedNumber(text)), text);
+});
+
+test('the end of a range may be typed as it is shown', () => {
+  // A wall of at most 1.6 mm is shown as 0.063 in, which is 1.6002 mm.
+  assert.equal(withinShown(0.063, 0.01575, 0.06299, 1e-3), 0.06299);
+  assert.equal(withinShown(0.0157, 0.01575, 0.06299, 1e-3), 0.01575);
+  assert.equal(withinShown(0.05, 0.01575, 0.06299, 1e-3), 0.05);
+  assert.equal(withinShown(0.064, 0.01575, 0.06299, 1e-3), 0.064);
+  assert.ok(Number.isNaN(withinShown(NaN, 0, 1, 1e-3)));
 });

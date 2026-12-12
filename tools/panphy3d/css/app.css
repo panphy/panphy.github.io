@@ -356,6 +356,7 @@ button, input, select { font: inherit; color: inherit; }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }
 /* Cut in two: its settings sit in the other top corner while a cut is set up. */
 .cut-panel { left: 114px; right: auto; } /* beside Undo and Redo */
+@media (max-width: 800px) { .section-panel, .cut-panel { width: 206px; } } /* so that both fit, side by side */
 .panel-prompt { margin: 4px 0; color: var(--ink-2); font-size: 0.86rem; line-height: 1.35; }
 /* Below the choice of where to draw, when a drawing tool is in use as well. */
 .workspace:has(.draw-on:not([hidden])) .section-panel { top: 66px; }

@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212r';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212r';
-import { readThreeMf } from './files.js?v=20261212r';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212r';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261212s';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261212s';
+import { readThreeMf } from './files.js?v=20261212s';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261212s';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -166,16 +166,51 @@ function quickLists(r) {
 // replicad's fuse, cut and intersect make OpenCascade's operation from the two shapes, which runs
 // it, and then call Build, which runs it all again: every merge, cut and hole took twice as long
 // as it needed (two crossing threaded rods merged in 17 s rather than 8.6). These run it once and
-// tidy the result as replicad does. Keep them when replicad is updated, or check that its own
-// no longer build twice.
+// tidy the result without spoiling it (tidiedResult). Keep them when replicad is updated, or check
+// that its own no longer build twice, nor call SimplifyResult.
+const isWhole = (r, shape) => {
+  const check = new (r.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
+  try {
+    return check.IsValid();
+  } finally {
+    check.delete();
+  }
+};
+
+// What a finished boolean made, with faces and straight edges that run on into one another joined.
+// The operation's own SimplifyResult is never used: it joins the pieces of round edges as well,
+// which broke one merge in ten of those with a ring or two balls (a ball and a ring came to a
+// tenth of their volume), and spoiled the shapes that were merged, so that Undo brought back
+// broken ones. Here the ends of every edge that is not straight are kept, which keeps its pieces.
+function tidiedResult(r, builder) {
+  const oc = r.getOC();
+  const plain = r.cast(builder.Shape());
+  const unifier = new oc.ShapeUpgrade_UnifySameDomain(plain.wrapped, true, true, false);
+  try {
+    unifier.SetAngularTolerance(0.001);
+    for (const edge of plain.edges) {
+      if (String(edge.geomType) === 'LINE') continue;
+      const ends = new oc.TopExp_Explorer(edge.wrapped, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+      for (; ends.More(); ends.Next()) unifier.KeepShape(ends.Current());
+      ends.delete();
+    }
+    unifier.Build();
+    const out = r.cast(unifier.Shape());
+    const [kept, spare] = isWhole(r, out) || !isWhole(r, plain) ? [out, plain] : [plain, out];
+    spare.delete();
+    return kept;
+  } finally {
+    unifier.delete();
+  }
+}
+
 function onceBooleans(r) {
   const proto = r._3DShape.prototype;
   if (proto.onceBooleans) return;
   const once = (maker, verb) => function (other) {
     const builder = new (r.getOC()[maker])(this.wrapped, other.wrapped);
     try {
-      builder.SimplifyResult(true, true, 0.001);
-      const out = r.cast(builder.Shape());
+      const out = tidiedResult(r, builder);
       if (!r.isShape3D(out)) throw new Error(`Could not ${verb} as a 3d shape`);
       return out;
     } finally {
@@ -1743,14 +1778,7 @@ export function createKernel(r, { font } = {}) {
     return six / 6;
   }
 
-  function isValid(shape) {
-    const check = new (r.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
-    try {
-      return check.IsValid();
-    } finally {
-      check.delete();
-    }
-  }
+  const isValid = (shape) => isWhole(r, shape);
 
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
   function sound(shape) {
@@ -1796,18 +1824,78 @@ export function createKernel(r, { font } = {}) {
 
   // fuse: all together. cut: the first minus the rest. intersect: what they all share.
   // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
-  // nothing: both are refused (APART), since the others would be used up for nothing.
+  // nothing: both are refused (APART), since the others would be used up for nothing. So is a
+  // result that cannot be right (FAILED): the kernel can give a ring back inside out.
   function solidsBool(op, keys) {
     const parts = keys.map(get);
-    let out = parts[0];
-    if (op === 'intersect') for (const other of parts.slice(1)) out = out.intersect(other);
-    else out = atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', parts[0], parts.slice(1));
-    if (op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
-    if (op === 'cut') {
-      const before = r.measureVolume(parts[0]);
-      if (!(before - r.measureVolume(out) > before * 1e-9)) throw new Error('APART');
+    const volumes = parts.map((part) => r.measureVolume(part));
+    const most = op === 'fuse' ? volumes.reduce((sum, one) => sum + one, 0) : op === 'cut' ? volumes[0] : Math.min(...volumes);
+    const least = op === 'fuse' ? Math.max(...volumes) : 0;
+    const slack = most * 0.05; // the kernel's volumes of freehand solids are some percent out
+    const measured = new Map(); // once each, as a volume can take the kernel a second
+    const sizeOf = (out) => {
+      if (!measured.has(out)) measured.set(out, r.measureVolume(out));
+      return measured.get(out);
+    };
+    const right = (out) => {
+      const volume = sizeOf(out);
+      return volume > 0 && volume > least - slack && volume < most + slack;
+    };
+    const made = (first, others = parts.slice(1)) => {
+      if (op !== 'intersect') return atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', first, others);
+      return others.reduce((out, other) => out.intersect(other), first);
+    };
+    const took = (out) => volumes[0] - sizeOf(out) > volumes[0] * 1e-9; // a cut did
+    let out = null;
+    try {
+      out = made(parts[0]);
+    } catch { /* it may yet work in halves */ }
+    if (op === 'fuse' && out && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
+    // Nothing left of a cut is believed only where the others reach round all of the first.
+    const around = () => {
+      const [low, high] = boundsOf(parts[0]);
+      const boxes = parts.slice(1).map(boundsOf);
+      return [0, 1, 2].every((k) => Math.min(...boxes.map((box) => box[0][k])) <= low[k] + 1e-3 && Math.max(...boxes.map((box) => box[1][k])) >= high[k] - 1e-3);
+    };
+    const good = out && (out.solids.length ? right(out) : op === 'intersect' || (op === 'cut' && around()));
+    if (!good) {
+      // Now and then the kernel loses a whole ball, or leaves a ring open, where each half of it works.
+      for (const way of [[0, 0, 1], [1, 0, 0], [0, 1, 0]]) {
+        const again = inHalves(parts[0], way, made);
+        if (!again || !right(again)) continue;
+        out = again;
+        break;
+      }
     }
+    if (!out) throw new Error('FAILED');
+    if (!out.solids.length) return out; // nothing is left, which emit says
+    if (!right(out)) throw new Error('FAILED');
+    if (op === 'cut' && !took(out)) throw new Error('APART');
     return out;
+  }
+
+  // What work makes of each half of a shape, cut across its middle along way, the two joined again;
+  // or null where that fails too.
+  function inHalves(shape, way, work) {
+    try {
+      const [low, high] = boundsOf(shape);
+      const size = len(sub(high, low)) * 2 + 10;
+      const middle = mul(add(low, high), 0.5);
+      const box = r.makeBaseBox(size, size, size).translate(add(sub(middle, [0, 0, size / 2]), mul(way, size / 2)));
+      const made = [shape.intersect(box), shape.cut(box)].map((half) => work(half)).filter((one) => one.solids.length);
+      if (made.length < 2) return made[0] || null;
+      const out = made[0].fuse(made[1]);
+      return isValid(out) ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A shape's BREP text, without the triangles the kernel keeps on it for showing it, and the many
+  // more for printing it: a spring that had been exported took 11.6 MB to save, not 0.1.
+  function textOf(shape) {
+    r.getOC().BRepTools.Clean(shape.wrapped, true);
+    return shape.serialize();
   }
 
   // The first shape merged with, or cut by, all the others in one go. One after another, each step
@@ -1824,8 +1912,7 @@ export function createKernel(r, { font } = {}) {
       builder.SetTools(tools);
       builder.Build();
       if (builder.HasErrors() || !builder.IsDone()) throw new Error('FAILED');
-      builder.SimplifyResult(true, true, 0.001);
-      return r.cast(builder.Shape());
+      return tidiedResult(r, builder);
     } finally {
       builder.delete();
       args.delete();
@@ -2138,6 +2225,9 @@ export function createKernel(r, { font } = {}) {
             best = Math.max(best, gauge.IsDone() ? sign * box[side][axis] + 1 - gauge.Value() : sign * ownBox(i)[side][axis]);
           }
           if (plane) plane.delete();
+          // The distance can miss a face that bulges out in its middle, as a twisted smooth loft's
+          // does. The triangles' corners lie on the faces, so the box holds them at least.
+          for (const one of drawn) if (one) best = Math.max(best, sign * one[side][axis]);
           out[side][axis] = sign * best;
         }
       }
@@ -2214,7 +2304,7 @@ export function createKernel(r, { font } = {}) {
   // Fine triangles for printing, { positions, indices }. At some settings the kernel leaves out a
   // face of a complicated solid, or a few of a face's triangles, and says nothing: the file would
   // have a hole. Other settings close it, so they are tried until one does; if none does, the
-  // mesh with the fewest open sides is the one given.
+  // mesh with the fewest open sides is the one given, mended as far as it can be.
   function fineMesh(shape) {
     let best = null;
     for (const setting of EXPORT) {
@@ -2223,7 +2313,11 @@ export function createKernel(r, { font } = {}) {
       if (!best || open < best.open) best = { ...mesh, open };
       if (!open) break;
     }
-    return best;
+    if (!best.open) return best;
+    // What is still open may be no more than hairline gaps, which are filled.
+    const { positions, indices } = mended(readStl(stlBytes(best)));
+    const filled = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+    return openSides(filled) < best.open ? filled : best;
   }
   // A shape's triangles at a setting, read straight from the kernel's memory.
   function meshAt(shape, { tolerance, angularTolerance }) {
@@ -3017,6 +3111,25 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // What a pull out of a solid, or a push into it, made of it. It has failed where a pull left much
+  // less than there was, or a push took nothing away.
+  function pulledInto(key, dist, shape) {
+    const before = shown.get(key)?.volume;
+    const out = emit(shape);
+    const now = shown.get(out.result.key).volume;
+    // The volumes known are those of the triangles shown. Where they say a push took nothing, the
+    // solids' own are asked, as a cut is (solidsBool).
+    const idle = () => {
+      const was = r.measureVolume(get(key));
+      return !(was - r.measureVolume(get(out.result.key)) > was * 1e-11); // a tiny letter in a big block is something
+    };
+    if (before > 0 && (dist > 0 ? now < before * 0.95 : now > before * (1 - 1e-6) && idle())) {
+      drop([out.result.key]);
+      throw new Error('FAILED');
+    }
+    return out;
+  }
+
   // Several shapes at once: their display meshes, in order.
   function emitAll(list) {
     const out = { result: [], transfer: [] };
@@ -3062,17 +3175,26 @@ export function createKernel(r, { font } = {}) {
         break;
       }
       if (!sewn || sewn.IsNull()) throw new Error('OPEN_STL');
+      const fixer = kept(new oc.ShapeFix_Solid());
+      const solidsFrom = (shape) => {
+        const whole = r.cast(shape);
+        const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
+        if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
+        return shells.map((shell) => {
+          const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
+          if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
+          return solid;
+        });
+      };
       const unifier = kept(new oc.ShapeUpgrade_UnifySameDomain(sewn, true, true, false));
       unifier.Build();
-      const whole = r.cast(unifier.Shape());
-      const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
-      if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
-      const fixer = kept(new oc.ShapeFix_Solid());
-      return shells.map((shell) => {
-        const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
-        if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
-        return solid;
-      });
+      try {
+        return solidsFrom(unifier.Shape());
+      } catch (error) {
+        if (error instanceof Error && error.message === 'TOO_MANY') throw error;
+        // Joining flat neighbors can break a surface that is sound without it, as slivers do.
+        return solidsFrom(sewn);
+      }
     } finally {
       try { oc.FS.unlink(name); } catch { /* never written */ }
       for (const temp of temps) temp.delete();
@@ -3084,7 +3206,7 @@ export function createKernel(r, { font } = {}) {
   function solidsOf(mesh) {
     if (openSides(mesh)) return solidsIn(stlBytes(mesh));
     const oc = r.getOC();
-    const surfaces = surfacesOf(mesh);
+    const surfaces = surfacesOf(mesh, TIGHT);
     if (surfaces.length > 200) throw new Error('TOO_MANY');
     return surfaces.flatMap(({ outer, cavities }) => {
       const whole = solidsIn(stlBytes(outer));
@@ -3158,7 +3280,7 @@ export function createKernel(r, { font } = {}) {
       if (host == null) return emit(pulled(profile, plane, dist, wall, taper, twist));
       const base = get(host);
       const tool = pulled(profile, onFace(base, plane), dist, wall, taper, twist);
-      return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
+      return pulledInto(host, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
     // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
@@ -3181,7 +3303,11 @@ export function createKernel(r, { font } = {}) {
       const across = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
       const beyond = () => r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).extrude(size);
       // Both parts are made before either is kept, so a cut that misses keeps nothing.
-      return emitAll([base.intersect(beyond()), base.cut(beyond())].map(tidy));
+      const halves = [base.intersect(beyond()), base.cut(beyond())].map(tidy);
+      const whole = r.measureVolume(base);
+      const volumes = halves.map((half) => r.measureVolume(half));
+      if (!volumes.every((volume) => volume > 0) || Math.abs(volumes[0] + volumes[1] - whole) > whole * 0.1) throw new Error('FAILED');
+      return emitAll(halves);
     },
 
     // A hole for a screw, straight down from a point on a flat face: dia wide and depth deep, and
@@ -3293,7 +3419,7 @@ export function createKernel(r, { font } = {}) {
         if (remade) return remade;
       }
       const tool = r.basicFaceExtrusion(base.faces[face], along(dist));
-      return emit(dist > 0 ? base.fuse(tool) : base.cut(tool));
+      return pulledInto(key, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
     // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
@@ -3563,7 +3689,7 @@ export function createKernel(r, { font } = {}) {
     boolBrep({ op, keys }) {
       const out = tidy(solidsBool(op, keys));
       try {
-        return { result: out.serialize() };
+        return { result: textOf(out) };
       } finally {
         out.delete();
       }
@@ -3575,7 +3701,7 @@ export function createKernel(r, { font } = {}) {
     hollowBrep({ key, face, wall }) {
       const out = hollowed(key, face, wall);
       try {
-        return { result: out.serialize() };
+        return { result: textOf(out) };
       } finally {
         out.delete();
       }
@@ -3685,7 +3811,7 @@ export function createKernel(r, { font } = {}) {
 
     // Saving and loading: one BREP string per shape.
     brep({ keys }) {
-      return { result: keys.map((key) => get(key).serialize()) };
+      return { result: keys.map((key) => textOf(get(key))) };
     },
 
     load({ breps }) {

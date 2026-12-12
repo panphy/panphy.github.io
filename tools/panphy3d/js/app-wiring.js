@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261212r';
-import { AXIS_COLORS } from './handles.js?v=20261212r';
-import { autosave, fontStore } from './files.js?v=20261212r';
-import { icon, shapeArt, picArt } from './icons.js?v=20261212r';
-import { createTips } from './tips.js?v=20261212r';
+import './app-files.js?v=20261212s';
+import { AXIS_COLORS } from './handles.js?v=20261212s';
+import { autosave, fontStore } from './files.js?v=20261212s';
+import { icon, shapeArt, picArt } from './icons.js?v=20261212s';
+import { createTips } from './tips.js?v=20261212s';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, modelBox, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261212r';
-import { run, stopWork } from './app-kernel.js?v=20261212r';
-import { refresh, select } from './app-document.js?v=20261212r';
-import { updateHandles } from './app-knobs.js?v=20261212r';
-import { numpad } from './app-values.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { run, stopWork } from './app-kernel.js?v=20261212s';
+import { refresh, select } from './app-document.js?v=20261212s';
+import { updateHandles } from './app-knobs.js?v=20261212s';
+import { numpad } from './app-values.js?v=20261212s';
 import {
   addSolid, addText, boolButton, copySelection, dropToBed, duplicate, lastWords, mirrorSelection, paste,
   remove
-} from './app-commands.js?v=20261212r';
+} from './app-commands.js?v=20261212s';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261212r';
-import { closeBoard, setTool } from './app-tools.js?v=20261212r';
-import { useSection } from './app-commands.js?v=20261212r';
-import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261212r';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261212r';
+} from './app-import.js?v=20261212s';
+import { closeBoard, setTool } from './app-tools.js?v=20261212s';
+import { useSection } from './app-commands.js?v=20261212s';
+import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261212s';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261212s';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, drawTurnPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261212r';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261212r';
+} from './app-panels.js?v=20261212s';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261212s';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261212r';
+} from './app-chrome.js?v=20261212s';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261212r';
+} from './app-files.js?v=20261212s';
 
 // ---------- Wiring ----------
 
@@ -133,6 +133,10 @@ function wireMenus() {
   // when the press ends where it began, a tap (Align and Turn stay open for picking objects).
   document.addEventListener('pointerdown', (event) => {
     const inside = (selector) => event.target instanceof Element && event.target.closest(selector);
+    // What was typed in a field is taken at a press anywhere else. The press may take the field
+    // away before it loses the focus, and Safari then says nothing of what was typed.
+    const typing = document.activeElement;
+    if (typing instanceof HTMLInputElement && typing.type === 'text' && !typing.parentElement.contains(event.target)) typing.blur();
     if (!inside('#numpad, #dims, #dists')) numpad.close();
     if (inside('.menu-wrap, #menu-parts, #menu-text, #viewcube')) return;
     if (event.target !== canvas) {

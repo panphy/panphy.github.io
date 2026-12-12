@@ -82,6 +82,13 @@ test('a 3MF gives each object its color, as one color group for each color', asy
   assert.ok(tags(model, 'triangle').every((t) => !('pid' in t) && !('p1' in t)));
 });
 
+test('corners a hair apart stay apart in a 3MF, so a sliver between them does not fold over', async () => {
+  const one = box(10, 10, 10);
+  const near = { positions: Float32Array.from(one.positions, (v, i) => (i === 0 ? v + 4e-5 : v)), indices: one.indices };
+  const [back] = await readThreeMf(await (await threeMf([near], ['A'])).arrayBuffer());
+  assert.equal(back.positions.length / 3, new Set(Array.from({ length: near.positions.length / 3 }, (_, i) => near.positions.slice(i * 3, i * 3 + 3).join())).size);
+});
+
 test('a 3MF without colors, or with one that is no color, names no color group', async () => {
   const plain = (await unzip(await threeMf([box(1, 1, 1)], ['Box'])))['3D/3dmodel.model'];
   assert.doesNotMatch(plain, /colorgroup|xmlns:m|pid=/);

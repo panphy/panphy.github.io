@@ -156,7 +156,7 @@ Entry point: `tools/panphy3d.html`.
   its attachment point and returns if Undo restores it.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
-  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages), made once for each shape the kernel holds and moved to each copy of it (`fine`): twenty threaded rods took 22 s when each was meshed. At some settings the kernel leaves out a face of a complicated solid, or a few of its triangles, without saying so, and the file would have a hole: the mesh is checked (`openSides`), and the next of the `EXPORT` settings is tried until one is closed (`fineMesh`). A 3MF's text is turned into bytes an object at a time, never held whole; STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
+  IndexedDB, beside the fonts people add (`fontStore`), which files do not carry. STL and 3MF are written in `js/files.js` from a finer mesh (`tests/files.test.mjs` reads them back, and needs no packages), made once for each shape the kernel holds and moved to each copy of it (`fine`): twenty threaded rods took 22 s when each was meshed. At some settings the kernel leaves out a face of a complicated solid, or a few of its triangles, without saying so, and the file would have a hole: the mesh is checked (`openSides`), and the next of the `EXPORT` settings is tried until one is closed (`fineMesh`). BREP text is written without the kernel's triangles (`textOf`), or an exported spring took 11.6 MB to save. A 3MF's text is turned into bytes an object at a time, never held whole; STEP comes from the kernel. A 3MF carries each object's color as a color group of the materials extension, one group per color, which is the form Bambu Studio and OrcaSlicer read from other programs' files; PrusaSlicer and Cura read no colors from them.
 
 | File | Holds |
 | --- | --- |
@@ -340,7 +340,11 @@ Entry point: `tools/panphy3d.html`.
 - Section view is the view's alone (`setSection` in `js/view.js`): a clipping plane, with each
   solid closed off by a sheet drawn where the stencil buffer shows the cut looking into it.
   The half that is cut away is drawn again as a faint shell with its edges, clipped the other way.
-  Dragging its dashed frame, or the grip (a slim double arrow in the frame's color) on its corner nearest the viewer (`nearestCorner` in `js/handles.js`), (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app-gestures.js`) moves the cut along its axis.
+  Dragging its dashed frame, or the grip (a slim double arrow in the frame's color) on its corner nearest the viewer (`nearestCorner` in `js/handles.js`), (`pickSectionFrame` in `js/view.js`, `sectionDragGesture` in `js/app-gestures.js`) moves the cut along its axis. A step of that moves the planes and keeps the materials (`slideSection`): new ones had their shaders compiled again.
+- Picking needs the camera and what is placed by it as they will be drawn, not the drawing itself: `settle` in `js/view.js`
+  puts them in place and leaves the redraw to its frame. Whether a point is hidden is asked of `inSight` there, a
+  fraction of the cost of `pick`. An imported mesh has thousands of flat faces and corners, so anything that compares
+  each with each goes through `cellsOf` in `js/geom.js` (`snapPoints`, and `facesMet` in `js/view.js`).
 - Overhangs are read from the display mesh (`overhangsOf` in `js/geom.js`): triangles facing down
   more steeply than 45°. `unsupported` in `js/app-import.js` drops level faces that rest on the bed or
   on another object's flat top, flat overhangs under 2 mm wide (level or leaning, as Chinese
@@ -420,8 +424,13 @@ Entry point: `tools/panphy3d.html`.
   that replicad's own are no longer slow.
 - replicad's `fuse`, `cut` and `intersect` make OpenCascade's operation from the two shapes, which runs it, and then call
   `Build`, which runs it again, so every merge, cut and hole took twice as long. `onceBooleans` in `js/kernel-core.js`
-  replaces the three with ones that run it once and tidy the result as replicad does; a kernel test checks them. Keep it
-  when replicad is updated, or check that replicad's own no longer build twice. Merge and Subtract of several objects give
+  replaces the three with ones that run it once; a kernel test checks them. Keep it
+  when replicad is updated, or check that replicad's own no longer build twice.
+- Never call OpenCascade's `SimplifyResult`, which replicad tidies results with: it also joins the pieces of round edges,
+  which broke one in ten merges with a ring or two balls, and spoiled the shapes that were merged, so that Undo brought
+  back broken ones. `tidiedResult` joins faces and straight edges and leaves round ones in their pieces. `solidsBool`
+  still checks the result's volume, tries the first solid in halves where it cannot be right (`inHalves`), and
+  fails before it gives a wrong one. Merge and Subtract of several objects give
   the kernel all of them in one operation (`atOnce`): one after another, each step worked on all merged so far (twenty
   overlapping gears, 8 s rather than 1.8). Intersect still goes one by one, since OpenCascade's own takes what the first
   shares with any of the others.
@@ -472,7 +481,8 @@ Entry point: `tools/panphy3d.html`.
   the steps behind it (`restoreHistory`), and the loader stays until both are back, so no Working… label follows it; a
   record that does not fit the model shown is ignored. A shape's BREP text is asked of the kernel once and kept while
   the shape lives (`brepsOf`), so saving no longer serializes every body each time. Files (`.pp3d`) do not carry the
-  steps, and what Redo would bring back is not kept.
+  steps, and what Redo would bring back is not kept. A save waits 0.9 s for the next change, unless the page is hidden or
+  closed first (`visibilitychange` in `js/app-files.js`): then it is made at once, over a database kept open for it.
 - Stop (`stopWork`, `recoverKernel` in `js/app-kernel.js`) appears in the Working… label once kernel work has gone on
   for two seconds. A kernel call cannot be ended, so the worker is stopped and a new one started (`restart` in
   `js/kernel.js`), which holds no shapes: they are loaded again from their BREP text, the model as it was at its last

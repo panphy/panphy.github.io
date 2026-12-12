@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261212r';
+import './app-live.js?v=20261212s';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212r';
-import * as G from './geom.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261212r';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212s';
+import * as G from './geom.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261212s';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261212r';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212r';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212r';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261212r';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212r';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
-import { combined } from './app-hollow.js?v=20261212r';
-import { addFaceText } from './app-import.js?v=20261212r';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212r';
-import { hover, hoverPos } from './app-gestures.js?v=20261212r';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212s';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212s';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261212s';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212s';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
+import { combined } from './app-hollow.js?v=20261212s';
+import { addFaceText } from './app-import.js?v=20261212s';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212s';
+import { hover, hoverPos } from './app-gestures.js?v=20261212s';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261212s';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261212r';
+} from './app-panels.js?v=20261212s';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261212r';
+} from './app-inspector.js?v=20261212s';
 
 // ---------- Commands ----------
 
@@ -402,8 +402,18 @@ function movedPlane(plane, matrix) {
 
 export const transformBodies = (ids, matrix) => transformEach(ids, () => matrix);
 
+// Each object comes down by itself, and a group as one, so that its objects stay as they are put
+// together. How far is worked out when the move runs.
 export function dropToBed() {
-  return transformEach(selectedIds(), (b) => translation(0, 0, -meshOf(b).bbox[2]));
+  const ids = selectedIds();
+  let lows = null; // a group -> its lowest point
+  return transformEach(ids, (b) => {
+    if (!lows) {
+      lows = new Map();
+      for (const one of ids.map(body).filter((each) => each?.group)) lows.set(one.group, Math.min(lows.get(one.group) ?? Infinity, meshOf(one).bbox[2]));
+    }
+    return translation(0, 0, -(b.group ? lows.get(b.group) : meshOf(b).bbox[2]));
+  });
 }
 
 // Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
@@ -873,7 +883,12 @@ function copySketches(ids) {
   });
 }
 
+// A drawing that is being pulled up is a solid once the pull has ended, so what a command that
+// takes objects or drawings is to act on is known only then.
+const pulled = (command) => run(async () => endLive()).then(command);
+
 export function duplicate() {
+  if (state.live) return pulled(duplicate);
   if (selectedSketches().length) return copySketches(selectedSketches());
   const ids = selectedIds();
   return placeCopies(() => ids.map(body));
@@ -893,7 +908,15 @@ export function remove() {
   // A face or an edge is not deleted, nor is its object once a pull has ended on it (see endLive).
   if (state.sel.type === 'face' || state.sel.type === 'edges') return undefined;
   return run(async () => {
+    // A drawing pulled up from, or pushed into, an object goes with what the pull did: the object
+    // it is on, which the pull's end selects, stays.
+    const live = state.live;
+    const onto = live?.kind === 'extrude' && !live.isNew && live.steps.value !== 0 && state.sel.type === 'sketch';
     endLive();
+    if (onto) {
+      state.sel = NONE;
+      return void setDoc({ ...live.base, sketches: live.base.sketches.filter((one) => one.id !== live.sketch.id) });
+    }
     const s = state.sel;
     if (s.type === 'bodies') {
       const gone = new Set(s.ids);
@@ -1039,6 +1062,8 @@ export function boolButton(kind) {
 
 // record false shows a color while the picker is open without adding an undo step.
 export function setColor(id, color, record = true) {
+  // The color it has already, unless the picker has only shown it so far.
+  if (record && [body(id), bodyIn(state.history[state.at], id)].every((b) => b?.color === color)) return undefined;
   return run(async () => setDoc(withBody(state.doc, id, { color }), record));
 }
 
@@ -1144,7 +1169,10 @@ function mirrorSketches(ids, axis) {
 }
 
 // Objects or drawings, whichever are selected, mirrored.
-export const mirrorSelection = (axis) => (selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis));
+export function mirrorSelection(axis) {
+  if (state.live) return pulled(() => mirrorSelection(axis));
+  return selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis);
+}
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
 // sides (1), within the box around them all.

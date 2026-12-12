@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261212r';
+import './app-hollow.js?v=20261212s';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261212r';
-import * as G from './geom.js?v=20261212r';
-import * as O from './objects.js?v=20261212r';
-import * as U from './units.js?v=20261212r';
-import { problemsOf } from './beds.js?v=20261212r';
-import { svgShape } from './svg.js?v=20261212r';
-import { tracePicture } from './trace.js?v=20261212r';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261212s';
+import * as G from './geom.js?v=20261212s';
+import * as O from './objects.js?v=20261212s';
+import * as U from './units.js?v=20261212s';
+import { problemsOf } from './beds.js?v=20261212s';
+import { svgShape } from './svg.js?v=20261212s';
+import { tracePicture } from './trace.js?v=20261212s';
 import {
   $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261212r';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212r';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212r';
-import { throughDepth, withShown } from './app-values.js?v=20261212r';
-import { endLive } from './app-live.js?v=20261212r';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212r';
-import { setTool } from './app-tools.js?v=20261212r';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212r';
-import { liveValue } from './app-inspector.js?v=20261212r';
-import { fitView } from './app-chrome.js?v=20261212r';
-import { scheduleSave } from './app-files.js?v=20261212r';
+} from './app-state.js?v=20261212s';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212s';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261212s';
+import { throughDepth, withShown } from './app-values.js?v=20261212s';
+import { endLive } from './app-live.js?v=20261212s';
+import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261212s';
+import { setTool } from './app-tools.js?v=20261212s';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261212s';
+import { liveValue } from './app-inspector.js?v=20261212s';
+import { fitView } from './app-chrome.js?v=20261212s';
+import { scheduleSave } from './app-files.js?v=20261212s';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -45,7 +45,10 @@ export function cutBody(id, o, n) {
     pieces.set(id, [...(pieces.get(id) || []), other.id]);
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });
-    setDoc({ ...doc, bodies: [...doc.bodies, other] });
+    // A drawing that lies on the piece cut away, and not on the one that stays, goes with it.
+    const lies = (k, mesh) => G.faceAt(mesh, k.plane, G.sketchCenter(k)) >= 0;
+    const sketches = doc.sketches.map((k) => (k.host === id && lies(k, parts[1]) && !lies(k, parts[0]) ? { ...k, host: other.id } : k));
+    setDoc({ ...doc, bodies: [...doc.bodies, other], sketches });
     return undefined;
   });
 }
@@ -195,7 +198,8 @@ export const MESH_TEXT = 'is an imported mesh, so its faces cannot be pulled and
 // A mesh of more triangles than the kernel works with (STL_LIMIT) is simplified to fit, if the
 // user agrees: a model with a few round parts has that many, as the app's own STL files do.
 async function importStl(file) {
-  const data = await file.arrayBuffer();
+  const data = await file.arrayBuffer().catch(() => null); // a file can be gone, or not yet here from the cloud
+  if (!data) return void toast(MESSAGES.BAD_STL);
   const count = stlTriangles(data);
   const simplify = count > STL_LIMIT;
   if (simplify && !(await askSimplify('STL', count))) return undefined;
@@ -431,7 +435,7 @@ export function step(by) {
   return run(async () => {
     endLive();
     const at = state.at + by;
-    if (at < historyFloor() || at >= state.history.length) return;
+    if (at < historyFloor() || at >= state.history.length) return void refresh(); // a pull may have ended
     state.at = at;
     state.doc = state.history[at];
     scheduleSave();
