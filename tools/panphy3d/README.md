@@ -436,7 +436,9 @@ Entry point: `tools/panphy3d.html`.
   first, and never where that would fold the surface or pinch it, so a closed surface stays closed. Those three then come
   in within 0.3% of their volume, in 2 to 4 s. Two faults are mended first, since each leaves a face of no area, which the
   kernel's edge lines (`edgesOf`) fail on: triangles with two corners in one place are dropped (`uncollapsed`), and gaps no
-  more than 0.01 mm across are filled (`mended`). A wider gap is a real hole, and the STL is refused. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
+  more than 0.01 mm across are filled (`mended`). A wider gap is a real hole, and the STL is refused. A closed mesh is
+  taken apart into its surfaces before any is made solid (`surfacesOf`, `solidsOf`), since one that faces inward is a cavity of
+  the solid round it: the kernel alone makes a second solid of it. The object is marked `mesh` (kept in files), and so is anything combined with one or cut from one:
   a mesh's faces and edges are not selected (`targetAt`, which says why), Round edges, Dome, Hollow and Offset are not
   offered, the checker is not asked about its faces, its Size fields always scale it whole, and the view draws only its
   creases (`visibleEdgeLines`), not the edge round every triangle.
@@ -449,8 +451,7 @@ Entry point: `tools/panphy3d.html`.
   object in one mesh, which triangles are whose. A project's filament colors are not read. The sizes a
   file states may be false, so what it unpacks to is counted as it comes (`UNPACKED_LIMIT`), and so are its triangles,
   objects and nested components.
-  A mesh is first taken apart into its closed surfaces (`surfacesOf`). One facing inward is a cavity of the solid round it, where
-  an STL would give two solids; the rest stay one object, merged where they overlap, as a slicer reads them. Each object
+  The solids of one mesh stay one object, merged where they overlap, as a slicer reads them, where an STL's are an object each. Each object
   may have `STL_LIMIT` triangles, since each is worked on by itself, and the file `FILE_LIMIT` (30,000), shared so that
   small objects keep all of theirs (`meshShares`): each 10,000 take 2 s, 40 MB of the engine's memory and 10 MB of BREP.
 - A picture is traced on the main thread (`js/trace.js`), from its pixels made at most `TRACE_SIDE` (360) along the longer
