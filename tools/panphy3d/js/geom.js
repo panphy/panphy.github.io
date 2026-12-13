@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261213a';
+import * as U from './units.js?v=20261213b';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1630,6 +1630,63 @@ export function caughtTurn(catches, raw, reach, near = null) {
     }
   }
   return { turn: raw + best.d, i: best.i, j: best.j };
+}
+
+// The pairs of straight edges, one of what moves (mine) and one round about (theirs), that run
+// the same way, either way round: [{ i, j }].
+export function parallelPairs(mine, theirs) {
+  const way = ([p, q]) => unit(sub(q, p));
+  const t = theirs.map(way);
+  const out = [];
+  mine.forEach((edge, i) => {
+    const d = way(edge);
+    t.forEach((e, j) => {
+      if (len(cross(d, e)) < 1e-4) out.push({ i, j });
+    });
+  });
+  return out;
+}
+
+// A move that sets a straight edge of what moves end to end with a parallel one round about, on
+// one line: the move so far (offset, [x, y, z]) changed as little as it can be, and by no more
+// than reach, as the move allows: free { n } moves within a plane square to n, { along } along a
+// line. For pairs from parallelPairs; { offset, i, j } for the nearest, or null. Where several
+// need as little, rank(i, j, offset) (lowest first) picks the one.
+export function lineSnap(pairs, mine, theirs, offset, free, reach, rank = null) {
+  let best = null;
+  let ties = [];
+  for (const { i, j } of pairs) {
+    const [a, b] = mine[i];
+    const d = unit(sub(b, a));
+    const gap = sub(theirs[j][0], add(a, offset));
+    const w = sub(gap, mul(d, dot(gap, d))); // from my edge's line, square across, to theirs
+    let c;
+    if (free.along) {
+      const u = unit(free.along);
+      c = mul(u, dot(w, u));
+    } else c = sub(w, mul(unit(free.n), dot(w, unit(free.n))));
+    if (len(sub(w, c)) > 1e-3) continue; // the move cannot bring the two onto one line
+    const size = len(c);
+    if (size > reach) continue;
+    const one = { size, offset: add(offset, c), i, j };
+    if (!best || size < best.size - 1e-6) [best, ties] = [one, [one]];
+    else if (size <= best.size + 1e-6) ties.push(one);
+  }
+  if (best && rank && ties.length > 1) {
+    let low = Infinity;
+    for (const one of ties) {
+      const value = rank(one.i, one.j, one.offset);
+      if (value < low) [low, best] = [value, one];
+    }
+  }
+  return best && { offset: best.offset, i: best.i, j: best.j };
+}
+
+// One segment over two edges on one line, from the farthest end of either to the other's.
+export function lineSpan(one, two) {
+  const d = unit(sub(one[1], one[0]));
+  const ends = [...one, ...two].map((p) => ({ p, t: dot(sub(p, one[0]), d) })).sort((p, q) => p.t - q.t);
+  return [ends[0].p, ends[ends.length - 1].p];
 }
 
 // How far a mesh reaches along a direction.

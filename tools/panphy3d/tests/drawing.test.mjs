@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -502,4 +502,25 @@ test('a turn catches where an edge comes to run the same way as another', () => 
   // Of edges that catch at one angle, the nearest pair is the one shown.
   const pair = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[0, 50, 0], [1, 50, 0]], [[0, 2, 0], [1, 2, 0]]], z);
   assert.equal(caughtTurn(pair, 1, 2, (i, j) => [50, 2][j]).j, 1);
+});
+
+test('a move catches where a straight edge comes onto the line of a parallel one', () => {
+  // A box's front edge along x at y = 0, and another's at y = 0.4, on the bed, and one up high.
+  const mine = [[[0, 0.4, 0], [10, 0.4, 0]], [[0, 0, 0], [0, 0, 10]]];
+  const theirs = [[[20, 0, 0], [30, 0, 0]], [[22, 0, 5], [30, 0, 5]], [[40, 3, 0], [40, 3, 8]]];
+  const pairs = parallelPairs(mine, theirs);
+  assert.deepEqual(pairs, [{ i: 0, j: 0 }, { i: 0, j: 1 }, { i: 1, j: 2 }]);
+  // Slid over the bed: onto the line at y = 0, not the one up high, which no slide can reach.
+  const slid = lineSnap(pairs, mine, theirs, [1, 0, 0], { n: [0, 0, 1] }, 1);
+  assert.deepEqual([slid.i, slid.j], [0, 0]);
+  [1, 0, 0].forEach((v, k) => close(slid.offset[k], [1, -0.4, 0][k]));
+  assert.equal(lineSnap(pairs, mine, theirs, [1, 0, 0], { n: [0, 0, 1] }, 0.3), null);
+  // An upright edge comes onto another's line by a move both ways across.
+  const corner = lineSnap(pairs, mine, theirs, [39.8, 3.2, 0], { n: [0, 0, 1] }, 1);
+  [40, 3, 0].forEach((v, k) => close(corner.offset[k], v));
+  // Along an arrow it catches only where the arrow's way closes the gap.
+  close(lineSnap(pairs, mine, theirs, [0, 0, 0], { along: [0, 1, 0] }, 1).offset[1], -0.4);
+  assert.equal(lineSnap(pairs, mine, theirs, [0, 0, 0], { along: [1, 0, 0] }, 1), null);
+  // The cue spans both edges.
+  assert.deepEqual(lineSpan([[0, 0, 0], [10, 0, 0]], [[30, 0, 0], [20, 0, 0]]), [[0, 0, 0], [30, 0, 0]]);
 });
