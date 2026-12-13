@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261213t';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261213t';
-import * as G from './geom.js?v=20261213t';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261213t';
-import * as O from './objects.js?v=20261213t';
-import * as U from './units.js?v=20261213t';
-import { cleanBed } from './beds.js?v=20261213t';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261213t';
-import { cleanSweep } from './sweep-path.js?v=20261213t';
+import './app-chrome.js?v=20261213u';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261213u';
+import * as G from './geom.js?v=20261213u';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261213u';
+import * as O from './objects.js?v=20261213u';
+import * as U from './units.js?v=20261213u';
+import { cleanBed } from './beds.js?v=20261213u';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261213u';
+import { cleanSweep } from './sweep-path.js?v=20261213u';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261213t';
-import { keep, run, setFailText } from './app-kernel.js?v=20261213t';
-import { refresh, setDoc } from './app-document.js?v=20261213t';
-import { withShown } from './app-values.js?v=20261213t';
-import { endLive } from './app-live.js?v=20261213t';
-import { setTool } from './app-tools.js?v=20261213t';
-import { clearRulers } from './app-ruler.js?v=20261213t';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261213t';
-import { fitView, updateChrome } from './app-chrome.js?v=20261213t';
-import { closeMenus } from './app-wiring.js?v=20261213t';
+} from './app-state.js?v=20261213u';
+import { keep, run, setFailText } from './app-kernel.js?v=20261213u';
+import { refresh, setDoc } from './app-document.js?v=20261213u';
+import { withShown } from './app-values.js?v=20261213u';
+import { endLive } from './app-live.js?v=20261213u';
+import { setTool } from './app-tools.js?v=20261213u';
+import { clearRulers } from './app-ruler.js?v=20261213u';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261213u';
+import { fitView, updateChrome } from './app-chrome.js?v=20261213u';
+import { closeMenus } from './app-wiring.js?v=20261213u';
 
 // ---------- Files ----------
 
@@ -288,7 +288,8 @@ export function openFile(file) {
     endLive();
     try {
       await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
-      // An outline half drawn on the old model goes with it.
+      // An outline half drawn on the old model goes with it, as does a plane left up after drawing.
+      state.drawOn = null;
       setTool('select');
       fitView();
     } catch {
@@ -305,6 +306,7 @@ export function newModel() {
   if (isBlank()) return undefined;
   return run(async () => {
     endLive();
+    state.drawOn = null; // a plane left up after drawing goes too
     setTool('select', false);
     state.sel = NONE;
     clearRulers();
