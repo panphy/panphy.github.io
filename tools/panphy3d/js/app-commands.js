@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261213u';
+import './app-live.js?v=20261213v';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213u';
-import * as G from './geom.js?v=20261213u';
-import * as O from './objects.js?v=20261213u';
-import * as U from './units.js?v=20261213u';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261213u';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213v';
+import * as G from './geom.js?v=20261213v';
+import * as O from './objects.js?v=20261213v';
+import * as U from './units.js?v=20261213v';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213v';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261213u';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213u';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261213u';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213u';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213u';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213u';
-import { endLive } from './app-live.js?v=20261213u';
-import { combined } from './app-hollow.js?v=20261213u';
-import { addFaceText } from './app-import.js?v=20261213u';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213u';
-import { hover, hoverPos } from './app-gestures.js?v=20261213u';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261213u';
+} from './app-state.js?v=20261213v';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213v';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261213v';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213v';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213v';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213v';
+import { endLive } from './app-live.js?v=20261213v';
+import { combined } from './app-hollow.js?v=20261213v';
+import { addFaceText } from './app-import.js?v=20261213v';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213v';
+import { hover, hoverPos } from './app-gestures.js?v=20261213v';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213v';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261213u';
+} from './app-panels.js?v=20261213v';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261213u';
+} from './app-inspector.js?v=20261213v';
 
 // ---------- Commands ----------
 
@@ -1272,7 +1272,7 @@ export function mirrorSelection(axis) {
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
 // sides (1), within the box around them all.
-export function alignBodies(ids, axis, at) {
+function alignBodies(ids, axis, at) {
   if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
@@ -1291,7 +1291,7 @@ export function alignBodies(ids, axis, at) {
 
 // Moves the selected objects, in the order they were selected, so that each touches the one before
 // it: on its right (x), behind it (y) or on top of it (z). The first stays where it is.
-export function touchBodies(ids, axis) {
+function touchBodies(ids, axis) {
   const i = 'xyz'.indexOf(axis);
   if (ids.map(body).filter(Boolean).length < 2) return undefined;
   // The shifts are worked out when the move runs, from where the objects are then, so a second
@@ -1316,3 +1316,96 @@ export function touchBodies(ids, axis) {
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }
+
+// ---------- Align for drawings ----------
+
+// A drawing moves only across its own plane, so a shift d along axis i is the slide (du, dv) in
+// the plane that goes d that way, or null for a plane square to the axis. One beside the Revolve
+// axis stays on its side of the axis and above the bed, as when it is dragged.
+function slideAlong(k, i, d) {
+  const x = k.plane.x[i];
+  const y = G.vec.cross(k.plane.n, k.plane.x)[i];
+  const reach = x * x + y * y;
+  if (reach < 1e-6 || Math.abs(d) < 1e-9) return null;
+  let step = [d * x / reach, d * y / reach];
+  if (k.axis) {
+    const own = G.outline2d(k.profile);
+    const low = G.box2d(own.length ? own : G.rimOf(k)).slice(0, 2).map((value) => -Math.max(0, value));
+    step = step.map((value, c) => Math.max(low[c], value));
+  }
+  return step;
+}
+
+// The box around a drawing in space, [x0, y0, z0, x1, y1, z1], and its middle (as dragging finds it).
+function sketchBox(k) {
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const [u, v] of G.rimOf(k)) {
+    G.fromPlane(k.plane, u, v).forEach((value, i) => {
+      box[i] = Math.min(box[i], value);
+      box[i + 3] = Math.max(box[i + 3], value);
+    });
+  }
+  return box;
+}
+const sketchMiddle = (k) => G.fromPlane(k.plane, ...G.sketchCenter(k));
+
+// The drawings that can be moved: not on a locked object.
+function movableSketches(ids) {
+  return ids.map(sketchOf).filter((k) => k && !(k.host != null && body(k.host)?.locked) && sketchBox(k).every(Number.isFinite));
+}
+
+// Each drawing slid by the shift shiftOf(drawing) gives along axis i, worked out when the move runs.
+function slideSketches(ids, i, shiftOf) {
+  return run(async () => {
+    endLive();
+    const list = movableSketches(ids);
+    if (list.length < 2) return;
+    setFailText('That drawing could not be moved there.');
+    const shifts = shiftOf(list);
+    let doc = state.doc;
+    for (const k of list) {
+      const step = slideAlong(k, i, shifts.get(k.id) ?? 0);
+      if (!step) continue;
+      const moved = shiftedSketch(k, step);
+      doc = withSketch(doc, k.id, k.axis ? await withShown(moved) : moved);
+    }
+    if (doc !== state.doc) setDoc(doc);
+  });
+}
+
+// Lines the selected drawings up on one axis, as alignBodies does objects. A drawing whose
+// plane is square to the axis cannot move that way and stays where it is.
+function alignSketches(ids, axis, at) {
+  const i = 'xyz'.indexOf(axis);
+  return slideSketches(ids, i, (list) => {
+    const boxes = list.map(sketchBox);
+    const box = [0, 1, 2].map((c) => Math.min(...boxes.map((b) => b[c]))).concat([0, 1, 2].map((c) => Math.max(...boxes.map((b) => b[c + 3]))));
+    const placeOf = (k, b) => (at === 0.5 ? sketchMiddle(k)[i] : b[i] + at * (b[i + 3] - b[i]));
+    const items = list.map((k, n) => ({ bbox: boxes[n], place: placeOf(k, boxes[n]) }));
+    const target = G.alignTarget(items, box, i, at);
+    return new Map(list.map((k, n) => [k.id, target - items[n].place]));
+  });
+}
+
+// Puts each selected drawing, in the order they were selected, against the one before it, as
+// touchBodies does objects.
+function touchSketches(ids, axis) {
+  const i = 'xyz'.indexOf(axis);
+  return slideSketches(ids, i, (list) => {
+    const map = new Map();
+    let reach = sketchBox(list[0])[i + 3];
+    for (const k of list.slice(1)) {
+      const own = sketchBox(k);
+      const step = slideAlong(k, i, reach - own[i]);
+      // How far it really goes that way: it may not move at all, or be held by the Revolve axis.
+      const gone = step ? step[0] * k.plane.x[i] + step[1] * G.vec.cross(k.plane.n, k.plane.x)[i] : 0;
+      map.set(k.id, reach - own[i]);
+      reach = own[i + 3] + gone;
+    }
+    return map;
+  });
+}
+
+// Align's line-up buttons, for the selected objects or drawings.
+export const alignSelection = (axis, at) => (selectedSketches().length ? alignSketches(selectedSketches(), axis, at) : alignBodies(selectedIds(), axis, at));
+export const touchSelection = (axis) => (selectedSketches().length ? touchSketches(selectedSketches(), axis) : touchBodies(selectedIds(), axis));
