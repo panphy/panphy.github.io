@@ -131,7 +131,7 @@ export function createStoryteller(beat) {
   const trousers = look.cloth;
   const coatDark = shadeOf(beat.coat, 0.78);
 
-  // Legs: tapered trousers with a turned-up hem, and boots with a rounded toe, a heel and a sole.
+  // Legs: tapered trousers with a turned-up hem, and boots with a rounded toe.
   const legs = [-1, 1].map(side => {
     const leg = pivot(figure, side * 0.15, LEG_LENGTH, 0);
     leg.userData.side = side;
@@ -139,7 +139,6 @@ export function createStoryteller(beat) {
     drum(leg, shadeOf(trousers, 0.82), 0, 0.12 - LEG_LENGTH + 0.07, 0, 0.104, 0.104, 0.05);
     drum(leg, boots, 0, 0.115 - LEG_LENGTH, -0.005, 0.098, 0.106, 0.13);
     lump(leg, boots, 0, 0.075 - LEG_LENGTH, 0.085, 0.105, 0.075, 0.14);
-    box(leg, shadeOf(boots, 0.6), 0, 0.012 - LEG_LENGTH, 0.045, 0.2, 0.025, 0.33);
     return leg;
   });
 
@@ -160,9 +159,8 @@ export function createStoryteller(beat) {
     box(head, look.hair, side * 0.109, 0.099, 0.209, 0.092, 0.026, 0.029).rotation.z = side * 0.09;
   }
 
-  // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a mitten hand with a thumb.
+  // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a round hand.
   const forearms = arms.map(arm => {
-    const side = arm.userData.side;
     lump(arm, beat.coat, 0, -0.02, 0, 0.12, 0.13, 0.12, 2);
     drum(arm, beat.coat, 0, -0.13, 0, 0.108, 0.09, 0.24);
     lump(arm, beat.coat, 0, -0.245, 0, 0.092, 0.07, 0.092);
@@ -170,10 +168,7 @@ export function createStoryteller(beat) {
     elbow.rotation.x = -0.36;
     drum(elbow, beat.coat, 0, -0.10, 0, 0.09, 0.084, 0.22);
     drum(elbow, role === 'miller' ? look.skin : coatDark, 0, -0.205, 0, 0.1, 0.094, 0.06);
-    lump(elbow, hand, 0, -0.282, 0.03, 0.075, 0.09, 0.06);
-    lump(elbow, hand, 0, -0.34, 0.035, 0.068, 0.05, 0.055);
-    lump(elbow, hand, -side * 0.062, -0.26, 0.07, 0.034, 0.05, 0.032);
-    for (const f of [-1, 0, 1]) lump(elbow, hand, f * 0.03, -0.37, 0.05, 0.02, 0.035, 0.022, 0);
+    lump(elbow, hand, 0, -0.3, 0.03, 0.085, 0.085, 0.085, 2);
     return elbow;
   });
   const left = forearms[0];
