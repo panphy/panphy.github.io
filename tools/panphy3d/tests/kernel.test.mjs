@@ -852,6 +852,16 @@ kernelTest('face to face brings two faces exactly together, so a merge leaves no
   const top = await run('faceFrame', { key: plate.key, face: faceTo(plate, [0, 0, 1]), n: [0, 0, 1] });
   top.c.forEach((v, i) => assert.ok(Math.abs(v - [0, 0, 12][i]) < 1e-6, `${top.c}`));
   assert.ok(Math.abs(Math.abs(top.e[0]) - 1) < 1e-9);
+  // A regular pentagon's middle is its centroid, not the middle of its box, and a post set on it
+  // face to face stands there.
+  const pts = [0, 1, 2, 3, 4].map((k) => [10 + 15 * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + 15 * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5)]);
+  const prism = await run('extrude', { profile: { kind: 'poly', pts }, plane: FLAT, dist: 8 });
+  const pentagon = await run('faceFrame', { key: prism.key, face: faceTo(prism, [0, 0, 1]), n: [0, 0, 1] });
+  pentagon.c.forEach((v, i) => assert.ok(Math.abs(v - [10, 20, 8][i]) < 1e-6, `${pentagon.c}`));
+  const post = await run('extrude', { profile: circle(-40, 5, 4), plane: FLAT, dist: 6 });
+  const foot = await run('faceFrame', { key: post.key, face: faceTo(post, [0, 0, -1]), n: [0, 0, -1] });
+  const stood = await run('xform', { key: post.key, steps: stepsOf(faceToFace({ from: foot, to: pentagon })) });
+  [6, 16, 8, 14, 24, 14].forEach((v, i) => assert.ok(Math.abs(stood.bbox[i] - v) < 1e-6, `${stood.bbox}`));
 });
 
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {
