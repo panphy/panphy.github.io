@@ -36,7 +36,6 @@ const ICONS = {
   repeat: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/>',
   align: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
   pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
-  turn: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 3.5v4.5H15"/>',
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
   newModel: '<path d="M9.5 3l6.5 3.2v8.4l-6.5 3.2L3 14.6V6.2z"/><path d="M3 6.2l6.5 3.2L16 6.2M9.5 9.4v8.4"/><path d="M19 14.5v7M15.5 18h7"/>',
   ruler: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7.5 11.5l2 2M10 9l1.5 1.5M12.5 6.5l2 2M5 14l1.5 1.5"/>',

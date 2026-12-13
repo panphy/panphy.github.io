@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261213i';
-import { createHandles } from './handles.js?v=20261213i';
-import { createKernelClient } from './kernel.js?v=20261213i';
-import { STL_LIMIT } from './kernel-core.js?v=20261213i';
-import * as G from './geom.js?v=20261213i';
-import * as O from './objects.js?v=20261213i';
-import * as U from './units.js?v=20261213i';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213i';
-import { failText } from './app-kernel.js?v=20261213i';
-import { numpad } from './app-values.js?v=20261213i';
+import { createView } from './view.js?v=20261213j';
+import { createHandles } from './handles.js?v=20261213j';
+import { createKernelClient } from './kernel.js?v=20261213j';
+import { STL_LIMIT } from './kernel-core.js?v=20261213j';
+import * as G from './geom.js?v=20261213j';
+import * as O from './objects.js?v=20261213j';
+import * as U from './units.js?v=20261213j';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213j';
+import { failText } from './app-kernel.js?v=20261213j';
+import { numpad } from './app-values.js?v=20261213j';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -227,9 +227,9 @@ state.history = [state.doc];
 export const canvas = $('scene-canvas');
 export const view = createView(canvas);
 // The bed axes show only while something on the page names an axis, so its X, Y and Z can be
-// matched to the view: a panel's axis choice (Mirror, Repeat, Cut in two: span.axis; Turn; Align;
+// matched to the view: a panel's axis choice (Mirror, Repeat, Cut in two: span.axis; Align;
 // Section view), or a Position field being typed in. Checked once a frame after the page changes.
-const AXIS_NAMERS = 'span.axis, .turn-axes, .align-grid, #section-panel';
+const AXIS_NAMERS = 'span.axis, .align-grid, #section-panel';
 let axesCheck = 0;
 function checkBedAxes() {
   axesCheck = 0;

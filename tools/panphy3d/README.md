@@ -141,7 +141,7 @@ Entry point: `tools/panphy3d.html`.
   evenly round the middle it has, with the dragged corner under the pointer and its sides straight (`regularPoints`).
   All of this holds beside the Revolve axis too, where a square dragged by a corner stops at the axis and the bed, and
   any other shape that would cross them is moved clear or, for a circle, made no wider than the axis lets it be.
-- **Drawings turn in their own plane**, by a curved arrow (`turnHandle` in `js/app-knobs.js`) and the Turn panel. A
+- **Drawings turn in their own plane**, by a curved arrow (`turnHandle` in `js/app-knobs.js`). A
   rectangle, an ellipse and text keep an `angle`, so their sizes can still be typed and their knobs work along their own
   sides (`turnedKnobChange` in `js/geom.js`); every other drawing has its points turned. They turn about `turnCenter`, a
   middle that turning does not move, so there and back leaves a drawing where it was. Several on one surface turn together
@@ -315,7 +315,7 @@ Entry point: `tools/panphy3d.html`.
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
 - The drawing tools draw on the bed or a flat face, or on an upright board (Front or Side)
-  through the middle of the model (`showUpright`); Turn takes any angle, and Round edges rounds
+  through the middle of the model (`showUpright`); Round edges rounds
   or chamfers every edge of the selection except the seams of round faces, leaving out those that
   cannot take the size (the kernel's `fillet` with `most`, which halves a failing group of edges
   and tries each half again). A drawing starts only
@@ -383,7 +383,7 @@ Entry point: `tools/panphy3d.html`.
   holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), which leaves the
   toolbar room for every tool at 1400 px and wider. The toolbar groups its tools as Select (Select several and Group), Combine, Copy, Arrange, Reshape,
   Fit (the matching part of a threaded rod or hole) and Delete. When it would wrap, buttons fold into its More menu one at a time in their
-  `data-fold` order, and a group left empty is hidden (`fitToolbar`); Turn (`data-more`) is always in the More menu.
+  `data-fold` order, and a group left empty is hidden (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

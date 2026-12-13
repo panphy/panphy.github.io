@@ -1,45 +1,45 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261213i';
-import { AXIS_COLORS } from './handles.js?v=20261213i';
-import { autosave, fontStore } from './files.js?v=20261213i';
-import { icon, shapeArt, picArt } from './icons.js?v=20261213i';
-import { createTips } from './tips.js?v=20261213i';
+import './app-files.js?v=20261213j';
+import { AXIS_COLORS } from './handles.js?v=20261213j';
+import { autosave, fontStore } from './files.js?v=20261213j';
+import { icon, shapeArt, picArt } from './icons.js?v=20261213j';
+import { createTips } from './tips.js?v=20261213j';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, modelBox, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261213i';
-import { run, stopWork } from './app-kernel.js?v=20261213i';
-import { refresh, select } from './app-document.js?v=20261213i';
-import { updateHandles } from './app-knobs.js?v=20261213i';
-import { numpad } from './app-values.js?v=20261213i';
+} from './app-state.js?v=20261213j';
+import { run, stopWork } from './app-kernel.js?v=20261213j';
+import { refresh, select } from './app-document.js?v=20261213j';
+import { updateHandles } from './app-knobs.js?v=20261213j';
+import { numpad } from './app-values.js?v=20261213j';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, dropToBed, duplicate, lastWords, mirrorSelection, paste,
   remove
-} from './app-commands.js?v=20261213i';
+} from './app-commands.js?v=20261213j';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261213i';
-import { closeBoard, setTool } from './app-tools.js?v=20261213i';
-import { useSection } from './app-commands.js?v=20261213i';
-import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261213i';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261213i';
+} from './app-import.js?v=20261213j';
+import { closeBoard, setTool } from './app-tools.js?v=20261213j';
+import { useSection } from './app-commands.js?v=20261213j';
+import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261213j';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261213j';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
-  drawSettingsPanel, drawTurnPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261213i';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261213i';
+  drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
+} from './app-panels.js?v=20261213j';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261213j';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261213i';
+} from './app-chrome.js?v=20261213j';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261213i';
+} from './app-files.js?v=20261213j';
 
 // ---------- Wiring ----------
 
 const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-loft', 'menu-loft'], ['btn-mirror', 'menu-mirror'], ['btn-repeat', 'menu-repeat'],
-  ['btn-align', 'menu-align'], ['btn-turn', 'menu-turn'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
+  ['btn-align', 'menu-align'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
 const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
 // Beside its rail tile, its middle level with the tile's, kept on the screen.
@@ -64,12 +64,12 @@ export function closeMenus(keep = () => false) {
   return was;
 }
 
-// The Align and Turn panels act on the selection again and again, so they stay open while objects
-// are picked on the model.
-const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid, .turn-axes'));
+// The Align panel acts on the selection again and again, so it stays open while objects are
+// picked on the model.
+const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid'));
 
 function wireMenus() {
-  const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-turn': () => drawTurnPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
+  const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
     'menu-settings': () => drawSettingsPanel(), 'menu-text': () => { $('text-words').value = lastWords; } };
   for (const [button, menu] of MENUS) {
     $(button).addEventListener('click', () => {

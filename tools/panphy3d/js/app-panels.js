@@ -1,40 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261213i';
-import { AXIS_COLORS } from './handles.js?v=20261213i';
-import * as G from './geom.js?v=20261213i';
-import { fontStore } from './files.js?v=20261213i';
-import * as U from './units.js?v=20261213i';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261213i';
-import { icon, alignArt, picArt } from './icons.js?v=20261213i';
+import './app-ruler.js?v=20261213j';
+import { AXIS_COLORS } from './handles.js?v=20261213j';
+import * as G from './geom.js?v=20261213j';
+import { fontStore } from './files.js?v=20261213j';
+import * as U from './units.js?v=20261213j';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261213j';
+import { icon, alignArt, picArt } from './icons.js?v=20261213j';
 import {
-  $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
-  faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
-  state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261213i';
-import { op, run, slowNotice } from './app-kernel.js?v=20261213i';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213i';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261213i';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213i';
-import { endLive } from './app-live.js?v=20261213i';
+  $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
+  faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
+  state, store, toast, view, withBody
+} from './app-state.js?v=20261213j';
+import { op, run, slowNotice } from './app-kernel.js?v=20261213j';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213j';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261213j';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213j';
+import { endLive } from './app-live.js?v=20261213j';
 import {
-  addMatching, alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
-  transformEach, turnDrawings
-} from './app-commands.js?v=20261213i';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213i';
+  addMatching, alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies
+} from './app-commands.js?v=20261213j';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213j';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261213i';
-import { setTool } from './app-tools.js?v=20261213i';
-import { planeRaw, planeUV } from './app-draw.js?v=20261213i';
-import { cursor } from './app-gestures.js?v=20261213i';
+} from './app-import.js?v=20261213j';
+import { setTool } from './app-tools.js?v=20261213j';
+import { planeRaw, planeUV } from './app-draw.js?v=20261213j';
+import { cursor } from './app-gestures.js?v=20261213j';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261213i';
-import { updateChrome } from './app-chrome.js?v=20261213i';
-import { scheduleSave } from './app-files.js?v=20261213i';
-import { closeMenus } from './app-wiring.js?v=20261213i';
+} from './app-inspector.js?v=20261213j';
+import { updateChrome } from './app-chrome.js?v=20261213j';
+import { scheduleSave } from './app-files.js?v=20261213j';
+import { closeMenus } from './app-wiring.js?v=20261213j';
 
 // ---------- Inspector ----------
 
@@ -335,7 +334,6 @@ export function drawMoreMenu() {
     'btn-mirror': mirrors,
     'btn-repeat': () => { root.classList.add('menu-panel'); drawRepeatPanel(root); },
     'btn-align': () => drawAlignPanel(root),
-    'btn-turn': () => drawTurnPanel(root),
     'btn-drop': act(dropToBed),
     'btn-round': () => drawRoundPanel(root),
     'btn-dome': act(domeButton),
@@ -362,13 +360,13 @@ export function syncMoreTool(button) {
 
 // What the More menu's icons are called: panels end in an ellipsis.
 const MORE_TEXT = {
-  'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…', 'btn-turn': 'Turn…',
+  'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…',
   'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Hollow', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
 };
 
 // The toolbar buttons folded into More, in toolbar order.
 function foldedTools() {
-  return [...document.querySelectorAll('.toolbar [data-fold].is-folded, .toolbar [data-more]')].map((el) => (el.matches('button') ? el : el.querySelector('button')));
+  return [...document.querySelectorAll('.toolbar [data-fold].is-folded')].map((el) => (el.matches('button') ? el : el.querySelector('button')));
 }
 
 // Loft, from the toolbar, for two selected drawings: which is the bottom and which the top, and
@@ -409,17 +407,14 @@ export function drawLoftPanel(root = $('menu-loft')) {
 }
 
 // Folds buttons into More, one at a time in their data-fold order, whenever the toolbar would
-// otherwise wrap; a group left empty is hidden with them. Those marked data-more (Turn) are
-// always there, so More always shows.
+// otherwise wrap; a group left empty is hidden with them.
 export function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool:not(.menu .tool)')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
   const foldable = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
-  const kept = [...bar.querySelectorAll('[data-more]')];
-  for (const el of kept) el.classList.add('is-folded');
   const groups = [...bar.querySelectorAll('.tool-group')];
   const tidy = () => {
-    bar.classList.toggle('is-compact', kept.length > 0 || foldable.some((el) => el.classList.contains('is-folded')));
+    bar.classList.toggle('is-compact', foldable.some((el) => el.classList.contains('is-folded')));
     for (const group of groups) group.classList.toggle('is-folded', ![...group.children].some((el) => !el.classList.contains('is-folded')));
   };
   const wasFolded = !$('menu-more').hidden && foldedTools();
@@ -431,45 +426,6 @@ export function fitToolbar() {
     tidy();
   }
   if (wasFolded && wasFolded.length !== foldedTools().length) closeMenus((menu) => menu.id !== 'menu-more');
-}
-
-// Turn by a typed angle about X, Y or Z; the panel stays open so a turn can be repeated.
-let turnAngle = 90; // degrees
-export function drawTurnPanel(root = $('menu-turn')) {
-  root.classList.add('menu-panel');
-  const { children, sync } = panel(() => {
-    const axes = h('div', { class: 'turn-axes' });
-    for (const axis of ['x', 'y', 'z']) {
-      const button = h('button', { type: 'button', class: 'btn-secondary', title: `Turn about the ${axis.toUpperCase()} axis` },
-        h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()));
-      button.addEventListener('click', () => {
-        const ids = selectedIds();
-        if (!ids.length || !turnAngle) return;
-        // About the middle of the objects when the turn runs, after any turn before it.
-        const angle = turnAngle;
-        let matrix = null;
-        transformEach(ids, () => (matrix = matrix || turnAbout(centerOf(ids), AXES[axis], angle)));
-      });
-      axes.append(button);
-    }
-    // A drawing turns in its own plane alone.
-    const turn = h('button', { type: 'button', class: 'btn-primary' }, 'Turn');
-    turn.addEventListener('click', () => { if (turnAngle) turnDrawings(turnAngle); });
-    return [numField({ label: 'Angle', unit: '°', digits: 1, min: -360, max: 360, title: 'Counterclockwise looking down the axis, or at a drawing from its front; negative turns the other way', get: () => turnAngle, set: (value) => { turnAngle = value; } }), axes, h('div', { class: 'turn-flat' }, turn)];
-  });
-  root.replaceChildren(...children);
-  syncTurn();
-  sync();
-}
-// The panel stays open while objects and drawings are picked: it has an axis to choose for objects
-// alone (updateChrome).
-export function syncTurn() {
-  const drawings = selectedSketches().length > 0;
-  for (const axes of document.querySelectorAll('.turn-axes')) axes.hidden = drawings;
-  for (const flat of document.querySelectorAll('.turn-flat')) {
-    flat.hidden = !drawings;
-    flat.firstChild.disabled = $('btn-turn').disabled;
-  }
 }
 
 // Cut in two: across X, Y or Z at a typed place, or along a line drawn on a flat face. While its
