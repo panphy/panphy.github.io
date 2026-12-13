@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261213za';
+import './app-gestures.js?v=20261213zc';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213za';
-import * as O from './objects.js?v=20261213za';
-import * as U from './units.js?v=20261213za';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213za';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213za';
-import { refresh } from './app-document.js?v=20261213za';
-import { floatAt } from './app-sizes.js?v=20261213za';
-import { endLive } from './app-live.js?v=20261213za';
-import { setTool } from './app-tools.js?v=20261213za';
-import { updateChrome } from './app-chrome.js?v=20261213za';
+import * as G from './geom.js?v=20261213zc';
+import * as O from './objects.js?v=20261213zc';
+import * as U from './units.js?v=20261213zc';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213zc';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213zc';
+import { refresh } from './app-document.js?v=20261213zc';
+import { floatAt } from './app-sizes.js?v=20261213zc';
+import { endLive } from './app-live.js?v=20261213zc';
+import { setTool } from './app-tools.js?v=20261213zc';
+import { updateChrome } from './app-chrome.js?v=20261213zc';
 
 // ---------- Measurement and Angle ----------
 
@@ -257,11 +257,12 @@ function pointAt(pos, touch, fixed = null, skip = null) {
 }
 
 // A length that comes near running the same way as a straight edge in view or a bed axis catches
-// on it, as edges do when Align or a move lines them up, and is then drawn green (see aligned). An
+// on it, as edges do when Align or a move lines them up, and then glows (see aligned). An
 // end put on the bed, a face or an edge slides along it, by no more than LINE_REACH pixels on the
-// screen, to where the length runs exactly that way; corners, middles and centers stay where they
-// snapped. The point moved there, or null where no way is that near or the place would be off what
-// the end is on.
+// screen, to where the length runs exactly that way: on the bed or a flat face, where the line
+// from the other end meets its plane; on an edge, where the line crosses the edge, so a length
+// across a round top reaches its rim. Corners, middles and centers stay where they snapped. The
+// point moved there, or null where no way is that near or the place would be off what the end is on.
 const LINE_REACH = 10; // pixels, more for a finger, as Align's EDGE_REACH
 function lineUp(fixed, point, touch) {
   if (!fixed || !point || !['bed', 'face', 'edge'].includes(point.kind)) return null;
@@ -269,30 +270,90 @@ function lineUp(fixed, point, touch) {
   const at = view.toScreen(V(point.p));
   if (at.behind) return null;
   const reach = (touch ? 1.6 : 1) * LINE_REACH;
-  // On a flat face or the bed, the end stays in its plane: where the line from fixed meets it.
-  // Elsewhere, the point of the line nearest the end.
+  const segments = point.kind === 'edge' ? edgeSegments(point, reach) : null;
+  if (point.kind === 'edge' && !segments) return null;
   const flat = flatEnd(point);
   const off = flat ? dot(sub(fixed.p, point.p), point.n) : 0;
   const near = [];
   for (const w of waysInView()) {
-    let q;
-    const along = flat ? dot(w, point.n) : 0;
-    if (flat && Math.abs(along) > 1e-6) q = sub(fixed.p, mul(w, off / along));
-    else if (!flat || Math.abs(off) < 1e-6) q = add(fixed.p, mul(w, dot(sub(point.p, fixed.p), w)));
-    else continue;
-    if (len(sub(q, fixed.p)) < 1e-6) continue;
-    const s = view.toScreen(V(q));
-    const d = Math.hypot(s.x - at.x, s.y - at.y);
-    if (!s.behind && d <= reach) near.push({ d, q });
+    let list;
+    if (segments) list = crossings(fixed.p, w, segments);
+    else {
+      const along = flat ? dot(w, point.n) : 0;
+      if (flat && Math.abs(along) > 1e-6) list = [sub(fixed.p, mul(w, off / along))];
+      else if (!flat || Math.abs(off) < 1e-6) list = [add(fixed.p, mul(w, dot(sub(point.p, fixed.p), w)))];
+      else continue;
+    }
+    for (const one of list) {
+      const { q, edge } = Array.isArray(one) ? { q: one } : one;
+      if (len(sub(q, fixed.p)) < 1e-6) continue;
+      const s = view.toScreen(V(q));
+      const d = Math.hypot(s.x - at.x, s.y - at.y);
+      if (!s.behind && d <= reach) near.push({ d, q, edge });
+    }
   }
-  // The nearest that is still on what the end is on; whether it is takes a look through the
-  // object, so only the few nearest are tried.
+  // The nearest that is still on what the end is on (a crossing of an edge is); whether a point is
+  // on the bed's or a face's takes a look through the object, so only the few nearest are tried.
   near.sort((one, two) => one.d - two.d);
-  for (const { q } of near.slice(0, 4)) if (stillOn(point, q)) return { ...point, p: q };
+  for (const { q, edge } of near.slice(0, 4)) {
+    if (segments) return { ...point, p: q, edge };
+    if (stillOn(point, q)) return { ...point, p: q };
+  }
   return null;
 }
 
-// Whether a point is on the bed, the object or the edge a ruler's end was put on.
+// The segments of the edges of the object an end is on that come within reach (pixels) of it, as
+// [[a, b, edge], ...], or null: an outline of several pieces (straight runs and curves of a drawing,
+// say) is caught across the joins, on whichever piece the line crosses.
+function edgeSegments(point, reach) {
+  const b = point.bodyId != null && body(point.bodyId);
+  const mesh = b && meshOf(b);
+  if (!mesh) return null;
+  const { edgeLines: lines, edgeGroups: groups } = mesh;
+  const at = (i) => [lines[i * 3], lines[i * 3 + 1], lines[i * 3 + 2]];
+  const around = 1.5 * reach * view.wpp(V(point.p));
+  const seg = new THREE.Line3();
+  const near = new THREE.Vector3();
+  const there = V(point.p);
+  const list = [];
+  for (let e = 0; e < groups.length / 2; e++) {
+    const start = groups[e * 2];
+    const end = start + groups[e * 2 + 1];
+    for (let i = start; i + 1 < end; i += 2) {
+      // A segment whose box is out of reach is passed over at once: a threaded rod has many.
+      let out = false;
+      for (let k = 0; k < 3 && !out; k++) out = Math.min(lines[i * 3 + k], lines[i * 3 + 3 + k]) - around > point.p[k] || Math.max(lines[i * 3 + k], lines[i * 3 + 3 + k]) + around < point.p[k];
+      if (out) continue;
+      seg.start.fromArray(lines, i * 3);
+      seg.end.fromArray(lines, (i + 1) * 3);
+      if (seg.closestPointToPoint(there, true, near).distanceTo(there) <= around) list.push([at(i), at(i + 1), e]);
+    }
+  }
+  list.reach = 1e-3 + 1e-6 * Math.max(...mesh.bbox.map(Math.abs));
+  return list.length ? list : null;
+}
+
+// Where the line from o the way w (a unit vector) crosses the segments, as points on the line, so
+// the length to each runs exactly that way: { q, edge } for those within the segments' reach of one.
+function crossings(o, w, segments) {
+  const { sub, add, mul, dot, len } = G.vec;
+  const out = [];
+  for (const [p, q, edge] of segments) {
+    const d = sub(q, p);
+    const e = dot(d, d);
+    const b = dot(w, d);
+    const gap = e - b * b; // nothing where the segment runs the same way as the line
+    if (e < 1e-18 || gap < 1e-12 * e) continue;
+    const r = sub(o, p);
+    const c = dot(w, r);
+    const t = Math.max(0, Math.min(1, (dot(d, r) - c * b) / gap));
+    const on = add(o, mul(w, t * b - c)); // the point of the line nearest the segment's point at t
+    if (len(sub(on, add(p, mul(d, t)))) <= segments.reach) out.push({ q: on, edge });
+  }
+  return out;
+}
+
+// Whether a point is on the bed, or on the object a ruler's end was put on a face of.
 function stillOn(point, q) {
   if (point.kind === 'bed') {
     const { w, d } = state.doc.bed;
@@ -300,22 +361,7 @@ function stillOn(point, q) {
   }
   const b = point.bodyId != null && body(point.bodyId);
   const mesh = b && meshOf(b);
-  if (!mesh) return false;
-  if (point.kind === 'face') return onSurface(mesh, q);
-  // On the edge: within reach of one of its segments.
-  const { edgeLines: lines, edgeGroups: groups } = mesh;
-  const start = groups[point.edge * 2];
-  const end = start + groups[point.edge * 2 + 1];
-  const reach = 1e-3 + 1e-6 * Math.max(...mesh.bbox.map(Math.abs));
-  const seg = new THREE.Line3();
-  const near = new THREE.Vector3();
-  const there = V(q);
-  for (let i = start; i + 1 < end; i += 2) {
-    seg.start.fromArray(lines, i * 3);
-    seg.end.fromArray(lines, (i + 1) * 3);
-    if (seg.closestPointToPoint(there, true, near).distanceTo(there) <= reach) return true;
-  }
-  return false;
+  return Boolean(mesh) && onSurface(mesh, q);
 }
 
 // The end of a measurement that the tool in use makes under (x, y), to be dragged: { id, end }
@@ -657,8 +703,7 @@ function angleOf(vertex, from, to) {
 }
 
 // A length that runs the same way as a straight edge of an object in view, or along the bed's X, Y
-// or Z axis, is drawn green, as the edges that meet are when Align or a move lines them up. The ways
-// the edges run are kept, one of each, for the objects in view as they are.
+// or Z axis, glows. The ways the edges run are kept, one of each, for the objects in view as they are.
 const BED_WAYS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 let edgeWays = { name: '', list: BED_WAYS };
 function waysInView() {
@@ -703,7 +748,7 @@ let live = null; // the lines of the measurement being made (see making)
 export function showRuler() {
   placeRulerEnds();
   const list = [];
-  // An angle is drawn in its own color, its two sides and its arc; a length in green where it is
+  // An angle is drawn in its own color, its two sides and its arc; a length glows where it is
   // aligned (see aligned).
   for (const one of shownRulers()) {
     const selected = one.id === state.rulerSel;

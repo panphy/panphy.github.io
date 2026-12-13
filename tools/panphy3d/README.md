@@ -385,8 +385,8 @@ Entry point: `tools/panphy3d.html`.
   so a torus's tube is the circle through three points across it. The Angle tool's measurements
   (`kind: 'angle'`, corner `v`) share the same list, ends and snapping, without `across`. Ends move
   (`rulerEndGesture`) only while their own tool is on; a tap on a label or end with Select takes up that tool (`rulerGripAt`). A length parallel to a straight edge in view or
-  a bed axis (`aligned`) is drawn in the green of Align's cue, `--p3-ruler-angle`; an end on the bed,
-  a face or an edge within `LINE_REACH` pixels of that catches there, staying on what it is on (`lineUp`).
+  a bed axis (`aligned`) glows (`rulerGlow` in `js/view.js`); an end on the bed,
+  a face or an edge within `LINE_REACH` pixels of that catches there, staying on what it is on (`lineUp`): in the plane of the bed or a flat face, or where the line crosses an edge (`crossings`).
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
   holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), Delete one on its bottom left (`.delete-btn`) and Fit one under the view cube, which leaves the
   toolbar room for every tool at 1400 px and wider. The toolbar groups its tools as Select (Select several and Group), Combine, Copy, Arrange, Reshape,

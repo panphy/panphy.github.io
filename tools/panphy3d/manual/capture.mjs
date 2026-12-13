@@ -349,7 +349,7 @@ async function loft() {
 }
 
 // The reference: the Measurement tool from the center of a post's top to a corner of a box beside it,
-// and from that corner down the box's edge, green as it runs along the edge.
+// and from that corner down the box's edge, glowing as it runs along the edge.
 async function measure() {
   await open();
   await press('#btn-hide-intro');
