@@ -98,6 +98,8 @@
     let poll;
     let target;
     let requested;
+    let requestedAt = 0;
+    let cancelled;
     let finished = false;
     const finish = (error) => {
       finished = true;
@@ -121,8 +123,20 @@
         try {
           target.postMessage({ type: 'SKIP_WAITING' });
           requested = target;
+          requestedAt = Date.now();
         } catch (error) {
           finish(error);
+        }
+      } else if (target && target === requested && target === registration.waiting && cancelled !== target
+          && Date.now() - requestedAt > 1500) {
+        // Chrome lets the new worker take over only once the running one has no work
+        // left, so a repair or freshness check still downloading holds up the update:
+        // ask it to stop. Only now, because waking a stopped worker delays the switch.
+        cancelled = target;
+        try {
+          registration.active?.postMessage({ type: 'CANCEL_BACKGROUND_WORK' });
+        } catch {
+          // A newer worker may have replaced it.
         }
       } else if (target?.state === 'activated' && navigator.serviceWorker.controller === target) {
         finish();
@@ -197,7 +211,10 @@
     closeButton.className = 'panphy-update-close';
     closeButton.setAttribute('aria-label', 'Dismiss');
     closeButton.textContent = '×';
+    // Closing the banner during an update lets it finish in the background, without reloading this tab.
+    let closed = false;
     closeButton.addEventListener('click', () => {
+      closed = true;
       dismissedVersion = offeredVersion;
       removeUpdateBanner();
     });
@@ -205,16 +222,17 @@
     button.addEventListener('click', async () => {
       if (applying) return;
       applying = true;
-      button.disabled = closeButton.disabled = true;
+      button.disabled = true;
       button.textContent = 'Updating...';
       try {
         await applyLatest(currentRegistration);
-        window.location.reload();
+        if (!closed) window.location.reload();
+        else applying = false;
       } catch {
         applying = false;
         message.textContent = 'Could not finish the update.';
         button.textContent = 'Retry';
-        button.disabled = closeButton.disabled = false;
+        button.disabled = false;
       }
     });
 

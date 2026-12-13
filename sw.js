@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-13T11:10:37Z';
+const BUILD_ID = '2026-12-13T11:39:57Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -471,7 +471,18 @@ const ASSETS_TO_CACHE = [
   '/for_teachers/visualizer.html',
 ];
 
-async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID) {
+// Chrome hands open pages to a newer worker only once this one has no work left,
+// so a repair or freshness check still downloading holds up Update. The page cancels
+// that work when the switch is held up (see sw-register.js), and none of it may stall.
+const BACKGROUND_FETCH_TIMEOUT_MS = 2 * 60 * 1000;
+let backgroundWork = new AbortController();
+
+function backgroundFetchSignal(cancel) {
+  if (!cancel || !AbortSignal.any || !AbortSignal.timeout) return cancel;
+  return AbortSignal.any([cancel, AbortSignal.timeout(BACKGROUND_FETCH_TIMEOUT_MS)]);
+}
+
+async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID, cancel) {
   try {
     const resolvedUrl = new URL(url, self.location.origin);
     if (onlyMissing && await cache.match(resolvedUrl.href)) {
@@ -485,6 +496,7 @@ async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID) {
       : (isCorsRequired ? ['cors'] : ['cors', 'no-cors']);
 
     for (const mode of requestModes) {
+      if (cancel?.aborted) break;
       try {
         const fetchUrl = new URL(resolvedUrl.href);
         if (isSameOrigin) {
@@ -493,7 +505,8 @@ async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID) {
         const res = await fetch(
           new Request(fetchUrl.href, {
             cache: 'no-store',
-            mode
+            mode,
+            signal: backgroundFetchSignal(cancel)
           })
         );
 
@@ -522,15 +535,15 @@ async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID) {
   return false;
 }
 
-async function cachePrecacheAssets(onlyMissing = false) {
+async function cachePrecacheAssets(onlyMissing = false, cancel) {
   const [precache, stableCache] = await Promise.all([caches.open(PRECACHE_NAME), caches.open(STABLE_CACHE)]);
   // Stable files are fetched only when they are missing, whatever the build.
   const cacheOne = (url, missingOnly) => (STABLE_ASSET_SET.has(url)
-    ? cachePrecacheAsset(stableCache, url, true, STABLE_CACHE_VERSION)
-    : cachePrecacheAsset(precache, url, missingOnly));
+    ? cachePrecacheAsset(stableCache, url, true, STABLE_CACHE_VERSION, cancel)
+    : cachePrecacheAsset(precache, url, missingOnly, BUILD_ID, cancel));
   const results = await Promise.all(ASSETS_TO_CACHE.map(async (url) => ({ url, cached: await cacheOne(url, onlyMissing) })));
   let failed = results.filter((result) => !result.cached).map((result) => result.url);
-  if (failed.length) {
+  if (failed.length && !cancel?.aborted) {
     // One more try for the files a flaky connection dropped, before the old cache is cleared.
     const retried = await Promise.all(failed.map(async (url) => ({ url, cached: await cacheOne(url, true) })));
     failed = retried.filter((result) => !result.cached).map((result) => result.url);
@@ -693,6 +706,7 @@ async function verifyAppFilesNow(group) {
     // checking one app would give every other app's older pages and scripts a newer stylesheet.
     .filter((url) => !(url.search && getAssetGroup(url.pathname) === 'shared'));
 
+  const cancel = backgroundWork.signal;
   let fresh;
   try {
     fresh = await Promise.all(urls.map(async (url) => {
@@ -700,7 +714,7 @@ async function verifyAppFilesNow(group) {
       // request could bring a new page with old scripts; a fresh query string reaches the server.
       const fetchUrl = new URL(url.href);
       fetchUrl.searchParams.set('v', `verify-${now}`);
-      const res = await fetch(new Request(fetchUrl.href, { cache: 'no-store' }));
+      const res = await fetch(new Request(fetchUrl.href, { cache: 'no-store', signal: backgroundFetchSignal(cancel) }));
       const isPage = url.pathname.endsWith('/') || url.pathname.endsWith('.html');
       // Never replace a file with an error page or a network login page.
       if (!res.ok || (!isPage && (res.headers.get('Content-Type') || '').includes('text/html'))) {
@@ -742,7 +756,7 @@ let precacheRepairPromise = null;
 
 function repairPrecache() {
   if (!precacheRepairPromise) {
-    precacheRepairPromise = cachePrecacheAssets(true)
+    precacheRepairPromise = cachePrecacheAssets(true, backgroundWork.signal)
       .then(async (result) => {
         await storeAppVersions();
         return result;
@@ -786,6 +800,9 @@ self.addEventListener('message', (event) => {
   if (event && event.data) {
     if (event.data.type === 'SKIP_WAITING') {
       self.skipWaiting();
+    } else if (event.data.type === 'CANCEL_BACKGROUND_WORK') {
+      backgroundWork.abort();
+      backgroundWork = new AbortController();
     } else if (event.data.type === 'REPAIR_PRECACHE') {
       const replyPort = event.ports && event.ports[0];
       event.waitUntil(
