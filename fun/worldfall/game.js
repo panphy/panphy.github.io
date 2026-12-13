@@ -303,6 +303,8 @@ rig.add(shockRing);
 // Highest point of the apparatus (the post tip), in rig coordinates, so layout() can keep it clear of the HUD.
 const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
 const HUD_GAP_PX = 32;
+// #hud's own offset below the top strip (game.css).
+const HUD_TOP_PX = 8;
 
 const fx = { shard: 0, flash: 0, wave: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
@@ -359,10 +361,16 @@ function layout() {
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
   rig.position.x = wide ? -Math.min(2.55, 2.15 * aspect - 1.35) : 0;
-  // Lower the stand until its tip sits a little below the world name and g readout.
+  // Lower the stand until its tip sits a little below the world name and g readout,
+  // then center the card between the top of the screen and the tip.
   const pxPerUnit = h / (2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  const hudBottom = $('hudLeft').getBoundingClientRect().bottom;
-  rig.position.y = Math.min(0, (h / 2 - hudBottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y);
+  const hudLeft = $('hudLeft');
+  hudLeft.style.transform = '';
+  const card = hudLeft.getBoundingClientRect();
+  rig.position.y = Math.min(0, (h / 2 - card.bottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y);
+  const tipY = h / 2 - (rig.position.y + RIG_TIP_Y) * pxPerUnit;
+  const drop = Math.max(0, (tipY - card.bottom - HUD_TOP_PX) / 2);
+  if (drop) hudLeft.style.transform = `translateY(${drop}px)`;
   const item = WORLDS[game.index];
   const radius = item?.rings ? (wide ? 3.1 : 1.45) : (wide ? 5 : 4.1);
   planet.scale.setScalar(radius);
