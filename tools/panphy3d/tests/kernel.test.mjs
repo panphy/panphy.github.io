@@ -779,7 +779,41 @@ kernelTest('a flat face offsets into a drawing on it, its holes the other way', 
   const inset = await offset(holed, -2);
   assert.equal(inset.parts[0].holes.length, 1);
   close(inset.area, 256 - Math.PI * 25, 2e-3);
-  await assert.rejects(run('offsetFace', { key: box.key, face: 0, dist: -15, plane: top }), /NO_OFFSET/);
+  const lid = Array.from(box.facePlanar).findIndex((_, f) => box.normals[box.indices[box.faceGroups[2 * f]] * 3 + 2] > 0.99);
+  await assert.rejects(run('offsetFace', { key: box.key, face: lid, dist: -15, plane: top }), /NO_OFFSET/);
+});
+
+kernelTest('a smooth loft and a loft between circles offset and hollow at their flat ends', async () => {
+  // A smooth loft's ends are each one curve of straight pieces, which the kernel could not offset.
+  const smooth = await run('prim', { kind: 'loft', p: { a: drawn(circle(0, 0, 30)), b: drawn(triangle), h: 30, smooth: true }, steps: [] });
+  const ends = Array.from(smooth.facePlanar).flatMap((flat, face) => (flat ? [face] : []));
+  assert.equal(ends.length, 2);
+  const top = { o: [0, 0, 30], x: [1, 0, 0], n: [0, 0, 1] };
+  const bottom = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, -1] };
+  const offsetOf = (face, plane, dist) => run('offsetFace', { key: smooth.key, face, dist, plane });
+  const topFace = ends.find((f) => smooth.normals[smooth.indices[smooth.faceGroups[2 * f]] * 3 + 2] > 0.99);
+  const bottomFace = ends.find((face) => face !== topFace);
+  // The triangle moved in 1 mm is a triangle of three straight sides.
+  const inset = await offsetOf(topFace, top, -1);
+  assert.deepEqual(inset.parts[0].outer.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3)), [[8, 0], [-4, 6.928], [-4, -6.928]]);
+  assert.ok((await offsetOf(topFace, top, 1)).parts.length === 1);
+  assert.ok((await offsetOf(bottomFace, bottom, -1)).parts.length === 1);
+  // Nothing is left only past the largest circle inside (5 mm for this triangle).
+  assert.ok((await offsetOf(topFace, top, -4.9)).parts.length === 1);
+  await assert.rejects(offsetOf(topFace, top, -5.1), /NO_OFFSET/);
+  // Hollow, through either end, with walls a wall thick, quickly.
+  const can = (key, face, wall) => run('canHollow', { key, face, wall });
+  for (const face of ends) {
+    const from = performance.now();
+    assert.equal(await can(smooth.key, face, 1), true);
+    assert.ok(performance.now() - from < 5000, `${performance.now() - from} ms`);
+  }
+  assert.equal(await can(smooth.key, topFace, 6), false, 'thicker than the triangle has room for');
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: smooth.key, face: topFace, wall: 1 })] });
+  assert.ok(walls.volume > smooth.volume * 0.1 && walls.volume < smooth.volume * 0.3, `${walls.volume} of ${smooth.volume}`);
+  // A loft between circles is a cone whose seam the kernel's walls fail on.
+  const cone = await loft(drawn(circle(0, 0, 30)), drawn(circle(0, 0, 10)), 30);
+  for (const face of Array.from(cone.facePlanar).flatMap((flat, f) => (flat ? [f] : []))) assert.equal(await can(cone.key, face, 2), true);
 });
 
 kernelTest('a drawing tapped a hair inside a face cuts through it without leaving a skin', async () => {

@@ -394,8 +394,15 @@ Entry point: `tools/panphy3d.html`.
   face that stays must have made an inner face no nearer than the wall. It tries joining inner
   faces to their neighbors, then to every face (needed where four faces meet at a corner, as on a
   chamfered box), then `flatShell`, which cuts the hollow of a convex flat-faced solid plane by
-  plane (needed where a chamfer narrower than the wall would vanish). Text and a ball cannot be
-  hollowed at all; `canHollow` finds that first, so Hollow is never offered there.
+  plane (needed where a chamfer narrower than the wall would vanish), then `sideShell`. The kernel's
+  walls fail on a side made of straight pieces round (a smooth loft's, which is creased between every
+  two) and on the cone a loft between circles makes, whose seam is a curve. So a solid of one curved side
+  between two flat ends, whose rows round the side are sections square to them, is cut in sections,
+  each moved in within its plane (`insetSection`, a polygon offset whose pieces move further where the
+  side leans), and the walls are made of the faces, with no boolean. Its thickness is checked against
+  triangles through the side's sampled points, not with the kernel's distance, which took seconds;
+  pieces found too near the side (where it bends) move further and the sections are made again.
+  Text and a ball cannot be hollowed at all; `canHollow` finds that first, so Hollow is never offered there.
 - Hollow runs on a second kernel worker (the checker, in `js/app-hollow.js`), never the main one: walls
   inside spline faces (coils, threads, lofts) take seconds to try. When an object is selected the
   checker gets a copy of the solid (`brep`, then `adopt`, which keeps face numbers) and asks
@@ -416,7 +423,10 @@ Entry point: `tools/panphy3d.html`.
 - Offset (`offsetFace` in `js/kernel-core.js`) moves a flat face's outline in its plane with
   `offset2D`, rounded where it grows, and its holes the other way, then turns the result into an
   ordinary `shape` drawing on the face (marked `offset: true`, so it is named Offset outline):
-  curved edges become short cubics, which is all a `shape` loop can hold. The number pad for it is
+  curved edges become short cubics, which is all a `shape` loop can hold. A smooth loft's end is one
+  B-spline of straight pieces, on which `offset2D` fails, so such edges are first made the lines they are
+  (`straightened`). Only an inset as deep as the face's largest inner circle (`inradius`) is refused as
+  leaving nothing (`NO_OFFSET`); any other failure is the kernel's. The number pad for it is
   not one of the face's chips, so `renderDims` keeps it open while a face is selected.
 - The model's name is part of the document (`doc.name`), so Undo after New model or Open file brings it back.
 - Subtract cuts from the object every other one overlaps, by their boxes (`cutFrom`), else from
