@@ -1493,6 +1493,29 @@ function outerCentroid(segments, box) {
   return best && best.middle;
 }
 
+// The centroid of the solid a closed display mesh encloses (its center of mass, if uniform), from
+// the signed tetrahedra its triangles make with a point; the middle of its box when it encloses
+// no volume or the result falls outside the box, as for an open imported mesh.
+export function meshCentroid(mesh) {
+  const box = mesh.bbox;
+  const o = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+  const p = mesh.positions;
+  const ix = mesh.indices;
+  let volume = 0;
+  const sum = [0, 0, 0];
+  for (let t = 0; t + 2 < ix.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => sub(at(p, ix[t + k]), o));
+    const v = dot(a, cross(b, c));
+    volume += v;
+    for (let i = 0; i < 3; i++) sum[i] += v * (a[i] + b[i] + c[i]);
+  }
+  const size = Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2], 1e-9);
+  if (!(Math.abs(volume) > 1e-9 * size ** 3)) return o;
+  const c = sum.map((value, i) => o[i] + value / (4 * volume));
+  const slack = 1e-6 * size;
+  return c.every((value, i) => value >= box[i] - slack && value <= box[i + 3] + slack) ? c : o;
+}
+
 // How far a mesh reaches along a direction.
 export function reachAlong(mesh, n) {
   const p = mesh.positions;

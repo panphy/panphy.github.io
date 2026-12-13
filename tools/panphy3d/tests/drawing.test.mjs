@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -447,4 +447,25 @@ test("a face's middle is the centroid of its outer outline, not the middle of it
   // The box's middle is off: a pentagon reaches r up but only r cos 36° down.
   assert.ok(Math.abs((border.box[1] + border.box[3]) / 2 - 20) > 0.5);
   assert.equal(border.circles.length, 1);
+});
+
+test("an object's center is its centroid, not the middle of its box", () => {
+  // A regular pentagonal prism centered on (10, 20), from z = 0 to 8, as a closed triangle mesh.
+  const ring = (z) => [0, 1, 2, 3, 4].map((k) => [10 + 15 * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + 15 * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5), z]);
+  const pts = [...ring(0), ...ring(8)];
+  const indices = [];
+  for (let k = 1; k < 4; k++) indices.push(0, k + 1, k, 5, 5 + k, 5 + k + 1);
+  for (let k = 0; k < 5; k++) {
+    const j = (k + 1) % 5;
+    indices.push(k, j, 5 + j, k, 5 + j, 5 + k);
+  }
+  const positions = pts.flat();
+  const bbox = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))).concat([0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]))));
+  const c = meshCentroid({ positions, indices, bbox });
+  close(c[0], 10);
+  close(c[1], 20);
+  close(c[2], 4);
+  assert.ok(Math.abs((bbox[1] + bbox[4]) / 2 - 20) > 0.5);
+  // A mesh that encloses nothing falls back to the middle of its box.
+  assert.deepEqual(meshCentroid({ positions, indices: [], bbox }), [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, 4]);
 });

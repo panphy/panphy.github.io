@@ -1190,17 +1190,28 @@ export function mirrorSelection(axis) {
   return selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis);
 }
 
-// Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
+// Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
 // sides (1), within the box around them all.
 export function alignBodies(ids, axis, at) {
   if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
-  const target = box[i] + at * (box[i + 3] - box[i]);
-  return transformEach(ids, (b) => {
+  // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon.
+  // An object that reaches past all the others along the axis stays where it is, and they center
+  // on it; otherwise each center goes to the middle of the box around them all.
+  const middle = at === 0.5;
+  const placeOf = (b) => {
+    const mesh = meshOf(b);
+    return middle ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
+  };
+  const outer = middle && ids.map(body).filter(Boolean).find((b) => {
     const own = meshOf(b).bbox;
+    return own[i] <= box[i] + 1e-9 && own[i + 3] >= box[i + 3] - 1e-9;
+  });
+  const target = outer ? placeOf(outer) : box[i] + at * (box[i + 3] - box[i]);
+  return transformEach(ids, (b) => {
     const d = [0, 0, 0];
-    d[i] = target - (own[i] + at * (own[i + 3] - own[i]));
+    d[i] = target - placeOf(b);
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }
