@@ -5643,23 +5643,31 @@ function formatAccuracySummary() {
   return `${Math.round(accuracy() * 100)}% accuracy`;
 }
 
-// Phones and tablets without a keyboard cannot play a typing game. A touch-only device
-// (no fine pointer) is asked to use a computer; a key press from a physical keyboard,
-// such as an iPad's keyboard case, lets it through. Nothing on the gate takes focus
-// that would raise the on-screen keyboard.
+// Phones and tablets without a keyboard cannot play a typing game. A touch device is
+// asked to use a computer; a key press from a physical keyboard, such as an iPad's
+// keyboard case, lets it through for this page load only, since the keyboard can be
+// detached before the next visit. Nothing on the gate takes focus that would raise the
+// on-screen keyboard.
 function isTouchOnlyDevice() {
   if (!window.matchMedia) return false;
-  return window.matchMedia('(any-pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
+  if (!window.matchMedia('(any-pointer: coarse)').matches) return false;
+  // iPadOS reports a fine pointer for the Apple Pencil or a trackpad, and Safari poses as
+  // a Mac, so an iPad is gated whatever pointers it lists.
+  if (isIPad()) return true;
+  return !window.matchMedia('(any-pointer: fine)').matches;
+}
+
+function isIPad() {
+  const ua = navigator.userAgent || '';
+  if (/iPad/.test(ua)) return true;
+  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
 }
 
 function setUpDeviceGate() {
-  // Declared here, not at module level: this runs before the module's later constants exist.
-  const DEVICE_GATE_KEY = 'keyfireHasKeyboard';
   const gate = document.getElementById('deviceGate');
+  // Earlier versions remembered a keyboard for good; forget it.
+  try { localStorage.removeItem('keyfireHasKeyboard'); } catch {}
   if (!gate || !isTouchOnlyDevice()) return;
-  try {
-    if (localStorage.getItem(DEVICE_GATE_KEY) === '1') return;
-  } catch {}
   gate.hidden = false;
   document.body.classList.add('needs-keyboard');
   const unlock = (event) => {
@@ -5669,7 +5677,6 @@ function setUpDeviceGate() {
     window.removeEventListener('keydown', unlock, true);
     gate.hidden = true;
     document.body.classList.remove('needs-keyboard');
-    try { localStorage.setItem(DEVICE_GATE_KEY, '1'); } catch {}
   };
   window.addEventListener('keydown', unlock, true);
 }
