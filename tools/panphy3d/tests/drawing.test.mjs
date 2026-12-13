@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -426,4 +426,80 @@ test('the knobs of a turned rectangle or ellipse work along its own sides', () =
   const up = turnedProfile(beside, 90, [10, 5]);
   assert.deepEqual(clearOfAxis(outline2d(beside), outline2d(up)), [0, 5]);
   assert.deepEqual(clearOfAxis([[-3, 1], [4, 1]], [[-5, 1], [4, 1]]), [0, 0]);
+});
+
+test("a face's middle is the centroid of its outer outline, not the middle of its box", () => {
+  // A regular pentagon centered on (10, 20) at z = 5, with an off-center round hole: each side an
+  // edge of its own, some running backward, and the hole one edge of many segments.
+  const r = 15;
+  const corner = (k) => [10 + r * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + r * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5), 5];
+  const edges = [0, 1, 2, 3, 4].map((k) => (k % 2 ? [corner(k + 1), corner(k)] : [corner(k), corner(k + 1)]));
+  edges.push(Array.from({ length: 33 }, (_, i) => [14 + 3 * Math.cos((2 * Math.PI * i) / 32), 18 + 3 * Math.sin((2 * Math.PI * i) / 32), 5]));
+  const edgeLines = [], edgeGroups = [], edgeFaces = [];
+  for (const pts of edges) {
+    edgeGroups.push(edgeLines.length / 3, (pts.length - 1) * 2);
+    edgeFaces.push(0, 1);
+    for (let i = 1; i < pts.length; i++) edgeLines.push(...pts[i - 1], ...pts[i]);
+  }
+  const border = faceBorder({ edgeLines, edgeGroups, edgeFaces }, planeFrom([0, 0, 5], [0, 0, 1]), 0);
+  close(border.middle[0], 10);
+  close(border.middle[1], 20);
+  // The box's middle is off: a pentagon reaches r up but only r cos 36° down.
+  assert.ok(Math.abs((border.box[1] + border.box[3]) / 2 - 20) > 0.5);
+  assert.equal(border.circles.length, 1);
+});
+
+test("an object's center is its centroid, not the middle of its box", () => {
+  // A regular pentagonal prism centered on (10, 20), from z = 0 to 8, as a closed triangle mesh.
+  const ring = (z) => [0, 1, 2, 3, 4].map((k) => [10 + 15 * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + 15 * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5), z]);
+  const pts = [...ring(0), ...ring(8)];
+  const indices = [];
+  for (let k = 1; k < 4; k++) indices.push(0, k + 1, k, 5, 5 + k, 5 + k + 1);
+  for (let k = 0; k < 5; k++) {
+    const j = (k + 1) % 5;
+    indices.push(k, j, 5 + j, k, 5 + j, 5 + k);
+  }
+  const positions = pts.flat();
+  const bbox = [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))).concat([0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]))));
+  const c = meshCentroid({ positions, indices, bbox });
+  close(c[0], 10);
+  close(c[1], 20);
+  close(c[2], 4);
+  assert.ok(Math.abs((bbox[1] + bbox[4]) / 2 - 20) > 0.5);
+  // A mesh that encloses nothing falls back to the middle of its box.
+  assert.deepEqual(meshCentroid({ positions, indices: [], bbox }), [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, 4]);
+});
+
+test('a drawing has its straight sides, and curves have none', () => {
+  assert.equal(straightSides(rect(0, 0, 4, 2)).length, 4);
+  assert.equal(straightSides(circle(0, 0, 3)).length, 0);
+  // A bulged side is an arc; a run is a curve.
+  assert.equal(straightSides({ kind: 'poly', pts: [[0, 0], [4, 0], [4, 3], [0, 3]], bulges: [0, 1, 0, 0] }).length, 3);
+  assert.equal(straightSides({ kind: 'free', pts: [[0, 0], [4, 0], [4, 3], [0, 3]], runs: [[1, 3]] }).length, 2);
+  assert.equal(straightSides({ kind: 'free', pts: [[0, 0], [4, 0], [4, 3]] }).length, 0);
+  assert.equal(straightSides({ kind: 'line', pts: [[0, 0], [4, 0], [4, 3]] }).length, 2);
+  assert.equal(straightSides({ kind: 'line', pts: [[0, 0], [4, 0], [4, 3]], closed: true }).length, 3);
+  // An imported shape's lines, but not its curves, and the side that closes it.
+  assert.equal(straightSides({ kind: 'shape', parts: [{ outer: [[0, 0], [4, 0], [5, 1, 5, 2, 4, 3], [0, 3]], holes: [] }] }).length, 3);
+  assert.equal(straightSides(combo('merge', rect(0, 0, 4, 2), circle(2, 0, 1), rect(3, 3, 1, 1))).length, 8);
+});
+
+test('a turn catches where an edge comes to run the same way as another', () => {
+  const z = [0, 0, 1];
+  // An edge along x and one at 30° on the bed: 30° either way of a half turn.
+  const catches = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[5, 5, 0], [5 + Math.cos(Math.PI / 6), 5 + Math.sin(Math.PI / 6), 0]]], z);
+  assert.deepEqual(catches.map((c) => Math.round(c.turn * 1e9) / 1e9).sort((a, b) => a - b), [-150, 30]);
+  close(caughtTurn(catches, 31.5, 2).turn, 30);
+  assert.equal(caughtTurn(catches, 33, 2), null);
+  // Whole turns are kept.
+  close(caughtTurn(catches, 391, 2).turn, 390);
+  close(caughtTurn(catches, -149, 2).turn, -150);
+  // An edge along the axis never catches, and a leaning one only meets one that leans as far.
+  assert.equal(edgeCatches([[[0, 0, 0], [0, 0, 1]]], [[[1, 0, 0], [1, 0, 1]]], z).length, 0);
+  assert.equal(edgeCatches([[[0, 0, 0], [1, 0, 1]]], [[[0, 0, 0], [0, 1, 0]]], z).length, 0);
+  const lean = edgeCatches([[[0, 0, 0], [1, 0, 1]]], [[[0, 0, 0], [0, 1, 1]], [[0, 0, 0], [0, -1, 1]]], z);
+  assert.deepEqual(lean.map((c) => Math.round(c.turn * 1e9) / 1e9).sort((a, b) => a - b), [-90, 90]);
+  // Of edges that catch at one angle, the nearest pair is the one shown.
+  const pair = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[0, 50, 0], [1, 50, 0]], [[0, 2, 0], [1, 2, 0]]], z);
+  assert.equal(caughtTurn(pair, 1, 2, (i, j) => [50, 2][j]).j, 1);
 });

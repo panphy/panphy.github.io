@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212w';
+import * as U from './units.js?v=20261213a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1409,10 +1409,12 @@ export function faceUnder(mesh, plane, pts) {
 }
 
 // The border of a flat face in its plane's coordinates: its straight edges as { a, b }, its full
-// circles as { center, radius }, and the middle of the box around it.
+// circles as { center, radius }, the box around it, and its middle: the centroid of the area its
+// outer loop encloses (holes do not move it), or the middle of the box when the edges do not close.
 export function faceBorder(mesh, plane, face) {
   const lines = [];
   const circles = [];
+  const segments = [];
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
     if (isSeam(mesh, e) || (mesh.edgeFaces[e * 2] !== face && mesh.edgeFaces[e * 2 + 1] !== face)) continue;
@@ -1425,11 +1427,209 @@ export function faceBorder(mesh, plane, face) {
       box[2] = Math.max(box[2], u);
       box[3] = Math.max(box[3], v);
     }
+    for (let i = start; i + 1 < end; i += 2) segments.push([toPlane(plane, at(mesh.edgeLines, i)), toPlane(plane, at(mesh.edgeLines, i + 1))]);
     const size = edgeMeasure(mesh, e);
     if (size && size.kind === 'line') lines.push({ a: toPlane(plane, at(mesh.edgeLines, start)), b: toPlane(plane, at(mesh.edgeLines, end - 1)) });
     else if (size) circles.push({ center: toPlane(plane, size.center), radius: size.value });
   }
-  return { lines, circles, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
+  return { lines, circles, box, middle: outerCentroid(segments, box) || [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
+}
+
+// The centroid of the largest closed loop the segments [[u, v], [u, v]] make, whatever way each
+// runs; null when none closes. Ends closer than a thousandth of the box meet.
+function outerCentroid(segments, box) {
+  const tol = 1e-3 * Math.max(box[2] - box[0], box[3] - box[1], 1e-6);
+  const cell = ([u, v]) => [Math.round(u / tol), Math.round(v / tol)];
+  const grid = new Map();
+  segments.forEach(([a, b], i) => {
+    for (const p of [a, b]) {
+      const key = cell(p).join();
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(i);
+    }
+  });
+  const used = new Uint8Array(segments.length);
+  const near = (p, q) => Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol;
+  const nextFrom = (p) => {
+    const [cu, cv] = cell(p);
+    for (let du = -1; du <= 1; du++) {
+      for (let dv = -1; dv <= 1; dv++) {
+        for (const i of grid.get(`${cu + du},${cv + dv}`) || []) {
+          if (used[i]) continue;
+          const [a, b] = segments[i];
+          if (near(a, p)) return { i, to: b };
+          if (near(b, p)) return { i, to: a };
+        }
+      }
+    }
+    return null;
+  };
+  let best = null;
+  for (let s = 0; s < segments.length; s++) {
+    if (used[s]) continue;
+    used[s] = 1;
+    const loop = [segments[s][0]];
+    let end = segments[s][1];
+    let step;
+    while (!near(end, loop[0]) && (step = nextFrom(end))) {
+      used[step.i] = 1;
+      loop.push(end);
+      end = step.to;
+    }
+    if (loop.length < 3 || !near(end, loop[0])) continue;
+    let area = 0;
+    let cu = 0;
+    let cv = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const [u0, v0] = loop[i];
+      const [u1, v1] = loop[(i + 1) % loop.length];
+      const k = u0 * v1 - u1 * v0;
+      area += k;
+      cu += (u0 + u1) * k;
+      cv += (v0 + v1) * k;
+    }
+    if (Math.abs(area) > 1e-12 && (!best || Math.abs(area) > best.area)) best = { area: Math.abs(area), middle: [cu / (3 * area), cv / (3 * area)] };
+  }
+  return best && best.middle;
+}
+
+// The centroid of the solid a closed display mesh encloses (its center of mass, if uniform), from
+// the signed tetrahedra its triangles make with a point; the middle of its box when it encloses
+// no volume or the result falls outside the box, as for an open imported mesh.
+export function meshCentroid(mesh) {
+  const box = mesh.bbox;
+  const o = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+  const p = mesh.positions;
+  const ix = mesh.indices;
+  let volume = 0;
+  const sum = [0, 0, 0];
+  for (let t = 0; t + 2 < ix.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => sub(at(p, ix[t + k]), o));
+    const v = dot(a, cross(b, c));
+    volume += v;
+    for (let i = 0; i < 3; i++) sum[i] += v * (a[i] + b[i] + c[i]);
+  }
+  const size = Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2], 1e-9);
+  if (!(Math.abs(volume) > 1e-9 * size ** 3)) return o;
+  const c = sum.map((value, i) => o[i] + value / (4 * volume));
+  const slack = 1e-6 * size;
+  return c.every((value, i) => value >= box[i] - slack && value <= box[i + 3] + slack) ? c : o;
+}
+
+// ---------- Edges that line up as something turns ----------
+
+// The straight sides of a profile, in its plane: [[a, b], ...]. Curves, arcs, circles and
+// letters have none; a combined drawing has its shapes' own.
+export function straightSides(f) {
+  const sides = [];
+  const add = (a, b) => {
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9) sides.push([a, b]);
+  };
+  if (f.kind === 'rect') {
+    const p = outline2d(f);
+    p.forEach((a, i) => add(a, p[(i + 1) % p.length]));
+  } else if (f.kind === 'combo') {
+    for (const part of f.parts) sides.push(...straightSides(part.profile));
+  } else if (f.kind === 'shape') {
+    for (const part of f.parts) {
+      for (const loop of [part.outer, ...part.holes]) {
+        let from = loop[0];
+        for (const side of loop.slice(1)) {
+          const to = side.slice(-2);
+          if (side.length === 2) add(from, to);
+          from = to;
+        }
+        add(from, loop[0]);
+      }
+    }
+  } else if (['poly', 'free', 'line'].includes(f.kind) && f.pts) {
+    const { pts, runs = [], bulges = [] } = f;
+    const n = pts.length;
+    if (f.kind === 'free' && !f.runs) return sides; // one smooth curve
+    if (f.kind === 'line' && f.closed && runs.length === 1 && runs[0][0] === 0 && runs[0][1] >= n) return sides;
+    const curved = new Set(runs.flatMap(([from, to]) => Array.from({ length: to - from }, (_, k) => from + k)));
+    const closed = f.kind !== 'line' || Boolean(f.closed);
+    for (let i = 0; i < (closed ? n : n - 1); i++) if (!curved.has(i) && !bulges[i]) add(pts[i], pts[(i + 1) % n]);
+  }
+  return sides;
+}
+
+// The straight edges of a display mesh, as [[a, b], ...], kept with the mesh.
+const straightCache = new WeakMap();
+export function straightEdges(mesh) {
+  if (straightCache.has(mesh)) return straightCache.get(mesh);
+  const out = [];
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+    if (isSeam(mesh, e)) continue;
+    const size = edgeMeasure(mesh, e);
+    if (!size || size.kind !== 'line') continue;
+    const start = mesh.edgeGroups[e * 2];
+    out.push([at(mesh.edgeLines, start), at(mesh.edgeLines, start + mesh.edgeGroups[e * 2 + 1] - 1)]);
+  }
+  straightCache.set(mesh, out);
+  return out;
+}
+
+// The turns, in degrees counterclockwise about a unit axis (right-handed), that set a straight
+// edge of what turns (mine, [[a, b], ...]) to run the same way as one of the others (theirs):
+// [{ turn, i, j }], turn over -180° up to 180°, for mine[i] and theirs[j]. An edge along the axis
+// keeps its way however it turns, and one that leans out of the plane square to the axis can only
+// meet an edge that leans as far. Past most pairs, only the longest of theirs are tried.
+export function edgeCatches(mine, theirs, axis, most = 200000) {
+  const a = unit(axis);
+  const ways = (list) => list.map(([p, q]) => {
+    const d = unit(sub(q, p));
+    const along = dot(d, a);
+    return { along, flat: sub(d, mul(a, along)) };
+  });
+  const m = ways(mine);
+  let order = theirs.map((_, j) => j);
+  if (m.length * order.length > most) {
+    const length = ([p, q]) => len(sub(q, p));
+    order = order.sort((j, k) => length(theirs[k]) - length(theirs[j])).slice(0, Math.max(1, Math.floor(most / Math.max(1, m.length))));
+  }
+  const t = ways(order.map((j) => theirs[j]));
+  const out = [];
+  m.forEach((e, i) => {
+    if (len(e.flat) < 1e-3) return;
+    t.forEach((f, k) => {
+      if (len(f.flat) < 1e-3) return;
+      for (const sign of [1, -1]) {
+        if (Math.abs(e.along - sign * f.along) > 1e-3) continue;
+        const g = mul(f.flat, sign);
+        const turn = (Math.atan2(dot(cross(e.flat, g), a), dot(e.flat, g)) * 180) / Math.PI;
+        out.push({ turn: turn <= -180 ? turn + 360 : turn, i, j: order[k] });
+      }
+    });
+  });
+  return out;
+}
+
+// The catch nearest a turn of raw degrees, within reach degrees either way: { turn, i, j }, its
+// turn as near raw as can be (whole turns kept). Where several catch equally near, near(i, j,
+// turn) (a distance) picks the closest pair. null for none.
+export function caughtTurn(catches, raw, reach, near = null) {
+  const r = raw - 360 * Math.round(raw / 360);
+  let best = null;
+  let ties = [];
+  for (const c of catches) {
+    let d = c.turn - r;
+    d -= 360 * Math.round(d / 360);
+    if (Math.abs(d) > reach) continue;
+    if (!best || Math.abs(d) < Math.abs(best.d) - 1e-6) {
+      best = { ...c, d };
+      ties = [best];
+    } else if (Math.abs(Math.abs(d) - Math.abs(best.d)) <= 1e-6) ties.push({ ...c, d });
+  }
+  if (!best) return null;
+  if (near && ties.length > 1) {
+    let closest = Infinity;
+    for (const c of ties) {
+      const apart = near(c.i, c.j, raw + c.d);
+      if (apart < closest) [closest, best] = [apart, c];
+    }
+  }
+  return { turn: raw + best.d, i: best.i, j: best.j };
 }
 
 // How far a mesh reaches along a direction.

@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
-import { box2d, faceToFace, isRodEnd, outline2d, snapPoints, threadProfile } from '../js/geom.js';
+import { box2d, faceToFace, isRodEnd, meshCentroid, outline2d, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -852,6 +852,16 @@ kernelTest('face to face brings two faces exactly together, so a merge leaves no
   const top = await run('faceFrame', { key: plate.key, face: faceTo(plate, [0, 0, 1]), n: [0, 0, 1] });
   top.c.forEach((v, i) => assert.ok(Math.abs(v - [0, 0, 12][i]) < 1e-6, `${top.c}`));
   assert.ok(Math.abs(Math.abs(top.e[0]) - 1) < 1e-9);
+  // A regular pentagon's middle is its centroid, not the middle of its box, and a post set on it
+  // face to face stands there.
+  const pts = [0, 1, 2, 3, 4].map((k) => [10 + 15 * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + 15 * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5)]);
+  const prism = await run('extrude', { profile: { kind: 'poly', pts }, plane: FLAT, dist: 8 });
+  const pentagon = await run('faceFrame', { key: prism.key, face: faceTo(prism, [0, 0, 1]), n: [0, 0, 1] });
+  pentagon.c.forEach((v, i) => assert.ok(Math.abs(v - [10, 20, 8][i]) < 1e-6, `${pentagon.c}`));
+  const post = await run('extrude', { profile: circle(-40, 5, 4), plane: FLAT, dist: 6 });
+  const foot = await run('faceFrame', { key: post.key, face: faceTo(post, [0, 0, -1]), n: [0, 0, -1] });
+  const stood = await run('xform', { key: post.key, steps: stepsOf(faceToFace({ from: foot, to: pentagon })) });
+  [6, 16, 8, 14, 24, 14].forEach((v, i) => assert.ok(Math.abs(stood.bbox[i] - v) < 1e-6, `${stood.bbox}`));
 });
 
 kernelTest('a flat face domes up or dishes in, from its middle or from where all its outline is seen', async () => {
@@ -1609,4 +1619,13 @@ kernelTest('a sweep is refused where the path bends too tightly for the section,
   // Straight sides closer than the section is wide run into each other.
   await failsWith({ path: polyPath([[0, 0], [10, 0], [10, 3], [0, 3]]), section: 'square', size: 6, open: true }, 'FAILED');
   await failsWith({ path: { profile: combo('merge', circle(0, 0, 5), circle(30, 0, 5)) }, section: 'round', size: 2 }, 'NO_SWEEP');
+});
+
+kernelTest("an object's center for Align is the centroid of its mesh", async () => {
+  const pts = [0, 1, 2, 3, 4].map((k) => [10 + 15 * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + 15 * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5)]);
+  const prism = meshCentroid(await run('extrude', { profile: { kind: 'poly', pts }, plane: FLAT, dist: 8 }));
+  [10, 20, 4].forEach((want, i) => assert.ok(Math.abs(prism[i] - want) < 1e-3, `${prism}`));
+  // A cone's centroid is a quarter of the way up, from its base.
+  const cone = meshCentroid(await spin({ profile: { kind: 'poly', pts: [[0, 0], [10, 0], [0, 20]] } }));
+  [0, 0, 5].forEach((want, i) => assert.ok(Math.abs(cone[i] - want) < 0.05, `${cone}`));
 });

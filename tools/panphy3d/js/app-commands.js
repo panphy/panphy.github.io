@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261212w';
+import './app-live.js?v=20261213a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261212w';
-import * as G from './geom.js?v=20261212w';
-import * as O from './objects.js?v=20261212w';
-import * as U from './units.js?v=20261212w';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261212w';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213a';
+import * as G from './geom.js?v=20261213a';
+import * as O from './objects.js?v=20261213a';
+import * as U from './units.js?v=20261213a';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213a';
 import {
   $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261212w';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261212w';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261212w';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261212w';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261212w';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261212w';
-import { endLive } from './app-live.js?v=20261212w';
-import { combined } from './app-hollow.js?v=20261212w';
-import { addFaceText } from './app-import.js?v=20261212w';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261212w';
-import { hover, hoverPos } from './app-gestures.js?v=20261212w';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261212w';
+} from './app-state.js?v=20261213a';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213a';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213a';
+import { endLive } from './app-live.js?v=20261213a';
+import { combined } from './app-hollow.js?v=20261213a';
+import { addFaceText } from './app-import.js?v=20261213a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213a';
+import { hover, hoverPos } from './app-gestures.js?v=20261213a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261212w';
+} from './app-panels.js?v=20261213a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261212w';
+} from './app-inspector.js?v=20261213a';
 
 // ---------- Commands ----------
 
@@ -1190,17 +1190,28 @@ export function mirrorSelection(axis) {
   return selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis);
 }
 
-// Lines the selected objects up on one axis: by their low sides (at = 0), middles (0.5) or high
+// Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
 // sides (1), within the box around them all.
 export function alignBodies(ids, axis, at) {
   if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
-  const target = box[i] + at * (box[i + 3] - box[i]);
-  return transformEach(ids, (b) => {
+  // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon.
+  // An object that reaches past all the others along the axis stays where it is, and they center
+  // on it; otherwise each center goes to the middle of the box around them all.
+  const middle = at === 0.5;
+  const placeOf = (b) => {
+    const mesh = meshOf(b);
+    return middle ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
+  };
+  const outer = middle && ids.map(body).filter(Boolean).find((b) => {
     const own = meshOf(b).bbox;
+    return own[i] <= box[i] + 1e-9 && own[i + 3] >= box[i + 3] - 1e-9;
+  });
+  const target = outer ? placeOf(outer) : box[i] + at * (box[i + 3] - box[i]);
+  return transformEach(ids, (b) => {
     const d = [0, 0, 0];
-    d[i] = target - (own[i] + at * (own[i + 3] - own[i]));
+    d[i] = target - placeOf(b);
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }
