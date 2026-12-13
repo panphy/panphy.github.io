@@ -358,6 +358,10 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
   const aim = new THREE.Vector3();
   const wanted = new THREE.Vector3();
   let aimReady = false;
+  // A shot that kills on the spot (the railgun's) leaves no target to follow, so the gun
+  // holds on the point it hit for a moment before it turns back.
+  const heldAim = new THREE.Vector3();
+  let holdTimer = 0;
   let recoil = 0;
   let recoilStrength = 0;
   let flashLife = 0;
@@ -447,9 +451,12 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       return (side === 0 ? parts.core : parts.muzzle).getWorldPosition(target);
     },
     // Turns the gun onto a world point at once, so a shot fired this frame leaves the
-    // muzzle along the line to it.
-    pointAt(point) {
+    // muzzle along the line to it. With `hold`, it stays on that point for that many
+    // seconds unless something else is being typed at.
+    pointAt(point, hold = 0) {
       aim.copy(point);
+      heldAim.copy(point);
+      holdTimer = hold;
       aimReady = true;
       parts.gun.lookAt(aim);
       parts.gun.updateMatrixWorld(true);
@@ -476,8 +483,11 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       mount.position.set(halfWidth * GUN_OFFSET + Math.sin(walkPhase * 0.5) * 0.02 * walk, GUN_Y + bob + Math.sin(seconds * 0.9) * 0.008, DEPTH);
 
       camera.updateMatrixWorld();
+      holdTimer = Math.max(0, holdTimer - delta);
       if (target) {
         wanted.copy(target);
+      } else if (holdTimer > 0) {
+        wanted.copy(heldAim);
       } else {
         wanted.copy(REST_AIM);
         camera.localToWorld(wanted);
