@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261213b';
+import './app-draw.js?v=20261213c';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261213b';
-import * as G from './geom.js?v=20261213b';
-import * as U from './units.js?v=20261213b';
+import { axisParam } from './handles.js?v=20261213c';
+import * as G from './geom.js?v=20261213c';
+import * as U from './units.js?v=20261213c';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261213b';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213b';
+} from './app-state.js?v=20261213c';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213c';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261213b';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213b';
-import { cornerGesture } from './app-sizes.js?v=20261213b';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213b';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213b';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213b';
+} from './app-knobs.js?v=20261213c';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213c';
+import { cornerGesture } from './app-sizes.js?v=20261213c';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213c';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213c';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213c';
 import {
   HOLD_MS, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261213b';
+} from './app-draw.js?v=20261213c';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261213b';
+} from './app-ruler.js?v=20261213c';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261213b';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213b';
+} from './app-panels.js?v=20261213c';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213c';
 
 // ---------- Pointer gestures ----------
 
@@ -407,7 +407,7 @@ function lineCatch(mine, theirs, touch = false) {
   return (offset, free, at) => {
     if (!pairs.length) return null;
     const reach = (touch ? 1.6 : 1) * EDGE_REACH * view.wpp(V(at));
-    const c = G.lineSnap(pairs, mine, theirs, offset, free, reach, (i, j, moved) => near(shifted(i, moved), theirs[j], `${i}:${moved.map((value) => value.toFixed(4))}`, j));
+    const c = G.lineSnap(pairs, mine, theirs, offset, free, reach, (i, j, moved) => near(shifted(i, moved), theirs[j], i, j));
     if (!c) return null;
     return { offset: c.offset, cue: G.lineSpan(shifted(c.i, c.offset), theirs[c.j]).flat() };
   };
@@ -430,7 +430,9 @@ function pairNear() {
     const [p, q] = [view.toScreen(V(a)), view.toScreen(V(b))];
     return Math.hypot(p.x - q.x, p.y - q.y);
   };
-  // mineKey names where my edge is (which, and how far it has turned or moved), for the cache.
+  // mineKey names my edge (which, and, for a turn, how far it has turned) for the cache, so that
+  // each is looked for once: a move goes by where it started, which a drag would otherwise test
+  // again at every step.
   return (mine, theirs, mineKey, j) => {
     const [p, q] = [midway(mine), midway(theirs)];
     const hidden = (inSight(mine, `m${mineKey}`) ? 0 : 1) + (inSight(theirs, `t${j}`) ? 0 : 1);
@@ -445,7 +447,7 @@ function rotateGesture(handle, start) {
   const matrix = (angle) => turnAbout(handle.origin, handle.dir, angle);
   const mine = ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b)));
   let theirs = mine.length ? edgesAround(ids) : [];
-  if (mine.length && !theirs.length) theirs = bedAxes();
+  if (mine.length && !theirs.length && !state.sweepBoard) theirs = bedAxes();
   const catches = theirs.length ? G.edgeCatches(mine, theirs, handle.dir.toArray()) : [];
   const turnedEdge = (edge, angle) => {
     const m = matrix(angle);
@@ -490,7 +492,7 @@ function turnDrawingsGesture(handle, start) {
   if (first.axis && mine.length) {
     axesFrom = theirs.length;
     theirs.push(...boardAxes(first.plane));
-  } else if (mine.length && !theirs.length) theirs.push(...bedAxes());
+  } else if (mine.length && !theirs.length && !state.sweepBoard) theirs.push(...bedAxes());
   const catches = theirs.length ? G.edgeCatches(mine, theirs, first.plane.n) : [];
   const turnedSide = (i, angle) => {
     const { k, s } = whose[i];
