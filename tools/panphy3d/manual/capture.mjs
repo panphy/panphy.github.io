@@ -123,10 +123,16 @@ async function layoutView() {
     return true;
   })()`);
 }
-// Home, from 27° up as before: Home frames about the model's middle at a distance that does not
-// depend on the angle, so only the angle is put back.
+// The starting angle, framed as Fit frames, from 27° up as before: the framing is about the
+// model's middle at a distance that does not depend on the angle, so only the angle is put back.
 async function home() {
-  await press('#btn-home');
+  await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const D = await import('/tools/panphy3d/js/app-document.js' + v);
+    S.view.setView('home', D.objectsBox());
+    return true;
+  })()`);
   await idle();
   await evaluate(`(async () => {
     const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;

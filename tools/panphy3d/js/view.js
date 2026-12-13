@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213w';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213w';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213x';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213x';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -261,7 +261,7 @@ export function createView(canvas) {
     const hd = bed.d / 2;
     const edge = 24;
     const inView = ({ x, y, behind }) => !behind && x >= edge && x <= size.w - edge && y >= edge && y <= size.h - edge;
-    const hit = ray(64, size.h - 64).intersectPlane(bedPlane, new THREE.Vector3());
+    const hit = ray(84, size.h - 84).intersectPlane(bedPlane, new THREE.Vector3());
     let at = bedAxesShown && !boardUp && hit && new THREE.Vector3(Math.min(hw, Math.max(-hw, hit.x)), Math.min(hd, Math.max(-hd, hit.y)), 0.05);
     if (at && !inView(toScreen(at))) at = null;
     bedAxes.visible = Boolean(at);
