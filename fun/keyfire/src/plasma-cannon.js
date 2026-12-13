@@ -163,7 +163,53 @@ export function buildCannon(materials, crystalMaterial) {
   muzzle.position.z = MUZZLE_Z + 0.04;
   gun.add(muzzle);
 
-  return { gun, barrels, runes, coils, core, ringA, ringB, flash, muzzle };
+  return { gun, barrels, runes, coils, core, ringA, ringB, flash, muzzle, rail: buildRailCoils(materials, gun) };
+}
+
+const RAIL_GLOW = 0xff5ad2;
+const RAIL_PALE = 0xffd2f4;
+const RAIL_SPENT = 0x1b1420;
+const RAIL_SPARKS = 22;
+const railCoilZ = (index) => 0.3 + index * 0.085;
+
+// The railgun's accelerator, hidden until it is armed: three big coils at the back, one
+// for each shot left, then five that taper to the muzzle and pulse in a wave toward it,
+// held by three spars. Two strands of sparks race in a helix up the stack.
+function buildRailCoils(materials, gun) {
+  const stack = new THREE.Group();
+  stack.visible = false;
+  gun.add(stack);
+  const add = (geometry, material, x, y, z, parent) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const shotCoils = [];
+  for (let index = 0; index < 3; index += 1) {
+    const material = new THREE.MeshBasicMaterial({ color: RAIL_GLOW });
+    shotCoils.push(add(new THREE.TorusGeometry(0.13, 0.02, 6, 14), material, 0, 0, railCoilZ(index), stack));
+  }
+  const waveCoils = [];
+  for (let index = 0; index < 5; index += 1) {
+    const material = new THREE.MeshBasicMaterial({ color: RAIL_GLOW, transparent: true });
+    waveCoils.push(add(new THREE.TorusGeometry(0.115 - index * 0.006, 0.012, 5, 12), material, 0, 0, 0.56 + index * 0.065, stack));
+  }
+  for (const angle of [Math.PI / 2, Math.PI / 2 + 2.1, Math.PI / 2 - 2.1]) {
+    add(new THREE.BoxGeometry(0.018, 0.018, 0.56), materials.dark, Math.cos(angle) * 0.14, Math.sin(angle) * 0.14, 0.6, stack);
+  }
+
+  const swirl = new THREE.Group();
+  swirl.visible = false;
+  gun.add(swirl);
+  const sparkGeometry = new THREE.OctahedronGeometry(0.019, 0);
+  const sparks = [];
+  for (let index = 0; index < RAIL_SPARKS; index += 1) {
+    const material = new THREE.MeshBasicMaterial({ color: index % 3 ? RAIL_GLOW : RAIL_PALE, transparent: true, depthWrite: false });
+    const mesh = add(sparkGeometry, material, 0, 0, 0, swirl);
+    sparks.push({ mesh, offset: index / RAIL_SPARKS, strand: index % 2 });
+  }
+  return { stack, shotCoils, waveCoils, swirl, sparks };
 }
 
 const CHARGED_GLOW = 0xffd24a;
@@ -295,7 +341,11 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
   parts.gun.add(arcs.mesh);
   let golden = false;
   let charged = false;
-  const tintGlow = () => materials.glow.color.setHex(charged ? CHARGED_GLOW : golden ? GOLDEN_GLOW : plainGlow);
+  let railShots = 0;
+  const tintGlow = () => materials.glow.color.setHex(
+    charged ? CHARGED_GLOW : railShots > 0 ? RAIL_GLOW : golden ? GOLDEN_GLOW : plainGlow,
+  );
+  const plainFlash = materials.flash.color.getHex();
 
   group.traverse((child) => {
     if (!child.isMesh) return;
@@ -314,8 +364,68 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
   let spin = 0;
   let spinSpeed = 1.5;
   let surge = 0;
+  // The railgun: how far its coils are out (0 to 1), the white flash through them when a
+  // shot is spent, and the sparks' surge.
+  let railOut = 0;
+  let discharge = 0;
+  let sparkSurge = 0;
+  const sparkTangent = new THREE.Vector3();
+  const SPARK_AXIS = new THREE.Vector3(0, 0, 1);
+
+  function updateRail(seconds, delta) {
+    const rail = parts.rail;
+    railOut = THREE.MathUtils.damp(railOut, railShots > 0 ? 1 : 0, 6, delta);
+    discharge = Math.max(0, discharge - delta / 0.35);
+    sparkSurge = Math.max(0, sparkSurge - delta / 0.5);
+    rail.stack.visible = railOut > 0.01;
+    for (const coil of parts.coils) coil.visible = railOut < 0.5;
+    if (!rail.stack.visible) {
+      rail.swirl.visible = false;
+      return;
+    }
+    rail.stack.scale.set(0.6 + railOut * 0.4, 0.6 + railOut * 0.4, Math.max(0.001, railOut));
+    // The back coils count the shots left: the spent ones go dark, from the back.
+    rail.shotCoils.forEach((coil, index) => {
+      const live = index >= 3 - railShots;
+      coil.material.color.setHex(discharge > 0.5 ? 0xffffff : live ? RAIL_GLOW : RAIL_SPENT);
+      coil.scale.setScalar(live ? 1 + Math.sin(seconds * 8 - index) * 0.04 + discharge * 0.2 : 0.8);
+    });
+    rail.waveCoils.forEach((coil, index) => {
+      const phase = (seconds * 2.2 - index * 0.18) % 1;
+      const pulse = Math.max(discharge, 1 - Math.abs(phase - 0.5) * 4);
+      coil.material.opacity = 0.35 + pulse * 0.65;
+      coil.material.color.setHex(pulse > 0.5 ? RAIL_PALE : RAIL_GLOW);
+      coil.scale.setScalar(1 + pulse * 0.18 + discharge * 0.25);
+    });
+    // The sparks run faster with more shots, and surge when one is fired.
+    rail.swirl.visible = railOut > 0.5;
+    const speed = 0.55 + railShots * 0.12 + sparkSurge * 2;
+    for (const spark of rail.sparks) {
+      const u = (seconds * speed + spark.offset) % 1;
+      const z = 0.26 + u * 0.75;
+      const radius = u < 0.78 ? 0.16 - u * 0.04 : 0.13 + (u - 0.78) * 1.1;
+      const angle = u * Math.PI * 6 + spark.strand * Math.PI + seconds * 2;
+      spark.mesh.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, z);
+      // Stretched along the helix.
+      sparkTangent.set(-Math.sin(angle) * radius * 0.6, Math.cos(angle) * radius * 0.6, 0.05).normalize();
+      spark.mesh.quaternion.setFromUnitVectors(SPARK_AXIS, sparkTangent);
+      spark.mesh.scale.set(railOut * (1 + sparkSurge), railOut * (1 + sparkSurge), 2.4 * railOut * (1 + sparkSurge));
+      spark.mesh.material.opacity = Math.min(1, u * 6) * (u > 0.85 ? (1 - u) / 0.15 : 1);
+    }
+  }
 
   return {
+    // The railgun's shots left: while there are any, the coils stand out and the glow turns magenta.
+    setRailgun(shots) {
+      if (shots === railShots) return;
+      // A shot spent flashes white through the coils and sends the sparks surging.
+      if (shots < railShots) {
+        discharge = 1;
+        sparkSurge = 1;
+      }
+      railShots = shots;
+      tintGlow();
+    },
     setCharged(on) {
       charged = on;
       arcs.mesh.visible = on;
@@ -353,6 +463,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       recoil = 1;
       recoilStrength = strength;
       flashLife = 1;
+      materials.flash.color.setHex(railOut > 0.5 ? RAIL_PALE : plainFlash);
       spinSpeed = Math.min(34, spinSpeed + 7 + strength * 6);
     },
     // `target` is the world position being typed at, or null. `walk` is 0 to 1 while travelling.
@@ -388,7 +499,8 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       parts.gun.rotateX(-kick * 0.07);
 
       // The barrels keep turning slowly, and wind down from each burst.
-      spinSpeed = Math.max(1.5, spinSpeed - delta * 16);
+      // Armed, the railgun's barrels wind down and hold still.
+      spinSpeed = Math.max(railShots > 0 ? 0 : 1.5, spinSpeed - delta * 16);
       spin += spinSpeed * delta;
       parts.barrels.rotation.z = spin;
       parts.runes.rotation.z = -seconds * 1.4 - spin * 0.25;
@@ -403,6 +515,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       }
 
       if (charged) arcs.update(seconds);
+      updateRail(seconds, delta);
 
       // The core turns in its cage; its rings tumble faster when a charge surges through.
       surge = Math.max(0, surge - delta / 0.5);

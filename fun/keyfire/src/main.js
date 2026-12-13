@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=47';
-import { createSeasonalEffects } from './seasonal-effects.js?v=47';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=47';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=47';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=47';
-import { createLeaderboard } from './leaderboard.js?v=47';
-import { createEnemyMesh } from './enemy-meshes.js?v=47';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=47';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=47';
-import { createLowPolyCloud } from './lowpoly.js?v=47';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=47';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=47';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=47';
-import { createWordDeck } from './word-decks.js?v=47';
-import { createStage } from './stages.js?v=47';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=47';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=47';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=47';
-import { createStoryteller, settleLantern } from './storyteller.js?v=47';
-import { createPlasmaCannon } from './plasma-cannon.js?v=47';
-import { createRideCart } from './ride-cart.js?v=47';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=47';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=47';
+import { createKeyFireAudio } from './audio.js?v=48';
+import { createSeasonalEffects } from './seasonal-effects.js?v=48';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=48';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=48';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=48';
+import { createLeaderboard } from './leaderboard.js?v=48';
+import { createEnemyMesh } from './enemy-meshes.js?v=48';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=48';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=48';
+import { createLowPolyCloud } from './lowpoly.js?v=48';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=48';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=48';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=48';
+import { createWordDeck } from './word-decks.js?v=48';
+import { createStage } from './stages.js?v=48';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=48';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=48';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=48';
+import { createStoryteller, settleLantern } from './storyteller.js?v=48';
+import { createPlasmaCannon } from './plasma-cannon.js?v=48';
+import { createRideCart } from './ride-cart.js?v=48';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=48';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=48';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -3998,6 +3998,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   if (activeTarget && !activeTarget.dying) {
     aimPoint = strikePoint(activeTarget, cannonAimPoint);
   }
+  weapon.setRailgun(powerUps.getRailgunShots());
   weapon.update(seconds, envDelta, {
     target: aimPoint,
     walk: walking,
