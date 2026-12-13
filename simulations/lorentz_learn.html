@@ -387,6 +387,12 @@
       margin-bottom: 0;
     }
 
+    .scenario-link {
+      display: inline-block;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
     /* Horizontal Rule */
     hr {
       border: none;
@@ -614,10 +620,10 @@
     </p>
 
     <div class="tip-box">
-      <p><strong>Try it in the app:</strong> In the coordinates table, give two events the same $x'$ (so both
-        happen at one place in the moving frame) and different $t'$. Read off their $t$ coordinates: the time
-        difference in the rest frame is larger than $\Delta t'$ by a factor of $\gamma$, shown beside the
-        velocity.</p>
+      <p><strong>Try it in the app:</strong> The <em>Time dilation</em> scenario puts a clock at rest in $S'$
+        ($u = v = 0.60\,c$). Its tick marks count its own proper time. Events A and B are two of its ticks, and
+        the pair readout shows $\Delta t' = 3.00$ (the clock's own time) but $\Delta t = 3.75 = \gamma\,\Delta t'$
+        in $S$. The hyperbola through B crosses both time axes at 3: the same proper time, drawn in two frames. <a class="scenario-link" href="/simulations/lorentz.html?scenario=time-dilation">Open this in the app &rarr;</a></p>
     </div>
 
     <h3>2. Length Contraction</h3>
@@ -635,6 +641,9 @@
         at $x' = 2$, so $L_0 = 2$. Set $v = 0.60\,c$ ($\gamma = 1.25$). To measure the rod in $S$, mark both ends
         at the <em>same</em> $t$: type event A at $(x,\,t) = (0,\,0)$, then event B at $t = 0$ and adjust its $x$
         until its $x'$ reads $2.00$. That happens at $x = 1.60$, so $L = 1.60 = L_0/\gamma$.</p>
+      <p>The <em>Length contraction</em> scenario draws the rod directly: a shaded strip between the worldlines of
+        its ends. Each frame measures it along its own now line, the green bar in $S$ and the blue bar in
+        $S'$. <a class="scenario-link" href="/simulations/lorentz.html?scenario=length-contraction">Open this in the app &rarr;</a></p>
       <p>A and B are simultaneous in $S$ but not in $S'$. That does not matter for the reading in $S'$: the
         rod's ends are at rest there, so they stay at $x' = 0$ and $x' = 2$ at every $t'$.</p>
     </div>
@@ -653,7 +662,10 @@
     <div class="tip-box">
       <p><strong>Try it in the app:</strong> Place two events at the same $t$ but different $x$ values.
         Increase the velocity $v$ and watch their $t'$ coordinates diverge&mdash;demonstrating that
-        simultaneity depends on the observer's frame of reference.</p>
+        simultaneity depends on the observer's frame of reference. In the <em>Relativity of simultaneity</em>
+        scenario the green now line ($t = 3$) passes through both events at once, while the blue one
+        ($t' = 3$) tilts and reaches them at different times. Press play to sweep both lines through
+        time. <a class="scenario-link" href="/simulations/lorentz.html?scenario=simultaneity">Open this in the app &rarr;</a></p>
     </div>
 
     <hr>
@@ -705,6 +717,31 @@
       <p>is the same in every inertial frame.</p>
     </div>
 
+    <div class="tip-box">
+      <p><strong>Try it in the app:</strong> Click two events to measure the pair. The readout gives
+        $\Delta x$ and $\Delta t$ in both frames, the interval $s^{2} = \Delta t^{2} - \Delta x^{2}$ (the same in
+        both frames), and whether the pair is timelike, lightlike or spacelike. When the frames
+        disagree about which event came first, it says <em>Order reverses</em>: this only ever happens for
+        spacelike pairs, which no signal can connect. <a class="scenario-link" href="/simulations/lorentz.html?scenario=causality">Open this in the app &rarr;</a></p>
+    </div>
+
+    <h3>Calibration Hyperbolas</h3>
+    <p>
+      The tick marks on the tilted axes are spaced further apart than those on the perpendicular axes, yet
+      they mark the same units. The hyperbolas $t^{2} - x^{2} = 1, 4, 9, \ldots$ (and $x^{2} - t^{2} = 1, 4, 9,
+      \ldots$) explain why. Each one joins every event with the same interval from the origin, so it crosses
+      every frame's time (or space) axis at the same reading: $1, 2, 3, \ldots$ Turn on <em>Hyperbolas</em>
+      and change $v$: the ticks of $S'$ slide along the curves.
+    </p>
+
+    <h3>Lines of Simultaneity</h3>
+    <p>
+      A line of constant $t$ joins events that happen at the same time in $S$; a line of constant $t'$ does the
+      same for $S'$. Turn on <em>Now Lines</em> to draw $t = \tau$ (green) and $t' = \tau$ (blue). Drag
+      either line, or press play to sweep both through time: each frame's "now" passes the events in its own
+      order.
+    </p>
+
     <hr>
 
     <h2>Relativistic Velocity Addition</h2>
@@ -737,10 +774,10 @@
     </p>
 
     <div class="tip-box">
-      <p><strong>Try it in the app:</strong> In the Velocity Transformation section, turn on "Show Object's
-        Worldline". The orange line is the worldline of one object, labeled with its velocity $u$ in $S$ and
-        $u'$ in $S'$. Switch the diagram to Frame $S'$: the same line now has slope $u'$. Adjust $v$ and $u$
-        to see how the relativistic formula differs from simple subtraction.</p>
+      <p><strong>Try it in the app:</strong> Under Objects, turn on "Clock moving at $u$". The orange line is
+        its worldline, labeled with its velocity $u$ in $S$ and $u'$ in $S'$. Draw the diagram in Frame $S'$:
+        the same line now has slope $u'$. Adjust $v$ and $u$ to see how the relativistic formula differs from
+        simple subtraction. <a class="scenario-link" href="/simulations/lorentz.html?scenario=velocity-addition">Open this in the app &rarr;</a></p>
     </div>
 
     <hr>
@@ -765,8 +802,8 @@
 
     <h3>Reading Coordinates with Projection Lines</h3>
     <p>
-      Click (or tap) any event to select it. When an event is selected, the app
-      draws dashed guide lines from the event showing how to read its coordinates in both frames:
+      Click (or tap) any event to select it. The app draws dashed guide lines from the most recently
+      selected event, showing how to read its coordinates in both frames:
     </p>
     <ul>
       <li><strong>Green dashed lines</strong> run parallel to the $S$ axes to the $x$- and $t$-axes,
@@ -799,11 +836,28 @@
 
     <ul class="feature-list">
       <li>
+        <strong>Scenarios</strong>
+        <ul>
+          <li>Each scenario sets up the diagram for one idea: time dilation, length contraction, simultaneity,
+            velocity addition, or causality. Hover over the menu for its question; &#8634; reloads it.</li>
+          <li>Links such as <code>lorentz.html?scenario=simultaneity</code> open the app straight into a
+            scenario.</li>
+        </ul>
+      </li>
+      <li>
         <strong>Velocity and frames</strong>
         <ul>
           <li>Set the velocity $v$ of $S'$ relative to $S$ (from $-0.95c$ to $+0.95c$) with the slider, the
             &minus; and + buttons or a typed value; $\gamma$ is shown beside it. "Set $v = 0$" makes the frames coincide.</li>
-          <li>"Draw the Diagram in" chooses which frame is drawn with perpendicular axes.</li>
+          <li>"Draw in" under the diagram chooses which frame is drawn with perpendicular axes.</li>
+        </ul>
+      </li>
+      <li>
+        <strong>Objects</strong>
+        <ul>
+          <li>"Clock moving at $u$" draws a clock's worldline with a tick at each unit of its proper time,
+            and shows its velocity $u'$ in $S'$.</li>
+          <li>"Rod at rest in $S'$" draws a rod of proper length $L_0$ and its length $L$ measured in $S$.</li>
         </ul>
       </li>
       <li>
@@ -812,7 +866,8 @@
           <li>"Add Event" places a new event at a whole-number position inside the future light cone.</li>
           <li>Drag an event to move it; it snaps to whole numbers of the frame the diagram is drawn in. Type any
             coordinate ($x$, $t$, $x'$ or $t'$) in the table to place it exactly.</li>
-          <li>Click (or tap) an event to select it and show its projection lines.</li>
+          <li>Click (or tap) events to select them. Select two to measure the pair; a third replaces the
+            earlier one, and clicking empty space clears the selection.</li>
           <li>Remove an event with &times; in its table row (or right-click or long-press it); "Clear Events"
             removes them all.</li>
         </ul>
@@ -821,8 +876,9 @@
         <strong>The view</strong>
         <ul>
           <li>Drag an empty part of the diagram to pan; "Reset View" brings the origin back.</li>
-          <li>The switches under the diagram show or hide each frame's axes and grid, the events and the
-            projection lines.</li>
+          <li>The switches under the diagram show or hide each frame's axes and grid, the hyperbolas, the now
+            lines, the events and the projection lines. While the now lines are on, drag them on the diagram
+            or set $\tau$ under it.</li>
         </ul>
       </li>
     </ul>
@@ -842,7 +898,7 @@
         they are simultaneous in $S$. Now increase $v$ and observe that $t'$ values diverge.
       </li>
       <li>
-        <strong>Velocity addition:</strong> Turn on the object's worldline. Set $u = 0.80\,c$ and $v = 0.60\,c$.
+        <strong>Velocity addition:</strong> Turn on the clock. Set $u = 0.80\,c$ and $v = 0.60\,c$.
         Calculate $u'$ by hand using the formula and verify it matches the value displayed.
       </li>
       <li>
@@ -850,7 +906,7 @@
         opposite directions, but $\gamma$ is the same.
       </li>
       <li>
-        <strong>Light speed invariance:</strong> Set $u = 0.95\,c$ in the velocity transformation and vary $v$.
+        <strong>Light speed invariance:</strong> Set the clock to $u = 0.95\,c$ and vary $v$.
         Notice that $u'$ never reaches $c$. Then consider: what would happen if $u = c$?
       </li>
     </ol>

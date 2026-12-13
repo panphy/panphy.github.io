@@ -528,8 +528,8 @@
         /* Switch first, then its label, so each label sits beside its own switch */
         .controls-grid {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, max-content));
-            gap: 6px 36px;
+            grid-template-columns: repeat(4, minmax(0, max-content));
+            gap: 6px 28px;
         }
 
         .controls-grid .toggle-row {
@@ -541,8 +541,203 @@
             order: -1;
         }
 
-        .velocity-transform-section {
-            margin-top: 8px;
+        /* Diagram bar: which frame is drawn, and the view */
+        .view-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .segmented.segmented-compact {
+            display: inline-grid;
+            grid-template-columns: auto auto auto;
+            align-items: center;
+        }
+
+        .segmented-compact button {
+            width: auto;
+            padding: 6px 16px;
+        }
+
+        .segmented-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+            padding: 0 8px 0 6px;
+        }
+
+        .secondary-btn {
+            background: var(--table-header-bg);
+            color: var(--text-main);
+            border: 1px solid var(--card-border);
+        }
+
+        .secondary-btn:hover {
+            background: var(--context-menu-hover);
+            border-color: var(--brand-primary);
+        }
+
+        .icon-btn {
+            width: 36px;
+            height: 36px;
+            flex-shrink: 0;
+            padding: 0;
+            border-radius: 10px;
+            font-size: 1rem;
+            line-height: 1;
+            box-shadow: none;
+        }
+
+        .icon-btn:hover {
+            transform: none;
+        }
+
+        /* Now lines: play, slider and value in one row */
+        .now-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 8px 10px;
+            border-radius: 12px;
+            background: var(--table-header-bg);
+            border: 1px solid var(--card-border);
+        }
+
+        .now-row[hidden] {
+            display: none;
+        }
+
+        .now-row .controlLabel {
+            white-space: nowrap;
+        }
+
+        .now-row input[type="range"] {
+            flex: 1;
+            min-width: 80px;
+        }
+
+        .now-row .stepper input {
+            width: 64px;
+        }
+
+        /* Scenario */
+        .scenario-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .scenario-row select {
+            flex: 1;
+            min-width: 0;
+            height: 36px;
+            padding: 0 10px;
+            font: inherit;
+            font-size: 0.9rem;
+            color: var(--text-main);
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+        }
+
+        .scenario-row .icon-btn {
+            background: var(--card-bg);
+            color: var(--text-main);
+            border: 1px solid var(--card-border);
+            font-size: 1.1rem;
+        }
+
+        .scenario-row .icon-btn:hover {
+            background: var(--context-menu-hover);
+            border-color: var(--brand-primary);
+        }
+
+        /* Objects: their settings only work while the object is shown */
+        .object-controls.is-off {
+            opacity: 0.45;
+        }
+
+        .stepper-label {
+            font-size: 0.9rem;
+            margin-right: 6px;
+        }
+
+        /* Pair of selected events */
+        #pairPanel {
+            border-top: 1px solid var(--card-border);
+            padding-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #pairPanel[hidden] {
+            display: none;
+        }
+
+        .pair-header {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .pair-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--event);
+            margin-right: auto;
+        }
+
+        .pair-chip {
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: var(--table-header-bg);
+            color: var(--text-main);
+            border: 1px solid var(--card-border);
+        }
+
+        .pair-chip-warn {
+            background: rgba(244, 63, 94, 0.12);
+            border-color: var(--event);
+            color: var(--event);
+        }
+
+        .pair-chip[hidden] {
+            display: none;
+        }
+
+        .pair-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+
+        .pair-table th,
+        .pair-table td {
+            border: 1px solid var(--table-border);
+            padding: 5px 4px;
+            text-align: center;
+        }
+
+        .pair-table thead th,
+        .pair-table tbody th {
+            background: var(--table-header-bg);
+            font-weight: 600;
+        }
+
+        .pair-table td {
+            font-family: var(--font-mono);
+        }
+
+        .pair-table .frame-sp {
+            color: var(--axis-moving);
         }
 
         @media (max-width: 560px) {
@@ -768,7 +963,7 @@
         #coordinates {
             margin-top: 8px;
             font-size: 0.85rem;
-            flex: 1;
+            flex: 0 1 auto;
             min-height: 0;
             border-top: 1px solid var(--card-border);
             padding-top: 12px;
@@ -991,11 +1186,26 @@
         <div id="mainContainer">
             <div id="diagramContainer">
                 <canvas id="minkowskiCanvas" width="800" height="600"></canvas>
-                <div class="canvas-controls">
-                    <div class="section-header section-header-row">
-                        <span>Controls</span>
-                        <button type="button" id="resetViewBtn" class="inline-action-btn" title="Move the origin back to its starting place">Reset View</button>
+                <div class="view-bar">
+                    <div class="segmented segmented-compact" role="group" aria-label="Frame the diagram is drawn in">
+                        <span class="segmented-label">Draw in</span>
+                        <button type="button" id="viewSBtn" aria-pressed="true">Frame S</button>
+                        <button type="button" id="viewSpBtn" aria-pressed="false">Frame S′</button>
                     </div>
+                    <button type="button" id="resetViewBtn" class="inline-action-btn secondary-btn" title="Move the origin back to its starting place">Reset View</button>
+                </div>
+                <div class="now-row" id="nowRow" hidden>
+                    <button type="button" id="nowPlayBtn" class="icon-btn" aria-label="Play the now lines" title="Sweep the now lines through time">▶</button>
+                    <label class="controlLabel" for="nowSlider" title="The now lines are t = τ in S and t′ = τ in S′. Drag a line on the diagram to move it.">Now, <span data-math-static>\(\tau\)</span></label>
+                    <input type="range" id="nowSlider" min="-10" max="10" step="0.05" value="2">
+                    <div class="stepper">
+                        <button type="button" id="nowMinus" aria-label="Move the now lines back by 0.1">−</button>
+                        <input type="number" id="nowInput" min="-10" max="10" step="0.1" value="2.00" aria-label="Now τ">
+                        <button type="button" id="nowPlus" aria-label="Move the now lines forward by 0.1">+</button>
+                    </div>
+                </div>
+                <div class="canvas-controls">
+                    <div class="section-header">Show</div>
                     <div class="controls-grid">
                         <label class="toggle-row">
                             <span class="toggle-label">Frame S Axes</span>
@@ -1005,6 +1215,11 @@
                         <label class="toggle-row">
                             <span class="toggle-label">Frame S Grid</span>
                             <input type="checkbox" class="toggle-input" id="gridToggle" checked>
+                            <span class="toggle-switch"></span>
+                        </label>
+                        <label class="toggle-row" title="Curves of equal spacetime interval, t² − x² = ±1, ±4, ±9, … They cross every frame&#39;s axes at its 1, 2, 3, … ticks.">
+                            <span class="toggle-label">Hyperbolas</span>
+                            <input type="checkbox" class="toggle-input" id="hyperbolaToggle">
                             <span class="toggle-switch"></span>
                         </label>
                         <label class="toggle-row">
@@ -1022,6 +1237,11 @@
                             <input type="checkbox" class="toggle-input" id="movingGridToggle">
                             <span class="toggle-switch"></span>
                         </label>
+                        <label class="toggle-row" title="Lines of simultaneity: everything on t = τ happens at the same time in S, and everything on t′ = τ at the same time in S′.">
+                            <span class="toggle-label">Now Lines</span>
+                            <input type="checkbox" class="toggle-input" id="simultaneityToggle">
+                            <span class="toggle-switch"></span>
+                        </label>
                         <label class="toggle-row">
                             <span class="toggle-label">Projection Lines</span>
                             <input type="checkbox" class="toggle-input" id="projectionsToggle" checked>
@@ -1032,12 +1252,19 @@
             </div>
 
             <div id="controlsContainer">
-                <!-- Diagram frame -->
-                <div class="control-section" id="frameSection">
-                    <div class="section-header">Draw the Diagram in</div>
-                    <div class="segmented" role="group" aria-label="Frame the diagram is drawn in">
-                        <button type="button" id="viewSBtn" aria-pressed="true">Frame S</button>
-                        <button type="button" id="viewSpBtn" aria-pressed="false">Frame S′</button>
+                <!-- Scenario -->
+                <div class="control-section" id="scenarioSection">
+                    <div class="section-header">Scenario</div>
+                    <div class="scenario-row">
+                        <select id="scenarioSelect" aria-label="Scenario">
+                            <option value="free">Free exploration</option>
+                            <option value="time-dilation">Time dilation</option>
+                            <option value="length-contraction">Length contraction</option>
+                            <option value="simultaneity">Relativity of simultaneity</option>
+                            <option value="velocity-addition">Velocity addition</option>
+                            <option value="causality">Causality and order</option>
+                        </select>
+                        <button type="button" id="scenarioReloadBtn" class="icon-btn" aria-label="Reload the scenario" title="Reload the scenario">↺</button>
                     </div>
                 </div>
 
@@ -1062,32 +1289,45 @@
                     </div>
                 </div>
 
-                <!-- Velocity Transformation -->
-                <div class="control-section velocity-transform-section">
-                    <div class="section-header">Velocity Transformation</div>
-                    <label class="toggle-row">
-                        <span class="toggle-label">Show Object's Worldline</span>
+                <!-- Objects -->
+                <div class="control-section" id="objectsSection">
+                    <div class="section-header">Objects</div>
+                    <label class="toggle-row" title="An object moving at u from the origin. Its ticks mark each unit of its own proper time.">
+                        <span class="toggle-label">Clock moving at <span data-math-static>\(u\)</span></span>
                         <input type="checkbox" class="toggle-input" id="velocityToggle">
                         <span class="toggle-switch"></span>
                     </label>
-                    <div class="controlItem">
-                        <label class="controlLabel" for="velocitySlider">Object's Velocity in S, <strong data-math-static>\(u\)</strong></label>
-                        <input type="range" id="velocitySlider" min="-0.95" max="0.95" step="0.01" value="0.30">
+                    <div class="controlItem object-controls" id="clockControls">
+                        <input type="range" id="velocitySlider" min="-0.95" max="0.95" step="0.01" value="0.30" aria-label="Clock velocity u in frame S">
                         <div class="value-row">
                             <div class="stepper">
                                 <button type="button" id="velocityMinus" aria-label="Decrease u by 0.01c">−</button>
-                                <input type="number" id="velocityInput" min="-0.95" max="0.95" step="0.01" value="0.30" aria-label="Object's velocity u in frame S as a fraction of c">
+                                <input type="number" id="velocityInput" min="-0.95" max="0.95" step="0.01" value="0.30" aria-label="Clock velocity u in frame S as a fraction of c">
                                 <button type="button" id="velocityPlus" aria-label="Increase u by 0.01c">+</button>
                                 <span class="unit">c</span>
                             </div>
                             <output id="uPrimeValue" class="readout">u′ = −0.37c</output>
                         </div>
                     </div>
+                    <label class="toggle-row" title="A rod at rest in S′, from x′ = 0 to x′ = L₀. Each frame measures it along its own now line.">
+                        <span class="toggle-label">Rod at rest in S′</span>
+                        <input type="checkbox" class="toggle-input" id="rodToggle">
+                        <span class="toggle-switch"></span>
+                    </label>
+                    <div class="value-row object-controls" id="rodControls">
+                        <div class="stepper">
+                            <label class="stepper-label" for="rodInput" data-math-static>\(L_0\)</label>
+                            <button type="button" id="rodMinus" aria-label="Shorten the rod by 0.1">−</button>
+                            <input type="number" id="rodInput" min="0.5" max="6" step="0.1" value="2.00" aria-label="Proper length of the rod">
+                            <button type="button" id="rodPlus" aria-label="Lengthen the rod by 0.1">+</button>
+                        </div>
+                        <output id="rodLengthValue" class="readout">L = 1.60</output>
+                    </div>
                 </div>
 
-                <!-- Tools -->
+                <!-- Events -->
                 <div class="control-section">
-                    <div class="section-header">Tools</div>
+                    <div class="section-header" title="x in light-seconds, t in seconds (c = 1)">Events</div>
                     <div class="button-row">
                         <button id="addEventBtn">Add Event</button>
                         <button id="removeAllEventsBtn">Clear Events</button>
@@ -1096,6 +1336,26 @@
 
                 <!-- Coordinates -->
                 <div id="coordinates"></div>
+
+                <!-- Interval between the two selected events -->
+                <div id="pairPanel" hidden>
+                    <div class="pair-header">
+                        <span id="pairTitle" class="pair-title">A → B</span>
+                        <span id="pairClass" class="pair-chip">timelike</span>
+                        <span id="pairOrder" class="pair-chip pair-chip-warn" title="The two frames disagree about which event happens first" hidden>Order reverses</span>
+                    </div>
+                    <table class="pair-table">
+                        <thead>
+                            <tr><th></th><th>Frame S</th><th class="frame-sp">Frame S′</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><th scope="row" data-math-static>\(\Delta x\)</th><td id="pairDx"></td><td id="pairDxp" class="frame-sp"></td></tr>
+                            <tr><th scope="row" data-math-static>\(\Delta t\)</th><td id="pairDt"></td><td id="pairDtp" class="frame-sp"></td></tr>
+                            <tr><th scope="row" data-math-static title="Spacetime interval s² = Δt² − Δx², the same in every frame">\(s^2\)</th><td colspan="2" id="pairS2"></td></tr>
+                            <tr><th scope="row" id="pairProperLabel">Proper time</th><td colspan="2" id="pairProper"></td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -1161,6 +1421,31 @@
             const movingGridToggle = document.getElementById("movingGridToggle");
             const projectionsToggle = document.getElementById("projectionsToggle");
             const velocityToggle = document.getElementById("velocityToggle");
+            const hyperbolaToggle = document.getElementById("hyperbolaToggle");
+            const simultaneityToggle = document.getElementById("simultaneityToggle");
+            const rodToggle = document.getElementById("rodToggle");
+            const rodInput = document.getElementById("rodInput");
+            const rodLengthValue = document.getElementById("rodLengthValue");
+            const clockControls = document.getElementById("clockControls");
+            const rodControls = document.getElementById("rodControls");
+            const nowRow = document.getElementById("nowRow");
+            const nowSlider = document.getElementById("nowSlider");
+            const nowInput = document.getElementById("nowInput");
+            const nowPlayBtn = document.getElementById("nowPlayBtn");
+            const scenarioSelect = document.getElementById("scenarioSelect");
+            const pairPanel = document.getElementById("pairPanel");
+            const pairCells = {
+                title: document.getElementById("pairTitle"),
+                cls: document.getElementById("pairClass"),
+                order: document.getElementById("pairOrder"),
+                dx: document.getElementById("pairDx"),
+                dxp: document.getElementById("pairDxp"),
+                dt: document.getElementById("pairDt"),
+                dtp: document.getElementById("pairDtp"),
+                s2: document.getElementById("pairS2"),
+                properLabel: document.getElementById("pairProperLabel"),
+                proper: document.getElementById("pairProper")
+            };
             const viewButtons = {
                 S: document.getElementById("viewSBtn"),
                 Sp: document.getElementById("viewSpBtn")
@@ -1176,7 +1461,28 @@
             const contextMenu = document.getElementById("contextMenu");
             const contextRemoveEvent = document.getElementById("contextRemoveEvent");
 
-            let selectedEvent = null;
+            // Up to two selected events: the last one shows projection lines, and
+            // a pair shows the interval between them
+            let selection = [];
+            const primarySelection = () => {
+                const p = selection[selection.length - 1];
+                return p && events.includes(p) ? p : null;
+            };
+            function toggleSelection(p) {
+                if (selection.includes(p)) {
+                    selection = selection.filter(q => q !== p);
+                } else {
+                    selection.push(p);
+                    if (selection.length > 2) selection.shift();
+                }
+            }
+            function focusSelection(p) {
+                if (primarySelection() === p) return false;
+                selection = selection.filter(q => q !== p);
+                selection.push(p);
+                if (selection.length > 2) selection.shift();
+                return true;
+            }
             let draggingEvent = null;
             let contextEvent = null;
             let longPressTimeout = null;
@@ -1185,6 +1491,7 @@
             let mouseDownPos = { x: 0, y: 0 };
             const DRAG_THRESHOLD = 5;
             let draggingCanvas = false;
+            let draggingNow = null;
             let canvasDragStart = { x: 0, y: 0 };
             let originStart = { x: 0, y: 0 };
 
@@ -1283,7 +1590,8 @@
                 const leftPanelHeight = Math.round(diagramContainer.getBoundingClientRect().height);
                 // Keep room for the coordinates table header and a few rows
                 const tableTop = coordinatesDiv.getBoundingClientRect().top - controlsContainer.getBoundingClientRect().top;
-                const neededHeight = Math.ceil(tableTop + COORDINATES_MIN_HEIGHT);
+                const pairHeight = pairPanel.hidden ? 0 : pairPanel.getBoundingClientRect().height + 12;
+                const neededHeight = Math.ceil(tableTop + COORDINATES_MIN_HEIGHT + pairHeight);
                 if (leftPanelHeight > 0) {
                     controlsContainer.style.height = `${Math.max(leftPanelHeight, neededHeight)}px`;
                 }
@@ -1300,8 +1608,6 @@
                 }
             }
 
-            events.push({ label: getNextLabel(), x: 1, t: 2 });
-            events.push({ label: getNextLabel(), x: -2, t: 2 });
 
             function toCanvasCoords(x, t) {
                 return {
@@ -1585,6 +1891,30 @@
                 const segment = strokeLine({ x: 0, t: 0 }, { x: uDisplay, t: 1 });
                 if (!segment) return;
 
+                // Ticks of the clock's own (proper) time, every whole unit
+                const gu = gammaOf(u);
+                const along = Math.hypot(uDisplay, 1);
+                const nx = 1 / along;
+                const ny = uDisplay / along;
+                ctx.save();
+                ctx.lineWidth = 2;
+                ctx.fillStyle = color;
+                ctx.font = `bold 11px ${CANVAS_MONO}`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                for (let n = -40; n <= 40; n++) {
+                    if (n === 0) continue;
+                    const d = toDisplay({ x: u * gu * n, t: gu * n });
+                    const c = toCanvasCoords(d.x, d.t);
+                    if (c.x < -10 || c.x > VIEW_W + 10 || c.y < -10 || c.y > VIEW_H + 10) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(c.x - 6 * nx, c.y - 6 * ny);
+                    ctx.lineTo(c.x + 6 * nx, c.y + 6 * ny);
+                    ctx.stroke();
+                    ctx.fillText(String(n), c.x - 15 * nx, c.y - 15 * ny);
+                }
+                ctx.restore();
+
                 const [low, high] = segment[0].t < segment[1].t ? segment : [segment[1], segment[0]];
                 const s = 0.7;
                 const labelPoint = toCanvasCoords(low.x + s * (high.x - low.x), low.t + s * (high.t - low.t));
@@ -1680,7 +2010,7 @@
                 const d = toDisplay(p);
                 const cp = toCanvasCoords(d.x, d.t);
 
-                if (p === selectedEvent) {
+                if (selection.includes(p)) {
                     ctx.strokeStyle = getCssVar('--event');
                     ctx.lineWidth = 3;
                     ctx.beginPath();
@@ -1701,6 +2031,223 @@
                 ctx.textAlign = "start";
                 ctx.textBaseline = "alphabetic";
                 ctx.fillText(p.label, cp.x + EVENT_RADIUS + 6, cp.y - EVENT_RADIUS - 4);
+            }
+
+            function withAlpha(color, alpha) {
+                const rgb = parseRgbColor(color);
+                return rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})` : color;
+            }
+
+            // Hyperbolas t² − x² = ±n²: the same set of points in every frame, so
+            // drawn straight in display coordinates. They cross each frame's axes at
+            // its whole-number ticks and share the light lines as asymptotes.
+            function drawHyperbolas() {
+                const { xMin, xMax, tMin, tMax } = getBoundingBox();
+                const reach = Math.ceil(Math.hypot(Math.max(-xMin, xMax), Math.max(-tMin, tMax)));
+                ctx.save();
+                ctx.strokeStyle = withAlpha(getCssVar('--light-cone'), 0.75);
+                ctx.lineWidth = 1;
+                const branches = [
+                    (a, b) => ({ x: a, t: b }),
+                    (a, b) => ({ x: a, t: -b }),
+                    (a, b) => ({ x: b, t: a }),
+                    (a, b) => ({ x: -b, t: a })
+                ];
+                for (let n = 1; n <= reach; n++) {
+                    const etaMax = Math.acosh(Math.max(1, (reach + 1) / n)) + 0.2;
+                    const steps = 120;
+                    for (const branch of branches) {
+                        ctx.beginPath();
+                        for (let k = 0; k <= steps; k++) {
+                            const eta = -etaMax + (2 * etaMax * k) / steps;
+                            const pt = branch(n * Math.sinh(eta), n * Math.cosh(eta));
+                            const c = toCanvasCoords(pt.x, pt.t);
+                            if (k === 0) ctx.moveTo(c.x, c.y);
+                            else ctx.lineTo(c.x, c.y);
+                        }
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // ---- Now lines (lines of simultaneity) ----
+
+            let nowTau = 2;
+            let nowLineSegments = [];
+            let nowPlaying = null;
+
+            // A point of frame S (w = 0) or S′ (w = v) at coordinates (x_F, t_F), in S
+            function frameToS(pt, frameV) {
+                return frameV === 0 ? pt : boost(pt, -frameV);
+            }
+
+            function drawNowLines(v, displayV, pills) {
+                nowLineSegments = [];
+                const lines = [
+                    { key: "S", frameV: 0, color: getCssVar('--event-rest'), name: "t" },
+                    { key: "Sp", frameV: v, color: getCssVar('--axis-moving'), name: "t′" }
+                ];
+                ctx.save();
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([10, 6]);
+                lines.forEach(line => {
+                    const p = toDisplay(frameToS({ x: 0, t: nowTau }, line.frameV));
+                    ctx.strokeStyle = line.color;
+                    const segment = strokeLine(p, { x: 1, t: velocityInFrame(line.frameV, displayV) });
+                    if (!segment) return;
+                    const a = toCanvasCoords(segment[0].x, segment[0].t);
+                    const b = toCanvasCoords(segment[1].x, segment[1].t);
+                    nowLineSegments.push({ key: line.key, a, b });
+                    const right = a.x > b.x ? a : b;
+                    pills.push({
+                        text: `${line.name} = ${formatCoord(nowTau)}`,
+                        x: right.x - 8,
+                        y: right.y + (line.key === "S" ? 14 : -14),
+                        background: line.color,
+                        align: "right",
+                        baseline: "middle"
+                    });
+                });
+                ctx.restore();
+            }
+
+            function distanceToSegment(px, py, a, b) {
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const lengthSq = dx * dx + dy * dy || 1;
+                const k = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lengthSq));
+                return Math.hypot(px - (a.x + k * dx), py - (a.y + k * dy));
+            }
+
+            function findNowLineAt(cx, cy, radius) {
+                if (!simultaneityToggle.checked) return null;
+                let best = null;
+                let bestDistance = radius;
+                nowLineSegments.forEach(segment => {
+                    const d = distanceToSegment(cx, cy, segment.a, segment.b);
+                    if (d < bestDistance) {
+                        best = segment.key;
+                        bestDistance = d;
+                    }
+                });
+                return best;
+            }
+
+            // ---- Rod at rest in S′ ----
+
+            const ROD_MIN = 0.5;
+            const ROD_MAX = 6;
+
+            function getRodLength() {
+                const value = parseFloat(rodInput.value);
+                return Number.isFinite(value) ? Math.min(ROD_MAX, Math.max(ROD_MIN, value)) : 2;
+            }
+
+            function drawRod(v, pills) {
+                const L0 = getRodLength();
+                const color = getCssVar('--axis-moving');
+                const FAR = 80;
+                const corner = (xp, tp) => {
+                    const d = toDisplay(frameToS({ x: xp, t: tp }, v));
+                    return toCanvasCoords(d.x, d.t);
+                };
+                const quad = [corner(0, -FAR), corner(L0, -FAR), corner(L0, FAR), corner(0, FAR)];
+
+                ctx.save();
+                ctx.beginPath();
+                quad.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+                ctx.closePath();
+                ctx.fillStyle = withAlpha(color, 0.13);
+                ctx.fill();
+                ctx.strokeStyle = withAlpha(color, 0.8);
+                ctx.lineWidth = 1.5;
+                for (const [a, b] of [[quad[0], quad[3]], [quad[1], quad[2]]]) {
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.stroke();
+                }
+
+                // Each frame measures the rod between its ends at one moment of its own:
+                // along its now line, or t = 0 and t′ = 0 while the now lines are off
+                const T = simultaneityToggle.checked ? nowTau : 0;
+                const gamma = gammaOf(v);
+                const measures = [
+                    { from: { x: v * T, t: T }, to: { x: v * T + L0 / gamma, t: T }, color: getCssVar('--event-rest'), text: `L = ${formatCoord(L0 / gamma)}`, below: true },
+                    { from: frameToS({ x: 0, t: T }, v), to: frameToS({ x: L0, t: T }, v), color, text: `L₀ = ${formatCoord(L0)}`, below: false }
+                ];
+                ctx.lineWidth = 5;
+                ctx.lineCap = "round";
+                measures.forEach(m => {
+                    const a = toDisplay(m.from);
+                    const b = toDisplay(m.to);
+                    const ca = toCanvasCoords(a.x, a.t);
+                    const cb = toCanvasCoords(b.x, b.t);
+                    ctx.strokeStyle = m.color;
+                    ctx.beginPath();
+                    ctx.moveTo(ca.x, ca.y);
+                    ctx.lineTo(cb.x, cb.y);
+                    ctx.stroke();
+                    pills.push({
+                        text: m.text,
+                        x: (ca.x + cb.x) / 2,
+                        y: (ca.y + cb.y) / 2 + (m.below ? 18 : -18),
+                        background: m.color,
+                        align: "center",
+                        baseline: "middle"
+                    });
+                });
+                ctx.restore();
+            }
+
+            // Dashed link between the two selected events
+            function drawPairLink() {
+                const [a, b] = selection;
+                if (!a || !b || !events.includes(a) || !events.includes(b)) return;
+                const da = toDisplay(a);
+                const db = toDisplay(b);
+                const ca = toCanvasCoords(da.x, da.t);
+                const cb = toCanvasCoords(db.x, db.t);
+                ctx.save();
+                ctx.strokeStyle = getCssVar('--event');
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(ca.x, ca.y);
+                ctx.lineTo(cb.x, cb.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function updatePairPanel(v) {
+                const [a, b] = selection;
+                const show = Boolean(eventsToggle.checked && a && b && events.includes(a) && events.includes(b));
+                if (pairPanel.hidden === show) {
+                    pairPanel.hidden = !show;
+                    syncControlPanelHeight();
+                }
+                if (!show) return;
+                const ap = boost(a, v);
+                const bp = boost(b, v);
+                const dx = b.x - a.x;
+                const dt = b.t - a.t;
+                const dxp = bp.x - ap.x;
+                const dtp = bp.t - ap.t;
+                const s2 = dt * dt - dx * dx;
+                const EPS = 1e-6;
+                const fmt = value => formatCoord(value).replace("-", "−");
+                pairCells.title.textContent = `${a.label} → ${b.label}`;
+                pairCells.dx.textContent = fmt(dx);
+                pairCells.dt.textContent = fmt(dt);
+                pairCells.dxp.textContent = fmt(dxp);
+                pairCells.dtp.textContent = fmt(dtp);
+                pairCells.s2.textContent = fmt(Math.abs(s2) < EPS ? 0 : s2);
+                const kind = Math.abs(s2) < 1e-4 ? "lightlike" : s2 > 0 ? "timelike" : "spacelike";
+                pairCells.cls.textContent = kind;
+                pairCells.properLabel.textContent = kind === "spacelike" ? "Proper distance" : "Proper time";
+                pairCells.proper.textContent = formatCoord(Math.sqrt(Math.abs(s2)));
+                pairCells.order.hidden = !(Math.abs(dt) > EPS && Math.abs(dtp) > EPS && Math.sign(dt) !== Math.sign(dtp));
             }
 
             function updateViewRapidity(now) {
@@ -1755,12 +2302,18 @@
                 // Readout labels are typeset math; values stay plain. Rebuilt only when they change.
                 const gammaText = gammaOf(v).toFixed(3);
                 const uPrimeText = velocityInFrame(u, v).toFixed(2).replace('-', '−');
-                const readoutKey = `${gammaText}|${uPrimeText}|${PanPhyMath.ready()}`;
+                const rodText = formatCoord(getRodLength() / gammaOf(v));
+                const readoutKey = `${gammaText}|${uPrimeText}|${rodText}|${PanPhyMath.ready()}`;
                 if (readoutKey !== shownReadouts) {
                     shownReadouts = readoutKey;
                     gammaValue.innerHTML = `${PanPhyMath.mathHtml('\\(\\gamma\\)', 'γ')} = ${gammaText}`;
                     uPrimeValue.innerHTML = `${PanPhyMath.mathHtml("\\(u'\\)", 'u′')} = ${uPrimeText}c`;
+                    rodLengthValue.innerHTML = `${PanPhyMath.mathHtml('\\(L\\)', 'L')} = ${rodText}`;
                 }
+                setControlsEnabled(clockControls, velocityToggle.checked);
+                setControlsEnabled(rodControls, rodToggle.checked);
+                nowRow.hidden = !simultaneityToggle.checked;
+                if (!simultaneityToggle.checked) stopNowPlay();
 
                 ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
                 ctx.clearRect(0, 0, VIEW_W, VIEW_H);
@@ -1809,6 +2362,9 @@
                     if (frame.showGrid) drawFrameGrid(frame.w, frame.gridColor, frame.gridDash);
                 });
 
+                if (hyperbolaToggle.checked) drawHyperbolas();
+                if (rodToggle.checked) drawRod(v, projectionPills);
+
                 frames.forEach(frame => {
                     if (!frame.showAxes) return;
                     drawFrameAxes(frame);
@@ -1822,10 +2378,14 @@
 
                 drawLightCone();
 
-                if (eventsToggle.checked && projectionsToggle.checked && selectedEvent && events.includes(selectedEvent)) {
-                    const evtDisplay = toDisplay(selectedEvent);
-                    restFrame.coords = selectedEvent;
-                    movingFrame.coords = boost(selectedEvent, v);
+                if (simultaneityToggle.checked) drawNowLines(v, displayV, projectionPills);
+                else nowLineSegments = [];
+
+                const primary = primarySelection();
+                if (eventsToggle.checked && projectionsToggle.checked && primary) {
+                    const evtDisplay = toDisplay(primary);
+                    restFrame.coords = primary;
+                    movingFrame.coords = boost(primary, v);
                     frames.forEach(frame => {
                         if (!frame.showAxes) return;
                         if (frame.key !== viewFrame && framesAligned) return;
@@ -1834,15 +2394,18 @@
                 }
 
                 if (eventsToggle.checked) {
+                    drawPairLink();
                     events.forEach(drawEvent);
                 }
 
                 projectionPills.forEach(drawPillLabel);
 
-                // Projection lines need a selected, visible event: say so when there is none
-                const projectionHint = !projectionsToggle.checked || !events.length ? null
-                    : !eventsToggle.checked ? "Turn on Events to see projection lines"
-                    : !events.includes(selectedEvent) ? `${coarsePointer.matches ? "Tap" : "Click"} an event to see its projection lines`
+                // Prompt the next click while a selection is waiting for one
+                const verb = coarsePointer.matches ? "Tap" : "Click";
+                const selectedCount = selection.filter(p => events.includes(p)).length;
+                const projectionHint = !eventsToggle.checked || !events.length ? null
+                    : selectedCount === 0 ? `${verb} an event to select it`
+                    : selectedCount === 1 && events.length > 1 ? `${verb} a second event to measure the pair`
                     : null;
                 if (projectionHint) {
                     drawPillLabel({
@@ -1857,6 +2420,14 @@
                 }
 
                 updateEventTable();
+                updatePairPanel(v);
+            }
+
+            function setControlsEnabled(container, enabled) {
+                container.classList.toggle("is-off", !enabled);
+                container.querySelectorAll("input, button").forEach(control => {
+                    control.disabled = !enabled;
+                });
             }
 
             // Make draw globally accessible for theme toggle
@@ -1893,7 +2464,6 @@
                     : `<tr><td colspan="6" class="empty-row">No events. Use Add Event.</td></tr>`;
 
                 coordinatesDiv.innerHTML = `
-                    <h3 title="x in light-seconds, t in seconds (c = 1)">Event Coordinates</h3>
                     <div class="coordinates-table-scroll">
                         <table${events.length ? ' title="Type a coordinate to move an event exactly"' : ""}>
                             <thead>
@@ -1921,7 +2491,7 @@
                 coordinatesDiv.querySelectorAll("tr[data-label]").forEach(row => {
                     const p = events.find(e => e.label === row.dataset.label);
                     if (!p) return;
-                    row.classList.toggle("selected", p === selectedEvent);
+                    row.classList.toggle("selected", selection.includes(p));
                     row.querySelectorAll(".coord-input").forEach(input => {
                         if (input === document.activeElement) return;
                         input.value = formatCoord(eventCoordValue(p, input.dataset.field));
@@ -1968,9 +2538,7 @@
             coordinatesDiv.addEventListener("focusin", e => {
                 const input = e.target.closest(".coord-input");
                 const p = input && eventForInput(input);
-                if (!p || p === selectedEvent) return;
-                selectedEvent = p;
-                draw();
+                if (p && focusSelection(p)) draw();
             });
 
             // ---- Canvas interaction (in display coordinates) ----
@@ -2001,7 +2569,9 @@
                 mouseDownPos.y = my;
 
                 draggingEvent = findEventAt(mx, my, MOUSE_HIT_RADIUS);
-                if (!draggingEvent) {
+                draggingNow = draggingEvent ? null : findNowLineAt(mx, my, 8);
+                if (draggingNow) stopNowPlay();
+                if (!draggingEvent && !draggingNow) {
                     draggingCanvas = true;
                     canvasDragStart.x = mx;
                     canvasDragStart.y = my;
@@ -2013,6 +2583,13 @@
             canvas.addEventListener("mousemove", e => {
                 const { x: mx, y: my } = clientToCanvas(e.clientX, e.clientY);
 
+                if (!(e.buttons & 1)) {
+                    // Hover: show what a drag here would move
+                    canvas.style.cursor = findEventAt(mx, my, MOUSE_HIT_RADIUS) ? "pointer"
+                        : findNowLineAt(mx, my, 8) ? "ns-resize" : "grab";
+                    return;
+                }
+
                 if (!didDrag) {
                     const dx = mx - mouseDownPos.x, dy = my - mouseDownPos.y;
                     if (dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD) return;
@@ -2022,6 +2599,8 @@
                 if (draggingEvent) {
                     moveEventToCanvasPoint(draggingEvent, mx, my);
                     draw();
+                } else if (draggingNow) {
+                    moveNowLineToCanvasPoint(draggingNow, mx, my);
                 } else if (draggingCanvas) {
                     const nextOrigin = {
                         x: originStart.x + (mx - canvasDragStart.x),
@@ -2035,18 +2614,20 @@
             canvas.addEventListener("mouseup", e => {
                 if (!didDrag) {
                     if (draggingEvent) {
-                        selectedEvent = (selectedEvent === draggingEvent) ? null : draggingEvent;
-                    } else {
-                        selectedEvent = null;
+                        toggleSelection(draggingEvent);
+                    } else if (!draggingNow) {
+                        selection = [];
                     }
                     draw();
                 }
                 draggingEvent = null;
+                draggingNow = null;
                 draggingCanvas = false;
             });
 
             canvas.addEventListener("mouseleave", () => {
                 draggingEvent = null;
+                draggingNow = null;
                 draggingCanvas = false;
             });
 
@@ -2059,7 +2640,10 @@
                 mouseDownPos.y = ty;
 
                 draggingEvent = findEventAt(tx, ty, TOUCH_HIT_RADIUS);
-                if (draggingEvent) {
+                draggingNow = draggingEvent ? null : findNowLineAt(tx, ty, 20);
+                if (draggingNow) {
+                    stopNowPlay();
+                } else if (draggingEvent) {
                     const p = draggingEvent;
                     longPressTimeout = setTimeout(() => {
                         contextEvent = p;
@@ -2093,6 +2677,8 @@
                 if (draggingEvent) {
                     moveEventToCanvasPoint(draggingEvent, tx, ty);
                     draw();
+                } else if (draggingNow) {
+                    moveNowLineToCanvasPoint(draggingNow, tx, ty);
                 } else if (draggingCanvas) {
                     const nextOrigin = {
                         x: originStart.x + (tx - canvasDragStart.x),
@@ -2108,21 +2694,26 @@
 
                 if (!didDrag) {
                     if (draggingEvent) {
-                        selectedEvent = (selectedEvent === draggingEvent) ? null : draggingEvent;
+                        toggleSelection(draggingEvent);
+                    } else if (draggingNow) {
+                        // A tap on a now line leaves the selection alone
                     } else {
                         // Tap-to-select: nearest event within threshold
                         const nearest = findEventAt(mouseDownPos.x, mouseDownPos.y, TOUCH_SELECT_RADIUS);
-                        selectedEvent = (nearest && selectedEvent !== nearest) ? nearest : null;
+                        if (nearest) toggleSelection(nearest);
+                        else selection = [];
                     }
                     draw();
                 }
                 draggingEvent = null;
+                draggingNow = null;
                 draggingCanvas = false;
             });
 
             canvas.addEventListener("touchcancel", () => {
                 if (longPressTimeout) clearTimeout(longPressTimeout);
                 draggingEvent = null;
+                draggingNow = null;
                 draggingCanvas = false;
             });
 
@@ -2145,7 +2736,7 @@
             });
 
             function removeEvent(p) {
-                if (selectedEvent === p) selectedEvent = null;
+                selection = selection.filter(q => q !== p);
                 const idx = events.indexOf(p);
                 if (idx !== -1) {
                     availableLabels.push(p.label);
@@ -2264,7 +2855,7 @@
             removeAllEventsBtn.addEventListener("click", () => {
                 events.forEach(p => availableLabels.push(p.label));
                 events = [];
-                selectedEvent = null;
+                selection = [];
                 renderEventTable();
                 draw();
             });
@@ -2325,29 +2916,226 @@
 
             const setSpeed = bindSpeedControl(speedSlider, speedInput,
                 document.getElementById("speedMinus"), document.getElementById("speedPlus"));
-            bindSpeedControl(velocitySlider, velocityInput,
+            const setObjectVelocity = bindSpeedControl(velocitySlider, velocityInput,
                 document.getElementById("velocityMinus"), document.getElementById("velocityPlus"));
 
             alignFramesBtn.addEventListener("click", () => setSpeed(0));
 
+            const DEFAULT_ORIGIN = { x: VIEW_W * 0.5, y: VIEW_H * 0.9 };
             document.getElementById("resetViewBtn").addEventListener("click", () => {
-                origin = clampOriginToViewport({ x: VIEW_W * 0.5, y: VIEW_H * 0.9 });
+                origin = clampOriginToViewport(DEFAULT_ORIGIN);
                 draw();
             });
 
-            // Below 900px the panels stack: keep the frame and velocity controls
-            // right under the canvas so the diagram stays in view while v changes
+            // ---- Rod length ----
+
+            function setRodValue(value) {
+                const clamped = Math.min(ROD_MAX, Math.max(ROD_MIN, Math.round(value * 10) / 10));
+                rodInput.value = clamped.toFixed(2);
+            }
+            bindStepper(document.getElementById("rodMinus"), document.getElementById("rodPlus"), direction => {
+                setRodValue(getRodLength() + direction * 0.1);
+                draw();
+            });
+            rodInput.addEventListener("input", () => {
+                if (Number.isFinite(parseFloat(rodInput.value))) draw();
+            });
+            rodInput.addEventListener("change", () => {
+                const value = parseFloat(rodInput.value);
+                setRodValue(Number.isFinite(value) ? value : 2);
+                draw();
+            });
+
+            // ---- Now lines: value, dragging and sweeping ----
+
+            const NOW_LIMIT = 10;
+            const NOW_SPEED = 0.8; // units of τ per second while playing
+
+            function setNowValue(value) {
+                nowTau = Math.min(NOW_LIMIT, Math.max(-NOW_LIMIT, value));
+                nowSlider.value = nowTau;
+                if (document.activeElement !== nowInput) nowInput.value = nowTau.toFixed(2);
+            }
+
+            function setNow(value) {
+                setNowValue(value);
+                draw();
+            }
+
+            function moveNowLineToCanvasPoint(key, cx, cy) {
+                const ptS = fromDisplay(toMinkowskiCoords(cx, cy));
+                const t = key === "S" ? ptS.t : boost(ptS, getSpeed()).t;
+                setNow(Math.round(snapToGrid(t) * 100) / 100);
+            }
+
+            function nowRange() {
+                const { tMin, tMax } = getBoundingBox();
+                return [Math.max(-NOW_LIMIT, Math.floor(tMin)), Math.min(NOW_LIMIT, Math.ceil(tMax))];
+            }
+
+            function stopNowPlay() {
+                if (!nowPlaying) return;
+                cancelAnimationFrame(nowPlaying.frame);
+                nowPlaying = null;
+                nowPlayBtn.textContent = "▶";
+                nowPlayBtn.setAttribute("aria-label", "Play the now lines");
+            }
+
+            function startNowPlay() {
+                const [lo, hi] = nowRange();
+                if (nowTau >= hi - 0.01) setNowValue(lo);
+                nowPlayBtn.textContent = "❚❚";
+                nowPlayBtn.setAttribute("aria-label", "Pause the now lines");
+                const step = now => {
+                    if (!nowPlaying) return;
+                    const elapsed = Math.min(0.1, (now - nowPlaying.last) / 1000);
+                    nowPlaying.last = now;
+                    const next = nowTau + elapsed * NOW_SPEED;
+                    const top = nowRange()[1];
+                    if (next >= top) {
+                        setNow(top);
+                        stopNowPlay();
+                        return;
+                    }
+                    setNow(next);
+                    nowPlaying.frame = requestAnimationFrame(step);
+                };
+                nowPlaying = { last: performance.now(), frame: requestAnimationFrame(step) };
+            }
+
+            nowPlayBtn.addEventListener("click", () => (nowPlaying ? stopNowPlay() : startNowPlay()));
+            nowSlider.addEventListener("input", () => {
+                stopNowPlay();
+                setNow(parseFloat(nowSlider.value));
+            });
+            nowInput.addEventListener("input", () => {
+                const value = parseFloat(nowInput.value);
+                if (!Number.isFinite(value)) return;
+                stopNowPlay();
+                setNow(value);
+            });
+            nowInput.addEventListener("change", () => {
+                const value = parseFloat(nowInput.value);
+                nowInput.blur();
+                setNow(Number.isFinite(value) ? value : nowTau);
+                nowInput.value = nowTau.toFixed(2);
+            });
+            bindStepper(document.getElementById("nowMinus"), document.getElementById("nowPlus"), direction => {
+                stopNowPlay();
+                setNow(Math.round((nowTau + direction * 0.1) * 100) / 100);
+            });
+
+            // ---- Scenarios: each sets up the diagram for one idea ----
+
+            const DEFAULT_SHOW = {
+                restAxes: true, grid: true, hyperbola: false, events: true,
+                movingAxes: true, movingGrid: false, simultaneity: false, projections: true
+            };
+            const SHOW_TOGGLES = {
+                restAxes: restAxesToggle, grid: gridToggle, hyperbola: hyperbolaToggle, events: eventsToggle,
+                movingAxes: movingAxesToggle, movingGrid: movingGridToggle,
+                simultaneity: simultaneityToggle, projections: projectionsToggle
+            };
+            const SCENARIOS = {
+                free: {
+                    prompt: "Add events, drag them and change v to see how their coordinates change.",
+                    v: 0.6,
+                    events: [[1, 2], [-2, 2]]
+                },
+                "time-dilation": {
+                    prompt: "The clock moves with S′, and A and B are two of its ticks. Compare Δt in S with Δt′, the time the clock itself shows.",
+                    v: 0.6,
+                    clock: 0.6,
+                    show: { hyperbola: true },
+                    events: [[0, 0], [2.25, 3.75]],
+                    select: [0, 1]
+                },
+                "length-contraction": {
+                    prompt: "The rod is at rest in S′. Each frame measures it along its own now line: compare L with L₀.",
+                    v: 0.6,
+                    rod: 2,
+                    tau: 1,
+                    show: { simultaneity: true },
+                    events: []
+                },
+                simultaneity: {
+                    prompt: "A and B happen at the same time in S. Do they in S′? Drag or play the now lines.",
+                    v: 0.6,
+                    tau: 3,
+                    show: { simultaneity: true },
+                    events: [[-2, 3], [2, 3]],
+                    select: [0, 1]
+                },
+                "velocity-addition": {
+                    prompt: "The clock moves at u = 0.80c in S. Predict its velocity u′ in S′, then draw the diagram in Frame S′ to check.",
+                    v: 0.6,
+                    clock: 0.8,
+                    events: []
+                },
+                causality: {
+                    prompt: "Measure each pair of events. Which pairs could be cause and effect, and for which do the frames disagree about the order?",
+                    v: 0.6,
+                    show: { hyperbola: true },
+                    events: [[0, 1], [3, 2], [1, 4]],
+                    select: [0, 1]
+                }
+            };
+
+            function applyScenario(key) {
+                const scenario = SCENARIOS[key] || SCENARIOS.free;
+                key = SCENARIOS[key] ? key : "free";
+                stopNowPlay();
+
+                const show = { ...DEFAULT_SHOW, ...scenario.show };
+                Object.entries(SHOW_TOGGLES).forEach(([name, toggle]) => {
+                    toggle.checked = show[name];
+                });
+                velocityToggle.checked = scenario.clock !== undefined;
+                rodToggle.checked = scenario.rod !== undefined;
+                setRodValue(scenario.rod ?? 2);
+                setNowValue(scenario.tau ?? 2);
+                setObjectVelocity(scenario.clock ?? 0.3);
+
+                viewFrame = "S";
+                viewAnimation = null;
+                Object.entries(viewButtons).forEach(([frame, button]) => {
+                    button.setAttribute("aria-pressed", String(frame === "S"));
+                });
+                origin = clampOriginToViewport(DEFAULT_ORIGIN);
+
+                events = [];
+                nextEventLabelCode = "A".charCodeAt(0);
+                availableLabels = [];
+                scenario.events.forEach(([x, t]) => events.push({ label: getNextLabel(), x, t }));
+                selection = (scenario.select || []).map(i => events[i]);
+
+                scenarioSelect.value = key;
+                scenarioSelect.title = scenario.prompt;
+                renderEventTable();
+                setSpeed(scenario.v);
+                syncControlPanelHeight();
+            }
+
+            scenarioSelect.addEventListener("change", () => {
+                applyScenario(scenarioSelect.value);
+                const url = new URL(window.location.href);
+                if (scenarioSelect.value === "free") url.searchParams.delete("scenario");
+                else url.searchParams.set("scenario", scenarioSelect.value);
+                history.replaceState(null, "", url);
+            });
+            document.getElementById("scenarioReloadBtn").addEventListener("click", () => applyScenario(scenarioSelect.value));
+
+            // Below 900px the panels stack: keep the velocity controls right under
+            // the canvas so the diagram stays in view while v changes
             const narrowLayout = window.matchMedia("(max-width: 900px)");
-            const frameSection = document.getElementById("frameSection");
             const velocitySection = document.getElementById("velocitySection");
-            const canvasControls = diagramContainer.querySelector(".canvas-controls");
+            const scenarioSection = document.getElementById("scenarioSection");
+            const viewBar = diagramContainer.querySelector(".view-bar");
             function placeVelocityControls() {
                 if (narrowLayout.matches) {
-                    diagramContainer.insertBefore(frameSection, canvasControls);
-                    diagramContainer.insertBefore(velocitySection, canvasControls);
+                    diagramContainer.insertBefore(velocitySection, viewBar);
                 } else {
-                    controlsContainer.insertBefore(velocitySection, controlsContainer.firstChild);
-                    controlsContainer.insertBefore(frameSection, velocitySection);
+                    controlsContainer.insertBefore(velocitySection, scenarioSection.nextSibling);
                 }
                 syncControlPanelHeight();
             }
@@ -2358,11 +3146,15 @@
             viewButtons.Sp.addEventListener("click", () => setViewFrame("Sp"));
 
             [restAxesToggle, gridToggle, eventsToggle, movingAxesToggle, movingGridToggle,
-                projectionsToggle, velocityToggle].forEach(toggle => toggle.addEventListener("change", draw));
+                projectionsToggle, velocityToggle, hyperbolaToggle, simultaneityToggle, rodToggle]
+                .forEach(toggle => toggle.addEventListener("change", () => {
+                    draw();
+                    syncControlPanelHeight();
+                }));
             // Turning projection lines on shows them straight away, on the first event
             projectionsToggle.addEventListener("change", () => {
-                if (projectionsToggle.checked && events.length && !events.includes(selectedEvent)) {
-                    selectedEvent = events[0];
+                if (projectionsToggle.checked && events.length && !primarySelection()) {
+                    selection = [events[0]];
                     draw();
                 }
             });
@@ -2371,9 +3163,7 @@
                 syncControlPanelHeight();
             });
 
-            renderEventTable();
-            syncControlPanelHeight();
-            draw();
+            applyScenario(new URLSearchParams(window.location.search).get("scenario") || "free");
         });
     </script>
 </body>
