@@ -270,7 +270,7 @@ function lineUp(fixed, point, touch) {
   const at = view.toScreen(V(point.p));
   if (at.behind) return null;
   const reach = (touch ? 1.6 : 1) * LINE_REACH;
-  const segments = point.kind === 'edge' ? edgeSegments(point) : null;
+  const segments = point.kind === 'edge' ? edgeSegments(point, reach) : null;
   if (point.kind === 'edge' && !segments) return null;
   const flat = flatEnd(point);
   const off = flat ? dot(sub(fixed.p, point.p), point.n) : 0;
@@ -284,41 +284,61 @@ function lineUp(fixed, point, touch) {
       else if (!flat || Math.abs(off) < 1e-6) list = [add(fixed.p, mul(w, dot(sub(point.p, fixed.p), w)))];
       else continue;
     }
-    for (const q of list) {
+    for (const one of list) {
+      const { q, edge } = Array.isArray(one) ? { q: one } : one;
       if (len(sub(q, fixed.p)) < 1e-6) continue;
       const s = view.toScreen(V(q));
       const d = Math.hypot(s.x - at.x, s.y - at.y);
-      if (!s.behind && d <= reach) near.push({ d, q });
+      if (!s.behind && d <= reach) near.push({ d, q, edge });
     }
   }
   // The nearest that is still on what the end is on (a crossing of an edge is); whether a point is
   // on the bed's or a face's takes a look through the object, so only the few nearest are tried.
   near.sort((one, two) => one.d - two.d);
-  for (const { q } of near.slice(0, 4)) if (segments || stillOn(point, q)) return { ...point, p: q };
+  for (const { q, edge } of near.slice(0, 4)) {
+    if (segments) return { ...point, p: q, edge };
+    if (stillOn(point, q)) return { ...point, p: q };
+  }
   return null;
 }
 
-// The segments of the edge an end is on, as [[a, b], ...], or null.
-function edgeSegments(point) {
+// The segments of the edges of the object an end is on that come within reach (pixels) of it, as
+// [[a, b, edge], ...], or null: an outline of several pieces (straight runs and curves of a drawing,
+// say) is caught across the joins, on whichever piece the line crosses.
+function edgeSegments(point, reach) {
   const b = point.bodyId != null && body(point.bodyId);
   const mesh = b && meshOf(b);
-  if (!mesh || point.edge == null) return null;
+  if (!mesh) return null;
   const { edgeLines: lines, edgeGroups: groups } = mesh;
-  const start = groups[point.edge * 2];
-  const end = start + groups[point.edge * 2 + 1];
   const at = (i) => [lines[i * 3], lines[i * 3 + 1], lines[i * 3 + 2]];
+  const around = 1.5 * reach * view.wpp(V(point.p));
+  const seg = new THREE.Line3();
+  const near = new THREE.Vector3();
+  const there = V(point.p);
   const list = [];
-  for (let i = start; i + 1 < end; i += 2) list.push([at(i), at(i + 1)]);
+  for (let e = 0; e < groups.length / 2; e++) {
+    const start = groups[e * 2];
+    const end = start + groups[e * 2 + 1];
+    for (let i = start; i + 1 < end; i += 2) {
+      // A segment whose box is out of reach is passed over at once: a threaded rod has many.
+      let out = false;
+      for (let k = 0; k < 3 && !out; k++) out = Math.min(lines[i * 3 + k], lines[i * 3 + 3 + k]) - around > point.p[k] || Math.max(lines[i * 3 + k], lines[i * 3 + 3 + k]) + around < point.p[k];
+      if (out) continue;
+      seg.start.fromArray(lines, i * 3);
+      seg.end.fromArray(lines, (i + 1) * 3);
+      if (seg.closestPointToPoint(there, true, near).distanceTo(there) <= around) list.push([at(i), at(i + 1), e]);
+    }
+  }
   list.reach = 1e-3 + 1e-6 * Math.max(...mesh.bbox.map(Math.abs));
   return list.length ? list : null;
 }
 
 // Where the line from o the way w (a unit vector) crosses the segments, as points on the line, so
-// the length to each runs exactly that way: those within the segments' reach of one.
+// the length to each runs exactly that way: { q, edge } for those within the segments' reach of one.
 function crossings(o, w, segments) {
   const { sub, add, mul, dot, len } = G.vec;
   const out = [];
-  for (const [p, q] of segments) {
+  for (const [p, q, edge] of segments) {
     const d = sub(q, p);
     const e = dot(d, d);
     const b = dot(w, d);
@@ -328,7 +348,7 @@ function crossings(o, w, segments) {
     const c = dot(w, r);
     const t = Math.max(0, Math.min(1, (dot(d, r) - c * b) / gap));
     const on = add(o, mul(w, t * b - c)); // the point of the line nearest the segment's point at t
-    if (len(sub(on, add(p, mul(d, t)))) <= segments.reach) out.push(on);
+    if (len(sub(on, add(p, mul(d, t)))) <= segments.reach) out.push({ q: on, edge });
   }
   return out;
 }
