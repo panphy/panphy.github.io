@@ -1,35 +1,40 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261213t';
-import * as G from './geom.js?v=20261213t';
-import * as U from './units.js?v=20261213t';
+import './app-tools.js?v=20261213u';
+import * as G from './geom.js?v=20261213u';
+import * as U from './units.js?v=20261213u';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261213t';
-import { setLabel } from './app-knobs.js?v=20261213t';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213t';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213t';
-import { orbitGesture } from './app-gestures.js?v=20261213t';
-import { updateChrome } from './app-chrome.js?v=20261213t';
+} from './app-state.js?v=20261213u';
+import { setLabel } from './app-knobs.js?v=20261213u';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213u';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213u';
+import { orbitGesture } from './app-gestures.js?v=20261213u';
+import { updateChrome } from './app-chrome.js?v=20261213u';
 
 // ---------- Drawing flat shapes ----------
 
 // The plane chosen to draw on while a drawing tool is in use (drawOn), with the view turned to
 // face it: the bed seen from the top, or an upright board through the middle of the model, facing
-// the front or the right side. Until one is chosen the view stays as it is. back: the view to
-// return to when the plane is let go, which is the caller's to do.
+// the front or the right side. Until one is chosen the view stays as it is. A shape drawn on it
+// leaves it up (kept) with the Select tool, in the view as it is, until it is let go or another
+// tool is chosen. back: the view to return to when the plane is let go, which is the caller's to do.
 export function showUpright(back) {
-  if (!DRAW_TOOLS.includes(state.tool)) state.drawOn = null; // a drawing tool starts in the view as it is
-  const want = state.drawOn;
   const had = state.upright;
-  if (had && had.on === want) return;
+  const kept = Boolean(had?.kept) && ['select', ...DRAW_TOOLS].includes(state.tool);
+  if (!kept && !DRAW_TOOLS.includes(state.tool)) state.drawOn = null; // a drawing tool starts in the view as it is
+  const want = state.drawOn;
+  if (had && had.on === want) {
+    if (!kept) delete had.kept;
+    return;
+  }
   if (had?.plane) view.setBoard(null);
   if (!want) {
     state.upright = null;
     return;
   }
   if (want === 'bed') {
-    state.upright = { on: want, back };
+    state.upright = { on: want, back, kept };
     faceUpright();
     return;
   }
@@ -38,7 +43,7 @@ export function showUpright(back) {
   const cx = box ? G.snapTo((box[0] + box[3]) / 2, state.snap || 1) : 0;
   const cy = box ? G.snapTo((box[1] + box[4]) / 2, state.snap || 1) : 0;
   const plane = side ? G.planeFrom([cx, 0, 0], [1, 0, 0]) : G.planeFrom([0, cy, 0], [0, -1, 0]);
-  state.upright = { on: want, plane, back, at: side ? [cx, 0] : [0, cy], side, top: box ? box[5] + 20 : 0 };
+  state.upright = { on: want, plane, back, kept, at: side ? [cx, 0] : [0, cy], side, top: box ? box[5] + 20 : 0 };
   showUprightBoard();
   faceUpright();
 }
