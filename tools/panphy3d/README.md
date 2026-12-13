@@ -318,7 +318,7 @@ Entry point: `tools/panphy3d.html`.
   (`drawOn`, none until one is tapped) turns the view square to the bed, or puts up an upright board
   through the middle of the model with its foot along the bottom of the view (`showUpright`,
   `view.faceRect`); a shape drawn there turns the view back and fits every object and drawing
-  (`objectsBox`, also behind Fit, Home and a reopened model); Round edges rounds
+  (`objectsBox`, also behind Fit and a reopened model); Round edges rounds
   or chamfers every edge of the selection except the seams of round faces, leaving out those that
   cannot take the size (the kernel's `fillet` with `most`, which halves a failing group of edges
   and tries each half again). A drawing starts only
@@ -384,10 +384,10 @@ Entry point: `tools/panphy3d.html`.
   mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,
   so a torus's tube is the circle through three points across it.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
-  holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), which leaves the
+  holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), Delete one on its bottom left (`.delete-btn`) and Fit one under the view cube, which leaves the
   toolbar room for every tool at 1400 px and wider. The toolbar groups its tools as Select (Select several and Group), Combine, Copy, Arrange, Reshape,
-  Fit (the matching part of a threaded rod or hole) and Delete. When it would wrap, buttons fold into its More menu one at a time in their
-  `data-fold` order, and a group left empty is hidden (`fitToolbar`).
+  and Fit (the matching part of a threaded rod or hole), the last holding More. When it would wrap, buttons fold into its More menu one at a time in their
+  `data-fold` order, a group left empty is hidden, and the last group shown has no line after it (`fitToolbar`).
 - Freehand curves are second-class in the kernel: rounding one can fail or come back broken
   (`fillet` checks the result), and the kernel's volume of such a solid can be several percent
   out, so `meshOf` measures it from the display mesh.

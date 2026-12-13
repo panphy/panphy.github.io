@@ -213,15 +213,13 @@ button, input, select { font: inherit; color: inherit; }
 
 .toolbar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 5px 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .tool-group { display: flex; gap: 2px; padding-right: 4px; border-right: 1px solid var(--line); flex: 0 0 auto; }
-.tool-group:last-of-type { border-right: 0; }
+.tool-group.is-last { border-right: 0; padding-right: 0; } /* the last group shown (fitToolbar) */
 .tool { display: inline-grid; place-items: center; width: var(--tool-size); height: var(--tool-size); border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; flex: none; }
 .tool:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
 .tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .tool:disabled { opacity: 0.35; cursor: default; }
 .tool-panel { display: none; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
-#btn-delete:not(:disabled) { color: var(--danger); }
-#btn-delete:hover:not(:disabled) { background: var(--danger-soft); }
 
 .workspace { position: relative; flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; background: var(--p3-stage); }
 .scene-canvas { display: block; width: 100%; height: 0; flex: 1; min-height: 0; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
@@ -349,6 +347,9 @@ button, input, select { font: inherit; color: inherit; }
 .history { position: absolute; top: 10px; left: 10px; z-index: 4; display: flex; gap: 6px; }
 .history-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .history-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
+.delete-btn { position: absolute; left: 10px; bottom: 10px; z-index: 4; }
+.delete-btn:not(:disabled) { color: var(--danger); }
+.delete-btn:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 /* Section view: its settings sit beside the view cube while the view is cut open. */
 .section-panel, .cut-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }
