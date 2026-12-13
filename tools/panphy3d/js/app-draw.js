@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261213l';
-import * as G from './geom.js?v=20261213l';
-import * as U from './units.js?v=20261213l';
+import './app-tools.js?v=20261213r';
+import * as G from './geom.js?v=20261213r';
+import * as U from './units.js?v=20261213r';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261213l';
-import { setLabel } from './app-knobs.js?v=20261213l';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213l';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213l';
-import { orbitGesture } from './app-gestures.js?v=20261213l';
-import { updateChrome } from './app-chrome.js?v=20261213l';
+} from './app-state.js?v=20261213r';
+import { setLabel } from './app-knobs.js?v=20261213r';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213r';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213r';
+import { orbitGesture } from './app-gestures.js?v=20261213r';
+import { updateChrome } from './app-chrome.js?v=20261213r';
 
 // ---------- Drawing flat shapes ----------
 
@@ -55,9 +55,9 @@ export function showUprightBoard() {
 }
 
 // Below the Bed / Front / Side switch at the top of the view, the plane fills the view, with the
-// bed's edge along the bottom of an upright board.
+// bed's edge along the bottom of an upright board; again when the bed changes size (refresh).
 const UNDER_SWITCH = 72;
-function faceUpright() {
+export function faceUpright() {
   if (!state.upright.plane) {
     const { w, d } = state.doc.bed;
     view.faceRect('top', V([0, 0, 0]), w, d, { inset: UNDER_SWITCH });
