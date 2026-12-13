@@ -699,27 +699,62 @@ function dot(x, y, color, radius = 5) {
   return p;
 }
 
-// A ray from (x0, y0) to (x1, y1) with its arrowhead centered on the midpoint.
+// A ray from (x0, y0) to (x1, y1) with its arrowhead centered on the midpoint. The shaft and
+// head share one dark halo, drawn in a single stroke so it never doubles up where they meet.
 function arrow(x0, y0, x1, y1, color) {
-  path([[x0, y0], [x1, y1]]);
-  haloStroke(color, 3);
   const mx = (x0 + x1) / 2;
   const my = (y0 + y1) / 2;
   const m = project(mx, my);
   const b = project(mx - (x1 - x0) * 0.08, my - (y1 - y0) * 0.08);
-  if (!m || !b) return;
-  const ang = Math.atan2(m[1] - b[1], m[0] - b[0]);
-  const a = [m[0] + Math.cos(ang) * 4.5, m[1] + Math.sin(ang) * 4.5];
-  octx.beginPath();
-  octx.moveTo(a[0] + Math.cos(ang) * 4, a[1] + Math.sin(ang) * 4);
-  octx.lineTo(a[0] - Math.cos(ang - 0.45) * 13, a[1] - Math.sin(ang - 0.45) * 13);
-  octx.lineTo(a[0] - Math.cos(ang + 0.45) * 13, a[1] - Math.sin(ang + 0.45) * 13);
-  octx.closePath();
-  octx.fillStyle = color;
+  let head = null;
+  if (m && b) {
+    const ang = Math.atan2(m[1] - b[1], m[0] - b[0]);
+    const a = [m[0] + Math.cos(ang) * 4.5, m[1] + Math.sin(ang) * 4.5];
+    head = [
+      [a[0] + Math.cos(ang) * 4, a[1] + Math.sin(ang) * 4],
+      [a[0] - Math.cos(ang - 0.45) * 13, a[1] - Math.sin(ang - 0.45) * 13],
+      [a[0] - Math.cos(ang + 0.45) * 13, a[1] - Math.sin(ang + 0.45) * 13]
+    ];
+  }
+  const traceHead = (pts) => {
+    octx.moveTo(pts[0][0], pts[0][1]);
+    octx.lineTo(pts[1][0], pts[1][1]);
+    octx.lineTo(pts[2][0], pts[2][1]);
+    octx.closePath();
+  };
+  const halo = 1.5;
+  octx.lineCap = 'round';
+  octx.lineJoin = 'round';
+  path([[x0, y0], [x1, y1]]);
+  // The head's outline is inset by the halo width, so its 6px stroke shows the same 1.5px rim as the shaft.
+  if (head) traceHead(insetTriangle(head, halo));
   octx.strokeStyle = 'rgba(4, 10, 24, 0.55)';
-  octx.lineWidth = 1.5;
+  octx.lineWidth = 3 + 2 * halo;
   octx.stroke();
+  path([[x0, y0], [x1, y1]]);
+  octx.strokeStyle = color;
+  octx.lineWidth = 3;
+  octx.stroke();
+  if (!head) return;
+  octx.beginPath();
+  traceHead(head);
+  octx.fillStyle = color;
   octx.fill();
+}
+
+// Shrinks a triangle toward its incenter so every edge moves inward by d pixels.
+function insetTriangle(pts, d) {
+  const side = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const la = side(pts[1], pts[2]);
+  const lb = side(pts[0], pts[2]);
+  const lc = side(pts[0], pts[1]);
+  const per = la + lb + lc;
+  const ix = (la * pts[0][0] + lb * pts[1][0] + lc * pts[2][0]) / per;
+  const iy = (la * pts[0][1] + lb * pts[1][1] + lc * pts[2][1]) / per;
+  const area = Math.abs((pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[2][0] - pts[0][0]) * (pts[1][1] - pts[0][1])) / 2;
+  const r = (2 * area) / per;
+  const k = Math.max(0, (r - d) / r);
+  return pts.map(([x, y]) => [ix + (x - ix) * k, iy + (y - iy) * k]);
 }
 
 // Arc around (cx, cy) from direction angle a0 to a1 (radians, shorter way).
