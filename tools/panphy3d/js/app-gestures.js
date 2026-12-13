@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261213y';
+import './app-draw.js?v=20261213z';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261213y';
-import * as G from './geom.js?v=20261213y';
-import * as U from './units.js?v=20261213y';
+import { axisParam } from './handles.js?v=20261213z';
+import * as G from './geom.js?v=20261213z';
+import * as U from './units.js?v=20261213z';
 import {
-  AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
+  AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261213y';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213y';
+} from './app-state.js?v=20261213z';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213z';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261213y';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213y';
-import { cornerGesture } from './app-sizes.js?v=20261213y';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213y';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213y';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213y';
+} from './app-knobs.js?v=20261213z';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213z';
+import { cornerGesture } from './app-sizes.js?v=20261213z';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213z';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213z';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213z';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261213y';
+} from './app-draw.js?v=20261213z';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261213y';
+} from './app-ruler.js?v=20261213z';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261213y';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213y';
+} from './app-panels.js?v=20261213z';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213z';
 
 // ---------- Pointer gestures ----------
 
@@ -577,7 +577,7 @@ function startGesture(pos, event) {
   if (pencilOnly && event.pointerType === 'touch') return { type: 'pending', start: pos, touch, shift: false, finger: true };
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
-  const rulerEnd = (selecting || (state.tool === 'ruler' && !state.ruler)) && !state.cut ? rulerEndAt(pos, touch) : null;
+  const rulerEnd = !state.cut ? rulerEndAt(pos, touch) : null; // with the Measurement or Angle tool
   const handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
   const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
   const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
@@ -618,8 +618,8 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
-  // With the Ruler, a drag from the model draws the measurement.
-  if (state.tool === 'ruler' && !pending.shift) {
+  // With the Measurement or Angle tool, a drag from the model draws the measurement.
+  if (MEASURE_TOOLS.includes(state.tool) && !pending.shift) {
     const ruler = rulerDragGesture(pending);
     if (ruler) return ruler;
   }
@@ -653,7 +653,7 @@ function promote(pending) {
 // The section's frame, where a press near it grabs it: { point } on the frame, or null. A tool
 // that draws keeps its presses. While a cut is set up, its own grip and line come first.
 function sectionFrameAt(pos, touch) {
-  if (!state.section || state.poly || !['select', 'ruler'].includes(drawTool()) || state.ruler) return null;
+  if (!state.section || state.poly || !['select', ...MEASURE_TOOLS].includes(drawTool()) || state.ruler) return null;
   return view.pickSectionFrame(pos.x, pos.y, touch ? 24 : 10);
 }
 
@@ -763,7 +763,7 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (pointers.size === 1) {
     // A right-click takes back the last section of the outline being drawn, or lets go of a
     // measurement not yet finished and puts the Measurement tool down; a right drag pans, as always.
-    const back = event.button !== 2 ? null : state.poly ? polyBack : state.tool === 'ruler' && state.ruler ? () => setTool('select') : null;
+    const back = event.button !== 2 ? null : state.poly ? polyBack : MEASURE_TOOLS.includes(state.tool) && state.ruler ? () => setTool('select') : null;
     gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back) : startGesture(pos, event);
   }
 });
@@ -866,7 +866,7 @@ function showHover() {
   let key = '';
   let mark = null;
   let shape = '';
-  const overRuler = (state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut;
+  const overRuler = (state.tool === 'select' || (MEASURE_TOOLS.includes(state.tool) && !state.ruler)) && !state.cut;
   const overFrame = !(overRuler && rulerEndAt(hoverPos, false)) && !(state.tool === 'select' && handles.pick(x, y, false)) && Boolean(sectionFrameAt(hoverPos, false));
   view.holdSectionFrame(overFrame);
   if (overFrame) {
@@ -895,7 +895,7 @@ function showHover() {
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
     shape = 'draw';
-  } else if (state.tool === 'ruler') {
+  } else if (MEASURE_TOOLS.includes(state.tool)) {
     rulerHover(hoverPos);
     shape = 'draw';
   } else if (state.tool === 'pick-mate') {

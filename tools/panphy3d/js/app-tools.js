@@ -1,37 +1,39 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261213y';
+import './app-import.js?v=20261213z';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213y';
-import * as O from './objects.js?v=20261213y';
+import * as G from './geom.js?v=20261213z';
+import * as O from './objects.js?v=20261213z';
 import {
-  NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
+  MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261213y';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261213y';
-import { updateHandles } from './app-knobs.js?v=20261213y';
-import { partAt } from './app-values.js?v=20261213y';
-import { endLive } from './app-live.js?v=20261213y';
-import { landingSpot, mateTap } from './app-commands.js?v=20261213y';
-import { MESH_TEXT } from './app-import.js?v=20261213y';
-import { polyTap, showUpright } from './app-draw.js?v=20261213y';
-import { setHoverKey } from './app-gestures.js?v=20261213y';
+} from './app-state.js?v=20261213z';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261213z';
+import { updateHandles } from './app-knobs.js?v=20261213z';
+import { partAt } from './app-values.js?v=20261213z';
+import { endLive } from './app-live.js?v=20261213z';
+import { landingSpot, mateTap } from './app-commands.js?v=20261213z';
+import { MESH_TEXT } from './app-import.js?v=20261213z';
+import { polyTap, showUpright } from './app-draw.js?v=20261213z';
+import { setHoverKey } from './app-gestures.js?v=20261213z';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261213y';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261213y';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261213y';
-import { updateChrome } from './app-chrome.js?v=20261213y';
-import { closeMenus } from './app-wiring.js?v=20261213y';
+} from './app-ruler.js?v=20261213z';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261213z';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261213z';
+import { updateChrome } from './app-chrome.js?v=20261213z';
+import { closeMenus } from './app-wiring.js?v=20261213z';
 
 // ---------- Tools ----------
 
 export function setTool(tool, redraw = true) {
+  const was = state.tool;
   state.tool = tool;
   // Face to face put away before its second face was tapped.
   if (tool !== 'pick-mate' && state.mate && !state.mate.base) state.mate = null;
-  if (tool !== 'ruler' && state.ruler) clearRuler();
-  if (tool !== 'select' && tool !== 'ruler') state.rulerSel = null;
+  // A measurement not finished is let go with its tool; those made stay.
+  if (tool !== was && state.ruler) clearRuler();
+  if (tool !== 'select' && !MEASURE_TOOLS.includes(tool)) state.rulerSel = null;
   if (tool !== 'select' && state.cut) syncCut(); // a cut being set up is put away
   syncBoards();
   state.poly = null;
@@ -209,12 +211,13 @@ export function tap(pos, touch, shift, finger = false) {
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && [...TOOL_TILES, 'section'].includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve', 'section'].includes(drawTool())) return polyTap(pos, touch);
-  // A tap on a measurement's line or length selects it; a tap on an end of the one selected keeps it.
+  // A tap on a measurement's line or length selects it. With the Measurement or Angle tool, a tap on
+  // an end of one it made starts a new measurement there (a drag moves the end).
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
   const adding = state.tool === 'select' && (shift || state.multi);
-  if ((state.tool === 'select' || (state.tool === 'ruler' && !state.ruler)) && !state.cut && !adding) {
-    if (rulerEndAt(pos, touch)) return undefined;
-    const r = rulerAt(pos, touch);
+  const measuring = MEASURE_TOOLS.includes(state.tool);
+  if ((state.tool === 'select' || (measuring && !state.ruler)) && !state.cut && !adding) {
+    const r = !rulerEndAt(pos, touch) && rulerAt(pos, touch);
     if (r) return void selectRuler(r.id);
     if (state.rulerSel != null) {
       state.rulerSel = null;
@@ -222,7 +225,7 @@ export function tap(pos, touch, shift, finger = false) {
       updateChrome();
     }
   }
-  if (state.tool === 'ruler') return finger ? undefined : rulerTap(pos, touch);
+  if (measuring) return finger ? undefined : rulerTap(pos, touch);
   if (state.tool === 'pick-mate') return void mateTap(view.pick(pos.x, pos.y));
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();

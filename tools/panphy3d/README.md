@@ -5,7 +5,7 @@ people add too), draw a flat shape (ellipses, arcs, and freehand outlines drawn 
 as a whole or as a wall, or revolve it about an upright axis; loft one drawing to another; sweep a section along a drawing; push, pull and dome faces, round
 or chamfer edges by dragging, type exact sizes on a number pad beside the model, hollow, cut in
 two, mirror, duplicate, align (by their sides or true centers, or face to face) and repeat objects (mirror, duplicate and align drawings too), hide, lock and group them, merge, subtract and intersect objects (and drawings, before they are made solid), put text, screw or threaded holes (PanPhy3D's thread or ISO metric)
-and offset outlines on faces, look inside with a section view, measure distances, angles and sizes with the Measurement tool, check what would not print, import STEP, STL, 3MF and SVG, trace a picture, then
+and offset outlines on faces, look inside with a section view, measure distances and sizes with the Measurement tool and angles with the Angle tool, check what would not print, import STEP, STL, 3MF and SVG, trace a picture, then
 export STL, 3MF or STEP.
 Entry point: `tools/panphy3d.html`.
 
@@ -169,7 +169,7 @@ Entry point: `tools/panphy3d.html`.
 - **A drawing's sizes are typed beside it.** `sizeSpecs` and `placeSpecs` in `js/app-values.js` list a
   drawing's sizes and its place; the chips on the canvas (`sketchDims`) and the Inspector's fields
   are both built from them.
-- **Measurements are not part of the model.** The Measurement tool's measurements (`state.rulers`) stay
+- **Measurements are not part of the model.** The Measurement and Angle tools' measurements (`state.rulers`) stay
   until deleted, but Undo does not step through them and files do not carry them; New model and
   opening a file clear them. An end follows its object through moves and turns. A measurement disappears if an edit removes
   its attachment point and returns if Undo restores it.
@@ -193,7 +193,7 @@ Entry point: `tools/panphy3d.html`.
 | `js/app-tools.js` | Choosing a tool, the Revolve board, and what a tap selects |
 | `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
 | `js/app-gestures.js` | Pointer gestures and hovering |
-| `js/app-ruler.js` | The Measurement tool |
+| `js/app-ruler.js` | The Measurement and Angle tools |
 | `js/app-panels.js` | Fields, fonts, the toolbar's panels, More, and Cut in two as a mode |
 | `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
 | `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |
@@ -382,7 +382,10 @@ Entry point: `tools/panphy3d.html`.
   first. From a flat face it reads straight across (`across`): an end on a parallel face, or close
   on the screen to straight out from it, is moved there, so a gap or thickness reads true. A round edge's size also comes from the
   mesh (`roundEdge`); a curved face's comes from the kernel (`faceSize`), which has no torus type,
-  so a torus's tube is the circle through three points across it.
+  so a torus's tube is the circle through three points across it. The Angle tool's measurements
+  (`kind: 'angle'`, corner `v`) share the same list, ends and snapping, without `across`. Ends move
+  (`rulerEndGesture`) only while their own tool is on. A length parallel to a straight edge in view or
+  a bed axis (`aligned`) is drawn in the green of Align's cue, `--p3-ruler-angle`.
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
   holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), Delete one on its bottom left (`.delete-btn`) and Fit one under the view cube, which leaves the
   toolbar room for every tool at 1400 px and wider. The toolbar groups its tools as Select (Select several and Group), Combine, Copy, Arrange, Reshape,

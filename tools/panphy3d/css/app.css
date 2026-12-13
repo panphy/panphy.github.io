@@ -239,11 +239,11 @@ button, input, select { font: inherit; color: inherit; }
    has its color (--rc): pink for a length, lime for an angle, cyan for a size. */
 .ruler { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .ruler-end, .ruler-label { --rc: var(--p3-ruler); }
-.ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
+.ruler-end.is-angle, .ruler-label.is-angle { --rc: var(--p3-ruler-angle); }
 .ruler-end.is-size, .ruler-label.is-size { --rc: var(--p3-ruler-size); }
 .ruler-end { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--rc); border: 2px solid var(--p3-ruler-halo); box-shadow: 0 0 0 1px var(--rc); }
 .ruler-end[data-kind="face"], .ruler-end[data-kind="bed"] { left: -4px; top: -4px; width: 8px; height: 8px; border-width: 1.5px; }
-.ruler-snap { background: transparent; border: 2.5px solid var(--p3-ruler); box-shadow: 0 0 0 1.5px var(--p3-ruler-halo); left: -8px; top: -8px; width: 16px; height: 16px; }
+.ruler-snap { background: transparent; border: 2.5px solid var(--rc); box-shadow: 0 0 0 1.5px var(--p3-ruler-halo); left: -8px; top: -8px; width: 16px; height: 16px; }
 .ruler-snap[data-kind="face"], .ruler-snap[data-kind="bed"] { left: -5px; top: -5px; width: 10px; height: 10px; }
 .dim.ruler-label { position: absolute; left: 0; top: 0; min-height: 28px; padding: 4px 10px; gap: 4px; border-color: var(--rc); box-shadow: var(--shadow-1); cursor: default; }
 .dim.ruler-label .dim-value { font-size: 0.8rem; }

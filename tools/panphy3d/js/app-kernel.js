@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261213y';
-import { autosave, fontStore } from './files.js?v=20261213y';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261213y';
+import './app-state.js?v=20261213z';
+import { autosave, fontStore } from './files.js?v=20261213z';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261213z';
 import {
   $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261213y';
-import { refresh } from './app-document.js?v=20261213y';
-import { placeBusy } from './app-sizes.js?v=20261213y';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261213y';
-import { endPreview } from './app-commands.js?v=20261213y';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261213y';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261213y';
-import { setTool } from './app-tools.js?v=20261213y';
-import { updateChrome } from './app-chrome.js?v=20261213y';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261213y';
+} from './app-state.js?v=20261213z';
+import { refresh } from './app-document.js?v=20261213z';
+import { placeBusy } from './app-sizes.js?v=20261213z';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261213z';
+import { endPreview } from './app-commands.js?v=20261213z';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261213z';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261213z';
+import { setTool } from './app-tools.js?v=20261213z';
+import { updateChrome } from './app-chrome.js?v=20261213z';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261213z';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -219,8 +219,8 @@ async function recoverKernel() {
     keyMovedTo.clear();
     for (const [to, { from, matrix }] of moves) moved({ key: now.get(to) }, now.get(from), matrix);
     for (const r of state.rulers) {
-      for (const end of [r.a, r.b]) {
-        if (!end.spots) continue;
+      for (const end of [r.a, r.v, r.b]) {
+        if (!end || !end.spots) continue;
         end.spots = new Map([...end.spots].filter(([key]) => known(key)).map(([key, spot]) => [now.get(key), spot]));
         end.misses = new Set([...end.misses].filter(known).map((key) => now.get(key)));
       }

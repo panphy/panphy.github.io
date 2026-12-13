@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261213y';
-import { createHandles } from './handles.js?v=20261213y';
-import { createKernelClient } from './kernel.js?v=20261213y';
-import { STL_LIMIT } from './kernel-core.js?v=20261213y';
-import * as G from './geom.js?v=20261213y';
-import * as O from './objects.js?v=20261213y';
-import * as U from './units.js?v=20261213y';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213y';
-import { failText } from './app-kernel.js?v=20261213y';
-import { numpad } from './app-values.js?v=20261213y';
+import { createView } from './view.js?v=20261213z';
+import { createHandles } from './handles.js?v=20261213z';
+import { createKernelClient } from './kernel.js?v=20261213z';
+import { STL_LIMIT } from './kernel-core.js?v=20261213z';
+import * as G from './geom.js?v=20261213z';
+import * as O from './objects.js?v=20261213z';
+import * as U from './units.js?v=20261213z';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213z';
+import { failText } from './app-kernel.js?v=20261213z';
+import { numpad } from './app-values.js?v=20261213z';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -83,6 +83,7 @@ export const DRAW_LIST = DRAWS;
 export const MAKE_LIST = [['line', 'Sweep'], ['revolve', 'Revolve']];
 export const DRAW_TOOLS = [...DRAWS.map(([kind]) => kind), 'line']; // tools that draw on the bed, a face or an upright board
 export const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
+export const MEASURE_TOOLS = ['ruler', 'angle']; // Measurement (lengths and sizes) and Angle
 export const DRAW_NAMES = { line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
 export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
@@ -196,10 +197,10 @@ export const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler | angle
   mate: null, // Face to face, while its faces are tapped and while what it placed can be adjusted (see mateTap)
-  ruler: null, // the measurement being made with the Ruler: { a, b, size, from } (see rulerTap)
-  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size?, angle? } (size: see keepSize; angle: see angleOf)
+  ruler: null, // the measurement being made with the Measurement or Angle tool: { a, b, size } or { kind: 'angle', a, v, b } (see rulerTap)
+  rulers: [], // the measurements made, which stay until deleted: { id, a, b, size? } (size: see keepSize) or { id, kind: 'angle', a, v, b }
   rulerSel: null, // the id of the measurement selected
   multi: false,
   snap: 1,

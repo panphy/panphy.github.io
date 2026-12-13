@@ -1,25 +1,33 @@
-/* PanPhy3D app: the Measurement tool. One of the app's parts, which run in the order js/app.js
-   lists. */
-import './app-gestures.js?v=20261213y';
+/* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
+   js/app.js lists. */
+import './app-gestures.js?v=20261213z';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213y';
-import * as O from './objects.js?v=20261213y';
-import * as U from './units.js?v=20261213y';
-import { $, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213y';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213y';
-import { refresh } from './app-document.js?v=20261213y';
-import { floatAt } from './app-sizes.js?v=20261213y';
-import { endLive } from './app-live.js?v=20261213y';
-import { setTool } from './app-tools.js?v=20261213y';
-import { updateChrome } from './app-chrome.js?v=20261213y';
+import * as G from './geom.js?v=20261213z';
+import * as O from './objects.js?v=20261213z';
+import * as U from './units.js?v=20261213z';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213z';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213z';
+import { refresh } from './app-document.js?v=20261213z';
+import { floatAt } from './app-sizes.js?v=20261213z';
+import { endLive } from './app-live.js?v=20261213z';
+import { setTool } from './app-tools.js?v=20261213z';
+import { updateChrome } from './app-chrome.js?v=20261213z';
 
-// ---------- Ruler ----------
+// ---------- Measurement and Angle ----------
 
-// Measurements stay on the model until they are deleted: state.rulers holds them, as
-// { id, a, b }, and state.rulerSel the one selected. state.ruler is the measurement being made.
+// Measurements stay on the model until they are deleted: state.rulers holds them, as { id, a, b }
+// for a length or a size (see keepSize) and { id, kind: 'angle', a, v, b } for an angle, with its
+// corner at v; state.rulerSel is the one selected. state.ruler is the measurement being made with
+// the Measurement tool (the Ruler) or the Angle tool.
 let rulerCount = 0;
 export const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
 const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
+const isAngle = (r) => r.kind === 'angle';
+const endKeys = (r) => (isAngle(r) ? ['a', 'v', 'b'] : ['a', 'b']);
+const endsOf = (r) => endKeys(r).map((k) => r[k]).filter(Boolean);
+const measuring = () => MEASURE_TOOLS.includes(state.tool);
+// Whether a measurement is one the tool in use makes, and so can move the ends of.
+const ofTool = (r) => (state.tool === 'angle') === isAngle(r);
 
 // Each end on an object stays on it: end.spots holds where the end is on each shape the object
 // has been, by key. A moved shape takes the place of the end on the shape it was moved from; a
@@ -88,8 +96,8 @@ function piecesOf(id) {
 
 // Puts each end of the measurements made where it is on its object now: end.on is the object
 // it is on, which is one cut from the object it was put on when it lies on that piece.
-// The one being made, with its first end alone, is let go when that has no place any more, or when
-// the round whose size it shows is another.
+// The one being made is let go when an end it has has no place any more, or when the round whose
+// size it shows is another.
 function placeRulerEnds() {
   const making = state.ruler;
   const was = making && making.a.p;
@@ -102,7 +110,7 @@ function placeRulerEnds() {
 function placeEnds(list) {
   for (const r of list) {
     r.gone = false;
-    for (const end of [r.a, r.b].filter(Boolean)) {
+    for (const end of endsOf(r)) {
       if (end.bodyId == null) continue;
       const list = piecesOf(end.bodyId);
       if (!list.length) {
@@ -136,7 +144,7 @@ function placeEnds(list) {
       end.p = spot.p;
       if (spot.n) end.n = spot.n;
     }
-    r.stale = Boolean(r.a.stale || r.b?.stale);
+    r.stale = endsOf(r).some((end) => end.stale);
   }
 }
 
@@ -195,61 +203,101 @@ const flatEnd = (point) => Boolean(point && point.n && (point.kind === 'bed' || 
 function across(fixed, point, touch) {
   if (!fixed || !point || !['face', 'edge', 'bed'].includes(point.kind)) return point;
   const reach = touch ? 24 : 12;
-  const { sub, add, mul, dot } = G.vec;
+  const { sub, add, mul, dot, len } = G.vec;
   const close = (p) => {
     const at = view.toScreen(V(p));
     const was = view.toScreen(V(point.p));
     return !at.behind && Math.hypot(at.x - was.x, at.y - was.y) <= reach;
   };
+  // Two points in one plane (two on the bed, say) have no straight across: the second stays put.
+  const offFixed = (p) => len(sub(p, fixed.p)) >= 1e-6;
   if (flatEnd(fixed)) {
     const n = fixed.n;
     const p = add(fixed.p, mul(n, dot(sub(point.p, fixed.p), n)));
-    if ((flatEnd(point) && Math.abs(dot(n, point.n)) > 0.9998) || close(p)) return { ...point, p };
+    if (offFixed(p) && ((flatEnd(point) && Math.abs(dot(n, point.n)) > 0.9998) || close(p))) return { ...point, p };
   }
   if (flatEnd(point)) {
     const n = point.n;
     const p = sub(fixed.p, mul(n, dot(sub(fixed.p, point.p), n)));
-    if (close(p)) return { ...point, p };
+    if (offFixed(p) && close(p)) return { ...point, p };
   }
   return point;
 }
 
-// The end of the selected measurement under (x, y), to be dragged: 'a', 'b' or null.
-export function rulerEndAt(pos, touch) {
-  const r = savedRuler(state.rulerSel);
-  if (!r || r.gone) return null;
+// The end of a measurement made under (x, y), to put a new end exactly there: a point, or null.
+// skip: a measurement whose ends are passed over (the one whose end is being dragged).
+function endUnder(pos, touch, skip = null) {
   const reach = touch ? 24 : 12;
   let best = null;
-  for (const end of ['a', 'b']) {
-    const at = view.toScreen(V(r[end].p));
-    const d = Math.hypot(at.x - pos.x, at.y - pos.y);
-    if (!at.behind && d <= reach && (!best || d < best.d)) best = { d, end };
-  }
-  return best && best.end;
-}
-
-// The measurement whose label or line is under (x, y), or null. With the Ruler, a press near the
-// ends of a line starts a new measurement there instead, so measurements can share a corner.
-export function rulerAt(pos, touch) {
-  const reach = touch ? 14 : 7;
-  const ends = state.tool === 'ruler' ? (touch ? 24 : 12) : 0;
-  for (const r of [...shownRulers()].reverse()) {
-    for (const box of [rulerLabels.get(r.id), angleLabels.get(r.id)]) {
-      if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
+  for (const one of shownRulers()) {
+    if (one.size || one === skip) continue;
+    for (const end of endsOf(one)) {
+      if (end.stale) continue;
+      const at = view.toScreen(V(shownAt(end)));
+      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+      if (at.behind || d > reach || (best && d >= best.d)) continue;
+      // A new end goes on the piece the end lies on now, which may have been cut from its object.
+      const { spots, misses, on, stale, ...point } = end;
+      best = { d, point: { ...point, bodyId: on ?? point.bodyId, p: [...end.p] } };
     }
   }
-  for (const r of [...shownRulers()].reverse()) {
-    const p = view.toScreen(V(r.a.p));
-    const q = view.toScreen(V(r.b.p));
-    if (p.behind || q.behind) continue;
-    const dx = q.x - p.x;
-    const dy = q.y - p.y;
-    const length = Math.hypot(dx, dy);
-    if (length < 1) continue;
-    const t = ((pos.x - p.x) * dx + (pos.y - p.y) * dy) / (length * length);
-    const along = t * length;
-    if (t < 0 || t > 1 || along < ends || length - along < ends) continue;
-    if (Math.abs((pos.x - p.x) * dy - (pos.y - p.y) * dx) / length <= reach) return r;
+  return best && best.point;
+}
+
+// Where a new end goes for a press at (x, y): on an end of a measurement made there, else where
+// rulerPoint puts it, read straight across from fixed for a length (see across). null off the
+// model and off the bed.
+function pointAt(pos, touch, fixed = null, skip = null) {
+  const shared = endUnder(pos, touch, skip);
+  if (shared) return shared;
+  const point = rulerPoint(pos.x, pos.y, touch);
+  return state.tool === 'angle' ? point : across(fixed, point, touch);
+}
+
+// The end of a measurement that the tool in use makes under (x, y), to be dragged: { id, end }
+// (end: 'a', 'b', or 'v' for an angle's corner), or null. Ends move only while their tool is in
+// use and no measurement is being made; once it is put away they stay where they are.
+export function rulerEndAt(pos, touch) {
+  if (!measuring() || state.ruler) return null;
+  const reach = touch ? 24 : 12;
+  let best = null;
+  for (const r of shownRulers()) {
+    if (!ofTool(r)) continue;
+    for (const end of endKeys(r)) {
+      const at = view.toScreen(V(r[end].p));
+      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+      if (at.behind || d > reach) continue;
+      if (!best || d < best.d || (d === best.d && r.id === state.rulerSel)) best = { d, id: r.id, end };
+    }
+  }
+  return best && { id: best.id, end: best.end };
+}
+
+// The measurement whose label or line is under (x, y), or null. With the Measurement or Angle
+// tool, a press near the ends of a line starts a new measurement there instead, so measurements
+// can share a corner.
+export function rulerAt(pos, touch) {
+  const reach = touch ? 14 : 7;
+  const ends = measuring() ? (touch ? 24 : 12) : 0;
+  const list = [...shownRulers()].reverse();
+  for (const r of list) {
+    const box = labels.get(r.id);
+    if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
+  }
+  for (const r of list) {
+    const pts = endsOf(r).map((end) => view.toScreen(V(end.p)));
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [p, q] = [pts[i], pts[i + 1]];
+      if (p.behind || q.behind) continue;
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 1) continue;
+      const t = ((pos.x - p.x) * dx + (pos.y - p.y) * dy) / (length * length);
+      const along = t * length;
+      if (t < 0 || t > 1 || along < ends || length - along < ends) continue;
+      if (Math.abs((pos.x - p.x) * dy - (pos.y - p.y) * dx) / length <= reach) return r;
+    }
   }
   return null;
 }
@@ -291,43 +339,18 @@ function keepSize(r) {
 
 // A finished measurement joins those that stay.
 function keepRuler(r) {
-  state.rulers.push({ id: ++rulerCount, a: r.a, b: r.b, ...(r.from ? { angle: r.from } : {}) });
+  state.rulers.push(isAngle(r) ? { id: ++rulerCount, kind: 'angle', a: r.a, v: r.v, b: r.b } : { id: ++rulerCount, a: r.a, b: r.b });
   state.ruler = null;
   rulerShown = null;
   showRuler();
 }
 
-// The end of a measurement made under (x, y), to start a new one exactly there: { id, point }, or
-// null. The new one then shows the angle between the two (see angleOf).
-function endUnder(pos, touch) {
-  const reach = touch ? 24 : 12;
-  let best = null;
-  for (const one of shownRulers()) {
-    if (one.size) continue;
-    for (const end of [one.a, one.b]) {
-      const at = view.toScreen(V(shownAt(end)));
-      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
-      if (at.behind || d > reach || (best && d >= best.d)) continue;
-      // A new line starts on the piece the end lies on now, which may have been cut from its object.
-      const { spots, misses, on, stale, ...point } = end;
-      best = { d, id: one.id, point: { ...point, bodyId: on ?? point.bodyId, p: [...end.p] } };
-    }
-  }
-  return best;
-}
-
-// A tap starts a measurement, or ends the one started. A round edge or a curved face tapped
-// first shows its size until the second point is tapped.
+// A tap puts the next point of the measurement being made, or starts a new one: two points make a
+// length, and three an angle, its corner the second. A round edge or a curved face tapped first
+// with the Ruler shows its size until the second point is tapped. A tap off the model and off the
+// bed puts the tool away, and lets go of a measurement not finished, but keeps a size showing.
 export function rulerTap(pos, touch) {
   const r = state.ruler;
-  const from = !r && endUnder(pos, touch);
-  if (from) {
-    state.ruler = { a: from.point, b: null, size: null, from: from.id };
-    rulerShown = null;
-    showRuler();
-    updateChrome();
-    return;
-  }
   // A second tap on a round edge or curved face whose size is showing keeps the size.
   if (r && r.size && r.size.center) {
     const at = view.toScreen(V(r.a.p));
@@ -337,24 +360,36 @@ export function rulerTap(pos, touch) {
       return;
     }
   }
-  const point = across(r && r.a, rulerPoint(pos.x, pos.y, touch), touch);
-  // A tap off the model with no measurement started puts the Ruler away; the bed can still be
-  // the second point of one.
-  if (!r && (!point || point.kind === 'bed')) {
+  const shared = endUnder(pos, touch);
+  const point = shared || pointAt(pos, touch, r && !isAngle(r) ? r.a : null);
+  if (!point) {
+    // A size showing is kept, as a second tap on its round does.
+    if (r && r.size && r.size.center) keepSize(r);
     setTool('select');
     return;
   }
-  if (!point) return;
-  if (r) {
+  if (state.tool === 'angle') {
+    if (!r) state.ruler = { kind: 'angle', a: point, v: null, b: null };
+    else if (!r.v) {
+      if (!apart(point, r.a)) return;
+      r.v = point;
+    } else {
+      if (!apart(point, r.v)) return;
+      r.b = point;
+      keepRuler(r);
+    }
+  } else if (r) {
     if (!apart(point, r.a)) return;
     r.b = point;
     keepRuler(r);
   } else {
     state.ruler = { a: point, b: null, size: null };
-    rulerSize(state.ruler);
-    rulerShown = null;
-    showRuler();
+    // An end shared with another measurement keeps the edge it was put on, which a cut may have
+    // renumbered, so only a point tapped afresh shows a size.
+    if (!shared) rulerSize(state.ruler);
   }
+  rulerShown = null;
+  showRuler();
   updateChrome();
 }
 
@@ -382,17 +417,21 @@ function eachFrame(work) {
   };
 }
 
-// A drag measures from where it starts to where it is let go; it starts only on the model, so a
-// drag from the bed or from empty space still looks around.
+// A drag from the model puts the first point where it starts and the next where it is let go: a
+// length, or an angle's first side, whose third point is then tapped. It starts only on the model,
+// so a drag from the bed or from empty space still looks around, as does one while an angle waits
+// for its last point.
 export function rulerDragGesture(pending) {
-  const from = endUnder(pending.start, pending.touch);
-  const a = from ? from.point : rulerPoint(pending.start.x, pending.start.y, pending.touch);
-  if (!a || (a.kind === 'bed' && !from)) return null;
-  const r = { a, b: null, size: null, ...(from ? { from: from.id } : {}) };
+  const angle = state.tool === 'angle';
+  if (angle && state.ruler) return null;
+  const shared = endUnder(pending.start, pending.touch);
+  const a = shared || rulerPoint(pending.start.x, pending.start.y, pending.touch);
+  if (!a || (a.kind === 'bed' && !shared)) return null;
+  const r = angle ? { kind: 'angle', a, v: null, b: null } : { a, b: null, size: null };
   state.ruler = r;
   const drag = eachFrame((pos) => {
     if (state.ruler !== r) return;
-    rulerShown = across(a, rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
+    rulerShown = pointAt(pos, pending.touch, angle ? null : a);
     showRuler();
   });
   return {
@@ -404,8 +443,13 @@ export function rulerDragGesture(pending) {
       rulerShown = null;
       if (state.ruler !== r) return;
       if (end && apart(end, a)) {
-        r.b = end;
-        keepRuler(r);
+        if (angle) {
+          r.v = end;
+          showRuler();
+        } else {
+          r.b = end;
+          keepRuler(r);
+        }
       } else clearRuler();
       updateChrome();
     },
@@ -417,16 +461,21 @@ export function rulerDragGesture(pending) {
   };
 }
 
-// Dragging an end of the selected measurement moves it, snapping as a new end does.
+// Dragging an end or an angle's corner, with its tool in use, moves it, snapping as a new point
+// does, and selects the measurement.
 export function rulerEndGesture(pending) {
-  const r = savedRuler(state.rulerSel);
-  const end = pending.rulerEnd;
-  const other = end === 'a' ? 'b' : 'a';
+  const { id, end } = pending.rulerEnd;
+  const r = savedRuler(id);
+  selectRuler(id);
   const was = r[end];
   const size = r.size;
+  const angle = isAngle(r);
+  // The points it must stay apart from: the other end of a length, or the corner of an angle (and
+  // both its ends, for the corner).
+  const others = angle ? (end === 'v' ? ['a', 'b'] : ['v']) : [end === 'a' ? 'b' : 'a'];
   const drag = eachFrame((pos) => {
-    const point = across(r[other], rulerPoint(pos.x, pos.y, pending.touch), pending.touch);
-    if (point && apart(point, r[other])) {
+    const point = pointAt(pos, pending.touch, angle ? null : r[others[0]], r);
+    if (point && others.every((k) => apart(point, r[k]))) {
       r[end] = point;
       delete r.size; // a size whose end is moved is a length
     }
@@ -468,10 +517,11 @@ function rulerSize(r) {
   }).catch(() => { /* no size is shown */ });
 }
 
-export let rulerShown = null; // the point the pointer is over, with a measurement waiting for its second point
+export let rulerShown = null; // the point the pointer is over, with a measurement waiting for its next point
 
 export function rulerHover(pos) {
-  rulerShown = pos ? across(state.ruler && state.ruler.a, rulerPoint(pos.x, pos.y, false), false) : null;
+  const r = state.ruler;
+  rulerShown = pos ? pointAt(pos, false, r && !isAngle(r) ? r.a : null) : null;
   showRuler();
 }
 
@@ -482,27 +532,27 @@ export function clearRuler() {
   showRuler();
 }
 
-// The line being made, from the first point to the second or, with a mouse, to where the pointer is.
-function rulerEnds() {
+// The lines of the measurement being made, to the point under the pointer with a mouse or while
+// dragging: { lines: [[a, b], ...], angle } (angle: see angleOf, once an angle has its corner), or
+// null.
+function making() {
   const r = state.ruler;
   if (!r) return null;
+  if (isAngle(r)) {
+    const last = r.v || r.a;
+    const to = rulerShown && apart(rulerShown, last) ? rulerShown : null;
+    const lines = [...(r.v ? [[r.a.p, r.v.p]] : []), ...(to ? [[last.p, to.p]] : [])];
+    return { lines, angle: r.v && to ? angleOf(r.v.p, r.a.p, to.p) : null };
+  }
   const end = r.b || rulerShown;
-  return end && apart(end, r.a) ? [r.a.p, end.p] : null;
+  return { lines: end && apart(end, r.a) ? [[r.a.p, end.p]] : [], angle: null };
 }
 
-// The angle a measurement started on an end of another makes with it, at that end: { vertex,
-// segments (its arc), mid (the arc's middle), deg }, or null while the two no longer meet there
-// (an end was moved, or the objects under them were). to: where the new line ends.
-function angleOf(fromId, start, to) {
-  const o = savedRuler(fromId);
-  if (!o || o.gone || !to) return null;
+// The angle at a corner (vertex) between the lines out to two points: { vertex, segments (its
+// arc), mid (the arc's middle), deg }, or null where a line has no length.
+function angleOf(vertex, from, to) {
   const { sub, add, mul, dot, len } = G.vec;
-  const vertex = start;
-  const [oa, ob] = [shownAt(o.a), shownAt(o.b)];
-  const slack = 1e-3 * (1 + len(sub(oa, ob)));
-  const other = len(sub(oa, vertex)) < slack ? ob : len(sub(ob, vertex)) < slack ? oa : null;
-  if (!other) return null;
-  const [d1, d2] = [sub(other, vertex), sub(to, vertex)];
+  const [d1, d2] = [sub(from, vertex), sub(to, vertex)];
   const [l1, l2] = [len(d1), len(d2)];
   if (l1 < 1e-6 || l2 < 1e-6) return null;
   const [u, w] = [mul(d1, 1 / l1), mul(d2, 1 / l2)];
@@ -521,87 +571,114 @@ function angleOf(fromId, start, to) {
   return { vertex, segments, mid: at(0.5), deg: (theta * 180) / Math.PI };
 }
 
+// A length that runs the same way as a straight edge of an object in view, or along the bed's X, Y
+// or Z axis, is drawn green, as the edges that meet are when Align or a move lines them up. The ways
+// the edges run are kept, one of each, for the objects in view as they are.
+const BED_WAYS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+let edgeWays = { name: '', list: BED_WAYS };
+function waysInView() {
+  const shown = O.shownBodies(state.doc).filter((b) => meshOf(b));
+  const name = shown.map((b) => b.key).join();
+  if (edgeWays.name === name) return edgeWays.list;
+  const ways = new Map();
+  for (const b of shown) {
+    for (const [p, q] of G.straightEdges(meshOf(b))) {
+      const d = G.vec.sub(q, p);
+      const length = G.vec.len(d);
+      if (length < 1e-9) continue;
+      // Either way along an edge is the same way: the one with its first component that is not
+      // nothing above nothing.
+      const first = d.find((value) => Math.abs(value) > 1e-9 * length);
+      const u = G.vec.mul(d, (first < 0 ? -1 : 1) / length);
+      ways.set(u.map((value) => Math.round(value * 1e5)).join(), u);
+    }
+  }
+  edgeWays = { name, list: [...BED_WAYS, ...ways.values()] };
+  return edgeWays.list;
+}
+function aligned([p, q]) {
+  const d = G.vec.sub(q, p);
+  const length = G.vec.len(d);
+  if (length < 1e-6) return false;
+  const u = G.vec.mul(d, 1 / length);
+  return waysInView().some((w) => G.vec.len(G.vec.cross(u, w)) < 1e-4); // as G.parallelPairs
+}
+
 const angleLabel = (angle) => [h('span', { class: 'dim-value' }, `${G.fmt(angle.deg, 1)}°`)];
 
 // A size kept: Ø for a diameter, R for a radius.
 const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, U.len(size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
 const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, U.len(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
 
-// Each measurement made has its own two ends and label, kept by its id.
-const rulerLabels = new Map();
-const angleLabels = new Map(); // the angle each measurement started on another's end makes with it
-let liveAngle = null; // the angle of the line being drawn, while it starts on another's end
-const rulerEndEls = new Map();
+// Each measurement made has its own label and a dot on each end, kept by its id.
+const labels = new Map();
+const endDots = new Map();
+let live = null; // the lines of the measurement being made (see making)
 
 export function showRuler() {
   placeRulerEnds();
-  const list = shownRulers().map((r) => ({ ends: [shownAt(r.a), shownAt(r.b)], selected: r.id === state.rulerSel, kind: r.size ? 'size' : 'length' }));
+  const list = [];
+  // An angle is drawn in its own color, its two sides and its arc; a length in green where it is
+  // aligned (see aligned).
   for (const one of shownRulers()) {
-    one.shownAngle = one.angle != null ? angleOf(one.angle, shownAt(one.a), shownAt(one.b)) : null;
-    if (one.shownAngle && one.shownAngle.segments.length) list.push({ segments: one.shownAngle.segments, selected: one.id === state.rulerSel, kind: 'angle' });
+    const selected = one.id === state.rulerSel;
+    if (isAngle(one)) {
+      const [a, v, b] = endKeys(one).map((k) => shownAt(one[k]));
+      one.shownAngle = angleOf(v, a, b);
+      list.push({ segments: [...a, ...v, ...v, ...b], selected, kind: 'angle' });
+      if (one.shownAngle && one.shownAngle.segments.length) list.push({ segments: one.shownAngle.segments, selected, kind: 'angle' });
+    } else {
+      const ends = [shownAt(one.a), shownAt(one.b)];
+      list.push({ ends, selected, kind: one.size ? 'size' : aligned(ends) ? 'aligned' : 'length' });
+    }
   }
   const r = state.ruler;
-  const ends = rulerEnds();
-  if (ends) list.push({ ends, selected: false });
-  // The angle the line being drawn makes with the one it starts on.
-  liveAngle = r && r.from != null && ends ? angleOf(r.from, ends[0], ends[1]) : null;
-  if (liveAngle && liveAngle.segments.length) list.push({ segments: liveAngle.segments, selected: false, kind: 'angle' });
-  const live = $('ruler-angle');
-  live.replaceChildren(...(liveAngle ? angleLabel(liveAngle) : []));
+  live = making();
+  if (live) {
+    for (const ends of live.lines) list.push({ ends, selected: false, kind: isAngle(r) ? 'angle' : aligned(ends) ? 'aligned' : 'length' });
+    if (live.angle && live.angle.segments.length) list.push({ segments: live.angle.segments, selected: false, kind: 'angle' });
+  }
   view.setRulers(list);
+  $('ruler-angle').replaceChildren(...(live && live.angle ? angleLabel(live.angle) : []));
   const label = $('ruler-label');
+  const length = r && !isAngle(r) && live.lines[0];
   label.classList.toggle('is-size', Boolean(r && r.size));
-  if (ends && !r.size) label.replaceChildren(...lengthLabel(ends));
-  else if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+  if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+  else if (length) label.replaceChildren(...lengthLabel(length));
   else label.replaceChildren();
   // The labels and ends of the measurements made.
   const root = $('ruler-saved');
   const ids = new Set(state.rulers.map((one) => one.id));
-  for (const [id, el] of angleLabels) {
-    const one = ids.has(id) && savedRuler(id);
-    if (one && one.shownAngle) continue;
-    el.remove();
-    angleLabels.delete(id);
-  }
-  for (const one of state.rulers) {
-    if (!one.shownAngle) continue;
-    if (!angleLabels.has(one.id)) {
-      const el = h('div', { class: 'dim ruler-label is-angle' });
-      root.append(el);
-      angleLabels.set(one.id, el);
-    }
-    const el = angleLabels.get(one.id);
-    el.replaceChildren(...angleLabel(one.shownAngle));
-    el.classList.toggle('is-selected', one.id === state.rulerSel);
-    el.classList.toggle('is-stale', Boolean(one.stale));
-  }
-  for (const [id, el] of rulerLabels) {
+  for (const [id, el] of labels) {
     if (ids.has(id)) continue;
     el.remove();
-    for (const end of rulerEndEls.get(id)) end.remove();
-    rulerLabels.delete(id);
-    rulerEndEls.delete(id);
+    for (const dot of endDots.get(id)) dot.remove();
+    labels.delete(id);
+    endDots.delete(id);
   }
   for (const one of state.rulers) {
-    if (!rulerLabels.has(one.id)) {
-      const ends2 = [h('span', { class: 'ruler-end' }), h('span', { class: 'ruler-end' })];
-      const el = h('div', { class: 'dim ruler-label' });
-      root.append(...ends2, el);
-      rulerLabels.set(one.id, el);
-      rulerEndEls.set(one.id, ends2);
+    const angle = isAngle(one);
+    if (!labels.has(one.id)) {
+      const kind = angle ? ' is-angle' : '';
+      const dots = endKeys(one).map(() => h('span', { class: `ruler-end${kind}` }));
+      const el = h('div', { class: `dim ruler-label${kind}` });
+      root.append(...dots, el);
+      labels.set(one.id, el);
+      endDots.set(one.id, dots);
     }
     const selected = one.id === state.rulerSel;
-    const label = rulerLabels.get(one.id);
-    label.replaceChildren(...(one.size ? sizeLabel(one.size) : lengthLabel([shownAt(one.a), shownAt(one.b)])));
+    const label = labels.get(one.id);
+    const content = angle ? (!one.gone && one.shownAngle ? angleLabel(one.shownAngle) : []) : one.size ? sizeLabel(one.size) : lengthLabel([shownAt(one.a), shownAt(one.b)]);
+    label.replaceChildren(...content);
     label.classList.toggle('is-selected', selected);
     label.classList.toggle('is-size', Boolean(one.size));
     label.classList.toggle('is-stale', one.stale);
-    if (one.stale) label.title = 'The object has changed here: drag the faint end to measure again';
+    if (one.stale) label.title = `The object has changed here: with the ${angle ? 'Angle' : 'Measurement'} tool, drag the faint end to measure again`;
     else label.removeAttribute('title');
-    rulerEndEls.get(one.id).forEach((el, i) => {
+    endDots.get(one.id).forEach((el, i) => {
       el.classList.toggle('is-selected', selected);
       el.classList.toggle('is-size', Boolean(one.size));
-      el.classList.toggle('is-stale', Boolean([one.a, one.b][i].stale));
+      el.classList.toggle('is-stale', Boolean(one[endKeys(one)[i]].stale));
     });
   }
   view.invalidate();
@@ -707,45 +784,46 @@ function placeLabel(label, x, y) {
   label.place = { x: Math.max(8, Math.min(view.size.w - label.offsetWidth - 8, x)), y: Math.max(8, Math.min(view.size.h - label.offsetHeight - 8, y)), w: label.offsetWidth, h: label.offsetHeight };
 }
 
-// The measurements made, and with the Ruler the one being made, the point the pointer would snap
-// to, and each length beside the middle of its line.
+// The measurements made, and with the Measurement or Angle tool the one being made, the point the
+// pointer would snap to, each length beside the middle of its line and each angle beside its arc.
 export function placeRuler() {
   const root = $('ruler');
-  root.hidden = state.tool !== 'ruler' && !state.rulers.length;
+  const using = measuring();
+  root.hidden = !using && !state.rulers.length;
   if (root.hidden) return;
   watchView();
-  // The selected length is placed first, so it stays beside the middle of its line.
+  // The selected length is placed first, so it stays beside the middle of its line; angles go
+  // where the lengths leave room.
   const taken = [];
   const order = [...state.rulers].sort((x, y) => (y.id === state.rulerSel) - (x.id === state.rulerSel));
   for (const one of order) {
-    const label = rulerLabels.get(one.id);
+    const label = labels.get(one.id);
     if (!label) continue;
-    const [first, second] = rulerEndEls.get(one.id);
-    const a = putRulerEnd(first, !one.gone && one.a);
-    const b = putRulerEnd(second, !one.gone && one.b);
-    label.hidden = !a || !b || a.behind || b.behind;
-    if (!label.hidden) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)], taken);
+    const dots = endDots.get(one.id);
+    const at = endKeys(one).map((k, i) => putRulerEnd(dots[i], !one.gone && one[k]));
+    label.hidden = at.some((p) => !p || p.behind) || (isAngle(one) && !one.shownAngle);
+    if (!label.hidden && !isAngle(one)) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)], taken);
   }
   for (const one of order) {
-    const el = angleLabels.get(one.id);
-    if (!el) continue;
-    el.hidden = one.gone || !one.shownAngle || rulerLabels.get(one.id).hidden;
-    if (!el.hidden) placeAngleLabel(el, one.shownAngle, taken);
+    const label = labels.get(one.id);
+    if (label && !label.hidden && isAngle(one)) placeAngleLabel(label, one.shownAngle, taken);
   }
-  const using = state.tool === 'ruler';
   const r = using ? state.ruler : null;
-  const [first, snap] = root.querySelectorAll(':scope > .ruler-end');
+  const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
+  for (const el of [first, second, snap]) el.classList.toggle('is-angle', state.tool === 'angle');
   const a = putRulerEnd(first, r && r.a);
+  const v = putRulerEnd(second, r && isAngle(r) ? r.v : null);
   putRulerEnd(snap, using ? rulerShown : null);
   const label = $('ruler-label');
   label.hidden = !label.childNodes.length || !a || a.behind;
-  const live = $('ruler-angle');
-  live.hidden = label.hidden || !using || !liveAngle;
-  if (label.hidden) return;
-  const ends = rulerEnds();
-  if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
-  else placeLengthLabel(label, ends, taken);
-  if (!live.hidden) placeAngleLabel(live, liveAngle, taken);
+  const angle = $('ruler-angle');
+  angle.hidden = !r || !live || !live.angle || !v || v.behind;
+  if (!label.hidden) {
+    const ends = live && live.lines[0];
+    if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
+    else placeLengthLabel(label, ends, taken);
+  }
+  if (!angle.hidden) placeAngleLabel(angle, live.angle, taken);
 }
 
 // An angle goes just outside the middle of its arc, keeping clear of the labels already placed.
