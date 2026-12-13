@@ -74,7 +74,7 @@ async function connect() {
         };
         return;
       }
-    } catch (e) { /* not up yet */ }
+    } catch { /* not up yet */ }
     await sleep(200);
   }
   throw new Error('Chrome did not start');
@@ -602,7 +602,7 @@ try {
   if (!only || only === 'trace') await trace();
   if (!only || only === 'more') await more();
 } finally {
-  try { ws && ws.close(); } catch (e) {}
+  try { ws && ws.close(); } catch {}
   chrome.kill();
   await sleep(500);
   rmSync(TMP, { recursive: true, force: true });

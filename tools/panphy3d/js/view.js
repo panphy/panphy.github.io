@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213s';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213s';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213t';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213t';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1506,13 +1506,14 @@ export function createView(canvas) {
       target.addScaledVector(right, ((x0 + x1) / 2) * dist * tanHalf * probe.aspect).addScaledVector(up, (y0 + scale) * dist * tanHalf);
       dist *= scale / fill;
     }
-    // The view turns about a point on the bed: the target slides along the line of sight to it.
-    const rise = Math.sin(pitch);
-    if (Math.abs(rise) > 0.1) {
-      dist += target.z / rise;
-      target.set(target.x - (target.z / rise) * Math.cos(pitch) * Math.cos(yaw), target.y - (target.z / rise) * Math.cos(pitch) * Math.sin(yaw), 0);
-    }
-    return { target, dist };
+    // The view turns about the point of the line of sight nearest the bed's middle, where the
+    // target slides to, so a turn keeps the bed in view and a new solid lands near its middle.
+    // (Where that line meets the bed, a low view sitting the bed at its foot would turn about a
+    // spot far behind it.)
+    const back = new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch));
+    const along = target.dot(back);
+    target.addScaledVector(back, -along);
+    return { target, dist: dist + along };
   }
 
   function setView(name, box) {
