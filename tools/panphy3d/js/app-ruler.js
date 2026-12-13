@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261213z';
+import './app-gestures.js?v=20261213za';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213z';
-import * as O from './objects.js?v=20261213z';
-import * as U from './units.js?v=20261213z';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213z';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213z';
-import { refresh } from './app-document.js?v=20261213z';
-import { floatAt } from './app-sizes.js?v=20261213z';
-import { endLive } from './app-live.js?v=20261213z';
-import { setTool } from './app-tools.js?v=20261213z';
-import { updateChrome } from './app-chrome.js?v=20261213z';
+import * as G from './geom.js?v=20261213za';
+import * as O from './objects.js?v=20261213za';
+import * as U from './units.js?v=20261213za';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213za';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213za';
+import { refresh } from './app-document.js?v=20261213za';
+import { floatAt } from './app-sizes.js?v=20261213za';
+import { endLive } from './app-live.js?v=20261213za';
+import { setTool } from './app-tools.js?v=20261213za';
+import { updateChrome } from './app-chrome.js?v=20261213za';
 
 // ---------- Measurement and Angle ----------
 
@@ -251,7 +251,71 @@ function pointAt(pos, touch, fixed = null, skip = null) {
   const shared = endUnder(pos, touch, skip);
   if (shared) return shared;
   const point = rulerPoint(pos.x, pos.y, touch);
-  return state.tool === 'angle' ? point : across(fixed, point, touch);
+  if (state.tool === 'angle') return point;
+  const straight = across(fixed, point, touch);
+  return straight !== point ? straight : lineUp(fixed, point, touch) || point;
+}
+
+// A length that comes near running the same way as a straight edge in view or a bed axis catches
+// on it, as edges do when Align or a move lines them up, and is then drawn green (see aligned). An
+// end put on the bed, a face or an edge slides along it, by no more than LINE_REACH pixels on the
+// screen, to where the length runs exactly that way; corners, middles and centers stay where they
+// snapped. The point moved there, or null where no way is that near or the place would be off what
+// the end is on.
+const LINE_REACH = 10; // pixels, more for a finger, as Align's EDGE_REACH
+function lineUp(fixed, point, touch) {
+  if (!fixed || !point || !['bed', 'face', 'edge'].includes(point.kind)) return null;
+  const { sub, add, mul, dot, len } = G.vec;
+  const at = view.toScreen(V(point.p));
+  if (at.behind) return null;
+  const reach = (touch ? 1.6 : 1) * LINE_REACH;
+  // On a flat face or the bed, the end stays in its plane: where the line from fixed meets it.
+  // Elsewhere, the point of the line nearest the end.
+  const flat = flatEnd(point);
+  const off = flat ? dot(sub(fixed.p, point.p), point.n) : 0;
+  const near = [];
+  for (const w of waysInView()) {
+    let q;
+    const along = flat ? dot(w, point.n) : 0;
+    if (flat && Math.abs(along) > 1e-6) q = sub(fixed.p, mul(w, off / along));
+    else if (!flat || Math.abs(off) < 1e-6) q = add(fixed.p, mul(w, dot(sub(point.p, fixed.p), w)));
+    else continue;
+    if (len(sub(q, fixed.p)) < 1e-6) continue;
+    const s = view.toScreen(V(q));
+    const d = Math.hypot(s.x - at.x, s.y - at.y);
+    if (!s.behind && d <= reach) near.push({ d, q });
+  }
+  // The nearest that is still on what the end is on; whether it is takes a look through the
+  // object, so only the few nearest are tried.
+  near.sort((one, two) => one.d - two.d);
+  for (const { q } of near.slice(0, 4)) if (stillOn(point, q)) return { ...point, p: q };
+  return null;
+}
+
+// Whether a point is on the bed, the object or the edge a ruler's end was put on.
+function stillOn(point, q) {
+  if (point.kind === 'bed') {
+    const { w, d } = state.doc.bed;
+    return Math.abs(q[0]) <= w / 2 && Math.abs(q[1]) <= d / 2;
+  }
+  const b = point.bodyId != null && body(point.bodyId);
+  const mesh = b && meshOf(b);
+  if (!mesh) return false;
+  if (point.kind === 'face') return onSurface(mesh, q);
+  // On the edge: within reach of one of its segments.
+  const { edgeLines: lines, edgeGroups: groups } = mesh;
+  const start = groups[point.edge * 2];
+  const end = start + groups[point.edge * 2 + 1];
+  const reach = 1e-3 + 1e-6 * Math.max(...mesh.bbox.map(Math.abs));
+  const seg = new THREE.Line3();
+  const near = new THREE.Vector3();
+  const there = V(q);
+  for (let i = start; i + 1 < end; i += 2) {
+    seg.start.fromArray(lines, i * 3);
+    seg.end.fromArray(lines, (i + 1) * 3);
+    if (seg.closestPointToPoint(there, true, near).distanceTo(there) <= reach) return true;
+  }
+  return false;
 }
 
 // The end of a measurement that the tool in use makes under (x, y), to be dragged: { id, end }
@@ -276,14 +340,35 @@ export function rulerEndAt(pos, touch) {
 // The measurement whose label or line is under (x, y), or null. With the Measurement or Angle
 // tool, a press near the ends of a line starts a new measurement there instead, so measurements
 // can share a corner.
+const onLabel = (r, pos) => {
+  const box = labels.get(r.id);
+  return Boolean(box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h);
+};
+
+// The measurement whose label or end is under (x, y), or null: a tap there with the Select tool
+// takes up the measurement's own tool (rulerToolOf), so that it can be adjusted.
+export function rulerGripAt(pos, touch) {
+  const reach = touch ? 24 : 12;
+  const list = [...shownRulers()].reverse();
+  const label = list.find((r) => onLabel(r, pos));
+  if (label) return label;
+  let best = null;
+  for (const r of list) {
+    for (const end of endsOf(r)) {
+      const at = view.toScreen(V(end.p));
+      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+      if (!at.behind && d <= reach && (!best || d < best.d)) best = { d, r };
+    }
+  }
+  return best && best.r;
+}
+export const rulerToolOf = (r) => (isAngle(r) ? 'angle' : 'ruler');
+
 export function rulerAt(pos, touch) {
   const reach = touch ? 14 : 7;
   const ends = measuring() ? (touch ? 24 : 12) : 0;
   const list = [...shownRulers()].reverse();
-  for (const r of list) {
-    const box = labels.get(r.id);
-    if (box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h) return r;
-  }
+  for (const r of list) if (onLabel(r, pos)) return r;
   for (const r of list) {
     const pts = endsOf(r).map((end) => view.toScreen(V(end.p)));
     for (let i = 0; i + 1 < pts.length; i++) {
