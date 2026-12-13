@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213a';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213a';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213b';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213b';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -125,7 +125,7 @@ export function createView(canvas) {
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
-    parallel: lineMaterial({ linewidth: 4, depthTest: false }),
+    parallel: lineMaterial({ linewidth: 4, depthTest: false, depthWrite: false, transparent: true }), // drawn after the bed, which would cover it
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
