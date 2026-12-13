@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261213g';
+import './app-hollow.js?v=20261213h';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261213g';
-import * as G from './geom.js?v=20261213g';
-import * as O from './objects.js?v=20261213g';
-import * as U from './units.js?v=20261213g';
-import { problemsOf } from './beds.js?v=20261213g';
-import { svgShape } from './svg.js?v=20261213g';
-import { tracePicture } from './trace.js?v=20261213g';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261213h';
+import * as G from './geom.js?v=20261213h';
+import * as O from './objects.js?v=20261213h';
+import * as U from './units.js?v=20261213h';
+import { problemsOf } from './beds.js?v=20261213h';
+import { svgShape } from './svg.js?v=20261213h';
+import { tracePicture } from './trace.js?v=20261213h';
 import {
-  $, AXES, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
+  $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261213g';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213g';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261213g';
-import { throughDepth, withShown } from './app-values.js?v=20261213g';
-import { endLive } from './app-live.js?v=20261213g';
-import { copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261213g';
-import { setTool } from './app-tools.js?v=20261213g';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261213g';
-import { liveValue } from './app-inspector.js?v=20261213g';
-import { fitView } from './app-chrome.js?v=20261213g';
-import { scheduleSave } from './app-files.js?v=20261213g';
+} from './app-state.js?v=20261213h';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213h';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261213h';
+import { throughDepth, withShown } from './app-values.js?v=20261213h';
+import { endLive } from './app-live.js?v=20261213h';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261213h';
+import { setTool } from './app-tools.js?v=20261213h';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261213h';
+import { liveValue } from './app-inspector.js?v=20261213h';
+import { fitView } from './app-chrome.js?v=20261213h';
+import { scheduleSave } from './app-files.js?v=20261213h';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -57,6 +57,9 @@ export function cutBody(id, o, n) {
 // countersunk for a flat-headed screw, or threaded, for the Threaded rod of the circle's diameter.
 export let holeThreaded = false;
 export const setHoleThreaded = (value) => (holeThreaded = value); // holeThreaded is set from another part of the app
+// A threaded hole is cut alone, or with the threaded rod that fits it made beside the object.
+export let holeWithRod = false;
+export const setHoleWithRod = (value) => (holeWithRod = value); // holeWithRod is set from another part of the app
 export let screwSunk = false;
 export const setScrewSunk = (value) => (screwSunk = value); // screwSunk is set from another part of the app
 // The thread of a threaded hole: PanPhy3D's, the Threaded rod tile's with a Threaded hole's
@@ -92,9 +95,22 @@ export function makeHole(id) {
       setFailText('The hole could not be made there.');
       mesh = await op('hole', { ...where, dia, head: screwSunk ? head : 0 });
     }
+    // The rod that fits it, as long as the hole is deep and a little more (matchingPart in geom.js).
+    let rod = null;
+    if (holeThreaded && holeWithRod) {
+      const thread = threadOf();
+      const p = { thread: sketch.profile.r * 2, wire: holeIso.on ? holeThread.wire : thread.wire, pitch: thread.pitch, h: throughDepth(sketch), ...(thread.iso ? { iso: true } : {}) };
+      const part = G.matchingPart({ kind: 'tapped', p }, ISO_CLEAR);
+      part.p.turns = Math.min(COUNTS.turns[1], part.p.turns);
+      try {
+        rod = await besideBox(mesh.bbox, part);
+      } catch {
+        toast('The hole is cut, but the rod that fits it could not be made.');
+      }
+    }
     state.sel = { type: 'bodies', ids: [host.id] };
     const doc = withBody(state.doc, host.id, { key: mesh.key, prim: null });
-    setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== id) });
+    setDoc({ ...doc, bodies: rod ? [...doc.bodies, rod] : doc.bodies, sketches: doc.sketches.filter((k) => k.id !== id) });
     return undefined;
   });
 }

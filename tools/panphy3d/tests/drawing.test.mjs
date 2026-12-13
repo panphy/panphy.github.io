@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, matchingPart, threadProfile, MATCH_WALL } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -89,6 +89,24 @@ test('a plain cylinder is known by its mesh, whichever way it stands', () => {
   // An elliptical post, or a rod with a fourth face, is not one.
   assert.equal(plainCylinder(cylinderMesh([0, 0, 0], [0, 0, 1], 5, 12, 0.9)), null);
   assert.equal(plainCylinder(rod()), null);
+});
+
+test('a threaded rod and a threaded hole each make the part that fits them', () => {
+  const rod = { kind: 'coil', p: { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true } };
+  const hole = matchingPart(rod);
+  assert.equal(hole.kind, 'tapped');
+  assert.deepEqual([hole.p.thread, hole.p.wire, hole.p.pitch, hole.p.clear, hole.p.h, hole.p.iso], [10, 1.5, 1.75, 0.2, 10, undefined]);
+  // A wall at least MATCH_WALL thick round the thread's tips, grown by the clearance.
+  assert.ok(hole.p.dia / 2 - threadProfile({ dia: 10, wire: 1.5, pitch: 1.75, grow: 0.2 }).high >= MATCH_WALL);
+  // Back again: the rod of the hole's thread, longer than the hole is deep.
+  const again = matchingPart(hole);
+  assert.deepEqual([again.kind, again.p.dia, again.p.wire, again.p.pitch, again.p.shape, again.p.solid, again.p.clear], ['coil', 10, 1.5, 1.75, 'triangle', true, undefined]);
+  close(again.p.turns * again.p.pitch, 20);
+  // ISO parts stay ISO, each with its own clearance.
+  const iso = matchingPart({ kind: 'tapped', p: { dia: 20, h: 8, thread: 8, wire: 1.5, pitch: 1.25, clear: 0.3, iso: true } });
+  assert.deepEqual([iso.p.iso, iso.p.clear, iso.p.dia], [true, 0.2, 8]);
+  assert.equal(matchingPart({ kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 6 } }), null, 'a spring');
+  assert.equal(matchingPart({ kind: 'box', p: { w: 1, d: 1, h: 1 } }), null);
 });
 
 test('a straight extension can be pushed back to where the sides stop running straight', () => {

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261213g';
+import * as U from './units.js?v=20261213h';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1106,6 +1106,25 @@ export function threadProfile({ dia, pitch, wire = 0, iso = false, grow = 0 }) {
     return reachAt(Math.min(along, pitch - along));
   };
   return { reach, breaks, low: reachAt(half), high: reachAt(0) };
+}
+
+// The part that fits a threaded rod or a threaded hole (kind 'tapped'), to print beside it, as
+// { kind, p }: for a rod, a block round a hole of its thread, like a nut, as tall as the rod is wide
+// and with a wall MATCH_WALL thick round the thread's tips; for a hole, a rod of its thread
+// MATCH_REACH longer than the hole is deep, so it can be turned by hand. Each takes clear, the
+// clearance a new hole or ISO rod has. Null for anything else.
+export const MATCH_WALL = 2.5;
+export const MATCH_REACH = 10;
+export function matchingPart({ kind, p }, clear = 0.2) {
+  const iso = Boolean(p.iso);
+  if (kind === 'coil' && p.shape === 'triangle' && p.solid) {
+    const high = threadProfile({ dia: p.dia, wire: p.wire, pitch: p.pitch, iso, grow: clear }).high;
+    return { kind: 'tapped', p: { dia: Math.ceil(2 * (high + MATCH_WALL)), h: Math.max(3, Math.round(p.dia)), thread: p.dia, wire: p.wire, pitch: p.pitch, clear, ...(iso ? { iso } : {}) } };
+  }
+  if (kind === 'tapped') {
+    return { kind: 'coil', p: { dia: p.thread, wire: p.wire, pitch: p.pitch, turns: (p.h + MATCH_REACH) / p.pitch, shape: 'triangle', solid: true, ...(iso ? { iso, clear } : {}) } };
+  }
+  return null;
 }
 
 // A reshaped or imported rod has lost its Coil settings. Recognize a body with two opposed
