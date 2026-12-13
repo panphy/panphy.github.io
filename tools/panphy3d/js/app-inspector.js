@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261213f';
-import { AXIS_COLORS } from './handles.js?v=20261213f';
-import * as G from './geom.js?v=20261213f';
-import { chosenOf } from './sweep-path.js?v=20261213f';
-import * as O from './objects.js?v=20261213f';
-import * as U from './units.js?v=20261213f';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261213f';
-import { icon, picArt } from './icons.js?v=20261213f';
+import './app-panels.js?v=20261213g';
+import { AXIS_COLORS } from './handles.js?v=20261213g';
+import * as G from './geom.js?v=20261213g';
+import { chosenOf } from './sweep-path.js?v=20261213g';
+import * as O from './objects.js?v=20261213g';
+import * as U from './units.js?v=20261213g';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261213g';
+import { icon, picArt } from './icons.js?v=20261213g';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261213f';
-import { run, setFailText } from './app-kernel.js?v=20261213f';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213f';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213f';
+} from './app-state.js?v=20261213g';
+import { run, setFailText } from './app-kernel.js?v=20261213g';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213g';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213g';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261213f';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213f';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213f';
+} from './app-values.js?v=20261213g';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213g';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213g';
 import {
-  dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
-  setEdgeSize, setMate, setModelName, setName, setPrim, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261213f';
+  cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
+  setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
+} from './app-commands.js?v=20261213g';
 import {
   holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261213f';
-import { closeBoard, setTool } from './app-tools.js?v=20261213f';
-import { useSection } from './app-commands.js?v=20261213f';
-import { planeUV } from './app-draw.js?v=20261213f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261213f';
+} from './app-import.js?v=20261213g';
+import { closeBoard, setTool } from './app-tools.js?v=20261213g';
+import { useSection } from './app-commands.js?v=20261213g';
+import { planeUV } from './app-draw.js?v=20261213g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261213g';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261213f';
-import { updateChrome } from './app-chrome.js?v=20261213f';
+} from './app-panels.js?v=20261213g';
+import { updateChrome } from './app-chrome.js?v=20261213g';
 
 // ---------- Offset ----------
 
@@ -389,6 +389,12 @@ function bodyCards(id) {
   swatches.append(custom);
 
   let size;
+  // A cylinder, a circle pulled straight up included, can be made a threaded rod, and a threaded rod a cylinder again.
+  const isRod = () => Boolean(get().prim && get().prim.kind === 'coil' && threaded(get().prim.p));
+  const threadChoice = (isRod() || cylinderOf(b)) && segmented([[false, 'Plain', 'A smooth cylinder'],
+    [true, 'Threaded', "A thread round it, its tips at the cylinder's diameter, so it screws into a threaded hole of that size"]], isRod, (on) => {
+    if (on !== isRod()) setThreaded(id, on);
+  });
   // Measured along the object's own directions, so a turned one shows its real sizes.
   const scaleFields = () => [['Width', 0], ['Depth', 1], ['Height', 2]].map(([text, axis]) => numField({
     label: text, min: 0.1, max: 2000,
@@ -481,7 +487,7 @@ function bodyCards(id) {
     const rodClear = rod && numField({ label: 'Clearance', min: 0, max: 1, title: 'How much smaller than the bolt it is made all round, so a metal nut turns on it; 0.2 mm suits most printers',
       get: () => get().prim.p.clear ?? ISO_CLEAR, set: (value) => setPrim(id, 'clear', value) });
     if (rodClear) syncs.push(() => { rodClear.hidden = !get().prim.p.iso; });
-    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, figure && figure.svg, wireShape, threadControls, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => isoHidden(name, light(name, numField({
+    size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, threadChoice || null, figure && figure.svg, wireShape, threadControls, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => isoHidden(name, light(name, numField({
       label: across && name === 'wire' ? (rod ? 'Thread width' : 'Wire width') : text,
       ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
@@ -520,7 +526,7 @@ function bodyCards(id) {
     }
   } else {
     // A mesh has no end faces to move, so its sizes are always linked: it scales as a whole.
-    size = b.mesh ? card('Size', ...scaleFields()) : linkedCard(scaleFields());
+    size = b.mesh ? card('Size', ...scaleFields()) : linkedCard([...(threadChoice ? [threadChoice] : []), ...scaleFields()]);
   }
 
   // Measured from where the object is when the move runs, after any command before it.
@@ -1192,7 +1198,7 @@ export function renderInspector() {
   if (s.type === 'bodies') {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
     // What the primitive now is (a cone, a frustum, a threaded rod) names the card, so a change redraws it.
-    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}${prim && prim.kind === 'sweep' ? `:${chosenOf(prim.p).section}` : ''}`;
+    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : s.ids.length === 1 && cylinderOf(body(s.ids[0])) ? 'post' : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}${prim && prim.kind === 'sweep' ? `:${chosenOf(prim.p).section}` : ''}`;
   }
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;

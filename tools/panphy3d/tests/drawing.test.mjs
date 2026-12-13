@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -59,6 +59,36 @@ test('a rod end is one of two opposed flat ends with nothing standing past it', 
   assert.equal(isRodEnd(rod([{ tris: square(5), n: [0, 0, 1], flat: true }]), 0), false);
   const tilted = meshOf([{ tris: square(10), n: [0, 0, 1], flat: true }, { tris: square(0), n: [0, 0.6, -0.8], flat: true }]);
   assert.equal(isRodEnd(tilted, 0), false);
+});
+
+// A cylinder of radius r and height h standing on c along u, its side squashed across by squash.
+function cylinderMesh(c, u, r, h, squash = 1) {
+  const e1 = Math.abs(u[0]) < 0.9 ? [0, u[2], -u[1]] : [-u[2], 0, u[0]];
+  const l1 = Math.hypot(...e1);
+  const a = e1.map((v) => v / l1);
+  const b = [u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0]];
+  const at = (t, z) => [0, 1, 2].map((i) => c[i] + a[i] * r * Math.cos(t) + b[i] * r * squash * Math.sin(t) + u[i] * z);
+  const steps = 32;
+  const ts = Array.from({ length: steps + 1 }, (_, i) => (i / steps) * 2 * Math.PI);
+  const cap = (z) => ts.slice(1).map((t, i) => [c.map((v, k) => v + u[k] * z), at(ts[i], z), at(t, z)]);
+  const side = ts.slice(1).flatMap((t, i) => [[at(ts[i], 0), at(t, 0), at(t, h)], [at(ts[i], 0), at(t, h), at(ts[i], h)]]);
+  return meshOf([{ tris: cap(h), n: u, flat: true }, { tris: side, n: a, flat: false }, { tris: cap(0), n: u.map((v) => -v), flat: true }]);
+}
+
+test('a plain cylinder is known by its mesh, whichever way it stands', () => {
+  const u = [0.6, 0, 0.8];
+  const found = plainCylinder(cylinderMesh([3, -2, 7], u, 5, 12));
+  assert.ok(found);
+  close(found.dia, 10, 1e-3);
+  close(found.h, 12, 1e-3);
+  // From one end along the axis to the other.
+  const sign = Math.sign(found.dir[2]);
+  for (let i = 0; i < 3; i++) close(found.dir[i], sign * u[i], 1e-4);
+  const base = sign > 0 ? [3, -2, 7] : [3, -2, 7].map((v, i) => v + u[i] * 12);
+  for (let i = 0; i < 3; i++) close(found.base[i], base[i], 1e-3);
+  // An elliptical post, or a rod with a fourth face, is not one.
+  assert.equal(plainCylinder(cylinderMesh([0, 0, 0], [0, 0, 1], 5, 12, 0.9)), null);
+  assert.equal(plainCylinder(rod()), null);
 });
 
 test('a straight extension can be pushed back to where the sides stop running straight', () => {
