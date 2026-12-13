@@ -88,7 +88,7 @@ function pinchGesture() {
 // Dragging the selected drawing slides it across its own plane: over its face, or over the bed.
 // It stays on its object, so it still goes with the object when that moves. Its center snaps,
 // one direction at a time, to the lines through the middle of its face (or of the bed) and
-// through the centers of round edges and circles there; otherwise it moves in Snap steps.
+// through the centers of round edges and other drawings there; otherwise it moves in Snap steps.
 function sketchDragGesture(start, touch) {
   const sketch = activeSketch();
   const from = sketch && planeRaw(sketch.plane, start);
@@ -104,7 +104,7 @@ function sketchDragGesture(start, touch) {
     const face = G.faceAt(meshOf(host), sketch.plane, c0);
     if (face >= 0) centers = faceCenters({ plane: sketch.plane, host: host.id, face }, sketch.id);
   } else if (Math.abs(sketch.plane.n[2]) > 0.999 && Math.abs(sketch.plane.o[2]) < 1e-6) {
-    centers = bedCenters(sketch.plane, sketch.id); // the middle of the bed, and circles on it
+    centers = bedCenters(sketch.plane, sketch.id); // the middle of the bed, and drawings on it
   }
   const reach = (touch ? 16 : 10) * view.wpp(V(G.fromPlane(sketch.plane, ...c0)));
   // A straight side catches on the line of a parallel edge round about, or of the Revolve board's axes.
