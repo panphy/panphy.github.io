@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261213c';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261213c';
-import { readThreeMf } from './files.js?v=20261213c';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261213c';
+import { DOME_SECTIONS, acrossOf, crossesItself, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261213d';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261213d';
+import { readThreeMf } from './files.js?v=20261213d';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261213d';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -754,6 +754,91 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // A wire with its creased B-spline edges as the straight pieces they are made of: the ends of a
+  // smooth loft are each one curve of straight pieces, which offset2D cannot follow. Points along a
+  // straight run are left out, so a side of a triangle stays one line.
+  function straightened(wire) {
+    const oc = r.getOC();
+    let changed = false;
+    const edges = wire.edges.flatMap((edge) => {
+      if (String(edge.geomType) !== 'BSPLINE_CURVE') return [edge];
+      const curve = new oc.BRepAdaptor_Curve(edge.wrapped);
+      try {
+        if (curve.Degree() !== 1) return [edge];
+        const count = curve.NbIntervals(oc.GeomAbs_Shape.GeomAbs_C1);
+        const at = new oc.NCollection_Array1_double(1, count + 1);
+        curve.Intervals(at, oc.GeomAbs_Shape.GeomAbs_C1);
+        const pts = [];
+        for (let i = 1; i <= count + 1; i++) {
+          const p = curve.Value(at.Value(i));
+          pts.push([p.X(), p.Y(), p.Z()]);
+          p.delete();
+        }
+        at.delete();
+        const ring = curve.IsClosed();
+        if (ring) pts.pop();
+        const bent = (i) => {
+          const [a, b, c] = [pts[(i + pts.length - 1) % pts.length], pts[i], pts[(i + 1) % pts.length]];
+          const [u, w] = [sub(b, a), sub(c, b)];
+          return len(cross(u, w)) > 1e-9 * len(u) * len(w) || dot(u, w) <= 0;
+        };
+        const corners = pts.filter((_, i) => (ring || (i > 0 && i < pts.length - 1) ? bent(i) : true));
+        if (corners.length < (ring ? 3 : 2)) return [edge];
+        changed = true;
+        const ends = ring ? corners.length : corners.length - 1;
+        return Array.from({ length: ends }, (_, i) => r.makeLine(new r.Vector(corners[i]), new r.Vector(corners[(i + 1) % corners.length])));
+      } finally {
+        curve.delete();
+      }
+    });
+    return changed ? r.assembleWire(edges) : wire;
+  }
+
+  // How far the point of a flat outline (normal n) deepest inside it lies from its edge: the
+  // radius of the largest circle inside it, found on a grid and then by ever smaller steps.
+  function inradius(wire, n) {
+    const x = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    const y = cross(n, x);
+    const pts = wire.edges.flatMap((edge) => Array.from({ length: 33 }, (_, i) => tuple(edge.pointAt(i / 32))))
+      .map((p) => [dot(p, x), dot(p, y)]);
+    const segs = pts.map((p, i) => [p, pts[(i + 1) % pts.length]]);
+    const depth = ([u, v]) => {
+      let inside = false;
+      let least = Infinity;
+      for (const [[u1, v1], [u2, v2]] of segs) {
+        if ((v1 > v) !== (v2 > v) && u < u1 + ((v - v1) * (u2 - u1)) / (v2 - v1)) inside = !inside;
+        const [du, dv] = [u2 - u1, v2 - v1];
+        const t = Math.max(0, Math.min(1, ((u - u1) * du + (v - v1) * dv) / (du * du + dv * dv || 1)));
+        least = Math.min(least, Math.hypot(u - u1 - t * du, v - v1 - t * dv));
+      }
+      return inside ? least : 0;
+    };
+    const us = pts.map((p) => p[0]);
+    const vs = pts.map((p) => p[1]);
+    const [u0, v0] = [Math.min(...us), Math.min(...vs)];
+    let step = Math.max(Math.max(...us) - u0, Math.max(...vs) - v0) / 40;
+    let best = [u0, v0];
+    let most = 0;
+    for (let i = 0; i <= 40; i++) {
+      for (let j = 0; j <= 40; j++) {
+        const at = [u0 + i * step, v0 + j * step];
+        const d = depth(at);
+        if (d > most) [best, most] = [at, d];
+      }
+    }
+    for (; step > most * 1e-4 && step > TIGHT; step /= 2) {
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const at = [best[0] + du * step, best[1] + dv * step];
+          const d = depth(at);
+          if (d > most) [best, most, moved] = [at, d, true];
+        }
+      }
+    }
+    return most;
+  }
+
   // A closed outline moved in or out by a distance, keeping its corners sharp where it can. grow:
   // whether the new outline should enclose more. Null where no such outline is left.
   // joins: how its corners are made, in the order tried. Which way offset2D goes depends on the
@@ -1390,11 +1475,11 @@ export function createKernel(r, { font } = {}) {
   }
   // One face through rows of points round an outline, bottom to top: straight from point to point
   // along a row, as linkedCurve, so its first and last rows are those curves exactly; the rows
-  // between steer it as a B-spline's poles do, so it rises smoothly without wobbling between them.
-  function sideSurface(rows, at) {
+  // between steer it as a B-spline's poles do, so it rises smoothly without wobbling between them;
+  // of degree 1 up, it runs straight from row to row through each.
+  function sideSurface(rows, at, degree = Math.min(3, rows.length - 1)) {
     const oc = r.getOC();
     const [count, high] = [rows[0].length, rows.length];
-    const degree = Math.min(3, high - 1);
     const poles = new oc.NCollection_Array2_gp_Pnt(1, count + 1, 1, high);
     rows.forEach((pts, j) => {
       for (let i = 0; i <= count; i++) {
@@ -1821,7 +1906,7 @@ export function createKernel(r, { font } = {}) {
   // fails where more than three faces meet at a corner, as on a solid with every edge chamfered,
   // so it then tries joining every inner face to every other.
   function shelled(base, face, wall) {
-    return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall);
+    return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall) || sideShell(base, face, wall);
   }
 
   // fuse: all together. cut: the first minus the rest. intersect: what they all share.
@@ -1982,6 +2067,299 @@ export function createKernel(r, { font } = {}) {
     } catch {
       return null;
     }
+  }
+
+  // The square of the distance from p to the triangle abc.
+  function squaredToTriangle(p, a, b, c) {
+    const [ab, ac, ap] = [sub(b, a), sub(c, a), sub(p, a)];
+    const [d1, d2] = [dot(ab, ap), dot(ac, ap)];
+    const near = (q) => dot(sub(p, q), sub(p, q));
+    if (d1 <= 0 && d2 <= 0) return near(a);
+    const bp = sub(p, b);
+    const [d3, d4] = [dot(ab, bp), dot(ac, bp)];
+    if (d3 >= 0 && d4 <= d3) return near(b);
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return near(add(a, mul(ab, d1 / (d1 - d3))));
+    const cp = sub(p, c);
+    const [d5, d6] = [dot(ab, cp), dot(ac, cp)];
+    if (d6 >= 0 && d5 <= d6) return near(c);
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return near(add(a, mul(ac, d2 / (d2 - d6))));
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return near(add(b, mul(sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6)))));
+    const sum = va + vb + vc;
+    if (!(Math.abs(sum) > 0)) return near(a); // no area
+    return near(add(a, add(mul(ab, vb / sum), mul(ac, vc / sum))));
+  }
+
+  // A solid of one curved side between two flat ends, as a loft is, hollowed through one end. The
+  // kernel's walls fail where that side is creased along its length (a smooth loft's side is
+  // straight pieces round) or its seam is a curve (a loft between two circles). Such a side, cut
+  // across square to the ends, is sampled in sections, and each section moved in within its own
+  // plane (insetSection). Those sections, from a wall short of the end that stays to the open end,
+  // make the inner side, and the walls are made of the faces. Null for any other solid, and where
+  // the walls would not be a wall thick everywhere.
+  function sideShell(base, face, wall) {
+    const oc = r.getOC();
+    const faces = base.faces;
+    const flats = faces.filter((one) => String(one.geomType) === 'PLANE');
+    if (faces.length !== 3 || flats.length !== 2 || String(faces[face].geomType) !== 'PLANE') return null;
+    const side = faces.find((one) => String(one.geomType) !== 'PLANE');
+    const open = faces[face];
+    const keep = flats.find((one) => one !== open);
+    const e = unit(tuple(open.normalAt())); // out of the open end
+    if (dot(e, unit(tuple(keep.normalAt()))) > -1 + 1e-9) return null;
+    const level = (p) => dot(e, p);
+    let outer;
+    const surface = new oc.BRepAdaptor_Surface(side.wrapped, true);
+    try {
+      // Round the side is u and along it v, or the other way about.
+      const closedIn = (d) => surface[`Is${d}Closed`]() || surface[`Is${d}Periodic`]();
+      const [round, along] = closedIn('U') ? ['U', 'V'] : closedIn('V') ? ['V', 'U'] : [];
+      if (!round) return null;
+      const C1 = oc.GeomAbs_Shape.GeomAbs_C1;
+      const spline = surface.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface;
+      const straight = (d) => !spline || surface[`${d}Degree`]() === 1;
+      // Where the side is creased, and points enough between to follow it: none round a side of
+      // straight pieces, and more along one that curves that way.
+      const params = (d, total) => {
+        const count = surface[`Nb${d}Intervals`](C1);
+        const list = new oc.NCollection_Array1_double(1, count + 1);
+        surface[`${d}Intervals`](list, C1);
+        const ends = Array.from({ length: count + 1 }, (_, i) => list.Value(i + 1));
+        list.delete();
+        const each = d === round && spline && straight(d) ? 1 : Math.max(2, Math.ceil(total / count));
+        return [...ends.slice(0, -1).flatMap((a, i) => Array.from({ length: each }, (_, k) => a + ((ends[i + 1] - a) * k) / each)), ends[count]];
+      };
+      const us = params(round, 96).slice(0, -1);
+      outer = params(along, straight(along) ? 12 : 48).map((v) => us.map((u) => {
+        const p = surface.Value(...(round === 'U' ? [u, v] : [v, u]));
+        const out = [p.X(), p.Y(), p.Z()];
+        p.delete();
+        return out;
+      }));
+    } finally {
+      surface.delete();
+    }
+    // Each row round the side must be a section, flat and square to the ends, from end to end.
+    const size = len(sub(...base.boundingBox.bounds));
+    const heights = outer.map((row) => level(row[0]));
+    if (outer.some((row, k) => row.some((p) => Math.abs(level(p) - heights[k]) > size * 1e-7))) return null;
+    if (heights[0] > heights[heights.length - 1]) {
+      outer.reverse();
+      heights.reverse();
+    }
+    if (heights.some((h, k) => k && !(h > heights[k - 1]))) return null;
+    const count = outer[0].length;
+    // Which way is out, from the face itself.
+    const mid = Math.floor(outer.length / 2);
+    const test = cross(sub(outer[mid][1], outer[mid][0]), sub(outer[mid + 1][0], outer[mid - 1][0]));
+    if (!(len(test) > TIGHT)) return null;
+    const out = Math.sign(dot(test, tuple(side.normalAt(mul(add(outer[mid][0], outer[mid][1]), 0.5)))));
+    if (!out) return null;
+    // The sections from a wall short of the end that stays to the open end.
+    const floor = level(tuple(keep.center)) + wall;
+    const k = heights.findIndex((h) => h > floor + size * 1e-6);
+    if (k < 1) return null;
+    const t = (floor - heights[k - 1]) / (heights[k] - heights[k - 1]);
+    const sampled = [outer[k - 1].map((p, i) => add(p, mul(sub(outer[k][i], p), t))), ...outer.slice(k)];
+    // No more than two walls apart, as the inner side runs straight between its sections while
+    // their shape changes along it.
+    const between = (m) => Math.max(1, Math.ceil((level(sampled[m + 1][0]) - level(sampled[m][0])) / (2 * wall)));
+    const spread = Math.min(1, 160 / sampled.slice(1).reduce((sum, row, m) => sum + between(m), 0));
+    const sections = sampled.flatMap((row, m) => {
+      if (m === sampled.length - 1) return [row];
+      const n = Math.max(1, Math.round(between(m) * spread));
+      return Array.from({ length: n }, (_, s) => row.map((p, i) => add(p, mul(sub(sampled[m + 1][i], p), s / n))));
+    });
+    const x = unit(cross(e, Math.abs(e[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    const y = cross(e, x);
+    const flat = (p) => [dot(p, x), dot(p, y)];
+    // A wall thick everywhere: each point of the inner side, and the middle of each piece of it, is
+    // a wall from the side, as triangles through its sampled points make it; only the stretch of side
+    // within a wall of its height is looked at. The kernel's own measure took seconds.
+    const bands = outer.slice(1).map((row, b) => ({
+      low: heights[b] - wall,
+      high: heights[b + 1] + wall,
+      // Four to each piece, round its middle, as the piece may be twisted.
+      triangles: row.flatMap((p, i) => {
+        const j = (i + 1) % count;
+        const corners = [outer[b][i], outer[b][j], row[j], p];
+        const middle = mul(corners.reduce(add), 0.25);
+        return corners.map((one, n) => [one, corners[(n + 1) % 4], middle]);
+      }),
+    }));
+    const nearest = (p) => {
+      const h = level(p);
+      let least = Infinity;
+      for (const band of bands) {
+        if (band.low > h || h > band.high) continue;
+        for (const [a, b, c] of band.triangles) least = Math.min(least, squaredToTriangle(p, a, b, c));
+      }
+      return Math.sqrt(least);
+    };
+    // Each piece of a section moves in by a wall over how upright the side is there. Where the side
+    // bends that can fall short, so the pieces round a point found too near the side move further,
+    // and the sections are made again.
+    const boost = sections.map(() => new Float64Array(count).fill(1));
+    let rows;
+    for (let pass = 0; ; pass++) {
+      try {
+        rows = sections.map((row, m) => {
+          const up = (i) => sub(sections[Math.min(m + 1, sections.length - 1)][i], sections[Math.max(m - 1, 0)][i]);
+          const inner = insetSection(row.map(flat), (i, j) => {
+            // How upright the side is along the piece from point i to point j, at its less upright end.
+            const along = sub(row[j], row[i]);
+            return Math.min(...[i, j].map((at) => {
+              const n = cross(along, up(at));
+              if (!(len(n) > TIGHT)) return 0;
+              const way = unit(n);
+              return len(sub(way, mul(e, dot(way, e))));
+            })) / boost[m][i];
+          }, (i) => flat(mul(unit(cross(sub(row[(i + 1) % count], row[i]), up(i))), out)), wall);
+          return inner.map(([u, v]) => add(add(mul(x, u), mul(y, v)), mul(e, level(row[0]))));
+        });
+      } catch {
+        return null;
+      }
+      let thinnest = Infinity;
+      const push = (m, from, to, d) => {
+        for (let i = from; i <= to; i++) {
+          const n = (i + count) % count;
+          boost[m][n] = Math.min(4, Math.max(boost[m][n], boost[m][n] * (wall / Math.max(d, wall * 0.25)) * 1.02));
+        }
+      };
+      for (let m = 0; m < rows.length; m++) {
+        const next = rows[m + 1];
+        for (let i = 0; i < count; i++) {
+          const p = rows[m][i];
+          const d = nearest(p);
+          thinnest = Math.min(thinnest, d);
+          if (d < wall * 0.99) push(m, i - 1, i, d);
+          if (!next) continue;
+          const middle = nearest(mul(add(add(p, rows[m][(i + 1) % count]), add(next[i], next[(i + 1) % count])), 0.25));
+          thinnest = Math.min(thinnest, middle);
+          if (middle < wall * 0.99) {
+            push(m, i - 1, i + 1, middle);
+            push(m + 1, i - 1, i + 1, middle);
+          }
+        }
+      }
+      if (thinnest >= wall * 0.99) break;
+      if (pass === 3) {
+        if (thinnest < wall * 0.95 - 1e-3) return null;
+        break;
+      }
+    }
+    try {
+      const innerSide = sideSurface(rows, knotsAlong(rows), 1);
+      const seam = oc.TopoDS.Face(innerSide.wrapped);
+      const [cap, lip] = innerSide.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, seam))
+        .sort((p, q) => level(tuple(p.startPoint)) - level(tuple(q.startPoint)));
+      // The open end is left as a rim round the inner side, its hole wound against its outline.
+      const outline = open.clone().outerWire();
+      const hole = r.assembleWire([lip]);
+      let ring = r.makeFace(outline, [hole]);
+      if (r.measureArea(ring) > r.measureArea(open)) ring = r.makeFace(outline, [r.cast(hole.wrapped.Reversed())]);
+      const walls = r.makeSolid([side.clone(), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
+      const left = r.measureVolume(walls);
+      return isValid(walls) && walls.solids.length === 1 && left > 0 && left < r.measureVolume(base) - 1e-6 ? walls : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A closed outline of points in a plane moved in, piece by piece, for walls a wall thick whose
+  // faces lean: upright(i, j) says how upright the wall along the piece from point i to point j
+  // stands (1 square to the plane), and outward(i) is the way out from that piece. Each point goes
+  // where the moved pieces either side of it meet. Beside a sharp corner, pieces shorter than about
+  // a wall come out turned back, folding the outline over: they are left out, and the pieces either
+  // side of them meet instead, as a wall's inner corner does; any other small loop left is cut off
+  // where it crosses. Points that come to one place are set a micron apart, so no piece is of no
+  // length. Throws where nothing sensible is left.
+  function insetSection(pts, upright, outward, wall) {
+    const count = pts.length;
+    const pieces = pts.map((p, i) => {
+      const j = (i + 1) % count;
+      const t = [pts[j][0] - p[0], pts[j][1] - p[1]];
+      const length = Math.hypot(...t);
+      if (!(length > wall * 1e-3)) return null; // two points as good as in one place
+      const stands = upright(i, j);
+      if (!(stands > 0.2)) throw new Error('FAILED');
+      const away = outward(i);
+      const inward = t[1] * away[0] - t[0] * away[1] > 0 ? [-t[1] / length, t[0] / length] : [t[1] / length, -t[0] / length];
+      const by = wall / stands;
+      return { i, j, t, by, a: [p[0] + inward[0] * by, p[1] + inward[1] * by], b: [pts[j][0] + inward[0] * by, pts[j][1] + inward[1] * by] };
+    });
+    // Where two moved pieces meet: pieces nearly in line meet at the end of the one moved further.
+    const corner = (left, right) => {
+      const det = left.t[0] * right.t[1] - left.t[1] * right.t[0];
+      const further = left.by > right.by ? left.b : right.a;
+      if (Math.abs(det) < 1e-9 * Math.hypot(...left.t) * Math.hypot(...right.t)) return further;
+      const s = ((right.a[0] - left.a[0]) * right.t[1] - (right.a[1] - left.a[1]) * right.t[0]) / det;
+      const at = [left.a[0] + left.t[0] * s, left.a[1] + left.t[1] * s];
+      return Math.hypot(at[0] - further[0], at[1] - further[1]) < wall * 20 ? at : further;
+    };
+    let live = pieces.flatMap((piece, n) => (piece ? [n] : []));
+    let corners;
+    for (let pass = 0; ; pass++) {
+      if (live.length < 3 || pass > count) throw new Error('FAILED');
+      corners = live.map((n, at) => corner(pieces[live[(at + live.length - 1) % live.length]], pieces[n]));
+      const dead = new Set(live.filter((n, at) => {
+        const [from, to] = [corners[at], corners[(at + 1) % live.length]];
+        return (to[0] - from[0]) * pieces[n].t[0] + (to[1] - from[1]) * pieces[n].t[1] <= 0;
+      }));
+      if (!dead.size) break;
+      live = live.filter((n) => !dead.has(n));
+    }
+    // Each point takes the corner at the start of the first live piece from it on.
+    const inner = new Array(count);
+    live.forEach((n, at) => {
+      for (let i = pieces[live[(at + live.length - 1) % live.length]].j; ; i = (i + 1) % count) {
+        inner[i] = corners[at];
+        if (i === pieces[n].i) break;
+      }
+    });
+    // Any small loop left is cut off where it crosses.
+    const reach = Math.max(2, Math.floor(count / 3));
+    const crossing = (p, q, u, v) => {
+      const [r1, r2] = [[q[0] - p[0], q[1] - p[1]], [v[0] - u[0], v[1] - u[1]]];
+      const det = r1[0] * r2[1] - r1[1] * r2[0];
+      if (!det) return null;
+      const s = ((u[0] - p[0]) * r2[1] - (u[1] - p[1]) * r2[0]) / det;
+      const w = ((u[0] - p[0]) * r1[1] - (u[1] - p[1]) * r1[0]) / det;
+      return s > 0 && s < 1 && w > 0 && w < 1 ? [p[0] + r1[0] * s, p[1] + r1[1] * s] : null;
+    };
+    for (let pass = 0, cut = true; cut; pass++) {
+      if (pass > count) throw new Error('FAILED');
+      cut = false;
+      for (let i = 0; i < count && !cut; i++) {
+        for (let span = 2; span <= reach && !cut; span++) {
+          const j = (i + span) % count;
+          const at = crossing(inner[i], inner[(i + 1) % count], inner[j], inner[(j + 1) % count]);
+          if (!at) continue;
+          for (let k = 1; k <= span; k++) inner[(i + k) % count] = at;
+          cut = true;
+        }
+      }
+    }
+    // Points in one place are set a micron apart, back along the piece coming in.
+    const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+    const start = inner.findIndex((p, i) => !same(p, inner[(i + count - 1) % count]));
+    if (start < 0) throw new Error('FAILED');
+    for (let n = 0; n < count;) {
+      const first = (start + n) % count;
+      let run = 1;
+      while (run < count - n && same(inner[(first + run) % count], inner[first])) run++;
+      if (run > 1) {
+        const [c, before] = [inner[first], inner[(first + count - 1) % count]];
+        const back = [before[0] - c[0], before[1] - c[1]];
+        const step = Math.min(1e-3 / (Math.hypot(...back) || 1), 1 / (run + 1));
+        for (let k = 0; k < run - 1; k++) inner[(first + k) % count] = [c[0] + back[0] * step * (run - 1 - k), c[1] + back[1] * step * (run - 1 - k)];
+      }
+      n += run;
+    }
+    return inner;
   }
 
   function shellJoined(base, face, wall, all) {
@@ -3724,17 +4102,20 @@ export function createKernel(r, { font } = {}) {
     // other way, and those that shrink to nothing are left out.
     offsetFace({ key, face, dist, plane }) {
       const target = get(key).faces[face];
-      if (!target || String(target.geomType) !== 'PLANE') throw new Error('NO_OFFSET');
-      if (Math.abs(dot(unit(tuple(target.normalAt())), unit(plane.n))) < 1 - 1e-6) throw new Error('NO_OFFSET');
+      if (!target || String(target.geomType) !== 'PLANE') throw new Error('FAILED');
+      if (Math.abs(dot(unit(tuple(target.normalAt())), unit(plane.n))) < 1 - 1e-6) throw new Error('FAILED');
       const grow = dist > 0;
       const by = Math.abs(dist);
       // No offset at all gives the face's own outline.
       const moved = (wire, out) => (by > TIGHT ? offsetWire(wire, by, out, ['arc']) : wire);
-      const rim = moved(target.clone().outerWire(), grow);
-      if (!rim) throw new Error('NO_OFFSET');
+      const outer = straightened(target.clone().outerWire());
+      const rim = moved(outer, grow);
+      // Shrunk by as much as the deepest point inside lies from its edge, nothing of the face is
+      // left; any other failure is the kernel's.
+      if (!rim) throw new Error(!grow && by >= inradius(outer, tuple(target.normalAt())) * (1 - 1e-3) ? 'NO_OFFSET' : 'FAILED');
       let area = r.makeFace(rim);
       for (const hole of target.clone().innerWires()) {
-        const gap = moved(hole, !grow);
+        const gap = moved(straightened(hole), !grow);
         if (gap) area = faceBool('subtract', area, r.makeFace(gap));
       }
       const areas = areasIn(area);
