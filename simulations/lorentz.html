@@ -101,7 +101,7 @@
             --light-cone: #94a3b8;
             --event-rest: #10b981;
             --event: #f43f5e;
-            --velocity-line-u: #22c55e;
+            --velocity-line-u: #d97706;
 
             --table-border: var(--line);
             --table-header-bg: var(--surface-3);
@@ -119,7 +119,7 @@
             --light-cone: #64748b;
             --event-rest: #34d399;
             --event: #fb7185;
-            --velocity-line-u: #4ade80;
+            --velocity-line-u: #fbbf24;
 
         }
 
@@ -402,6 +402,19 @@
             margin-bottom: 2px;
         }
 
+        .section-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .section-header-row .inline-action-btn {
+            text-transform: none;
+            letter-spacing: normal;
+            margin-bottom: 4px;
+        }
+
         .control-section {
             display: flex;
             flex-direction: column;
@@ -536,6 +549,44 @@
             .controls-grid {
                 grid-template-columns: 1fr;
             }
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
+
+        /* On narrow screens the frame and velocity controls sit under the canvas */
+        #diagramContainer > .control-section {
+            margin-top: 12px;
+        }
+
+        #coordinates td.row-actions {
+            padding: 0;
+            width: 32px;
+        }
+
+        .remove-event-btn {
+            width: 30px;
+            min-height: 30px;
+            padding: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text-secondary);
+            box-shadow: none;
+            font-size: 1.05rem;
+            font-weight: 600;
+            line-height: 1;
+        }
+
+        .remove-event-btn:hover {
+            background: var(--context-menu-hover);
+            color: var(--event);
+            transform: none;
         }
 
         /* Context menu items */
@@ -941,7 +992,10 @@
             <div id="diagramContainer">
                 <canvas id="minkowskiCanvas" width="800" height="600"></canvas>
                 <div class="canvas-controls">
-                    <div class="section-header">Controls</div>
+                    <div class="section-header section-header-row">
+                        <span>Controls</span>
+                        <button type="button" id="resetViewBtn" class="inline-action-btn" title="Move the origin back to its starting place">Reset View</button>
+                    </div>
                     <div class="controls-grid">
                         <label class="toggle-row">
                             <span class="toggle-label">Frame S Axes</span>
@@ -979,7 +1033,7 @@
 
             <div id="controlsContainer">
                 <!-- Diagram frame -->
-                <div class="control-section">
+                <div class="control-section" id="frameSection">
                     <div class="section-header">Draw the Diagram in</div>
                     <div class="segmented" role="group" aria-label="Frame the diagram is drawn in">
                         <button type="button" id="viewSBtn" aria-pressed="true">Frame S</button>
@@ -988,22 +1042,22 @@
                 </div>
 
                 <!-- Velocity -->
-                <div class="control-section">
+                <div class="control-section" id="velocitySection">
                     <div class="section-header">Velocity</div>
                     <div class="controlItem">
                         <div class="controlInline velocity-header-row">
                             <label class="controlLabel" for="speedSlider">Velocity of S′ relative to S, <strong data-math-static>\(v\)</strong></label>
                             <button id="alignFramesBtn" class="inline-action-btn" data-math-static>Set \(v = 0\)</button>
                         </div>
-                        <input type="range" id="speedSlider" min="-0.95" max="0.95" step="0.01" value="0">
+                        <input type="range" id="speedSlider" min="-0.95" max="0.95" step="0.01" value="0.60">
                         <div class="value-row">
                             <div class="stepper">
                                 <button type="button" id="speedMinus" aria-label="Decrease v by 0.01c">−</button>
-                                <input type="number" id="speedInput" min="-0.95" max="0.95" step="0.01" value="0.00" aria-label="Velocity v as a fraction of c">
+                                <input type="number" id="speedInput" min="-0.95" max="0.95" step="0.01" value="0.60" aria-label="Velocity v as a fraction of c">
                                 <button type="button" id="speedPlus" aria-label="Increase v by 0.01c">+</button>
                                 <span class="unit">c</span>
                             </div>
-                            <output id="gammaValue" class="readout">γ = 1.000</output>
+                            <output id="gammaValue" class="readout">γ = 1.250</output>
                         </div>
                     </div>
                 </div>
@@ -1026,7 +1080,7 @@
                                 <button type="button" id="velocityPlus" aria-label="Increase u by 0.01c">+</button>
                                 <span class="unit">c</span>
                             </div>
-                            <output id="uPrimeValue" class="readout">u′ = 0.30c</output>
+                            <output id="uPrimeValue" class="readout">u′ = −0.37c</output>
                         </div>
                     </div>
                 </div>
@@ -1079,6 +1133,19 @@
         window.addEventListener("load", function () {
             const canvas = document.getElementById("minkowskiCanvas");
             const ctx = canvas.getContext("2d");
+            // Drawing uses an 800 × 600 view; the bitmap is that times the device pixel ratio
+            const VIEW_W = 800;
+            const VIEW_H = 600;
+            let pixelRatio = 1;
+            function sizeCanvasBitmap() {
+                const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+                if (ratio === pixelRatio && canvas.width === Math.round(VIEW_W * ratio)) return false;
+                pixelRatio = ratio;
+                canvas.width = Math.round(VIEW_W * ratio);
+                canvas.height = Math.round(VIEW_H * ratio);
+                return true;
+            }
+            sizeCanvasBitmap();
 
             const speedSlider = document.getElementById("speedSlider");
             const speedInput = document.getElementById("speedInput");
@@ -1121,7 +1188,7 @@
             let canvasDragStart = { x: 0, y: 0 };
             let originStart = { x: 0, y: 0 };
 
-            let origin = { x: canvas.width * 0.5, y: canvas.height * 0.9 };
+            let origin = { x: VIEW_W * 0.5, y: VIEW_H * 0.9 };
             const scale = 80;
             const PAN_EDGE_MARGIN_UNITS = 0.5;
             const PAN_EDGE_MARGIN_PX = PAN_EDGE_MARGIN_UNITS * scale;
@@ -1156,8 +1223,8 @@
             function clientToCanvas(clientX, clientY) {
                 const r = canvas.getBoundingClientRect();
                 return {
-                    x: (clientX - r.left) * (canvas.width / r.width),
-                    y: (clientY - r.top) * (canvas.height / r.height)
+                    x: (clientX - r.left) * (VIEW_W / r.width),
+                    y: (clientY - r.top) * (VIEW_H / r.height)
                 };
             }
 
@@ -1234,6 +1301,7 @@
             }
 
             events.push({ label: getNextLabel(), x: 1, t: 2 });
+            events.push({ label: getNextLabel(), x: -2, t: 2 });
 
             function toCanvasCoords(x, t) {
                 return {
@@ -1255,9 +1323,9 @@
 
             function clampOriginToViewport(nextOrigin) {
                 const minOriginX = PAN_EDGE_MARGIN_PX;
-                const maxOriginX = canvas.width - PAN_EDGE_MARGIN_PX;
+                const maxOriginX = VIEW_W - PAN_EDGE_MARGIN_PX;
                 const minOriginY = PAN_EDGE_MARGIN_PX;
-                const maxOriginY = canvas.height - PAN_EDGE_MARGIN_PX;
+                const maxOriginY = VIEW_H - PAN_EDGE_MARGIN_PX;
 
                 return {
                     x: clampToRange(nextOrigin.x, minOriginX, maxOriginX),
@@ -1270,8 +1338,8 @@
             function getBoundingBox() {
                 return {
                     xMin: (0 - origin.x) / scale,
-                    xMax: (canvas.width - origin.x) / scale,
-                    tMin: (origin.y - canvas.height) / scale,
+                    xMax: (VIEW_W - origin.x) / scale,
+                    tMin: (origin.y - VIEW_H) / scale,
                     tMax: (origin.y - 0) / scale
                 };
             }
@@ -1495,8 +1563,8 @@
                 if (baseline === "middle") top -= pillHeight / 2;
                 if (baseline === "bottom" || baseline === "alphabetic") top -= pillHeight;
 
-                left = Math.max(margin, Math.min(canvas.width - pillWidth - margin, left));
-                top = Math.max(margin, Math.min(canvas.height - pillHeight - margin, top));
+                left = Math.max(margin, Math.min(VIEW_W - pillWidth - margin, left));
+                top = Math.max(margin, Math.min(VIEW_H - pillHeight - margin, top));
 
                 drawRoundedRect(left, top, pillWidth, pillHeight, pillHeight / 2);
                 ctx.fillStyle = background;
@@ -1526,6 +1594,7 @@
                     x: labelPoint.x + 12,
                     y: labelPoint.y,
                     background: color,
+                    textColor: "#111827",
                     align: "left",
                     baseline: "middle"
                 });
@@ -1583,9 +1652,28 @@
                 ctx.strokeStyle = getCssVar('--light-cone');
                 ctx.lineWidth = 1;
                 ctx.setLineDash([5, 5]);
-                strokeLine({ x: 0, t: 0 }, { x: 1, t: 1 });
-                strokeLine({ x: 0, t: 0 }, { x: 1, t: -1 });
+                const cones = [strokeLine({ x: 0, t: 0 }, { x: 1, t: 1 }), strokeLine({ x: 0, t: 0 }, { x: 1, t: -1 })];
                 ctx.setLineDash([]);
+
+                // Name the light lines near the top of the view
+                ctx.save();
+                ctx.fillStyle = getCssVar('--light-cone');
+                ctx.font = `italic 12px ${CANVAS_FONT}`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                cones.forEach(segment => {
+                    if (!segment) return;
+                    const top = segment[0].t > segment[1].t ? segment[0] : segment[1];
+                    const bottom = segment[0].t > segment[1].t ? segment[1] : segment[0];
+                    const along = 0.88;
+                    const p = toCanvasCoords(bottom.x + along * (top.x - bottom.x), bottom.t + along * (top.t - bottom.t));
+                    const slope = Math.sign((top.x - bottom.x) * (top.t - bottom.t)) || 1;
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(-slope * Math.PI / 4);
+                    ctx.fillText("light", 0, -3);
+                    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                });
+                ctx.restore();
             }
 
             function drawEvent(p) {
@@ -1674,7 +1762,8 @@
                     uPrimeValue.innerHTML = `${PanPhyMath.mathHtml("\\(u'\\)", 'u′')} = ${uPrimeText}c`;
                 }
 
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                ctx.clearRect(0, 0, VIEW_W, VIEW_H);
                 const projectionPills = [];
                 const framesAligned = isAligned(v);
 
@@ -1704,7 +1793,7 @@
                     gridColor: getCssVar('--grid-moving'),
                     gridDash: [2, 4],
                     tickColor: getCssVar('--axis-moving'),
-                    tickFont: `11px ${CANVAS_MONO}`,
+                    tickFont: `12px ${CANVAS_MONO}`,
                     tickMarks: true,
                     names: { x: "x′", t: "t′" },
                     labelShift: framesAligned ? 16 : 0,
@@ -1799,11 +1888,12 @@
                         <tr data-label="${p.label}">
                             <td class="event-label">${p.label}</td>
                             ${COORD_FIELDS.map(f => `<td><input class="coord-input${f.frame === "S′" ? " frame-sp" : ""}" type="number" step="0.1" data-field="${f.key}" aria-label="${f.name} of event ${p.label} in frame ${f.frame}"></td>`).join("")}
+                            <td class="row-actions"><button type="button" class="remove-event-btn" aria-label="Remove event ${p.label}" title="Remove event ${p.label}">×</button></td>
                         </tr>`).join("")
-                    : `<tr><td colspan="5" class="empty-row">No events. Use Add Event.</td></tr>`;
+                    : `<tr><td colspan="6" class="empty-row">No events. Use Add Event.</td></tr>`;
 
                 coordinatesDiv.innerHTML = `
-                    <h3>Event Coordinates</h3>
+                    <h3 title="x in light-seconds, t in seconds (c = 1)">Event Coordinates</h3>
                     <div class="coordinates-table-scroll">
                         <table${events.length ? ' title="Type a coordinate to move an event exactly"' : ""}>
                             <thead>
@@ -1811,6 +1901,7 @@
                                     <th rowspan="2">Event</th>
                                     <th colspan="2">Frame S</th>
                                     <th colspan="2" class="frame-sp">Frame S′</th>
+                                    <th rowspan="2" class="row-actions"><span class="visually-hidden">Remove</span></th>
                                 </tr>
                                 <tr>
                                     <th>x</th>
@@ -2053,19 +2144,30 @@
                 contextMenu.style.display = "none";
             });
 
+            function removeEvent(p) {
+                if (selectedEvent === p) selectedEvent = null;
+                const idx = events.indexOf(p);
+                if (idx !== -1) {
+                    availableLabels.push(p.label);
+                    events.splice(idx, 1);
+                }
+                renderEventTable();
+                draw();
+            }
+
             contextRemoveEvent.addEventListener("click", () => {
                 if (contextEvent) {
-                    if (selectedEvent === contextEvent) selectedEvent = null;
-                    const idx = events.indexOf(contextEvent);
-                    if (idx !== -1) {
-                        availableLabels.push(contextEvent.label);
-                        events.splice(idx, 1);
-                    }
+                    const p = contextEvent;
                     contextEvent = null;
                     contextMenu.style.display = "none";
-                    renderEventTable();
-                    draw();
+                    removeEvent(p);
                 }
+            });
+
+            coordinatesDiv.addEventListener("click", e => {
+                const button = e.target.closest(".remove-event-btn");
+                const p = button && eventForInput(button);
+                if (p) removeEvent(p);
             });
 
             document.addEventListener("click", e => {
@@ -2080,8 +2182,24 @@
                 }
             });
 
-            // Random point in the visible part of the future light cone, in display
-            // coordinates (the light cone is the same in every frame)
+            // Random free whole-number point inside the visible future light cone, in
+            // display coordinates (the light cone is the same in every frame)
+            function getRandomGridFutureConeEvent() {
+                const { xMin, xMax, tMin, tMax } = getBoundingBox();
+                const PAD = 0.3;
+                const taken = new Set(events.map(p => {
+                    const d = toDisplay(p);
+                    return `${Math.round(d.x * 1000)},${Math.round(d.t * 1000)}`;
+                }));
+                const free = [];
+                for (let t = Math.max(1, Math.ceil(tMin + PAD)); t <= Math.floor(tMax - PAD); t++) {
+                    for (let x = Math.ceil(Math.max(xMin + PAD, -t + 1)); x <= Math.floor(Math.min(xMax - PAD, t - 1)); x++) {
+                        if (!taken.has(`${x * 1000},${t * 1000}`)) free.push({ x, t });
+                    }
+                }
+                return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+            }
+
             function getRandomVisibleFutureConeEvent() {
                 const { xMin, xMax, tMin, tMax } = getBoundingBox();
                 const EVENT_VIEW_PADDING = 0.15;
@@ -2126,7 +2244,7 @@
                     return;
                 }
 
-                const displayCoords = getRandomVisibleFutureConeEvent();
+                const displayCoords = getRandomGridFutureConeEvent() || getRandomVisibleFutureConeEvent();
                 if (!displayCoords) {
                     alert("Current view does not intersect the future light cone. Pan the diagram and try again.");
                     return;
@@ -2212,6 +2330,30 @@
 
             alignFramesBtn.addEventListener("click", () => setSpeed(0));
 
+            document.getElementById("resetViewBtn").addEventListener("click", () => {
+                origin = clampOriginToViewport({ x: VIEW_W * 0.5, y: VIEW_H * 0.9 });
+                draw();
+            });
+
+            // Below 900px the panels stack: keep the frame and velocity controls
+            // right under the canvas so the diagram stays in view while v changes
+            const narrowLayout = window.matchMedia("(max-width: 900px)");
+            const frameSection = document.getElementById("frameSection");
+            const velocitySection = document.getElementById("velocitySection");
+            const canvasControls = diagramContainer.querySelector(".canvas-controls");
+            function placeVelocityControls() {
+                if (narrowLayout.matches) {
+                    diagramContainer.insertBefore(frameSection, canvasControls);
+                    diagramContainer.insertBefore(velocitySection, canvasControls);
+                } else {
+                    controlsContainer.insertBefore(velocitySection, controlsContainer.firstChild);
+                    controlsContainer.insertBefore(frameSection, velocitySection);
+                }
+                syncControlPanelHeight();
+            }
+            narrowLayout.addEventListener("change", placeVelocityControls);
+            placeVelocityControls();
+
             viewButtons.S.addEventListener("click", () => setViewFrame("S"));
             viewButtons.Sp.addEventListener("click", () => setViewFrame("Sp"));
 
@@ -2224,7 +2366,10 @@
                     draw();
                 }
             });
-            window.addEventListener("resize", syncControlPanelHeight);
+            window.addEventListener("resize", () => {
+                if (sizeCanvasBitmap()) draw();
+                syncControlPanelHeight();
+            });
 
             renderEventTable();
             syncControlPanelHeight();
