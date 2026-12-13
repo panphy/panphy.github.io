@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261213g';
+import './app-draw.js?v=20261213h';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261213g';
-import * as G from './geom.js?v=20261213g';
-import * as U from './units.js?v=20261213g';
+import { axisParam } from './handles.js?v=20261213h';
+import * as G from './geom.js?v=20261213h';
+import * as U from './units.js?v=20261213h';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261213g';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213g';
+} from './app-state.js?v=20261213h';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213h';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261213g';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213g';
-import { cornerGesture } from './app-sizes.js?v=20261213g';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213g';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213g';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213g';
+} from './app-knobs.js?v=20261213h';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213h';
+import { cornerGesture } from './app-sizes.js?v=20261213h';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213h';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213h';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213h';
 import {
   HOLD_MS, bedCenters, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261213g';
+} from './app-draw.js?v=20261213h';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261213g';
+} from './app-ruler.js?v=20261213h';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261213g';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213g';
+} from './app-panels.js?v=20261213h';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213h';
 
 // ---------- Pointer gestures ----------
 
@@ -163,14 +163,14 @@ function sketchDragGesture(start, touch) {
 
 // Dragging the shape in focus within a combined drawing slides that shape alone, in Snap steps;
 // the drawing is worked out again when it is let go.
-function partDragGesture(sketch, i, start) {
+function partDragGesture(sketch, i, start, touch = false) {
   const from = planeRaw(sketch.plane, start);
   if (!from) return orbitGesture(start, false);
   const f = sketch.profile.parts[i].profile;
   // Beside the Revolve axis a shape stays on its side of the axis and above the bed.
   const low = sketch.axis ? G.box2d(G.outline2d(f)).slice(0, 2).map((value) => -Math.max(0, value)) : [-Infinity, -Infinity];
   const others = sketch.profile.parts.filter((_, k) => k !== i).flatMap((one) => sidesOf(sketch, one.profile));
-  const onLine = lineCatch(sidesOf(sketch, f), [...edgesAround([], [sketch.id]), ...others, ...(sketch.axis ? boardAxes(sketch.plane) : [])]);
+  const onLine = lineCatch(sidesOf(sketch, f), [...edgesAround([], [sketch.id]), ...others, ...(sketch.axis ? boardAxes(sketch.plane) : [])], touch);
   let offset = [0, 0];
   let at = null;
   cursor('dragging');
@@ -214,14 +214,14 @@ function partDragGesture(sketch, i, start) {
 // Dragging a selected object slides it over the bed. Seen from the side, the bed is a line, and a
 // pixel up or down would be a long way in depth that cannot be seen: only the way across counts.
 const SIDE_ON = (15 * Math.PI) / 180; // how far above the bed, or below it, the view may be for that
-function bodyDragGesture(hit, start) {
+function bodyDragGesture(hit, start, touch = false) {
   const ids = selectedIds().slice();
   const from = hit.point.clone();
   const sideOn = Math.abs(view.cam.pitch) < SIDE_ON;
   const right = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
   const place = (pos) => (sideOn ? from.clone().addScaledVector(right, (pos.x - start.x) * view.wpp(from)) : view.planePoint(pos.x, pos.y, from, AXES.z));
   // A straight edge catches on the line of a parallel edge round about.
-  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids));
+  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
   const free = sideOn ? { along: [right.x, right.y, 0] } : { n: [0, 0, 1] };
   let dx = 0;
   let dy = 0;
@@ -258,14 +258,14 @@ function bodyDragGesture(hit, start) {
   };
 }
 
-function moveGesture(handle, start) {
+function moveGesture(handle, start, touch = false) {
   const ids = selectedIds().slice();
   const origin = handle.origin.clone();
   const dir = handle.dir;
   const from = axisParam(view.ray(start.x, start.y), origin, dir);
   // A straight edge catches on the line of a parallel edge round about, where the arrow's way can
   // bring it there.
-  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids));
+  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
   let d = 0;
   handles.setActive(handle.id);
   const stop = () => {
@@ -615,7 +615,7 @@ function promote(pending) {
   if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle, Boolean(pending.even));
-  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start);
+  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
   if (state.cut) return (!pending.shift && cutLineGesture(pending)) || orbitGesture(pending.start, pending.shift);
   // With the Ruler, a drag from the model draws the measurement.
@@ -633,10 +633,10 @@ function promote(pending) {
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'bodies') {
     const hit = view.pick(pending.start.x, pending.start.y);
-    if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit, pending.start);
+    if (hit && state.sel.ids.includes(hit.id)) return bodyDragGesture(hit, pending.start, pending.touch);
     // The ball where the arrows meet slides the selection too, where no part of it is under the
     // ball: in the hole of a ring, or between several objects.
-    if (pending.pivot) return bodyDragGesture({ point: centerOf(state.sel.ids) }, pending.start);
+    if (pending.pivot) return bodyDragGesture({ point: centerOf(state.sel.ids) }, pending.start, pending.touch);
   }
   if (state.tool === 'select' && !pending.shift && state.sel.type === 'sketch' && liveValue() === 0) {
     const k = state.sel.part != null ? sketchOf(state.sel.id) : null;
@@ -644,7 +644,7 @@ function promote(pending) {
     // One behind an object is not what is dragged there, as it is not what a tap there picks.
     const front = view.pick(pending.start.x, pending.start.y);
     const behind = hit && front && front.distance < hit.distance - 0.1;
-    if (k && !behind && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start);
+    if (k && !behind && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start, pending.touch);
     if (hit && !behind && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);

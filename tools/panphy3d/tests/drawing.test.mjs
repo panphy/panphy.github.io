@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -553,6 +553,42 @@ test('a move catches where a straight edge comes onto the line of a parallel one
   assert.equal(lineSnap(pairs, mine, theirs, [0, 0, 0], { along: [1, 0, 0] }, 1), null);
   // The cue spans both edges.
   assert.deepEqual(lineSpan([[0, 0, 0], [10, 0, 0]], [[30, 0, 0], [20, 0, 0]]), [[0, 0, 0], [30, 0, 0]]);
+});
+
+test('a move keeps catching the same way at every step of a drag, and for new edges', () => {
+  // What does not change with the move is worked out once for the pairs, at the first step.
+  const mine = [[[0, 0.4, 0], [10, 0.4, 0]], [[0, 0, 0], [0, 0, 10]]];
+  const theirs = [[[20, 0, 0], [30, 0, 0]], [[22, 0, 5], [30, 0, 5]], [[40, 3, 0], [40, 3, 8]]];
+  const pairs = parallelPairs(mine, theirs);
+  for (const step of [0, 0.5, 1, 1.5]) {
+    const slid = lineSnap(pairs, mine, theirs, [step, 0.1, 0], { n: [0, 0, 1] }, 1);
+    [step, -0.4, 0].forEach((v, k) => close(slid.offset[k], v));
+  }
+  // The same pairs over other edges are not answered from the first ones.
+  const lower = [[[0, 0.2, 0], [10, 0.2, 0]], mine[1]];
+  close(lineSnap(pairs, lower, theirs, [0, 0, 0], { n: [0, 0, 1] }, 1).offset[1], -0.2);
+  // Of two lines equally near, rank picks.
+  const both = [[[20, 0, 0], [30, 0, 0]], [[20, 0.8, 0], [30, 0.8, 0]]];
+  const two = parallelPairs([mine[0]], both);
+  assert.equal(lineSnap(two, [mine[0]], both, [0, 0, 0], { n: [0, 0, 1] }, 1, (i, j) => -j).j, 1);
+  assert.equal(lineSnap(two, [mine[0]], both, [0, 0, 0], { n: [0, 0, 1] }, 1, (i, j) => j).j, 0);
+});
+
+test('Align centers on the one object that spans the rest, whatever order they were picked in', () => {
+  // A 20 mm cube (centroid 10 up) and a pyramid as tall (centroid 5 up), both on the bed.
+  const cube = { bbox: [0, 0, 0, 20, 20, 20], place: 10 };
+  const pyramid = { bbox: [30, 0, 0, 50, 20, 20], place: 5 };
+  const box = [0, 0, 0, 50, 20, 20];
+  // Both span the height: each center goes to the middle, the same either way round, so the cube
+  // never sinks into the bed.
+  assert.equal(alignTarget([pyramid, cube], box, 2, 0.5), 10);
+  assert.equal(alignTarget([cube, pyramid], box, 2, 0.5), 10);
+  // A taller post alone spans it, and stays.
+  const post = { bbox: [60, 0, 0, 70, 10, 40], place: 20 };
+  assert.equal(alignTarget([cube, post], [0, 0, 0, 70, 20, 40], 2, 0.5), 20);
+  // Sides go to the sides of the box around them all.
+  assert.equal(alignTarget([cube, post], [0, 0, 0, 70, 20, 40], 2, 1), 40);
+  assert.equal(alignTarget([cube, post], [0, 0, 0, 70, 20, 40], 0, 0), 0);
 });
 
 test('past a limit, a move tries only the longest edges for a line', () => {
