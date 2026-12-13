@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261213g';
+import * as U from './units.js?v=20261213h';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1561,6 +1561,19 @@ export function meshCentroid(mesh) {
   return c.every((value, i) => value >= box[i] - slack && value <= box[i + 3] + slack) ? c : o;
 }
 
+// Where Align puts the objects it lines up on axis i (0, 1 or 2): their low sides (at = 0),
+// centers (0.5) or high sides (1), as list [{ bbox, place }] gives them, place being where each one
+// now is (its low side, centroid or high side). Within box, the box around them all. Centers are
+// true centers, so the one object that reaches past all the others along the axis stays where it
+// is and they center on it; where several reach as far, which was picked first does not count, and
+// each center goes to the middle of the box.
+export function alignTarget(list, box, i, at) {
+  const middle = box[i] + at * (box[i + 3] - box[i]);
+  if (at !== 0.5) return middle;
+  const spanning = list.filter(({ bbox }) => bbox[i] <= box[i] + 1e-9 && bbox[i + 3] >= box[i + 3] - 1e-9);
+  return spanning.length === 1 ? spanning[0].place : middle;
+}
+
 // ---------- Edges that line up as something turns ----------
 
 // The straight sides of a profile, in its plane: [[a, b], ...]. Curves, arcs, circles and
@@ -1707,25 +1720,51 @@ export function parallelPairs(mine, theirs, most = 200000) {
 // than reach, as the move allows: free { n } moves within a plane square to n, { along } along a
 // line. For pairs from parallelPairs; { offset, i, j } for the nearest, or null. Where several
 // need as little, rank(i, j, offset) (lowest first) picks the one.
-export function lineSnap(pairs, mine, theirs, offset, free, reach, rank = null) {
-  let best = null;
-  let ties = [];
-  for (const { i, j } of pairs) {
+// It runs at every step of a drag, so what does not change with the move is worked out once for
+// a list of pairs (linedUp) and the steps make nothing on the way.
+const linedCache = new WeakMap();
+function linedUp(pairs, mine, theirs) {
+  const kept = linedCache.get(pairs);
+  if (kept && kept.mine === mine && kept.theirs === theirs) return kept.data;
+  // For each pair: my edge's way d, and w0, from my edge's line square across to theirs before
+  // any move. A move m changes that to w0 - (m - d (m . d)).
+  const data = new Float64Array(pairs.length * 6);
+  pairs.forEach(({ i, j }, k) => {
     const [a, b] = mine[i];
     const d = unit(sub(b, a));
-    const gap = sub(theirs[j][0], add(a, offset));
-    const w = sub(gap, mul(d, dot(gap, d))); // from my edge's line, square across, to theirs
-    let c;
-    if (free.along) {
-      const u = unit(free.along);
-      c = mul(u, dot(w, u));
-    } else c = sub(w, mul(unit(free.n), dot(w, unit(free.n))));
-    if (len(sub(w, c)) > 1e-3) continue; // the move cannot bring the two onto one line
-    const size = len(c);
-    if (size > reach) continue;
-    const one = { size, offset: add(offset, c), i, j };
+    const gap = sub(theirs[j][0], a);
+    const w0 = sub(gap, mul(d, dot(gap, d)));
+    data.set([...d, ...w0], k * 6);
+  });
+  linedCache.set(pairs, { mine, theirs, data });
+  return data;
+}
+export function lineSnap(pairs, mine, theirs, offset, free, reach, rank = null) {
+  const data = linedUp(pairs, mine, theirs);
+  const [ox, oy, oz] = offset;
+  const way = unit(free.along || free.n);
+  const [fx, fy, fz] = way;
+  const along = Boolean(free.along);
+  let best = null;
+  let ties = [];
+  for (let k = 0; k < pairs.length; k++) {
+    const at = k * 6;
+    const [dx, dy, dz] = [data[at], data[at + 1], data[at + 2]];
+    const m = ox * dx + oy * dy + oz * dz;
+    // From my edge's line, square across, to theirs, after the move so far.
+    const wx = data[at + 3] - (ox - dx * m);
+    const wy = data[at + 4] - (oy - dy * m);
+    const wz = data[at + 5] - (oz - dz * m);
+    const f = wx * fx + wy * fy + wz * fz;
+    // What of it the move can make up (c), and what it cannot (w - c).
+    const [cx, cy, cz] = along ? [fx * f, fy * f, fz * f] : [wx - fx * f, wy - fy * f, wz - fz * f];
+    if (Math.hypot(wx - cx, wy - cy, wz - cz) > 1e-3) continue; // the move cannot bring the two onto one line
+    const size = Math.hypot(cx, cy, cz);
+    if (size > reach || (best && size > best.size + 1e-6)) continue;
+    const { i, j } = pairs[k];
+    const one = { size, offset: [ox + cx, oy + cy, oz + cz], i, j };
     if (!best || size < best.size - 1e-6) [best, ties] = [one, [one]];
-    else if (size <= best.size + 1e-6) ties.push(one);
+    else ties.push(one);
   }
   if (best && rank && ties.length > 1) {
     let low = Infinity;

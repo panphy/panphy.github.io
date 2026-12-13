@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261213g';
+import './app-live.js?v=20261213h';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213g';
-import * as G from './geom.js?v=20261213g';
-import * as O from './objects.js?v=20261213g';
-import * as U from './units.js?v=20261213g';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261213g';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213h';
+import * as G from './geom.js?v=20261213h';
+import * as O from './objects.js?v=20261213h';
+import * as U from './units.js?v=20261213h';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213h';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261213g';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213g';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213g';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213g';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213g';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213g';
-import { endLive } from './app-live.js?v=20261213g';
-import { combined } from './app-hollow.js?v=20261213g';
-import { addFaceText } from './app-import.js?v=20261213g';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213g';
-import { hover, hoverPos } from './app-gestures.js?v=20261213g';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261213g';
+} from './app-state.js?v=20261213h';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213h';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213h';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213h';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213h';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213h';
+import { endLive } from './app-live.js?v=20261213h';
+import { combined } from './app-hollow.js?v=20261213h';
+import { addFaceText } from './app-import.js?v=20261213h';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213h';
+import { hover, hoverPos } from './app-gestures.js?v=20261213h';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213h';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261213g';
+} from './app-panels.js?v=20261213h';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261213g';
+} from './app-inspector.js?v=20261213h';
 
 // ---------- Commands ----------
 
@@ -1241,18 +1241,11 @@ export function alignBodies(ids, axis, at) {
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon.
-  // An object that reaches past all the others along the axis stays where it is, and they center
-  // on it; otherwise each center goes to the middle of the box around them all.
-  const middle = at === 0.5;
   const placeOf = (b) => {
     const mesh = meshOf(b);
-    return middle ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
+    return at === 0.5 ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
   };
-  const outer = middle && ids.map(body).filter(Boolean).find((b) => {
-    const own = meshOf(b).bbox;
-    return own[i] <= box[i] + 1e-9 && own[i + 3] >= box[i + 3] - 1e-9;
-  });
-  const target = outer ? placeOf(outer) : box[i] + at * (box[i + 3] - box[i]);
+  const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
   return transformEach(ids, (b) => {
     const d = [0, 0, 0];
     d[i] = target - placeOf(b);
