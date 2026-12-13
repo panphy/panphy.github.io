@@ -1,24 +1,24 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261213d';
-import * as O from './objects.js?v=20261213d';
+import './app-kernel.js?v=20261213e';
+import * as O from './objects.js?v=20261213e';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261213d';
-import { updateHandles } from './app-knobs.js?v=20261213d';
-import { renderDims } from './app-values.js?v=20261213d';
-import { endLive } from './app-live.js?v=20261213d';
-import { checkMate } from './app-commands.js?v=20261213d';
-import { checkFlatFaces } from './app-hollow.js?v=20261213d';
-import { unsupported } from './app-import.js?v=20261213d';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213d';
-import { showUprightBoard } from './app-draw.js?v=20261213d';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261213d';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213d';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261213d';
-import { updateChrome } from './app-chrome.js?v=20261213d';
-import { scheduleSave } from './app-files.js?v=20261213d';
+} from './app-state.js?v=20261213e';
+import { updateHandles } from './app-knobs.js?v=20261213e';
+import { renderDims } from './app-values.js?v=20261213e';
+import { endLive } from './app-live.js?v=20261213e';
+import { checkMate } from './app-commands.js?v=20261213e';
+import { checkFlatFaces } from './app-hollow.js?v=20261213e';
+import { unsupported } from './app-import.js?v=20261213e';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213e';
+import { showUprightBoard } from './app-draw.js?v=20261213e';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261213e';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213e';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261213e';
+import { updateChrome } from './app-chrome.js?v=20261213e';
+import { scheduleSave } from './app-files.js?v=20261213e';
 
 // ---------- Document and history ----------
 

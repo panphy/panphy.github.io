@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261213d';
-import * as G from './geom.js?v=20261213d';
-import * as U from './units.js?v=20261213d';
+import './app-tools.js?v=20261213e';
+import * as G from './geom.js?v=20261213e';
+import * as U from './units.js?v=20261213e';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261213d';
-import { setLabel } from './app-knobs.js?v=20261213d';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213d';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213d';
-import { orbitGesture } from './app-gestures.js?v=20261213d';
-import { updateChrome } from './app-chrome.js?v=20261213d';
+} from './app-state.js?v=20261213e';
+import { setLabel } from './app-knobs.js?v=20261213e';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213e';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213e';
+import { orbitGesture } from './app-gestures.js?v=20261213e';
+import { updateChrome } from './app-chrome.js?v=20261213e';
 
 // ---------- Drawing flat shapes ----------
 
@@ -118,12 +118,21 @@ export function planeUV(plane, pos) {
 // centers of the round edges and other circles on it. In the plane's coordinates.
 export function faceCenters({ plane, host, face }, skip = null) {
   const border = G.faceBorder(meshOf(body(host)), plane, face);
-  const others = state.doc.sketches
-    .filter((k) => k.id !== skip && k.host === host && k.profile.kind === 'circle' && G.vec.dot(k.plane.n, plane.n) > 0.999)
+  return [border.middle, ...border.circles.map((circle) => circle.center), ...circleCenters(plane, host, skip)];
+}
+
+// The same on the bed: its middle and the centers of the circles drawn on it.
+export function bedCenters(plane, skip = null) {
+  return [G.toPlane(plane, [0, 0, 0]), ...circleCenters(plane, null, skip)];
+}
+
+// The centers of the circles drawn on a plane, on the given object or (host null) on the bed.
+function circleCenters(plane, host, skip) {
+  return state.doc.sketches
+    .filter((k) => k.id !== skip && (k.host ?? null) === host && !k.axis && k.profile.kind === 'circle' && G.vec.dot(k.plane.n, plane.n) > 0.999)
     .map((k) => G.fromPlane(k.plane, k.profile.cx, k.profile.cy))
     .filter((p) => Math.abs(G.vec.dot(G.vec.sub(p, plane.o), plane.n)) < 1e-3)
     .map((p) => G.toPlane(plane, p));
-  return [border.middle, ...border.circles.map((circle) => circle.center), ...others];
 }
 
 export function drawGesture(start, touch) {

@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261213d';
+import './app-values.js?v=20261213e';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213d';
-import * as O from './objects.js?v=20261213d';
-import * as U from './units.js?v=20261213d';
+import * as G from './geom.js?v=20261213e';
+import * as O from './objects.js?v=20261213e';
+import * as U from './units.js?v=20261213e';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261213d';
-import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261213d';
-import { setDoc } from './app-document.js?v=20261213d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261213d';
-import { dims, dists, numpad } from './app-values.js?v=20261213d';
-import { endLive } from './app-live.js?v=20261213d';
+} from './app-state.js?v=20261213e';
+import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261213e';
+import { setDoc } from './app-document.js?v=20261213e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261213e';
+import { dims, dists, numpad } from './app-values.js?v=20261213e';
+import { endLive } from './app-live.js?v=20261213e';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261213d';
-import { cursor, idleGesture } from './app-gestures.js?v=20261213d';
-import { placeRuler } from './app-ruler.js?v=20261213d';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261213d';
-import { sizesLinked } from './app-inspector.js?v=20261213d';
+} from './app-commands.js?v=20261213e';
+import { cursor, idleGesture } from './app-gestures.js?v=20261213e';
+import { placeRuler } from './app-ruler.js?v=20261213e';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261213e';
+import { sizesLinked } from './app-inspector.js?v=20261213e';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
