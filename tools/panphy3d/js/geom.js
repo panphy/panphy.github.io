@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261213b';
+import * as U from './units.js?v=20261213c';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1634,16 +1634,26 @@ export function caughtTurn(catches, raw, reach, near = null) {
 
 // The pairs of straight edges, one of what moves (mine) and one round about (theirs), that run
 // the same way, either way round: [{ i, j }].
-export function parallelPairs(mine, theirs) {
+// Past most pairs tried, only the longest edges are: as many of mine as most allows, and then of
+// theirs as many as are left for each.
+export function parallelPairs(mine, theirs, most = 200000) {
   const way = ([p, q]) => unit(sub(q, p));
-  const t = theirs.map(way);
+  const longest = (list, count) => {
+    const order = list.map((_, k) => k);
+    if (order.length <= count) return order;
+    const length = ([p, q]) => len(sub(q, p));
+    return order.sort((a, b) => length(list[b]) - length(list[a])).slice(0, count);
+  };
+  const mineAt = longest(mine, Math.min(mine.length, 2000));
+  const theirsAt = longest(theirs, Math.max(1, Math.floor(most / Math.max(1, mineAt.length))));
+  const t = theirsAt.map((j) => way(theirs[j]));
   const out = [];
-  mine.forEach((edge, i) => {
-    const d = way(edge);
-    t.forEach((e, j) => {
-      if (len(cross(d, e)) < 1e-4) out.push({ i, j });
+  for (const i of mineAt) {
+    const d = way(mine[i]);
+    t.forEach((e, k) => {
+      if (len(cross(d, e)) < 1e-4) out.push({ i, j: theirsAt[k] });
     });
-  });
+  }
   return out;
 }
 

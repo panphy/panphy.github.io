@@ -524,3 +524,13 @@ test('a move catches where a straight edge comes onto the line of a parallel one
   // The cue spans both edges.
   assert.deepEqual(lineSpan([[0, 0, 0], [10, 0, 0]], [[30, 0, 0], [20, 0, 0]]), [[0, 0, 0], [30, 0, 0]]);
 });
+
+test('past a limit, a move tries only the longest edges for a line', () => {
+  const mine = [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [5, 0, 0]]];
+  const theirs = [1, 2, 3, 4].map((k) => [[0, k, 0], [k, k, 0]]);
+  assert.equal(parallelPairs(mine, theirs).length, 8);
+  // Room for four pairs: each of mine with the longest two of theirs.
+  const few = parallelPairs(mine, theirs, 4);
+  assert.equal(few.length, 4);
+  assert.deepEqual([...new Set(few.map((p) => p.j))].sort(), [2, 3]);
+});
