@@ -6,8 +6,8 @@
 // numbers: the route, the hiding spots and the kit's props stay as they are without it.
 // Nothing here adds a light.
 import * as THREE from 'three';
-import { isDetailed } from './detail.js?v=49';
-import { keepInSky } from './sky-layers.js?v=49';
+import { isDetailed } from './detail.js?v=50';
+import { keepInSky } from './sky-layers.js?v=50';
 
 const CHUNK = 40; // length of road merged into one set of meshes
 const LIVE_REACH = 72; // beyond this the haze hides small moving things, so they are not drawn
@@ -1465,4 +1465,92 @@ export function dressStage(ctx, kitName, { random, group }) {
     });
   };
   return { finish };
+}
+
+// ── For the ending film (ending-cinematic.js) ───────────────────────────────
+// The film borrows the stages' skylines and scenes, each baked into a few meshes on its own.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+let shadeSeed = 7;
+const endShade = () => { shadeSeed = (shadeSeed * 48271) % 2147483647; return shadeSeed / 2147483647; };
+const endInverse = new THREE.Matrix4();
+const endLocal = new THREE.Matrix4();
+function bake(object, only = null) {
+  const soups = { paint: new Soup(), soft: new Soup(0.35), glow: new Soup() };
+  object.updateMatrixWorld(true);
+  endInverse.copy(object.matrixWorld).invert();
+  const parts = [];
+  object.traverse((part) => { if (part.isMesh) parts.push(part); });
+  for (const part of parts) {
+    const kind = only || (part.userData.kind === 'cloth' ? 'soft' : part.userData.kind) || 'paint';
+    const soup = soups[kind] || (soups[kind] = new Soup());
+    soup.add(part, endLocal.multiplyMatrices(endInverse, part.matrixWorld), new THREE.Matrix4(), endShade);
+    part.geometry.dispose();
+  }
+  const out = new THREE.Group();
+  for (const kind of Object.keys(soups)) if (soups[kind].count) out.add(soups[kind].build(mats[kind]));
+  return out;
+}
+export function endingScene(deck, name, seed = 1) {
+  const built = DECKS[deck][name]({ random: rng(seed) });
+  const group = new THREE.Group();
+  group.add(bake(built.group));
+  const steps = [];
+  for (const live of built.live || []) {
+    const mount = new THREE.Group();
+    const seat = groupOf(bake(live.object));
+    seat.position.set(...(live.home || [0, 0, 0]));
+    mount.add(seat);
+    group.add(mount);
+    // The step moves the original object; mirror its transform onto the baked copy.
+    const source = live.object;
+    steps.push((s) => { live.step(s); seat.position.copy(source.position).add(new THREE.Vector3(...(live.home || [0, 0, 0]))); seat.rotation.copy(source.rotation); seat.scale.copy(source.scale); });
+  }
+  if (built.flip) group.rotation.y = Math.PI;
+  return { group, r: built.r, update: (s) => { time.value = s; for (const step of steps) step(s); } };
+}
+export function endingSkyline(kitName, seed = 1) {
+  const skySoups = { far: new Soup(), farGlow: new Soup(), starry: new Soup() };
+  const backdrop = new THREE.Group();
+  const steps = [];
+  const d = {
+    random: rng(seed),
+    skyline: (object, kind, gain = 1) => {
+      const soup = skySoups[kind];
+      object.updateMatrixWorld(true);
+      object.traverse((part) => {
+        if (!part.isMesh) return;
+        const from = soup.count;
+        soup.add(part, new THREE.Matrix4(), part.matrixWorld, endShade);
+        if (gain !== 1) for (let i = from * 3; i < soup.count * 3; i += 1) soup.color[i] *= gain;
+      });
+    },
+    skyLive: (mount, step) => {
+      const inner = mount.children[0];
+      mount.clear();
+      const soup = new Soup();
+      inner.updateMatrixWorld(true);
+      inner.traverse((part) => { if (part.isMesh) soup.add(part, new THREE.Matrix4(), part.matrixWorld, endShade); });
+      mount.add(soup.build(mats.afloat));
+      backdrop.add(mount);
+      steps.push(step);
+    },
+  };
+  SKYLINES[kitName](d, skySoups);
+  for (const kind of Object.keys(skySoups)) if (skySoups[kind].count) backdrop.add(skySoups[kind].build(mats[kind]));
+  backdrop.traverse((part) => { if (part.isMesh) { part.frustumCulled = false; part.receiveShadow = false; } });
+  return { group: backdrop, update: (s) => { for (const step of steps) step(s); } };
+}
+export function endingTufts(hexes, count, seed, area) {
+  const random = rng(seed);
+  const group = new THREE.Group();
+  for (let i = 0; i < count; i += 1) {
+    const [x, z] = area(random);
+    const t = random() < 0.25 ? flower(0x4f7a32, [0xffffff, 0xffd84a, 0xff9ac0, 0xb48cff][i % 4], random) : tuft(hexes, random, { blades: 5, height: 0.35 + random() * 0.3 });
+    t.position.set(x, 0, z);
+    group.add(t);
+  }
+  return bake(group);
 }

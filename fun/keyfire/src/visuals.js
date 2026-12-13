@@ -2,8 +2,8 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=49';
-import { setLightingActive } from './lighting.js?v=49';
+import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=50';
+import { setLightingActive } from './lighting.js?v=50';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
