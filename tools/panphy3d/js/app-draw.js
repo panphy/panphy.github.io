@@ -1,29 +1,36 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261213j';
-import * as G from './geom.js?v=20261213j';
-import * as U from './units.js?v=20261213j';
+import './app-tools.js?v=20261213k';
+import * as G from './geom.js?v=20261213k';
+import * as U from './units.js?v=20261213k';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261213j';
-import { setLabel } from './app-knobs.js?v=20261213j';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213j';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213j';
-import { orbitGesture } from './app-gestures.js?v=20261213j';
-import { updateChrome } from './app-chrome.js?v=20261213j';
+} from './app-state.js?v=20261213k';
+import { setLabel } from './app-knobs.js?v=20261213k';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213k';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213k';
+import { orbitGesture } from './app-gestures.js?v=20261213k';
+import { updateChrome } from './app-chrome.js?v=20261213k';
 
 // ---------- Drawing flat shapes ----------
 
-// Drawing on an upright board: through the middle of the model, facing the front or the right
-// side, with the view turned to face it while a drawing tool is in use. back: the view to return
-// to when the board is put away, which is the caller's to do.
+// The plane chosen to draw on while a drawing tool is in use (drawOn), with the view turned to
+// face it: the bed seen from the top, or an upright board through the middle of the model, facing
+// the front or the right side. Until one is chosen the view stays as it is. back: the view to
+// return to when the plane is let go, which is the caller's to do.
 export function showUpright(back) {
-  const want = DRAW_TOOLS.includes(state.tool) && state.drawOn !== 'bed' ? state.drawOn : null;
+  if (!DRAW_TOOLS.includes(state.tool)) state.drawOn = null; // a drawing tool starts in the view as it is
+  const want = state.drawOn;
   const had = state.upright;
   if (had && had.on === want) return;
+  if (had?.plane) view.setBoard(null);
   if (!want) {
-    if (had) view.setBoard(null);
     state.upright = null;
+    return;
+  }
+  if (want === 'bed') {
+    state.upright = { on: want, back };
+    faceUpright();
     return;
   }
   const box = modelBox();
@@ -33,7 +40,7 @@ export function showUpright(back) {
   const plane = side ? G.planeFrom([cx, 0, 0], [1, 0, 0]) : G.planeFrom([0, cy, 0], [0, -1, 0]);
   state.upright = { on: want, plane, back, at: side ? [cx, 0] : [0, cy], side, top: box ? box[5] + 20 : 0 };
   showUprightBoard();
-  view.setView(side ? 'right' : 'front');
+  faceUpright();
 }
 
 // The board is as wide as the bed, and taller than the model.
@@ -42,14 +49,30 @@ const uprightSize = () => {
   return { half, height: Math.max(half * 1.5, state.upright.top) };
 };
 export function showUprightBoard() {
+  if (!state.upright.plane) return;
   const { at, side } = state.upright;
   view.setBoard({ at, ...uprightSize(), side, axis: false });
 }
 
+// Below the Bed / Front / Side switch at the top of the view, the plane fills the view, with the
+// bed's edge along the bottom of an upright board.
+const UNDER_SWITCH = 72;
+function faceUpright() {
+  if (!state.upright.plane) {
+    const { w, d } = state.doc.bed;
+    view.faceRect('top', V([0, 0, 0]), w, d, { inset: UNDER_SWITCH });
+    return;
+  }
+  const { at, side } = state.upright;
+  const { half, height } = uprightSize();
+  view.faceRect(side ? 'right' : 'front', V([at[0], at[1], height / 2]), half * 2, height, { inset: UNDER_SWITCH, foot: true });
+}
+
+// Tapping the plane already chosen lets it go, back to the view as it was.
 export function setDrawOn(where) {
   const had = state.upright;
   const back = had ? had.back : view.pose();
-  state.drawOn = where;
+  state.drawOn = state.drawOn === where ? null : where;
   state.poly = null;
   view.setDraft(null);
   showUpright(back);
@@ -77,7 +100,7 @@ function drawSurface(pos) {
     const { plane, half } = state.sweepBoard;
     return on(plane, (_, [u, v]) => Math.abs(u) <= half && Math.abs(v) <= half);
   }
-  if (state.upright) {
+  if (state.upright?.plane) {
     const { plane, at, side } = state.upright;
     const { half, height } = uprightSize();
     return on(plane, (point) => Math.abs(side ? point.y - at[1] : point.x - at[0]) <= half && point.z >= 0 && point.z <= height);

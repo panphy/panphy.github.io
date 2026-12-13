@@ -314,8 +314,10 @@ Entry point: `tools/panphy3d.html`.
 - A mirrored copy keeps its own sizes when its shape is symmetric across its home x = 0 plane
   (`MIRROR_KEEPS`, and full revolves): its matrix is then the mirror times a flip in x, a plain
   turn and move.
-- The drawing tools draw on the bed or a flat face, or on an upright board (Front or Side)
-  through the middle of the model (`showUpright`); Round edges rounds
+- The drawing tools draw on the bed or a flat face in the view as it is; Bed, Front or Side
+  (`drawOn`, none until one is tapped) turns the view square to the bed, or puts up an upright board
+  through the middle of the model with its foot along the bottom of the view (`showUpright`,
+  `view.faceRect`); Round edges rounds
   or chamfers every edge of the selection except the seams of round faces, leaving out those that
   cannot take the size (the kernel's `fillet` with `most`, which halves a failing group of edges
   and tries each half again). A drawing starts only
