@@ -9,14 +9,14 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=50';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=50';
-import { createWatermill, createWindmill } from './stage-kits.js?v=50';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=50';
-import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=50';
-import { STORY_BEATS } from './story.js?v=50';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=50';
-import { buildCannon } from './plasma-cannon.js?v=50';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=51';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=51';
+import { createWatermill, createWindmill } from './stage-kits.js?v=51';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=51';
+import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=51';
+import { STORY_BEATS } from './story.js?v=51';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=51';
+import { buildCannon } from './plasma-cannon.js?v=51';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
