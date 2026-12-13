@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213r';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213r';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213s';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213s';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
-const HOME = { yaw: -58 * RAD, pitch: 27 * RAD };
+const HOME = { yaw: -58 * RAD, pitch: 16 * RAD };
 const PITCH_LIMIT = 89.5 * RAD;
 const VIEWS = {
   top: { yaw: -90 * RAD, pitch: PITCH_LIMIT },
@@ -1477,8 +1477,10 @@ export function createView(canvas) {
   }
 
   // The bed seen from { yaw, pitch }, filling the canvas with a little room round it. Its nearer
-  // half looks larger, so the view centers what is seen of it rather than its middle, and comes as
-  // close as its outline on the screen allows.
+  // half looks larger, so the view centers what is seen of it across the canvas rather than its
+  // middle, and comes as close as its outline on the screen allows. Seen from low down, the bed
+  // sits low, its near corner as far from the bottom edge as its sides are from the sides, which
+  // leaves the room under the toolbar clear.
   function bedFraming({ yaw, pitch }) {
     const probe = camera.clone();
     probe.up.copy(UP);
@@ -1497,11 +1499,12 @@ export function createView(canvas) {
       const seen = corners.map((corner) => corner.clone().project(probe));
       const [x0, x1] = [Math.min(...seen.map((p) => p.x)), Math.max(...seen.map((p) => p.x))];
       const [y0, y1] = [Math.min(...seen.map((p) => p.y)), Math.max(...seen.map((p) => p.y))];
-      // Move the middle of what is seen to the middle of the canvas, then come in or back.
+      // Move what is seen to the middle of the canvas across and to its foot, then come in or back.
       const right = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 0);
       const up = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 1);
-      target.addScaledVector(right, ((x0 + x1) / 2) * dist * tanHalf * probe.aspect).addScaledVector(up, ((y0 + y1) / 2) * dist * tanHalf);
-      dist *= Math.max((x1 - x0) / 2, (y1 - y0) / 2) / fill;
+      const scale = Math.max((x1 - x0) / 2, (y1 - y0) / 2);
+      target.addScaledVector(right, ((x0 + x1) / 2) * dist * tanHalf * probe.aspect).addScaledVector(up, (y0 + scale) * dist * tanHalf);
+      dist *= scale / fill;
     }
     // The view turns about a point on the bed: the target slides along the line of sight to it.
     const rise = Math.sin(pitch);

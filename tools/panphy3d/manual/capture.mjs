@@ -108,8 +108,8 @@ async function open() {
 }
 
 // The pointer positions below were laid out with the view framed less closely than it now is: the
-// bed seen whole about its middle at the start, and a model framed with more room by Fit and Home.
-// layoutView puts the starting view back as it was; FIT_ROOM, a scroll, takes Fit's back out.
+// bed seen whole about its middle from 27° up at the start, and a model framed with more room by
+// Fit and Home. layoutView puts the starting view back as it was; FIT_ROOM, a scroll, takes Fit's back out.
 const FIT_ROOM = Math.log(1.9 / 1.5) / 0.0015;
 async function layoutView() {
   await evaluate(`(async () => {
@@ -119,9 +119,22 @@ async function layoutView() {
     const { w, d } = S.state.doc.bed;
     const half = Math.tan((16 * Math.PI) / 180) * Math.min(1, c.width / c.height);
     const wide = Math.min(1.4, Math.max(1, c.width / c.height));
-    S.view.look({ target: S.V([0, 0, 0]), dist: (Math.max(8, 0.5 * Math.hypot(w, d)) / half) * (1.12 / wide) }, false);
+    S.view.look({ yaw: (-58 * Math.PI) / 180, pitch: (27 * Math.PI) / 180, target: S.V([0, 0, 0]), dist: (Math.max(8, 0.5 * Math.hypot(w, d)) / half) * (1.12 / wide) }, false);
     return true;
   })()`);
+}
+// Home, from 27° up as before: Home frames about the model's middle at a distance that does not
+// depend on the angle, so only the angle is put back.
+async function home() {
+  await press('#btn-home');
+  await idle();
+  await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    S.view.look({ pitch: (27 * Math.PI) / 180 }, false);
+    return true;
+  })()`);
+  await idle();
 }
 async function fit() {
   await press('#btn-fit');
@@ -256,8 +269,7 @@ async function tag() {
   await capture('hole');
   await press('#dims .dim', 'Through');
 
-  await press('#btn-home');
-  await idle();
+  await home();
   await key('Escape');
   await idle(200);
   await press('.issue');
@@ -325,8 +337,7 @@ async function loft() {
   await drag(c.x - 45, c.y - 30, c.x + 45, c.y + 30);
   await clickAt(c.x - 80, c.y);
   await clickAt(c.x, c.y, 8);
-  await press('#btn-home');
-  await idle();
+  await home();
   await press('#btn-loft');
   await capture('loft');
 }
@@ -337,8 +348,7 @@ async function measure() {
   await press('#btn-hide-intro');
   await press('.part', 'Cylinder');
   await press('.part', 'Box');
-  await press('#btn-home');
-  await idle();
+  await home();
   await zoom(FIT_ROOM);
   await key('Escape');
   await press('#btn-ruler');
