@@ -709,11 +709,11 @@ function arrow(x0, y0, x1, y1, color) {
   let head = null;
   if (m && b) {
     const ang = Math.atan2(m[1] - b[1], m[0] - b[0]);
-    const a = [m[0] + Math.cos(ang) * 4.5, m[1] + Math.sin(ang) * 4.5];
+    const a = [m[0] + Math.cos(ang) * 3.5, m[1] + Math.sin(ang) * 3.5];
     head = [
-      [a[0] + Math.cos(ang) * 4, a[1] + Math.sin(ang) * 4],
-      [a[0] - Math.cos(ang - 0.45) * 13, a[1] - Math.sin(ang - 0.45) * 13],
-      [a[0] - Math.cos(ang + 0.45) * 13, a[1] - Math.sin(ang + 0.45) * 13]
+      [a[0] + Math.cos(ang) * 3.5, a[1] + Math.sin(ang) * 3.5],
+      [a[0] - Math.cos(ang - 0.45) * 11, a[1] - Math.sin(ang - 0.45) * 11],
+      [a[0] - Math.cos(ang + 0.45) * 11, a[1] - Math.sin(ang + 0.45) * 11]
     ];
   }
   const traceHead = (pts) => {
@@ -722,18 +722,19 @@ function arrow(x0, y0, x1, y1, color) {
     octx.lineTo(pts[2][0], pts[2][1]);
     octx.closePath();
   };
-  const halo = 1.5;
+  const halo = 1;
+  const shaft = 2;
   octx.lineCap = 'round';
   octx.lineJoin = 'round';
   path([[x0, y0], [x1, y1]]);
-  // The head's outline is inset by the halo width, so its 6px stroke shows the same 1.5px rim as the shaft.
-  if (head) traceHead(insetTriangle(head, halo));
+  // Inset the head by half the shaft width, so its halo stroke leaves the same rim as the shaft's.
+  if (head) traceHead(insetTriangle(head, shaft / 2));
   octx.strokeStyle = 'rgba(4, 10, 24, 0.55)';
-  octx.lineWidth = 3 + 2 * halo;
+  octx.lineWidth = shaft + 2 * halo;
   octx.stroke();
   path([[x0, y0], [x1, y1]]);
   octx.strokeStyle = color;
-  octx.lineWidth = 3;
+  octx.lineWidth = shaft;
   octx.stroke();
   if (!head) return;
   octx.beginPath();
