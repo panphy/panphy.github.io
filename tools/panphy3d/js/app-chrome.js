@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261213y';
+import './app-inspector.js?v=20261213z';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213y';
-import * as O from './objects.js?v=20261213y';
-import { shapeArt } from './icons.js?v=20261213y';
-import { problemSummary } from './beds.js?v=20261213y';
+import * as G from './geom.js?v=20261213z';
+import * as O from './objects.js?v=20261213z';
+import { shapeArt } from './icons.js?v=20261213z';
+import { problemSummary } from './beds.js?v=20261213z';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261213y';
-import { objectsBox, refresh } from './app-document.js?v=20261213y';
-import { activeSketch } from './app-knobs.js?v=20261213y';
-import { endLive } from './app-live.js?v=20261213y';
-import { addSolid, matchOf } from './app-commands.js?v=20261213y';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213y';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213y';
-import { cursor } from './app-gestures.js?v=20261213y';
-import { printIssues } from './app-import.js?v=20261213y';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261213y';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213y';
-import { isBlank } from './app-files.js?v=20261213y';
+} from './app-state.js?v=20261213z';
+import { objectsBox, refresh } from './app-document.js?v=20261213z';
+import { activeSketch } from './app-knobs.js?v=20261213z';
+import { endLive } from './app-live.js?v=20261213z';
+import { addSolid, matchOf } from './app-commands.js?v=20261213z';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213z';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213z';
+import { cursor } from './app-gestures.js?v=20261213z';
+import { printIssues } from './app-import.js?v=20261213z';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261213z';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213z';
+import { isBlank } from './app-files.js?v=20261213z';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -72,6 +72,9 @@ function toolHint() {
     case 'ruler':
       if (state.ruler && !state.ruler.b) return state.ruler.size && state.ruler.size.center ? 'Tap it again to keep its size' : 'Tap the second point';
       return 'Tap two points to measure';
+    case 'angle':
+      if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
+      return 'Tap a point, the corner, then a third point';
     default:
   }
   if (state.cut && state.cut.axis === 'line') return cutPrompt();
@@ -157,9 +160,10 @@ export function updateChrome() {
   $('btn-drop').disabled = !ids.length;
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
-  $('btn-ruler').disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
+  for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
   $('btn-board-use').disabled = !boardDrawings().length;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
+  $('btn-angle').setAttribute('aria-pressed', String(state.tool === 'angle'));
   $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
     // Revolve draws freehand itself, so that tool rests while its board is up. While the board

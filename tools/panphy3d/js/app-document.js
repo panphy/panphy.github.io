@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261213y';
-import * as O from './objects.js?v=20261213y';
-import * as G from './geom.js?v=20261213y';
+import './app-kernel.js?v=20261213z';
+import * as O from './objects.js?v=20261213z';
+import * as G from './geom.js?v=20261213z';
 import {
-  HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
+  HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261213y';
-import { updateHandles } from './app-knobs.js?v=20261213y';
-import { renderDims } from './app-values.js?v=20261213y';
-import { endLive } from './app-live.js?v=20261213y';
-import { checkMate } from './app-commands.js?v=20261213y';
-import { checkFlatFaces } from './app-hollow.js?v=20261213y';
-import { unsupported } from './app-import.js?v=20261213y';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213y';
-import { faceUpright, showUprightBoard } from './app-draw.js?v=20261213y';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261213y';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213y';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261213y';
-import { updateChrome } from './app-chrome.js?v=20261213y';
-import { scheduleSave } from './app-files.js?v=20261213y';
+} from './app-state.js?v=20261213z';
+import { updateHandles } from './app-knobs.js?v=20261213z';
+import { renderDims } from './app-values.js?v=20261213z';
+import { endLive } from './app-live.js?v=20261213z';
+import { checkMate } from './app-commands.js?v=20261213z';
+import { checkFlatFaces } from './app-hollow.js?v=20261213z';
+import { unsupported } from './app-import.js?v=20261213z';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213z';
+import { faceUpright, showUprightBoard } from './app-draw.js?v=20261213z';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261213z';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213z';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261213z';
+import { updateChrome } from './app-chrome.js?v=20261213z';
+import { scheduleSave } from './app-files.js?v=20261213z';
 
 // ---------- Document and history ----------
 
@@ -118,8 +118,8 @@ let shownBed = null;
 export function refresh() {
   fixSelection();
   checkMate();
-  // With nothing left to measure the Ruler is put away; the measurements made stay.
-  if (state.tool === 'ruler' && !O.shownBodies(state.doc).length) setTool('select', false);
+  // With nothing left to measure the Measurement or Angle tool is put away; the measurements made stay.
+  if (MEASURE_TOOLS.includes(state.tool) && !O.shownBodies(state.doc).length) setTool('select', false);
   // Selecting anything else lets a measurement go.
   if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
   showRuler();

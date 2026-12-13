@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213y';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213y';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213z';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213z';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -85,9 +85,10 @@ export function createView(canvas) {
     material.onBeforeCompile = pullToEye;
     return material;
   }
-  // Each kind of measurement has its own color: a length, an angle's arc, a size (see app.css).
+  // Each kind of measurement has its own color: a length, an angle (its sides and arc), a size (see
+  // app.css), and a length aligned with an edge or a bed axis, in the green of edges lined up.
   // Each is drawn twice: solid where it is in sight, and faint and dashed where the model hides it.
-  const RULER_COLORS = { length: 'ruler', angle: 'ruler-angle', size: 'ruler-size' };
+  const RULER_COLORS = { length: 'ruler', angle: 'ruler-angle', size: 'ruler-size', aligned: 'ruler-angle' };
   const rulerSet = () => ({
     line: rulerMaterial({ linewidth: 2.6 }),
     halo: rulerMaterial({ linewidth: 4.2 }),
@@ -98,7 +99,7 @@ export function createView(canvas) {
     hiddenSelected: rulerMaterial({ linewidth: 3, hidden: true, opacity: 0.85 }),
     hiddenSelectedHalo: rulerMaterial({ linewidth: 5, hidden: true, opacity: 0.5 })
   });
-  const rulerSets = { length: rulerSet(), angle: rulerSet(), size: rulerSet() };
+  const rulerSets = { length: rulerSet(), angle: rulerSet(), size: rulerSet(), aligned: rulerSet() };
   const mat = {
     edge: lineMaterial({ linewidth: 1.3 }),
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
@@ -1324,8 +1325,8 @@ export function createView(canvas) {
 
   // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
   // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], or
-  // [{ segments: [x, y, z, ...], selected }] for an angle's arc, two ends to a segment; kind:
-  // length (the default), angle or size, which picks the color; the
+  // [{ segments: [x, y, z, ...], selected }] for an angle's sides or arc, two ends to a segment;
+  // kind: length (the default), angle, size or aligned, which picks the color; the
   // selected one thicker. They are drawn once the model and the bed are: they are transparent.
   const rulerRoot = new THREE.Group();
   scene.add(rulerRoot);

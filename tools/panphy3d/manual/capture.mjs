@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|dome|gears|objects|mate|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|angle|dome|gears|objects|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -348,7 +348,8 @@ async function loft() {
   await capture('loft');
 }
 
-// The reference: the Measurement tool from the center of a post's top to a corner of a box beside it.
+// The reference: the Measurement tool from the center of a post's top to a corner of a box beside it,
+// and from that corner down the box's edge, green as it runs along the edge.
 async function measure() {
   await open();
   await press('#btn-hide-intro');
@@ -360,7 +361,24 @@ async function measure() {
   await press('#btn-ruler');
   await clickAt(565, 469);
   await clickAt(715, 472);
+  await clickAt(565, 469);
+  await clickAt(567, 611);
   await capture('measure');
+}
+
+// The reference: the Angle tool at a base corner of a pyramid, between its base and a sloping edge.
+async function angle() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Pyramid');
+  await home();
+  await zoom(FIT_ROOM);
+  await key('Escape');
+  await press('#btn-angle');
+  await clickAt(729, 655);
+  await clickAt(561, 676);
+  await clickAt(626, 405);
+  await capture('angle');
 }
 
 // The reference: the top of a post 40 mm across, domed 8 mm.
@@ -600,6 +618,7 @@ try {
   if (!only || only === 'pot') await pot();
   if (!only || only === 'loft') await loft();
   if (!only || only === 'measure') await measure();
+  if (!only || only === 'angle') await angle();
   if (!only || only === 'dome') await dome();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
