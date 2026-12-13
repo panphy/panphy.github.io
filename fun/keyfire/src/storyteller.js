@@ -159,7 +159,7 @@ export function createStoryteller(beat) {
     box(head, look.hair, side * 0.109, 0.099, 0.209, 0.092, 0.026, 0.029).rotation.z = side * 0.09;
   }
 
-  // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a round hand.
+  // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a low-poly round hand.
   const forearms = arms.map(arm => {
     lump(arm, beat.coat, 0, -0.02, 0, 0.12, 0.13, 0.12, 2);
     drum(arm, beat.coat, 0, -0.13, 0, 0.108, 0.09, 0.24);
@@ -168,7 +168,7 @@ export function createStoryteller(beat) {
     elbow.rotation.x = -0.36;
     drum(elbow, beat.coat, 0, -0.10, 0, 0.09, 0.084, 0.22);
     drum(elbow, role === 'miller' ? look.skin : coatDark, 0, -0.205, 0, 0.1, 0.094, 0.06);
-    lump(elbow, hand, 0, -0.3, 0.03, 0.085, 0.085, 0.085, 2);
+    lump(elbow, hand, 0, -0.3, 0.03, 0.085, 0.085, 0.085);
     return elbow;
   });
   const left = forearms[0];
