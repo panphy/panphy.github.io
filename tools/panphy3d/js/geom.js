@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261213f';
+import * as U from './units.js?v=20261213g';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1127,6 +1127,51 @@ export function isRodEnd(mesh, face) {
     if (p[i] * n[0] + p[i + 1] * n[1] + p[i + 2] * n[2] > limit) return false;
   }
   return true;
+}
+
+// A plain round post on its own, such as a circle pulled straight up, which keeps no sizes of its
+// own: two flat ends facing apart and one side, every point of which is as far from the line
+// through the ends' middles. { base, dir, dia, h }: the middle of one end, the way to the other,
+// and its sizes; or null. The middle is the circle through three points far apart on the side.
+export function plainCylinder(mesh) {
+  const faces = mesh.faceGroups.length / 2;
+  if (faces !== 3) return null;
+  const ends = [0, 1, 2].filter((f) => mesh.facePlanar[f]);
+  if (ends.length !== 2) return null;
+  const side = [0, 1, 2].find((f) => !ends.includes(f));
+  const corners = (f) => {
+    const [start, count] = [mesh.faceGroups[f * 2], mesh.faceGroups[f * 2 + 1]];
+    return [...new Set(mesh.indices.slice(start, start + count))].map((i) => at(mesh.positions, i));
+  };
+  const first = (f) => mesh.indices[mesh.faceGroups[f * 2]];
+  const n = at(mesh.normals, first(ends[0]));
+  if (dot(n, at(mesh.normals, first(ends[1]))) > -0.99999) return null;
+  const dir = unit(mul(n, -1));
+  const [bottom, top] = ends.map((f) => dot(at(mesh.positions, first(f)), dir));
+  const h = top - bottom;
+  // Two directions across the axis, and the side's points in them.
+  const e1 = unit(Math.abs(dir[0]) < 0.9 ? cross(dir, [1, 0, 0]) : cross(dir, [0, 1, 0]));
+  const e2 = cross(dir, e1);
+  const ring = corners(side).map((p) => [dot(p, e1), dot(p, e2), dot(p, dir)]);
+  if (!(h > 1e-6) || ring.length < 6) return null;
+  const far = (from, list) => list.reduce((best, p) => (Math.hypot(p[0] - from[0], p[1] - from[1]) > Math.hypot(best[0] - from[0], best[1] - from[1]) ? p : best));
+  const a = ring[0];
+  const b = far(a, ring);
+  const off = (p) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+  const c = ring.reduce((best, p) => (off(p) > off(best) ? p : best));
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (!(Math.abs(d) > 1e-9)) return null;
+  const sq = (p) => p[0] * p[0] + p[1] * p[1];
+  const cx = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+  const cy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+  const r = Math.hypot(a[0] - cx, a[1] - cy);
+  const tol = 1e-3 + r * 1e-4;
+  const onSide = (p) => Math.abs(Math.hypot(p[0] - cx, p[1] - cy) - r) < tol && p[2] > bottom - tol && p[2] < top + tol;
+  if (!ring.every(onSide)) return null;
+  // The ends are discs of that circle.
+  if (!ends.every((f) => corners(f).every((p) => Math.hypot(dot(p, e1) - cx, dot(p, e2) - cy) < r + tol))) return null;
+  const round = (value) => Math.round(value * 1e4) / 1e4;
+  return { base: add(add(mul(e1, cx), mul(e2, cy)), mul(dir, bottom)), dir, dia: round(2 * r), h: round(h) };
 }
 
 function pointSegment(p, a, b) {

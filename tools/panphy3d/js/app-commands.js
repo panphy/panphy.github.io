@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261213f';
+import './app-live.js?v=20261213g';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213f';
-import * as G from './geom.js?v=20261213f';
-import * as O from './objects.js?v=20261213f';
-import * as U from './units.js?v=20261213f';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261213f';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213g';
+import * as G from './geom.js?v=20261213g';
+import * as O from './objects.js?v=20261213g';
+import * as U from './units.js?v=20261213g';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213g';
 import {
-  $, BOOL_OPS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
+  $, BOOL_OPS, COUNTS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
-  nextColor, nextName, selectedIds, selectedSketches, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
+  nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261213f';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213f';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213f';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213f';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213f';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213f';
-import { endLive } from './app-live.js?v=20261213f';
-import { combined } from './app-hollow.js?v=20261213f';
-import { addFaceText } from './app-import.js?v=20261213f';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213f';
-import { hover, hoverPos } from './app-gestures.js?v=20261213f';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261213f';
+} from './app-state.js?v=20261213g';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213g';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213g';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213g';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213g';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213g';
+import { endLive } from './app-live.js?v=20261213g';
+import { combined } from './app-hollow.js?v=20261213g';
+import { addFaceText } from './app-import.js?v=20261213g';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213g';
+import { hover, hoverPos } from './app-gestures.js?v=20261213g';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213g';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261213f';
+} from './app-panels.js?v=20261213g';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261213f';
+} from './app-inspector.js?v=20261213g';
 
 // ---------- Commands ----------
 
@@ -498,6 +498,50 @@ export function setPrim(id, name, value, edge = null, after = (doc) => doc) {
       m = down.multiply(new THREE.Matrix4().fromArray(m)).toArray();
     }
     setDoc(after(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m } }), id, meshOf(b), mesh)));
+  });
+}
+
+// A cylinder, or a circle pulled straight up into one, as it stands: its diameter, height and
+// placement (prim.m), or null for any other object.
+export function cylinderOf(b) {
+  if (!b || b.mesh) return null;
+  if (b.prim) return shapeOf(b.prim) === 'cylinder' ? { dia: b.prim.p.dia, h: b.prim.p.h, m: b.prim.m } : null;
+  const post = G.plainCylinder(meshOf(b));
+  if (!post) return null;
+  // Standing on its lower end, so a longer rod grows up from there.
+  let { base, dir } = post;
+  if (dir[2] < -1e-9) [base, dir] = [G.vec.add(base, G.vec.mul(dir, post.h)), G.vec.mul(dir, -1)];
+  const across = G.vec.unit(Math.abs(dir[0]) < 0.9 ? G.vec.cross(dir, [1, 0, 0]) : G.vec.cross(dir, [0, 1, 0]));
+  const m = new THREE.Matrix4().makeBasis(V(across), V(G.vec.cross(dir, across)), V(dir)).setPosition(V(base));
+  return { dia: post.dia, h: post.h, m: m.toArray() };
+}
+
+// A cylinder made a threaded rod of its diameter and height (the Threaded rod tile's thread, whose
+// tips reach the cylinder's side, so it fits a threaded hole drawn as a circle of that size), or
+// a threaded rod made a plain cylinder again.
+export function setThreaded(id, on) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    if (!b) return undefined;
+    let prim;
+    if (on) {
+      const post = cylinderOf(b);
+      if (!post) return undefined;
+      const { wire, pitch } = PRESETS.rod[1];
+      const turns = post.h / pitch;
+      if (!(post.dia > wire)) return toast(`A threaded rod must be wider than ${U.length(wire)}.`);
+      if (turns < COUNTS.turns[0] || turns > COUNTS.turns[1]) return toast(`A threaded rod can be ${U.length(COUNTS.turns[0] * pitch)} to ${U.length(COUNTS.turns[1] * pitch)} long.`);
+      prim = { kind: 'coil', p: { dia: post.dia, wire, pitch, turns, shape: 'triangle', solid: true }, m: post.m };
+    } else {
+      if (!b.prim || b.prim.kind !== 'coil' || !threaded(b.prim.p)) return undefined;
+      const { dia, pitch, turns } = b.prim.p;
+      prim = { kind: 'cylinder', p: { dia, h: pitch * turns }, m: b.prim.m };
+    }
+    setFailText(on ? 'The cylinder could not be threaded.' : 'The rod could not be made a cylinder.');
+    const mesh = await op('prim', { kind: prim.kind, p: prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(prim.m)) });
+    setDoc(reseated(withBody(state.doc, id, { key: mesh.key, prim }), id, meshOf(b), mesh));
+    return undefined;
   });
 }
 
