@@ -317,7 +317,8 @@ Entry point: `tools/panphy3d.html`.
 - The drawing tools draw on the bed or a flat face in the view as it is; Bed, Front or Side
   (`drawOn`, none until one is tapped) turns the view square to the bed, or puts up an upright board
   through the middle of the model with its foot along the bottom of the view (`showUpright`,
-  `view.faceRect`); Round edges rounds
+  `view.faceRect`); a shape drawn there turns the view back and fits every object and drawing
+  (`objectsBox`, also behind Fit, Home and a reopened model); Round edges rounds
   or chamfers every edge of the selection except the seams of round faces, leaving out those that
   cannot take the size (the kernel's `fillet` with `most`, which halves a failing group of edges
   and tries each half again). A drawing starts only

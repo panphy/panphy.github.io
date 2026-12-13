@@ -1,24 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261213k';
-import * as O from './objects.js?v=20261213k';
+import './app-kernel.js?v=20261213l';
+import * as O from './objects.js?v=20261213l';
+import * as G from './geom.js?v=20261213l';
 import {
   HISTORY_LIMIT, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261213k';
-import { updateHandles } from './app-knobs.js?v=20261213k';
-import { renderDims } from './app-values.js?v=20261213k';
-import { endLive } from './app-live.js?v=20261213k';
-import { checkMate } from './app-commands.js?v=20261213k';
-import { checkFlatFaces } from './app-hollow.js?v=20261213k';
-import { unsupported } from './app-import.js?v=20261213k';
-import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213k';
-import { showUprightBoard } from './app-draw.js?v=20261213k';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261213k';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213k';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261213k';
-import { updateChrome } from './app-chrome.js?v=20261213k';
-import { scheduleSave } from './app-files.js?v=20261213k';
+} from './app-state.js?v=20261213l';
+import { updateHandles } from './app-knobs.js?v=20261213l';
+import { renderDims } from './app-values.js?v=20261213l';
+import { endLive } from './app-live.js?v=20261213l';
+import { checkMate } from './app-commands.js?v=20261213l';
+import { checkFlatFaces } from './app-hollow.js?v=20261213l';
+import { unsupported } from './app-import.js?v=20261213l';
+import { setTool, showBoard, syncBoards } from './app-tools.js?v=20261213l';
+import { showUprightBoard } from './app-draw.js?v=20261213l';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261213l';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261213l';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261213l';
+import { updateChrome } from './app-chrome.js?v=20261213l';
+import { scheduleSave } from './app-files.js?v=20261213l';
 
 // ---------- Document and history ----------
 
@@ -163,6 +164,16 @@ export function shownSketches() {
   // showBodies).
   if (state.sweepBoard) return state.doc.sketches.filter(onBoard);
   return hidden.size ? state.doc.sketches.filter((k) => !hidden.has(k.host)) : state.doc.sketches;
+}
+
+// The box around every object and drawing that is shown, or null where there is none.
+export function objectsBox() {
+  const drawings = shownSketches().map((k) => {
+    const rim = G.rimOf(k);
+    const pts = (rim.length ? rim : [[k.profile.cx || 0, k.profile.cy || 0]]).map(([u, v]) => G.fromPlane(k.plane, u, v));
+    return G.unionBox(pts.map((p) => [...p, ...p]));
+  });
+  return G.unionBox([modelBox(), ...drawings].filter(Boolean));
 }
 
 // The solids and the drawings, as the view is to show them. A face, rounding or drawing preview
