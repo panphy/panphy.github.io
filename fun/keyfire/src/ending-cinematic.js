@@ -9,13 +9,14 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=49';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=49';
-import { createWatermill, createWindmill } from './stage-kits.js?v=49';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=49';
-import { STORY_BEATS } from './story.js?v=49';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=49';
-import { buildCannon } from './plasma-cannon.js?v=49';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=50';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=50';
+import { createWatermill, createWindmill } from './stage-kits.js?v=50';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=50';
+import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=50';
+import { STORY_BEATS } from './story.js?v=50';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=50';
+import { buildCannon } from './plasma-cannon.js?v=50';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -445,6 +446,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   let sunDisc;
   let sunGlow;
   let clouds = [];
+  const dawnExtras = [];
   let title;
   let titleGlow;
   let titleAspect = 3.4;
@@ -454,6 +456,8 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     world.lite = lite;
     buildSky(lite);
     buildArena();
+    const arenaSky = endingSkyline('sky', 9);
+    arena.add(arenaSky.group);
     buildCannonRig();
     lands = [buildMeadow(lite), buildRiverWood(lite), buildMine(), buildFrozenLake(lite), buildSkyIsland()];
     buildWave(lite);
@@ -612,23 +616,46 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   }
 
   // What every land has: ground, far hills, its storyteller and a few caged myths in the air.
-  function startLand(index, palette, { hills = true, ground = true } = {}) {
+  // A stage's scene from stage-dressing.js, standing at (x, z) and facing the camera.
+  function addScene(parent, extras, deck, name, x, z, heightAt = () => 0, { yaw = null, scale = 1, seed = 1 } = {}) {
+    const scene = endingScene(deck, name, seed + Math.round(x * 13 + z * 7));
+    scene.group.position.set(x, heightAt(x, z), z);
+    scene.group.rotation.y += yaw ?? Math.atan2(-x, 10 - z);
+    scene.group.scale.setScalar(scale);
+    parent.add(scene.group);
+    extras.push(scene.update);
+    return scene.group;
+  }
+
+  function startLand(index, palette, { hills = true, ground = true, kit = null } = {}) {
     const group = newSet();
+    const extras = [];
     if (ground) group.add(facetedGround({ size: 150, cells: 26, heightAt: rolling(9), tint: paletteTint(palette) }));
-    if (hills) addHills(group, tempColor.setHSL(palette.groundGrass.h, palette.groundGrass.s * 0.8, palette.groundGrass.l * 0.7).getHex());
+    if (kit) {
+      const skyline = endingSkyline(kit, index + 3);
+      group.add(skyline.group);
+      extras.push(skyline.update);
+    } else if (hills) addHills(group, tempColor.setHSL(palette.groundGrass.h, palette.groundGrass.s * 0.8, palette.groundGrass.l * 0.7).getHex());
     const npc = addStoryteller(group, index);
     npc.rotation.y = LAND_CAMERAS[index].from[0] < 0 ? -0.25 : 0.25;
     const moteMaterial = new THREE.MeshBasicMaterial({ color: 0x9a5cff, wireframe: true, transparent: true, opacity: 0.75, depthWrite: false });
     const moteGeometry = new THREE.IcosahedronGeometry(0.5, 0);
     const motes = [[-4.5, 1.6, -2], [-2.4, 2.7, -4.5], [2.7, 2.3, -3.2], [4.6, 1.4, -0.8], [-1.2, 3.4, -7], [1.5, 3.1, -6], [6.5, 2.5, -5]]
       .map(([x, y, z]) => add(group, moteGeometry, moteMaterial, x, y, z));
-    return { group, look: lookFromPalette(palette), npc, motes, held: Boolean(STORY_BEATS[index].held), animate: () => {} };
+    return { group, extras, look: lookFromPalette(palette), npc, motes, held: Boolean(STORY_BEATS[index].held), animate: () => {} };
   }
 
   // Spring meadow. A boulder and an apple hang in the air until the myth breaks, then land together.
   function buildMeadow(lite) {
     const palette = SEASON_PALETTES[0];
-    const land = startLand(0, palette);
+    const land = startLand(0, palette, { kit: 'meadow' });
+    const lift = rolling(9);
+    addScene(land.group, land.extras, 'meadow', 'sheep', 8.5, -16, lift);
+    addScene(land.group, land.extras, 'meadow', 'sunflowers', 17, -5, lift);
+    addScene(land.group, land.extras, 'meadow', 'wheat', -7, -23, lift);
+    addScene(land.group, land.extras, 'meadow', 'laundry', 13, -26, lift);
+    addScene(land.group, land.extras, 'meadow', 'well', -16, -3, lift);
+    land.group.add(endingTufts([0x5f9a3a, 0x77b04a, 0x4f8a34], lite ? 40 : 110, 11, (r) => [(r() - 0.5) * 26, 1.5 - r() * 17]));
     addTrees(land.group, palette, [[-6, -5, 1.5, 'round'], [-9.5, -1, 1.3, 'round'], [6.5, -6.5, 1.6, 'round'], [10.5, -2.5, 1.2, 'round'],
       [-10, -15, 1.7, 'round'], [3.5, -12.5, 1.5, 'round'], [-14, -9, 1.8, 'round'], [15, -10, 1.6, 'round'], [0, -18, 1.9, 'round']]);
     const windmill = createWindmill({
@@ -686,7 +713,14 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   // River wood by moonlight. The mill wheel stands still until the myth breaks, then the river turns it.
   function buildRiverWood(lite) {
     const palette = SEASON_PALETTES[1];
-    const land = startLand(1, palette);
+    const land = startLand(1, palette, { kit: 'forest' });
+    const lift = rolling(9);
+    addScene(land.group, land.extras, 'forest', 'camp', -6, -16, lift);
+    addScene(land.group, land.extras, 'forest', 'deer', 16, -17, lift);
+    addScene(land.group, land.extras, 'forest', 'gnomeStump', -3, -5, lift);
+    addScene(land.group, land.extras, 'forest', 'stoneCircle', 2.5, -20, lift);
+    addScene(land.group, land.extras, 'forest', 'mushroomRing', 13, -6, lift);
+    land.group.add(endingTufts([0x2f6a4a, 0x3c7a50, 0x24583e], lite ? 30 : 90, 12, (r) => [-12 + r() * 16, 1.5 - r() * 15]));
     addTrees(land.group, palette, [[-6.5, -4, 1.5, 'pine'], [-9, -8, 1.8, 'round'], [-4, -9.5, 1.6, 'pine'], [-12, -1, 1.4, 'pine'],
       [-1, -14, 1.9, 'round'], [13.5, -11, 1.7, 'pine'], [14, -4, 1.5, 'round'], [-15, -12, 2.0, 'pine'], [8.5, -16, 1.8, 'pine']]);
     const river = add(land.group, new THREE.PlaneGeometry(6, 90), glowing(0x2f66c8, 0.55, { roughness: 0.3 }), 7.8, 0.04, -14);
@@ -742,6 +776,8 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   function buildMine() {
     const palette = MINE_PALETTE;
     const land = startLand(2, palette, { hills: false, ground: false });
+    addScene(land.group, land.extras, 'mine', 'mushroomCave', -6, 0.8);
+    addScene(land.group, land.extras, 'mine', 'hopper', 6.6, -3.6);
     // Brighter than the game's mine, so the glimpse reads at once.
     land.look.hemi = 1.05;
     land.look.sunIntensity = 1.5;
@@ -845,7 +881,13 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   // The frozen lake. The floes lie sunk under the myth and bob up to float when it breaks.
   function buildFrozenLake(lite) {
     const palette = SEASON_PALETTES[3];
-    const land = startLand(3, palette);
+    const land = startLand(3, palette, { kit: 'winter' });
+    const lift = rolling(9);
+    addScene(land.group, land.extras, 'winter', 'penguins', 8.5, -9);
+    addScene(land.group, land.extras, 'winter', 'seals', 2, -13);
+    addScene(land.group, land.extras, 'winter', 'snowFort', -7, -18, lift);
+    addScene(land.group, land.extras, 'winter', 'skating', 12, -18);
+    addScene(land.group, land.extras, 'winter', 'sledge', -13, -6, lift);
     addTrees(land.group, palette, [[-6, -4.5, 1.5, 'pine'], [-9, -9, 1.8, 'pine'], [-12.5, -2, 1.4, 'pine'], [-3, -13, 1.9, 'pine'],
       [12, -13, 1.7, 'pine'], [14.5, -5, 1.5, 'pine'], [-16, -13, 2.0, 'pine']]);
     const ice = add(land.group, new THREE.CircleGeometry(13, 11), flat(0xa9cbea, { emissive: 0x6f9fd0, emissiveIntensity: 0.25, roughness: 0.35 }), 5.5, 0.05, -9.5);
@@ -922,7 +964,18 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
   // Astra's island in the night sky, with her telescope. The stars come out as the myth breaks.
   function buildSkyIsland() {
     const palette = FINAL_STAGE_PALETTE;
-    const land = startLand(4, palette, { hills: false, ground: false });
+    const land = startLand(4, palette, { hills: false, ground: false, kit: 'sky' });
+    // Neighbouring islands, each with something on it.
+    [[-10, -2.5, -21, 'colonnade', 0.9], [11, -0.5, -25, 'observatory', 1.0], [-3, 4, -46, 'orrery', 1.3]].forEach(([x, y, z, name, size]) => {
+      const islet = new THREE.Group();
+      islet.position.set(x, y, z);
+      islet.scale.setScalar(size);
+      add(islet, new THREE.CylinderGeometry(5, 0.8, 6, 8), flat(0x332a5a), 0, -3.05, 0);
+      add(islet, new THREE.CylinderGeometry(5.1, 5, 0.3, 8), flat(0x5a4a86), 0, -0.1, 0);
+      addScene(islet, land.extras, 'sky', name, 0, 0, () => 0, { yaw: Math.atan2(-x, 10 - z) });
+      land.group.add(islet);
+    });
+    addScene(land.group, land.extras, 'sky', 'starGarden', 4.6, 1.6, () => 0, { scale: 0.7 });
     add(land.group, new THREE.CylinderGeometry(7.5, 1.4, 8, 8), flat(0x332a5a), 0, -4.05, 0);
     const top = facetedGround({
       size: 16, cells: 7,
@@ -1009,7 +1062,22 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     dawnSet = newSet();
     const palette = SEASON_PALETTES[0];
     dawnSet.add(facetedGround({ size: 220, cells: 34, heightAt: hillHeight, tint: paletteTint(palette) }));
-    addHills(dawnSet, 0x4f6a3a, { radius: 92, count: 20, height: 24, base: -8 });
+    const dawnSky = endingSkyline('meadow', 21);
+    dawnSet.add(dawnSky.group);
+    dawnExtras.push(dawnSky.update);
+    addScene(dawnSet, dawnExtras, 'meadow', 'sheep', -12, -21, hillHeight);
+    addScene(dawnSet, dawnExtras, 'meadow', 'wheat', 13, -22, hillHeight);
+    addScene(dawnSet, dawnExtras, 'meadow', 'market', -2, -28, hillHeight);
+    addScene(dawnSet, dawnExtras, 'meadow', 'laundry', 23, -10, hillHeight);
+    addScene(dawnSet, dawnExtras, 'meadow', 'sunflowers', -23, -9, hillHeight);
+    addScene(dawnSet, dawnExtras, 'meadow', 'duckPond', 6, -12, hillHeight);
+    const tufts = endingTufts([0x5f9a3a, 0x77b04a, 0x4f8a34], lite ? 50 : 160, 31, (r) => [(r() - 0.5) * 30, 7 - r() * 22]);
+    tufts.traverse((part) => {
+      if (!part.isMesh) return;
+      const p = part.geometry.attributes.position;
+      for (let i = 0; i < p.count; i += 1) p.setY(i, p.getY(i) + hillHeight(p.getX(i), p.getZ(i)));
+    });
+    dawnSet.add(tufts);
     addTrees(dawnSet, palette, [[-8, -5, 1.5, 'round'], [9, -6, 1.6, 'round'], [-13, -11, 1.8, 'round'], [14.5, -13, 1.7, 'round'], [-19, -3, 1.6, 'round'],
       [20, -4, 1.5, 'round'], [-5, -17, 1.9, 'round'], [6, -19, 1.8, 'round'], [-26, -16, 2.0, 'round'], [27, -18, 2.0, 'round']], hillHeight);
     gathering = STORY_BEATS.map((beat, index) => {
@@ -1506,6 +1574,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     sparkles.geometry.attributes.position.needsUpdate = true;
     sparkles.material.opacity = 0.9 * (1 - smooth(2.2, T.landLength, u));
     land.animate(u, t);
+    for (const step of land.extras) step(t);
   }
 
   // Sunrise on the hill, then the closing message.
@@ -1534,6 +1603,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     sunDisc.lookAt(camera.position);
     sunGlow.position.copy(sunDisc.position);
     sunGlow.material.opacity = 0.2 + 0.6 * sunRise;
+    for (const step of dawnExtras) step(t);
     clouds.forEach((cloud, index) => { cloud.position.x = cloud.userData.x + (t - T.dawn) * (0.5 + index * 0.12); });
 
     gathering.forEach((npc, index) => {
