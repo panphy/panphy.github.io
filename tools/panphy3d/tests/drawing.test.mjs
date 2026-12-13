@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -468,4 +468,38 @@ test("an object's center is its centroid, not the middle of its box", () => {
   assert.ok(Math.abs((bbox[1] + bbox[4]) / 2 - 20) > 0.5);
   // A mesh that encloses nothing falls back to the middle of its box.
   assert.deepEqual(meshCentroid({ positions, indices: [], bbox }), [(bbox[0] + bbox[3]) / 2, (bbox[1] + bbox[4]) / 2, 4]);
+});
+
+test('a drawing has its straight sides, and curves have none', () => {
+  assert.equal(straightSides(rect(0, 0, 4, 2)).length, 4);
+  assert.equal(straightSides(circle(0, 0, 3)).length, 0);
+  // A bulged side is an arc; a run is a curve.
+  assert.equal(straightSides({ kind: 'poly', pts: [[0, 0], [4, 0], [4, 3], [0, 3]], bulges: [0, 1, 0, 0] }).length, 3);
+  assert.equal(straightSides({ kind: 'free', pts: [[0, 0], [4, 0], [4, 3], [0, 3]], runs: [[1, 3]] }).length, 2);
+  assert.equal(straightSides({ kind: 'free', pts: [[0, 0], [4, 0], [4, 3]] }).length, 0);
+  assert.equal(straightSides({ kind: 'line', pts: [[0, 0], [4, 0], [4, 3]] }).length, 2);
+  assert.equal(straightSides({ kind: 'line', pts: [[0, 0], [4, 0], [4, 3]], closed: true }).length, 3);
+  // An imported shape's lines, but not its curves, and the side that closes it.
+  assert.equal(straightSides({ kind: 'shape', parts: [{ outer: [[0, 0], [4, 0], [5, 1, 5, 2, 4, 3], [0, 3]], holes: [] }] }).length, 3);
+  assert.equal(straightSides(combo('merge', rect(0, 0, 4, 2), circle(2, 0, 1), rect(3, 3, 1, 1))).length, 8);
+});
+
+test('a turn catches where an edge comes to run the same way as another', () => {
+  const z = [0, 0, 1];
+  // An edge along x and one at 30° on the bed: 30° either way of a half turn.
+  const catches = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[5, 5, 0], [5 + Math.cos(Math.PI / 6), 5 + Math.sin(Math.PI / 6), 0]]], z);
+  assert.deepEqual(catches.map((c) => Math.round(c.turn * 1e9) / 1e9).sort((a, b) => a - b), [-150, 30]);
+  close(caughtTurn(catches, 31.5, 2).turn, 30);
+  assert.equal(caughtTurn(catches, 33, 2), null);
+  // Whole turns are kept.
+  close(caughtTurn(catches, 391, 2).turn, 390);
+  close(caughtTurn(catches, -149, 2).turn, -150);
+  // An edge along the axis never catches, and a leaning one only meets one that leans as far.
+  assert.equal(edgeCatches([[[0, 0, 0], [0, 0, 1]]], [[[1, 0, 0], [1, 0, 1]]], z).length, 0);
+  assert.equal(edgeCatches([[[0, 0, 0], [1, 0, 1]]], [[[0, 0, 0], [0, 1, 0]]], z).length, 0);
+  const lean = edgeCatches([[[0, 0, 0], [1, 0, 1]]], [[[0, 0, 0], [0, 1, 1]], [[0, 0, 0], [0, -1, 1]]], z);
+  assert.deepEqual(lean.map((c) => Math.round(c.turn * 1e9) / 1e9).sort((a, b) => a - b), [-90, 90]);
+  // Of edges that catch at one angle, the nearest pair is the one shown.
+  const pair = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[0, 50, 0], [1, 50, 0]], [[0, 2, 0], [1, 2, 0]]], z);
+  assert.equal(caughtTurn(pair, 1, 2, (i, j) => [50, 2][j]).j, 1);
 });

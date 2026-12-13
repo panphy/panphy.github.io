@@ -146,6 +146,10 @@ Entry point: `tools/panphy3d.html`.
   sides (`turnedKnobChange` in `js/geom.js`); every other drawing has its points turned. They turn about `turnCenter`, a
   middle that turning does not move, so there and back leaves a drawing where it was. Several on one surface turn together
   (`turnTarget`), and beside the Revolve axis they are moved clear of the axis and the bed (`clearOfAxis`).
+- **A turn dragged on the model catches on edges.** When a drag starts, `edgeCatches` (`js/geom.js`) lists the turns
+  at which a straight edge of what turns (an object's `straightEdges`, a drawing's `straightSides`) runs the same way as
+  one round about, or as the Revolve axis; `turnGesture` (`js/app-gestures.js`) catches within 2° of one, ahead of the
+  45° steps and not while Shift is held, and draws the pair in green with `view.setParallel`, as Face to face's Spin does.
 - **Drawings combine.** Several drawings can be selected, as objects can (`sel.type` `sketches`),
   and Merge, Subtract and Intersect act on the selection, for drawings as for objects (`boolButton`).
   The drawings must be on the same flat surface (`combineSketches`;

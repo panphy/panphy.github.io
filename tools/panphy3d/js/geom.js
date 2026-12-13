@@ -1516,6 +1516,122 @@ export function meshCentroid(mesh) {
   return c.every((value, i) => value >= box[i] - slack && value <= box[i + 3] + slack) ? c : o;
 }
 
+// ---------- Edges that line up as something turns ----------
+
+// The straight sides of a profile, in its plane: [[a, b], ...]. Curves, arcs, circles and
+// letters have none; a combined drawing has its shapes' own.
+export function straightSides(f) {
+  const sides = [];
+  const add = (a, b) => {
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9) sides.push([a, b]);
+  };
+  if (f.kind === 'rect') {
+    const p = outline2d(f);
+    p.forEach((a, i) => add(a, p[(i + 1) % p.length]));
+  } else if (f.kind === 'combo') {
+    for (const part of f.parts) sides.push(...straightSides(part.profile));
+  } else if (f.kind === 'shape') {
+    for (const part of f.parts) {
+      for (const loop of [part.outer, ...part.holes]) {
+        let from = loop[0];
+        for (const side of loop.slice(1)) {
+          const to = side.slice(-2);
+          if (side.length === 2) add(from, to);
+          from = to;
+        }
+        add(from, loop[0]);
+      }
+    }
+  } else if (['poly', 'free', 'line'].includes(f.kind) && f.pts) {
+    const { pts, runs = [], bulges = [] } = f;
+    const n = pts.length;
+    if (f.kind === 'free' && !f.runs) return sides; // one smooth curve
+    if (f.kind === 'line' && f.closed && runs.length === 1 && runs[0][0] === 0 && runs[0][1] >= n) return sides;
+    const curved = new Set(runs.flatMap(([from, to]) => Array.from({ length: to - from }, (_, k) => from + k)));
+    const closed = f.kind !== 'line' || Boolean(f.closed);
+    for (let i = 0; i < (closed ? n : n - 1); i++) if (!curved.has(i) && !bulges[i]) add(pts[i], pts[(i + 1) % n]);
+  }
+  return sides;
+}
+
+// The straight edges of a display mesh, as [[a, b], ...], kept with the mesh.
+const straightCache = new WeakMap();
+export function straightEdges(mesh) {
+  if (straightCache.has(mesh)) return straightCache.get(mesh);
+  const out = [];
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+    if (isSeam(mesh, e)) continue;
+    const size = edgeMeasure(mesh, e);
+    if (!size || size.kind !== 'line') continue;
+    const start = mesh.edgeGroups[e * 2];
+    out.push([at(mesh.edgeLines, start), at(mesh.edgeLines, start + mesh.edgeGroups[e * 2 + 1] - 1)]);
+  }
+  straightCache.set(mesh, out);
+  return out;
+}
+
+// The turns, in degrees counterclockwise about a unit axis (right-handed), that set a straight
+// edge of what turns (mine, [[a, b], ...]) to run the same way as one of the others (theirs):
+// [{ turn, i, j }], turn over -180° up to 180°, for mine[i] and theirs[j]. An edge along the axis
+// keeps its way however it turns, and one that leans out of the plane square to the axis can only
+// meet an edge that leans as far. Past most pairs, only the longest of theirs are tried.
+export function edgeCatches(mine, theirs, axis, most = 200000) {
+  const a = unit(axis);
+  const ways = (list) => list.map(([p, q]) => {
+    const d = unit(sub(q, p));
+    const along = dot(d, a);
+    return { along, flat: sub(d, mul(a, along)) };
+  });
+  const m = ways(mine);
+  let order = theirs.map((_, j) => j);
+  if (m.length * order.length > most) {
+    const length = ([p, q]) => len(sub(q, p));
+    order = order.sort((j, k) => length(theirs[k]) - length(theirs[j])).slice(0, Math.max(1, Math.floor(most / Math.max(1, m.length))));
+  }
+  const t = ways(order.map((j) => theirs[j]));
+  const out = [];
+  m.forEach((e, i) => {
+    if (len(e.flat) < 1e-3) return;
+    t.forEach((f, k) => {
+      if (len(f.flat) < 1e-3) return;
+      for (const sign of [1, -1]) {
+        if (Math.abs(e.along - sign * f.along) > 1e-3) continue;
+        const g = mul(f.flat, sign);
+        const turn = (Math.atan2(dot(cross(e.flat, g), a), dot(e.flat, g)) * 180) / Math.PI;
+        out.push({ turn: turn <= -180 ? turn + 360 : turn, i, j: order[k] });
+      }
+    });
+  });
+  return out;
+}
+
+// The catch nearest a turn of raw degrees, within reach degrees either way: { turn, i, j }, its
+// turn as near raw as can be (whole turns kept). Where several catch equally near, near(i, j,
+// turn) (a distance) picks the closest pair. null for none.
+export function caughtTurn(catches, raw, reach, near = null) {
+  const r = raw - 360 * Math.round(raw / 360);
+  let best = null;
+  let ties = [];
+  for (const c of catches) {
+    let d = c.turn - r;
+    d -= 360 * Math.round(d / 360);
+    if (Math.abs(d) > reach) continue;
+    if (!best || Math.abs(d) < Math.abs(best.d) - 1e-6) {
+      best = { ...c, d };
+      ties = [best];
+    } else if (Math.abs(Math.abs(d) - Math.abs(best.d)) <= 1e-6) ties.push({ ...c, d });
+  }
+  if (!best) return null;
+  if (near && ties.length > 1) {
+    let closest = Infinity;
+    for (const c of ties) {
+      const apart = near(c.i, c.j, raw + c.d);
+      if (apart < closest) [closest, best] = [apart, c];
+    }
+  }
+  return { turn: raw + best.d, i: best.i, j: best.j };
+}
+
 // How far a mesh reaches along a direction.
 export function reachAlong(mesh, n) {
   const p = mesh.positions;
