@@ -2799,11 +2799,16 @@
             };
         }
 
-        function requestOfflineCacheRepair() {
+        async function requestOfflineCacheRepair() {
             const worker = navigator.serviceWorker.controller;
             const now = Date.now();
             if (!worker || now - lastOfflineRepairAttempt < OFFLINE_REPAIR_RETRY_MS) {
-                return Promise.resolve(false);
+                return false;
+            }
+            // A newer worker brings its own copies, and a repair on this one would hold up Update.
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (registration?.installing || registration?.waiting) {
+                return false;
             }
 
             lastOfflineRepairAttempt = now;
