@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261213h';
+import './app-live.js?v=20261213i';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213h';
-import * as G from './geom.js?v=20261213h';
-import * as O from './objects.js?v=20261213h';
-import * as U from './units.js?v=20261213h';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261213h';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213i';
+import * as G from './geom.js?v=20261213i';
+import * as O from './objects.js?v=20261213i';
+import * as U from './units.js?v=20261213i';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213i';
 import {
-  $, BOOL_OPS, COUNTS, INSPECTOR_OVER, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
+  $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261213h';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213h';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213h';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213h';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213h';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213h';
-import { endLive } from './app-live.js?v=20261213h';
-import { combined } from './app-hollow.js?v=20261213h';
-import { addFaceText } from './app-import.js?v=20261213h';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213h';
-import { hover, hoverPos } from './app-gestures.js?v=20261213h';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261213h';
+} from './app-state.js?v=20261213i';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213i';
+import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213i';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213i';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213i';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213i';
+import { endLive } from './app-live.js?v=20261213i';
+import { combined } from './app-hollow.js?v=20261213i';
+import { addFaceText } from './app-import.js?v=20261213i';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213i';
+import { hover, hoverPos } from './app-gestures.js?v=20261213i';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213i';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261213h';
+} from './app-panels.js?v=20261213i';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261213h';
+} from './app-inspector.js?v=20261213i';
 
 // ---------- Commands ----------
 
@@ -96,6 +96,39 @@ export function addSolid(part) {
     const made = { id: newId(), name: nextName(solidName(part)), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+  });
+}
+
+// The part that fits a threaded rod or hole (matchingPart in geom.js), with the clearance a new
+// hole or ISO rod has, and no longer than a rod can be; null for any other object.
+export function matchOf(b) {
+  const part = b && b.prim && !b.mesh ? G.matchingPart(b.prim, b.prim.p.iso ? ISO_CLEAR : PRIM_DEFAULTS.tapped.clear) : null;
+  if (part && part.kind === 'coil') part.p.turns = Math.min(COUNTS.turns[1], part.p.turns);
+  return part;
+}
+
+// A new object of a part standing on the bed beside a box (its right side, or the nearest clear
+// spot from there), named for what it is.
+export async function besideBox(box, { kind, p }) {
+  const [hw, hd] = primHalf(kind, p);
+  const [x, y] = landingSpot(hw, hd, [box[3] + LANDING_GAP + hw, (box[1] + box[4]) / 2], false);
+  const m = translation(x, y, 0);
+  const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
+  return { id: newId(), name: nextName(solidName(shapeOf({ kind, p }))), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
+}
+
+// A threaded hole for the selected threaded rod, or a rod for the selected hole, beside it.
+export function addMatching(id = selectedIds()[0]) {
+  return run(async () => {
+    endLive();
+    const b = body(id);
+    const part = matchOf(b);
+    if (!part) return undefined;
+    setFailText(`The matching ${part.kind === 'tapped' ? 'hole' : 'rod'} could not be made.`);
+    const made = await besideBox(meshOf(b).bbox, part);
+    state.sel = { type: 'bodies', ids: [made.id] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+    return undefined;
   });
 }
 

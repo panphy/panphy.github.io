@@ -354,6 +354,12 @@ async function dome() {
 // Two spur gears and a rack in mesh, with the Parts menu open. A gear has a tooth along +x, so the
 // gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
 // gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
+// Turn lives under More tools.
+async function turnPanel() {
+  await press('#btn-more');
+  await press('#menu-more [data-source="btn-turn"]');
+}
+
 async function gears() {
   await open();
   await press('#btn-hide-intro');
@@ -367,7 +373,7 @@ async function gears() {
   await field('Y', -10);
   await add('Spur gear');
   await field('Teeth', 12);
-  await press('#btn-turn');
+  await turnPanel();
   await field('Angle', 15);
   await press('.turn-axes button', 'Z');
   await idle();
@@ -375,7 +381,7 @@ async function gears() {
   await field('X', 17);
   await field('Y', -10);
   await add('Rack');
-  await press('#btn-turn');
+  await turnPanel();
   await field('Angle', 90);
   await press('.turn-axes button', 'X');
   await idle();

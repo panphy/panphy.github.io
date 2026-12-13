@@ -1,40 +1,40 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261213h';
-import { AXIS_COLORS } from './handles.js?v=20261213h';
-import * as G from './geom.js?v=20261213h';
-import { fontStore } from './files.js?v=20261213h';
-import * as U from './units.js?v=20261213h';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261213h';
-import { icon, alignArt, picArt } from './icons.js?v=20261213h';
+import './app-ruler.js?v=20261213i';
+import { AXIS_COLORS } from './handles.js?v=20261213i';
+import * as G from './geom.js?v=20261213i';
+import { fontStore } from './files.js?v=20261213i';
+import * as U from './units.js?v=20261213i';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261213i';
+import { icon, alignArt, picArt } from './icons.js?v=20261213i';
 import {
   $, AXES, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, centerOf, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
   state, store, toast, turnAbout, view, withBody
-} from './app-state.js?v=20261213h';
-import { op, run, slowNotice } from './app-kernel.js?v=20261213h';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213h';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261213h';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213h';
-import { endLive } from './app-live.js?v=20261213h';
+} from './app-state.js?v=20261213i';
+import { op, run, slowNotice } from './app-kernel.js?v=20261213i';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213i';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261213i';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213i';
+import { endLive } from './app-live.js?v=20261213i';
 import {
-  alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
+  addMatching, alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies,
   transformEach, turnDrawings
-} from './app-commands.js?v=20261213h';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213h';
+} from './app-commands.js?v=20261213i';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213i';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261213h';
-import { setTool } from './app-tools.js?v=20261213h';
-import { planeRaw, planeUV } from './app-draw.js?v=20261213h';
-import { cursor } from './app-gestures.js?v=20261213h';
+} from './app-import.js?v=20261213i';
+import { setTool } from './app-tools.js?v=20261213i';
+import { planeRaw, planeUV } from './app-draw.js?v=20261213i';
+import { cursor } from './app-gestures.js?v=20261213i';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261213h';
-import { updateChrome } from './app-chrome.js?v=20261213h';
-import { scheduleSave } from './app-files.js?v=20261213h';
-import { closeMenus } from './app-wiring.js?v=20261213h';
+} from './app-inspector.js?v=20261213i';
+import { updateChrome } from './app-chrome.js?v=20261213i';
+import { scheduleSave } from './app-files.js?v=20261213i';
+import { closeMenus } from './app-wiring.js?v=20261213i';
 
 // ---------- Inspector ----------
 
@@ -342,6 +342,7 @@ export function drawMoreMenu() {
     'btn-hollow': act(hollowButton),
     'btn-offset': act(offsetButton),
     'btn-cut': act(toggleCut),
+    'btn-match': act(() => addMatching()),
     'btn-group': act(groupButton)
   };
   const folded = foldedTools();
@@ -367,7 +368,7 @@ const MORE_TEXT = {
 
 // The toolbar buttons folded into More, in toolbar order.
 function foldedTools() {
-  return [...document.querySelectorAll('.toolbar [data-fold].is-folded')].map((el) => (el.matches('button') ? el : el.querySelector('button')));
+  return [...document.querySelectorAll('.toolbar [data-fold].is-folded, .toolbar [data-more]')].map((el) => (el.matches('button') ? el : el.querySelector('button')));
 }
 
 // Loft, from the toolbar, for two selected drawings: which is the bottom and which the top, and
@@ -408,14 +409,17 @@ export function drawLoftPanel(root = $('menu-loft')) {
 }
 
 // Folds buttons into More, one at a time in their data-fold order, whenever the toolbar would
-// otherwise wrap; a group left empty is hidden with them.
+// otherwise wrap; a group left empty is hidden with them. Those marked data-more (Turn) are
+// always there, so More always shows.
 export function fitToolbar() {
   const bar = document.querySelector('.toolbar');
   const tops = () => new Set([...bar.querySelectorAll('.tool:not(.menu .tool)')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
   const foldable = [...bar.querySelectorAll('[data-fold]')].sort((a, b) => a.dataset.fold - b.dataset.fold);
+  const kept = [...bar.querySelectorAll('[data-more]')];
+  for (const el of kept) el.classList.add('is-folded');
   const groups = [...bar.querySelectorAll('.tool-group')];
   const tidy = () => {
-    bar.classList.toggle('is-compact', foldable.some((el) => el.classList.contains('is-folded')));
+    bar.classList.toggle('is-compact', kept.length > 0 || foldable.some((el) => el.classList.contains('is-folded')));
     for (const group of groups) group.classList.toggle('is-folded', ![...group.children].some((el) => !el.classList.contains('is-folded')));
   };
   const wasFolded = !$('menu-more').hidden && foldedTools();

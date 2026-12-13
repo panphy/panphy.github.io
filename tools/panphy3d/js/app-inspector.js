@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261213h';
-import { AXIS_COLORS } from './handles.js?v=20261213h';
-import * as G from './geom.js?v=20261213h';
-import { chosenOf } from './sweep-path.js?v=20261213h';
-import * as O from './objects.js?v=20261213h';
-import * as U from './units.js?v=20261213h';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261213h';
-import { icon, picArt } from './icons.js?v=20261213h';
+import './app-panels.js?v=20261213i';
+import { AXIS_COLORS } from './handles.js?v=20261213i';
+import * as G from './geom.js?v=20261213i';
+import { chosenOf } from './sweep-path.js?v=20261213i';
+import * as O from './objects.js?v=20261213i';
+import * as U from './units.js?v=20261213i';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261213i';
+import { icon, picArt } from './icons.js?v=20261213i';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261213h';
-import { run, setFailText } from './app-kernel.js?v=20261213h';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213h';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213h';
+} from './app-state.js?v=20261213i';
+import { run, setFailText } from './app-kernel.js?v=20261213i';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213i';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213i';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261213h';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213h';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213h';
+} from './app-values.js?v=20261213i';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213i';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213i';
 import {
-  cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
+  addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261213h';
+} from './app-commands.js?v=20261213i';
 import {
-  holeIso, holeThread, holeThreaded, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261213h';
-import { closeBoard, setTool } from './app-tools.js?v=20261213h';
-import { useSection } from './app-commands.js?v=20261213h';
-import { planeUV } from './app-draw.js?v=20261213h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261213h';
+  holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
+} from './app-import.js?v=20261213i';
+import { closeBoard, setTool } from './app-tools.js?v=20261213i';
+import { useSection } from './app-commands.js?v=20261213i';
+import { planeUV } from './app-draw.js?v=20261213i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261213i';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261213h';
-import { updateChrome } from './app-chrome.js?v=20261213h';
+} from './app-panels.js?v=20261213i';
+import { updateChrome } from './app-chrome.js?v=20261213i';
 
 // ---------- Offset ----------
 
@@ -350,6 +350,14 @@ function action(name, text, onClick, extra = '') {
 // Each number keeps its × or unit, so a long size wraps only after a ×.
 export const sizeText = (box) => `${U.len(box[3] - box[0])}\u00a0× ${U.len(box[4] - box[1])}\u00a0× ${U.len(box[5] - box[2])}\u00a0${U.unitName()}`;
 
+// A threaded rod's or hole's card ends with a button for the part that fits it (addMatching).
+function matchButton(id, rod) {
+  const button = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('match')}<span>${rod ? 'Make the matching hole' : 'Make the matching rod'}</span>` });
+  button.title = rod ? 'A threaded hole that this rod screws into, beside it' : 'A threaded rod that screws into this hole, beside it';
+  button.addEventListener('click', () => addMatching(id));
+  return h('div', { class: 'match-go' }, button);
+}
+
 function bodyCards(id) {
   const get = () => body(id);
   const box = () => meshOf(get()).bbox;
@@ -498,7 +506,8 @@ function bodyCards(id) {
       // A prism's unset top follows its base.
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
       set: (value) => setPrim(id, name, value)
-    })))), rodClear || null, length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p));
+    })))), rodClear || null, length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p),
+    threadPart ? matchButton(id, rod) : null);
     // A gear that meshes with others, or a threaded rod in a hole, has a link for scaling them
     // with it by a corner knob.
     const fitting = fitKind(b.prim);
@@ -1024,11 +1033,18 @@ function sketchCards(id) {
       width,
       numField({ label: 'Clearance', min: 0, max: 2, title: 'The gap left round a rod or bolt of the same thread; 0.2 mm suits most printers',
         get: () => (holeIso.on ? holeIso.clear : holeThread.clear), set: keepThread('clear') }));
+    // A threaded hole is cut alone, or with the rod that fits it made beside the object.
+    const withRod = segmented([[false, 'Hole only'], [true, 'Hole and rod', 'Also makes the threaded rod that fits it, beside the object']], () => holeWithRod, (on) => {
+      setHoleWithRod(on);
+      resync();
+    });
     syncs.push(() => {
       const threaded = holeThreaded;
       const fits = screwFor(k());
       screw.hidden = threaded;
       thread.hidden = !threaded;
+      withRod.hidden = !threaded;
+      go.textContent = threaded ? 'Make' : 'Make the hole';
       sizeList.hidden = !holeIso.on;
       width.hidden = holeIso.on;
       sizes.value = fits ? fits[0] : '';
@@ -1042,7 +1058,8 @@ function sketchCards(id) {
         resync();
       }),
       screw, thread,
-      h('div', {}, go)));
+      withRod,
+      h('div', { class: 'hole-go' }, go)));
   }
   return cards;
 }

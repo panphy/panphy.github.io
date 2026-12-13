@@ -31,6 +31,8 @@ const ICONS = {
   backspace: '<path d="M9 5.5h10a2 2 0 012 2v9a2 2 0 01-2 2H9L3 12z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   mirror: '<path d="M12 3v18" stroke-dasharray="2 2.2"/><path d="M9 6.5L3.5 18H9z"/><path d="M15 6.5l5.5 11.5H15z"/>',
+  // The part that fits a threaded rod or hole: a nut and a bolt.
+  match: '<path d="M8 6.5l4.76 2.75v5.5L8 17.5l-4.76-2.75v-5.5z"/><circle cx="8" cy="12" r="2"/><path d="M15 3.5h6.5v3.5H15z"/><path d="M16.5 7v13.5h3.5V7"/><path d="M16.5 10.5l3.5-1.3M16.5 13.5l3.5-1.3M16.5 16.5l3.5-1.3"/>',
   repeat: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/>',
   align: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
   pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
