@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261213zb';
+import './app-gestures.js?v=20261213zc';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213zb';
-import * as O from './objects.js?v=20261213zb';
-import * as U from './units.js?v=20261213zb';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213zb';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213zb';
-import { refresh } from './app-document.js?v=20261213zb';
-import { floatAt } from './app-sizes.js?v=20261213zb';
-import { endLive } from './app-live.js?v=20261213zb';
-import { setTool } from './app-tools.js?v=20261213zb';
-import { updateChrome } from './app-chrome.js?v=20261213zb';
+import * as G from './geom.js?v=20261213zc';
+import * as O from './objects.js?v=20261213zc';
+import * as U from './units.js?v=20261213zc';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261213zc';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261213zc';
+import { refresh } from './app-document.js?v=20261213zc';
+import { floatAt } from './app-sizes.js?v=20261213zc';
+import { endLive } from './app-live.js?v=20261213zc';
+import { setTool } from './app-tools.js?v=20261213zc';
+import { updateChrome } from './app-chrome.js?v=20261213zc';
 
 // ---------- Measurement and Angle ----------
 
@@ -257,7 +257,7 @@ function pointAt(pos, touch, fixed = null, skip = null) {
 }
 
 // A length that comes near running the same way as a straight edge in view or a bed axis catches
-// on it, as edges do when Align or a move lines them up, and is then drawn green (see aligned). An
+// on it, as edges do when Align or a move lines them up, and then glows (see aligned). An
 // end put on the bed, a face or an edge slides along it, by no more than LINE_REACH pixels on the
 // screen, to where the length runs exactly that way: on the bed or a flat face, where the line
 // from the other end meets its plane; on an edge, where the line crosses the edge, so a length
@@ -703,8 +703,7 @@ function angleOf(vertex, from, to) {
 }
 
 // A length that runs the same way as a straight edge of an object in view, or along the bed's X, Y
-// or Z axis, is drawn green, as the edges that meet are when Align or a move lines them up. The ways
-// the edges run are kept, one of each, for the objects in view as they are.
+// or Z axis, glows. The ways the edges run are kept, one of each, for the objects in view as they are.
 const BED_WAYS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 let edgeWays = { name: '', list: BED_WAYS };
 function waysInView() {
@@ -749,7 +748,7 @@ let live = null; // the lines of the measurement being made (see making)
 export function showRuler() {
   placeRulerEnds();
   const list = [];
-  // An angle is drawn in its own color, its two sides and its arc; a length in green where it is
+  // An angle is drawn in its own color, its two sides and its arc; a length glows where it is
   // aligned (see aligned).
   for (const one of shownRulers()) {
     const selected = one.id === state.rulerSel;

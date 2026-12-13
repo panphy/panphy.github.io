@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213zb';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213zb';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213zc';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213zc';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -86,9 +86,9 @@ export function createView(canvas) {
     return material;
   }
   // Each kind of measurement has its own color: a length, an angle (its sides and arc), a size (see
-  // app.css), and a length aligned with an edge or a bed axis, in the green of edges lined up.
+  // app.css); a length aligned with an edge or a bed axis is a length with a glow behind it.
   // Each is drawn twice: solid where it is in sight, and faint and dashed where the model hides it.
-  const RULER_COLORS = { length: 'ruler', angle: 'ruler-angle', size: 'ruler-size', aligned: 'ruler-angle' };
+  const RULER_COLORS = { length: 'ruler', angle: 'ruler-angle', size: 'ruler-size', aligned: 'ruler' };
   const rulerSet = () => ({
     line: rulerMaterial({ linewidth: 2.6 }),
     halo: rulerMaterial({ linewidth: 4.2 }),
@@ -100,6 +100,8 @@ export function createView(canvas) {
     hiddenSelectedHalo: rulerMaterial({ linewidth: 5, hidden: true, opacity: 0.5 })
   });
   const rulerSets = { length: rulerSet(), angle: rulerSet(), size: rulerSet(), aligned: rulerSet() };
+  // The glow of an aligned length, where it is in sight: a wide, faint band of its color.
+  const rulerGlow = { line: rulerMaterial({ linewidth: 16, opacity: 0.32 }), selected: rulerMaterial({ linewidth: 19, opacity: 0.36 }) };
   const mat = {
     edge: lineMaterial({ linewidth: 1.3 }),
     edgeSelected: lineMaterial({ linewidth: 2.4 }),
@@ -162,6 +164,7 @@ export function createView(canvas) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
     }
+    for (const material of Object.values(rulerGlow)) material.color.set(colors.ruler);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
     mat.parallel.color.set(colors['ruler-angle']);
     mat.sheet.color.set(colors.bed);
@@ -1338,6 +1341,7 @@ export function createView(canvas) {
       const parts = selected
         ? [set.hiddenSelectedHalo, set.hiddenSelected, set.selectedHalo, set.selected]
         : [set.hiddenHalo, set.hidden, set.halo, set.line];
+      if (kind === 'aligned') parts.splice(2, 0, selected ? rulerGlow.selected : rulerGlow.line);
       parts.forEach((material, i) => {
         const line = new LineSegments2(geometry, material);
         if (material.dashed) line.computeLineDistances();
