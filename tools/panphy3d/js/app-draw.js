@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261213v';
-import * as G from './geom.js?v=20261213v';
-import * as U from './units.js?v=20261213v';
+import './app-tools.js?v=20261213w';
+import * as G from './geom.js?v=20261213w';
+import * as U from './units.js?v=20261213w';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261213v';
-import { setLabel } from './app-knobs.js?v=20261213v';
-import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213v';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213v';
-import { orbitGesture } from './app-gestures.js?v=20261213v';
-import { updateChrome } from './app-chrome.js?v=20261213v';
+} from './app-state.js?v=20261213w';
+import { setLabel } from './app-knobs.js?v=20261213w';
+import { addSketch, revolveSketch, sweepLine } from './app-commands.js?v=20261213w';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261213w';
+import { orbitGesture } from './app-gestures.js?v=20261213w';
+import { updateChrome } from './app-chrome.js?v=20261213w';
 
 // ---------- Drawing flat shapes ----------
 
@@ -149,9 +149,15 @@ export function faceCenters({ plane, host, face }, skip = null) {
   return [border.middle, ...border.circles.map((circle) => circle.center), ...drawingCenters(plane, host, skip)];
 }
 
-// The same on the bed: its middle and the centers of the drawings on it.
-export function bedCenters(plane, skip = null) {
-  return [G.toPlane(plane, [0, 0, 0]), ...drawingCenters(plane, null, skip)];
+// The same off any object: on the bed, its middle; on the Front or Side board, the line up
+// through the middle of the bed (the other coordinate NaN, so nothing catches on it); and the
+// centers of the drawings there.
+export function boardCenters(plane, skip = null) {
+  const middle = G.toPlane(plane, [0, 0, 0]);
+  const up = G.vec.cross(plane.n, plane.x);
+  const bed = Math.abs(plane.n[2]) > 0.999 && Math.abs(plane.o[2]) < 1e-6;
+  const guide = bed ? [middle] : Math.abs(up[2]) > 0.999 ? [[middle[0], NaN]] : Math.abs(plane.x[2]) > 0.999 ? [[NaN, middle[1]]] : [];
+  return [...guide, ...drawingCenters(plane, null, skip)];
 }
 
 // The centers of the drawings in a plane, on the given object or (host null) on the bed.

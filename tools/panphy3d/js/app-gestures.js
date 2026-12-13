@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261213v';
+import './app-draw.js?v=20261213w';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261213v';
-import * as G from './geom.js?v=20261213v';
-import * as U from './units.js?v=20261213v';
+import { axisParam } from './handles.js?v=20261213w';
+import * as G from './geom.js?v=20261213w';
+import * as U from './units.js?v=20261213w';
 import {
   AXES, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261213v';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213v';
+} from './app-state.js?v=20261213w';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261213w';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261213v';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213v';
-import { cornerGesture } from './app-sizes.js?v=20261213v';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213v';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213v';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213v';
+} from './app-knobs.js?v=20261213w';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261213w';
+import { cornerGesture } from './app-sizes.js?v=20261213w';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261213w';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261213w';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261213w';
 import {
-  HOLD_MS, bedCenters, bendGesture, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
+  HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261213v';
+} from './app-draw.js?v=20261213w';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261213v';
+} from './app-ruler.js?v=20261213w';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261213v';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213v';
+} from './app-panels.js?v=20261213w';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261213w';
 
 // ---------- Pointer gestures ----------
 
@@ -85,7 +85,7 @@ function pinchGesture() {
   };
 }
 
-// Dragging the selected drawing slides it across its own plane: over its face, or over the bed.
+// Dragging the selected drawing slides it across its own plane: over its face, the bed or a board.
 // It stays on its object, so it still goes with the object when that moves. Its center snaps,
 // one direction at a time, to the lines through the middle of its face (or of the bed) and
 // through the centers of round edges and other drawings there; otherwise it moves in Snap steps.
@@ -103,8 +103,8 @@ function sketchDragGesture(start, touch) {
   if (host) {
     const face = G.faceAt(meshOf(host), sketch.plane, c0);
     if (face >= 0) centers = faceCenters({ plane: sketch.plane, host: host.id, face }, sketch.id);
-  } else if (Math.abs(sketch.plane.n[2]) > 0.999 && Math.abs(sketch.plane.o[2]) < 1e-6) {
-    centers = bedCenters(sketch.plane, sketch.id); // the middle of the bed, and drawings on it
+  } else if (!sketch.axis) {
+    centers = boardCenters(sketch.plane, sketch.id); // the middle of the bed, and drawings on it or on the Front or Side board
   }
   const reach = (touch ? 16 : 10) * view.wpp(V(G.fromPlane(sketch.plane, ...c0)));
   // A straight side catches on the line of a parallel edge round about, or of the Revolve board's axes.
@@ -129,7 +129,7 @@ function sketchDragGesture(start, touch) {
       locked = [false, false];
       offset = [0, 1].map((i) => {
         const want = c0[i] + raw[i];
-        const near = centers.map((p) => p[i]).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+        const near = centers.map((p) => p[i]).filter(Number.isFinite).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
         if (near != null && Math.abs(near - want) <= reach) {
           locked[i] = true;
           return near - c0[i];

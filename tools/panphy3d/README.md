@@ -332,8 +332,9 @@ Entry point: `tools/panphy3d.html`.
   are not parallel (`distList`; a circle from its center, other shapes from their nearest point), and
   a Through chip that cuts a millimeter past the object's far side. A circle started near the
   middle of a face, or the center of a round edge or another drawing on it, starts on that center
-  (`faceCenters`). A dragged drawing snaps to the same centers, and on the bed to its middle and the
-  drawings on it (`bedCenters`).
+  (`faceCenters`). A dragged drawing snaps to the same centers, and off any object to the
+  centers of the drawings on its plane, the bed's middle on the bed and the line up through it on
+  the Front or Side board (`boardCenters`).
 - A selected drawing is reshaped by knobs on its outline (`sketchKnobs`, `knobGesture`): `profileKnobs`
   in `js/geom.js` says where they are and `knobChange` what dragging one makes of the profile, so both
   are tested without a browser. Rectangles, circles and polygons change by their own sizes; every
