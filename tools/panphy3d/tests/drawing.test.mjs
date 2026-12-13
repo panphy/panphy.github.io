@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -426,4 +426,25 @@ test('the knobs of a turned rectangle or ellipse work along its own sides', () =
   const up = turnedProfile(beside, 90, [10, 5]);
   assert.deepEqual(clearOfAxis(outline2d(beside), outline2d(up)), [0, 5]);
   assert.deepEqual(clearOfAxis([[-3, 1], [4, 1]], [[-5, 1], [4, 1]]), [0, 0]);
+});
+
+test("a face's middle is the centroid of its outer outline, not the middle of its box", () => {
+  // A regular pentagon centered on (10, 20) at z = 5, with an off-center round hole: each side an
+  // edge of its own, some running backward, and the hole one edge of many segments.
+  const r = 15;
+  const corner = (k) => [10 + r * Math.cos(Math.PI / 2 + (2 * Math.PI * k) / 5), 20 + r * Math.sin(Math.PI / 2 + (2 * Math.PI * k) / 5), 5];
+  const edges = [0, 1, 2, 3, 4].map((k) => (k % 2 ? [corner(k + 1), corner(k)] : [corner(k), corner(k + 1)]));
+  edges.push(Array.from({ length: 33 }, (_, i) => [14 + 3 * Math.cos((2 * Math.PI * i) / 32), 18 + 3 * Math.sin((2 * Math.PI * i) / 32), 5]));
+  const edgeLines = [], edgeGroups = [], edgeFaces = [];
+  for (const pts of edges) {
+    edgeGroups.push(edgeLines.length / 3, (pts.length - 1) * 2);
+    edgeFaces.push(0, 1);
+    for (let i = 1; i < pts.length; i++) edgeLines.push(...pts[i - 1], ...pts[i]);
+  }
+  const border = faceBorder({ edgeLines, edgeGroups, edgeFaces }, planeFrom([0, 0, 5], [0, 0, 1]), 0);
+  close(border.middle[0], 10);
+  close(border.middle[1], 20);
+  // The box's middle is off: a pentagon reaches r up but only r cos 36° down.
+  assert.ok(Math.abs((border.box[1] + border.box[3]) / 2 - 20) > 0.5);
+  assert.equal(border.circles.length, 1);
 });

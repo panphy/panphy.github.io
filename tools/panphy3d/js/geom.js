@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261212w';
+import * as U from './units.js?v=20261213a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1409,10 +1409,12 @@ export function faceUnder(mesh, plane, pts) {
 }
 
 // The border of a flat face in its plane's coordinates: its straight edges as { a, b }, its full
-// circles as { center, radius }, and the middle of the box around it.
+// circles as { center, radius }, the box around it, and its middle: the centroid of the area its
+// outer loop encloses (holes do not move it), or the middle of the box when the edges do not close.
 export function faceBorder(mesh, plane, face) {
   const lines = [];
   const circles = [];
+  const segments = [];
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
     if (isSeam(mesh, e) || (mesh.edgeFaces[e * 2] !== face && mesh.edgeFaces[e * 2 + 1] !== face)) continue;
@@ -1425,11 +1427,70 @@ export function faceBorder(mesh, plane, face) {
       box[2] = Math.max(box[2], u);
       box[3] = Math.max(box[3], v);
     }
+    for (let i = start; i + 1 < end; i += 2) segments.push([toPlane(plane, at(mesh.edgeLines, i)), toPlane(plane, at(mesh.edgeLines, i + 1))]);
     const size = edgeMeasure(mesh, e);
     if (size && size.kind === 'line') lines.push({ a: toPlane(plane, at(mesh.edgeLines, start)), b: toPlane(plane, at(mesh.edgeLines, end - 1)) });
     else if (size) circles.push({ center: toPlane(plane, size.center), radius: size.value });
   }
-  return { lines, circles, box, middle: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
+  return { lines, circles, box, middle: outerCentroid(segments, box) || [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] };
+}
+
+// The centroid of the largest closed loop the segments [[u, v], [u, v]] make, whatever way each
+// runs; null when none closes. Ends closer than a thousandth of the box meet.
+function outerCentroid(segments, box) {
+  const tol = 1e-3 * Math.max(box[2] - box[0], box[3] - box[1], 1e-6);
+  const cell = ([u, v]) => [Math.round(u / tol), Math.round(v / tol)];
+  const grid = new Map();
+  segments.forEach(([a, b], i) => {
+    for (const p of [a, b]) {
+      const key = cell(p).join();
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(i);
+    }
+  });
+  const used = new Uint8Array(segments.length);
+  const near = (p, q) => Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol;
+  const nextFrom = (p) => {
+    const [cu, cv] = cell(p);
+    for (let du = -1; du <= 1; du++) {
+      for (let dv = -1; dv <= 1; dv++) {
+        for (const i of grid.get(`${cu + du},${cv + dv}`) || []) {
+          if (used[i]) continue;
+          const [a, b] = segments[i];
+          if (near(a, p)) return { i, to: b };
+          if (near(b, p)) return { i, to: a };
+        }
+      }
+    }
+    return null;
+  };
+  let best = null;
+  for (let s = 0; s < segments.length; s++) {
+    if (used[s]) continue;
+    used[s] = 1;
+    const loop = [segments[s][0]];
+    let end = segments[s][1];
+    let step;
+    while (!near(end, loop[0]) && (step = nextFrom(end))) {
+      used[step.i] = 1;
+      loop.push(end);
+      end = step.to;
+    }
+    if (loop.length < 3 || !near(end, loop[0])) continue;
+    let area = 0;
+    let cu = 0;
+    let cv = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const [u0, v0] = loop[i];
+      const [u1, v1] = loop[(i + 1) % loop.length];
+      const k = u0 * v1 - u1 * v0;
+      area += k;
+      cu += (u0 + u1) * k;
+      cv += (v0 + v1) * k;
+    }
+    if (Math.abs(area) > 1e-12 && (!best || Math.abs(area) > best.area)) best = { area: Math.abs(area), middle: [cu / (3 * area), cv / (3 * area)] };
+  }
+  return best && best.middle;
 }
 
 // How far a mesh reaches along a direction.
