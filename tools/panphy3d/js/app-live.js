@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261213k';
-import * as G from './geom.js?v=20261213k';
-import * as U from './units.js?v=20261213k';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261213k';
+import './app-sizes.js?v=20261213l';
+import * as G from './geom.js?v=20261213l';
+import * as U from './units.js?v=20261213l';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261213l';
 import {
   body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261213k';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261213k';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261213k';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261213k';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261213k';
-import { renderInspector } from './app-inspector.js?v=20261213k';
-import { updateChrome } from './app-chrome.js?v=20261213k';
-import { scheduleSave } from './app-files.js?v=20261213k';
+} from './app-state.js?v=20261213l';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261213l';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261213l';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261213l';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261213l';
+import { renderInspector } from './app-inspector.js?v=20261213l';
+import { updateChrome } from './app-chrome.js?v=20261213l';
+import { scheduleSave } from './app-files.js?v=20261213l';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 

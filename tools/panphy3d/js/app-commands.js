@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261213k';
+import './app-live.js?v=20261213l';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213k';
-import * as G from './geom.js?v=20261213k';
-import * as O from './objects.js?v=20261213k';
-import * as U from './units.js?v=20261213k';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261213k';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261213l';
+import * as G from './geom.js?v=20261213l';
+import * as O from './objects.js?v=20261213l';
+import * as U from './units.js?v=20261213l';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261213l';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, modelBox, newId,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261213k';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213k';
-import { bodyForFeature, refresh, setDoc, showSelection } from './app-document.js?v=20261213k';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213k';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213k';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213k';
-import { endLive } from './app-live.js?v=20261213k';
-import { combined } from './app-hollow.js?v=20261213k';
-import { addFaceText } from './app-import.js?v=20261213k';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213k';
-import { hover, hoverPos } from './app-gestures.js?v=20261213k';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261213k';
+} from './app-state.js?v=20261213l';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261213l';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261213l';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261213l';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261213l';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261213l';
+import { endLive } from './app-live.js?v=20261213l';
+import { combined } from './app-hollow.js?v=20261213l';
+import { addFaceText } from './app-import.js?v=20261213l';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261213l';
+import { hover, hoverPos } from './app-gestures.js?v=20261213l';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261213l';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261213k';
+} from './app-panels.js?v=20261213l';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261213k';
+} from './app-inspector.js?v=20261213l';
 
 // ---------- Commands ----------
 
@@ -172,7 +172,11 @@ export function addSketch(plane, profile, host, more = {}) {
     // The drawing is in the document before the tool is put down, so that the Revolve board it
     // may be on stays up.
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+    // Drawn on the bed or a board turned square to the view: back to the angle the model was
+    // seen from, framing everything with the new drawing in it.
+    const faced = state.upright;
     setTool('select', false);
+    if (faced && !state.upright) view.fit(objectsBox(), true, { yaw: faced.back.yaw, pitch: faced.back.pitch });
     showSelection();
   });
 }
@@ -662,7 +666,7 @@ export function revolveSketch(id = null) {
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made], sketches: state.doc.sketches.filter((k) => k.id !== sketch.id) });
     // Back to the angle the model was seen from, with the new solid in view.
-    if (board) view.fit(modelBox(), true, { yaw: board.back.yaw, pitch: board.back.pitch });
+    if (board) view.fit(objectsBox(), true, { yaw: board.back.yaw, pitch: board.back.pitch });
     return undefined;
   });
 }
