@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261213j';
-import { createHandles } from './handles.js?v=20261213j';
-import { createKernelClient } from './kernel.js?v=20261213j';
-import { STL_LIMIT } from './kernel-core.js?v=20261213j';
-import * as G from './geom.js?v=20261213j';
-import * as O from './objects.js?v=20261213j';
-import * as U from './units.js?v=20261213j';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213j';
-import { failText } from './app-kernel.js?v=20261213j';
-import { numpad } from './app-values.js?v=20261213j';
+import { createView } from './view.js?v=20261213k';
+import { createHandles } from './handles.js?v=20261213k';
+import { createKernelClient } from './kernel.js?v=20261213k';
+import { STL_LIMIT } from './kernel-core.js?v=20261213k';
+import * as G from './geom.js?v=20261213k';
+import * as O from './objects.js?v=20261213k';
+import * as U from './units.js?v=20261213k';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261213k';
+import { failText } from './app-kernel.js?v=20261213k';
+import { numpad } from './app-values.js?v=20261213k';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -207,11 +207,11 @@ export const state = {
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
-  drawOn: 'bed', // bed | front | side: where the drawing tools draw
+  drawOn: null, // null, or bed | front | side: the plane the drawing tools face, chosen while one is in use
   cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
-  upright: null, // the upright board being drawn on, and the view to go back to
+  upright: null, // the plane chosen to draw on (drawOn): the upright board, or the bed seen from the top, and the view to go back to
   // The board a sweep's own section is drawn on, while it is up (see sectionBoard in app-tools.js):
   // { plane, half, target, back, from: the document as it was when the board came up, old: the ids
   // of the drawings there were then, shape: the Draw tile in use }.

@@ -103,7 +103,30 @@ async function open() {
   }
   await evaluate('document.fonts.ready.then(() => true)');
   await evaluate(`PanPhyTheme.set('light'); true`);
+  await layoutView();
   await idle();
+}
+
+// The pointer positions below were laid out with the view framed less closely than it now is: the
+// bed seen whole about its middle at the start, and a model framed with more room by Fit and Home.
+// layoutView puts the starting view back as it was; FIT_ROOM, a scroll, takes Fit's back out.
+const FIT_ROOM = Math.log(1.9 / 1.5) / 0.0015;
+async function layoutView() {
+  await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const c = document.getElementById('scene-canvas').getBoundingClientRect();
+    const { w, d } = S.state.doc.bed;
+    const half = Math.tan((16 * Math.PI) / 180) * Math.min(1, c.width / c.height);
+    const wide = Math.min(1.4, Math.max(1, c.width / c.height));
+    S.view.look({ target: S.V([0, 0, 0]), dist: (Math.max(8, 0.5 * Math.hypot(w, d)) / half) * (1.12 / wide) }, false);
+    return true;
+  })()`);
+}
+async function fit() {
+  await press('#btn-fit');
+  await idle();
+  await zoom(FIT_ROOM);
 }
 
 const hideToast = () => evaluate(`(() => { document.getElementById('toast').hidden = true; return true; })()`);
@@ -217,8 +240,7 @@ async function tag() {
   await field('Width', 60);
   await field('Depth', 25);
   await field('Height', 3);
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-300);
   await capture('box');
 
@@ -226,8 +248,7 @@ async function tag() {
   // drag out a 3 mm radius.
   await cube('top');
   await idle();
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-300);
   await press('.part', 'Circle');
   const c = await canvasPoint(0.5, 0.5);
@@ -240,8 +261,7 @@ async function tag() {
   await key('Escape');
   await idle(200);
   await press('.issue');
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-300);
   await press('#btn-round');
   await field('Size', 1);
@@ -319,6 +339,7 @@ async function measure() {
   await press('.part', 'Box');
   await press('#btn-home');
   await idle();
+  await zoom(FIT_ROOM);
   await key('Escape');
   await press('#btn-ruler');
   await clickAt(565, 469);
@@ -333,8 +354,7 @@ async function dome() {
   await press('.part', 'Cylinder');
   await field('Base diameter', 40);
   await field('Height', 10);
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-150);
   const top = await canvasPoint(0.5, 0.42);
   await clickAt(top.x, top.y);
@@ -345,8 +365,7 @@ async function dome() {
   await idle();
   const side = await canvasPoint(0.12, 0.85);
   await drag(side.x, side.y, side.x, side.y + 22);
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-200);
   await capture('dome');
 }
@@ -392,8 +411,7 @@ async function gears() {
   await field('Z', 0);
   await key('Escape');
   await idle();
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-120);
   await press('#btn-parts');
   await capture('gears');
@@ -416,8 +434,7 @@ async function sweep() {
   await field('Section', 8);
   await press(`${card} .btn-primary`, 'Sweep');
   await idle();
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await capture('sweep');
 }
 
@@ -480,8 +497,7 @@ async function objects() {
   const cone = await spot('#inspector-body .issue', 'Cone 1');
   await clickAt(cone.x, cone.y, 8); // with Shift
   await press('#btn-group');
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await capture('objects');
 }
 
@@ -520,8 +536,7 @@ async function mate() {
   await field('Height', 8);
   await field('X', -55);
   await key('Escape');
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await press('#btn-align');
   await press('#menu-align .align-mate');
   const end = await facePoint('Box 2', [1, 0, 0]);
@@ -533,8 +548,7 @@ async function mate() {
   await evaluate(`(() => { const input = document.querySelector('.mate-spin .num input'); input.focus(); input.select(); return true; })()`);
   await enter(30);
   await idle();
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await zoom(-200);
   await capture('mate');
 }
@@ -547,8 +561,7 @@ async function more() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Cylinder');
-  await press('#btn-fit');
-  await idle();
+  await fit();
   await press('#btn-more');
   await capture('more', width, height);
 }

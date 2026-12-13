@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213j';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213j';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261213k';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261213k';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1472,10 +1472,44 @@ export function createView(canvas) {
   // turn to as well.
   function fit(box, animate = true, facing = {}) {
     resize(); // the first fit comes before anything is drawn
-    // The bed is seen lying flat, so on a wide canvas it has room to come closer than a ball would.
-    const wide = Math.min(1.4, Math.max(1, size.w / size.h));
-    const around = box ? framing(box, 1.9) : framing([-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0], 1.12 / wide);
-    moveTo({ ...facing, ...around }, animate);
+    const goal = { yaw: facing.yaw ?? cam.yaw, pitch: facing.pitch ?? cam.pitch };
+    moveTo({ ...goal, ...(box ? framing(box, 1.5) : bedFraming(goal)) }, animate);
+  }
+
+  // The bed seen from { yaw, pitch }, filling the canvas with a little room round it. Its nearer
+  // half looks larger, so the view centers what is seen of it rather than its middle, and comes as
+  // close as its outline on the screen allows.
+  function bedFraming({ yaw, pitch }) {
+    const probe = camera.clone();
+    probe.up.copy(UP);
+    probe.aspect = size.w / size.h;
+    probe.updateProjectionMatrix();
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => new THREE.Vector3((i * bed.w) / 2, (j * bed.d) / 2, 0));
+    const tanHalf = Math.tan((FOV * RAD) / 2);
+    const fill = 0.96;
+    const target = new THREE.Vector3();
+    let dist = framing([-bed.w / 2, -bed.d / 2, 0, bed.w / 2, bed.d / 2, 0], 1).dist;
+    for (let i = 0; i < 8; i++) {
+      const cp = Math.cos(pitch);
+      probe.position.set(target.x + dist * cp * Math.cos(yaw), target.y + dist * cp * Math.sin(yaw), target.z + dist * Math.sin(pitch));
+      probe.lookAt(target);
+      probe.updateMatrixWorld(true);
+      const seen = corners.map((corner) => corner.clone().project(probe));
+      const [x0, x1] = [Math.min(...seen.map((p) => p.x)), Math.max(...seen.map((p) => p.x))];
+      const [y0, y1] = [Math.min(...seen.map((p) => p.y)), Math.max(...seen.map((p) => p.y))];
+      // Move the middle of what is seen to the middle of the canvas, then come in or back.
+      const right = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 1);
+      target.addScaledVector(right, ((x0 + x1) / 2) * dist * tanHalf * probe.aspect).addScaledVector(up, ((y0 + y1) / 2) * dist * tanHalf);
+      dist *= Math.max((x1 - x0) / 2, (y1 - y0) / 2) / fill;
+    }
+    // The view turns about a point on the bed: the target slides along the line of sight to it.
+    const rise = Math.sin(pitch);
+    if (Math.abs(rise) > 0.1) {
+      dist += target.z / rise;
+      target.set(target.x - (target.z / rise) * Math.cos(pitch) * Math.cos(yaw), target.y - (target.z / rise) * Math.cos(pitch) * Math.sin(yaw), 0);
+    }
+    return { target, dist };
   }
 
   function setView(name, box) {
@@ -1486,6 +1520,23 @@ export function createView(canvas) {
   // Where the camera is, to come back to with look().
   function pose() {
     return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, target: cam.target.clone() };
+  }
+
+  // Looks squarely from a named view (top, front, right) at a w × h rectangle facing it, centered
+  // on center, so that it fits the canvas below the top inset (px): in the middle of that room or,
+  // with foot, its bottom edge along the bottom of the canvas.
+  function faceRect(name, center, w, h, { inset = 0, foot = false } = {}) {
+    resize();
+    const { yaw, pitch } = VIEWS[name];
+    const tanHalf = Math.tan((FOV * RAD) / 2);
+    const room = Math.max(0.3, 1 - inset / size.h);
+    const dist = Math.max(h / 2 / (tanHalf * room), w / 2 / (tanHalf * (size.w / size.h))) * 1.02;
+    // Up the screen, in the world.
+    const up = new THREE.Vector3(-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch));
+    const target = foot
+      ? center.clone().addScaledVector(up, dist * tanHalf - h / 2)
+      : center.clone().addScaledVector(up, (inset / 2) * ((2 * dist * tanHalf) / size.h));
+    moveTo({ yaw, pitch, dist, target });
   }
 
   // Faces a box from the front, slightly from above so the bed still reads as a surface.
@@ -1759,7 +1810,7 @@ export function createView(canvas) {
   return {
     camera, overlay, size, cam,
     invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
-    orbit, pan, zoomAt, zoomAnchor, fit, setView, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
+    orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
 }
