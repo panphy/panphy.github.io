@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261213x';
-import { AXIS_COLORS } from './handles.js?v=20261213x';
-import * as G from './geom.js?v=20261213x';
-import { chosenOf } from './sweep-path.js?v=20261213x';
-import * as O from './objects.js?v=20261213x';
-import * as U from './units.js?v=20261213x';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261213x';
-import { icon, picArt } from './icons.js?v=20261213x';
+import './app-panels.js?v=20261213y';
+import { AXIS_COLORS } from './handles.js?v=20261213y';
+import * as G from './geom.js?v=20261213y';
+import { chosenOf } from './sweep-path.js?v=20261213y';
+import * as O from './objects.js?v=20261213y';
+import * as U from './units.js?v=20261213y';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261213y';
+import { icon, picArt } from './icons.js?v=20261213y';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261213x';
-import { run, setFailText } from './app-kernel.js?v=20261213x';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213x';
-import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213x';
+} from './app-state.js?v=20261213y';
+import { run, setFailText } from './app-kernel.js?v=20261213y';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261213y';
+import { activeSketch, setLabel, updateHandles } from './app-knobs.js?v=20261213y';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261213x';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213x';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213x';
+} from './app-values.js?v=20261213y';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261213y';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261213y';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveSketch, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261213x';
+} from './app-commands.js?v=20261213y';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261213x';
-import { closeBoard, setTool } from './app-tools.js?v=20261213x';
-import { useSection } from './app-commands.js?v=20261213x';
-import { planeUV } from './app-draw.js?v=20261213x';
-import { cursor, idleGesture } from './app-gestures.js?v=20261213x';
+} from './app-import.js?v=20261213y';
+import { closeBoard, setTool } from './app-tools.js?v=20261213y';
+import { useSection } from './app-commands.js?v=20261213y';
+import { planeUV } from './app-draw.js?v=20261213y';
+import { cursor, idleGesture } from './app-gestures.js?v=20261213y';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261213x';
-import { updateChrome } from './app-chrome.js?v=20261213x';
+} from './app-panels.js?v=20261213y';
+import { updateChrome } from './app-chrome.js?v=20261213y';
 
 // ---------- Offset ----------
 
@@ -352,7 +352,7 @@ export const sizeText = (box) => `${U.len(box[3] - box[0])}\u00a0× ${U.len(box[
 
 // A threaded rod's or hole's card ends with a button for the part that fits it (addMatching).
 function matchButton(id, rod) {
-  const button = h('button', { type: 'button', class: 'btn-secondary', html: `${icon('match')}<span>${rod ? 'Make the matching hole' : 'Make the matching rod'}</span>` });
+  const button = h('button', { type: 'button', class: 'btn-primary' }, rod ? 'Make the matching hole' : 'Make the matching rod');
   button.title = rod ? 'A threaded hole that this rod screws into, beside it' : 'A threaded rod that screws into this hole, beside it';
   button.addEventListener('click', () => addMatching(id));
   return h('div', { class: 'match-go' }, button);
