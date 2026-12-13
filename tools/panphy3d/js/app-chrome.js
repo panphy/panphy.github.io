@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261213u';
+import './app-inspector.js?v=20261213v';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213u';
-import * as O from './objects.js?v=20261213u';
-import { shapeArt } from './icons.js?v=20261213u';
-import { problemSummary } from './beds.js?v=20261213u';
+import * as G from './geom.js?v=20261213v';
+import * as O from './objects.js?v=20261213v';
+import { shapeArt } from './icons.js?v=20261213v';
+import { problemSummary } from './beds.js?v=20261213v';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261213u';
-import { objectsBox, refresh } from './app-document.js?v=20261213u';
-import { activeSketch } from './app-knobs.js?v=20261213u';
-import { endLive } from './app-live.js?v=20261213u';
-import { addSolid, matchOf } from './app-commands.js?v=20261213u';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213u';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213u';
-import { cursor } from './app-gestures.js?v=20261213u';
-import { printIssues } from './app-import.js?v=20261213u';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261213u';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213u';
-import { isBlank } from './app-files.js?v=20261213u';
+} from './app-state.js?v=20261213v';
+import { objectsBox, refresh } from './app-document.js?v=20261213v';
+import { activeSketch } from './app-knobs.js?v=20261213v';
+import { endLive } from './app-live.js?v=20261213v';
+import { addSolid, matchOf } from './app-commands.js?v=20261213v';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213v';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213v';
+import { cursor } from './app-gestures.js?v=20261213v';
+import { printIssues } from './app-import.js?v=20261213v';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261213v';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213v';
+import { isBlank } from './app-files.js?v=20261213v';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -137,8 +137,8 @@ export function updateChrome() {
   $('btn-match').disabled = !match;
   $('btn-match').setAttribute('aria-label', matchName);
   $('btn-match').title = match ? `${matchName}: one that fits the selected ${match.kind === 'tapped' ? 'rod' : 'hole'}, beside it` : 'Matching part: a threaded hole for the selected threaded rod, or a rod for the selected hole, beside it';
-  // Align lines up two objects or more; its Face to face needs two solids in the model, selected or not.
-  $('btn-align').disabled = ids.length < 2 && state.doc.bodies.filter((b) => O.isFree(b) && !b.mesh).length < 2 && state.tool !== 'pick-mate';
+  // Align lines up two objects or drawings or more; its Face to face needs two solids in the model, selected or not.
+  $('btn-align').disabled = ids.length < 2 && selectedSketches().length < 2 && state.doc.bodies.filter((b) => O.isFree(b) && !b.mesh).length < 2 && state.tool !== 'pick-mate';
   $('btn-align').setAttribute('aria-pressed', String(state.tool === 'pick-mate'));
   syncAlign();
   $('btn-hollow').disabled = !canHollow();
