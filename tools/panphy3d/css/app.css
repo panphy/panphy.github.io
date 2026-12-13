@@ -125,8 +125,6 @@ button, input, select { font: inherit; color: inherit; }
 .draw-back[hidden] { display: none; }
 .draw-back .icon { width: 18px; height: 18px; color: var(--danger); }
 .workspace:has(.draw-on:not([hidden])) .draw-back { top: 66px; }
-.turn-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
-.turn-axes .axis { font-family: var(--font-mono); font-weight: 700; }
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
 .menu-panel .seg { margin: 4px 0; }
 .menu-panel .icard-label:not(:first-child) { margin-top: 10px; }

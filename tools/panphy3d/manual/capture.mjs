@@ -354,10 +354,19 @@ async function dome() {
 // Two spur gears and a rack in mesh, with the Parts menu open. A gear has a tooth along +x, so the
 // gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
 // gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
-// Turn lives under More tools.
-async function turnPanel() {
-  await press('#btn-more');
-  await press('#menu-more [data-source="btn-turn"]');
+// Turns the selected objects by an exact angle about an axis through their middle, as dragging
+// a curved arrow does, through the app's own modules (the same instances, by their version).
+async function turnBy(axis, degrees) {
+  await evaluate(`(async () => {
+    const v = new URL(document.querySelector('script[src*="js/app.js"]').src).search;
+    const s = await import('/tools/panphy3d/js/app-state.js' + v);
+    const c = await import('/tools/panphy3d/js/app-commands.js' + v);
+    const ids = s.selectedIds();
+    let m = null;
+    await c.transformEach(ids, () => (m = m || s.turnAbout(s.centerOf(ids), s.AXES.${axis}, ${degrees})));
+    return true;
+  })()`);
+  await idle();
 }
 
 async function gears() {
@@ -373,19 +382,11 @@ async function gears() {
   await field('Y', -10);
   await add('Spur gear');
   await field('Teeth', 12);
-  await turnPanel();
-  await field('Angle', 15);
-  await press('.turn-axes button', 'Z');
-  await idle();
-  await key('Escape');
+  await turnBy('z', 15);
   await field('X', 17);
   await field('Y', -10);
   await add('Rack');
-  await turnPanel();
-  await field('Angle', 90);
-  await press('.turn-axes button', 'X');
-  await idle();
-  await key('Escape');
+  await turnBy('x', 90);
   await field('X', -15);
   await field('Y', 13);
   await field('Z', 0);
