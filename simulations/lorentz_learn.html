@@ -631,9 +631,12 @@
     </p>
 
     <div class="tip-box">
-      <p><strong>Try it in the app:</strong> Place two events at the same $t$ (simultaneously in the rest frame)
-        separated by some distance $\Delta x$. Now look at their $x'$ separation. The moving frame measures a
-        different spatial separation because the events are not simultaneous in $S'$.</p>
+      <p><strong>Try it in the app:</strong> Imagine a rod at rest in $S'$ with one end at $x' = 0$ and the other
+        at $x' = 2$, so $L_0 = 2$. Set $v = 0.60\,c$ ($\gamma = 1.25$). To measure the rod in $S$, mark both ends
+        at the <em>same</em> $t$: type event A at $(x,\,t) = (0,\,0)$, then event B at $t = 0$ and adjust its $x$
+        until its $x'$ reads $2.00$. That happens at $x = 1.60$, so $L = 1.60 = L_0/\gamma$.</p>
+      <p>A and B are simultaneous in $S$ but not in $S'$. That does not matter for the reading in $S'$: the
+        rod's ends are at rest there, so they stay at $x' = 0$ and $x' = 2$ at every $t'$.</p>
     </div>
 
     <h3>3. Relativity of Simultaneity</h3>
@@ -735,7 +738,7 @@
 
     <div class="tip-box">
       <p><strong>Try it in the app:</strong> In the Velocity Transformation section, turn on "Show Object's
-        Worldline". The green line is the worldline of one object, labeled with its velocity $u$ in $S$ and
+        Worldline". The orange line is the worldline of one object, labeled with its velocity $u$ in $S$ and
         $u'$ in $S'$. Switch the diagram to Frame $S'$: the same line now has slope $u'$. Adjust $v$ and $u$
         to see how the relativistic formula differs from simple subtraction.</p>
     </div>
@@ -762,7 +765,7 @@
 
     <h3>Reading Coordinates with Projection Lines</h3>
     <p>
-      Click (or tap) any rest-frame event to select it. When an event is selected, the app
+      Click (or tap) any event to select it. When an event is selected, the app
       draws dashed guide lines from the event showing how to read its coordinates in both frames:
     </p>
     <ul>
@@ -796,68 +799,30 @@
 
     <ul class="feature-list">
       <li>
-        <strong>Draw the Diagram in</strong>
+        <strong>Velocity and frames</strong>
         <ul>
-          <li>Frame $S$ draws the $S$ axes perpendicular and tilts the $S'$ axes.</li>
-          <li>Frame $S'$ draws the $S'$ axes perpendicular and tilts the $S$ axes the other way.</li>
+          <li>Set the velocity $v$ of $S'$ relative to $S$ (from $-0.95c$ to $+0.95c$) with the slider, the
+            &minus; and + buttons or a typed value; $\gamma$ is shown beside it. "Set $v = 0$" makes the frames coincide.</li>
+          <li>"Draw the Diagram in" chooses which frame is drawn with perpendicular axes.</li>
         </ul>
       </li>
       <li>
-        <strong>Velocity ($v$)</strong>
+        <strong>Events</strong>
         <ul>
-          <li>Controls the velocity of frame $S'$ relative to $S$, from $-0.95c$ to $+0.95c$.</li>
-          <li>Drag the slider, tap &minus; or + to step by $0.01c$ (hold to keep stepping), or type a value.</li>
-          <li>The Lorentz factor $\gamma$ is shown beside it.</li>
-          <li>At $v = 0$, both frames are aligned and the primed axes overlap the unprimed axes.</li>
+          <li>"Add Event" places a new event at a whole-number position inside the future light cone.</li>
+          <li>Drag an event to move it; it snaps to whole numbers of the frame the diagram is drawn in. Type any
+            coordinate ($x$, $t$, $x'$ or $t'$) in the table to place it exactly.</li>
+          <li>Click (or tap) an event to select it and show its projection lines.</li>
+          <li>Remove an event with &times; in its table row (or right-click or long-press it); "Clear Events"
+            removes them all.</li>
         </ul>
       </li>
       <li>
-        <strong>Axes and Grids</strong>
+        <strong>The view</strong>
         <ul>
-          <li>Toggle the axes and gridlines of each frame on or off.</li>
-          <li>In the Controls panel, row 1 holds the frame $S$ axes and grid toggles and row 2 those of frame $S'$, beside the Events and Projection Lines toggles.</li>
-          <li>The grid of the frame the diagram is drawn in is square; the other frame's grid shears as $v$ increases.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Velocity Transformation</strong>
-        <ul>
-          <li>Turn on "Show Object's Worldline" to draw the worldline of an object moving at velocity $u$ in $S$.</li>
-          <li>Set $u$ with its slider, stepper or typed value. The velocity $u'$ of the same object in $S'$ is shown beside it and on the line.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Adding &amp; Selecting Events</strong>
-        <ul>
-          <li>Click "Add Event" to place a new event (labeled A, B, C, ...) at a random position.</li>
-          <li>Drag events to reposition them on the diagram. They snap to whole-number coordinates of the frame the diagram is drawn in.</li>
-          <li>Type any coordinate ($x$, $t$, $x'$ or $t'$) in the table to move an event exactly.</li>
-          <li>"Events" hides or shows all events.</li>
-          <li>Click (or tap) an event to select it&mdash;a highlight ring appears and projection lines are drawn.</li>
-          <li>Click the same event again, or click empty space, to deselect.</li>
-          <li>Right-click (or long-press on mobile) an event to remove it.</li>
-          <li>"Clear Events" removes all events from the diagram.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Projection Lines</strong>
-        <ul>
-          <li>When an event is selected, dashed guide lines show how to read its coordinates. "Projection Lines" turns them off.</li>
-          <li>Projection values are shown in solid color pills so they remain visible over other visual elements.</li>
-          <li>Green lines project to the $S$ axes, labeled $(x, t)$.</li>
-          <li>Blue lines project parallel to the primed axes, labeled $(x', t')$.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Set v = 0</strong>
-        <ul>
-          <li>This button sits beside "Velocity of S′ relative to S, v" and resets $v$ to zero so both frames coincide.</li>
-        </ul>
-      </li>
-      <li>
-        <strong>Pan the Diagram</strong>
-        <ul>
-          <li>Click (or touch) an empty area and drag to pan the view.</li>
+          <li>Drag an empty part of the diagram to pan; "Reset View" brings the origin back.</li>
+          <li>The switches under the diagram show or hide each frame's axes and grid, the events and the
+            projection lines.</li>
         </ul>
       </li>
     </ul>
