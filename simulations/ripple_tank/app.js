@@ -699,13 +699,17 @@ function dot(x, y, color, radius = 5) {
   return p;
 }
 
+// A ray from (x0, y0) to (x1, y1) with its arrowhead centered on the midpoint.
 function arrow(x0, y0, x1, y1, color) {
   path([[x0, y0], [x1, y1]]);
   haloStroke(color, 3);
-  const a = project(x1, y1);
-  const b = project(x1 - (x1 - x0) * 0.08, y1 - (y1 - y0) * 0.08);
-  if (!a || !b) return;
-  const ang = Math.atan2(a[1] - b[1], a[0] - b[0]);
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  const m = project(mx, my);
+  const b = project(mx - (x1 - x0) * 0.08, my - (y1 - y0) * 0.08);
+  if (!m || !b) return;
+  const ang = Math.atan2(m[1] - b[1], m[0] - b[0]);
+  const a = [m[0] + Math.cos(ang) * 4.5, m[1] + Math.sin(ang) * 4.5];
   octx.beginPath();
   octx.moveTo(a[0] + Math.cos(ang) * 4, a[1] + Math.sin(ang) * 4);
   octx.lineTo(a[0] - Math.cos(ang - 0.45) * 13, a[1] - Math.sin(ang - 0.45) * 13);
@@ -1169,7 +1173,7 @@ function buildLegend() {
     ? []
     : [
       { key: 'normal', name: 'Normal & angles', swatch: '<path d="M12 0 V12" stroke-dasharray="3 2.5"/><path d="M12 4 A3 3 0 0 1 15 6" />', color: '--ink-2' },
-      { key: 'rays', name: 'Rays', swatch: '<path d="M1 6 H19"/><path d="M15 2 L21 6 L15 10" fill="currentColor"/>', color: '--region2-color' }
+      { key: 'rays', name: 'Rays', swatch: '<path d="M1 6 H23"/><path d="M9 2 L15 6 L9 10" fill="currentColor"/>', color: '--region2-color' }
     ];
   for (const item of items) {
     const btn = el('button', 'legend-chip');
