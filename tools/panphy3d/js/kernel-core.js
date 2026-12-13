@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, crossesItself, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261213h';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261213h';
-import { readThreeMf } from './files.js?v=20261213h';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261213h';
+import { DOME_SECTIONS, acrossOf, crossesItself, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261213i';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261213i';
+import { readThreeMf } from './files.js?v=20261213i';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261213i';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2069,27 +2069,44 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
-  // The square of the distance from p to the triangle abc.
-  function squaredToTriangle(p, a, b, c) {
-    const [ab, ac, ap] = [sub(b, a), sub(c, a), sub(p, a)];
-    const [d1, d2] = [dot(ab, ap), dot(ac, ap)];
-    const near = (q) => dot(sub(p, q), sub(p, q));
-    if (d1 <= 0 && d2 <= 0) return near(a);
-    const bp = sub(p, b);
-    const [d3, d4] = [dot(ab, bp), dot(ac, bp)];
-    if (d3 >= 0 && d4 <= d3) return near(b);
+  // The square of the distance from the point (px, py, pz) to the triangle t at index k of a list
+  // of triangles, nine numbers each (a, b, c). It is asked for many thousands of times while walls
+  // are checked, so it works with plain numbers and makes nothing on the way.
+  function squaredToTriangle(px, py, pz, t, k) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [t[k], t[k + 1], t[k + 2], t[k + 3], t[k + 4], t[k + 5], t[k + 6], t[k + 7], t[k + 8]];
+    const [abx, aby, abz, acx, acy, acz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
+    const near = (qx, qy, qz) => (px - qx) ** 2 + (py - qy) ** 2 + (pz - qz) ** 2;
+    const [apx, apy, apz] = [px - ax, py - ay, pz - az];
+    const d1 = abx * apx + aby * apy + abz * apz;
+    const d2 = acx * apx + acy * apy + acz * apz;
+    if (d1 <= 0 && d2 <= 0) return near(ax, ay, az);
+    const [bpx, bpy, bpz] = [px - bx, py - by, pz - bz];
+    const d3 = abx * bpx + aby * bpy + abz * bpz;
+    const d4 = acx * bpx + acy * bpy + acz * bpz;
+    if (d3 >= 0 && d4 <= d3) return near(bx, by, bz);
     const vc = d1 * d4 - d3 * d2;
-    if (vc <= 0 && d1 >= 0 && d3 <= 0) return near(add(a, mul(ab, d1 / (d1 - d3))));
-    const cp = sub(p, c);
-    const [d5, d6] = [dot(ab, cp), dot(ac, cp)];
-    if (d6 >= 0 && d5 <= d6) return near(c);
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+      const s = d1 / (d1 - d3);
+      return near(ax + abx * s, ay + aby * s, az + abz * s);
+    }
+    const [cpx, cpy, cpz] = [px - cx, py - cy, pz - cz];
+    const d5 = abx * cpx + aby * cpy + abz * cpz;
+    const d6 = acx * cpx + acy * cpy + acz * cpz;
+    if (d6 >= 0 && d5 <= d6) return near(cx, cy, cz);
     const vb = d5 * d2 - d1 * d6;
-    if (vb <= 0 && d2 >= 0 && d6 <= 0) return near(add(a, mul(ac, d2 / (d2 - d6))));
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+      const s = d2 / (d2 - d6);
+      return near(ax + acx * s, ay + acy * s, az + acz * s);
+    }
     const va = d3 * d6 - d5 * d4;
-    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return near(add(b, mul(sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6)))));
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+      const s = (d4 - d3) / (d4 - d3 + (d5 - d6));
+      return near(bx + (cx - bx) * s, by + (cy - by) * s, bz + (cz - bz) * s);
+    }
     const sum = va + vb + vc;
-    if (!(Math.abs(sum) > 0)) return near(a); // no area
-    return near(add(a, add(mul(ab, vb / sum), mul(ac, vc / sum))));
+    if (!(Math.abs(sum) > 0)) return near(ax, ay, az); // no area
+    const [v, w] = [vb / sum, vc / sum];
+    return near(ax + (abx * v + acx * w), ay + (aby * v + acy * w), az + (abz * v + acz * w));
   }
 
   // A solid of one curved side between two flat ends, as a loft is, hollowed through one end. The
@@ -2178,23 +2195,42 @@ export function createKernel(r, { font } = {}) {
     // A wall thick everywhere: each point of the inner side, and the middle of each piece of it, is
     // a wall from the side, as triangles through its sampled points make it; only the stretch of side
     // within a wall of its height is looked at. The kernel's own measure took seconds.
-    const bands = outer.slice(1).map((row, b) => ({
-      low: heights[b] - wall,
-      high: heights[b + 1] + wall,
-      // Four to each piece, round its middle, as the piece may be twisted.
-      triangles: row.flatMap((p, i) => {
+    // Each triangle is kept as nine numbers, with the box round it as six more: a triangle whose
+    // box is further from the point than the nearest found so far cannot be nearer.
+    const bands = outer.slice(1).map((row, b) => {
+      const triangles = new Float64Array(count * 4 * 9);
+      const boxes = new Float64Array(count * 4 * 6);
+      row.forEach((p, i) => {
         const j = (i + 1) % count;
+        // Four to each piece, round its middle, as the piece may be twisted.
         const corners = [outer[b][i], outer[b][j], row[j], p];
         const middle = mul(corners.reduce(add), 0.25);
-        return corners.map((one, n) => [one, corners[(n + 1) % 4], middle]);
-      }),
-    }));
+        corners.forEach((one, n) => {
+          const t = i * 4 + n;
+          const points = [one, corners[(n + 1) % 4], middle];
+          triangles.set(points.flat(), t * 9);
+          for (let c = 0; c < 3; c++) {
+            boxes[t * 6 + c] = Math.min(...points.map((q) => q[c]));
+            boxes[t * 6 + 3 + c] = Math.max(...points.map((q) => q[c]));
+          }
+        });
+      });
+      return { low: heights[b] - wall, high: heights[b + 1] + wall, triangles, boxes };
+    });
     const nearest = (p) => {
       const h = level(p);
+      const [px, py, pz] = p;
       let least = Infinity;
-      for (const band of bands) {
-        if (band.low > h || h > band.high) continue;
-        for (const [a, b, c] of band.triangles) least = Math.min(least, squaredToTriangle(p, a, b, c));
+      for (const { low, high, triangles, boxes } of bands) {
+        if (low > h || h > high) continue;
+        for (let t = 0, n = triangles.length / 9; t < n; t++) {
+          const k = t * 6;
+          const gx = Math.max(boxes[k] - px, 0, px - boxes[k + 3]);
+          const gy = Math.max(boxes[k + 1] - py, 0, py - boxes[k + 4]);
+          const gz = Math.max(boxes[k + 2] - pz, 0, pz - boxes[k + 5]);
+          if (gx * gx + gy * gy + gz * gz >= least) continue;
+          least = Math.min(least, squaredToTriangle(px, py, pz, triangles, t * 9));
+        }
       }
       return Math.sqrt(least);
     };

@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261213h';
+import './app-inspector.js?v=20261213i';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213h';
-import * as O from './objects.js?v=20261213h';
-import { shapeArt } from './icons.js?v=20261213h';
-import { problemSummary } from './beds.js?v=20261213h';
+import * as G from './geom.js?v=20261213i';
+import * as O from './objects.js?v=20261213i';
+import { shapeArt } from './icons.js?v=20261213i';
+import { problemSummary } from './beds.js?v=20261213i';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, modelBox, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261213h';
-import { refresh } from './app-document.js?v=20261213h';
-import { activeSketch, turnTarget } from './app-knobs.js?v=20261213h';
-import { endLive } from './app-live.js?v=20261213h';
-import { addSolid, matchOf } from './app-commands.js?v=20261213h';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213h';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213h';
-import { cursor } from './app-gestures.js?v=20261213h';
-import { printIssues } from './app-import.js?v=20261213h';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool, syncTurn } from './app-panels.js?v=20261213h';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213h';
-import { isBlank } from './app-files.js?v=20261213h';
+} from './app-state.js?v=20261213i';
+import { refresh } from './app-document.js?v=20261213i';
+import { activeSketch, turnTarget } from './app-knobs.js?v=20261213i';
+import { endLive } from './app-live.js?v=20261213i';
+import { addSolid, matchOf } from './app-commands.js?v=20261213i';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261213i';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261213i';
+import { cursor } from './app-gestures.js?v=20261213i';
+import { printIssues } from './app-import.js?v=20261213i';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool, syncTurn } from './app-panels.js?v=20261213i';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261213i';
+import { isBlank } from './app-files.js?v=20261213i';
 
 // ---------- Toolbar, shapes rail and status ----------
 
