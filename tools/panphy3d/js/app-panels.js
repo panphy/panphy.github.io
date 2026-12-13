@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261213l';
-import { AXIS_COLORS } from './handles.js?v=20261213l';
-import * as G from './geom.js?v=20261213l';
-import { fontStore } from './files.js?v=20261213l';
-import * as U from './units.js?v=20261213l';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261213l';
-import { icon, alignArt, picArt } from './icons.js?v=20261213l';
+import './app-ruler.js?v=20261213r';
+import { AXIS_COLORS } from './handles.js?v=20261213r';
+import * as G from './geom.js?v=20261213r';
+import { fontStore } from './files.js?v=20261213r';
+import * as U from './units.js?v=20261213r';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261213r';
+import { icon, alignArt, picArt } from './icons.js?v=20261213r';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261213l';
-import { op, run, slowNotice } from './app-kernel.js?v=20261213l';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213l';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261213l';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213l';
-import { endLive } from './app-live.js?v=20261213l';
+} from './app-state.js?v=20261213r';
+import { op, run, slowNotice } from './app-kernel.js?v=20261213r';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261213r';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261213r';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261213r';
+import { endLive } from './app-live.js?v=20261213r';
 import {
   addMatching, alignBodies, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchBodies
-} from './app-commands.js?v=20261213l';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213l';
+} from './app-commands.js?v=20261213r';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261213r';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261213l';
-import { setTool } from './app-tools.js?v=20261213l';
-import { planeRaw, planeUV } from './app-draw.js?v=20261213l';
-import { cursor } from './app-gestures.js?v=20261213l';
+} from './app-import.js?v=20261213r';
+import { setTool } from './app-tools.js?v=20261213r';
+import { planeRaw, planeUV } from './app-draw.js?v=20261213r';
+import { cursor } from './app-gestures.js?v=20261213r';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261213l';
-import { updateChrome } from './app-chrome.js?v=20261213l';
-import { scheduleSave } from './app-files.js?v=20261213l';
-import { closeMenus } from './app-wiring.js?v=20261213l';
+} from './app-inspector.js?v=20261213r';
+import { updateChrome } from './app-chrome.js?v=20261213r';
+import { scheduleSave } from './app-files.js?v=20261213r';
+import { closeMenus } from './app-wiring.js?v=20261213r';
 
 // ---------- Inspector ----------
 
@@ -307,7 +307,7 @@ export function drawMoreMenu() {
   root.classList.remove('menu-panel', 'menu-tiles');
   root.classList.add('menu-icons');
   const item = (source, open) => {
-    const button = h('button', { type: 'button', role: 'menuitem', class: 'tool', 'aria-label': MORE_TEXT[source.id] || source.getAttribute('aria-label'), title: source.title, html: icon(source.dataset.icon) });
+    const button = h('button', { type: 'button', role: 'menuitem', class: 'tool' });
     button.dataset.source = source.id;
     syncMoreTool(button);
     button.addEventListener('click', () => {
@@ -348,10 +348,17 @@ export function drawMoreMenu() {
   root.replaceChildren(...folded.map((button) => item(button, open[button.id])));
 }
 
-// Keep the open menu in step with the toolbar, including asynchronous Hollow checks.
+// Keep the open menu in step with the toolbar, including asynchronous Hollow checks, and the
+// names and icons of buttons that change with the selection (Matching part, Group).
 export function syncMoreTool(button) {
   const source = $(button.dataset.source);
   button.disabled = source.disabled;
+  button.setAttribute('aria-label', MORE_TEXT[source.id] || source.getAttribute('aria-label'));
+  button.title = source.title;
+  if (button.dataset.icon !== source.dataset.icon) {
+    button.dataset.icon = source.dataset.icon;
+    button.innerHTML = icon(source.dataset.icon);
+  }
   if (source.hasAttribute('aria-pressed')) {
     button.setAttribute('role', 'menuitemcheckbox');
     button.setAttribute('aria-checked', source.getAttribute('aria-pressed'));

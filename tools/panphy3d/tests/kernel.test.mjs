@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
-import { box2d, faceToFace, isRodEnd, meshCentroid, outline2d, snapPoints, threadProfile } from '../js/geom.js';
+import { box2d, faceToFace, isRodEnd, matchingPart, meshCentroid, outline2d, snapPoints, threadProfile } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -484,6 +484,17 @@ kernelTest('a threaded hole is a block that the threaded rod of its thread screw
   const rod = await run('prim', { kind: 'coil', p: { dia: 10, wire: 1.5, pitch: 1.75, turns: 8, shape: 'triangle', solid: true }, steps: [] });
   await assert.rejects(run('bool', { op: 'intersect', keys: [hole.key, rod.key] }), /EMPTY/);
   await assert.rejects(run('prim', { kind: 'tapped', p: { ...p, dia: 12 }, steps: [] }), /BAD_THREAD/);
+});
+
+kernelTest('the part made to fit a threaded rod or hole is whole, and the two screw together', async () => {
+  // A plain rod, and an ISO one with its own clearance.
+  for (const p of [{ dia: 10, wire: 1.5, pitch: 1.75 }, { dia: 3, wire: 1.5, pitch: 0.5, iso: true, clear: 0.2 }]) {
+    const hole = matchingPart({ kind: 'coil', p: { ...p, turns: 6, shape: 'triangle', solid: true } });
+    const rod = matchingPart(hole);
+    const made = [await run('prim', { ...hole, steps: [] }), await run('prim', { ...rod, steps: [] })];
+    await assert.rejects(run('bool', { op: 'intersect', keys: made.map((m) => m.key) }), /EMPTY/, `${p.dia} mm`);
+    assert.ok(made[1].bbox[5] > hole.p.h, `${p.dia} mm: the rod is longer than the hole is deep`);
+  }
 });
 
 kernelTest('a coil of diamond or triangle wire is as wide and tall as a round one', async () => {
