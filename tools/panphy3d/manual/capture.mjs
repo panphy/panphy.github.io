@@ -316,9 +316,11 @@ async function pot() {
   await press('.part', 'Revolve');
   await idle();
   // On the board the axis is at x = 626 and the bed at y = 728, at about 3.2 px to a millimeter.
-  for (const [x, y] of [[626, 728], [706, 728], [737, 571], [626, 571]]) await clickAt(x, y);
+  // The last corner is tapped again to close the outline along the axis into a drawing.
+  for (const [x, y] of [[626, 728], [706, 728], [737, 571], [626, 571], [626, 571]]) await clickAt(x, y);
+  await idle();
   await capture('pot-outline');
-  await press('#btn-revolve');
+  await press('#btn-make-go');
   await idle();
   await capture('pot-solid');
   await press('#btn-hollow');

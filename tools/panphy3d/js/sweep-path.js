@@ -111,7 +111,9 @@ const sectionArt = (name) => `<svg viewBox="0 0 26 26" aria-hidden="true" focusa
 
 export function createSweep(app) {
   const { h, card, numField, segmented, readings } = app;
-  const choice = { section: 'round', size: 6, wall: 1.5, open: false }; // as last chosen, for the next sweep
+  // As last chosen, for the next sweep. custom: the section drawn on the board for Sweep's lines,
+  // { part: { profile, wall }, box: the box round it }, once there is one.
+  const choice = { section: 'round', size: 6, wall: 1.5, open: false, custom: null };
 
   const goButton = (run) => {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Sweep');
@@ -133,14 +135,15 @@ export function createSweep(app) {
   // The sizes of the section that is chosen: now() is the choice, set(name, value) changes it.
   const sizeFields = (name, now, set) => sizesOf(name).map((one) => numField({ label: SIZE_TEXT[one][0], title: SIZE_TEXT[one][1], min: 0.2, max: 500, get: () => now()[one], set: (value) => set(one, value) }));
 
-  // For a selected line: one of the common sections along it, or one drawn on the board.
+  // For a selected line, or (id null) for every line drawn with Sweep: one of the common sections
+  // along it, or one drawn on the board (Custom: choice.custom once drawn, sized by Section).
   function pathCard(id) {
     return card('Sweep',
       picker(() => choice.section, (name) => {
         choice.section = name;
         app.redraw(); // another section has other sizes
       }, () => app.drawSection()),
-      ...sizeFields(choice.section, () => choice, (name, value) => {
+      ...sizeFields(choice.section === 'custom' ? 'round' : choice.section, () => choice, (name, value) => {
         choice[name] = value;
         app.syncFields();
       }),
