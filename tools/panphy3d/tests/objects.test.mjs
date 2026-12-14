@@ -72,6 +72,16 @@ test('a tap selects the group, then the object alone; Select several adds or tak
   assert.deepEqual(O.tapped(O.flagged(start, 4, 'locked', true), [], 4), []);
 });
 
+test('a whole group is every object of one group and nothing else', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 2, 3]);
+  assert.equal(O.wholeGroup(start, [1, 2, 3]), true);
+  assert.equal(O.wholeGroup(start, [3, 1, 2]), true);
+  assert.equal(O.wholeGroup(start, [1, 2]), false);
+  assert.equal(O.wholeGroup(start, [1, 2, 3, 4]), false);
+  assert.equal(O.wholeGroup(start, [4]), false);
+  assert.equal(O.wholeGroup(doc(b(1), b(2)), [1, 2]), false);
+});
+
 test('copies of grouped objects are a new group; repeats of one object are not', () => {
   const start = O.grouped(O.grouped(doc(b(1), b(2), b(3), b(4), b(5)), [1, 2]), [3, 4]);
   const list = start.bodies;

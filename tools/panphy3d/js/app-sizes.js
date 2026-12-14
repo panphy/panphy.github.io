@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261214c';
+import './app-values.js?v=20261214d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214c';
-import * as O from './objects.js?v=20261214c';
-import * as U from './units.js?v=20261214c';
+import * as G from './geom.js?v=20261214d';
+import * as O from './objects.js?v=20261214d';
+import * as U from './units.js?v=20261214d';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261214c';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261214c';
-import { setDoc } from './app-document.js?v=20261214c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261214c';
-import { dims, dists, numpad } from './app-values.js?v=20261214c';
-import { endLive } from './app-live.js?v=20261214c';
+} from './app-state.js?v=20261214d';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261214d';
+import { setDoc } from './app-document.js?v=20261214d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261214d';
+import { dims, dists, numpad } from './app-values.js?v=20261214d';
+import { endLive } from './app-live.js?v=20261214d';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261214c';
-import { cursor, idleGesture } from './app-gestures.js?v=20261214c';
-import { placeRuler } from './app-ruler.js?v=20261214c';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261214c';
-import { sizesLinked } from './app-inspector.js?v=20261214c';
+} from './app-commands.js?v=20261214d';
+import { cursor, idleGesture } from './app-gestures.js?v=20261214d';
+import { placeRuler } from './app-ruler.js?v=20261214d';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261214d';
+import { sizesLinked } from './app-inspector.js?v=20261214d';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -40,12 +40,7 @@ function soleBody() {
 // sizes are those of the box around them all, and its corner knobs are on that box.
 function soleGroup() {
   const s = state.sel;
-  if (s.type !== 'bodies' || s.ids.length < 2) return null;
-  const list = s.ids.map(body);
-  const group = list[0]?.group;
-  if (!group || list.some((b) => !b || b.group !== group)) return null;
-  const mates = O.matesOf(state.doc, list[0].id);
-  return mates.length === list.length ? list : null;
+  return s.type === 'bodies' && O.wholeGroup(state.doc, s.ids) ? s.ids.map(body) : null;
 }
 
 // What scales as one: a single selected solid or a whole group, with the box around it.

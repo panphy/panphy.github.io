@@ -450,7 +450,7 @@ Entry point: `tools/panphy3d.html`.
   and a tap there shows them as ghosts for a moment (`flashHidden`, and `flash` in `js/view.js`); a locked one is still drawn, measured and
   in the way of a tap, but cannot be drawn on (`drawSurface`). A tap selects a group, then the tapped object alone
   (`O.tapped`). A group is hidden or locked as a whole and one left with a single object is no group: `setDoc` tidies every
-  document (`O.tidied`). Copies of grouped objects make a group of their own (`O.copyGroups`), a piece cut from a grouped
+  document (`O.tidied`). Copies of grouped objects make a group of their own (`O.copyGroups`), as each copy of a group Repeat makes does, a piece cut from a grouped
   object stays in its group, and a merge keeps the group only when everything merged was in it.
 - Wheel zoom keeps the point under the pointer still: the surface there or, in a section, the cut
   face (`zoomAnchor` in `js/view.js`).

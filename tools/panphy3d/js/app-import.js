@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261214c';
+import './app-hollow.js?v=20261214d';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261214c';
-import * as G from './geom.js?v=20261214c';
-import * as O from './objects.js?v=20261214c';
-import * as U from './units.js?v=20261214c';
-import { problemsOf } from './beds.js?v=20261214c';
-import { svgShape } from './svg.js?v=20261214c';
-import { tracePicture } from './trace.js?v=20261214c';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261214d';
+import * as G from './geom.js?v=20261214d';
+import * as O from './objects.js?v=20261214d';
+import * as U from './units.js?v=20261214d';
+import { problemsOf } from './beds.js?v=20261214d';
+import { svgShape } from './svg.js?v=20261214d';
+import { tracePicture } from './trace.js?v=20261214d';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261214c';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214c';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261214c';
-import { throughDepth, withShown } from './app-values.js?v=20261214c';
-import { endLive } from './app-live.js?v=20261214c';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261214c';
-import { setTool } from './app-tools.js?v=20261214c';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261214c';
-import { liveValue } from './app-inspector.js?v=20261214c';
-import { fitView } from './app-chrome.js?v=20261214c';
-import { scheduleSave } from './app-files.js?v=20261214c';
+} from './app-state.js?v=20261214d';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214d';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261214d';
+import { throughDepth, withShown } from './app-values.js?v=20261214d';
+import { endLive } from './app-live.js?v=20261214d';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261214d';
+import { setTool } from './app-tools.js?v=20261214d';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261214d';
+import { liveValue } from './app-inspector.js?v=20261214d';
+import { fitView } from './app-chrome.js?v=20261214d';
+import { scheduleSave } from './app-files.js?v=20261214d';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -335,18 +335,19 @@ export async function importPicture(file) {
   });
 }
 
-// Copies of an object in a row (each step its size plus the gap along X or Y) or in a ring about a
-// center on the bed. The count includes the object itself.
+// Copies of an object, or of a whole group, in a row (each step its size plus the gap along X or Y)
+// or in a ring about a center on the bed. The count includes the object itself. Each copy of a group
+// is a group of its own.
 export const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0 };
 export let hollowWall = 2; // millimeters
 export const setHollowWall = (value) => (hollowWall = value); // hollowWall is set from another part of the app
-export function repeatCopies(id) {
+export function repeatCopies(ids) {
   return run(async () => {
     endLive();
-    const b = body(id);
-    if (!b) return;
+    const list = ids.map(body).filter(Boolean);
+    if (!list.length) return;
     setFailText('The copies could not be made.');
-    const box = meshOf(b).bbox;
+    const box = G.unionBox(list.map((b) => meshOf(b).bbox));
     const n = repeat.count;
     const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
     let matrices;
@@ -359,8 +360,13 @@ export function repeatCopies(id) {
       matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
     }
     setBusyAt(boxMiddle(box));
-    const made = await copiesOf(matrices.map(() => b), (_, index) => matrices[index]);
-    state.sel = { type: 'bodies', ids: [id, ...made.map((c) => c.id)] };
+    const top = Math.max(0, ...state.doc.bodies.map((b) => b.group || 0));
+    const made = [];
+    for (const [k, matrix] of matrices.entries()) {
+      const copies = await copiesOf(list, () => matrix);
+      made.push(...copies.map((c) => (c.group ? { ...c, group: top + k + 1 } : c))); // a group for each copy of a group
+    }
+    state.sel = { type: 'bodies', ids: [...list.map((b) => b.id), ...made.map((c) => c.id)] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...made] });
   });
 }

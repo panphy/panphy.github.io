@@ -37,6 +37,13 @@ export function matesOf(doc, id) {
   return b.group ? doc.bodies.filter((one) => one.group === b.group).map((one) => one.id) : [id];
 }
 
+// Whether the objects are a whole group, every object of it and nothing else.
+export function wholeGroup(doc, ids) {
+  if (ids.length < 2) return false;
+  const mates = matesOf(doc, ids[0]);
+  return mates.length === ids.length && doc.bodies.find((b) => b.id === ids[0]).group != null && ids.every((id) => mates.includes(id));
+}
+
 // Groups of one are no groups, and a group is hidden or locked as a whole.
 export function tidied(doc) {
   const groups = new Map();
