@@ -121,6 +121,17 @@ kernelTest('combined drawings are pulled into one solid', async () => {
   close((await run('extrude', { profile: apart, plane: FLAT, dist: 2 })).volume, (100 + 16 * Math.PI) * 2);
 });
 
+kernelTest('a freehand outline drawn clockwise merges into one area', async () => {
+  // Clockwise, its face faced the other way, and the merge was left in two faces.
+  const blob = { kind: 'free', pts: Array.from({ length: 24 }, (_, k) => [60 + 25 * Math.cos((-k / 24) * 2 * Math.PI), 60 + 20 * Math.sin((-k / 24) * 2 * Math.PI)]) };
+  for (const axis of [false, true]) {
+    for (const parts of [[circle(65, 82, 14), blob], [blob, circle(65, 82, 14)]]) {
+      const { parts: areas } = await run('outline', { profile: combo('merge', ...parts), axis });
+      assert.deepEqual([areas.length, areas[0].holes.length], [1, 0]);
+    }
+  }
+});
+
 kernelTest('a combined drawing with nothing left is refused', async () => {
   await assert.rejects(run('outline', { profile: combo('intersect', rect(0, 0, 10, 10), circle(30, 0, 4)) }), /EMPTY/);
   await assert.rejects(run('outline', { profile: combo('subtract', circle(0, 0, 2), rect(0, 0, 10, 10)) }), /EMPTY/);

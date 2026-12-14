@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261214k';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261214k';
-import { readThreeMf } from './files.js?v=20261214k';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261214k';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261214l';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261214l';
+import { readThreeMf } from './files.js?v=20261214l';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261214l';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -978,14 +978,24 @@ export function createKernel(r, { font } = {}) {
   }
   const facesOf = (areas) => together(areas.map(({ outer, holes }) => r.makeFace(outer, holes)));
   // A face's outlines: outerWire and innerWires delete the face they are asked of.
+  // An area turned round, if need be, so that its face faces along n.
+  const facingAs = ({ outer, holes }, n) => {
+    const face = r.makeFace(outer.clone());
+    const away = dot(tuple(face.normalAt()), n) < 0;
+    face.delete();
+    return away ? { outer: reversed(outer), holes: holes.map(reversed) } : { outer, holes };
+  };
   const areasIn = (shape) => (shape.faces || []).filter((face) => r.measureArea(face.clone()) > TIGHT)
     .map((face) => ({ outer: face.clone().outerWire(), holes: face.clone().innerWires() }));
 
   // Drawings combined into one: { op: merge, subtract or intersect, parts: [{ profile, wall }] },
   // each part in the same plane. The first part takes each of the others in turn.
+  // Each part's areas face the way the plane does first: a face made from an outline that runs
+  // clockwise faces the other way, and a merge with it was left in two faces, the line between
+  // them drawn across the merged shape.
   function combined({ op, parts }, plane) {
     if (!FACE_BOOLS[op] || !parts || parts.length < 2) throw new Error('FAILED');
-    const [first, ...rest] = parts.map((part) => facesOf(areasOf(part.profile, plane, part.wall)));
+    const [first, ...rest] = parts.map((part) => facesOf(areasOf(part.profile, plane, part.wall).map((area) => facingAs(area, plane.n))));
     const areas = areasIn(rest.reduce((out, other) => faceBool(op, out, other), first));
     if (!areas.length) throw new Error('EMPTY');
     return areas;
