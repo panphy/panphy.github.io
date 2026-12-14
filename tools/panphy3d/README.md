@@ -49,11 +49,11 @@ Entry point: `tools/panphy3d.html`.
   and so are the tests for going on from the last point and for closing on the first, because a
   tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
 - **The Revolve board holds drawings.** A shape drawn on it is a drawing with `axis: true`: the
-  axis runs up its plane from the plane's origin. Revolve is on (`makeTool()`) with no tool drawing
-  (the Select tool, with `state.resume` `'revolve'`) until a Draw tile is chosen; that tool draws on
-  the board (the tool `revolve`, `state.revolve.shape` the tile's, none for Freehand; `drawTool()`
-  says which tool draws) and is put down again once a shape is drawn (`addSketch`), as on a Bed,
-  Front or Side plane. An outline that ends off its first point is closed along the axis
+  axis runs up its plane from the plane's origin. Revolve starts drawing by hand on the board (the tool
+  `revolve`, no `state.revolve.shape`); once a shape is drawn the tool is put down (`addSketch`), as
+  on a Bed, Front or Side plane, and Revolve stays on (`makeTool()`: the Select tool, with
+  `state.resume` `'revolve'`). A Draw tile then draws on the board again (`state.revolve.shape` the
+  tile's, none for Freehand; `drawTool()` says which tool draws). An outline that ends off its first point is closed along the axis
   (`joinedToAxis`). The board (`state.revolve`) is up while Revolve is on and while such a drawing
   is selected, so selecting one brings its board and the face-on view back (`syncBoards`, run by
   `setTool` and `refresh`); Esc or the Revolve tile puts it away. Nothing is revolved until the

@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261214j';
+import './app-import.js?v=20261214k';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214j';
-import * as O from './objects.js?v=20261214j';
+import * as G from './geom.js?v=20261214k';
+import * as O from './objects.js?v=20261214k';
 import {
   MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
   sketchSel, state, toast, view
-} from './app-state.js?v=20261214j';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214j';
-import { updateHandles } from './app-knobs.js?v=20261214j';
-import { partAt } from './app-values.js?v=20261214j';
-import { endLive } from './app-live.js?v=20261214j';
-import { landingSpot, mateTap } from './app-commands.js?v=20261214j';
-import { MESH_TEXT } from './app-import.js?v=20261214j';
-import { polyTap, showUpright } from './app-draw.js?v=20261214j';
-import { setHoverKey } from './app-gestures.js?v=20261214j';
+} from './app-state.js?v=20261214k';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214k';
+import { updateHandles } from './app-knobs.js?v=20261214k';
+import { partAt } from './app-values.js?v=20261214k';
+import { endLive } from './app-live.js?v=20261214k';
+import { landingSpot, mateTap } from './app-commands.js?v=20261214k';
+import { MESH_TEXT } from './app-import.js?v=20261214k';
+import { polyTap, showUpright } from './app-draw.js?v=20261214k';
+import { setHoverKey } from './app-gestures.js?v=20261214k';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261214j';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261214j';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214j';
-import { updateChrome } from './app-chrome.js?v=20261214j';
-import { closeMenus } from './app-wiring.js?v=20261214j';
+} from './app-ruler.js?v=20261214k';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261214k';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214k';
+import { updateChrome } from './app-chrome.js?v=20261214k';
+import { closeMenus } from './app-wiring.js?v=20261214k';
 
 // ---------- Tools ----------
 
@@ -106,11 +106,12 @@ export function showBoard() {
   return [x - half, y, 0, x + half, y, half * 2];
 }
 
-// The Revolve board is drawn on as the Bed, Front or Side plane is: Revolve puts it up with no
-// tool drawing (the Select tool, with resume 'revolve'), a Draw tile draws on it (the tool is
-// `revolve` meanwhile, and state.revolve.shape the one chosen; none for Freehand, which draws
-// beside the axis as an outline), and once a shape is drawn the tool is put down again
-// (addSketch). Revolve, at the top of the view, makes solids of all its drawings (revolveAll).
+// The Revolve board is drawn on as the Bed, Front or Side plane is: Revolve puts it up drawing by
+// hand (the tool `revolve`, with no state.revolve.shape: an outline beside the axis), and once a
+// shape is drawn the tool is put down (addSketch), leaving Revolve on (the Select tool, with
+// resume 'revolve'). A Draw tile then draws on it again (the tool is `revolve` meanwhile, and
+// state.revolve.shape the one chosen; none for Freehand). Revolve, at the top of the view, makes
+// solids of all its drawings (revolveAll).
 // The same goes for the board a sweep's section is drawn on (state.sweepBoard, the tool `section`),
 // where Freehand is the board's own way of drawing (boardTile).
 export const BOARD_SHAPES = ['rect', 'circle', 'ellipse', 'poly'];

@@ -314,7 +314,6 @@ async function pot() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Revolve');
-  await press('.part', 'Freehand');
   await idle();
   // On the board the axis is at x = 626 and the bed at y = 728, at about 3.2 px to a millimeter.
   // The last corner is tapped again to close the outline along the axis into a drawing.

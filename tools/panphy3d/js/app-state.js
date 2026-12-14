@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261214j';
-import { createHandles } from './handles.js?v=20261214j';
-import { createKernelClient } from './kernel.js?v=20261214j';
-import { STL_LIMIT } from './kernel-core.js?v=20261214j';
-import * as G from './geom.js?v=20261214j';
-import * as O from './objects.js?v=20261214j';
-import * as U from './units.js?v=20261214j';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214j';
-import { failText } from './app-kernel.js?v=20261214j';
-import { numpad } from './app-values.js?v=20261214j';
+import { createView } from './view.js?v=20261214k';
+import { createHandles } from './handles.js?v=20261214k';
+import { createKernelClient } from './kernel.js?v=20261214k';
+import { STL_LIMIT } from './kernel-core.js?v=20261214k';
+import * as G from './geom.js?v=20261214k';
+import * as O from './objects.js?v=20261214k';
+import * as U from './units.js?v=20261214k';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214k';
+import { failText } from './app-kernel.js?v=20261214k';
+import { numpad } from './app-values.js?v=20261214k';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -208,8 +208,8 @@ export const state = {
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
-  // 'revolve' while Revolve is on with no tool drawing on its board: before a Draw tile is chosen,
-  // and after each shape drawn there (see setTool in app-tools.js).
+  // 'revolve' while Revolve is on with no tool drawing on its board: after each shape drawn there
+  // (see setTool in app-tools.js).
   resume: null,
   drawOn: null, // null, or bed | front | side: the plane the drawing tools face, chosen while one is in use
   cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
