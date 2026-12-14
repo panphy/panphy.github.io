@@ -567,7 +567,6 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .num { flex: 0 0 128px; display: flex; align-items: center; position: relative; }
 .num input { width: 100%; min-height: 44px; padding: 6px 40px 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .num input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
-.num input[aria-invalid="true"] { border-color: var(--danger); }
 .field-stack-label { display: block; margin-bottom: 6px; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
 .bed-select {
   width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2);

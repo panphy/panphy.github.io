@@ -18,6 +18,7 @@
 
 export const SWEEP_MESSAGES = {
   NO_SWEEP: 'A sweep carries a section of one outline along one line.',
+  NO_EDGE_PATH: 'A sweep follows edges that join end to end in one line.',
   TIGHT_SWEEP: 'The path bends too tightly for a section that wide. Make the section smaller, or the bend wider.',
   SHARP_SWEEP: 'The line turns too sharply there for this section. Open up the corner, or choose a round section.'
 };
@@ -122,8 +123,9 @@ export function createSweep(app) {
 
   // The sections to choose from, as pictures: the common ones, and Custom, which is drawn on a
   // board at the start of the line (pick puts it up). get() says which is chosen.
-  const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: '--n:4', role: 'group', 'aria-label': 'Section' },
-    ...[...SECTIONS, ['custom', 'Custom']].map(([name, text]) => {
+  // Without pick, as along edges, there is no Custom.
+  const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${pick ? 4 : 3}`, role: 'group', 'aria-label': 'Section' },
+    ...[...SECTIONS, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
       const title = name === 'custom' ? 'Custom: draw the shape of the section on a board' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
@@ -145,6 +147,20 @@ export function createSweep(app) {
         app.syncFields();
       }),
       goButton(() => app.sweep(id, null, choice)));
+  }
+
+  // For edges of an object, selected: one of the common sections along them.
+  function edgeCard(bodyId, edges) {
+    return card('Sweep',
+      picker(() => choice.section, (name) => {
+        choice.section = name;
+        app.redraw();
+      }),
+      ...sizeFields(choice.section, () => choice, (name, value) => {
+        choice[name] = value;
+        app.syncFields();
+      }),
+      goButton(() => app.sweepEdges(bodyId, edges, choice)));
   }
 
   // For a line and a drawing, both selected: the drawing, as the section, along the line.
@@ -174,5 +190,5 @@ export function createSweep(app) {
     ];
   }
 
-  return { pathCard, pairCard, solidFields, choice };
+  return { pathCard, pairCard, edgeCard, solidFields, choice };
 }

@@ -227,3 +227,24 @@ test('a sweep from a file is checked before it is used', () => {
   for (const bad of [null, {}, { path: {}, section: 'round', size: 5 }, { path: { profile: poly }, section: 'round' }, { path: { profile: poly }, section: 'round', size: -1 },
     { path: { profile: poly }, section: 'star', size: 5 }, { path: { profile: poly }, section: { profile: null } }]) assert.equal(cleanSweep(bad, checks), null);
 });
+
+test('a drawing\'s outline becomes a closed line that runs round the same shape', () => {
+  const length = (f) => G.pathLength(G.outline2d(f), true);
+  // A rectangle by its corners, turned as the rectangle is.
+  const box = G.lineOf({ kind: 'rect', cx: 5, cy: 0, w: 40, h: 30, angle: 90 });
+  assert.deepEqual(box, { kind: 'line', pts: [[20, -20], [20, 20], [-10, 20], [-10, -20]], closed: true });
+  // A circle as two half circles, which a line's knobs can bend and move.
+  const ring = G.lineOf({ kind: 'circle', cx: 3, cy: 4, r: 20 });
+  assert.deepEqual(ring, { kind: 'line', pts: [[23, 4], [-17, 4]], bulges: [20, 20], closed: true });
+  assert.ok(Math.abs(length(ring) - 2 * Math.PI * 20) < 0.1);
+  // An ellipse as one curve round it, through points on it.
+  const oval = G.lineOf({ kind: 'circle', cx: 0, cy: 0, r: 30, ry: 15 });
+  assert.equal(oval.runs.length, 1);
+  assert.deepEqual(oval.runs[0], [0, oval.pts.length]);
+  for (const [x, y] of oval.pts) assert.ok(Math.abs((x / 30) ** 2 + (y / 15) ** 2 - 1) < 1e-9);
+  // A polygon and a freehand outline keep their sides, arcs and curves.
+  assert.deepEqual(G.lineOf({ kind: 'poly', pts: [[0, 0], [10, 0], [0, 10]], bulges: [2, 0, 0] }), { kind: 'line', pts: [[0, 0], [10, 0], [0, 10]], bulges: [2, 0, 0], closed: true });
+  assert.deepEqual(G.lineOf({ kind: 'free', pts: [[0, 0], [10, 0], [0, 10]] }).runs, [[0, 3]]);
+  // Text, imported shapes and combinations are no one outline.
+  assert.equal(G.lineOf({ kind: 'text', text: 'A', size: 10, cx: 0, cy: 0, angle: 0 }), null);
+});

@@ -1,27 +1,28 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261214m';
+import './app-inspector.js?v=20261214n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214m';
-import * as O from './objects.js?v=20261214m';
-import { shapeArt } from './icons.js?v=20261214m';
-import { problemSummary } from './beds.js?v=20261214m';
+import * as G from './geom.js?v=20261214n';
+import * as O from './objects.js?v=20261214n';
+import { shapeArt } from './icons.js?v=20261214n';
+import { problemSummary } from './beds.js?v=20261214n';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
-  TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
+  TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261214m';
-import { objectsBox, refresh } from './app-document.js?v=20261214m';
-import { activeSketch } from './app-knobs.js?v=20261214m';
-import { endLive } from './app-live.js?v=20261214m';
-import { addSolid, matchOf } from './app-commands.js?v=20261214m';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214m';
-import { BOARD_SHAPES, boardTile, drawTool, setTool } from './app-tools.js?v=20261214m';
-import { cursor } from './app-gestures.js?v=20261214m';
-import { printIssues } from './app-import.js?v=20261214m';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214m';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214m';
-import { isBlank } from './app-files.js?v=20261214m';
+} from './app-state.js?v=20261214n';
+import { objectsBox, refresh } from './app-document.js?v=20261214n';
+import { activeSketch } from './app-knobs.js?v=20261214n';
+import { endLive } from './app-live.js?v=20261214n';
+import { addSolid, boxesApart, matchOf } from './app-commands.js?v=20261214n';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214n';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261214n';
+import { cursor } from './app-gestures.js?v=20261214n';
+import { printIssues } from './app-import.js?v=20261214n';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214n';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214n';
+import { isBlank } from './app-files.js?v=20261214n';
+import { changeSketch } from './app-values.js?v=20261214n';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -46,6 +47,9 @@ function toolHint() {
       }
       return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the shape of the section on the board';
     case 'line':
+      if (state.lineShape === 'rect') return 'Drag on the bed or a flat face';
+      if (state.lineShape === 'circle') return 'Drag out from the center';
+      if (state.lineShape === 'ellipse') return 'Drag from the center to a corner';
       if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
       return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';
     case 'rect': return 'Drag on the bed or a flat face';
@@ -130,7 +134,10 @@ export function updateChrome() {
   // Two objects or more are combined, or two drawings or more.
   // A line has no area to combine.
   const areas = state.sel.type === 'sketches' && !state.sel.ids.some((id) => isLine(sketchOf(id)));
-  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !(ids.length >= 2 || areas);
+  // Objects whose boxes already show they cannot be combined (apart, or for Intersect, not all
+  // overlapping) leave the button off.
+  const boxes = ids.length >= 2 ? ids.map((id) => body(id)).filter(Boolean).map((b) => meshOf(b).bbox) : [];
+  for (const kind of Object.keys(BOOL_OPS)) $(`btn-${kind}`).disabled = !((boxes.length >= 2 && !boxesApart(kind, boxes)) || areas);
   $('btn-loft').disabled = !loftPair() && !stackedPair() && !faceLoft();
   syncGroupButton(ids);
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
@@ -219,6 +226,15 @@ export function scrollHints(list) {
   for (const child of list.children) resize.observe(child);
 }
 
+// The selected drawing, a rectangle, circle, ellipse, polygon or freehand outline, made a line
+// round its outline (G.lineOf), in its place and still selected. Returns whether there was one.
+function outlineToLine() {
+  const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
+  if (!k || k.axis || onBoard(k) || !G.lineOf(k.profile)) return false;
+  changeSketch(k.id, (now) => ({ profile: G.lineOf(now.profile), wall: undefined, taper: undefined, twist: undefined }), 'That drawing cannot be made a line.');
+  return true;
+}
+
 // The Draw tiles that draw on the board for a sweep's section.
 const BOARD_TILES = [...BOARD_SHAPES, 'free'];
 
@@ -240,6 +256,13 @@ export function buildShapes() {
             boardTile(kind);
             return void refresh();
           }
+          // While Sweep is on, a rectangle, circle or ellipse is drawn as its line.
+          if (state.tool === 'line' && LINE_SHAPES.includes(kind)) {
+            lineTile(kind);
+            return void refresh();
+          }
+          // Sweep with one drawing selected takes its outline for the line, to sweep along.
+          if (kind === 'line' && state.tool !== 'line' && outlineToLine()) return undefined;
           state.sel = NONE;
           // Revolve puts its board up drawing by hand; once a shape is drawn the tool is put down
           // (addSketch). A Draw tile then draws on the board, and the lit one tapped again puts

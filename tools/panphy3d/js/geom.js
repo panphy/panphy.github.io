@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261214m';
+import * as U from './units.js?v=20261214n';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -21,9 +21,9 @@ export function fmt(value, digits = 2) {
 }
 
 // The number typed in a field, or NaN for what is not one, such as 3/8, of which only the 3 would
-// count. A decimal comma and a unit after the number are taken.
+// count. A decimal comma, a power of ten (1e3) and a unit after the number are taken.
 export function typedNumber(text) {
-  const [, number] = /^\s*([+-]?(?:\d+[.,]?\d*|[.,]\d+))\s*(?:mm|in|°|%|")?\s*$/i.exec(text.replace('\u2212', '-')) || [];
+  const [, number] = /^\s*([+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:e[+-]?\d+)?)\s*(?:mm|in|°|%|")?\s*$/i.exec(text.replace('\u2212', '-')) || [];
   return number === undefined ? NaN : Number(number.replace(',', '.'));
 }
 
@@ -219,6 +219,29 @@ export function outline2d(profile) {
   if (profile.kind === 'poly' && profile.bulges) return mixedPoints(pts, [], profile.bulges);
   if (profile.kind === 'free') return profile.runs ? mixedPoints(pts, profile.runs, profile.bulges) : smoothLoop(pts);
   return pts;
+}
+
+// A drawing's outline as a closed line, to sweep a section along: a rectangle by its corners, a
+// circle as two half circles, and an ellipse as one curve through points round it, so that each
+// can be reshaped afterwards as a line is. A polygon or a freehand outline keeps its sides and
+// curves. Null for a drawing that is not one outline (text, an imported shape, a combination).
+const ELLIPSE_POINTS = 32;
+export function lineOf(f) {
+  if (f.kind === 'rect') return { kind: 'line', pts: outline2d(f), closed: true };
+  if (f.kind === 'circle' && (!f.ry || f.ry === f.r)) {
+    return { kind: 'line', pts: [[f.cx + f.r, f.cy], [f.cx - f.r, f.cy]], bulges: [f.r, f.r], closed: true };
+  }
+  if (f.kind === 'circle') {
+    const pts = leaning(f, Array.from({ length: ELLIPSE_POINTS }, (_, k) => [f.r * Math.cos((k / ELLIPSE_POINTS) * 2 * Math.PI), f.ry * Math.sin((k / ELLIPSE_POINTS) * 2 * Math.PI)]));
+    return { kind: 'line', pts, runs: [[0, pts.length]], closed: true };
+  }
+  const bent = f.bulges && f.bulges.some(Boolean) ? { bulges: f.bulges.slice() } : {};
+  if (f.kind === 'poly') return { kind: 'line', pts: f.pts.map((p) => p.slice()), ...bent, closed: true };
+  if (f.kind === 'free') {
+    const runs = f.runs ? f.runs.map((run) => run.slice()) : [[0, f.pts.length]];
+    return { kind: 'line', pts: f.pts.map((p) => p.slice()), runs, ...bent, closed: true };
+  }
+  return null;
 }
 
 // Where a line's sweep begins, and which way it sets off: { at: [u, v], way: [du, dv], out }. out

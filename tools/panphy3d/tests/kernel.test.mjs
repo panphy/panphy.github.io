@@ -1688,6 +1688,44 @@ kernelTest('a drawn section is set on the path by its middle, upright, its own x
   close(pipe.volume, 2 * Math.PI * 20 * Math.PI * (16 - 9), 3e-3);
 });
 
+// The edges of a shape, as the display mesh lists them: each one's two ends.
+const edgeEnds = (mesh) => Array.from({ length: mesh.edgeGroups.length / 2 }, (_, i) => {
+  const at = (k) => Array.from(mesh.edgeLines.slice(k * 3, k * 3 + 3));
+  return [at(mesh.edgeGroups[2 * i]), at(mesh.edgeGroups[2 * i] + mesh.edgeGroups[2 * i + 1] - 1)];
+});
+
+kernelTest('a section is swept along edges of an object that join end to end, as a solid of its own', async () => {
+  const sweepEdges = (key, edges, section, size) => run('sweepEdges', { key, edges, section, size });
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 30, h: 20 }, steps: [] });
+  const ends = edgeEnds(box);
+  const top = ends.map((pair, i) => (pair.every((p) => Math.abs(p[2] - 20) < 1e-6) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(top.length, 4);
+  // Round the top: mitered corners, the section's middle on the edges.
+  const rim = await sweepEdges(box.key, top, 'square', 4);
+  close(rim.volume, 140 * 16);
+  assert.deepEqual(rim.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-22, -17, 18, 22, 17, 22]);
+  close((await sweepEdges(box.key, top, 'round', 4)).volume, 140 * Math.PI * 4, 2e-3);
+  // Along a top edge and down a side from its end: an L.
+  const [a, b] = ends[top[0]];
+  const down = ends.findIndex((pair) => Math.abs(pair[0][2] - pair[1][2]) > 1 && pair.some((p) => [a, b].some((q) => p[0] === q[0] && p[1] === q[1])));
+  close((await sweepEdges(box.key, [top[0], down], 'square', 4)).volume, (Math.hypot(b[0] - a[0], b[1] - a[1]) + 20) * 16);
+  // Edges that lie apart, or branch, are no path.
+  const bottom = ends.findIndex((pair) => pair.every((p) => Math.abs(p[2]) < 1e-6) && pair.every((p) => ![a, b].some((q) => p[0] === q[0] && p[1] === q[1])));
+  await assert.rejects(sweepEdges(box.key, [top[0], bottom], 'square', 4), /NO_EDGE_PATH/);
+  await assert.rejects(sweepEdges(box.key, [...top, down], 'square', 4), /NO_EDGE_PATH/);
+  // Round a cylinder's rim: a ring, and with a tube section, a pipe.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
+  const rimOf = edgeEnds(post).findIndex((pair) => pair.every((p) => Math.abs(p[2] - 20) < 1e-6));
+  const ring = await sweepEdges(post.key, [rimOf], 'round', 4);
+  close(ring.volume, 2 * Math.PI * 15 * Math.PI * 4, 2e-3);
+  const pipe = await sweepEdges(post.key, [rimOf], { profile: circle(0, 0, 3), wall: { t: 1, out: false } });
+  close(pipe.volume, 2 * Math.PI * 15 * Math.PI * 5, 2e-3);
+  // The point a ball's side closes up at is no path.
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 30 }, steps: [] });
+  const pole = edgeEnds(ball).findIndex(([p, q]) => p.every((v, i) => Math.abs(v - q[i]) < 1e-9));
+  await assert.rejects(sweepEdges(ball.key, [pole], 'round', 3), /NO_EDGE_PATH/);
+});
+
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
   const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
   await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');

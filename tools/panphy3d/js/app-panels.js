@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261214m';
-import { AXIS_COLORS } from './handles.js?v=20261214m';
-import * as G from './geom.js?v=20261214m';
-import { fontStore } from './files.js?v=20261214m';
-import * as U from './units.js?v=20261214m';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261214m';
-import { icon, alignArt, picArt } from './icons.js?v=20261214m';
+import './app-ruler.js?v=20261214n';
+import { AXIS_COLORS } from './handles.js?v=20261214n';
+import * as G from './geom.js?v=20261214n';
+import { fontStore } from './files.js?v=20261214n';
+import * as U from './units.js?v=20261214n';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261214n';
+import { icon, alignArt, picArt } from './icons.js?v=20261214n';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261214m';
-import { op, run, slowNotice } from './app-kernel.js?v=20261214m';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261214m';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261214m';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261214m';
-import { endLive } from './app-live.js?v=20261214m';
+} from './app-state.js?v=20261214n';
+import { op, run, slowNotice } from './app-kernel.js?v=20261214n';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261214n';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261214n';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261214n';
+import { endLive } from './app-live.js?v=20261214n';
 import {
   addMatching, alignSelection, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261214m';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261214m';
+} from './app-commands.js?v=20261214n';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261214n';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261214m';
-import { setTool } from './app-tools.js?v=20261214m';
-import { planeRaw, planeUV } from './app-draw.js?v=20261214m';
-import { cursor } from './app-gestures.js?v=20261214m';
+} from './app-import.js?v=20261214n';
+import { setTool } from './app-tools.js?v=20261214n';
+import { planeRaw, planeUV } from './app-draw.js?v=20261214n';
+import { cursor } from './app-gestures.js?v=20261214n';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261214m';
-import { updateChrome } from './app-chrome.js?v=20261214m';
-import { scheduleSave } from './app-files.js?v=20261214m';
-import { closeMenus } from './app-wiring.js?v=20261214m';
+} from './app-inspector.js?v=20261214n';
+import { updateChrome } from './app-chrome.js?v=20261214n';
+import { scheduleSave } from './app-files.js?v=20261214n';
+import { closeMenus } from './app-wiring.js?v=20261214n';
 
 // ---------- Inspector ----------
 
@@ -54,7 +54,6 @@ export function numField({ label: text, unit = 'mm', get, set, min = -1e5, max =
     if (disabled) input.disabled = disabled();
     if (document.activeElement === input) return;
     input.value = length ? U.len(get(), digits) : G.fmt(get(), digits);
-    input.removeAttribute('aria-invalid');
   };
   input.addEventListener('change', () => {
     // A length is typed in the unit in use, and kept in millimeters.
@@ -64,9 +63,11 @@ export function numField({ label: text, unit = 'mm', get, set, min = -1e5, max =
     if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9) {
       const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit ? ` ${unit}` : ''}`;
       toast(Number.isFinite(value) ? `${text} goes from ${range}.` : `${text} needs a number.`);
-      return input.setAttribute('aria-invalid', 'true');
+      // The field shows the value kept again, so it never disagrees with the model.
+      input.value = length ? U.len(get(), digits) : G.fmt(get(), digits);
+      if (document.activeElement === input) input.select();
+      return undefined;
     }
-    input.removeAttribute('aria-invalid');
     // A setter that only keeps the value returns nothing, and the field shows it as kept on blur.
     const done = set(whole ? Math.round(value) : value);
     waiting = Boolean(done);
@@ -77,7 +78,7 @@ export function numField({ label: text, unit = 'mm', get, set, min = -1e5, max =
     if (event.key === 'Enter') input.blur();
   });
   input.addEventListener('focus', () => input.select());
-  input.addEventListener('blur', () => { if (!waiting && !input.hasAttribute('aria-invalid')) sync(); });
+  input.addEventListener('blur', () => { if (!waiting) sync(); });
   syncs.push(sync);
   sync();
   return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title }, text),

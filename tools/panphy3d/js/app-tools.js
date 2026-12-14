@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261214m';
+import './app-import.js?v=20261214n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214m';
-import * as O from './objects.js?v=20261214m';
+import * as G from './geom.js?v=20261214n';
+import * as O from './objects.js?v=20261214n';
 import {
   MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
   sketchSel, state, toast, view
-} from './app-state.js?v=20261214m';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214m';
-import { updateHandles } from './app-knobs.js?v=20261214m';
-import { partAt } from './app-values.js?v=20261214m';
-import { endLive } from './app-live.js?v=20261214m';
-import { landingSpot, mateTap } from './app-commands.js?v=20261214m';
-import { MESH_TEXT } from './app-import.js?v=20261214m';
-import { polyTap, showUpright } from './app-draw.js?v=20261214m';
-import { setHoverKey } from './app-gestures.js?v=20261214m';
+} from './app-state.js?v=20261214n';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214n';
+import { updateHandles } from './app-knobs.js?v=20261214n';
+import { partAt } from './app-values.js?v=20261214n';
+import { endLive } from './app-live.js?v=20261214n';
+import { landingSpot, mateTap } from './app-commands.js?v=20261214n';
+import { MESH_TEXT } from './app-import.js?v=20261214n';
+import { polyTap, showUpright } from './app-draw.js?v=20261214n';
+import { setHoverKey } from './app-gestures.js?v=20261214n';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261214m';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261214m';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214m';
-import { updateChrome } from './app-chrome.js?v=20261214m';
-import { closeMenus } from './app-wiring.js?v=20261214m';
+} from './app-ruler.js?v=20261214n';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261214n';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214n';
+import { updateChrome } from './app-chrome.js?v=20261214n';
+import { closeMenus } from './app-wiring.js?v=20261214n';
 
 // ---------- Tools ----------
 
@@ -32,6 +32,7 @@ export function setTool(tool, redraw = true, resume = null) {
   const was = state.tool;
   state.tool = tool;
   state.resume = resume;
+  if (tool !== 'line') state.lineShape = null;
   // Face to face put away before its second face was tapped.
   if (tool !== 'pick-mate' && state.mate && !state.mate.base) state.mate = null;
   // A measurement not finished is let go with its tool; those made stay.
@@ -126,7 +127,19 @@ export function boardTile(kind) {
 }
 // The board whose own tool is on, if one is.
 export const toolBoard = () => (state.tool === 'revolve' ? state.revolve : state.tool === 'section' ? state.sweepBoard : null);
-export const drawTool = () => (toolBoard() && toolBoard().shape) || state.tool;
+// Sweep draws its line by hand, or as the outline of a Draw tile's shape (LINE_SHAPES): see lineTile.
+export const drawTool = () => (toolBoard() && toolBoard().shape) || (state.tool === 'line' && state.lineShape) || state.tool;
+
+// The Draw tiles whose shapes Sweep can take for a line, closed round their outline.
+export const LINE_SHAPES = ['rect', 'circle', 'ellipse'];
+// One of those tiles tapped while Sweep is on: the line is drawn as that shape (G.lineOf), and
+// the tile that is lit puts its shape down, back to drawing the line by hand. Sweep stays on.
+export function lineTile(kind) {
+  state.lineShape = state.lineShape === kind ? null : kind;
+  state.sel = NONE;
+  state.poly = null;
+  view.setDraft(null);
+}
 
 // Custom, in a Sweep card: a board stands across the line where the sweep begins, the view turns
 // to face it, and what is drawn on it is the shape of the section. The board is solid, and the
