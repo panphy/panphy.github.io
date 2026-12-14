@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261213zc';
+import './app-values.js?v=20261214b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261213zc';
-import * as O from './objects.js?v=20261213zc';
-import * as U from './units.js?v=20261213zc';
+import * as G from './geom.js?v=20261214b';
+import * as O from './objects.js?v=20261214b';
+import * as U from './units.js?v=20261214b';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261213zc';
-import { busyAt, op, run, setFailText } from './app-kernel.js?v=20261213zc';
-import { setDoc } from './app-document.js?v=20261213zc';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261213zc';
-import { dims, dists, numpad } from './app-values.js?v=20261213zc';
-import { endLive } from './app-live.js?v=20261213zc';
+} from './app-state.js?v=20261214b';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261214b';
+import { setDoc } from './app-document.js?v=20261214b';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261214b';
+import { dims, dists, numpad } from './app-values.js?v=20261214b';
+import { endLive } from './app-live.js?v=20261214b';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261213zc';
-import { cursor, idleGesture } from './app-gestures.js?v=20261213zc';
-import { placeRuler } from './app-ruler.js?v=20261213zc';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261213zc';
-import { sizesLinked } from './app-inspector.js?v=20261213zc';
+} from './app-commands.js?v=20261214b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261214b';
+import { placeRuler } from './app-ruler.js?v=20261214b';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261214b';
+import { sizesLinked } from './app-inspector.js?v=20261214b';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -36,8 +36,44 @@ function soleBody() {
   return s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
 }
 
+// The objects of a group when the selection is that whole group, which then scales as one: its
+// sizes are those of the box around them all, and its corner knobs are on that box.
+function soleGroup() {
+  const s = state.sel;
+  if (s.type !== 'bodies' || s.ids.length < 2) return null;
+  const list = s.ids.map(body);
+  const group = list[0]?.group;
+  if (!group || list.some((b) => !b || b.group !== group)) return null;
+  const mates = O.matesOf(state.doc, list[0].id);
+  return mates.length === list.length ? list : null;
+}
+
+// What scales as one: a single selected solid or a whole group, with the box around it.
+function scaledSet() {
+  const b = soleBody();
+  if (b) return { ids: [b.id], box: meshOf(b).bbox, b };
+  const list = soleGroup();
+  return list && { ids: list.map((one) => one.id), box: G.unionBox(list.map((one) => meshOf(one).bbox)), b: null };
+}
+
 function sizeList() {
-  const b = state.tool === 'select' ? soleBody() : null;
+  if (state.tool !== 'select') return [];
+  const b = soleBody();
+  const list = b ? null : soleGroup();
+  if (list) {
+    // A group's width, depth and height, each scaling the whole group evenly about the middle of its base.
+    const ids = list.map((one) => one.id);
+    const boxNow = () => G.unionBox(ids.map(body).filter(Boolean).map((one) => meshOf(one).bbox));
+    const box = boxNow();
+    return [['Width', 'W', 'x'], ['Depth', 'D', 'y'], ['Height', 'H', 'z']].map(([name, short, slot], axis) => ({
+      name, short, slot, value: box[axis + 3] - box[axis], min: 0.1, max: 2000,
+      apply: (value) => {
+        const [x0, y0, z0, x1, y1, z1] = boxNow();
+        const size = [x1 - x0, y1 - y0, z1 - z0][axis];
+        return size > 0 ? scaleFromCorner(ids, value / size, [(x0 + x1) / 2, (y0 + y1) / 2, z0]) : undefined;
+      }
+    }));
+  }
   if (!b) return [];
   const id = b.id;
   const chips = b.prim && SIZE_CHIPS[b.prim.kind];
@@ -96,16 +132,16 @@ export function renderSizes() {
 function placeSizes() {
   const root = $('sizes');
   const lines = $('size-lines');
-  const b = soleBody();
+  const set = scaledSet();
   const open = sizePad();
-  const show = b && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open;
+  const show = set && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open;
   if (open && sizeAt) floatAt($('numpad'), sizeAt.x + 8, sizeAt.y - 20);
   if (!show) {
     root.hidden = true;
     lines.replaceChildren();
     return;
   }
-  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
+  const [x0, y0, z0, x1, y1, z1] = set.box;
   const at = (x, y, z) => view.toScreen(new THREE.Vector3(x, y, z));
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const bottom = cols.map(([x, y]) => at(x, y, z0));
@@ -149,12 +185,12 @@ function placeSizes() {
   lines.innerHTML = `<path d="${parts.join('')}"/>`;
 }
 
-// Knobs on the top corners of a single selected solid's box, to scale it by dragging. Each sits on
-// its corner; one too near another on the screen to tell them apart is hidden.
+// Knobs on the top corners of a single selected solid's box, or a whole group's, to scale it by
+// dragging. Each sits on its corner; one too near another on the screen to tell them apart is hidden.
 export function cornerKnobs() {
-  const b = soleBody();
-  if (!b) return [];
-  const [x0, y0, , x1, y1, z1] = meshOf(b).bbox;
+  const set = scaledSet();
+  if (!set) return [];
+  const [x0, y0, , x1, y1, z1] = set.box;
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
     const origin = V([x, y, z1]);
     if (state.previewM) origin.applyMatrix4(state.previewM);
@@ -166,13 +202,14 @@ export function cornerKnobs() {
 // stays put, in Snap steps of its largest size, or of its module or pitch (snapSize). A primitive
 // keeps its own sizes, each grown by the same factor; any other solid is scaled as a whole. The
 // gears that mesh with a gear, and a threaded rod and the holes it is in, grow with it, and move
-// with it, so they still fit.
+// with it, so they still fit. A whole group scales as one, about a corner of the box around it.
 export function cornerGesture(handle) {
-  const b = soleBody();
-  if (!b) return idleGesture();
-  const ids = b.prim && fitKind(b.prim) && fitsLinked ? fittingSet(b).map((g) => g.id) : [b.id];
-  const snaps = b.prim && snapSize(b.prim);
-  const [x0, y0, z0, x1, y1, z1] = meshOf(b).bbox;
+  const set = scaledSet();
+  if (!set) return idleGesture();
+  const { b } = set;
+  const ids = b && b.prim && fitKind(b.prim) && fitsLinked ? fittingSet(b).map((g) => g.id) : set.ids;
+  const snaps = b && b.prim && snapSize(b.prim);
+  const [x0, y0, z0, x1, y1, z1] = set.box;
   const cols = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
   const i = Number(handle.id.slice(2));
   const corner = [...cols[i], z1];
@@ -221,17 +258,24 @@ export function cornerGesture(handle) {
   };
 }
 
-// ids: the object scaled, then any parts that fit it.
+// ids: the object scaled, then any parts that fit it; or the objects of a group. A primitive keeps
+// its own sizes, each grown by k; any other solid is scaled whole. All of it is one undo step.
 export function scaleFromCorner(ids, k, anchor) {
   const list = ids.map(body).filter(Boolean);
   const b = list[0];
   if (!b) return endPreview();
-  if (!(b.prim && SCALED[b.prim.kind])) return scaleBody(b.id, k, anchor).finally(endPreview);
+  if (list.length === 1 && !(b.prim && SCALED[b.prim.kind])) return scaleBody(b.id, k, anchor).finally(endPreview);
   return run(async () => {
     endLive();
     setFailText('A solid cannot be made with those sizes.');
     let doc = state.doc;
     for (const one of list) {
+      if (!(one.prim && SCALED[one.prim.kind])) {
+        const mesh = await op('xform', { key: one.key, steps: [{ s: { k, center: anchor } }] });
+        moved(mesh, one.key, translation(...anchor).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(translation(-anchor[0], -anchor[1], -anchor[2])));
+        doc = await scaledHosted(withBody(doc, one.id, { key: mesh.key, prim: null }), one.id, k, anchor);
+        continue;
+      }
       const p = { ...one.prim.p };
       for (const field of SCALED[one.prim.kind]) if (typeof p[field] === 'number') p[field] *= k;
       // Text is made again from its font, which a solid opened from a file has not loaded yet.
