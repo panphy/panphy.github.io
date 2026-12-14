@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-13T23:55:08Z';
+const BUILD_ID = '2026-12-14T00:00:01Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -456,6 +456,10 @@ const ASSETS_TO_CACHE = [
   '/simulations/states/app.js?v=20261202e',
   '/simulations/states/physics.js?v=20261202b',
   '/simulations/lorentz.html',
+  '/simulations/lorentz/app.css',
+  '/simulations/lorentz/app.js',
+  '/simulations/lorentz/physics.js',
+  '/simulations/lorentz/scenarios.js',
   '/simulations/lorentz_learn.html',
   '/simulations/collision.html',
   '/simulations/collision/styles.css?v=20261205',
