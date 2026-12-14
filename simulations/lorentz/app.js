@@ -45,12 +45,10 @@ window.addEventListener("load", function () {
   const velocityInput = document.getElementById("velocityInput");
   const uPrimeValue = document.getElementById("uPrimeValue");
 
-  const restAxesToggle = document.getElementById("restAxesToggle");
-  const gridToggle = document.getElementById("gridToggle");
-  const eventsToggle = document.getElementById("eventsToggle");
-  const movingAxesToggle = document.getElementById("movingAxesToggle");
-  const movingGridToggle = document.getElementById("movingGridToggle");
-  const projectionsToggle = document.getElementById("projectionsToggle");
+  // Axes shown: "S", "Sp" or "both". Each frame's grid shows only when its axes are alone.
+  let axesShown = "both";
+  const axesButtons = [...document.querySelectorAll("#axesGroup [data-axes]")];
+  const tableToggleBtn = document.getElementById("tableToggleBtn");
   const velocityToggle = document.getElementById("velocityToggle");
   const hyperbolaToggle = document.getElementById("hyperbolaToggle");
   const simultaneityToggle = document.getElementById("simultaneityToggle");
@@ -205,9 +203,10 @@ window.addEventListener("load", function () {
     // table shows its header and a few rows; past that the table scrolls.
     controlsContainer.style.removeProperty("height");
     const naturalHeight = controlsContainer.getBoundingClientRect().height;
+    const naturalOnly = coordinatesDiv.hidden;
     const tableTop = coordinatesDiv.getBoundingClientRect().top - controlsContainer.getBoundingClientRect().top;
     const pairHeight = pairPanel.hidden ? 0 : pairPanel.getBoundingClientRect().height + 22;
-    const scrollingHeight = Math.ceil(tableTop + COORDINATES_MIN_HEIGHT + pairHeight + 20);
+    const scrollingHeight = naturalOnly ? naturalHeight : Math.ceil(tableTop + COORDINATES_MIN_HEIGHT + pairHeight + 20);
     controlsContainer.style.height = `${Math.max(leftPanelHeight, Math.min(naturalHeight, scrollingHeight))}px`;
   }
 
@@ -536,7 +535,7 @@ window.addEventListener("load", function () {
     if (!segment) return;
 
     // Ticks of the clock's own (proper) time, every whole unit
-    const clockOnMovingAxis = movingAxesToggle.checked && Math.abs(u - getSpeed()) < 1e-9;
+    const clockOnMovingAxis = axesShown !== "S" && Math.abs(u - getSpeed()) < 1e-9;
     const along = Math.hypot(uDisplay, 1);
     const nx = 1 / along;
     const ny = uDisplay / along;
@@ -867,7 +866,7 @@ window.addEventListener("load", function () {
 
   function updatePairPanel(v) {
     const [a, b] = selection;
-    const show = Boolean(eventsToggle.checked && a && b && events.includes(a) && events.includes(b));
+    const show = Boolean(a && b && events.includes(a) && events.includes(b));
     if (pairPanel.hidden === show) {
       pairPanel.hidden = !show;
       syncControlPanelHeight();
@@ -947,8 +946,8 @@ window.addEventListener("load", function () {
       uPrimeValue.innerHTML = `${PanPhyMath.mathHtml("\\(u'\\)", 'u′')} = ${uPrimeText}c`;
       rodLengthValue.innerHTML = `${PanPhyMath.mathHtml('\\(L\\)', 'L')} = ${rodText}`;
     }
-    setControlsEnabled(clockControls, velocityToggle.checked);
-    setControlsEnabled(rodControls, rodToggle.checked);
+    clockControls.hidden = !velocityToggle.checked;
+    rodControls.hidden = !rodToggle.checked;
     nowRow.hidden = !simultaneityToggle.checked;
     if (!simultaneityToggle.checked) stopNowPlay();
 
@@ -974,8 +973,8 @@ window.addEventListener("load", function () {
       labelShift: 0,
       projectionColor: getCssVar('--event-rest'),
       xPillAbove: false,
-      showAxes: restAxesToggle.checked,
-      showGrid: gridToggle.checked
+      showAxes: axesShown !== "Sp",
+      showGrid: axesShown !== "Sp"
     };
     const movingFrame = {
       key: "Sp",
@@ -991,8 +990,8 @@ window.addEventListener("load", function () {
       labelShift: framesAligned ? 16 : 0,
       projectionColor: getCssVar('--axis-moving'),
       xPillAbove: true,
-      showAxes: movingAxesToggle.checked,
-      showGrid: movingGridToggle.checked
+      showAxes: axesShown !== "S",
+      showGrid: axesShown === "Sp"
     };
     // The frame the diagram is drawn in goes on top
     const frames = viewFrame === "S" ? [movingFrame, restFrame] : [restFrame, movingFrame];
@@ -1021,7 +1020,7 @@ window.addEventListener("load", function () {
     else nowLineSegments = [];
 
     const primary = primarySelection();
-    if (eventsToggle.checked && projectionsToggle.checked && primary) {
+    if (primary) {
       const evtDisplay = toDisplay(primary);
       restFrame.coords = primary;
       movingFrame.coords = boost(primary, v);
@@ -1032,16 +1031,13 @@ window.addEventListener("load", function () {
       });
     }
 
-    if (eventsToggle.checked) {
-      drawPairLink();
-      events.forEach(drawEvent);
-    }
-
+    drawPairLink();
+    events.forEach(drawEvent);
 
     // Prompt the next click while a selection is waiting for one
     const verb = coarsePointer.matches ? "Tap" : "Click";
     const selectedCount = selection.filter(p => events.includes(p)).length;
-    const projectionHint = !eventsToggle.checked || !events.length ? null
+    const projectionHint = !events.length ? null
       : selectedCount === 0 ? `${verb} an event to select it`
       : selectedCount === 1 && events.length > 1 ? `${verb} a second event to measure the pair`
       : null;
@@ -1065,13 +1061,6 @@ window.addEventListener("load", function () {
 
     updateEventTable();
     updatePairPanel(v);
-  }
-
-  function setControlsEnabled(container, enabled) {
-    container.classList.toggle("is-off", !enabled);
-    container.querySelectorAll("input, button").forEach(control => {
-      control.disabled = !enabled;
-    });
   }
 
   // Make draw globally accessible for theme toggle
@@ -1188,7 +1177,6 @@ window.addEventListener("load", function () {
   // ---- Canvas interaction (in display coordinates) ----
 
   function findEventAt(cx, cy, radius) {
-    if (!eventsToggle.checked) return null;
     for (let i = events.length - 1; i >= 0; i--) {
       const d = toDisplay(events[i]);
       const cp = toCanvasCoords(d.x, d.t);
@@ -1671,11 +1659,25 @@ window.addEventListener("load", function () {
 
   // ---- Scenarios: each sets up the diagram for one idea ----
 
-  const SHOW_TOGGLES = {
-    restAxes: restAxesToggle, grid: gridToggle, hyperbola: hyperbolaToggle, events: eventsToggle,
-    movingAxes: movingAxesToggle, movingGrid: movingGridToggle,
-    simultaneity: simultaneityToggle, projections: projectionsToggle
-  };
+  const SHOW_TOGGLES = { hyperbola: hyperbolaToggle, simultaneity: simultaneityToggle };
+
+  function setAxesShown(value) {
+    axesShown = value;
+    axesButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.axes === value)));
+  }
+  axesButtons.forEach(button => button.addEventListener("click", () => {
+    setAxesShown(button.dataset.axes);
+    draw();
+  }));
+
+  // The events table: open in free exploration, folded away in the scenarios
+  function setTableShown(shown) {
+    coordinatesDiv.hidden = !shown;
+    tableToggleBtn.setAttribute("aria-expanded", String(shown));
+    tableToggleBtn.textContent = shown ? "Hide table" : "Show table";
+    syncControlPanelHeight();
+  }
+  tableToggleBtn.addEventListener("click", () => setTableShown(coordinatesDiv.hidden));
   const { DEFAULT_SHOW, SCENARIOS } = window.LorentzScenarios;
 
   function applyScenario(key) {
@@ -1687,6 +1689,8 @@ window.addEventListener("load", function () {
     Object.entries(SHOW_TOGGLES).forEach(([name, toggle]) => {
       toggle.checked = show[name];
     });
+    setAxesShown(show.axes);
+    setTableShown(key === "free");
     velocityToggle.checked = scenario.clock !== undefined;
     rodToggle.checked = scenario.rod !== undefined;
     setRodValue(scenario.rod ?? 2);
@@ -1742,19 +1746,11 @@ window.addEventListener("load", function () {
   viewButtons.S.addEventListener("click", () => setViewFrame("S"));
   viewButtons.Sp.addEventListener("click", () => setViewFrame("Sp"));
 
-  [restAxesToggle, gridToggle, eventsToggle, movingAxesToggle, movingGridToggle,
-    projectionsToggle, velocityToggle, hyperbolaToggle, simultaneityToggle, rodToggle]
+  [velocityToggle, hyperbolaToggle, simultaneityToggle, rodToggle]
     .forEach(toggle => toggle.addEventListener("change", () => {
       draw();
       syncControlPanelHeight();
     }));
-  // Turning projection lines on shows them straight away, on the first event
-  projectionsToggle.addEventListener("change", () => {
-    if (projectionsToggle.checked && events.length && !primarySelection()) {
-      selection = [events[0]];
-      draw();
-    }
-  });
   window.addEventListener("resize", () => {
     if (sizeCanvasBitmap()) draw();
     syncControlPanelHeight();

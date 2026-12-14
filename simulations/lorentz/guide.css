@@ -1,4 +1,4 @@
-/* Scenario guides: dimmed page, spotlight holes, numbered arrows and the step card. Arrows use the
+/* Scenario guides: dimmed page, spotlight holes, numbered arrows or markers and the step card. Arrows use the
    ink color so they never look like part of the diagram, whose colors carry meaning. */
 
 .lguide-overlay {
@@ -81,6 +81,22 @@
   width: auto;
   box-shadow: none;
   transform: none;
+}
+
+/* A target's number, in place of an arrow on narrow screens */
+.lguide-marker {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.lguide-marker-number {
+  fill: var(--surface);
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 
 /* The step card */

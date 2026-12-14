@@ -8,7 +8,6 @@
   const CARD_GAP = 44;      // room between the card and the spotlight, for the arrows
   const HOLE_PAD = 10;
   const POINT_RING = 11;
-  const ARROW_ROOM = 72;    // room beside a card below the spotlight for arrows to pass it
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   let guide = null;
@@ -192,6 +191,9 @@
       arrow.head = svgEl('path', { class: 'lguide-arrow-head' }, g);
       arrow.ring = svgEl('circle', { class: 'lguide-arrow-ring', r: POINT_RING }, g);
       arrow.box = svgEl('rect', { class: 'lguide-arrow-box', rx: 6 }, g);
+      arrow.marker = svgEl('circle', { class: 'lguide-marker', r: 11 }, g);
+      arrow.markerNumber = svgEl('text', { class: 'lguide-marker-number' }, g);
+      arrow.markerNumber.textContent = String(arrow.number);
     });
     updateDone();
     ui.card.focus({ preventScroll: true });
@@ -249,8 +251,7 @@
     const clampLeft = x => Math.max(EDGE, Math.min(vw - EDGE - size.width, x));
     if (mode === 'right') return { left: u.right + CARD_GAP, top: clampTop(u.top) };
     if (mode === 'left') return { left: u.left - CARD_GAP - size.width, top: clampTop(u.top) };
-    // Below: room on the card's left for the arrows to climb past it
-    return { left: clampLeft(Math.max(u.left, EDGE + ARROW_ROOM)), top: u.bottom + CARD_GAP };
+    return { left: clampLeft(u.left), top: u.bottom + CARD_GAP };
   }
 
   function layout() {
@@ -327,6 +328,26 @@
     window.scrollTo({ top: target, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
 
+  // A target's number: up and left of a point, or on the top left corner of a box
+  function drawMarker(arrow, geom) {
+    let spot;
+    if (geom.point) {
+      const d = (POINT_RING + 12) / Math.SQRT2;
+      spot = { x: geom.point.x - d, y: geom.point.y - d };
+      setAttrs(arrow.ring, { cx: geom.point.x, cy: geom.point.y });
+      arrow.ring.style.display = '';
+      arrow.box.style.display = 'none';
+    } else {
+      const r = geom.rect;
+      spot = { x: r.left, y: r.top };
+      setAttrs(arrow.box, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
+      arrow.ring.style.display = 'none';
+      arrow.box.style.display = '';
+    }
+    setAttrs(arrow.marker, { cx: spot.x, cy: spot.y });
+    setAttrs(arrow.markerNumber, { x: spot.x, y: spot.y + 0.5 });
+  }
+
   // Each arrow starts at its point's number and leaves the card on that side: the left, or the
   // right when the card is left of the spotlight. It curves into a target beyond that side; to a
   // target above or below the card it first climbs the card's side, so it never crosses it.
@@ -334,6 +355,15 @@
     const geom = targetGeometry(arrow.point.target, app);
     arrow.group.style.display = geom ? '' : 'none';
     if (!geom) return;
+    // With the card below the spotlight (narrow screens), arrows would have to cross the page:
+    // each target gets its number instead
+    const marked = guide.mode === 'below' || guide.mode === 'docked';
+    [arrow.halo, arrow.line, arrow.head].forEach(node => { node.style.display = marked ? 'none' : ''; });
+    arrow.marker.style.display = arrow.markerNumber.style.display = marked ? '' : 'none';
+    if (marked) {
+      drawMarker(arrow, geom);
+      return;
+    }
     const badge = arrow.badge.getBoundingClientRect();
     const by = badge.top + badge.height / 2;
     const tc = geom.point || { x: (geom.rect.left + geom.rect.right) / 2, y: (geom.rect.top + geom.rect.bottom) / 2 };

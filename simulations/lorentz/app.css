@@ -459,29 +459,70 @@ input[type="checkbox"] {
   padding: 8px 6px;
 }
 
-/* Canvas Controls Section */
+/* Display options, folded away under the diagram: scenarios and guides set them */
 .canvas-controls {
-  margin-top: 24px;
+  margin-top: 20px;
 }
 
-.canvas-controls .section-header {
-  margin-bottom: 10px;
+.canvas-controls > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
 }
 
-/* Switch first, then its label, so each label sits beside its own switch */
-.controls-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, max-content));
-  gap: 8px 32px;
+.canvas-controls > summary::-webkit-details-marker {
+  display: none;
 }
 
-.controls-grid .toggle-row {
+.canvas-controls > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.canvas-controls[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.canvas-controls > summary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.display-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  margin-top: 12px;
+}
+
+/* Switch first, then its label */
+.display-row .toggle-row {
   justify-content: start;
   gap: 10px;
 }
 
-.controls-grid .toggle-switch {
+.display-row .toggle-switch {
   order: -1;
+}
+
+#axesGroup {
+  grid-template-columns: repeat(4, auto);
+}
+
+/* Hidden parts stay hidden whatever display their rules give them */
+.object-controls[hidden],
+#controlsContainer > #coordinates[hidden] {
+  display: none;
 }
 
 /* Diagram bar: which frame is drawn, and the view */
@@ -599,11 +640,6 @@ input[type="checkbox"] {
   border-color: var(--brand-primary);
 }
 
-/* Objects: their settings only work while the object is shown */
-.object-controls.is-off {
-  opacity: 0.45;
-}
-
 .stepper-label {
   font-size: 0.9rem;
   margin-right: 6px;
@@ -681,12 +717,6 @@ input[type="checkbox"] {
 
 .pair-table .frame-sp {
   color: var(--axis-moving);
-}
-
-@media (max-width: 560px) {
-  .controls-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .visually-hidden {
