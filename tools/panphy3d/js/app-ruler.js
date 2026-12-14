@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261214f';
+import './app-gestures.js?v=20261214g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214f';
-import * as O from './objects.js?v=20261214f';
-import * as U from './units.js?v=20261214f';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261214f';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261214f';
-import { refresh } from './app-document.js?v=20261214f';
-import { floatAt } from './app-sizes.js?v=20261214f';
-import { endLive } from './app-live.js?v=20261214f';
-import { setTool } from './app-tools.js?v=20261214f';
-import { updateChrome } from './app-chrome.js?v=20261214f';
+import * as G from './geom.js?v=20261214g';
+import * as O from './objects.js?v=20261214g';
+import * as U from './units.js?v=20261214g';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261214g';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261214g';
+import { refresh } from './app-document.js?v=20261214g';
+import { floatAt } from './app-sizes.js?v=20261214g';
+import { endLive } from './app-live.js?v=20261214g';
+import { setTool } from './app-tools.js?v=20261214g';
+import { updateChrome } from './app-chrome.js?v=20261214g';
 
 // ---------- Measurement and Angle ----------
 
@@ -64,7 +64,8 @@ function spotOn(end, key) {
     const { k, m } = queue[i];
     const was = end.spots.get(k);
     if (was) {
-      const spot = { p: V(was.p).applyMatrix4(m).toArray(), n: was.n && V(was.n).transformDirection(m).toArray() };
+      // A normal goes by the inverse transpose, which a stretch along one way needs.
+      const spot = { p: V(was.p).applyMatrix4(m).toArray(), n: was.n && V(was.n).applyMatrix3(new THREE.Matrix3().getNormalMatrix(m)).normalize().toArray() };
       end.spots.set(key, spot);
       return spot;
     }
@@ -155,6 +156,14 @@ function shownAt(end) {
 }
 const shownRulers = () => state.rulers.filter((r) => !r.gone);
 
+// Where an end is on the screen, if it is within reach of (x, y) and the model does not hide it:
+// { d, at }, or null. An end the model hides cannot be tapped or dragged through it.
+function endNear(p, pos, reach) {
+  const at = view.toScreen(V(p));
+  const d = Math.hypot(at.x - pos.x, at.y - pos.y);
+  return !at.behind && d <= reach && view.inSight(V(p)) ? { d, at } : null;
+}
+
 // Where a ruler's end lands under (x, y): a corner, the middle of a straight edge or the center of
 // a round one nearby; else the nearest point of an edge nearby; else the point of the face, or of
 // the bed, under the pointer. { p: [x, y, z], kind, bodyId?, edge?, face? }, or null.
@@ -233,9 +242,9 @@ function endUnder(pos, touch, skip = null) {
     if (one.size || one === skip) continue;
     for (const end of endsOf(one)) {
       if (end.stale) continue;
-      const at = view.toScreen(V(shownAt(end)));
-      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
-      if (at.behind || d > reach || (best && d >= best.d)) continue;
+      const near = endNear(shownAt(end), pos, reach);
+      if (!near || (best && near.d >= best.d)) continue;
+      const { d } = near;
       // A new end goes on the piece the end lies on now, which may have been cut from its object.
       const { spots, misses, on, stale, ...point } = end;
       best = { d, point: { ...point, bodyId: on ?? point.bodyId, p: [...end.p] } };
@@ -374,9 +383,9 @@ export function rulerEndAt(pos, touch) {
   for (const r of shownRulers()) {
     if (!ofTool(r)) continue;
     for (const end of endKeys(r)) {
-      const at = view.toScreen(V(r[end].p));
-      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
-      if (at.behind || d > reach) continue;
+      const near = endNear(r[end].p, pos, reach);
+      if (!near) continue;
+      const { d } = near;
       if (!best || d < best.d || (d === best.d && r.id === state.rulerSel)) best = { d, id: r.id, end };
     }
   }
@@ -401,9 +410,8 @@ export function rulerGripAt(pos, touch) {
   let best = null;
   for (const r of list) {
     for (const end of endsOf(r)) {
-      const at = view.toScreen(V(end.p));
-      const d = Math.hypot(at.x - pos.x, at.y - pos.y);
-      if (!at.behind && d <= reach && (!best || d < best.d)) best = { d, r };
+      const near = endNear(end.p, pos, reach);
+      if (near && (!best || near.d < best.d)) best = { d: near.d, r };
     }
   }
   return best && best.r;
@@ -708,7 +716,8 @@ function angleOf(vertex, from, to) {
 const BED_WAYS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 let edgeWays = { name: '', list: BED_WAYS };
 function waysInView() {
-  const shown = O.shownBodies(state.doc).filter((b) => meshOf(b));
+  // An imported mesh's edges are its triangles', which run every way: they are passed over.
+  const shown = O.shownBodies(state.doc).filter((b) => !b.mesh && meshOf(b));
   const name = shown.map((b) => b.key).join();
   if (edgeWays.name === name) return edgeWays.list;
   const ways = new Map();

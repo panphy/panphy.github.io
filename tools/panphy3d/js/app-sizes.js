@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261214f';
+import './app-values.js?v=20261214g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214f';
-import * as O from './objects.js?v=20261214f';
-import * as U from './units.js?v=20261214f';
+import * as G from './geom.js?v=20261214g';
+import * as O from './objects.js?v=20261214g';
+import * as U from './units.js?v=20261214g';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261214f';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261214f';
-import { setDoc } from './app-document.js?v=20261214f';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261214f';
-import { dims, dists, numpad } from './app-values.js?v=20261214f';
-import { endLive } from './app-live.js?v=20261214f';
+} from './app-state.js?v=20261214g';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261214g';
+import { setDoc } from './app-document.js?v=20261214g';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261214g';
+import { dims, dists, numpad } from './app-values.js?v=20261214g';
+import { endLive } from './app-live.js?v=20261214g';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261214f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261214f';
-import { placeRuler } from './app-ruler.js?v=20261214f';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261214f';
-import { sizesLinked } from './app-inspector.js?v=20261214f';
+} from './app-commands.js?v=20261214g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261214g';
+import { placeRuler } from './app-ruler.js?v=20261214g';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261214g';
+import { sizesLinked } from './app-inspector.js?v=20261214g';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -163,6 +163,7 @@ function placeSizes() {
   const high = top.reduce((best, p, i) => (p.y < top[best].y ? i : best), 0);
   const edges = { x: xEdge, y: yEdge, z: [bottom[right], top[right]], top: [top[high], top[high]] };
   const parts = [];
+  const taken = []; // chips that would meet go one above another
   sizes.forEach((size, i) => {
     const chip = root.children[i];
     const [a, c] = edges[size.slot];
@@ -174,7 +175,7 @@ function placeSizes() {
     const [dx, dy] = [out[0] / length, out[1] / length];
     const reach = 18 + (Math.abs(dx) * chip.offsetWidth + Math.abs(dy) * chip.offsetHeight) / 2;
     const to = { x: mid.x + dx * reach, y: mid.y + dy * reach };
-    floatAt(chip, to.x - chip.offsetWidth / 2, to.y - chip.offsetHeight / 2);
+    floatAt(chip, to.x - chip.offsetWidth / 2, to.y - chip.offsetHeight / 2, taken);
     parts.push(`M${mid.x.toFixed(1)} ${mid.y.toFixed(1)}L${(mid.x + dx * 16).toFixed(1)} ${(mid.y + dy * 16).toFixed(1)}`);
   });
   lines.innerHTML = `<path d="${parts.join('')}"/>`;
@@ -324,9 +325,28 @@ export function fittingSet(b) {
 }
 
 // Puts a floating element's top left corner at (x, y), or as near as keeps it inside the workspace.
-export function floatAt(el, x, y) {
-  const left = Math.max(8, Math.min(view.size.w - el.offsetWidth - 8, x));
-  const top = Math.max(8, Math.min(view.size.h - el.offsetHeight - 8, y));
+// A size or label that would cover the Delete button or the view cube, in the bottom corners, goes
+// up above it, so both can still be tapped; the number pad opens over them. taken: the boxes of the
+// elements placed before it, which it goes up clear of too ([left, top, right, bottom]); its own is added.
+const CORNER_BUTTONS = (w, h) => [[10, h - 54, 54], [w - 94, h - 94, w - 10]]; // [left, top, right], down to h - 10 (app.css)
+export function floatAt(el, x, y, taken = null) {
+  const { w, h } = view.size;
+  const left = Math.max(8, Math.min(w - el.offsetWidth - 8, x));
+  let top = Math.max(8, Math.min(h - el.offsetHeight - 8, y));
+  if (el.id !== 'numpad') {
+    for (const [x0, y0, x1] of CORNER_BUTTONS(w, h)) {
+      if (left < x1 + 6 && left + el.offsetWidth > x0 - 6 && top + el.offsetHeight > y0 - 6) top = Math.max(8, y0 - 6 - el.offsetHeight);
+    }
+  }
+  if (taken) {
+    const [width, height] = [el.offsetWidth, el.offsetHeight];
+    for (let k = 0; k <= taken.length; k++) {
+      const hit = taken.find(([x0, y0, x1, y1]) => left < x1 + 4 && left + width > x0 - 4 && top < y1 + 4 && top + height > y0 - 4);
+      if (!hit) break;
+      top = Math.max(8, hit[1] - 4 - height);
+    }
+    taken.push([left, top, left + width, top + height]);
+  }
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 

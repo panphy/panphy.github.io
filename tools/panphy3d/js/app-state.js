@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261214f';
-import { createHandles } from './handles.js?v=20261214f';
-import { createKernelClient } from './kernel.js?v=20261214f';
-import { STL_LIMIT } from './kernel-core.js?v=20261214f';
-import * as G from './geom.js?v=20261214f';
-import * as O from './objects.js?v=20261214f';
-import * as U from './units.js?v=20261214f';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214f';
-import { failText } from './app-kernel.js?v=20261214f';
-import { numpad } from './app-values.js?v=20261214f';
+import { createView } from './view.js?v=20261214g';
+import { createHandles } from './handles.js?v=20261214g';
+import { createKernelClient } from './kernel.js?v=20261214g';
+import { STL_LIMIT } from './kernel-core.js?v=20261214g';
+import * as G from './geom.js?v=20261214g';
+import * as O from './objects.js?v=20261214g';
+import * as U from './units.js?v=20261214g';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214g';
+import { failText } from './app-kernel.js?v=20261214g';
+import { numpad } from './app-values.js?v=20261214g';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -383,9 +383,17 @@ export function axisSketch() {
 }
 
 let toastTimer = 0;
+const TOAST_CLEAR = 108; // pixels
 export function toast(text) {
   const el = $('toast');
   el.textContent = text;
+  // It sits over the middle of the canvas, clear of the Delete button and the view cube in its
+  // bottom corners (TOAST_CLEAR: the cube's width and margin, and a gap).
+  const box = canvas.getBoundingClientRect();
+  if (box.width > 0) {
+    el.style.left = `${box.left + box.width / 2}px`;
+    el.style.maxWidth = `${Math.max(240, Math.min(560, box.width - 2 * TOAST_CLEAR))}px`;
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
