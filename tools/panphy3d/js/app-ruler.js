@@ -1,17 +1,17 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261214e';
+import './app-gestures.js?v=20261214f';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214e';
-import * as O from './objects.js?v=20261214e';
-import * as U from './units.js?v=20261214e';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261214e';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261214e';
-import { refresh } from './app-document.js?v=20261214e';
-import { floatAt } from './app-sizes.js?v=20261214e';
-import { endLive } from './app-live.js?v=20261214e';
-import { setTool } from './app-tools.js?v=20261214e';
-import { updateChrome } from './app-chrome.js?v=20261214e';
+import * as G from './geom.js?v=20261214f';
+import * as O from './objects.js?v=20261214f';
+import * as U from './units.js?v=20261214f';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261214f';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261214f';
+import { refresh } from './app-document.js?v=20261214f';
+import { floatAt } from './app-sizes.js?v=20261214f';
+import { endLive } from './app-live.js?v=20261214f';
+import { setTool } from './app-tools.js?v=20261214f';
+import { updateChrome } from './app-chrome.js?v=20261214f';
 
 // ---------- Measurement and Angle ----------
 
@@ -456,13 +456,14 @@ export function clearRulers() {
 // A size kept: drawn across the round through its center, from the point tapped, or out from the
 // center to it for a radius. The far end of a diameter lies on the round too, so a change of size
 // takes it off the surface and the measurement fades; a radius's center is off the surface, so it
-// stays where it was (free) and only the point tapped tells.
+// stays where it was (free) and only the point tapped tells. Both ends go with an object that is
+// scaled, and the size read grows as the span between them does (sizeNow).
 function keepSize(r) {
   const { kind, value, center } = r.size;
   const across = kind !== 'radius';
   const far = across ? G.vec.sub(G.vec.mul(center, 2), r.a.p) : center;
   const b = { p: far, kind: 'size', bodyId: r.a.bodyId, ...(across ? {} : { free: true }) };
-  state.rulers.push({ id: ++rulerCount, a: r.a, b, size: { kind, value } });
+  state.rulers.push({ id: ++rulerCount, a: r.a, b, size: { kind, value, span: G.vec.len(G.vec.sub(r.a.p, far)) } });
   state.ruler = null;
   rulerShown = null;
   showRuler();
@@ -736,7 +737,8 @@ function aligned([p, q]) {
 
 const angleLabel = (angle) => [h('span', { class: 'dim-value' }, `${G.fmt(angle.deg, 1)}°`)];
 
-// A size kept: Ø for a diameter, R for a radius.
+// A size kept: Ø for a diameter, R for a radius. It reads as its ends are shown: scaled with its object.
+const sizeNow = (r) => (r.size.span > 0 ? { ...r.size, value: (r.size.value * G.vec.len(G.vec.sub(shownAt(r.a), shownAt(r.b)))) / r.size.span } : r.size);
 const sizeLabel = (size) => [h('span', { class: 'dim-name' }, { diameter: 'Ø', tube: 'Tube Ø', radius: 'R' }[size.kind]), ' ', h('span', { class: 'dim-value' }, U.len(size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
 const lengthLabel = (ends) => [h('span', { class: 'dim-value' }, U.len(G.vec.len(G.vec.sub(ends[1], ends[0])))), ' ', h('span', { class: 'dim-unit' }, U.unitName())];
 
@@ -798,7 +800,7 @@ export function showRuler() {
     }
     const selected = one.id === state.rulerSel;
     const label = labels.get(one.id);
-    const content = angle ? (!one.gone && one.shownAngle ? angleLabel(one.shownAngle) : []) : one.size ? sizeLabel(one.size) : lengthLabel([shownAt(one.a), shownAt(one.b)]);
+    const content = angle ? (!one.gone && one.shownAngle ? angleLabel(one.shownAngle) : []) : one.size ? sizeLabel(sizeNow(one)) : lengthLabel([shownAt(one.a), shownAt(one.b)]);
     label.replaceChildren(...content);
     label.classList.toggle('is-selected', selected);
     label.classList.toggle('is-size', Boolean(one.size));

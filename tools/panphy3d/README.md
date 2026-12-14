@@ -171,7 +171,7 @@ Entry point: `tools/panphy3d.html`.
   are both built from them.
 - **Measurements are not part of the model.** The Measurement and Angle tools' measurements (`state.rulers`) stay
   until deleted, but Undo does not step through them and files do not carry them; New model and
-  opening a file clear them. An end follows its object through moves and turns. A measurement disappears if an edit removes
+  opening a file clear them. An end follows its object through moves, turns and scales (`moved`), a primitive's typed size included when it stretches the whole solid (`primScale`); a kept size reads as the span between its ends grows (`sizeNow`). A measurement disappears if an edit removes
   its attachment point and returns if Undo restores it.
 - **Files.** `.pp3d` is JSON holding the model's name (which names saved and exported files) and each
   body's BREP text; the same data is autosaved to
