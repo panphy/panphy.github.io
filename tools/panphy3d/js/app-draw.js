@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261214m';
-import * as G from './geom.js?v=20261214m';
-import * as U from './units.js?v=20261214m';
+import './app-tools.js?v=20261214n';
+import * as G from './geom.js?v=20261214n';
+import * as U from './units.js?v=20261214n';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261214m';
-import { setLabel } from './app-knobs.js?v=20261214m';
-import { addSketch, sweepLine } from './app-commands.js?v=20261214m';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261214m';
-import { orbitGesture } from './app-gestures.js?v=20261214m';
-import { updateChrome } from './app-chrome.js?v=20261214m';
+} from './app-state.js?v=20261214n';
+import { setLabel } from './app-knobs.js?v=20261214n';
+import { addSketch, sweepLine } from './app-commands.js?v=20261214n';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261214n';
+import { orbitGesture } from './app-gestures.js?v=20261214n';
+import { updateChrome } from './app-chrome.js?v=20261214n';
 
 // ---------- Drawing flat shapes ----------
 
@@ -172,6 +172,7 @@ function drawingCenters(plane, host, skip) {
 export function drawGesture(start, touch) {
   const tool = drawTool(); // kept, should the tool change while the drag goes on
   const revolve = state.revolve;
+  const lined = state.tool === 'line'; // Sweep: the shape is drawn as a line round its outline
   const surface = drawSurface(start);
   let a = surface && planeUV(surface.plane, start);
   if (!a) return lookInstead(start);
@@ -260,7 +261,7 @@ export function drawGesture(start, touch) {
       this.cancel();
       // A press that slipped is a tap, as everywhere else, and no speck of a drawing.
       if (!profile || wandered < (touch ? 9 : TAP_SLOP)) return;
-      addSketch(plane, profile, host, revolve ? { axis: true } : {});
+      addSketch(plane, lined ? G.lineOf(profile) : profile, host, revolve ? { axis: true } : {});
     },
     cancel() {
       clearTimeout(holdTimer);

@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|trace|measure|angle|dome|gears|objects|mate|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|gears|objects|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -474,6 +474,47 @@ async function sweep() {
   await capture('sweep');
 }
 
+// The reference: a cup's outer rim selected, with the Sweep card below the Edge card, Round 3 mm,
+// ready to run a bead round it.
+async function sweepEdges() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Cylinder');
+  await field('Base diameter', 50);
+  await field('Height', 40);
+  await fit();
+  const top = await facePoint('Cylinder 1', [0, 0, 1]);
+  await press('#btn-hollow');
+  await clickAt(top.x, top.y);
+  await enter(2);
+  await key('Escape');
+  await idle(200);
+  await fit();
+  await clickAt(top.x, top.y); // the cup, selected, so a tap on its edge selects the edge
+  // The front of the outer rim: the point of the top's outermost edge lowest on the page.
+  const rim = await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const m = S.meshOf(S.state.doc.bodies[0]);
+    const c = document.getElementById('scene-canvas').getBoundingClientRect();
+    let best = null;
+    for (let i = 0; i < m.edgeGroups.length / 2; i++) {
+      const [from, count] = [m.edgeGroups[2 * i], m.edgeGroups[2 * i + 1]];
+      for (let k = from; k < from + count; k++) {
+        const [x, y, z] = [0, 1, 2].map((j) => m.edgeLines[k * 3 + j]);
+        if (Math.abs(z - m.bbox[5]) > 1e-3 || Math.hypot(x, y) < 24) continue;
+        const at = S.view.toScreen(S.V([x, y, z]));
+        if (!best || at.y > best.y) best = { x: c.left + at.x, y: c.top + at.y };
+      }
+    }
+    return best;
+  })()`);
+  await clickAt(rim.x, rim.y - 1);
+  await press('#inspector-body .section-seg button[aria-label="Round"]');
+  await field('Section', 3);
+  await capture('sweep-edges');
+}
+
 // The Trace a picture dialog, on a picture drawn here: a ring, a word and a bar on tinted paper.
 async function trace() {
   await open();
@@ -626,6 +667,7 @@ try {
   if (!only || only === 'objects') await objects();
   if (!only || only === 'mate') await mate();
   if (!only || only === 'sweep') await sweep();
+  if (!only || only === 'sweep-edges') await sweepEdges();
   if (!only || only === 'trace') await trace();
   if (!only || only === 'more') await more();
 } finally {

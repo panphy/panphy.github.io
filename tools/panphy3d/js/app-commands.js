@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261214m';
+import './app-live.js?v=20261214n';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214m';
-import * as G from './geom.js?v=20261214m';
-import * as O from './objects.js?v=20261214m';
-import * as U from './units.js?v=20261214m';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261214m';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214n';
+import * as G from './geom.js?v=20261214n';
+import * as O from './objects.js?v=20261214n';
+import * as U from './units.js?v=20261214n';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261214n';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261214m';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214m';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214m';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214m';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214m';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214m';
-import { endLive } from './app-live.js?v=20261214m';
-import { combined } from './app-hollow.js?v=20261214m';
-import { addFaceText } from './app-import.js?v=20261214m';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214m';
-import { hover, hoverPos } from './app-gestures.js?v=20261214m';
-import { polyClose } from './app-draw.js?v=20261214m';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261214m';
+} from './app-state.js?v=20261214n';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214n';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214n';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214n';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214n';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214n';
+import { endLive } from './app-live.js?v=20261214n';
+import { combined } from './app-hollow.js?v=20261214n';
+import { addFaceText } from './app-import.js?v=20261214n';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214n';
+import { hover, hoverPos } from './app-gestures.js?v=20261214n';
+import { polyClose } from './app-draw.js?v=20261214n';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261214n';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261214m';
+} from './app-panels.js?v=20261214n';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261214m';
+} from './app-inspector.js?v=20261214n';
 
 // ---------- Commands ----------
 
@@ -807,6 +807,7 @@ export const sweepTool = createSweep({
   sideOf: (section) => G.sectionSide(section),
   scaled: (section, k) => G.scaledSection(section, k),
   sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
+  sweepEdges: (bodyId, edges, choice) => sweepEdges(bodyId, edges, choice),
   syncFields: () => { for (const sync of syncs) sync(); },
   onSync: (sync) => { syncs.push(sync); },
   // The card is drawn again where its fields change.
@@ -871,6 +872,23 @@ async function sweepNow(path, section, choice) {
   await madeFrom('sweep', sweepOf(path, section, choice), path, section ? [path.id, section.id] : [path.id]);
 }
 const sweepSketches = (pathId, sectionId, choice) => run(() => sweepNow(sketchOf(pathId), sectionId != null ? sketchOf(sectionId) : null, choice));
+// Sweep along edges of an object that join end to end: the common section chosen, with its
+// middle on the edges, as an object of its own where the edges are (a bead round a rim, a rail
+// along a curved face), selected. Merge it into the object to make one.
+function sweepEdges(bodyId, edges, choice) {
+  return run(async () => {
+    endLive();
+    const b = body(bodyId);
+    if (!b) return;
+    setFailText('A sweep could not be made along these edges.');
+    const { section, size } = sectionOf(choice);
+    const mesh = await op('sweepEdges', { key: b.key, edges, section, size });
+    const made = { id: newId(), name: nextName(MADE_NAMES.sweep), color: nextColor(), key: mesh.key, prim: null };
+    state.sel = { type: 'bodies', ids: [made.id] };
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
+  });
+}
+
 // The button beside a selected line, or beside a line and a drawing: what is selected is swept,
 // with the round or square section last chosen where no drawing is the section. What is selected
 // is looked up when its turn comes, so that a line just drawn is there.
@@ -1194,7 +1212,7 @@ export function separateSketch(id) {
 // cut where no two of them meet (APART), an intersection where any two are apart (EMPTY). Without
 // it, merging a hundred copies set apart in a row ran into the time limit before being refused.
 const TOUCH = 1e-3; // millimeters: boxes this close may still touch
-function boxesApart(kind, boxes) {
+export function boxesApart(kind, boxes) {
   const meet = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + TOUCH && c[i] <= a[i + 3] + TOUCH);
   const pairs = boxes.flatMap((a, i) => boxes.slice(i + 1).map((c) => meet(a, c)));
   if (kind === 'intersect') return pairs.every(Boolean) ? null : 'EMPTY';

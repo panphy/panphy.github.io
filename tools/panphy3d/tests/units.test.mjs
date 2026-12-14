@@ -53,7 +53,7 @@ test('snap steps are round numbers in each unit, and keep their place when the u
 });
 
 test('a number is taken as typed, and what is not one number is refused', () => {
-  for (const [text, want] of [['12.5', 12.5], [' 12,5 ', 12.5], ['-3', -3], ['\u22123', -3], ['+.5', 0.5], ['7.', 7], ['20 mm', 20], ['0.5in', 0.5], ['45°', 45]]) assert.equal(typedNumber(text), want, text);
+  for (const [text, want] of [['12.5', 12.5], [' 12,5 ', 12.5], ['-3', -3], ['\u22123', -3], ['+.5', 0.5], ['7.', 7], ['20 mm', 20], ['0.5in', 0.5], ['45°', 45], ['1e9', 1e9], ['2.5E-1', 0.25]]) assert.equal(typedNumber(text), want, text);
   for (const text of ['', '3/8', '1 2', '1.2.3', 'ten', '5 cm', '-']) assert.ok(Number.isNaN(typedNumber(text)), text);
 });
 

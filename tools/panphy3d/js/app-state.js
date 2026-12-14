@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261214m';
-import { createHandles } from './handles.js?v=20261214m';
-import { createKernelClient } from './kernel.js?v=20261214m';
-import { STL_LIMIT } from './kernel-core.js?v=20261214m';
-import * as G from './geom.js?v=20261214m';
-import * as O from './objects.js?v=20261214m';
-import * as U from './units.js?v=20261214m';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214m';
-import { failText } from './app-kernel.js?v=20261214m';
-import { numpad } from './app-values.js?v=20261214m';
+import { createView } from './view.js?v=20261214n';
+import { createHandles } from './handles.js?v=20261214n';
+import { createKernelClient } from './kernel.js?v=20261214n';
+import { STL_LIMIT } from './kernel-core.js?v=20261214n';
+import * as G from './geom.js?v=20261214n';
+import * as O from './objects.js?v=20261214n';
+import * as U from './units.js?v=20261214n';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214n';
+import { failText } from './app-kernel.js?v=20261214n';
+import { numpad } from './app-values.js?v=20261214n';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -211,6 +211,7 @@ export const state = {
   // 'revolve' while Revolve is on with no tool drawing on its board: after each shape drawn there
   // (see setTool in app-tools.js).
   resume: null,
+  lineShape: null, // the Draw tile (rect, circle or ellipse) a Sweep line is drawn with, as its outline; null to draw it by hand
   drawOn: null, // null, or bed | front | side: the plane the drawing tools face, chosen while one is in use
   cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
@@ -265,9 +266,19 @@ export const fresh = new Set(); // keys made by the command in progress
 let nextId = 1;
 export const newId = () => nextId++;
 export const nameCount = {};
+// Numbered on from the highest of the model's own objects, and from any named since the model
+// began (forgetNames), so a name is never used twice, even after an undo.
 export function nextName(base) {
-  nameCount[base] = (nameCount[base] || 0) + 1;
+  const own = state.doc.bodies.reduce((most, b) => {
+    const [, named, n] = b.name.match(/^(.*) (\d+)$/) || [];
+    return named === base ? Math.max(most, Number(n)) : most;
+  }, 0);
+  nameCount[base] = Math.max(nameCount[base] || 0, own) + 1;
   return `${base} ${nameCount[base]}`;
+}
+// A new model, or one opened, starts its numbers afresh.
+export function forgetNames() {
+  for (const base of Object.keys(nameCount)) delete nameCount[base];
 }
 // The numbers of objects that came with their names: nextName goes on from them.
 export function countNames(bodies) {
