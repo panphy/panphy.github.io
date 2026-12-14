@@ -10,7 +10,7 @@
    AGENTS.md matches its CLAUDE.md, the skills are well formed and linked, and the root index lists
    them all). It also enforces page wiring: the copyright line on new pages; theme.js placement and
    scope; theme.js or standalone-top.js beside standalone-top.css; canonical, description,
-   standalone-top.css, status-bar style, font order and <lastmod> on sitemap pages; section
+   standalone-top.css, status-bar style, font order, link-preview images and <lastmod> on sitemap pages; section
    sw-register.js, deck readable.css and matching section workers; the beta and misc inventories;
    no root worker in network-only sections; getAssetGroup matching getAppGroup;
    no CanvasTexture beside createRadialGradient in simulation and shared modules; compound units
@@ -253,8 +253,9 @@ check("Deck units");
   }
 }
 
-// Pages, and where this branch left the base (empty without --base).
-const pages = git("ls-files", "-z", "*.html").split("\0").filter((file) => file && !/^googl/.test(file));
+// Pages, and where this branch left the base (empty without --base). Google verification files and
+// build templates in dot folders (never deployed) are not pages.
+const pages = git("ls-files", "-z", "*.html").split("\0").filter((file) => file && !/^googl/.test(file) && !file.startsWith("."));
 const fork = base ? git("merge-base", base, "HEAD").trim() : "";
 const changedFiles = fork ? new Set(git("diff", "--name-only", fork).split("\n").filter(Boolean)) : new Set();
 const addedFiles = fork ? new Set(git("diff", "--name-only", "--diff-filter=A", fork).split("\n").filter(Boolean)) : new Set();
@@ -317,6 +318,15 @@ check("Published page metadata");
     if (status && status !== "default") fail(`${file}: apple-mobile-web-app-status-bar-style should be "default"`);
     const [fonts, design] = [source.indexOf("/assets/fonts/fonts.css"), source.indexOf("/assets/design.css")];
     if (design > -1 && (fonts < 0 || fonts > design)) fail(`${file}: load /assets/fonts/fonts.css before /assets/design.css`);
+    // Link previews: an og:image, and the same image in twitter:image and the JSON-LD, served from this site.
+    const head = headOf(source);
+    const ogImage = (head.match(/<meta\s+property="og:image"\s+content="([^"]*)"/) || [])[1];
+    if (!ogImage) { fail(`${file}: no og:image (link-preview card; see .github/scripts/og-cards.mjs)`); continue; }
+    if (!ogImage.startsWith(`${SITE}/`) || !isFile(servedFile(ogImage.slice(SITE.length)))) fail(`${file}: og:image ${ogImage} is not a file in the repository`);
+    const twitterImage = (head.match(/<meta\s+name="twitter:image"\s+content="([^"]*)"/) || [])[1];
+    if (twitterImage !== ogImage) fail(`${file}: twitter:image should match og:image`);
+    const ldImage = (head.match(/"image":\s*"([^"]*)"/) || [])[1];
+    if (ldImage && ldImage !== ogImage) fail(`${file}: the JSON-LD image should match og:image`);
   }
   if (fork) {
     const lastmod = (xml) => new Map([...xml.matchAll(/<loc>([^<]*)<\/loc>\s*<lastmod>([^<]*)<\/lastmod>/g)].map(([, loc, date]) => [loc, date]));
