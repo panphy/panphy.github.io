@@ -1,18 +1,16 @@
 // Lorentz Transform scenarios: each sets up the diagram for one idea.
 // v and clock (u) are fractions of c; rod is the proper length L0; tau places the now lines;
 // events are [x, t] in S, labeled A, B, C, … in order; select lists the selected events by
-// index; show turns display switches on or off (DEFAULT_SHOW lists them). prompt is the
+// index; show sets the display options (DEFAULT_SHOW lists them; axes is 'S', 'Sp' or 'both'). prompt is the
 // scenario's question, shown as the menu's tooltip.
 (function (root) {
-  const DEFAULT_SHOW = {
-    restAxes: true, grid: true, hyperbola: false, events: true,
-    movingAxes: true, movingGrid: false, simultaneity: false, projections: true
-  };
+  const DEFAULT_SHOW = { axes: 'both', hyperbola: false, simultaneity: false };
   const SCENARIOS = {
     free: {
       prompt: 'Add events, drag them and change v to see how their coordinates change.',
       v: 0.6,
-      events: [[1, 2], [-2, 2]]
+      show: { axes: 'S' },
+      events: [[1, 2]]
     },
     'time-dilation': {
       prompt: 'The clock moves with S′, and A and B are two of its ticks. Compare Δt in S with Δt′, the time the clock itself shows.',

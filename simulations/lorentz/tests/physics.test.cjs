@@ -112,3 +112,24 @@ test('scenarios set up what their questions describe', () => {
   const selected = cause.select.map(i => ({ x: cause.events[i][0], t: cause.events[i][1] }));
   assert.equal(P.pairMeasure(selected[0], selected[1], cause.v).orderReverses, true);
 });
+
+test('free exploration opens on one event off the light lines, in S', () => {
+  const free = SCENARIOS.free;
+  assert.equal(free.events.length, 1);
+  const [[x, t]] = free.events;
+  assert.notEqual(Math.abs(x), Math.abs(t));
+  assert.equal(free.show.axes, 'S');
+});
+
+test('every guide belongs to a scenario and every step says something', () => {
+  const { GUIDES } = require('../guides.js');
+  for (const [key, guide] of Object.entries(GUIDES)) {
+    assert.ok(SCENARIOS[key], `${key} is a scenario`);
+    assert.ok(guide.title && guide.steps.length, `${key} has steps`);
+    for (const step of guide.steps) {
+      assert.ok(step.title && step.spotlight.length && step.points.length, `${key}: ${step.title}`);
+      for (const point of step.points) assert.ok(point.text, `${key}: ${step.title} point`);
+      if (step.try) assert.equal(typeof step.try.isDone, 'function', `${key}: ${step.title} try`);
+    }
+  }
+});
