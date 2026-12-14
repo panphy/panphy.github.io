@@ -253,8 +253,9 @@ check("Deck units");
   }
 }
 
-// Pages, and where this branch left the base (empty without --base).
-const pages = git("ls-files", "-z", "*.html").split("\0").filter((file) => file && !/^googl/.test(file));
+// Pages, and where this branch left the base (empty without --base). Google verification files and
+// build templates in dot folders (never deployed) are not pages.
+const pages = git("ls-files", "-z", "*.html").split("\0").filter((file) => file && !/^googl/.test(file) && !file.startsWith("."));
 const fork = base ? git("merge-base", base, "HEAD").trim() : "";
 const changedFiles = fork ? new Set(git("diff", "--name-only", fork).split("\n").filter(Boolean)) : new Set();
 const addedFiles = fork ? new Set(git("diff", "--name-only", "--diff-filter=A", fork).split("\n").filter(Boolean)) : new Set();
