@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261214i';
-import * as G from './geom.js?v=20261214i';
-import * as U from './units.js?v=20261214i';
+import './app-tools.js?v=20261214j';
+import * as G from './geom.js?v=20261214j';
+import * as U from './units.js?v=20261214j';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261214i';
-import { setLabel } from './app-knobs.js?v=20261214i';
-import { addSketch } from './app-commands.js?v=20261214i';
-import { drawTool, revolveHalf, setTool, tap } from './app-tools.js?v=20261214i';
-import { orbitGesture } from './app-gestures.js?v=20261214i';
-import { updateChrome } from './app-chrome.js?v=20261214i';
+} from './app-state.js?v=20261214j';
+import { setLabel } from './app-knobs.js?v=20261214j';
+import { addSketch, sweepLine } from './app-commands.js?v=20261214j';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261214j';
+import { orbitGesture } from './app-gestures.js?v=20261214j';
+import { updateChrome } from './app-chrome.js?v=20261214j';
 
 // ---------- Drawing flat shapes ----------
 
@@ -85,6 +85,8 @@ export function setDrawOn(where) {
   updateChrome();
 }
 
+// The plane a drawing starts on: the upright board, the flat face under the pointer, or the bed.
+
 // Where a drawing can begin: on the board that is up, within its edges; else on a flat face, or on
 // the bed within its edges. Anywhere else a drag turns the view instead, so that looking round with
 // a drawing tool chosen draws nothing (drawStart); missed says why, for a tap there.
@@ -123,8 +125,6 @@ function drawSurface(pos) {
   const { w, d } = state.doc.bed;
   return on(G.GROUND, (point) => Math.abs(point.x) <= w / 2 && Math.abs(point.y) <= d / 2);
 }
-// Whether a drawing can begin at a point (see drawSurface).
-export const canDrawAt = (pos) => Boolean(drawSurface(pos));
 // What a press where nothing can be drawn does: a drag turns the view, and a tap says why.
 const lookInstead = (start) => {
   const why = missed;
@@ -258,9 +258,8 @@ export function drawGesture(start, touch) {
     },
     end() {
       this.cancel();
-      // A press that slipped is a tap, as everywhere else, and no speck of a drawing: on a
-      // drawing, with Revolve on, it selects it.
-      if (!profile || wandered < (touch ? 9 : TAP_SLOP)) return void tap(start, touch, false);
+      // A press that slipped is a tap, as everywhere else, and no speck of a drawing.
+      if (!profile || wandered < (touch ? 9 : TAP_SLOP)) return;
       addSketch(plane, profile, host, revolve ? { axis: true } : {});
     },
     cancel() {
@@ -577,8 +576,8 @@ export function polyTap(pos, touch) {
 }
 
 // The Line tool's outline becomes a line: with two ends, or closed where it ends on its first
-// point (ring). Returns whether it could.
-function lineClose(poly, ring) {
+// point (ring). Returns whether it could. sweep: it is swept at once, with the section last chosen.
+function lineClose(poly, ring, sweep) {
   const refuse = (text) => {
     toast(text);
     return false;
@@ -595,16 +594,17 @@ function lineClose(poly, ring) {
   state.poly = null;
   view.setDraft(null);
   addSketch(poly.plane, profile, poly.host);
+  if (sweep) sweepLine();
   return true;
 }
 
 // Closes the outline into a drawing; returns whether it could. Beside the Revolve axis an outline
 // that does not end on its first point (ring false) is joined to the axis and closed along it.
-// A line is finished.
-export function polyClose(ring = false) {
+// A line is finished, and spin sweeps it at once.
+export function polyClose(ring = false, spin = false) {
   const poly = state.poly;
   if (!poly) return false;
-  if (poly.line) return lineClose(poly, ring);
+  if (poly.line) return lineClose(poly, ring, spin);
   const open = poly.revolve && !ring;
   if (open && poly.pts.length < 2) return false;
   const { pts, runs, bulges } = open ? G.joinedToAxis(poly) : { pts: poly.pts, runs: poly.runs, bulges: poly.pts.map((_, i) => polyBulge(poly, i)) };

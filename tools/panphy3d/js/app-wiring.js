@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261214i';
-import { AXIS_COLORS } from './handles.js?v=20261214i';
-import { autosave, fontStore } from './files.js?v=20261214i';
-import { icon, shapeArt, picArt } from './icons.js?v=20261214i';
-import { createTips } from './tips.js?v=20261214i';
+import './app-files.js?v=20261214j';
+import { AXIS_COLORS } from './handles.js?v=20261214j';
+import { autosave, fontStore } from './files.js?v=20261214j';
+import { icon, shapeArt, picArt } from './icons.js?v=20261214j';
+import { createTips } from './tips.js?v=20261214j';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
-  canvas, h, kernel, makeTool, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261214i';
-import { run, stopWork } from './app-kernel.js?v=20261214i';
-import { objectsBox, refresh, select } from './app-document.js?v=20261214i';
-import { updateHandles } from './app-knobs.js?v=20261214i';
-import { numpad } from './app-values.js?v=20261214i';
+  canvas, h, kernel, selectedIds, state, store, toast, view
+} from './app-state.js?v=20261214j';
+import { run, stopWork } from './app-kernel.js?v=20261214j';
+import { objectsBox, refresh, select } from './app-document.js?v=20261214j';
+import { updateHandles } from './app-knobs.js?v=20261214j';
+import { numpad } from './app-values.js?v=20261214j';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, dropToBed, duplicate, lastWords, mirrorSelection, paste,
   remove
-} from './app-commands.js?v=20261214i';
+} from './app-commands.js?v=20261214j';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261214i';
-import { closeBoard, resumeTool, setTool } from './app-tools.js?v=20261214i';
-import { revolveAll, sweepLine, useSection } from './app-commands.js?v=20261214i';
-import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261214i';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261214i';
+} from './app-import.js?v=20261214j';
+import { closeBoard, setTool } from './app-tools.js?v=20261214j';
+import { revolveAll, useSection } from './app-commands.js?v=20261214j';
+import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261214j';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261214j';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261214i';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261214i';
+} from './app-panels.js?v=20261214j';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261214j';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261214i';
+} from './app-chrome.js?v=20261214j';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261214i';
+} from './app-files.js?v=20261214j';
 
 // ---------- Wiring ----------
 
@@ -231,8 +231,10 @@ function wireToolbar() {
   $('btn-fit').addEventListener('click', fitView);
   $('btn-ruler').addEventListener('click', () => setTool(state.tool === 'ruler' ? 'select' : 'ruler'));
   $('btn-angle').addEventListener('click', () => setTool(state.tool === 'angle' ? 'select' : 'angle'));
-  // Revolve or Sweep makes solids of everything drawn with the tool, finishing what is half drawn.
-  $('btn-make-go').addEventListener('click', () => (makeTool() === 'line' ? sweepLine() : revolveAll()));
+  // Revolve, at the top of the view, makes a solid of every drawing on the Revolve board.
+  $('btn-make-go').addEventListener('click', revolveAll);
+  // The one beside a line being drawn finishes it and sweeps it at once.
+  $('btn-sweep').addEventListener('click', () => polyClose(false, true));
   $('btn-cut-go').addEventListener('click', applyCut);
   $('btn-back').addEventListener('click', () => {
     polyBack();
@@ -313,14 +315,10 @@ function wireKeys() {
       if (gesture && !['pending', 'idle', 'look', 'pinch'].includes(gesture.type)) {
         cancelGesture();
         setGesture(idleGesture());
-      } else if (state.poly && makeTool()) {
-        // With Revolve or Sweep, an outline or a line half drawn goes first, and the tool stays on.
-        state.poly = null;
-        view.setDraft(null);
-        updateChrome();
-      } else if (state.tool !== 'select') setTool('select');
-      else if (state.resume && state.sel.type !== 'none') resumeTool(); // the drawing tapped is let go, back to drawing
-      else if (state.resume) setTool('select'); // and then the tool is put away
+      } else if (state.tool === 'revolve') setTool('select', true, 'revolve'); // a tool drawing on the Revolve board is put down, and the board stays
+      else if (state.tool !== 'select') setTool('select');
+      else if (state.resume && state.sel.type !== 'none') select(NONE); // with Revolve on, the drawing selected is let go
+      else if (state.resume) setTool('select'); // and then Revolve is put away
       else if (state.cut) toggleCut(); // a cut being set up is put away
       else if (state.sweepBoard && state.sel.type === 'none') closeBoard(); // and so is the board for a sweep's section
       else if (state.upright?.kept && state.sel.type === 'none') setDrawOn(state.drawOn); // and a plane left up after drawing, back to the view before

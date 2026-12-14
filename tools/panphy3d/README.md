@@ -48,25 +48,20 @@ Entry point: `tools/panphy3d.html`.
   stroke held still at its end a line or an arc (`strokeShape`). The fit is made on the screen,
   and so are the tests for going on from the last point and for closing on the first, because a
   tilted drawing plane skews distances. `marks` keeps where each section began, for Clear last.
-- **Revolve and Sweep are places to draw.** With either tool on (`revolve`, or `line` for Sweep),
-  `addSketch` leaves the tool on and nothing selected, so one shape or line follows another. A tap
-  on a drawing puts the tool down for a moment with the drawing selected (`setTool`'s `resume`,
-  `makeTool()` in `js/app-state.js`), so the Select tool's knobs, chips and fields work on it; a tap
-  or drag where a drawing can begin takes the tool up again (`resumeTool`, `resumeAt` in
-  `js/app-tools.js`) and draws. One button at the top of the view (`btn-make-go`) makes the solids:
-  `revolveAll` and `sweepLine` in `js/app-commands.js`, each one step, finishing an outline half
-  drawn first (`finishOutline`).
 - **The Revolve board holds drawings.** A shape drawn on it is a drawing with `axis: true`: the
-  axis runs up its plane from the plane's origin, and nothing is revolved until Revolve is tapped.
-  `revolveAll` makes a solid of every drawing on the board (`revolveDrawings`), raised to the height
-  it was drawn at above the lowest (the kernel sets each down on the bed) and all moved together by
-  `landingSpot`, so rings about one axis stay about it. An outline that ends off its first point is
-  closed along the axis (`joinedToAxis`). The board (`state.revolve`) is up while the Revolve tool is
-  on, put down or not, and while such a drawing is selected, so selecting one brings its board and the
-  face-on view back (`syncBoards`, run by `setTool` and `refresh`). Esc or the Revolve tile puts the
-  board away. While it is up, Rectangle, Circle, Ellipse and Polygon draw on it, and Freehand goes
-  back to drawing by hand (`state.revolve.shape`; `drawTool()` says which tool draws); `axisShape`
-  keeps a round shape on its side of the axis and `spunOutline` draws it while it is dragged.
+  axis runs up its plane from the plane's origin. Revolve is on (`makeTool()`) with no tool drawing
+  (the Select tool, with `state.resume` `'revolve'`) until a Draw tile is chosen; that tool draws on
+  the board (the tool `revolve`, `state.revolve.shape` the tile's, none for Freehand; `drawTool()`
+  says which tool draws) and is put down again once a shape is drawn (`addSketch`), as on a Bed,
+  Front or Side plane. An outline that ends off its first point is closed along the axis
+  (`joinedToAxis`). The board (`state.revolve`) is up while Revolve is on and while such a drawing
+  is selected, so selecting one brings its board and the face-on view back (`syncBoards`, run by
+  `setTool` and `refresh`); Esc or the Revolve tile puts it away. Nothing is revolved until the
+  Revolve button at the top of the view (`btn-make-go`) runs `revolveAll`, which makes a solid of
+  every drawing on the board (`revolveDrawings`) in one step, raised to the height it was drawn at
+  above the lowest (the kernel sets each down on the bed) and all moved together by `landingSpot`, so
+  rings about one axis stay about it. `axisShape` keeps a round shape on its side of the axis and
+  `spunOutline` draws it while it is dragged.
 - **Loft makes a solid from two drawings** (`loftSketches`, `madeFrom` in `js/app-commands.js`), as a
   primitive of kind `loft` that keeps them, so its height and twist can be changed until it is reshaped.
   A twisted loft (`loftJoin` in `js/kernel-core.js`) is a pipe shell along the line up through the top's
@@ -96,9 +91,8 @@ Entry point: `tools/panphy3d.html`.
 - **Sweep carries a section along a line** (`alongPath` in `js/kernel-core.js`, `js/sweep-path.js`). A line is a drawing of kind
   `line`, `{ pts, runs, bulges, closed }`, made with the Sweep tool (the tool `line`), which draws as Freehand does (`state.poly.line`,
   `lineClose` in `js/app-draw.js`). It bounds no area, so it has no fill, is picked along its length (`pickLine` in
-  `js/view.js`) and is never pulled, revolved, lofted or combined (`isLine` in `js/app-state.js`): Sweep, which sweeps every
-  line in the model with the section the Sweep card chooses (`sweepLine`, `sweepLines`), or a line and a drawing selected
-  together (`sweepPair`), is all it offers. The solid is a primitive of kind `sweep`
+  `js/view.js`) and is never pulled, revolved, lofted or combined (`isLine` in `js/app-state.js`): a Sweep button beside it,
+  and beside a line and a drawing selected together (`sweepPair`), is all it offers. The solid is a primitive of kind `sweep`
   that keeps its path and its section, so they can be changed until it is reshaped. The section is `'round'` or `'square'`
   with a size, or a drawing; a tube, the third of the common sections (`SECTIONS` in `js/sweep-path.js`), is kept as the
   drawing it comes to (`presetSection`), with what made it beside it (`preset`), so the kernel knows nothing of it. There
@@ -113,9 +107,7 @@ Entry point: `tools/panphy3d.html`.
   sized, moved and combined in the Select tool, with no pull arrow, loft or mirror. They are in the document meanwhile,
   each change an undo step, but are no part of the model: Undo stops at the step the board came up on (`historyFloor`),
   nothing is saved while it is up, and they leave with it, steps and all (`leaveBoard` in `js/app-document.js`). The tick,
-  or Use this shape (`useSection`), takes what is there, several drawings merged into one, as the section. With the Sweep
-  tool on, the board stands across the start of a line but is for every line (`target.choice`): the shape is kept as the
-  choice (`choice.custom`, fitted at sweep time) and Sweep is on again. Otherwise it runs the
+  or Use this shape (`useSection`), takes what is there, several drawings merged into one, as the section. It runs the
   sweep with the board still up: `setDoc` puts the board away as soon as anything but the board's drawings changes, so a
   sweep that cannot be made leaves the board to draw on, and any other change to the model ends the board too. The cross,
   Cancel or Esc is `closeBoard`. The section is a shape alone: it is centered and made the size the Section field says,
