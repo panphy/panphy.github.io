@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261214c';
+import './app-inspector.js?v=20261214d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214c';
-import * as O from './objects.js?v=20261214c';
-import { shapeArt } from './icons.js?v=20261214c';
-import { problemSummary } from './beds.js?v=20261214c';
+import * as G from './geom.js?v=20261214d';
+import * as O from './objects.js?v=20261214d';
+import { shapeArt } from './icons.js?v=20261214d';
+import { problemSummary } from './beds.js?v=20261214d';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, selectedIds,
   selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261214c';
-import { objectsBox, refresh } from './app-document.js?v=20261214c';
-import { activeSketch } from './app-knobs.js?v=20261214c';
-import { endLive } from './app-live.js?v=20261214c';
-import { addSolid, matchOf } from './app-commands.js?v=20261214c';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214c';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261214c';
-import { cursor } from './app-gestures.js?v=20261214c';
-import { printIssues } from './app-import.js?v=20261214c';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214c';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214c';
-import { isBlank } from './app-files.js?v=20261214c';
+} from './app-state.js?v=20261214d';
+import { objectsBox, refresh } from './app-document.js?v=20261214d';
+import { activeSketch } from './app-knobs.js?v=20261214d';
+import { endLive } from './app-live.js?v=20261214d';
+import { addSolid, matchOf } from './app-commands.js?v=20261214d';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214d';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261214d';
+import { cursor } from './app-gestures.js?v=20261214d';
+import { printIssues } from './app-import.js?v=20261214d';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214d';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214d';
+import { isBlank } from './app-files.js?v=20261214d';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -133,7 +133,7 @@ export function updateChrome() {
   $('btn-duplicate').disabled = !(ids.length || selectedSketches().length);
   // A shape for a sweep's section stays on its board, which a mirror would turn it off.
   $('btn-mirror').disabled = !(ids.length || selectedSketches().length) || Boolean(state.sweepBoard);
-  $('btn-repeat').disabled = ids.length !== 1;
+  $('btn-repeat').disabled = ids.length !== 1 && !O.wholeGroup(state.doc, ids); // an object, or a whole group
   // One threaded rod or hole makes the part that fits it; the button is named for that part.
   const match = ids.length === 1 && matchOf(body(ids[0]));
   const matchName = match ? `Matching ${match.kind === 'tapped' ? 'hole' : 'rod'}` : 'Matching part';
