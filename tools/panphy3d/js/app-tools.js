@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261214f';
+import './app-import.js?v=20261214g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214f';
-import * as O from './objects.js?v=20261214f';
+import * as G from './geom.js?v=20261214g';
+import * as O from './objects.js?v=20261214g';
 import {
   MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, meshOf, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261214f';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214f';
-import { updateHandles } from './app-knobs.js?v=20261214f';
-import { partAt } from './app-values.js?v=20261214f';
-import { endLive } from './app-live.js?v=20261214f';
-import { landingSpot, mateTap } from './app-commands.js?v=20261214f';
-import { MESH_TEXT } from './app-import.js?v=20261214f';
-import { polyTap, showUpright } from './app-draw.js?v=20261214f';
-import { setHoverKey } from './app-gestures.js?v=20261214f';
+} from './app-state.js?v=20261214g';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214g';
+import { updateHandles } from './app-knobs.js?v=20261214g';
+import { partAt } from './app-values.js?v=20261214g';
+import { endLive } from './app-live.js?v=20261214g';
+import { landingSpot, mateTap } from './app-commands.js?v=20261214g';
+import { MESH_TEXT } from './app-import.js?v=20261214g';
+import { polyTap, showUpright } from './app-draw.js?v=20261214g';
+import { setHoverKey } from './app-gestures.js?v=20261214g';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261214f';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261214f';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214f';
-import { updateChrome } from './app-chrome.js?v=20261214f';
-import { closeMenus } from './app-wiring.js?v=20261214f';
+} from './app-ruler.js?v=20261214g';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261214g';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214g';
+import { updateChrome } from './app-chrome.js?v=20261214g';
+import { closeMenus } from './app-wiring.js?v=20261214g';
 
 // ---------- Tools ----------
 
@@ -73,6 +73,12 @@ export function syncBoards() {
     showBodies(); // the model, left out while the section was drawn, is back
   }
   const at = boardSpot();
+  // The Revolve board coming up for a drawing selected lets go of a plane left up after drawing:
+  // the two boards are never up at once.
+  if (at && !state.revolve && state.upright?.kept) {
+    state.drawOn = null;
+    delete state.upright.kept;
+  }
   if (state.revolve && !(at && at[0] === state.revolve.at[0] && at[1] === state.revolve.at[1])) {
     view.setBoard(null);
     state.revolve = null;
