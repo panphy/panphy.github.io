@@ -1,35 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261214h';
+import './app-live.js?v=20261214i';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214h';
-import * as G from './geom.js?v=20261214h';
-import * as O from './objects.js?v=20261214h';
-import * as U from './units.js?v=20261214h';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261214h';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214i';
+import * as G from './geom.js?v=20261214i';
+import * as O from './objects.js?v=20261214i';
+import * as U from './units.js?v=20261214i';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261214i';
 import {
-  $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
-  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
+  $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
-  sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261214h';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214h';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214h';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214h';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214h';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214h';
-import { endLive } from './app-live.js?v=20261214h';
-import { combined } from './app-hollow.js?v=20261214h';
-import { addFaceText } from './app-import.js?v=20261214h';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214h';
-import { hover, hoverPos } from './app-gestures.js?v=20261214h';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261214h';
+  revolveDrawings, sweepLines, sweepPair, threaded, toast, translation, view, withBody, withSketch
+} from './app-state.js?v=20261214i';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214i';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214i';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214i';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214i';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214i';
+import { endLive } from './app-live.js?v=20261214i';
+import { combined } from './app-hollow.js?v=20261214i';
+import { addFaceText } from './app-import.js?v=20261214i';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214i';
+import { hover, hoverPos } from './app-gestures.js?v=20261214i';
+import { polyClose } from './app-draw.js?v=20261214i';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261214i';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261214h';
+} from './app-panels.js?v=20261214i';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261214h';
+} from './app-inspector.js?v=20261214i';
 
 // ---------- Commands ----------
 
@@ -168,13 +169,18 @@ export function addSketch(plane, profile, host, more = {}) {
     endLive();
     setFailText('That drawing could not be made.');
     const sketch = await withShown({ id: newId(), plane, profile, host, ...more });
-    state.sel = { type: 'sketch', id: sketch.id };
+    // With Revolve or Sweep on, the tool stays on to draw the next shape or line, and nothing is
+    // selected: a tap on a drawing selects it (resumeTool in app-tools.js). The tool is left as it
+    // is, since the next outline may already be begun while this one was made.
+    const drawing = state.tool === 'revolve' || state.tool === 'line';
+    if (!drawing) state.sel = { type: 'sketch', id: sketch.id };
     // The drawing is in the document before the tool is put down, so that the Revolve board it
     // may be on stays up.
     setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
     // Drawn on the bed or a board turned square to the view: the plane stays chosen and the view
     // stays as it is, until the plane is let go (showUpright).
     if (state.upright) state.upright.kept = true;
+    if (drawing) return;
     setTool('select', false);
     showSelection();
   });
@@ -660,40 +666,64 @@ export function setEdgeSize(value) {
   });
 }
 
-// Revolve: a drawing beside the axis is turned about it into a solid standing where the axis is.
-// The solid keeps the drawing, so its angle can be changed until it is reshaped. id: the drawing,
-// or by default the selected one when its turn comes.
-export function revolveSketch(id = null) {
+// Before Revolve or Sweep (kind: the outline's `revolve` or `line`), the outline or line half drawn
+// is finished, and a lone corner let go. Returns whether to go on: not where it cannot be finished.
+function finishOutline(kind) {
+  const poly = state.poly;
+  if (!poly || !poly[kind]) return true;
+  if (poly.pts.length >= 2) return polyClose();
+  state.poly = null;
+  view.setDraft(null);
+  return true;
+}
+
+// Revolve: the drawings on the Revolve board are each turned about its axis into a solid standing
+// where the axis is, in one step, at the heights they were drawn at, the lowest on the bed. All of them are moved by as much as it takes to set them down
+// clear of what is on the bed, so rings drawn about one axis stay about it. Each solid keeps its
+// drawing, so its angle can be changed until it is reshaped. An outline still being drawn is
+// finished first. Where any drawing cannot be revolved, none is.
+export function revolveAll() {
+  if (!finishOutline('revolve')) return undefined;
   return run(async () => {
     endLive();
-    const sketch = id == null ? axisSketch() : sketchOf(id);
-    if (!sketch || !sketch.axis) return undefined;
-    const [x, y] = sketch.plane.o;
-    const rim = G.box2d(G.rimOf(sketch));
-    setBusyAt([x, y, (rim[1] + rim[3]) / 2]);
-    const p = { profile: sketch.profile, ...(sketch.wall ? { wall: sketch.wall } : {}), angle: 360 };
-    let m = translation(x, y, 0);
-    let mesh;
-    try {
-      mesh = await op('prim', { kind: 'revolve', p, steps: stepsFromMatrix(m) });
-    } catch {
-      return toast('That drawing cannot be revolved into a solid.');
+    const list = revolveDrawings();
+    if (!list.length) return undefined;
+    const [x, y] = list[0].plane.o;
+    const rims = G.box2d(list.flatMap((k) => G.rimOf(k)));
+    setBusyAt([x, y, (rims[1] + rims[3]) / 2]);
+    // The kernel sets each solid down on the bed; they are raised again to stand as they were
+    // drawn, the lowest on the bed.
+    const feet = list.map((k) => G.box2d(G.rimOf(k))[1]);
+    const lowest = Math.min(...feet);
+    const made = [];
+    for (const [i, sketch] of list.entries()) {
+      const p = { profile: sketch.profile, ...(sketch.wall ? { wall: sketch.wall } : {}), angle: 360 };
+      const m = translation(x, y, feet[i] - lowest);
+      try {
+        made.push({ p, m, mesh: await op('prim', { kind: 'revolve', p, steps: stepsFromMatrix(m) }) });
+      } catch {
+        return toast(list.length > 1 ? 'One of the drawings cannot be revolved into a solid.' : 'That drawing cannot be revolved into a solid.');
+      }
     }
     // The axis stands in front of everything, but a wide solid can still reach what is behind it.
-    // The kernel has already lowered a drawing made above the bed onto it, where it can be printed.
-    const box = mesh.bbox;
+    const box = made.map(({ mesh }) => mesh.bbox).reduce((a, b) => [0, 1, 2].map((i) => Math.min(a[i], b[i])).concat([3, 4, 5].map((i) => Math.max(a[i], b[i]))));
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
     const to = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, from);
     if (to !== from) {
       const shift = translation(to[0] - from[0], to[1] - from[1], 0);
-      mesh = await placed(mesh.key, shift);
-      m = shift.multiply(m);
+      for (const one of made) {
+        one.mesh = await placed(one.mesh.key, shift);
+        one.m = shift.clone().multiply(one.m);
+      }
     }
-    const made = { id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } };
+    const solids = made.map(({ p, m, mesh }) => ({ id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } }));
     const board = state.revolve;
-    state.sel = { type: 'bodies', ids: [made.id] };
-    setDoc({ ...state.doc, bodies: [...state.doc.bodies, made], sketches: state.doc.sketches.filter((k) => k.id !== sketch.id) });
-    // Back to the angle the model was seen from, with the new solid in view.
+    const used = new Set(list.map((k) => k.id));
+    // The tool is done with: the board goes, and the new solids are selected.
+    state.sel = { type: 'bodies', ids: solids.map((b) => b.id) };
+    if (state.tool !== 'select' || state.resume) setTool('select', false);
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...solids], sketches: state.doc.sketches.filter((k) => !used.has(k.id)) });
+    // Back to the angle the model was seen from, with the new solids in view.
     if (board) view.fit(objectsBox(), true, { yaw: board.back.yaw, pitch: board.back.pitch });
     return undefined;
   });
@@ -714,15 +744,19 @@ async function lifted(mesh, m) {
 // Makes a solid from drawings and puts it in their place: a primitive of that kind, which keeps
 // what it was made from (p), so its size can still be changed. used: the drawings it takes.
 async function madeFrom(kind, p, sketch, used) {
+  const solid = await solidFrom(kind, p, sketch);
+  state.multi = false;
+  state.sel = { type: 'bodies', ids: [solid.id] };
+  setDoc({ ...state.doc, bodies: [...state.doc.bodies, solid], sketches: state.doc.sketches.filter((k) => !used.includes(k.id)) });
+}
+// The solid made from a drawing, not yet in the model.
+async function solidFrom(kind, p, sketch) {
   const rim = G.box2d(G.rimOf(sketch));
   setBusyAt(G.fromPlane(sketch.plane, (rim[0] + rim[2]) / 2, (rim[1] + rim[3]) / 2));
   const made = await op('prim', { kind, p, steps: stepsFromMatrix(planeMatrix(sketch.plane)) });
   // On an object's face it stays where it was drawn; anywhere else it is kept above the bed.
   const { mesh, m } = sketch.host != null ? { mesh: made, m: planeMatrix(sketch.plane) } : await lifted(made, planeMatrix(sketch.plane));
-  const solid = { id: newId(), name: nextName(MADE_NAMES[kind]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
-  state.multi = false;
-  state.sel = { type: 'bodies', ids: [solid.id] };
-  setDoc({ ...state.doc, bodies: [...state.doc.bodies, solid], sketches: state.doc.sketches.filter((k) => !used.includes(k.id)) });
+  return { id: newId(), name: nextName(MADE_NAMES[kind]), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
 }
 const drawnPart = (k, profile = k.profile) => ({ profile, ...(k.wall ? { wall: k.wall } : {}) });
 
@@ -776,7 +810,8 @@ export const sweepTool = createSweep({
   drawName: (profile) => drawName(profile),
   sideOf: (section) => G.sectionSide(section),
   scaled: (section, k) => G.scaledSection(section, k),
-  sweep: (pathId, sectionId, choice) => sweepSketches(pathId, sectionId, choice),
+  // A line alone is swept with every other line (sweepLine); a line and a drawing, as a pair.
+  sweep: (pathId, sectionId, choice) => (sectionId != null ? sweepSketches(pathId, sectionId, choice) : sweepLine()),
   syncFields: () => { for (const sync of syncs) sync(); },
   onSync: (sync) => { syncs.push(sync); },
   // The card is drawn again where its fields change.
@@ -817,6 +852,12 @@ export function useSection() {
     if (G.partsOf(one).length !== 1) return toast('A section is one shape. Overlap the drawings, or keep one.');
     const fitted = (side) => G.fittedSection(drawnPart(one), G.box2d(G.rimOf(one)), side);
     const { target } = board;
+    // For Sweep's lines it is kept as the section chosen, and Sweep is on again (closeBoard).
+    if (target.choice) {
+      Object.assign(sweepTool.choice, { section: 'custom', custom: { part: drawnPart(one), box: G.box2d(G.rimOf(one)) } });
+      setInspectorKey(null);
+      return closeBoard();
+    }
     if (target.line != null) return sketchOf(target.line) ? sweepNow(sketchOf(target.line), fitted(sweepTool.choice.size), sweepTool.choice) : closeBoard();
     const b = body(target.body);
     if (!b || !b.prim || b.prim.kind !== 'sweep') return closeBoard();
@@ -841,14 +882,32 @@ async function sweepNow(path, section, choice) {
   await madeFrom('sweep', sweepOf(path, section, choice), path, section ? [path.id, section.id] : [path.id]);
 }
 const sweepSketches = (pathId, sectionId, choice) => run(() => sweepNow(sketchOf(pathId), sectionId != null ? sketchOf(sectionId) : null, choice));
-// The button beside a selected line, or beside a line and a drawing: what is selected is swept,
-// with the round or square section last chosen where no drawing is the section. What is selected
-// is looked up when its turn comes, so that a line just drawn is there.
+// The Sweep button: every line in the model is swept, each into a solid of its own, with the
+// section chosen (the Sweep card's), in one step. With a line and a drawing selected, the drawing
+// is the section, along that line alone. A line still being drawn is finished first. What is
+// selected is looked up when its turn comes, so that a line just drawn is there. Where any line
+// cannot be swept, none is.
 export function sweepLine() {
-  return run(() => {
+  if (!finishOutline('line')) return undefined;
+  return run(async () => {
     const pair = sweepPair();
-    const path = pair ? pair.path : lineSketch();
-    return path ? sweepNow(path, pair ? pair.section : null, sweepTool.choice) : undefined;
+    if (pair) return sweepNow(pair.path, pair.section, sweepTool.choice);
+    const lines = sweepLines();
+    if (!lines.length) return toast('Draw a line to sweep along first.');
+    endLive();
+    const { choice } = sweepTool;
+    const section = choice.section === 'custom' && choice.custom ? G.fittedSection(choice.custom.part, choice.custom.box, choice.size) : null;
+    const solids = [];
+    for (const path of lines) {
+      setFailText(lines.length > 1 ? 'A sweep could not be made along one of the lines.' : 'A sweep could not be made along this line.');
+      solids.push(await solidFrom('sweep', sweepOf(path, section, choice), path));
+    }
+    const used = new Set(lines.map((k) => k.id));
+    state.multi = false;
+    state.sel = { type: 'bodies', ids: solids.map((b) => b.id) };
+    if (state.tool !== 'select' || state.resume) setTool('select', false);
+    setDoc({ ...state.doc, bodies: [...state.doc.bodies, ...solids], sketches: state.doc.sketches.filter((k) => !used.has(k.id)) });
+    return undefined;
   });
 }
 

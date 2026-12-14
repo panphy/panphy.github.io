@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261214h';
-import { createHandles } from './handles.js?v=20261214h';
-import { createKernelClient } from './kernel.js?v=20261214h';
-import { STL_LIMIT } from './kernel-core.js?v=20261214h';
-import * as G from './geom.js?v=20261214h';
-import * as O from './objects.js?v=20261214h';
-import * as U from './units.js?v=20261214h';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214h';
-import { failText } from './app-kernel.js?v=20261214h';
-import { numpad } from './app-values.js?v=20261214h';
+import { createView } from './view.js?v=20261214i';
+import { createHandles } from './handles.js?v=20261214i';
+import { createKernelClient } from './kernel.js?v=20261214i';
+import { STL_LIMIT } from './kernel-core.js?v=20261214i';
+import * as G from './geom.js?v=20261214i';
+import * as O from './objects.js?v=20261214i';
+import * as U from './units.js?v=20261214i';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261214i';
+import { failText } from './app-kernel.js?v=20261214i';
+import { numpad } from './app-values.js?v=20261214i';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -208,6 +208,9 @@ export const state = {
   live: null, // the pull, rounding or extrusion being adjusted
   poly: null, // the outline drawn so far (see newOutline): a polygon, a freehand outline, or one beside the Revolve axis
   revolve: null, // the Revolve board while it is up (see syncBoards): its axis and drawing plane, the view to go back to, and the shape tool its outline is drawn with, if any
+  // Revolve or Sweep (the tool `line`) left for a moment to work on a drawing tapped while it is on:
+  // the tool goes back to it with a tap or a drag that draws (see resumeTool in app-tools.js).
+  resume: null,
   drawOn: null, // null, or bed | front | side: the plane the drawing tools face, chosen while one is in use
   cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
   section: null, // the view cut open to look inside: { axis, at, flip }
@@ -355,6 +358,16 @@ export const onBoard = (k) => Boolean(state.sweepBoard && k && !state.sweepBoard
 export const boardDrawings = () => (state.sweepBoard ? state.doc.sketches.filter(onBoard) : []);
 // Undo goes back no further than the step the board came up on.
 export const historyFloor = () => (state.sweepBoard ? Math.max(0, state.history.indexOf(state.sweepBoard.from)) : 0);
+
+// The Make tool that is on, Revolve or Sweep (`line`), drawing or left for a moment (resume).
+export const makeTool = () => (state.tool === 'revolve' || state.tool === 'line' ? state.tool : state.resume);
+// The drawings on the Revolve board that is up, which its Revolve button makes solids of.
+export const revolveDrawings = () => {
+  const board = state.revolve;
+  return board ? state.doc.sketches.filter((k) => k.axis && k.plane.o[0] === board.at[0] && k.plane.o[1] === board.at[1]) : [];
+};
+// The lines in the model, which a Sweep button sweeps.
+export const sweepLines = () => state.doc.sketches.filter((k) => isLine(k));
 
 // A line (drawn with the Line tool) is the path of a sweep and nothing else: it bounds no area,
 // so it is not pulled, revolved, lofted or combined.

@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261214h';
-import * as G from './geom.js?v=20261214h';
-import * as U from './units.js?v=20261214h';
-import { createNumpad } from './numpad.js?v=20261214h';
+import './app-knobs.js?v=20261214i';
+import * as G from './geom.js?v=20261214i';
+import * as U from './units.js?v=20261214i';
+import { createNumpad } from './numpad.js?v=20261214i';
 import {
-  $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
+  $, V, body, h, kernel, lineSketch, loftPair, makeTool, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261214h';
-import { run, setFailText } from './app-kernel.js?v=20261214h';
-import { setDoc } from './app-document.js?v=20261214h';
-import { activeSketch } from './app-knobs.js?v=20261214h';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261214h';
-import { endLive, setLive } from './app-live.js?v=20261214h';
-import { loftSketches, revolveSketch, setEdgeSize, sweepLine } from './app-commands.js?v=20261214h';
-import { hollowCheck } from './app-hollow.js?v=20261214h';
-import { cutGuide, fontReady } from './app-panels.js?v=20261214h';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261214h';
+} from './app-state.js?v=20261214i';
+import { run, setFailText } from './app-kernel.js?v=20261214i';
+import { setDoc } from './app-document.js?v=20261214i';
+import { activeSketch } from './app-knobs.js?v=20261214i';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261214i';
+import { endLive, setLive } from './app-live.js?v=20261214i';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261214i';
+import { hollowCheck } from './app-hollow.js?v=20261214i';
+import { cutGuide, fontReady } from './app-panels.js?v=20261214i';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261214i';
 
 // ---------- Values on the canvas ----------
 
@@ -50,14 +50,17 @@ function dimList() {
   }
   // Two drawings that can be lofted have the button that does it beside them.
   if (loftPair()) return [{ name: 'Loft', go: true, action: loftSketches }];
-  // A line, alone or with the drawing to carry along it, has the button that sweeps it.
-  if (sweepPair() || lineSketch()) return [{ name: 'Sweep', go: true, action: sweepLine }];
+  // A line, alone or with the drawing to carry along it, has the button that sweeps it, unless
+  // Sweep is on, which has its own at the top of the view.
+  if (sweepPair() || (lineSketch() && makeTool() !== 'line')) return [{ name: 'Sweep', go: true, action: sweepLine }];
+  if (lineSketch()) return [];
   const sketch = s.type === 'sketch' && activeSketch();
   if (sketch) {
     // What makes a solid of the drawing comes first, then its own sizes, which are settled once
     // it is being pulled.
-    // A shape drawn for a sweep's section has its own sizes alone.
-    const list = onBoard(sketch) ? [] : [sketch.axis ? { name: 'Revolve', go: true, action: () => revolveSketch(sketch.id) } : { name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
+    // A shape drawn for a sweep's section has its own sizes alone, and so has one on the Revolve
+    // board, which has its Revolve button at the top of the view.
+    const list = onBoard(sketch) || sketch.axis ? [] : [{ name: 'Height', value, min: -2000, max: 2000, apply: setLive }];
     if (value === 0) list.push(...sketchDims(sketch, s.part));
     // A drawing on a face can cut right through its object, a millimeter past its far side.
     const depth = value === 0 ? throughDepth(sketch) : 0;

@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261214h';
+import './app-inspector.js?v=20261214i';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214h';
-import * as O from './objects.js?v=20261214h';
-import { shapeArt } from './icons.js?v=20261214h';
-import { problemSummary } from './beds.js?v=20261214h';
+import * as G from './geom.js?v=20261214i';
+import * as O from './objects.js?v=20261214i';
+import { shapeArt } from './icons.js?v=20261214i';
+import { problemSummary } from './beds.js?v=20261214i';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
-  TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, meshOf, selectedIds,
-  selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261214h';
-import { objectsBox, refresh } from './app-document.js?v=20261214h';
-import { activeSketch } from './app-knobs.js?v=20261214h';
-import { endLive } from './app-live.js?v=20261214h';
-import { addSolid, matchOf } from './app-commands.js?v=20261214h';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214h';
-import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261214h';
-import { cursor } from './app-gestures.js?v=20261214h';
-import { printIssues } from './app-import.js?v=20261214h';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214h';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214h';
-import { isBlank } from './app-files.js?v=20261214h';
+  TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
+  selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, sweepLines, view
+} from './app-state.js?v=20261214i';
+import { objectsBox, refresh } from './app-document.js?v=20261214i';
+import { activeSketch } from './app-knobs.js?v=20261214i';
+import { endLive } from './app-live.js?v=20261214i';
+import { addSolid, matchOf } from './app-commands.js?v=20261214i';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214i';
+import { BOARD_SHAPES, boardTile, drawTool, setBoardShape, setTool } from './app-tools.js?v=20261214i';
+import { cursor } from './app-gestures.js?v=20261214i';
+import { printIssues } from './app-import.js?v=20261214i';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214i';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214i';
+import { isBlank } from './app-files.js?v=20261214i';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -149,7 +149,8 @@ export function updateChrome() {
   $('btn-dome').disabled = !canDome();
   $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
   $('btn-round').disabled = !ids.length || ids.some((id) => body(id)?.mesh); // a mesh's edges are its triangles'
-  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool) && !state.upright; // a plane drawn on stays up with Select
+  // A plane drawn on stays up with Select, and the choice of one with Sweep put down for a moment.
+  $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool) && !state.upright && makeTool() !== 'line';
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
   $('btn-cut').disabled = !cutTarget();
   $('btn-cut').setAttribute('aria-pressed', String(Boolean(state.cut)));
@@ -162,15 +163,24 @@ export function updateChrome() {
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
   $('btn-board-use').disabled = !boardDrawings().length;
+  // The Revolve or Sweep button makes solids of what has been drawn with the tool that is on,
+  // and the Revolve button is there whenever the Revolve board is.
+  const making = makeTool() || (state.revolve ? 'revolve' : null);
+  const go = $('btn-make-go');
+  go.hidden = !making || Boolean(state.sweepBoard);
+  go.textContent = making === 'line' ? 'Sweep' : 'Revolve';
+  go.title = making === 'line' ? 'Sweep every line, each into a solid' : 'Revolve every drawing on the board, each into a solid';
+  go.disabled = !state.ready || state.busy || !((making === 'line' ? sweepLines() : revolveDrawings()).length || (state.poly && state.poly.pts.length >= 2));
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-angle').setAttribute('aria-pressed', String(state.tool === 'angle'));
   $('btn-new').disabled = isBlank();
   for (const tile of document.querySelectorAll('.part')) {
-    // Revolve draws freehand itself, so that tool rests while its board is up. While the board
-    // for a sweep's section is up, only the tools that draw on it are there to use.
-    tile.disabled = !state.ready || (tile.dataset.draw === 'free' && Boolean(state.revolve)) || (Boolean(state.sweepBoard) && !BOARD_TILES.includes(tile.dataset.draw));
-    // On that board, Freehand is the board's own way of drawing.
-    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool()].includes(tile.dataset.draw) || (tile.dataset.draw === 'free' && state.tool === 'section' && !state.sweepBoard.shape)));
+    // While the board for a sweep's section is up, only the tools that draw on it are there to use.
+    tile.disabled = !state.ready || (Boolean(state.sweepBoard) && !BOARD_TILES.includes(tile.dataset.draw));
+    // Revolve and Sweep stay lit while put down for a moment (resume). On the Revolve board, and
+    // on the board for a sweep's section, Freehand is the board's own way of drawing.
+    const shape = makeTool() === 'revolve' && state.revolve ? state.revolve.shape || 'free' : null;
+    if (tile.dataset.draw) tile.setAttribute('aria-pressed', String([state.tool, drawTool(), makeTool(), shape].includes(tile.dataset.draw) || (tile.dataset.draw === 'free' && state.tool === 'section' && !state.sweepBoard.shape)));
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
@@ -231,10 +241,12 @@ export function buildShapes() {
             return void refresh();
           }
           state.sel = NONE;
-          if (state.revolve && BOARD_SHAPES.includes(kind)) {
+          if (state.revolve && (BOARD_SHAPES.includes(kind) || kind === 'free')) {
             if (state.tool !== 'revolve') setTool('revolve', false);
-            setBoardShape(kind);
-          } else setTool(state.tool === kind ? 'select' : kind, false);
+            // Freehand, or the shape tile that is lit, goes back to drawing by hand.
+            const now = state.revolve.shape || null;
+            if (kind !== 'free' || now) setBoardShape(kind === 'free' ? now : kind);
+          } else setTool(makeTool() === kind ? 'select' : kind, false);
           refresh();
         });
       } else if (kind === 'parts') {
