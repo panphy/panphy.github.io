@@ -70,21 +70,6 @@
   stroke-width: 2;
 }
 
-.lguide-arrow-number {
-  fill: var(--surface);
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  font-weight: 700;
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-
-.lguide-arrow-port {
-  fill: var(--ink);
-  stroke: var(--surface);
-  stroke-width: 2;
-}
-
 /* Room to scroll the page's last parts above a docked card */
 .lguide-active body {
   padding-bottom: 50vh;
@@ -222,6 +207,15 @@
   height: 7px;
   margin: 9px auto 0;
   background: var(--ink-2);
+}
+
+/* Numbers on the right, when the arrows leave the card on that side */
+.lguide-card.numbers-right .lguide-points li {
+  grid-template-columns: 1fr 22px;
+}
+
+.lguide-card.numbers-right .lguide-num {
+  order: 2;
 }
 
 .lguide-points li.has-target {

@@ -8,7 +8,7 @@
   const CARD_GAP = 44;      // room between the card and the spotlight, for the arrows
   const HOLE_PAD = 10;
   const POINT_RING = 11;
-  const TAIL_INSET = 10;    // how far an arrow's tail reaches onto the card
+  const ARROW_ROOM = 72;    // room beside a card below the spotlight for arrows to pass it
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   let guide = null;
@@ -192,9 +192,6 @@
       arrow.head = svgEl('path', { class: 'lguide-arrow-head' }, g);
       arrow.ring = svgEl('circle', { class: 'lguide-arrow-ring', r: POINT_RING }, g);
       arrow.box = svgEl('rect', { class: 'lguide-arrow-box', rx: 6 }, g);
-      arrow.port = svgEl('circle', { class: 'lguide-arrow-port', r: 11 }, g);
-      arrow.portNumber = svgEl('text', { class: 'lguide-arrow-number' }, g);
-      arrow.portNumber.textContent = String(arrow.number);
     });
     updateDone();
     ui.card.focus({ preventScroll: true });
@@ -219,33 +216,41 @@
   }
 
   // --- Layout, every frame --------------------------------------------------------------
-  function placeCard(regions) {
+  // The card sits right of the spotlight, else left of it, else below it (scrolling the page to
+  // make room); failing those it docks at the bottom.
+  function topEdge() {
+    return EDGE + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-top')) || 0);
+  }
+
+  // The card's size as it floats, even while docked (wider and shorter there), so the choice of
+  // place does not flip between the two every frame
+  function floatingSize() {
     const { card } = guide.ui;
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    const topEdge = EDGE + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-top')) || 0);
-    // Measure the card as it floats, even while docked (wider and shorter there), or the
-    // choice would flip between the two every frame
     const docked = card.classList.contains('is-docked');
     if (docked) card.classList.remove('is-docked');
-    const width = card.offsetWidth;
-    const height = card.offsetHeight;
+    const size = { width: card.offsetWidth, height: card.offsetHeight };
     if (docked) card.classList.add('is-docked');
-    if (!regions.length) return { left: (vw - width) / 2, top: (vh - height) / 2 };
-    const u = union(regions);
-    const blocked = regions.map(r => grow(r, 12));
-    const clampTop = y => Math.max(topEdge, Math.min(vh - EDGE - height, y));
-    const clampLeft = x => Math.max(EDGE, Math.min(vw - EDGE - width, x));
-    const candidates = [
-      { left: u.right + CARD_GAP, top: clampTop(u.top) },
-      { left: u.left - CARD_GAP - width, top: clampTop(u.top) },
-      { left: clampLeft(u.left), top: u.bottom + CARD_GAP },
-      { left: clampLeft(u.left), top: u.top - CARD_GAP - height }
-    ];
-    const fits = c => c.left >= EDGE && c.left + width <= vw - EDGE
-      && c.top >= topEdge && c.top + height <= vh - EDGE
-      && !blocked.some(b => overlaps(b, { left: c.left, top: c.top, right: c.left + width, bottom: c.top + height }));
-    return candidates.find(fits) || null;
+    return size;
+  }
+
+  function chooseMode(u, size) {
+    const vw = document.documentElement.clientWidth;
+    const tall = topEdge() + (u.bottom - u.top) + CARD_GAP + size.height + EDGE <= window.innerHeight;
+    if (u.right + CARD_GAP + size.width <= vw - EDGE) return 'right';
+    if (u.left - CARD_GAP - size.width >= EDGE) return 'left';
+    if (tall) return 'below';
+    return 'docked';
+  }
+
+  function cardPosition(mode, u, size) {
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const clampTop = y => Math.max(topEdge(), Math.min(vh - EDGE - size.height, y));
+    const clampLeft = x => Math.max(EDGE, Math.min(vw - EDGE - size.width, x));
+    if (mode === 'right') return { left: u.right + CARD_GAP, top: clampTop(u.top) };
+    if (mode === 'left') return { left: u.left - CARD_GAP - size.width, top: clampTop(u.top) };
+    // Below: room on the card's left for the arrows to climb past it
+    return { left: clampLeft(Math.max(u.left, EDGE + ARROW_ROOM)), top: u.bottom + CARD_GAP };
   }
 
   function layout() {
@@ -271,43 +276,50 @@
       setAttrs(outline, attrs);
     });
 
-    // The card sits beside the spotlight where it fits, else it docks at the bottom
-    const spot = placeCard(regions);
-    ui.card.classList.toggle('is-docked', !spot);
-    if (spot) {
-      ui.card.style.left = `${Math.round(spot.left)}px`;
-      ui.card.style.top = `${Math.round(spot.top)}px`;
-    } else {
+    const size = floatingSize();
+    const u = regions.length ? union(regions) : null;
+    const mode = u ? chooseMode(u, size) : 'center';
+    guide.mode = mode;
+    ui.card.classList.toggle('is-docked', mode === 'docked');
+    // The numbers sit on the side the arrows leave from, facing what they point at
+    ui.card.classList.toggle('numbers-right', mode === 'left');
+    if (mode === 'docked') {
       ui.card.style.left = '';
       ui.card.style.top = '';
+    } else {
+      const spot = u ? cardPosition(mode, u, size) : { left: (vw - size.width) / 2, top: (vh - size.height) / 2 };
+      ui.card.style.left = `${Math.round(spot.left)}px`;
+      ui.card.style.top = `${Math.round(spot.top)}px`;
     }
     // Keep checking while the page settles (fonts, math, layout) after the step opens
-    if (performance.now() - guide.openedAt < 800) scrollIntoView(regions, spot);
+    if (u && performance.now() - guide.openedAt < 800) scrollIntoView(regions, mode, size);
 
     const cardRect = rectOf(ui.card.getBoundingClientRect());
-    const edgeStarts = [];
-    guide.arrows.forEach(arrow => drawArrow(arrow, cardRect, app, edgeStarts));
+    guide.arrows.forEach((arrow, i) => drawArrow(arrow, i, cardRect, app));
     updateDone();
     guide.frame = requestAnimationFrame(layout);
   }
 
-  // Bring the spotlight into view, above the card when it is docked. When it is too tall, show
-  // what the arrows point at; failing that, its top.
-  function scrollIntoView(regions, spot) {
-    if (!regions.length) return;
+  // Bring the spotlight into view, with the card's room below it when the card goes there, or
+  // above the card when it is docked. When that is too tall, show what the arrows point at;
+  // failing that, its top.
+  function scrollIntoView(regions, mode, size) {
     const vh = window.innerHeight;
-    const bottomLimit = spot ? vh - EDGE : guide.ui.card.getBoundingClientRect().top - 24;
-    const topLimit = EDGE + 8;
+    const topLimit = topEdge() + 8;
+    const bottomLimit = mode === 'docked' ? guide.ui.card.getBoundingClientRect().top - 24 : vh - EDGE;
     const room = bottomLimit - topLimit;
+    const extra = mode === 'below' ? CARD_GAP + size.height : 0;
     const targets = guide.arrows
       .map(arrow => targetGeometry(arrow.point.target, guide.app))
       .filter(Boolean)
       .map(g => g.rect || grow({ left: g.point.x, top: g.point.y, right: g.point.x, bottom: g.point.y }, POINT_RING));
-    const fitsRoom = r => r.bottom - r.top <= room;
+    const fitsRoom = r => r.bottom - r.top + extra <= room;
     const all = union(regions);
     const u = fitsRoom(all) ? all : targets.length && fitsRoom(union(targets)) ? union(targets) : regions[0];
-    if (u.top >= topLimit && u.bottom <= bottomLimit) return;
-    const shift = fitsRoom(u) ? u.top - topLimit - (room - (u.bottom - u.top)) / 2 : u.top - topLimit;
+    const block = { top: u.top, bottom: u.bottom + extra };
+    if (block.top >= topLimit && block.bottom <= bottomLimit) return;
+    const height = block.bottom - block.top;
+    const shift = height <= room ? block.top - topLimit - (room - height) / 2 : block.top - topLimit;
     // An absolute target, so asking again while a smooth scroll runs changes nothing
     const target = Math.round(window.scrollY + shift);
     if (guide.scrollTarget !== null && Math.abs(target - guide.scrollTarget) < 3) return;
@@ -315,7 +327,10 @@
     window.scrollTo({ top: target, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
 
-  function drawArrow(arrow, card, app, edgeStarts) {
+  // Each arrow starts at its point's number and leaves the card on that side: the left, or the
+  // right when the card is left of the spotlight. It curves into a target beyond that side; to a
+  // target above or below the card it first climbs the card's side, so it never crosses it.
+  function drawArrow(arrow, index, card, app) {
     const geom = targetGeometry(arrow.point.target, app);
     arrow.group.style.display = geom ? '' : 'none';
     if (!geom) return;
@@ -323,67 +338,52 @@
     const by = badge.top + badge.height / 2;
     const tc = geom.point || { x: (geom.rect.left + geom.rect.right) / 2, y: (geom.rect.top + geom.rect.bottom) / 2 };
 
-    // Leave the card from the side that faces the target: a left or right side level with the
-    // point's number, or the top or bottom edge, spaced from the other arrows there
-    const hGap = Math.max(card.left - tc.x, tc.x - card.right, 0);
-    const vGap = Math.max(card.top - tc.y, tc.y - card.bottom, 0);
-    let start;
-    let normal;
-    let numberSpot = null;
-    if (hGap > 0 && hGap >= vGap) {
-      normal = { x: tc.x < card.left ? -1 : 1, y: 0 };
-      start = { x: normal.x < 0 ? card.left : card.right, y: by };
-    } else {
-      normal = { x: 0, y: tc.y < card.top ? -1 : 1 };
-      const y = normal.y < 0 ? card.top : card.bottom;
-      const lo = card.left + 24;
-      const hi = card.right - 24;
-      let x = Math.max(lo, Math.min(hi, tc.x));
-      const step = 30;
-      const taken = () => edgeStarts.some(p => p.y === y && Math.abs(p.x - x) < step);
-      for (let i = 0; taken() && i < 20; i++) x = x - step >= lo ? x - step : x + step * 2;
-      edgeStarts.push({ x, y });
-      start = { x, y };
-      // Away from its point, the arrow repeats the number just outside the card
-      numberSpot = { x, y: y + normal.y * 14 };
-    }
-    // The tail starts a little way onto the card
-    const tail = { x: start.x - normal.x * TAIL_INSET, y: start.y - normal.y * TAIL_INSET };
+    const out = guide.mode === 'left' ? 1 : -1;
+    const exit = { x: out < 0 ? card.left : card.right, y: by };
+    const tail = { x: out < 0 ? badge.left - 2 : badge.right + 2, y: by };
 
-    // End on the ring round a point, or just short of a box's nearest edge
+    const beyond = out < 0 ? tc.x < card.left - CARD_GAP / 2 : tc.x > card.right + CARD_GAP / 2;
+    const arrive = beyond ? { x: out, y: 0 } : { x: 0, y: tc.y < by ? -1 : 1 };
+
     let end;
     if (geom.point) {
-      const dx = start.x - tc.x;
-      const dy = start.y - tc.y;
-      const d = Math.hypot(dx, dy) || 1;
-      end = { x: tc.x + dx / d * (POINT_RING + 3), y: tc.y + dy / d * (POINT_RING + 3) };
+      end = { x: tc.x - arrive.x * (POINT_RING + 3), y: tc.y - arrive.y * (POINT_RING + 3) };
       setAttrs(arrow.ring, { cx: tc.x, cy: tc.y });
       arrow.ring.style.display = '';
       arrow.box.style.display = 'none';
     } else {
-      // Outline the target and end at the middle of the side that faces the card
       const r = geom.rect;
       setAttrs(arrow.box, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
-      if (start.x < r.left) end = { x: r.left - 3, y: tc.y };
-      else if (start.x > r.right) end = { x: r.right + 3, y: tc.y };
-      else if (start.y < r.top) end = { x: tc.x, y: r.top - 3 };
-      else end = { x: tc.x, y: r.bottom + 3 };
+      if (arrive.x < 0) end = { x: r.right + 3, y: tc.y };
+      else if (arrive.x > 0) end = { x: r.left - 3, y: tc.y };
+      else if (arrive.y < 0) end = { x: tc.x, y: r.bottom + 3 };
+      else end = { x: tc.x, y: r.top - 3 };
       arrow.ring.style.display = 'none';
       arrow.box.style.display = '';
     }
 
-    const dist = Math.hypot(end.x - start.x, end.y - start.y);
-    const reach = Math.min(90, dist * 0.45);
-    const c1 = { x: start.x + normal.x * reach, y: start.y + normal.y * reach };
-    const c2 = { x: end.x + (c1.x - end.x) * 0.35, y: end.y + (c1.y - end.y) * 0.35 };
-    const d = `M${tail.x},${tail.y} L${start.x},${start.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${end.x},${end.y}`;
-    arrow.halo.setAttribute('d', `M${start.x},${start.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${end.x},${end.y}`);
-    arrow.line.setAttribute('d', d);
-    arrow.port.style.display = arrow.portNumber.style.display = numberSpot ? '' : 'none';
-    if (numberSpot) {
-      setAttrs(arrow.port, { cx: numberSpot.x, cy: numberSpot.y });
-      setAttrs(arrow.portNumber, { x: numberSpot.x, y: numberSpot.y + 0.5 });
+    let path;
+    let c2;
+    if (beyond) {
+      const dist = Math.hypot(end.x - exit.x, end.y - exit.y);
+      const c1 = { x: exit.x + out * Math.min(70, dist * 0.45), y: exit.y };
+      c2 = { x: end.x - arrive.x * Math.min(70, dist * 0.35), y: end.y };
+      path = `C${c1.x},${c1.y} ${c2.x},${c2.y} ${end.x},${end.y}`;
+    } else {
+      // Up (or down) the card's side to its corner, then over to the target. The first point
+      // keeps closest to the card, so the arrows nest instead of crossing.
+      const reach = 22 + index * 16;
+      const corner = { x: exit.x + out * reach, y: arrive.y < 0 ? card.top : card.bottom };
+      const rise = Math.abs(corner.y - exit.y);
+      const c1 = { x: exit.x + out * reach * 0.6, y: exit.y };
+      const c1b = { x: corner.x, y: corner.y - arrive.y * Math.min(rise * 0.6, 60) };
+      const span = Math.hypot(end.x - corner.x, end.y - corner.y);
+      const c3 = { x: corner.x, y: corner.y + arrive.y * Math.min(span * 0.45, 90) };
+      c2 = { x: end.x, y: end.y - arrive.y * Math.min(span * 0.4, 80) };
+      path = `C${c1.x},${c1.y} ${c1b.x},${c1b.y} ${corner.x},${corner.y} C${c3.x},${c3.y} ${c2.x},${c2.y} ${end.x},${end.y}`;
     }
+    arrow.halo.setAttribute('d', `M${exit.x},${exit.y} ${path}`);
+    arrow.line.setAttribute('d', `M${tail.x},${tail.y} L${exit.x},${exit.y} ${path}`);
 
     // Arrowhead along the curve's last direction
     const ax = end.x - c2.x;
