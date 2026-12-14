@@ -14,12 +14,13 @@ General published apps live in `tools/`, `sandboxes/`, `simulations/` or `for_te
 3. Support light and dark themes through the shared theme controls (root `AGENTS.md`, Code and interface conventions), load the fonts and Spectrum design system, link `/assets/standalone-top.css`, and show the copyright line.
 4. For offline use, include `<script src="/assets/sw-register.js" defer></script>`, add the page and its assets to `ASSETS_TO_CACHE` (`sw.js`), and add its requirements to `OFFLINE_CARD_REQUIREMENTS` in `index.html`. Cache URLs must match exactly, CDN versions and query strings included.
 5. Name the page `<section>/<app>.html` with supporting files in `<section>/<app>/`, so that `getAssetGroup` (`sw.js`) and `getAppGroup` (`assets/sw-register.js`) give them one app name; otherwise add a matching rule to both.
-6. Bump `BUILD_ID` as the last code change (skill `service-worker`).
+6. Give it a link-preview card: add an entry to `CARDS` in `.github/scripts/og-cards.mjs` (with `setup` if the app opens empty), run `node .github/scripts/og-cards.mjs <name>`, look at `assets/og/<name>.png`, and point the page's `og:image`, `twitter:image` and JSON-LD `image` at `https://panphy.app/assets/og/<name>.png`. Manuals use their app's card. Do not cache the cards.
+7. Bump `BUILD_ID` as the last code change (skill `service-worker`).
 
-Network-only apps (`fun/`) skip steps 4 to 6. Public support or reference pages may use the service worker without a homepage listing.
+Network-only apps (`fun/`) skip steps 4, 5 and 7. Public support or reference pages may use the service worker without a homepage listing.
 
 ## Verify
 
-- `node .github/scripts/check.mjs --base origin/main` checks the wiring: cached files exist, homepage offline requirements are cached, `BUILD_ID` changed, catalog and sitemap links resolve, and sitemap pages have their canonical, description, `standalone-top.css`, status-bar style, font order and `<lastmod>`.
+- `node .github/scripts/check.mjs --base origin/main` checks the wiring: cached files exist, homepage offline requirements are cached, `BUILD_ID` changed, catalog and sitemap links resolve, and sitemap pages have their canonical, description, `standalone-top.css`, status-bar style, font order, link-preview image and `<lastmod>`.
 - `node .github/scripts/a11y-smoke.mjs <page>` for the tablet-size layout and accessibility checks.
 - Load the page from a clean browser context, then offline, and check the update prompt (skill `service-worker`).
