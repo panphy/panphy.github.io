@@ -1771,6 +1771,8 @@ window.addEventListener("load", function () {
     applyScenario,
     setViewFrame,
     viewFrame: () => viewFrame,
+    // Labels of the selected events, in the order they were selected
+    selectedLabels: () => selection.filter(p => events.includes(p)).map(p => p.label),
     // A point given in S coordinates, in viewport pixels
     pointToClient: (x, t) => {
       const d = toDisplay({ x, t });

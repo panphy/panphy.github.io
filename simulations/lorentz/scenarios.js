@@ -9,7 +9,8 @@
     free: {
       prompt: 'Add events, drag them and change v to see how their coordinates change.',
       v: 0.6,
-      events: [[1, 2], [-2, 2]]
+      show: { axes: 'S' },
+      events: [[1, 2]]
     },
     'time-dilation': {
       prompt: 'The clock moves with S′, and A and B are two of its ticks. Compare Δt in S with Δt′, the time the clock itself shows.',
