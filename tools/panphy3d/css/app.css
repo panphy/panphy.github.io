@@ -323,8 +323,10 @@ button, input, select { font: inherit; color: inherit; }
 .numpad-keys [data-key="0"] { grid-column: span 2; }
 .numpad-keys [data-key="ok"] { grid-row: span 2; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
-/* View cube: tap a face to look at the model from that side. */
-.viewcube { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* View cube: tap a face to look at the model from that side. It sits in the canvas's bottom right
+   corner; Home view, Fit, Section view and Show overhangs stay in a column in its top right corner. */
+.viewcube { position: absolute; right: 10px; bottom: 10px; z-index: 4; }
+.view-tools { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; flex-direction: column; align-items: center; }
 .cube-stage { position: relative; width: 84px; height: 84px; }
 .cube { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; transform-origin: 0 0; }
 .cube-face {
@@ -350,8 +352,8 @@ button, input, select { font: inherit; color: inherit; }
 .delete-btn { position: absolute; left: 10px; bottom: 10px; z-index: 4; }
 .delete-btn:not(:disabled) { color: var(--danger); }
 .delete-btn:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
-/* Section view: its settings sit beside the view cube while the view is cut open. */
-.section-panel, .cut-panel { position: absolute; top: 10px; right: 104px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
+/* Section view: its settings sit beside the view buttons while the view is cut open. */
+.section-panel, .cut-panel { position: absolute; top: 10px; right: 60px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }
 /* Cut in two: its settings sit in the other top corner while a cut is set up. */
 .cut-panel { left: 114px; right: auto; } /* beside Undo and Redo */
