@@ -388,7 +388,7 @@ Entry point: `tools/panphy3d.html`.
   a bed axis (`aligned`) glows (`rulerGlow` in `js/view.js`); an end on the bed,
   a face or an edge within `LINE_REACH` pixels of that catches there, staying on what it is on (`lineUp`): in the plane of the bed or a flat face, or where the line crosses an edge (`crossings`).
 - Most actions live on the toolbar; the inspector describes the selection, and a drawing's card
-  holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), Delete one on its bottom left (`.delete-btn`) and Fit one under the view cube, which leaves the
+  holds what makes a solid of it. Undo and Redo are round buttons on the canvas's top left corner (`.history`), Delete one on its bottom left (`.delete-btn`), and Home view and Fit buttons under the view cube, which leaves the
   toolbar room for every tool at 1400 px and wider. The toolbar groups its tools as Select (Select several and Group), Combine, Copy, Arrange, Reshape,
   and Fit (the matching part of a threaded rod or hole), the last holding More. When it would wrap, buttons fold into its More menu one at a time in their
   `data-fold` order, a group left empty is hidden, and the last group shown has no line after it (`fitToolbar`).
