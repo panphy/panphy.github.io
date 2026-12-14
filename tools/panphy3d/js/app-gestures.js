@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261214i';
+import './app-draw.js?v=20261214j';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261214i';
-import * as G from './geom.js?v=20261214i';
-import * as U from './units.js?v=20261214i';
+import { axisParam } from './handles.js?v=20261214j';
+import * as G from './geom.js?v=20261214j';
+import * as U from './units.js?v=20261214j';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261214i';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261214i';
+} from './app-state.js?v=20261214j';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261214j';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261214i';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261214i';
-import { cornerGesture } from './app-sizes.js?v=20261214i';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261214i';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261214i';
-import { drawTool, resumeAt, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261214i';
+} from './app-knobs.js?v=20261214j';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261214j';
+import { cornerGesture } from './app-sizes.js?v=20261214j';
+import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261214j';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261214j';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261214j';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261214i';
+} from './app-draw.js?v=20261214j';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261214i';
+} from './app-ruler.js?v=20261214j';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261214i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261214i';
+} from './app-panels.js?v=20261214j';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261214j';
 
 // ---------- Pointer gestures ----------
 
@@ -646,12 +646,6 @@ function promote(pending) {
     const behind = hit && front && front.distance < hit.distance - 0.1;
     if (k && !behind && partAt(k, pending.start) === state.sel.part) return partDragGesture(k, state.sel.part, pending.start, pending.touch);
     if (hit && !behind && hit.id === state.sel.id) return sketchDragGesture(pending.start, pending.touch);
-  }
-  // With Revolve or Sweep put down for a moment, a drag anywhere else that a drawing can begin
-  // takes the tool up again and draws, as it would have (resumeTool). A polygon is drawn by taps.
-  const next = state.resume === 'revolve' ? state.revolve?.shape || 'revolve' : state.resume;
-  if (next && next !== 'poly' && !pending.shift && resumeAt(pending.start)) {
-    return ['rect', 'circle', 'ellipse'].includes(next) ? drawGesture(pending.start, pending.touch) : strokeGesture(pending.start, pending.touch);
   }
   return orbitGesture(pending.start, pending.shift);
 }

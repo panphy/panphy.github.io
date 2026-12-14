@@ -1,32 +1,33 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261214i';
+import './app-import.js?v=20261214j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214i';
-import * as O from './objects.js?v=20261214i';
+import * as G from './geom.js?v=20261214j';
+import * as O from './objects.js?v=20261214j';
 import {
-  MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, makeTool, meshOf, payloads, revolveDrawings, selectedIds, selectedSketches,
-  sketchOf, sketchSel, state, sweepLines, toast, view
-} from './app-state.js?v=20261214i';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214i';
-import { updateHandles } from './app-knobs.js?v=20261214i';
-import { partAt } from './app-values.js?v=20261214i';
-import { endLive } from './app-live.js?v=20261214i';
-import { landingSpot, mateTap } from './app-commands.js?v=20261214i';
-import { MESH_TEXT } from './app-import.js?v=20261214i';
-import { canDrawAt, polyTap, showUpright } from './app-draw.js?v=20261214i';
-import { setHoverKey } from './app-gestures.js?v=20261214i';
+  MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
+  sketchSel, state, toast, view
+} from './app-state.js?v=20261214j';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214j';
+import { updateHandles } from './app-knobs.js?v=20261214j';
+import { partAt } from './app-values.js?v=20261214j';
+import { endLive } from './app-live.js?v=20261214j';
+import { landingSpot, mateTap } from './app-commands.js?v=20261214j';
+import { MESH_TEXT } from './app-import.js?v=20261214j';
+import { polyTap, showUpright } from './app-draw.js?v=20261214j';
+import { setHoverKey } from './app-gestures.js?v=20261214j';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261214i';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261214i';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214i';
-import { updateChrome } from './app-chrome.js?v=20261214i';
-import { closeMenus } from './app-wiring.js?v=20261214i';
+} from './app-ruler.js?v=20261214j';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261214j';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214j';
+import { updateChrome } from './app-chrome.js?v=20261214j';
+import { closeMenus } from './app-wiring.js?v=20261214j';
 
 // ---------- Tools ----------
 
-// resume: Revolve or Sweep (`line`), left for a moment to work on a drawing (resumeTool).
+// resume: 'revolve' to keep Revolve on with no tool drawing on its board, as after a shape is
+// drawn there (see makeTool in app-state.js).
 export function setTool(tool, redraw = true, resume = null) {
   const was = state.tool;
   state.tool = tool;
@@ -48,8 +49,8 @@ export function setTool(tool, redraw = true, resume = null) {
   }
 }
 
-// Where the Revolve board stands, if it should be up: [x, y] of its axis. It is up while the
-// Revolve tool is on, and while a drawing beside its axis is selected, so that the drawing can be
+// Where the Revolve board stands, if it should be up: [x, y] of its axis. It is up while Revolve
+// is on, drawing on it or not, and while a drawing beside its axis is selected, so that the drawing can be
 // sized, combined with another and revolved where it was drawn. A new axis stands where a new
 // solid would land, but in front of everything on the bed, so nothing hides the board.
 function boardSpot() {
@@ -90,8 +91,8 @@ export function syncBoards() {
     state.revolve = { at, plane: { o: [at[0], at[1], 0], x: [1, 0, 0], n: [0, -1, 0] }, back };
     view.faceOn(showBoard());
   }
-  // The shape tool chosen on the board lasts only while the Revolve tool is on.
-  if (state.revolve && makeTool() !== 'revolve') delete state.revolve.shape;
+  // The tool chosen to draw on the board lasts only while it draws there.
+  if (state.revolve && state.tool !== 'revolve') delete state.revolve.shape;
   if (had && !state.revolve && !state.upright && !state.sweepBoard) view.look(back);
 }
 
@@ -105,8 +106,11 @@ export function showBoard() {
   return [x - half, y, 0, x + half, y, half * 2];
 }
 
-// On the Revolve board the outline can be drawn with these tools too: the tool stays Revolve, and
-// state.revolve.shape is the one chosen. Freehand is the board's own way of drawing (none chosen).
+// The Revolve board is drawn on as the Bed, Front or Side plane is: Revolve puts it up with no
+// tool drawing (the Select tool, with resume 'revolve'), a Draw tile draws on it (the tool is
+// `revolve` meanwhile, and state.revolve.shape the one chosen; none for Freehand, which draws
+// beside the axis as an outline), and once a shape is drawn the tool is put down again
+// (addSketch). Revolve, at the top of the view, makes solids of all its drawings (revolveAll).
 // The same goes for the board a sweep's section is drawn on (state.sweepBoard, the tool `section`),
 // where Freehand is the board's own way of drawing (boardTile).
 export const BOARD_SHAPES = ['rect', 'circle', 'ellipse', 'poly'];
@@ -122,54 +126,6 @@ export function boardTile(kind) {
 // The board whose own tool is on, if one is.
 export const toolBoard = () => (state.tool === 'revolve' ? state.revolve : state.tool === 'section' ? state.sweepBoard : null);
 export const drawTool = () => (toolBoard() && toolBoard().shape) || state.tool;
-export function setBoardShape(kind) {
-  const board = toolBoard();
-  const before = board.shape || null;
-  board.shape = before === kind ? null : kind;
-  // An outline of corners carries over between Polygon and the board's own way of drawing.
-  if ([before, board.shape].some((shape) => shape && shape !== 'poly')) {
-    state.poly = null;
-    view.setDraft(null);
-  }
-}
-
-// Revolve and Sweep are places to draw: with either on, the tool stays on after each shape or line
-// is made, to draw the next, until the Revolve or Sweep button makes solids of them all. A tap on
-// a drawing there puts the tool down for a moment, with the drawing selected, to be sized, moved
-// or combined with the Select tool's knobs and fields (setTool's resume); a tap or a drag where a
-// drawing can begin then takes the tool up again (resumeTool), and draws.
-
-// The drawing under a tap that Revolve or Sweep lets be selected: on the Revolve board, one of
-// its drawings; with Sweep, any drawing not behind an object. Its id, or null.
-function makeDrawingAt(pos, touch) {
-  const hit = view.pickSketch(pos.x, pos.y, touch ? 16 : 8);
-  if (!hit) return null;
-  if (makeTool() === 'revolve') return revolveDrawings().some((k) => k.id === hit.id) ? hit.id : null;
-  const front = view.pick(pos.x, pos.y);
-  return front && front.distance < hit.distance - 0.1 ? null : hit.id;
-}
-// Puts the Revolve or Sweep tool down for a moment, with a drawing selected.
-function pauseTool(id) {
-  const tool = makeTool();
-  endLive();
-  state.sel = { type: 'sketch', id };
-  setTool('select', false, tool);
-  refresh();
-}
-// Takes up again the Revolve or Sweep tool put down for a moment, with nothing selected; returns
-// whether there was one.
-export function resumeTool() {
-  const tool = state.resume;
-  if (!tool) return false;
-  endLive();
-  state.sel = NONE;
-  setTool(tool, false);
-  refresh();
-  return true;
-}
-// A press that may draw while Revolve or Sweep is put down: where a drawing can begin, the tool
-// is taken up again, and whether it was is returned.
-export const resumeAt = (pos) => Boolean(state.resume) && canDrawAt(pos) && resumeTool();
 
 // Custom, in a Sweep card: a board stands across the line where the sweep begins, the view turns
 // to face it, and what is drawn on it is the shape of the section. The board is solid, and the
@@ -182,26 +138,22 @@ export const resumeAt = (pos) => Boolean(state.resume) && canDrawAt(pos) && resu
 // (closeBoard). The drawings are in the document meanwhile, with their own undo steps, and leave
 // it with the board (leaveBoard in app-document.js).
 // What the section is for is kept with the board (target: { line: a drawing's id } or { body: a
-// sweep's id }), since nothing of the model is selected while it is up. With Sweep on, it is the
-// section every line is to be swept with (target: { choice: true }), and the board stands across
-// the start of the line selected, or else of the first line drawn.
+// sweep's id }), since nothing of the model is selected while it is up.
 const SECTION_HALF = 30; // millimeters from the middle of the board to its sides
 export function sectionBoard() {
   if (state.sweepBoard) return void closeBoard();
   endLive();
-  const choosing = makeTool() === 'line';
-  const line = lineSketch() || (choosing ? sweepLines()[0] : null);
+  const line = lineSketch();
   const [id] = selectedIds();
   const b = !line && selectedIds().length === 1 ? body(id) : null;
   const swept = b && b.prim && b.prim.kind === 'sweep' && b.prim.p.path.profile.kind === 'line' ? b : null;
-  if (choosing && !line) return void toast('Draw a line first: its section is drawn across its start.');
   if (!line && !swept) return undefined;
   // A sweep's line is where its matrix puts the plane it was drawn on.
   const m = swept && new THREE.Matrix4().fromArray(swept.prim.m);
   const plane = line ? line.plane : { o: new THREE.Vector3().setFromMatrixPosition(m).toArray(), x: new THREE.Vector3().setFromMatrixColumn(m, 0).normalize().toArray(), n: new THREE.Vector3().setFromMatrixColumn(m, 2).normalize().toArray() };
   if (swept && m.determinant() < 0) return void toast('A mirrored sweep keeps the section it has.');
   const profile = line ? line.profile : swept.prim.p.path.profile;
-  state.sweepBoard = { plane: G.sectionPlane(profile, plane), half: SECTION_HALF, target: choosing ? { choice: true } : line ? { line: line.id } : { body: swept.id }, back: view.pose(),
+  state.sweepBoard = { plane: G.sectionPlane(profile, plane), half: SECTION_HALF, target: line ? { line: line.id } : { body: swept.id }, back: view.pose(),
     from: state.doc, old: new Set(state.doc.sketches.map((k) => k.id)) };
   state.sel = NONE;
   setTool('section');
@@ -211,14 +163,14 @@ export function sectionBoard() {
 }
 
 // The board is put away with nothing taken from it: the line, or the sweep, it was for is
-// selected again, as it was. For Sweep's lines, Sweep is on again.
+// selected again, as it was.
 export function closeBoard() {
   endLive();
   const board = leaveBoard();
   if (!board) return;
-  const { line, body: swept, choice } = board.target;
+  const { line, body: swept } = board.target;
   state.sel = line != null && sketchOf(line) ? { type: 'sketch', id: line } : swept != null && body(swept) ? { type: 'bodies', ids: [swept] } : NONE;
-  setTool(choice ? 'line' : 'select', false);
+  setTool('select', false);
   view.look(board.back);
   refresh();
 }
@@ -258,11 +210,6 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 }
 
 export function tap(pos, touch, shift, finger = false) {
-  // With Revolve or Sweep on and nothing half drawn, a tap on a drawing selects it.
-  if ((state.tool === 'revolve' || state.tool === 'line') && !state.poly) {
-    const id = makeDrawingAt(pos, touch);
-    if (id != null) return void pauseTool(id);
-  }
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && [...TOOL_TILES, 'section'].includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve', 'section'].includes(drawTool())) return polyTap(pos, touch);
@@ -330,16 +277,6 @@ export function tap(pos, touch, shift, finger = false) {
   }
   if (state.tool !== 'select') return undefined;
   const additive = shift || state.multi;
-  // With Revolve or Sweep put down for a moment, a tap on another of its drawings selects that
-  // one (or adds it, with Select several or Shift), and a tap anywhere else takes the tool up
-  // again, and places a corner there, as the tool's own tap would. A finger that only selects
-  // places none.
-  const focused = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
-  if (state.resume && makeDrawingAt(pos, touch) == null && !(focused && partAt(focused, pos) != null)) {
-    resumeTool();
-    if (!finger && ['poly', 'revolve', 'line'].includes(drawTool())) polyTap(pos, touch);
-    return undefined;
-  }
   // A tap on a shape of the selected combined drawing brings that shape into focus, to be sized,
   // moved or deleted alone; a tap on the shape in focus lets it go. A shape that is cut away is
   // tapped where it was, though nothing of the drawing is left there.
@@ -384,9 +321,10 @@ export function tap(pos, touch, shift, finger = false) {
     toast(`${body(target.id).name} is locked. Unlock it in the Objects list to change it.`);
   } else if (!shift) {
     // A tap on empty space selects nothing, with Select several on too, and closes any open menu.
-    // While the Revolve board is up the drawing on it stays selected: without it the board would
-    // go, and the view would turn away. Esc or the Revolve tile puts the board away.
-    if (!state.revolve) state.sel = NONE;
+    // While the Revolve board is up for a drawing selected, outside Revolve, the drawing stays
+    // selected: without it the board would go, and the view would turn away. With Revolve on the
+    // board stays anyway. Esc or the Revolve tile puts the board away.
+    if (!state.revolve || state.resume) state.sel = NONE;
     closeMenus();
   }
   refresh();

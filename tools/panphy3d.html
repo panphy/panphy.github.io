@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261214i">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261214j">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -105,25 +105,25 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261214i">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261214i">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261214j">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261214j">
 </head>
 
 <body>
@@ -267,7 +267,8 @@
           <div id="dists" class="dists" hidden></div>
           <svg id="size-lines" class="size-lines" aria-hidden="true" focusable="false"></svg>
           <div id="sizes" class="sizes" hidden></div>
-          <button type="button" id="btn-make-go" class="dim dim-go make-go" hidden>Revolve</button>
+          <button type="button" id="btn-make-go" class="dim dim-go make-go" title="Revolve every drawing on the board, each into a solid" hidden>Revolve</button>
+          <button type="button" id="btn-sweep" class="dim dim-go" title="Finish the line and carry the section along it" hidden>Sweep</button>
           <button type="button" id="btn-cut-go" class="dim dim-go" title="Cut the object in two here" hidden>Cut</button>
           <button type="button" id="btn-back" class="dim draw-back" data-icon="backspace" title="Clear the last section drawn (Backspace, or a right-click)" hidden>Clear last</button>
           <div id="draw-on" class="seg draw-on" style="--n:3" role="group" aria-label="Draw on" hidden>
@@ -360,7 +361,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261214i"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261214j"></script>
 </body>
 
 </html>
