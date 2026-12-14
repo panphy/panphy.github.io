@@ -1,27 +1,27 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261214j';
+import './app-inspector.js?v=20261214k';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214j';
-import * as O from './objects.js?v=20261214j';
-import { shapeArt } from './icons.js?v=20261214j';
-import { problemSummary } from './beds.js?v=20261214j';
+import * as G from './geom.js?v=20261214k';
+import * as O from './objects.js?v=20261214k';
+import { shapeArt } from './icons.js?v=20261214k';
+import { problemSummary } from './beds.js?v=20261214k';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261214j';
-import { objectsBox, refresh } from './app-document.js?v=20261214j';
-import { activeSketch } from './app-knobs.js?v=20261214j';
-import { endLive } from './app-live.js?v=20261214j';
-import { addSolid, matchOf } from './app-commands.js?v=20261214j';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214j';
-import { BOARD_SHAPES, boardTile, drawTool, setTool } from './app-tools.js?v=20261214j';
-import { cursor } from './app-gestures.js?v=20261214j';
-import { printIssues } from './app-import.js?v=20261214j';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214j';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214j';
-import { isBlank } from './app-files.js?v=20261214j';
+} from './app-state.js?v=20261214k';
+import { objectsBox, refresh } from './app-document.js?v=20261214k';
+import { activeSketch } from './app-knobs.js?v=20261214k';
+import { endLive } from './app-live.js?v=20261214k';
+import { addSolid, matchOf } from './app-commands.js?v=20261214k';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261214k';
+import { BOARD_SHAPES, boardTile, drawTool, setTool } from './app-tools.js?v=20261214k';
+import { cursor } from './app-gestures.js?v=20261214k';
+import { printIssues } from './app-import.js?v=20261214k';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261214k';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261214k';
+import { isBlank } from './app-files.js?v=20261214k';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -241,9 +241,10 @@ export function buildShapes() {
             return void refresh();
           }
           state.sel = NONE;
-          // Revolve puts its board up with no tool drawing on it; a Draw tile then draws on the
-          // board, and the lit one tapped again puts its tool down, leaving Revolve on.
-          if (kind === 'revolve') setTool('select', false, makeTool() === 'revolve' ? null : 'revolve');
+          // Revolve puts its board up drawing by hand; once a shape is drawn the tool is put down
+          // (addSketch). A Draw tile then draws on the board, and the lit one tapped again puts
+          // its tool down, leaving Revolve on.
+          if (kind === 'revolve') setTool(makeTool() === 'revolve' ? 'select' : 'revolve', false);
           else if (state.revolve && (BOARD_SHAPES.includes(kind) || kind === 'free')) {
             const lit = state.tool === 'revolve' && (state.revolve.shape || 'free') === kind;
             if (lit) setTool('select', false, 'revolve');
