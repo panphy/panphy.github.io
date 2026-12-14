@@ -460,6 +460,8 @@ window.addEventListener("load", function () {
 
   // Room already taken by events, labels and pills, so later labels can step aside
   let labelBoxes = [];
+  // Pills drawn this frame, so the tour can point at them
+  let drawnPills = [];
   const LABEL_GAP = 4;
 
   function reserveBox(left, top, width, height) {
@@ -512,6 +514,7 @@ window.addEventListener("load", function () {
       if (spot) [left, top] = spot;
     }
     reserveBox(left, top, pillWidth, pillHeight);
+    drawnPills.push({ text, left, top, width: pillWidth, height: pillHeight });
 
     drawRoundedRect(left, top, pillWidth, pillHeight, pillHeight / 2);
     ctx.fillStyle = background;
@@ -952,6 +955,7 @@ window.addEventListener("load", function () {
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
     labelBoxes = [];
+    drawnPills = [];
     const projectionPills = [];
     const framesAligned = isAligned(v);
 
@@ -1757,4 +1761,33 @@ window.addEventListener("load", function () {
   });
 
   applyScenario(new URLSearchParams(window.location.search).get("scenario") || "free");
+
+  // What the scenario tours (tour.js) need: where things are drawn, and a few actions
+  function canvasToClient(c) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: r.left + c.x * r.width / VIEW_W,
+      y: r.top + c.y * r.height / VIEW_H,
+      inside: c.x >= 0 && c.x <= VIEW_W && c.y >= 0 && c.y <= VIEW_H
+    };
+  }
+  window.LorentzApp = {
+    applyScenario,
+    setViewFrame,
+    viewFrame: () => viewFrame,
+    // A point given in S coordinates, in viewport pixels
+    pointToClient: (x, t) => {
+      const d = toDisplay({ x, t });
+      return canvasToClient(toCanvasCoords(d.x, d.t));
+    },
+    // The first pill whose text passes the test, in viewport pixels
+    pillRect: test => {
+      const pill = drawnPills.find(p => test(p.text));
+      if (!pill) return null;
+      const a = canvasToClient({ x: pill.left, y: pill.top });
+      const b = canvasToClient({ x: pill.left + pill.width, y: pill.top + pill.height });
+      return { left: a.x, top: a.y, right: b.x, bottom: b.y, width: b.x - a.x, height: b.y - a.y };
+    }
+  };
+  window.dispatchEvent(new Event("lorentz:ready"));
 });
