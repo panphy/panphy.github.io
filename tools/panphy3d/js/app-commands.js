@@ -1,35 +1,35 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261214e';
+import './app-live.js?v=20261214f';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214e';
-import * as G from './geom.js?v=20261214e';
-import * as O from './objects.js?v=20261214e';
-import * as U from './units.js?v=20261214e';
-import { createSweep, sweepOf } from './sweep-path.js?v=20261214e';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261214f';
+import * as G from './geom.js?v=20261214f';
+import * as O from './objects.js?v=20261214f';
+import * as U from './units.js?v=20261214f';
+import { createSweep, sweepOf } from './sweep-path.js?v=20261214f';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V, axisSketch,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261214e';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214e';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214e';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214e';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214e';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214e';
-import { endLive } from './app-live.js?v=20261214e';
-import { combined } from './app-hollow.js?v=20261214e';
-import { addFaceText } from './app-import.js?v=20261214e';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214e';
-import { hover, hoverPos } from './app-gestures.js?v=20261214e';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261214e';
+} from './app-state.js?v=20261214f';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261214f';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261214f';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261214f';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261214f';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261214f';
+import { endLive } from './app-live.js?v=20261214f';
+import { combined } from './app-hollow.js?v=20261214f';
+import { addFaceText } from './app-import.js?v=20261214f';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261214f';
+import { hover, hoverPos } from './app-gestures.js?v=20261214f';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261214f';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261214e';
+} from './app-panels.js?v=20261214f';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261214e';
+} from './app-inspector.js?v=20261214f';
 
 // ---------- Commands ----------
 
@@ -533,8 +533,37 @@ export function setPrim(id, name, value, edge = null, after = (doc) => doc) {
       mesh = await placed(mesh.key, down);
       m = down.multiply(new THREE.Matrix4().fromArray(m)).toArray();
     }
+    // A measurement's ends go with a size that stretches the whole solid.
+    const grown = primScale(b.prim.kind, b.prim.p, p);
+    if (grown) {
+      const home = new THREE.Matrix4().fromArray(b.prim.m);
+      moved(mesh, b.key, home.clone().multiply(new THREE.Matrix4().makeScale(...grown)).multiply(home.clone().invert()));
+    }
     setDoc(after(reseated(withBody(state.doc, id, { key: mesh.key, prim: { ...b.prim, p, m } }), id, meshOf(b), mesh)));
   });
+}
+
+// How far a primitive grows along each of its own directions, about its own origin, when its sizes
+// change from p to q and every point of it has one place to go: a box's sizes, a sphere's
+// diameter, a height, and a base diameter whose top keeps its share of it. null for any other
+// change (a taper, a count), where a measurement stays where it is.
+const TAPERED = (p, q) => {
+  const k = q.dia / p.dia;
+  return Math.abs((q.top ?? q.dia) - (p.top ?? p.dia) * k) < 1e-9 ? [k, k, q.h / p.h] : null;
+};
+const PRIM_SCALES = {
+  box: [['w', 'd', 'h'], (p, q) => [q.w / p.w, q.d / p.d, q.h / p.h]],
+  sphere: [['dia'], (p, q) => Array(3).fill(q.dia / p.dia)],
+  cylinder: [['dia', 'top', 'h'], TAPERED],
+  cone: [['dia', 'top', 'h'], TAPERED],
+  prism: [['dia', 'top', 'h'], TAPERED]
+};
+function primScale(kind, p, q) {
+  if (!PRIM_SCALES[kind]) return null;
+  const [sizes, scale] = PRIM_SCALES[kind];
+  if ([...new Set([...Object.keys(p), ...Object.keys(q)])].some((name) => !sizes.includes(name) && p[name] !== q[name])) return null;
+  const by = scale(p, q);
+  return by && by.every((k) => Number.isFinite(k) && k > 0) && by.some((k) => Math.abs(k - 1) > 1e-12) ? by : null;
 }
 
 // A cylinder, or a circle pulled straight up into one, as it stands: its diameter, height and
