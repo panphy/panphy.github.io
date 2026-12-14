@@ -267,8 +267,8 @@ Entry point: `tools/panphy3d.html`.
   the kernel's to triangulate again, and so is every export (`fine`). What a coil still waits
   for is the kernel cutting its ends flat. The kernel's `stats` counts both kinds of face, for
   the tests; `tests/sweep.test.mjs` tests `js/sweep.js` alone and needs no packages.
-- A freeform face that is a whole patch of its surface (the side of a sweep along a freehand line,
-  of a loft, of a twisted solid) is not left to the kernel's triangles either (`gridFace` in
+- A freeform face that is a whole patch of its surface (the side of a sweep along a freehand line
+  or along one straight line, of a loft, of a twisted solid) is not left to the kernel's triangles either (`gridFace` in
   `js/kernel-core.js`): those come in every size and shape, which showed as dents and blotches in
   the shading, and in their tens of thousands where the section has a tight turn. It is drawn as
   a grid of the surface's own lines with the surface's own normals, rows set at half the display

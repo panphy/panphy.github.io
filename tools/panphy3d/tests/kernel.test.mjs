@@ -1647,6 +1647,26 @@ kernelTest('a freehand section along a freehand line has a smooth side, drawn as
   assert.ok(worst > Math.cos(0.3), `normals ${Math.acos(worst)} rad apart in one triangle`);
 });
 
+kernelTest('a freehand section swept along one straight line has its side drawn as an even grid', async () => {
+  // Along a straight line the side is the section pulled straight, an extrusion surface, whose
+  // kernel triangles showed as kinks in the shading. A bean with a notch, 60 points round.
+  const bean = Array.from({ length: 60 }, (_, i) => {
+    const t = (i / 60) * 2 * Math.PI;
+    const radius = 15 + 3 * Math.cos(t) - 6 * Math.exp(-3 * (t - Math.PI) ** 2);
+    return [radius * Math.cos(t), radius * Math.sin(t)];
+  });
+  const made = await work(() => sweep({ path: linePath([[0, 0], [80, 0]]), section: { profile: { kind: 'free', pts: bean } } }));
+  assert.ok(made.drawn === 1 && made.meshed === 2, `${made.drawn} drawn, ${made.meshed} triangulated`);
+  const { normals, indices } = made.mesh;
+  const n = (i) => [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]];
+  let worst = 1;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [n(indices[t]), n(indices[t + 1]), n(indices[t + 2])];
+    worst = Math.min(worst, a[0] * b[0] + a[1] * b[1] + a[2] * b[2], a[0] * c[0] + a[1] * c[1] + a[2] * c[2]);
+  }
+  assert.ok(worst > Math.cos(0.3), `normals ${Math.acos(worst)} rad apart in one triangle`);
+});
+
 kernelTest('a drawn section is set on the path by its middle, upright, its own x to the outside', async () => {
   const frame = polyPath([[0, 0], [40, 0], [40, 30], [0, 30]]);
   // A rectangle 2 wide and 10 tall, drawn anywhere: the frame stands 10 high and is 2 thick.

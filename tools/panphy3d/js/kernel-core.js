@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261214l';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261214l';
-import { readThreeMf } from './files.js?v=20261214l';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261214l';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261214m';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261214m';
+import { readThreeMf } from './files.js?v=20261214m';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261214m';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -3049,14 +3049,16 @@ export function createKernel(r, { font } = {}) {
   }
 
   // A freeform face that is a whole patch of its surface (the side of a sweep or a loft: the
-  // face is the surface's own rectangle of parameters, cut nowhere) is drawn as a grid of the
+  // face is the surface's own rectangle of parameters, cut nowhere; a sweep along one straight
+  // line has a curve pulled straight, an extrusion surface) is drawn as a grid of the
   // surface's own lines, with the surface's normals. The kernel's triangles for such a face are
   // many and of every size and shape, which shows as blotches and dents in the shading; rows
   // along the two ways the surface bends shade evenly, with fewer triangles. Rows are set by how
   // far the surface turns and sags between them. False where the face is no whole patch.
   const GRID_MOST = 120000; // triangles
   function gridFace(part) {
-    if (String(part.face.geomType) !== 'BSPLINE_SURFACE') return false;
+    const kind = String(part.face.geomType);
+    if (kind !== 'BSPLINE_SURFACE' && kind !== 'EXTRUSION_SURFACE') return false;
     const oc = r.getOC();
     const face = oc.TopoDS.Face(part.entry.local);
     const surface = new oc.BRepAdaptor_Surface(face, true);
@@ -3085,7 +3087,7 @@ export function createKernel(r, { font } = {}) {
       // the surface turns no more than the angle from one row to the next, and sags no more than
       // the tolerance between them.
       const fine = (count) => Math.max(240, Math.min(4000, 24 * count));
-      const [mu, mv] = [fine(surface.NbUKnots()), fine(surface.NbVKnots())];
+      const [mu, mv] = kind === 'BSPLINE_SURFACE' ? [fine(surface.NbUKnots()), fine(surface.NbVKnots())] : [fine(basisKnots(surface)), fine(1)];
       const mids = (n) => Array.from({ length: n }, (_, k) => (k + 0.5) / n);
       const lined = (m, point, across) => across.map((g) => Array.from({ length: m + 1 }, (_, i) => { const q = point(i / m, g); return { p: q.p, n: unit(q.n) }; }));
       const uLines = lined(mu, (f, g) => at(u0 + (u1 - u0) * f, v0 + (v1 - v0) * g), mids(5));
@@ -3163,6 +3165,18 @@ export function createKernel(r, { font } = {}) {
       return false;
     } finally {
       for (const temp of [p, du, dv, surface]) temp.delete();
+    }
+  }
+
+  // How many knots the curve an extrusion surface pulls straight has: 1 where it is no B-spline.
+  function basisKnots(surface) {
+    const oc = r.getOC();
+    const handle = surface.BasisCurve();
+    try {
+      const curve = handle.get ? handle.get() : handle;
+      return curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_BSplineCurve ? curve.NbKnots() : 1;
+    } finally {
+      handle.delete();
     }
   }
 
