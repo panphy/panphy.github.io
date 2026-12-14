@@ -460,7 +460,7 @@ window.addEventListener("load", function () {
 
   // Room already taken by events, labels and pills, so later labels can step aside
   let labelBoxes = [];
-  // Pills drawn this frame, so the tour can point at them
+  // Pills drawn this frame, so the guide can point at them
   let drawnPills = [];
   const LABEL_GAP = 4;
 
@@ -1762,7 +1762,7 @@ window.addEventListener("load", function () {
 
   applyScenario(new URLSearchParams(window.location.search).get("scenario") || "free");
 
-  // What the scenario tours (tour.js) need: where things are drawn, and a few actions
+  // What the scenario guides (guide.js) need: where things are drawn, and a few actions
   function canvasToClient(c) {
     const r = canvas.getBoundingClientRect();
     return {

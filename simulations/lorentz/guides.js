@@ -1,4 +1,4 @@
-// Lorentz Transform scenario tours: one per scenario, keyed like LorentzScenarios.SCENARIOS.
+// Lorentz Transform scenario guides: one per scenario, keyed like LorentzScenarios.SCENARIOS.
 // Each step lights up parts of the page (spotlight) and lists points; a point with a target
 // gets a numbered arrow to it. Places on the diagram are given in S coordinates (c = 1).
 //   spotlight: [{ el: selector | [selectors] }, { box: [x1, t1, x2, t2] }, { pill: prefix }]
@@ -10,7 +10,7 @@
 (function (root) {
   const inS = app => app.setViewFrame('S');
 
-  const TOURS = {
+  const GUIDES = {
     'time-dilation': {
       title: 'Time dilation',
       steps: [
@@ -79,7 +79,7 @@
     }
   };
 
-  const api = { TOURS };
+  const api = { GUIDES };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.LorentzTours = api;
+  else root.LorentzGuides = api;
 })(typeof window !== 'undefined' ? window : globalThis);

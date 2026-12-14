@@ -1,36 +1,41 @@
-/* Scenario tours: dimmed page, spotlight holes, numbered arrows and the step card. Arrows use the
+/* Scenario guides: dimmed page, spotlight holes, numbered arrows and the step card. Arrows use the
    ink color so they never look like part of the diagram, whose colors carry meaning. */
 
-.ltour-overlay {
+.lguide-overlay {
   position: fixed;
   inset: 0;
   z-index: 900;
   pointer-events: none;
 }
 
-.ltour-dim {
+/* Arrows sit above the card, so each tail can start a little way onto it */
+.lguide-arrow-layer {
+  z-index: 902;
+}
+
+.lguide-dim {
   fill: rgba(8, 10, 18, 0.5);
 }
 
-:root[data-theme="dark"] .ltour-dim {
+:root[data-theme="dark"] .lguide-dim {
   fill: rgba(0, 0, 0, 0.62);
 }
 
-.ltour-outlines rect {
+.lguide-outlines rect {
   fill: none;
   stroke: var(--surface);
   stroke-width: 2;
 }
 
-.ltour-arrow {
+.lguide-arrow {
   transition: opacity 0.15s ease;
 }
 
-.ltour-overlay.has-focus .ltour-arrow:not(.is-focus) {
+.lguide-overlay.has-focus .lguide-arrow:not(.is-focus) {
   opacity: 0.25;
 }
 
-.ltour-arrow-halo {
+.lguide-arrow-halo {
   fill: none;
   stroke: var(--surface);
   stroke-width: 7;
@@ -38,14 +43,14 @@
   opacity: 0.9;
 }
 
-.ltour-arrow-line {
+.lguide-arrow-line {
   fill: none;
   stroke: var(--ink);
   stroke-width: 2.5;
   stroke-linecap: round;
 }
 
-.ltour-arrow-head {
+.lguide-arrow-head {
   fill: var(--ink);
   stroke: var(--surface);
   stroke-width: 1.5;
@@ -53,19 +58,19 @@
   paint-order: stroke;
 }
 
-.ltour-arrow-ring {
+.lguide-arrow-ring {
   fill: none;
   stroke: var(--ink);
   stroke-width: 2.5;
 }
 
-.ltour-arrow-box {
+.lguide-arrow-box {
   fill: none;
   stroke: var(--ink);
   stroke-width: 2;
 }
 
-.ltour-arrow-number {
+.lguide-arrow-number {
   fill: var(--surface);
   font-family: var(--font-mono, monospace);
   font-size: 11.5px;
@@ -74,27 +79,27 @@
   dominant-baseline: central;
 }
 
-.ltour-arrow-port {
+.lguide-arrow-port {
   fill: var(--ink);
   stroke: var(--surface);
   stroke-width: 2;
 }
 
 /* Room to scroll the page's last parts above a docked card */
-.ltour-active body {
+.lguide-active body {
   padding-bottom: 50vh;
 }
 
 /* The page's own button style (full width, shadow, lift on hover) does not apply here */
-.ltour-card button,
-.scenario-row .tour-btn {
+.lguide-card button,
+.scenario-row .guide-btn {
   width: auto;
   box-shadow: none;
   transform: none;
 }
 
 /* The step card */
-.ltour-card {
+.lguide-card {
   position: fixed;
   z-index: 901;
   width: min(340px, calc(100vw - 32px));
@@ -111,7 +116,7 @@
   outline: none;
 }
 
-.ltour-card.is-docked {
+.lguide-card.is-docked {
   left: 50% !important;
   top: auto !important;
   bottom: 16px;
@@ -120,7 +125,7 @@
   max-height: 44vh;
 }
 
-.ltour-close {
+.lguide-close {
   position: absolute;
   top: 10px;
   right: 10px;
@@ -136,13 +141,13 @@
   cursor: pointer;
 }
 
-.ltour-close:hover,
-.ltour-close:focus-visible {
+.lguide-close:hover,
+.lguide-close:focus-visible {
   background: var(--surface-3);
   color: var(--ink);
 }
 
-.ltour-eyebrow {
+.lguide-eyebrow {
   padding-right: 36px;
   font-size: 0.75rem;
   font-weight: 700;
@@ -151,28 +156,28 @@
   color: var(--ink-2);
 }
 
-.ltour-progress {
+.lguide-progress {
   display: flex;
   gap: 4px;
   margin: 10px 36px 14px 0;
 }
 
-.ltour-progress span {
+.lguide-progress span {
   flex: 1;
   height: 3px;
   border-radius: 2px;
   background: var(--line);
 }
 
-.ltour-progress .is-past {
+.lguide-progress .is-past {
   background: var(--ink-2);
 }
 
-.ltour-progress .is-current {
+.lguide-progress .is-current {
   background: var(--accent);
 }
 
-.ltour-title {
+.lguide-title {
   margin: 0 0 14px;
   font-family: var(--font-display, inherit);
   font-size: 1.05rem;
@@ -180,7 +185,7 @@
   line-height: 1.3;
 }
 
-.ltour-points {
+.lguide-points {
   display: grid;
   gap: 12px;
   margin: 0;
@@ -188,7 +193,7 @@
   list-style: none;
 }
 
-.ltour-points li {
+.lguide-points li {
   display: grid;
   grid-template-columns: 22px 1fr;
   gap: 10px;
@@ -197,7 +202,7 @@
   line-height: 1.5;
 }
 
-.ltour-num {
+.lguide-num {
   display: grid;
   place-items: center;
   width: 22px;
@@ -212,24 +217,24 @@
 }
 
 /* A point without an arrow gets a plain bullet */
-.ltour-points li:not(.has-target) .ltour-num {
+.lguide-points li:not(.has-target) .lguide-num {
   width: 7px;
   height: 7px;
   margin: 9px auto 0;
   background: var(--ink-2);
 }
 
-.ltour-points li.has-target {
+.lguide-points li.has-target {
   cursor: default;
 }
 
-.ltour-points li.is-focus .ltour-text {
+.lguide-points li.is-focus .lguide-text {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
 
-.ltour-try {
+.lguide-try {
   margin-top: 16px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -238,7 +243,7 @@
   line-height: 1.45;
 }
 
-.ltour-try::before {
+.lguide-try::before {
   content: "Try it";
   display: block;
   margin-bottom: 2px;
@@ -249,27 +254,27 @@
   color: var(--accent);
 }
 
-.ltour-status:not(:empty) {
+.lguide-status:not(:empty) {
   margin-top: 10px;
   font-size: 0.92rem;
   line-height: 1.45;
   color: var(--ink);
 }
 
-.ltour-status:not(:empty)::before {
+.lguide-status:not(:empty)::before {
   content: "✓ ";
   font-weight: 700;
   color: #10b981;
 }
 
-.ltour-nav {
+.lguide-nav {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
 }
 
-.ltour-button {
+.lguide-button {
   min-width: 88px;
   height: 40px;
   padding: 0 16px;
@@ -283,33 +288,33 @@
   cursor: pointer;
 }
 
-.ltour-button:hover:not(:disabled) {
+.lguide-button:hover:not(:disabled) {
   background: var(--surface-3);
 }
 
-.ltour-button-primary {
+.lguide-button-primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
 }
 
-.ltour-button-primary:hover:not(:disabled) {
+.lguide-button-primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 
-.ltour-button:disabled {
+.lguide-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.ltour-button:focus-visible,
-.ltour-close:focus-visible {
+.lguide-button:focus-visible,
+.lguide-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* The Tour button beside the scenario menu */
-.scenario-row .tour-btn {
+/* The Guide button beside the scenario menu */
+.scenario-row .guide-btn {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -326,11 +331,11 @@
   cursor: pointer;
 }
 
-.scenario-row .tour-btn:hover {
+.scenario-row .guide-btn:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
 
-.scenario-row .tour-btn[hidden] {
+.scenario-row .guide-btn[hidden] {
   display: none;
 }
