@@ -9,14 +9,15 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=51';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=51';
-import { createWatermill, createWindmill } from './stage-kits.js?v=51';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=51';
-import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=51';
-import { STORY_BEATS } from './story.js?v=51';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=51';
-import { buildCannon } from './plasma-cannon.js?v=51';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=52';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=52';
+import { createWatermill, createWindmill } from './stage-kits.js?v=52';
+import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=52';
+import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=52';
+import { STORY_BEATS } from './story.js?v=52';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=52';
+import { buildCannon } from './plasma-cannon.js?v=52';
+import { keepInSky } from './sky-layers.js?v=52';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -484,7 +485,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     stars.renderOrder = -1;
     scene.add(stars);
 
-    moon = add(scene, new THREE.CircleGeometry(15, 20), new THREE.MeshBasicMaterial({ color: 0xf3e8ff, fog: false, transparent: true }), -150, 170, -330);
+    moon = add(scene, new THREE.CircleGeometry(15, 20), keepInSky(new THREE.MeshBasicMaterial({ color: 0xf3e8ff, fog: false, transparent: true }), 'heavens'), -150, 170, -330);
     moon.lookAt(0, 0, 0);
 
     // Floating islands, far enough out and high enough up to sit behind both night sets.
@@ -1099,7 +1100,8 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     flowers.frustumCulled = false;
     dawnSet.add(flowers);
 
-    sunDisc = add(dawnSet, new THREE.CircleGeometry(11, 24), new THREE.MeshBasicMaterial({ color: 0xfff1c9, fog: false, toneMapped: false }), 26, -12, -190);
+    // In the sky's own layer, so it rises from behind the skyline rather than in front of it.
+    sunDisc = add(dawnSet, new THREE.CircleGeometry(11, 24), keepInSky(new THREE.MeshBasicMaterial({ color: 0xfff1c9, fog: false, toneMapped: false }), 'heavens'), 26, -12, -190);
     sunGlow = glowSprite(dawnSet, 0xffc27a, 120);
     const cloudMaterial = flat(0xffffff, { emissive: 0xffb6a0, emissiveIntensity: 0.45 });
     clouds = [[-70, 38, -150, 5], [-22, 52, -180, 6.5], [48, 44, -165, 5.5], [95, 34, -140, 4.6], [-110, 46, -120, 5]].map(([x, y, z, size], index) => {
@@ -1599,7 +1601,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     applyLook(look);
 
     const sunRise = smooth(T.dawn, T.title + 2, t);
-    sunDisc.position.y = lerp(-12, 30, sunRise);
+    sunDisc.position.y = lerp(-12, 60, sunRise);
     sunDisc.lookAt(camera.position);
     sunGlow.position.copy(sunDisc.position);
     sunGlow.material.opacity = 0.2 + 0.6 * sunRise;
