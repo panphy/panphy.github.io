@@ -6,8 +6,8 @@
 // numbers: the route, the hiding spots and the kit's props stay as they are without it.
 // Nothing here adds a light.
 import * as THREE from 'three';
-import { isDetailed } from './detail.js?v=51';
-import { keepInSky } from './sky-layers.js?v=51';
+import { isDetailed } from './detail.js?v=52';
+import { keepInSky } from './sky-layers.js?v=52';
 
 const CHUNK = 40; // length of road merged into one set of meshes
 const LIVE_REACH = 72; // beyond this the haze hides small moving things, so they are not drawn
