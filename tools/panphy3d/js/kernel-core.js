@@ -4128,7 +4128,7 @@ export function createKernel(r, { font } = {}) {
     // and any other runs on past the corner by half its width, so the corner is filled. A chain
     // the section cannot follow (too tight a bend) is left out; the result says how many edges
     // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES. section: 'round'
-    // or 'square' of the size given, or a drawing (the app's diamond: see presetSection).
+    // or 'square' of the size given, or a drawing { profile, wall }.
     sweepAll({ key, section, size }) {
       const shape = sectionShape(section, size);
       const { chains, joints } = chainsOf(sweepableEdges(get(key)));
