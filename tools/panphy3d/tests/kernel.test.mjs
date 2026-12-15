@@ -1911,3 +1911,23 @@ kernelTest('wrapped text stands upright on a post turned over, keeps the holes i
   assert.ok((await run('extrude', { profile: text('SEAM'), plane: wall.plane, wrap: wall.wrap, dist: 2, host: holed.key })).volume > holed.volume + 50);
   assert.ok((await run('extrude', { profile: text('SEAM'), plane: wall.plane, wrap: wall.wrap, dist: -1, host: holed.key })).volume < holed.volume - 25);
 });
+
+kernelTest('a corner of a face with letters on it moves along the face, and the letters stay whole', async () => {
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const top = { o: [0, 0, 20], x: [1, 0, 0], n: [0, 0, 1] };
+  const words = { kind: 'text', text: 'OK', size: 8, font: '', cx: 0, cy: 0, angle: 0 };
+  for (const dist of [-1, 1]) {
+    const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+    const lettered = await run('extrude', { profile: words, plane: top, dist, host: box.key });
+    // Its top corners can move, as the bottom ones can (and so can the corners of a K, all straight lines).
+    const corners = await run('corners', { key: lettered.key });
+    for (const x of [-10, 10]) for (const y of [-10, 10]) for (const z of [0, 20]) {
+      assert.ok(corners.some((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < 1e-6), `${dist}: no corner at ${[x, y, z]}`);
+    }
+    // Along the top, the side it leans adds a quarter of its area times the move.
+    const moved = await run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [4, 0, 0] });
+    close((await exact(moved.key)) - (await exact(lettered.key)), 400 * 4 / 4, 1e-4);
+    // Up, the top would bend, and the letters would have to be cut again.
+    await assert.rejects(run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [0, 0, 4] }), /CORNER_HOLE/);
+  }
+});

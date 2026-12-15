@@ -296,8 +296,9 @@ Entry point: `tools/panphy3d.html`.
   (`rayOnWrap`). Knobs, the turn arrow, taper, twist, Through, duplicate, mirror and multiple
   selection are off for it.
 - **Corners move by remaking the faces that meet there** (`movedCorners` in `js/kernel-core.js`),
-  not by a boolean. Each such face must have straight edges (`straightEdge`, which also takes a
-  twisted patch's sides). Its corners, moved, make a flat face where they still lie in one plane
+  not by a boolean. Each such face must have a straight outer outline (`straightEdge`, which also
+  takes a twisted patch's sides); holes with curved edges, such as letters on it, are kept whole,
+  and its corners then move only within its plane (`faceOutlines`, `withCurvedHoles`). Its corners, moved, make a flat face where they still lie in one plane
   (holes kept), a bilinear patch where four do not (a ruled loft between two opposite sides run the
   same way: the WebAssembly build has no `BRepFill` or `GeomFill`), and flat triangles where more do not
   (`earClip` of the face as it was). The faces are sewn into a solid, which is refused where it

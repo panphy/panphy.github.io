@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215e';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215e';
-import { readThreeMf } from './files.js?v=20261215e';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215e';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215f';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215f';
+import { readThreeMf } from './files.js?v=20261215f';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215f';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2797,19 +2797,24 @@ export function createKernel(r, { font } = {}) {
       return len(sub(p, mul(d, dot(p, d)))) < CORNER_FLAT;
     });
   }
-  // A face's outlines, outer first, as loops of corners in order, or null where an edge of it is
-  // not straight.
-  function straightLoops(face) {
-    const wires = [face.clone().outerWire(), ...face.clone().innerWires()];
-    const loops = [];
-    for (const wire of wires) {
+  // A face's outlines: loops, its outer one first and then its holes with straight edges, each as
+  // its corners in order; and kept, its holes with curved edges (the outlines of letters cut into
+  // it or standing on it), as they are, to be kept whole. Null where its outer outline is not straight.
+  function faceOutlines(face) {
+    const loopOf = (wire) => {
       const edges = wire.edges;
-      if (!edges.every(straightEdge)) return null;
-      const loop = loopOrder(edges.map((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]), CORNER_NEAR);
-      if (!loop) return null;
-      loops.push(loop);
+      return edges.every(straightEdge) ? loopOrder(edges.map((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]), CORNER_NEAR) : null;
+    };
+    const outer = loopOf(face.clone().outerWire());
+    if (!outer) return null;
+    const loops = [outer];
+    const kept = [];
+    for (const wire of face.clone().innerWires()) {
+      const loop = loopOf(wire);
+      if (loop) loops.push(loop);
+      else kept.push(wire);
     }
-    return loops;
+    return { loops, kept };
   }
   const facePoints = (face) => face.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
   // The corners of a solid that can move: those where every face that meets has straight edges.
@@ -2820,9 +2825,13 @@ export function createKernel(r, { font } = {}) {
     const good = new Map();
     const bad = new Set();
     for (const face of faces) {
-      const loops = straightLoops(face);
-      if (loops) for (const p of loops.flat()) good.set(key(p), p);
-      else for (const p of facePoints(face)) bad.add(key(p));
+      const outlines = faceOutlines(face);
+      if (!outlines) {
+        for (const p of facePoints(face)) bad.add(key(p));
+        continue;
+      }
+      for (const p of outlines.loops.flat()) good.set(key(p), p);
+      for (const wire of outlines.kept) for (const p of facePoints(wire)) bad.add(key(p));
     }
     return [...good].filter(([k]) => !bad.has(k)).map(([, p]) => p);
   }
@@ -2851,6 +2860,25 @@ export function createKernel(r, { font } = {}) {
       .filter((tri) => len(cross(sub(pts[tri[1]], pts[tri[0]]), sub(pts[tri[2]], pts[tri[0]]))) > TIGHT)
       .map((tri) => r.makeFace(loopWire(tri.map((i) => pts[i]))));
   }
+  // A face with holes of curved edges made again: its corners may move only within its own plane,
+  // since the holes are kept as they are.
+  function withCurvedHoles(loops, moved, kept) {
+    const { n, o } = flatness(loops[0]);
+    if (moved.flat().some((p) => Math.abs(dot(sub(p, o), n)) > CORNER_FLAT)) throw new Error('CORNER_HOLE');
+    // Each hole runs round the other way from the outline it is in.
+    const way = flatness(moved[0]).n;
+    const against = (pts) => (dot(flatness(pts).n, way) > 0 ? [...pts].reverse() : pts);
+    const holes = moved.slice(1).map((hole) => loopWire(against(hole)));
+    const flipped = (wire) => r.cast(wire.wrapped.Reversed());
+    const turned = kept.map((wire) => (dot(flatness(pointsAround(wire, 8)).n, way) > 0 ? flipped(wire) : wire));
+    // The way round a curved outline is read from points along it, which can miss: then the other way.
+    for (const curved of [turned, turned.map(flipped)]) {
+      const face = r.makeFace(loopWire(moved[0]), [...holes.map((wire) => wire.clone()), ...curved.map((wire) => wire.clone())]);
+      if (isWhole(r, face)) return [face];
+    }
+    throw new Error('CORNER_FOLD');
+  }
+
   // Faces sewn into one solid, refused where they leave a gap, or fold through one another
   // within box.
   function sewnSolid(faces, box) {
@@ -2890,11 +2918,12 @@ export function createKernel(r, { font } = {}) {
         continue;
       }
       touched++;
-      const loops = straightLoops(face);
-      if (!loops) throw new Error('NO_CORNER');
+      const outlines = faceOutlines(face);
+      if (!outlines) throw new Error('NO_CORNER');
+      const { loops, kept } = outlines;
       const moved = loops.map((loop) => loop.map(move));
       [...loops.flat(), ...moved.flat()].forEach(grow);
-      faces.push(...remadeFace(loops, moved));
+      faces.push(...(kept.length ? withCurvedHoles(loops, moved, kept) : remadeFace(loops, moved)));
     }
     if (!touched) throw new Error('NO_CORNER');
     return sewnSolid(faces, box);
