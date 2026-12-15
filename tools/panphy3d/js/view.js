@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261215c';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215c';
+import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261215d';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215d';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -140,6 +140,23 @@ export function createView(canvas) {
     sheetGrid: new THREE.LineBasicMaterial(),
     sheetMajor: new THREE.LineBasicMaterial()
   };
+  // A corner's dot: a disc a fixed size on the screen, ringed in white so it shows on any color.
+  const disc = (() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#fff';
+    pen.beginPath();
+    pen.arc(32, 32, 30, 0, 2 * Math.PI);
+    pen.fill();
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  })();
+  const DOT = { ring: 15, fill: 10 }; // CSS pixels across
+  const dotMaterial = (opacity = 1) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest: false, depthWrite: false });
+  Object.assign(mat, { dotRing: dotMaterial(), pickDot: dotMaterial(), hoverDot: dotMaterial(0.65) });
+  mat.dotRing.color.set(0xffffff);
 
   // Overhangs are hatched in dark and light gray stripes, which show on an object of any color.
   // The stripes are a fixed width on the screen.
@@ -159,7 +176,7 @@ export function createView(canvas) {
     mat.flashEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot']) mat[key].color.set(colors.select);
     for (const [kind, set] of Object.entries(rulerSets)) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
@@ -1099,19 +1116,27 @@ export function createView(canvas) {
       const lines = edgeLines(mark.edges.payload, mark.edges.indices, edgeMaterial);
       if (lines) root.add(lines);
     }
+    if (mark && mark.points && mark.points.length) {
+      const geometry = () => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(mark.points.flat(), 3));
+      const ring = new THREE.Points(geometry(), mat.dotRing);
+      const fill = new THREE.Points(geometry(), root === hoverRoot ? mat.hoverDot : mat.pickDot);
+      ring.renderOrder = 4;
+      fill.renderOrder = 5;
+      root.add(ring, fill);
+    }
   }
 
-  // mark: { bodies: [id], face: { payload, index }, edges: { payload, indices }, plain }
+  // mark: { bodies: [id], face: { payload, index }, edges: { payload, indices }, points: [[x, y, z]], plain }
   // Whole bodies get a box around them; a body shown for its face or edge (or plain) does not.
   function setSelection(mark) {
     marks.selected = new Set((mark && mark.bodies) || []);
-    marks.boxed = Boolean(mark && !mark.face && !mark.edges && !mark.plain);
+    marks.boxed = Boolean(mark && !mark.face && !mark.edges && !mark.points && !mark.plain);
     styleBodies();
     fillMarks(selectionRoot, mark, mat.pickFace, mat.pickEdge);
     invalidate();
   }
 
-  // mark: { body: id } or { face } or { edges }, or null
+  // mark: { body: id } or { face } or { edges } or { points }, or null
   function setHover(mark) {
     marks.hovered = mark && mark.body != null ? mark.body : null;
     styleBodies();
@@ -1754,6 +1779,8 @@ export function createView(canvas) {
     ratio = sharp;
     renderer.setPixelRatio(sharp);
     stripe.value = 14 * renderer.getPixelRatio();
+    mat.dotRing.size = DOT.ring * renderer.getPixelRatio();
+    mat.pickDot.size = mat.hoverDot.size = DOT.fill * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();

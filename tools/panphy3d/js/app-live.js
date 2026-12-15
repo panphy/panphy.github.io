@@ -1,20 +1,20 @@
-/* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing. One of the
-   app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261215c';
-import * as G from './geom.js?v=20261215c';
-import * as U from './units.js?v=20261215c';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261215c';
+/* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
+   corners. One of the app's parts, which run in the order js/app.js lists. */
+import './app-sizes.js?v=20261215d';
+import * as G from './geom.js?v=20261215d';
+import * as U from './units.js?v=20261215d';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261215d';
 import {
-  body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
+  MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261215c';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215c';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215c';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215c';
-import { renderInspector } from './app-inspector.js?v=20261215c';
-import { updateChrome } from './app-chrome.js?v=20261215c';
-import { scheduleSave } from './app-files.js?v=20261215c';
+} from './app-state.js?v=20261215d';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215d';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215d';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215d';
+import { renderInspector } from './app-inspector.js?v=20261215d';
+import { updateChrome } from './app-chrome.js?v=20261215d';
+import { scheduleSave } from './app-files.js?v=20261215d';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -35,6 +35,8 @@ export function beginLive() {
     const cap = prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(mesh, s.face);
     live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId, sel: s };
+  // Corners move along dir, which the arrow dragged sets (cornerMoveGesture).
+  else if (s.type === 'corners') live = { kind: 'corners', bodyId: s.bodyId, sel: s, dir: [0, 0, 1] };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
     if (!sketch || sketch.axis || isLine(sketch) || onBoard(sketch)) return null;
@@ -57,6 +59,7 @@ function liveCall(live, value) {
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
+  if (live.kind === 'corners') return ['moveCorners', { key: s.key, corners: s.pts, by: G.vec.mul(live.dir, value) }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
   return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
 }
@@ -118,6 +121,9 @@ function showLivePreview(live, first = false) {
   }
   if (label.text) setLabel(pullText(live, target), null, thin);
 }
+
+// Where the corners being moved are now.
+export const movedCorners = (live) => live.sel.pts.map((p) => G.vec.add(p, G.vec.mul(live.dir, live.steps.value)));
 
 export function clearLivePreview() {
   view.previewPull();
@@ -250,7 +256,7 @@ function liveHooks(live) {
         else toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
         return value;
       }
-      const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
+      const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : live.kind === 'corners' ? (MESSAGES[error.message] || MESSAGES.CORNER_FOLD).replace(/\.$/, '') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
       if (label.text && !live.finishing) setLabel(why, null, true);
       else toast(`${why}.`);
       renderInspector();
@@ -327,6 +333,10 @@ export function endLive() {
     settle(live);
   }
   state.live = null;
-  if (live.steps.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
+  // Moved corners stay selected where they now are.
+  if (live.kind === 'corners') {
+    const b = body(live.bodyId);
+    if (live.steps.value !== 0 && b) state.sel = { ...live.sel, key: b.key, pts: movedCorners(live) };
+  } else if (live.steps.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
   collect();
 }

@@ -15,6 +15,8 @@ export const SLOW_STEP_MS = 150; // a kernel step this slow switches the drag to
 export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0 }, value) {
   if (kind === 'pull') return slow || (cap && value >= 0);
   if (kind === 'extrude') return slow && !taper && !twist;
+  // Moved corners have no quick outline to show: each step is built.
+  if (kind === 'corners') return false;
   return slow;
 }
 

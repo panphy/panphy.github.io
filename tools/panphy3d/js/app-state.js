@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261215c';
-import { createHandles } from './handles.js?v=20261215c';
-import { createKernelClient } from './kernel.js?v=20261215c';
-import { STL_LIMIT } from './kernel-core.js?v=20261215c';
-import * as G from './geom.js?v=20261215c';
-import * as O from './objects.js?v=20261215c';
-import * as U from './units.js?v=20261215c';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261215c';
-import { failText } from './app-kernel.js?v=20261215c';
-import { numpad } from './app-values.js?v=20261215c';
+import { createView } from './view.js?v=20261215d';
+import { createHandles } from './handles.js?v=20261215d';
+import { createKernelClient } from './kernel.js?v=20261215d';
+import { STL_LIMIT } from './kernel-core.js?v=20261215d';
+import * as G from './geom.js?v=20261215d';
+import * as O from './objects.js?v=20261215d';
+import * as U from './units.js?v=20261215d';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261215d';
+import { failText } from './app-kernel.js?v=20261215d';
+import { numpad } from './app-values.js?v=20261215d';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -168,6 +168,9 @@ export const MESSAGES = {
   NO_ROUND: 'This edge runs into a point and cannot be rounded.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
+  NO_CORNER: 'Only corners where faces with straight edges meet can move.',
+  CORNER_HOLE: 'A face with a hole in it stays flat: move the corner along the face.',
+  CORNER_FOLD: 'The solid would pass through itself.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',
   NO_OFFSET: 'Nothing of the face is left at that offset.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
@@ -260,6 +263,7 @@ function engineProgress(part) {
   $('loader-part').textContent = `${Math.round(part * 100)}%`;
 }
 export const payloads = new Map(); // shape key -> display mesh
+export const cornerLists = new Map(); // shape key -> the corners that can move, once the kernel has said
 export const brepTexts = new Map(); // shape key -> its BREP text, once it has been asked for (see brepsOf)
 export const fresh = new Set(); // keys made by the command in progress
 
