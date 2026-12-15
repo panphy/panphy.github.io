@@ -669,3 +669,16 @@ test('a moved corner\'s face is cut into triangles that stay inside it, and fold
   assert.deepEqual(loopOrder([[[1, 0, 0], [0, 0, 0]], [[1, 1, 0], [1, 0, 0]], [[0, 1, 0], [0, 0, 0]], [[1, 1, 0], [0, 1, 0]]]), [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]);
   assert.equal(flatness([[0, 0, 0], [1, 0, 0], [1, 1, 0.5], [0, 1, 0]]).off > 0.1, true);
 });
+
+test('mirrored text is flipped as a solid of it would be, and mirrored back it is as it was', () => {
+  const words = { kind: 'text', text: 'P', size: 10, cx: 10, cy: 2, angle: 30 };
+  // Across the upright: flipped, its turn reversed.
+  const across = mirroredProfile(words, -1, 1, [0, 0]);
+  assert.deepEqual([across.cx, across.cy, across.angle, across.mirrored], [-10, 2, -30, true]);
+  // Across the level: flipped, and turned a half turn more.
+  const below = mirroredProfile(words, 1, -1, [0, 0]);
+  assert.deepEqual([below.cx, below.cy, below.angle, below.mirrored], [10, -2, 150, true]);
+  // Twice is no mirror at all.
+  const back = mirroredProfile(across, -1, 1, [0, 0]);
+  assert.deepEqual(back, words);
+});

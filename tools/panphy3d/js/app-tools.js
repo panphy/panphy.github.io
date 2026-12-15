@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261215e';
+import './app-import.js?v=20261215g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215e';
-import * as O from './objects.js?v=20261215e';
+import * as G from './geom.js?v=20261215g';
+import * as O from './objects.js?v=20261215g';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261215e';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215e';
-import { updateHandles } from './app-knobs.js?v=20261215e';
-import { partAt } from './app-values.js?v=20261215e';
-import { endLive } from './app-live.js?v=20261215e';
-import { landingSpot, mateTap } from './app-commands.js?v=20261215e';
-import { MESH_TEXT } from './app-import.js?v=20261215e';
-import { polyTap, showUpright } from './app-draw.js?v=20261215e';
-import { setHoverKey } from './app-gestures.js?v=20261215e';
+} from './app-state.js?v=20261215g';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215g';
+import { updateHandles } from './app-knobs.js?v=20261215g';
+import { partAt } from './app-values.js?v=20261215g';
+import { endLive } from './app-live.js?v=20261215g';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215g';
+import { MESH_TEXT } from './app-import.js?v=20261215g';
+import { polyTap, showUpright } from './app-draw.js?v=20261215g';
+import { setHoverKey } from './app-gestures.js?v=20261215g';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261215e';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261215e';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215e';
-import { updateChrome } from './app-chrome.js?v=20261215e';
-import { closeMenus } from './app-wiring.js?v=20261215e';
+} from './app-ruler.js?v=20261215g';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215g';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215g';
+import { updateChrome } from './app-chrome.js?v=20261215g';
+import { closeMenus } from './app-wiring.js?v=20261215g';
 
 // ---------- Tools ----------
 
@@ -225,30 +225,48 @@ export function cornersOf(b) {
   kernel.call('corners', { key }).then((list) => {
     cornerLists.set(key, list);
     setHoverKey('');
+    showCornerHints();
   }, () => setTimeout(() => cornerLists.delete(key), CORNERS_RETRY));
   return null;
 }
 
 // The corner of object id nearest (x, y) on the screen, within reach and in sight, or null.
-const CORNER_REACH = { touch: 22, mouse: 11 }; // CSS pixels
+const CORNER_REACH = { touch: 30, mouse: 16 }; // CSS pixels: wider than an edge's, since a corner wins over the edges that meet there
+const CORNER_SHARE = 0.4; // of the way to the nearest other corner on the screen, at most
 export function cornerAt(x, y, id, touch) {
   const b = body(id);
   const list = cornersOf(b);
   if (!list || !list.length) return null;
-  const reach = touch ? CORNER_REACH.touch : CORNER_REACH.mouse;
+  const most = touch ? CORNER_REACH.touch : CORNER_REACH.mouse;
   const eye = view.camera.position;
+  const spots = list.map((p) => view.toScreen(V(p)));
   let best = null;
-  for (const p of list) {
-    const at = view.toScreen(V(p));
+  list.forEach((p, i) => {
+    const at = spots[i];
     const off = Math.hypot(at.x - x, at.y - y);
-    if (off > reach || (best && off >= best.off)) continue;
+    if (off > most || (best && off >= best.off)) return;
+    // Where corners crowd on the screen (a small object, far off), each reaches less, leaving room
+    // to tap the faces and edges between them; a lone point keeps the whole reach.
+    const gap = Math.min(...spots.map((q, j) => (j === i ? Infinity : Math.hypot(q.x - at.x, q.y - at.y))));
+    if (off > Math.min(most, CORNER_SHARE * gap)) return;
     // Behind the object, or another, it cannot be tapped.
     const hit = view.pick(at.x, at.y);
     const far = V(p).distanceTo(eye);
-    if (hit && hit.distance < far - Math.max(0.3, far * 2e-3)) continue;
+    if (hit && hit.distance < far - Math.max(0.3, far * 2e-3)) return;
     best = { p, off };
-  }
+  });
   return best && best.p;
+}
+
+// The movable corners of the object in focus are marked faintly, as long as there are few enough
+// to make out; none while corners are being moved.
+const CORNER_HINTS = 80;
+export function showCornerHints() {
+  const s = state.sel;
+  const focus = state.tool !== 'select' || state.live?.kind === 'corners' ? null
+    : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : ['face', 'edges', 'corners'].includes(s.type) ? s.bodyId : null;
+  const list = focus != null ? cornersOf(body(focus)) : null;
+  view.setCornerHints(list && list.length <= CORNER_HINTS ? list : null);
 }
 
 const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-5;

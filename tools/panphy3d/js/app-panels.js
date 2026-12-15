@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261215e';
-import { AXIS_COLORS } from './handles.js?v=20261215e';
-import * as G from './geom.js?v=20261215e';
-import { fontStore } from './files.js?v=20261215e';
-import * as U from './units.js?v=20261215e';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261215e';
-import { icon, alignArt, picArt } from './icons.js?v=20261215e';
+import './app-ruler.js?v=20261215g';
+import { AXIS_COLORS } from './handles.js?v=20261215g';
+import * as G from './geom.js?v=20261215g';
+import { fontStore } from './files.js?v=20261215g';
+import * as U from './units.js?v=20261215g';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261215g';
+import { icon, alignArt, picArt } from './icons.js?v=20261215g';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261215e';
-import { op, run, slowNotice } from './app-kernel.js?v=20261215e';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261215e';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261215e';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261215e';
-import { endLive } from './app-live.js?v=20261215e';
+} from './app-state.js?v=20261215g';
+import { op, run, slowNotice } from './app-kernel.js?v=20261215g';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261215g';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261215g';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261215g';
+import { endLive } from './app-live.js?v=20261215g';
 import {
   addMatching, alignSelection, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261215e';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261215e';
+} from './app-commands.js?v=20261215g';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261215g';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261215e';
-import { setTool } from './app-tools.js?v=20261215e';
-import { planeRaw, planeUV } from './app-draw.js?v=20261215e';
-import { cursor } from './app-gestures.js?v=20261215e';
+} from './app-import.js?v=20261215g';
+import { setTool } from './app-tools.js?v=20261215g';
+import { planeRaw, planeUV } from './app-draw.js?v=20261215g';
+import { cursor } from './app-gestures.js?v=20261215g';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261215e';
-import { updateChrome } from './app-chrome.js?v=20261215e';
-import { scheduleSave } from './app-files.js?v=20261215e';
-import { closeMenus } from './app-wiring.js?v=20261215e';
+} from './app-inspector.js?v=20261215g';
+import { updateChrome } from './app-chrome.js?v=20261215g';
+import { scheduleSave } from './app-files.js?v=20261215g';
+import { closeMenus } from './app-wiring.js?v=20261215g';
 
 // ---------- Inspector ----------
 
@@ -264,8 +264,9 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
 }
 
 export function drawAlignPanel(root = $('menu-align')) {
-  const button = (name, text, title, onClick) => {
+  const button = (name, text, title, onClick, axis) => {
     const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>` });
+    if (axis) el.dataset.axis = axis;
     el.addEventListener('click', onClick);
     return el;
   };
@@ -277,9 +278,9 @@ export function drawAlignPanel(root = $('menu-align')) {
   });
   const row = (axis, names, touch) => [
     h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
-    ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignSelection(axis, k / 2))),
+    ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignSelection(axis, k / 2), axis)),
     h('span', { class: 'align-rule', 'aria-hidden': 'true' }),
-    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchSelection(axis))
+    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchSelection(axis), axis)
   ];
   root.classList.add('menu-panel');
   root.replaceChildren(h('div', { class: 'align-grid' },
@@ -295,9 +296,16 @@ export function drawAlignPanel(root = $('menu-align')) {
 
 // Lining up needs two objects or two drawings selected; Face to face chooses its own two by their faces. The panel
 // stays open while objects are picked, so its buttons follow the selection (updateChrome).
+// Drawings slide only within their own planes: an axis none of the selected drawings can move
+// along (Z for drawings on the bed, say) has nothing to line up.
 export function syncAlign() {
   const few = Math.max(selectedIds().length, selectedSketches().length) < 2;
-  for (const button of document.querySelectorAll('.align-grid .align-btn:not(.align-mate)')) button.disabled = few;
+  const drawings = selectedSketches().map(sketchOf).filter(Boolean);
+  const along = (k, i) => Math.hypot(k.plane.x[i], G.vec.cross(k.plane.n, k.plane.x)[i]) > 1e-3;
+  const movable = (axis) => !drawings.length || drawings.some((k) => along(k, 'xyz'.indexOf(axis)));
+  for (const button of document.querySelectorAll('.align-grid .align-btn:not(.align-mate)')) button.disabled = few || !movable(button.dataset.axis);
+  // Face to face meets the faces of solids: with drawings selected it has nothing to do.
+  for (const button of document.querySelectorAll('.align-grid .align-mate')) button.disabled = drawings.length > 0 && state.tool !== 'pick-mate';
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: the icons of what is folded
