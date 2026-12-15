@@ -1,20 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261215i';
-import * as G from './geom.js?v=20261215i';
-import * as U from './units.js?v=20261215i';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261215i';
+import './app-sizes.js?v=20261215j';
+import * as G from './geom.js?v=20261215j';
+import * as U from './units.js?v=20261215j';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261215j';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261215i';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215i';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215i';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215i';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215i';
-import { renderInspector } from './app-inspector.js?v=20261215i';
-import { updateChrome } from './app-chrome.js?v=20261215i';
-import { scheduleSave } from './app-files.js?v=20261215i';
+} from './app-state.js?v=20261215j';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215j';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215j';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215j';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215j';
+import { renderInspector } from './app-inspector.js?v=20261215j';
+import { cornerGroup, groupMoves } from './app-tools.js?v=20261215j';
+import { updateChrome } from './app-chrome.js?v=20261215j';
+import { scheduleSave } from './app-files.js?v=20261215j';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -35,8 +36,10 @@ export function beginLive() {
     const cap = prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(mesh, s.face);
     live = { kind: s.dome ? 'dome' : 'pull', bodyId: s.bodyId, sel: s, cap, freeform: mesh.hasSplineSurface };
   } else if (s.type === 'edges') live = { kind: 'fillet', bodyId: s.bodyId, sel: s };
-  // Corners move along dir, which the arrow dragged sets (cornerMoveGesture).
-  else if (s.type === 'corners') live = { kind: 'corners', bodyId: s.bodyId, sel: s, dir: [0, 0, 1] };
+  // Corners move by a vector, along an arrow or over the bed (cornerMoveGesture, cornerSlideGesture).
+  // A step's value is the number of the offset it is at in offsets (see cornerOffset); 0 is none.
+  // group: the corners a move takes, with the mirror images of a symmetric one (cornerGroup).
+  else if (s.type === 'corners') live = { kind: 'corners', bodyId: s.bodyId, sel: s, offsets: [[0, 0, 0]], group: cornerGroup(s) };
   else if (s.type === 'sketch') {
     const sketch = sketchOf(s.id);
     if (!sketch || sketch.axis || isLine(sketch) || onBoard(sketch)) return null;
@@ -61,7 +64,7 @@ function liveCall(live, value) {
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
-  if (live.kind === 'corners') return ['moveCorners', { key: s.key, corners: s.pts, by: G.vec.mul(live.dir, value) }];
+  if (live.kind === 'corners') return ['moveCorners', { key: s.key, ...groupMoves(live.group, live.offsets[value]) }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
   return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0, wrap: live.sketch.wrap || null }];
 }
@@ -124,8 +127,20 @@ function showLivePreview(live, first = false) {
   if (label.text) setLabel(pullText(live, target), null, thin);
 }
 
-// Where the corners being moved are now.
-export const movedCorners = (live) => live.sel.pts.map((p) => G.vec.add(p, G.vec.mul(live.dir, live.steps.value)));
+// The number of a step of a corner move by the vector by: a new one, unless by is the last asked for.
+export function cornerOffset(live, by) {
+  const last = live.offsets.length - 1;
+  if (by.every((v, i) => v === live.offsets[last][i])) return last;
+  if (by.every((v) => v === 0)) return 0;
+  live.offsets.push(by);
+  return last + 1;
+}
+// Where the corners being moved are now: the selected ones, or (all) their mirror images too.
+export function movedCorners(live, all = false) {
+  const by = live.offsets[live.steps.value] || [0, 0, 0];
+  const group = all ? live.group : live.group.slice(0, live.sel.pts.length);
+  return group.map(({ p, flip }) => p.map((v, i) => v + flip[i] * by[i]));
+}
 
 export function clearLivePreview() {
   view.previewPull();
