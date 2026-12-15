@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215g';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215g';
+import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215h';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215h';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -680,6 +680,9 @@ export function createView(canvas) {
       else body.group.matrix.identity();
       body.group.matrixWorldNeedsUpdate = true;
     }
+    if (matrix && ids.includes(hinted.id)) hintRoot.matrix.copy(matrix);
+    else hintRoot.matrix.identity();
+    hintRoot.matrixWorldNeedsUpdate = true;
     // Faces that come to share a plane as an object moves are stepped apart as they are at rest.
     const shown = [...bodies].sort(([, a], [, b]) => a.order - b.order);
     const { levels, shared } = sharedFaces(shown.map(([id, body]) => ({ payload: body.payload, matrix: matrix && ids.includes(id) ? matrix : null })));
@@ -1112,8 +1115,13 @@ export function createView(canvas) {
   const hintRoot = new THREE.Group();
   markRoot.add(hintRoot, selectionRoot, hoverRoot);
 
-  // points: the corners to mark faintly, or null.
-  function setCornerHints(points) {
+  // points: the corners of object id to mark faintly, or null. They go with the object where a
+  // drag shows it moved (previewTransform).
+  let hinted = { points: null, id: null };
+  hintRoot.matrixAutoUpdate = false;
+  function setCornerHints(points, id = null) {
+    if (points === hinted.points && id === hinted.id) return;
+    hinted = { points, id };
     clearGroup(hintRoot);
     if (points && points.length) {
       const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3)), mat.hintDot);

@@ -238,6 +238,11 @@ async function field(label, value) {
   if (!at) throw new Error(`no field: ${label}`);
   await enter(value);
 }
+// Every solid's sizes start linked, so that typing one scales the whole solid. The steps that
+// type a solid's sizes one by one turn the link off first, as the manual says to.
+async function unlinkSizes() {
+  await press('.link-btn[aria-label="Link sizes"][aria-pressed="true"]');
+}
 // A point on the canvas, as fractions of its width and height.
 async function canvasPoint(fx, fy) {
   const r = await evaluate(`(() => { const r = document.getElementById('scene-canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
@@ -256,6 +261,7 @@ async function tag() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Box');
+  await unlinkSizes();
   await field('Width', 60);
   await field('Depth', 25);
   await field('Height', 3);
@@ -388,6 +394,7 @@ async function dome() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Cylinder');
+  await unlinkSizes();
   await field('Base diameter', 40);
   await field('Height', 10);
   await fit();
@@ -480,6 +487,7 @@ async function sweepEdges() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Cylinder');
+  await unlinkSizes();
   await field('Base diameter', 50);
   await field('Height', 40);
   await fit();
@@ -555,6 +563,7 @@ async function objects() {
     await field('Z', z);
   };
   await press('.part', 'Box');
+  await unlinkSizes();
   await field('Width', 70);
   await field('Depth', 40);
   await field('Height', 4);
@@ -604,6 +613,7 @@ async function mate() {
   await open();
   await press('#btn-hide-intro');
   await press('.part', 'Box');
+  await unlinkSizes();
   await field('Width', 50);
   await field('Depth', 40);
   await field('Height', 10);

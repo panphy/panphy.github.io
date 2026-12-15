@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261215g';
+import './app-values.js?v=20261215h';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215g';
-import * as O from './objects.js?v=20261215g';
-import * as U from './units.js?v=20261215g';
+import * as G from './geom.js?v=20261215h';
+import * as O from './objects.js?v=20261215h';
+import * as U from './units.js?v=20261215h';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261215g';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261215g';
-import { setDoc } from './app-document.js?v=20261215g';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215g';
-import { dims, dists, numpad } from './app-values.js?v=20261215g';
-import { endLive } from './app-live.js?v=20261215g';
+} from './app-state.js?v=20261215h';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261215h';
+import { setDoc } from './app-document.js?v=20261215h';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215h';
+import { dims, dists, numpad } from './app-values.js?v=20261215h';
+import { endLive } from './app-live.js?v=20261215h';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261215g';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215g';
-import { placeRuler } from './app-ruler.js?v=20261215g';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261215g';
-import { sizesLinked } from './app-inspector.js?v=20261215g';
+} from './app-commands.js?v=20261215h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215h';
+import { placeRuler } from './app-ruler.js?v=20261215h';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261215h';
+import { sizesLinked } from './app-inspector.js?v=20261215h';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -83,10 +83,12 @@ function sizeList() {
       if (swapped && (slot === 'x' || slot === 'y')) slot = slot === 'x' ? 'y' : 'x';
       if (field === 'length') {
         const length = b.prim.kind === 'coil' ? p.pitch * p.turns : p.length;
-        const apply = b.prim.kind === 'coil' ? (value) => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / p.pitch))) : (value) => setPrim(id, 'length', value);
+        const alone = (value) => (b.prim.kind === 'coil' ? setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / p.pitch))) : setPrim(id, 'length', value));
+        const apply = (value) => primSize(id, 'length', value, length, () => alone(value));
         return { name: named, short, slot, value: length, min: 0.1, max: 2000, apply };
       }
-      return { name: named, short, slot, value: p[field] ?? (field === 'top' ? p.dia : 0), min: field === 'top' ? 0 : 0.1, max: 2000, apply: (value) => setPrim(id, field, value) };
+      const now = p[field] ?? (field === 'top' ? p.dia : 0);
+      return { name: named, short, slot, value: now, min: field === 'top' ? 0 : 0.1, max: 2000, apply: (value) => primSize(id, field, value, now, () => setPrim(id, field, value)) };
     });
   }
   // Any other solid: its own width, depth and height, linked or not as in the Inspector.
@@ -252,6 +254,20 @@ export function cornerGesture(handle) {
       endPreview();
     }
   };
+}
+
+// A primitive's length typed in its Size card or a chip beside it. Linked (sizesLinked, the link
+// on every solid's Size card), the whole solid scales by as much about the middle of its base, as
+// a corner knob scales it, taking the parts that fit it where those are linked too; a count, an
+// angle or a clearance still changes alone, and so does every size of an ISO thread, whose pitch
+// goes with its diameter by the standard. Unlinked, or from nothing, alone() changes it alone.
+export function primSize(id, name, value, old, alone) {
+  const b = body(id);
+  const scales = Boolean(b && b.prim) && !b.prim.p.iso && (name === 'length' || (SCALED[b.prim.kind] || []).includes(name));
+  if (!sizesLinked || !scales || !(old > 0) || !(value > 0) || value === old) return alone();
+  const ids = (fitsLinked && fitKind(b.prim) ? fittingSet(b) : [b]).map((one) => one.id);
+  const [x0, y0, z0, x1, y1] = meshOf(b).bbox;
+  return scaleFromCorner(ids, value / old, [(x0 + x1) / 2, (y0 + y1) / 2, z0]);
 }
 
 // ids: the object scaled, then any parts that fit it; or the objects of a group. A primitive keeps

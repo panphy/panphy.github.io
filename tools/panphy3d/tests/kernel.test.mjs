@@ -1753,6 +1753,22 @@ kernelTest("a section along every edge of an object is a frame, and the board fo
   assert.ok(Math.abs(x[2]) < 1e-6 && Math.abs(n[2]) < 1e-6, `${x} ${n}`);
 });
 
+kernelTest('a frame of many pieces is merged whole, every bar in it', async () => {
+  // A 16-sided prism: two rims and sixteen uprights, with a ball at each of its 32 corners for a
+  // round section, far more pieces than are merged one after another.
+  const prism = await run('prim', { kind: 'prism', p: { sides: 16, dia: 40, h: 10 }, steps: [] });
+  const length = 2 * 16 * 40 * Math.sin(Math.PI / 16) + 16 * 10;
+  for (const [section, area] of [['square', 0.64], ['round', Math.PI * 0.16]]) {
+    const frame = await run('sweepAll', { key: prism.key, section, size: 0.8 });
+    assert.equal(frame.swept, 48);
+    // The bars' length times their section, less where they overlap at the corners, and reaching
+    // past the prism's box on every side.
+    assert.ok(frame.volume > length * area * 0.95 && frame.volume < length * area * 1.02, `${section}: ${frame.volume}`);
+    [-20, -20, 0].forEach((v, i) => assert.ok(frame.bbox[i] < v - 0.39, `${section}: ${frame.bbox}`));
+    [20, 20, 10].forEach((v, i) => assert.ok(frame.bbox[i + 3] > v + 0.39, `${section}: ${frame.bbox}`));
+  }
+});
+
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
   const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
   await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');

@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215g';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215g';
-import { readThreeMf } from './files.js?v=20261215g';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215g';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215h';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215h';
+import { readThreeMf } from './files.js?v=20261215h';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215h';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -1617,6 +1617,42 @@ export function createKernel(r, { font } = {}) {
   // fold the solid through itself, which the kernel does not notice: it is refused (TIGHT_SWEEP).
   function alongPath({ path, section, size, open = false }) {
     return pipedAlong(pathWire(path.profile, open), HOME.n, sectionShape(section, size));
+  }
+
+  // Pieces of a frame swept along edges (sweepAll), merged into one shape. One piece after another,
+  // each fuse works on all merged so far: a 64-sided prism took 45 s, a rack of 40 teeth minutes.
+  // A few pieces are still merged so. Many are merged all in one go, or else in pairs, then pairs
+  // of those, and so on; either can lose pieces without a word (a round frame lost most of a
+  // gear in one go, and the end of a rack in pairs), so a merge is kept only where it reaches as
+  // far as its pieces do and holds at least half of them all (they overlap where they meet).
+  const FEW_PIECES = 24;
+  function framed(pieces) {
+    if (pieces.length === 1) return sound(pieces[0]);
+    const reach = pieces.map(boundsOf).reduce(([a, b], [c, d]) => [a.map((v, k) => Math.min(v, c[k])), b.map((v, k) => Math.max(v, d[k]))]);
+    const total = pieces.reduce((sum, piece) => sum + r.measureVolume(piece), 0);
+    const whole = (shape) => {
+      if (!isValid(shape)) return false;
+      const [low, high] = boundsOf(shape);
+      return [0, 1, 2].every((k) => Math.abs(low[k] - reach[0][k]) < 1e-3 && Math.abs(high[k] - reach[1][k]) < 1e-3) && r.measureVolume(shape) > total / 2;
+    };
+    const inPairs = () => {
+      let list = pieces;
+      while (list.length > 1) {
+        const next = [];
+        for (let i = 0; i < list.length; i += 2) next.push(i + 1 < list.length ? list[i].fuse(list[i + 1]) : list[i]);
+        list = next;
+      }
+      return list[0];
+    };
+    const ways = pieces.length <= FEW_PIECES ? [() => pieces.reduce((out, piece) => out.fuse(piece))]
+      : [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1)), inPairs];
+    for (const way of ways) {
+      try {
+        const shape = way();
+        if (whole(shape)) return shape;
+      } catch { /* the next way */ }
+    }
+    throw new Error('FAILED');
   }
 
   // Where a spine begins, the way it sets off (t), and the way a section's x points there (out):
@@ -4435,7 +4471,7 @@ export function createKernel(r, { font } = {}) {
       const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
       const half = Math.max(x1 - x0, y1 - y0) / 2;
       const round = shape.profile.kind === 'circle' && !shape.profile.ry;
-      let solid = null;
+      const pieces = [];
       let swept = 0;
       const reached = new Set();
       for (const chain of chains) {
@@ -4446,14 +4482,14 @@ export function createKernel(r, { font } = {}) {
           piece = pipedAlong(round ? spine : runOn(spine, joints, half), up, shape);
         } catch { /* left out */ }
         if (!piece) continue;
-        solid = solid ? solid.fuse(piece) : piece;
+        pieces.push(piece);
         swept += chain.length;
         for (const point of [spine.startPoint, spine.endPoint]) reached.add(pointName(point));
       }
-      if (!solid) throw new Error('NO_SWEEP_EDGES');
+      if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
       // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
-      if (round) for (const [name, point] of joints) if (reached.has(name)) solid = solid.fuse(r.makeSphere(half * 1.01).translate(point));
-      const out = emit(sound(solid));
+      if (round) for (const [name, point] of joints) if (reached.has(name)) pieces.push(r.makeSphere(half * 1.01).translate(point));
+      const out = emit(framed(pieces));
       Object.assign(out.result, { swept, edges: chains.reduce((sum, chain) => sum + chain.length, 0) });
       return out;
     },
