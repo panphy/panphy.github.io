@@ -1945,7 +1945,7 @@ export function createKernel(r, { font } = {}) {
   // few microns inside the solid: a cut from there leaves a skin over the hole. The plane is moved
   // onto the flat face of the solid it lies on, if there is one within ON_FACE.
   const ON_FACE = 1e-3; // millimeters
-  const FACE_LAP = 0.01; // millimeters a drawing pulled on a face starts off it (see extrude)
+  const FACE_LAP = 0.01; // millimeters off a face a drawing pulled on it starts (see extrude)
   function onFace(shape, plane) {
     const n = unit(plane.n);
     let best = null;
@@ -4134,11 +4134,13 @@ export function createKernel(r, { font } = {}) {
       if (wrap) return wrappedInto(host, profile, plane, wrap, dist);
       if (host == null) return emit(pulled(profile, plane, dist, wall, taper, twist));
       const base = get(host);
-      // The drawing pulled from a hair off the face: into the solid for raised parts, above it for
-      // a cut. One started exactly on a slanted face left a skin over part of what it cut.
+      // The drawing pulled from a hair off the face: above it for a cut, into the solid for raised
+      // parts. Started exactly on a slanted face, a cut left a skin over part of what it cut, and
+      // raised letters left part of the face inside them (a line across a letter). A raised part
+      // that reaches past an edge of the face so sinks 0.01 mm below it there, far less than prints.
       const on = onFace(base, plane);
-      const lap = dist > 0 ? FACE_LAP : -FACE_LAP;
-      const tool = pulled(profile, { ...on, o: add(on.o, mul(unit(on.n), -lap)) }, dist + lap, wall, taper, twist);
+      const lap = dist < 0 ? FACE_LAP : -FACE_LAP;
+      const tool = pulled(profile, { ...on, o: add(on.o, mul(unit(on.n), lap)) }, dist - lap, wall, taper, twist);
       return pulledInto(host, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 

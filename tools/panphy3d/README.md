@@ -295,9 +295,10 @@ Entry point: `tools/panphy3d.html`.
   fill onto the surface (`wrapPoint`, `splitTriangles` in `js/geom.js`); dragging slides it there
   (`rayOnWrap`). Knobs, the turn arrow, taper, twist, Through, duplicate, mirror and multiple
   selection are off for it.
-- **A drawing pulled on a face starts a hair off it** (`FACE_LAP` in `extrude`): into the solid for
-  raised parts, above it for a cut. Started exactly on a slanted face, a cut left a skin over part
-  of what it cut (half of an engraved letter on a pyramid's side).
+- **A drawing pulled on a face starts a hair off it** (`FACE_LAP` in `extrude`): above it for a cut,
+  into the solid for raised parts. Started exactly on a slanted face, a cut left a skin over part
+  of what it cut (half of an engraved letter on a pyramid's side), and raised letters left part of
+  the face inside them.
 - **Text drawings mirror as their solids do**: a mirrored one has `mirrored: true`, which flips its
   letters across their own upright in `textDrawing` (`mirroredProfile` in `js/geom.js` also turns it).
 - **Corners move by remaking the faces that meet there** (`movedCorners` in `js/kernel-core.js`),

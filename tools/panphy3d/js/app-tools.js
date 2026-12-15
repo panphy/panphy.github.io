@@ -232,23 +232,29 @@ export function cornersOf(b) {
 
 // The corner of object id nearest (x, y) on the screen, within reach and in sight, or null.
 const CORNER_REACH = { touch: 30, mouse: 16 }; // CSS pixels: wider than an edge's, since a corner wins over the edges that meet there
+const CORNER_SHARE = 0.4; // of the way to the nearest other corner on the screen, at most
 export function cornerAt(x, y, id, touch) {
   const b = body(id);
   const list = cornersOf(b);
   if (!list || !list.length) return null;
-  const reach = touch ? CORNER_REACH.touch : CORNER_REACH.mouse;
+  const most = touch ? CORNER_REACH.touch : CORNER_REACH.mouse;
   const eye = view.camera.position;
+  const spots = list.map((p) => view.toScreen(V(p)));
   let best = null;
-  for (const p of list) {
-    const at = view.toScreen(V(p));
+  list.forEach((p, i) => {
+    const at = spots[i];
     const off = Math.hypot(at.x - x, at.y - y);
-    if (off > reach || (best && off >= best.off)) continue;
+    if (off > most || (best && off >= best.off)) return;
+    // Where corners crowd on the screen (a small object, far off), each reaches less, leaving room
+    // to tap the faces and edges between them; a lone point keeps the whole reach.
+    const gap = Math.min(...spots.map((q, j) => (j === i ? Infinity : Math.hypot(q.x - at.x, q.y - at.y))));
+    if (off > Math.min(most, CORNER_SHARE * gap)) return;
     // Behind the object, or another, it cannot be tapped.
     const hit = view.pick(at.x, at.y);
     const far = V(p).distanceTo(eye);
-    if (hit && hit.distance < far - Math.max(0.3, far * 2e-3)) continue;
+    if (hit && hit.distance < far - Math.max(0.3, far * 2e-3)) return;
     best = { p, off };
-  }
+  });
   return best && best.p;
 }
 
