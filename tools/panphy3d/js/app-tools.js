@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261214n';
+import './app-import.js?v=20261215a';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261214n';
-import * as O from './objects.js?v=20261214n';
+import * as G from './geom.js?v=20261215a';
+import * as O from './objects.js?v=20261215a';
 import {
-  MEASURE_TOOLS, NONE, TOOL_TILES, body, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
+  MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, body, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
   sketchSel, state, toast, view
-} from './app-state.js?v=20261214n';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261214n';
-import { updateHandles } from './app-knobs.js?v=20261214n';
-import { partAt } from './app-values.js?v=20261214n';
-import { endLive } from './app-live.js?v=20261214n';
-import { landingSpot, mateTap } from './app-commands.js?v=20261214n';
-import { MESH_TEXT } from './app-import.js?v=20261214n';
-import { polyTap, showUpright } from './app-draw.js?v=20261214n';
-import { setHoverKey } from './app-gestures.js?v=20261214n';
+} from './app-state.js?v=20261215a';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215a';
+import { updateHandles } from './app-knobs.js?v=20261215a';
+import { partAt } from './app-values.js?v=20261215a';
+import { endLive } from './app-live.js?v=20261215a';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215a';
+import { MESH_TEXT } from './app-import.js?v=20261215a';
+import { polyTap, showUpright } from './app-draw.js?v=20261215a';
+import { setHoverKey } from './app-gestures.js?v=20261215a';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261214n';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261214n';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261214n';
-import { updateChrome } from './app-chrome.js?v=20261214n';
-import { closeMenus } from './app-wiring.js?v=20261214n';
+} from './app-ruler.js?v=20261215a';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215a';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215a';
+import { updateChrome } from './app-chrome.js?v=20261215a';
+import { closeMenus } from './app-wiring.js?v=20261215a';
 
 // ---------- Tools ----------
 
@@ -151,12 +151,27 @@ export function lineTile(kind) {
 // the tick takes it for the section (useSection in app-commands.js) or the board is put away
 // (closeBoard). The drawings are in the document meanwhile, with their own undo steps, and leave
 // it with the board (leaveBoard in app-document.js).
-// What the section is for is kept with the board (target: { line: a drawing's id } or { body: a
-// sweep's id }), since nothing of the model is selected while it is up.
+// What the section is for is kept with the board (target: { line: a drawing's id }, { body: a
+// sweep's id }, { edgesOf: an object's id, edges } or { allOf: an object's id }), since nothing of
+// the model is selected while it is up. Along edges, the board stands where the kernel's sweep
+// begins (edgeStart), its right the section's outside, its up the section's up.
 const SECTION_HALF = 30; // millimeters from the middle of the board to its sides
-export function sectionBoard() {
+export async function sectionBoard(edgeTarget = null) {
   if (state.sweepBoard) return void closeBoard();
   endLive();
+  if (edgeTarget) {
+    const b = body(edgeTarget.edgesOf ?? edgeTarget.allOf);
+    if (!b) return undefined;
+    let plane;
+    try {
+      plane = await kernel.call('edgeStart', { key: b.key, edges: edgeTarget.edges || null });
+    } catch (error) {
+      return void toast(MESSAGES[error.message] || 'A section cannot be drawn for these edges.');
+    }
+    // Still as it was when asked.
+    if (state.sweepBoard || body(b.id)?.key !== b.key) return undefined;
+    return void putBoard(plane, edgeTarget);
+  }
   const line = lineSketch();
   const [id] = selectedIds();
   const b = !line && selectedIds().length === 1 ? body(id) : null;
@@ -167,13 +182,15 @@ export function sectionBoard() {
   const plane = line ? line.plane : { o: new THREE.Vector3().setFromMatrixPosition(m).toArray(), x: new THREE.Vector3().setFromMatrixColumn(m, 0).normalize().toArray(), n: new THREE.Vector3().setFromMatrixColumn(m, 2).normalize().toArray() };
   if (swept && m.determinant() < 0) return void toast('A mirrored sweep keeps the section it has.');
   const profile = line ? line.profile : swept.prim.p.path.profile;
-  state.sweepBoard = { plane: G.sectionPlane(profile, plane), half: SECTION_HALF, target: line ? { line: line.id } : { body: swept.id }, back: view.pose(),
-    from: state.doc, old: new Set(state.doc.sketches.map((k) => k.id)) };
+  putBoard(G.sectionPlane(profile, plane), line ? { line: line.id } : { body: swept.id });
+  return undefined;
+}
+function putBoard(plane, target) {
+  state.sweepBoard = { plane, half: SECTION_HALF, target, back: view.pose(), from: state.doc, old: new Set(state.doc.sketches.map((k) => k.id)) };
   state.sel = NONE;
   setTool('section');
   view.setBoard(state.sweepBoard);
   view.faceBoard(state.sweepBoard);
-  return undefined;
 }
 
 // The board is put away with nothing taken from it: the line, or the sweep, it was for is
@@ -182,8 +199,11 @@ export function closeBoard() {
   endLive();
   const board = leaveBoard();
   if (!board) return;
-  const { line, body: swept } = board.target;
-  state.sel = line != null && sketchOf(line) ? { type: 'sketch', id: line } : swept != null && body(swept) ? { type: 'bodies', ids: [swept] } : NONE;
+  const { line, body: swept, edgesOf, edges, allOf } = board.target;
+  const owner = body(edgesOf ?? allOf ?? swept);
+  if (line != null && sketchOf(line)) state.sel = { type: 'sketch', id: line };
+  else if (edgesOf != null && owner) state.sel = { type: 'edges', bodyId: owner.id, key: owner.key, edges, chamfer: false, frame: G.edgeFrame(meshOf(owner), edges[edges.length - 1]) };
+  else state.sel = owner ? { type: 'bodies', ids: [owner.id] } : NONE;
   setTool('select', false);
   view.look(board.back);
   refresh();

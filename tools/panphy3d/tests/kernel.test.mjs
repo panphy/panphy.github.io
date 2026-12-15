@@ -1726,6 +1726,37 @@ kernelTest('a section is swept along edges of an object that join end to end, as
   await assert.rejects(sweepEdges(ball.key, [pole], 'round', 3), /NO_EDGE_PATH/);
 });
 
+kernelTest("a section along every edge of an object is a frame, and the board for one stands at the sweep's start", async () => {
+  const all = (key, section, size) => run('sweepAll', { key, section, size });
+  // A cube's twelve edges with a square section: its frame, the corners filled.
+  const cube = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const frame = await all(cube.key, 'square', 4);
+  assert.equal(frame.swept, 12);
+  assert.equal(frame.edges, 12);
+  close(frame.volume, 24 ** 3 - 3 * 24 * 16 ** 2 + 2 * 16 ** 3);
+  assert.deepEqual(frame.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-12, -12, -2, 12, 12, 22]);
+  // A cylinder: its two rims, each one ring; its seam is no edge to sweep along.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
+  const rings = await all(post.key, 'round', 4);
+  assert.equal(rings.swept, 2);
+  close(rings.volume, 2 * 2 * Math.PI * 15 * Math.PI * 4, 2e-3);
+  // A ball has no edge a section can follow.
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 30 }, steps: [] });
+  await assert.rejects(all(ball.key, 'round', 4), /NO_SWEEP_EDGES/);
+  // The board on the cylinder's rim: on the rim, its x pointing out of the circle, its up up.
+  const ends = edgeEnds(post);
+  const top = ends.findIndex((pair) => pair.every((p) => Math.abs(p[2] - 20) < 1e-6));
+  const { o, x, n } = await run('edgeStart', { key: post.key, edges: [top] });
+  close(Math.hypot(o[0], o[1]), 15);
+  close(o[2], 20);
+  close((x[0] * o[0] + x[1] * o[1]) / 15, 1);
+  assert.ok(Math.abs(x[2]) < 1e-6 && Math.abs(n[2]) < 1e-6, `${x} ${n}`);
+  // With no edges given, the board is for every edge's sweep, and stands on one of them.
+  const start = await run('edgeStart', { key: cube.key, edges: null });
+  const sides = [[-10, 10], [-10, 10], [0, 20]];
+  assert.ok(start.o.filter((v, i) => sides[i].some((side) => Math.abs(v - side) < 1e-6)).length >= 2, `${start.o}`);
+});
+
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
   const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
   await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');

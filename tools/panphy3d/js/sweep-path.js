@@ -19,6 +19,7 @@
 export const SWEEP_MESSAGES = {
   NO_SWEEP: 'A sweep carries a section of one outline along one line.',
   NO_EDGE_PATH: 'A sweep follows edges that join end to end in one line.',
+  NO_SWEEP_EDGES: 'No edge of this object can take a section that wide. Make the section smaller.',
   TIGHT_SWEEP: 'The path bends too tightly for a section that wide. Make the section smaller, or the bend wider.',
   SHARP_SWEEP: 'The line turns too sharply there for this section. Open up the corner, or choose a round section.'
 };
@@ -149,18 +150,26 @@ export function createSweep(app) {
       goButton(() => app.sweep(id, null, choice)));
   }
 
-  // For edges of an object, selected: one of the common sections along them.
+  // For edges of an object, selected: one of the common sections along them, or one drawn on the
+  // board, which stands where the edges begin.
+  const edgeFields = (target) => [
+    picker(() => choice.section, (name) => {
+      choice.section = name;
+      app.redraw();
+    }, () => app.drawSection(target)),
+    ...sizeFields(choice.section, () => choice, (name, value) => {
+      choice[name] = value;
+      app.syncFields();
+    })];
   function edgeCard(bodyId, edges) {
-    return card('Sweep',
-      picker(() => choice.section, (name) => {
-        choice.section = name;
-        app.redraw();
-      }),
-      ...sizeFields(choice.section, () => choice, (name, value) => {
-        choice[name] = value;
-        app.syncFields();
-      }),
-      goButton(() => app.sweepEdges(bodyId, edges, choice)));
+    return card('Sweep', ...edgeFields({ edgesOf: bodyId, edges }), goButton(() => app.sweepEdges(bodyId, edges, choice)));
+  }
+
+  // For a solid: a section along every edge it has, as a frame (sweepAll in kernel-core.js).
+  function allCard(bodyId) {
+    const go = h('button', { type: 'button', class: 'btn-secondary', title: 'A new object: the section along every edge of this one' }, 'Sweep all edges');
+    go.addEventListener('click', () => app.sweepAll(bodyId, choice));
+    return card('Sweep edges', ...edgeFields({ allOf: bodyId }), h('div', {}, go));
   }
 
   // For a line and a drawing, both selected: the drawing, as the section, along the line.
@@ -190,5 +199,5 @@ export function createSweep(app) {
     ];
   }
 
-  return { pathCard, pairCard, edgeCard, solidFields, choice };
+  return { pathCard, pairCard, edgeCard, allCard, solidFields, choice };
 }
