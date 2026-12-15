@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215h';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215h';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261215i';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215i';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1280,6 +1280,7 @@ export function createView(canvas) {
       return shape;
     });
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    if (sketch.wrap) return makeWrappedPreview(sketch, parts, shapes, material, group);
     const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(shapes, { depth: 1, bevelEnabled: false, curveSegments: 1 }), material);
     // Each loop at both ends, and an upright edge only where the outline turns a corner.
     const lines = [];
@@ -1295,6 +1296,31 @@ export function createView(canvas) {
     const outline = new LineSegments2(new LineSegmentsGeometry().setPositions(lines), mat.edge);
     group.add(solid, outline);
     group.userData.base = planeMatrix(sketch.plane, 0);
+    scene.add(group);
+    return group;
+  }
+
+  // Text wrapped round a round face stands straight out from the curve, which no stretch of one
+  // prism shows: its points are worked out again for each pull (wrappedPrism in geom.js).
+  function makeWrappedPreview(sketch, parts, shapes, material, group) {
+    const plain = new THREE.ShapeGeometry(shapes);
+    const flat = plain.toNonIndexed().getAttribute('position');
+    const uv = [];
+    for (let i = 0; i < flat.count; i++) uv.push(flat.getX(i), flat.getY(i));
+    plain.dispose();
+    const { tris, lines } = wrappedPrism(sketch, parts, uv, WRAP_STEP);
+    const geometry = new THREE.BufferGeometry();
+    const solid = new THREE.Mesh(geometry, material);
+    const outline = new LineSegments2(new LineSegmentsGeometry(), mat.edge);
+    group.add(solid, outline);
+    group.userData.pull = (distance) => {
+      geometry.setAttribute('position', new THREE.BufferAttribute(pulledPoints(tris, distance), 3));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      outline.geometry.setPositions(pulledPoints(lines, distance));
+      outline.computeLineDistances?.();
+    };
+    group.userData.base = new THREE.Matrix4();
     scene.add(group);
     return group;
   }
@@ -1315,8 +1341,13 @@ export function createView(canvas) {
       outline.material = whole ? mat.edge : mat.pullOutline;
       outline.renderOrder = whole ? 0 : 3;
       extrudePreview.visible = distance !== 0;
-      // A zero scale would leave the matrix singular for the normals.
-      extrudePreview.matrix.copy(extrudePreview.userData.base).multiply(new THREE.Matrix4().makeScale(1, 1, distance || 1));
+      if (extrudePreview.userData.pull) {
+        if (distance !== 0 && distance !== extrudePreview.userData.at) extrudePreview.userData.pull(distance);
+        extrudePreview.userData.at = distance;
+      } else {
+        // A zero scale would leave the matrix singular for the normals.
+        extrudePreview.matrix.copy(extrudePreview.userData.base).multiply(new THREE.Matrix4().makeScale(1, 1, distance || 1));
+      }
       extrudePreview.matrixWorldNeedsUpdate = true;
     }
     invalidate();

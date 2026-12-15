@@ -642,6 +642,29 @@ test('a point over a wrapped surface goes there and back, and its distance round
   assert.equal(rayOnWrap(post, [0, -50, 15], [1, 0, 0]), null);
 });
 
+test('a wrapped drawing pulled stands straight out from its surface, for a preview', async () => {
+  const { wrappedPrism, pulledPoints } = await import('../js/geom.js');
+  const post = { plane: { o: [0, -15, 15], x: [1, 0, 0], n: [0, -1, 0] }, wrap: { r: 15, inner: false } };
+  const hole = { plane: { o: [0, 20, 15], x: [1, 0, 0], n: [0, -1, 0] }, wrap: { r: 20, inner: true } };
+  // A square 6 across, its area as two triangles.
+  const square = [[-3, -3], [3, -3], [3, 3], [-3, 3]];
+  const flat = [-3, -3, 3, -3, 3, 3, -3, -3, 3, 3, -3, 3];
+  const fromAxis = (xyz, i) => Math.hypot(xyz[i * 3], xyz[i * 3 + 1]); // both axes run up z through the origin
+  for (const [k, d, want] of [[post, 2, [15, 17]], [post, -1, [15, 14]], [hole, 2, [20, 18]], [hole, -1, [20, 21]]]) {
+    const { tris, lines } = wrappedPrism(k, [{ outer: square, holes: [] }], flat, 0.8);
+    assert.equal(tris.at.length % 3, 0);
+    for (const part of [tris, lines]) {
+      const xyz = pulledPoints(part, d);
+      part.at.forEach((at, i) => assert.ok(Math.abs(fromAxis(xyz, i) - want[at]) < 1e-4, `${d}: ${fromAxis(xyz, i)} is not ${want[at]}`));
+    }
+    // The sides follow the curve in short pieces, 6 / 0.8 rounded up to 8 a side, two triangles each.
+    const capped = tris.at.length / 3 - 4 * 8 * 2;
+    assert.ok(capped >= 4 && capped % 2 === 0, `${capped}`);
+    // Each corner has an upright edge, and each piece of the outline is drawn at both ends.
+    assert.equal(lines.at.length / 2, 4 * 8 * 2 + 4);
+  }
+});
+
 test('triangles split until no side is long, covering the same area', async () => {
   const { splitTriangles } = await import('../js/geom.js');
   const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);

@@ -248,10 +248,13 @@ Entry point: `tools/panphy3d.html`.
   `js/geom.js`) also gives the deepest ray: where it is more than `THROUGH_PAST` beyond the
   wall, as on a rod's end, Through is ruled out before the kernel is asked (`live.uneven`).
 - Drawing pulls and roundings follow the same rule (`previewsDrag` in `js/live.js`): slow from
-  the start on a solid with spline surfaces or one in `slowShapes`, or once a step is slow. A
+  the start on a solid with spline surfaces or one in `slowShapes`, or for text pulled from a
+  solid's face (its letters took seconds before a drag moved), or once a step is slow. A
   drawing pull extrudes the drawing's filled areas as a prism (`previewExtrude` in
   `js/view.js`), solid where it makes or adds to a solid and an outline where it cuts or the
-  view is sectioned; a drawing with taper or twist is built at each step. A rounding or chamfer
+  view is sectioned; text round a round face stands straight out from the curve instead
+  (`wrappedPrism`, `pulledPoints` in `js/geom.js`, its points worked out again at each step); a
+  drawing with taper or twist is built at each step. A rounding or chamfer
   draws its outline on the solid as it was before the drag (`roundFrames` and `roundOutline` in
   `js/geom.js`): where it meets each face along the edge, and its section across the edge at
   the ends and the middle.
