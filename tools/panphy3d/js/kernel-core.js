@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261214n';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261214n';
-import { readThreeMf } from './files.js?v=20261214n';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261214n';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215a';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215a';
+import { readThreeMf } from './files.js?v=20261215a';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215a';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -1616,6 +1616,23 @@ export function createKernel(r, { font } = {}) {
     return pipedAlong(pathWire(path.profile, open), HOME.n, sectionShape(section, size));
   }
 
+  // Where a spine begins, the way it sets off (t), and the way a section's x points there (out):
+  // to the right of t seen from up, or to the outside of a closed spine.
+  function spineStart(spine, up) {
+    const start = tuple(spine.startPoint);
+    const t = unit(tuple(spine.tangentAt(0)));
+    let out = unit(cross(t, up));
+    if (near(start, tuple(spine.endPoint))) {
+      // Counterclockwise seen from up, the outside is on the right of the way round; clockwise, on
+      // the left. The points are taken along the spine as it runs, which an edge of a solid can
+      // do backwards from its own curve.
+      const pts = Array.from({ length: 96 }, (_, k) => tuple(spine.pointAt(k / 96)));
+      const area = pts.reduce((sum, a, i) => sum + dot(cross(a, pts[(i + 1) % pts.length]), up), 0);
+      if (area < 0) out = mul(out, -1);
+    }
+    return { start, t, out };
+  }
+
   // A sweep's section as a drawing: one of the user's ({ profile, wall }), or a round or square
   // one by its name and size.
   const sectionShape = (section, size) => (typeof section === 'object' ? section
@@ -1625,16 +1642,7 @@ export function createKernel(r, { font } = {}) {
   // which is square to a flat spine. The section's x points to the right of the way the spine
   // sets off, or to the outside of a closed one.
   function pipedAlong(spine, up, shape) {
-    const closed = near(tuple(spine.startPoint), tuple(spine.endPoint));
-    const start = tuple(spine.startPoint);
-    const t = unit(tuple(spine.tangentAt(0)));
-    let out = unit(cross(t, up));
-    if (closed) {
-      // Counterclockwise seen from up, the outside is on the right of the way round; clockwise, on the left.
-      const pts = pointsAround(spine, 24);
-      const area = pts.reduce((sum, a, i) => sum + dot(cross(a, pts[(i + 1) % pts.length]), up), 0);
-      if (area < 0) out = mul(out, -1);
-    }
+    const { start, t, out } = spineStart(spine, up);
     const flat = areasOf(shape.profile, HOME, shape.wall);
     if (flat.length !== 1) throw new Error('NO_SWEEP');
     const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
@@ -1743,6 +1751,70 @@ export function createKernel(r, { font } = {}) {
       at = ends[i][0] === at ? ends[i][1] : ends[i][0];
     }
     return r.assembleWire(order);
+  }
+
+  // The selected edges of a shape as one spine (see chained). An edge that has shrunk to a point,
+  // as at the pole of a ball, is no path.
+  function edgeSpine(shape, edges) {
+    const all = shape.edges;
+    const picked = edges.map((i) => all[i]);
+    const oc = r.getOC();
+    if (!picked.length || picked.some((edge) => !edge || oc.BRep_Tool.Degenerated(edge.wrapped))) throw new Error('NO_EDGE_PATH');
+    return chained(picked);
+  }
+
+  // The edges of a shape a section can follow: not one shrunk to a point, nor the seam where a
+  // round face closes on itself, which is no edge to the eye.
+  function sweepableEdges(shape) {
+    const oc = r.getOC();
+    const seams = new Set();
+    for (const face of shape.faces) {
+      const own = oc.TopoDS.Face(face.wrapped);
+      for (const edge of face.edges) if (oc.BRep_Tool.IsClosed(edge.wrapped, own)) seams.add(edge.hashCode);
+    }
+    return shape.edges.filter((edge) => !oc.BRep_Tool.Degenerated(edge.wrapped) && !seams.has(edge.hashCode));
+  }
+
+  // Edges split into chains that run end to end, each from a corner where other than two edges
+  // meet to the next, or round a loop: { edges, joints }, joints the corners where three edges or
+  // more meet, by name ({ name, point }).
+  const pointName = (point) => tuple(point).map((v) => Math.round(v * 1e4)).join(',');
+  function chainsOf(edges) {
+    const ends = edges.map((edge) => [pointName(edge.startPoint), pointName(edge.endPoint)]);
+    const at = new Map(); // a corner's name -> the edges that end there
+    ends.forEach((pair, i) => { for (const one of pair) at.set(one, [...(at.get(one) || []), i]); });
+    const points = new Map(edges.flatMap((edge, i) => [[ends[i][0], tuple(edge.startPoint)], [ends[i][1], tuple(edge.endPoint)]]));
+    const used = new Set();
+    const chains = [];
+    const walk = (from, first) => {
+      const order = [];
+      let corner = from;
+      let i = first;
+      while (i !== undefined && !used.has(i)) {
+        used.add(i);
+        order.push(edges[i]);
+        corner = ends[i][0] === corner ? ends[i][1] : ends[i][0];
+        if (at.get(corner).length !== 2) break;
+        i = at.get(corner).find((j) => !used.has(j));
+      }
+      chains.push(order);
+    };
+    for (const [corner, list] of at) if (list.length !== 2) for (const i of list) if (!used.has(i)) walk(corner, i);
+    edges.forEach((_, i) => { if (!used.has(i)) walk(ends[i][0], i); });
+    const joints = new Map([...at].filter(([, list]) => list.length > 2).map(([name]) => [name, points.get(name)]));
+    return { chains, joints };
+  }
+
+  // A spine run on straight past each of its ends that lies on a joint, by `by`, so that sections
+  // meeting there overlap rather than leave a notch.
+  function runOn(spine, joints, by) {
+    const [a, b] = [tuple(spine.startPoint), tuple(spine.endPoint)];
+    if (near(a, b)) return spine;
+    const parts = [];
+    if (joints.has(pointName(spine.startPoint))) parts.push(r.makeLine(sub(a, mul(unit(tuple(spine.tangentAt(0))), by)), a));
+    parts.push(...spine.edges);
+    if (joints.has(pointName(spine.endPoint))) parts.push(r.makeLine(b, add(b, mul(unit(tuple(spine.tangentAt(1))), by))));
+    return parts.length === spine.edges.length ? spine : r.assembleWire(parts);
   }
 
   // The way a sweep along edges keeps its section's y: square to the plane the edges lie in (the
@@ -4038,13 +4110,55 @@ export function createKernel(r, { font } = {}) {
     // its middle on the edges: they must join end to end in one chain (NO_EDGE_PATH). section:
     // 'round' or 'square' of the size given, or a drawing { profile, wall }.
     sweepEdges({ key, edges, section, size }) {
-      const all = get(key).edges;
-      const picked = edges.map((i) => all[i]);
-      // An edge that has shrunk to a point, as at the pole of a ball, is no path.
-      const oc = r.getOC();
-      if (!picked.length || picked.some((edge) => !edge || oc.BRep_Tool.Degenerated(edge.wrapped))) throw new Error('NO_EDGE_PATH');
-      const spine = chained(picked);
+      const spine = edgeSpine(get(key), edges);
       return emit(pipedAlong(spine, spineUp(spine), sectionShape(section, size)));
+    },
+
+    // Where a sweep along edges begins, as the plane a section is drawn on there: o on the edges,
+    // x the way the section's x will point, y its up (see pipedAlong). edges: the chosen ones, or
+    // null for all of them (sweepAll), whose first chain is swept first.
+    edgeStart({ key, edges }) {
+      const shape = get(key);
+      const spine = edges ? edgeSpine(shape, edges) : r.assembleWire(chainsOf(sweepableEdges(shape)).chains[0] || []);
+      const up = spineUp(spine);
+      const { start, out } = spineStart(spine, up);
+      return { result: { o: start, x: out, n: cross(out, up) } };
+    },
+
+    // A section along every edge of an object, as a frame of its own: each chain of edges that
+    // run end to end is swept, and where three edges or more meet, a round section has a ball
+    // and any other runs on past the corner by half its width, so the corner is filled. A chain
+    // the section cannot follow (too tight a bend) is left out; the result says how many edges
+    // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES.
+    sweepAll({ key, section, size }) {
+      const shape = sectionShape(section, size);
+      const { chains, joints } = chainsOf(sweepableEdges(get(key)));
+      const flat = areasOf(shape.profile, HOME, shape.wall);
+      if (flat.length !== 1) throw new Error('NO_SWEEP');
+      const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
+      const half = Math.max(x1 - x0, y1 - y0) / 2;
+      const round = shape.profile.kind === 'circle' && !shape.profile.ry;
+      let solid = null;
+      let swept = 0;
+      const reached = new Set();
+      for (const chain of chains) {
+        const spine = r.assembleWire(chain);
+        const up = spineUp(spine);
+        let piece = null;
+        try {
+          piece = pipedAlong(round ? spine : runOn(spine, joints, half), up, shape);
+        } catch { /* left out */ }
+        if (!piece) continue;
+        solid = solid ? solid.fuse(piece) : piece;
+        swept += chain.length;
+        for (const point of [spine.startPoint, spine.endPoint]) reached.add(pointName(point));
+      }
+      if (!solid) throw new Error('NO_SWEEP_EDGES');
+      // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
+      if (round) for (const [name, point] of joints) if (reached.has(name)) solid = solid.fuse(r.makeSphere(half * 1.01).translate(point));
+      const out = emit(sound(solid));
+      Object.assign(out.result, { swept, edges: chains.reduce((sum, chain) => sum + chain.length, 0) });
+      return out;
     },
 
     // Round (or chamfer) the chosen edges. Edges that run into a point where a surface closes up,
