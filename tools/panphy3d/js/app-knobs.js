@@ -1,20 +1,21 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261215i';
-import { AXIS_COLORS } from './handles.js?v=20261215i';
-import * as G from './geom.js?v=20261215i';
-import * as U from './units.js?v=20261215i';
+import './app-document.js?v=20261215j';
+import { AXIS_COLORS } from './handles.js?v=20261215j';
+import * as G from './geom.js?v=20261215j';
+import * as U from './units.js?v=20261215j';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261215i';
-import { refresh, shownSketches } from './app-document.js?v=20261215i';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261215i';
-import { cornerKnobs } from './app-sizes.js?v=20261215i';
-import { planeRaw } from './app-draw.js?v=20261215i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215i';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261215i';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261215i';
-import { movedCorners } from './app-live.js?v=20261215i';
+} from './app-state.js?v=20261215j';
+import { refresh, shownSketches } from './app-document.js?v=20261215j';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261215j';
+import { cornerKnobs } from './app-sizes.js?v=20261215j';
+import { planeRaw } from './app-draw.js?v=20261215j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215j';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261215j';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261215j';
+import { movedCorners } from './app-live.js?v=20261215j';
+import { cornerGroup } from './app-tools.js?v=20261215j';
 
 // ---------- Handles ----------
 
@@ -58,10 +59,12 @@ export function updateHandles() {
     } else if (s.type === 'edges') {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'corners') {
-      // The arrows that move an object, at the middle of the corners, move them.
+      // The arrows that move an object, at the middle of the corners, move them, and the ball
+      // where they meet slides them over the bed (cornerSlideGesture).
       const pts = shownCorners();
       const center = V(pts.reduce((sum, p) => G.vec.add(sum, p), [0, 0, 0])).multiplyScalar(1 / pts.length);
       for (const axis of ['x', 'y', 'z']) list.push({ id: `corner-${axis}`, kind: 'arrow', origin: center, dir: AXES[axis], color: AXIS_COLORS[axis] });
+      list.push({ id: 'corner-pivot', kind: 'pivot', origin: center });
     } else if (s.type === 'sketch') {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
       // Nor has a line, which is swept, nor a shape drawn for a sweep's section.
@@ -76,10 +79,12 @@ export function updateHandles() {
   handles.set(list);
 }
 
-// The selected corners where they are shown: moved along with a drag.
-export function shownCorners() {
+// The selected corners where they are shown: moved along with a drag. all: with the mirror
+// images a symmetric move takes along (cornerGroup), which are marked as selected too.
+export function shownCorners(all = false) {
   const live = state.live;
-  return live?.kind === 'corners' && live.sel === state.sel ? movedCorners(live) : state.sel.pts;
+  if (live?.kind === 'corners' && live.sel === state.sel) return movedCorners(live, all);
+  return all ? cornerGroup(state.sel).map((g) => g.p) : state.sel.pts;
 }
 
 // ---------- Turning drawings ----------

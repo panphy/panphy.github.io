@@ -1819,6 +1819,20 @@ kernelTest('moving a corner of a box bends the faces that meet there, and keeps 
   await assert.rejects(run('moveCorners', { key: box.key, corners: [top], by: [-15, -15, -30] }), /CORNER_FOLD/);
 });
 
+kernelTest('corners move each by its own amount, so mirror images keep a solid symmetric', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  // The back top corners drawn in toward each other: a symmetric taper.
+  const tapered = await run('moveCorners', { key: box.key, corners: [[10, 10, 20], [-10, 10, 20]], bys: [[-3, 0, 0], [3, 0, 0]] });
+  for (const want of [[7, 10, 20], [-7, 10, 20]]) assert.ok(tapered.corners.some((p) => Math.hypot(p[0] - want[0], p[1] - want[1], p[2] - want[2]) < 1e-6), `no corner at ${want}`);
+  assert.ok(tapered.volume < 8000 - 100, `${tapered.volume}`);
+  // Mirror-symmetric left to right: its middle stays on x = 0, to within how its twisted sides
+  // are cut into triangles for showing.
+  assert.ok(Math.abs(meshCentroid(tapered)[0]) < 0.01, `${meshCentroid(tapered)}`);
+  // One by alone still moves them all alike.
+  const lifted = await run('moveCorners', { key: box.key, corners: [[10, 10, 20], [-10, 10, 20]], by: [0, 0, 4] });
+  close(lifted.volume, 8000 + 20 * 20 * 4 / 2);
+});
+
 kernelTest('corners of round faces do not move, nor do faces with holes that would bend', async () => {
   const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
   assert.deepEqual(await run('corners', { key: post.key }), []);

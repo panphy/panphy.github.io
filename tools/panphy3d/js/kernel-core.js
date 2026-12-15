@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215i';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215i';
-import { readThreeMf } from './files.js?v=20261215i';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215i';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215j';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215j';
+import { readThreeMf } from './files.js?v=20261215j';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215j';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2967,10 +2967,14 @@ export function createKernel(r, { font } = {}) {
       sewer.delete();
     }
   }
-  // A solid with the corners at picks moved by `by`.
-  function movedCorners(base, picks, by) {
-    const picked = (p) => picks.some((q) => len(sub(p, q)) < CORNER_NEAR);
-    const move = (p) => (picked(p) ? add(p, by) : p);
+  // A solid with corners moved: moves, [{ p, by }], each the corner at p moved by the vector by.
+  function movedCorners(base, moves) {
+    const moveOf = (p) => moves.find((m) => len(sub(p, m.p)) < CORNER_NEAR);
+    const picked = (p) => Boolean(moveOf(p));
+    const move = (p) => {
+      const m = moveOf(p);
+      return m ? add(p, m.by) : p;
+    };
     const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     const grow = (p) => p.forEach((x, k) => {
       box[0][k] = Math.min(box[0][k], x);
@@ -4579,10 +4583,11 @@ export function createKernel(r, { font } = {}) {
       return { result: movableCorners(get(key)) };
     },
 
-    // The solid with the corners at the points `corners` moved by the vector `by`, with the
-    // corners it can move next (corners), so the next tap on one need not wait for them.
-    moveCorners({ key, corners, by }) {
-      const solid = movedCorners(get(key), corners, by);
+    // The solid with the corners at the points `corners` moved by the vector `by`, or each by its
+    // own (bys, in the same order: the mirror images of a symmetric move go the other way), with
+    // the corners it can move next (corners), so the next tap on one need not wait for them.
+    moveCorners({ key, corners, by, bys = null }) {
+      const solid = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
       const out = emit(solid);
       out.result.corners = movableCorners(solid);
       return out;
