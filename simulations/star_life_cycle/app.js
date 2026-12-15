@@ -1253,9 +1253,15 @@ function drawHR(st) {
     g.fillText(e === 0 ? '1' : `10${String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])}`, pad.l - 8, y(10 ** e));
   }
   g.textAlign = 'center'; g.textBaseline = 'top';
+  // On a narrow chart a label that would run into the one before it is left out.
+  let labelEnd = -Infinity;
   [100000, 30000, 10000, 5000, 3000].forEach(T => {
     g.beginPath(); g.moveTo(x(T), pad.t); g.lineTo(x(T), H - pad.b); g.stroke();
-    g.fillText(T.toLocaleString('en-GB'), x(T), H - pad.b + 12);
+    const label = T.toLocaleString('en-GB');
+    const half = g.measureText(label).width / 2;
+    if (x(T) - half < labelEnd + 8) return;
+    g.fillText(label, x(T), H - pad.b + 12);
+    labelEnd = x(T) + half;
   });
   // The color of a hot body at each temperature.
   for (let px = pad.l; px < W - pad.r; px += 2) {
@@ -1293,9 +1299,11 @@ function drawHR(st) {
   g.textAlign = 'right';
   g.fillText('MAIN SEQUENCE', x(mainSequence(0.8).T) - 22, y(mainSequence(0.8).L) + 20);
   g.textAlign = 'left';
-  g.fillText('GIANTS', x(4300), y(30));
-  g.fillText('SUPERGIANTS', x(7000), y(1.2e6));
-  g.fillText('WHITE DWARFS', x(60000), y(0.0006));
+  // Each name stays inside the chart, moved in from its right edge if it would run past it.
+  const region = (label, px, py) => g.fillText(label, Math.min(px, W - pad.r - 4 - g.measureText(label).width), py);
+  region('GIANTS', x(4300), y(30));
+  region('SUPERGIANTS', x(7000), y(1.2e6));
+  region('WHITE DWARFS', x(60000), y(0.0006));
 
   // This star's track: solid where it has been, faint where it is going.
   const track = hrTrack(state.life, 28);

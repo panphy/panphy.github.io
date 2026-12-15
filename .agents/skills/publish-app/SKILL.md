@@ -23,4 +23,5 @@ Network-only apps (`fun/`) skip steps 4, 5 and 7. Public support or reference pa
 
 - `node .github/scripts/check.mjs --base origin/main` checks the wiring: cached files exist, homepage offline requirements are cached, `BUILD_ID` changed, catalog and sitemap links resolve, and sitemap pages have their canonical, description, `standalone-top.css`, status-bar style, font order, link-preview image and `<lastmod>`.
 - `node .github/scripts/a11y-smoke.mjs <page>` for the tablet-size layout and accessibility checks.
+- Look at the page on a phone (375px wide, upright and on its side): unless the user asked for phone support, it need not work there, but nothing may overlap or run off the screen. A short message that it needs a wider screen is enough (see the root `CLAUDE.md`).
 - Load the page from a clean browser context, then offline, and check the update prompt (skill `service-worker`).

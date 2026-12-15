@@ -886,6 +886,49 @@ a:hover {
   }
 }
 
+/* On a phone the readouts are a short grid across the top of the view, clear of the thermometer,
+   rather than a column over the container. */
+@media (max-width: 480px) {
+  .sim-side {
+    right: 64px;
+    width: auto;
+  }
+
+  .sim-info {
+    padding: 0.4rem 0.6rem 0.2rem;
+  }
+
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 0.5rem;
+  }
+
+  .readouts > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .readouts dt {
+    font-size: 0.58rem;
+  }
+
+  .readouts-heading {
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+  }
+
+  .readouts .readout-total {
+    margin: 0 -0.3rem;
+    padding: 0 0.3rem;
+  }
+
+  .explain {
+    margin-top: 0.2rem;
+  }
+}
+
 /* ---------- Notes on the model: open over the page, so they take no room from the view ---------- */
 
 .model-note { position: relative; display: inline-block; margin-left: 12px; text-align: left; }
