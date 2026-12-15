@@ -35,7 +35,13 @@ export const SECTIONS = [
   ['tube', 'Tube', ['size', 'wall']],
   ['square', 'Square', ['size']]
 ];
-const sizesOf = (name) => (SECTIONS.find(([one]) => one === name) || [0, 0, []])[2];
+// Along every edge of a solid (allCard): a frame of round, square or diamond bars.
+export const FRAME_SECTIONS = [
+  ['round', 'Round', ['size']],
+  ['square', 'Square', ['size']],
+  ['diamond', 'Diamond', ['size']]
+];
+const sizesOf = (name) => ([...SECTIONS, ...FRAME_SECTIONS].find(([one]) => one === name) || [0, 0, []])[2];
 const isSize = (value) => typeof value === 'number' && value > 0 && value <= 2000;
 
 // A common section as a drawing, { profile, wall }. Null for a round or a square one, which the
@@ -43,6 +49,8 @@ const isSize = (value) => typeof value === 'number' && value > 0 && value <= 200
 // is left of the shape.
 export function presetSection({ name, size, wall }) {
   if (name === 'tube') return { profile: { kind: 'circle', cx: 0, cy: 0, r: size / 2 }, wall: { t: Math.min(wall, 0.45 * size), out: false } };
+  // A square on its corner, size from corner to corner.
+  if (name === 'diamond') return { profile: { kind: 'poly', pts: [[size / 2, 0], [0, size / 2], [-size / 2, 0], [0, -size / 2]] } };
   return null;
 }
 
@@ -107,6 +115,7 @@ const SECTION_ART = {
   round: '<circle cx="13" cy="13" r="8.5"/>',
   tube: '<path fill-rule="evenodd" d="M13 4.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm0 3.6a4.9 4.9 0 1 1 0 9.8 4.9 4.9 0 0 1 0-9.8z"/>',
   square: '<rect x="5" y="5" width="16" height="16"/>',
+  diamond: '<path d="M13 3.5 22.5 13 13 22.5 3.5 13z"/>',
   custom: '<path class="is-open" d="M6 17c-3-5 1-11 7-11 3 0 4 2 6 2 3 0 4 5 1 9-2 3-6 4-9 3-2-.6-4-1-5-3z"/>'
 };
 const sectionArt = (name) => `<svg viewBox="0 0 26 26" aria-hidden="true" focusable="false">${SECTION_ART[name]}</svg>`;
@@ -114,6 +123,7 @@ const sectionArt = (name) => `<svg viewBox="0 0 26 26" aria-hidden="true" focusa
 export function createSweep(app) {
   const { h, card, numField, segmented, readings } = app;
   const choice = { section: 'round', size: 6, wall: 1.5, open: false }; // as last chosen, for the next sweep
+  const frame = { section: 'round', size: 6 }; // the same for a sweep along every edge
 
   const goButton = (run) => {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Sweep');
@@ -124,9 +134,9 @@ export function createSweep(app) {
 
   // The sections to choose from, as pictures: the common ones, and Custom, which is drawn on a
   // board at the start of the line (pick puts it up). get() says which is chosen.
-  // Without pick, as along edges, there is no Custom.
-  const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${pick ? 4 : 3}`, role: 'group', 'aria-label': 'Section' },
-    ...[...SECTIONS, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
+  // Without pick there is no Custom. list: the common ones to show.
+  const picker = (get, set, pick, list = SECTIONS) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${list.length + (pick ? 1 : 0)}`, role: 'group', 'aria-label': 'Section' },
+    ...[...list, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
       const title = name === 'custom' ? 'Custom: draw the shape of the section on a board' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
@@ -152,24 +162,34 @@ export function createSweep(app) {
 
   // For edges of an object, selected: one of the common sections along them, or one drawn on the
   // board, which stands where the edges begin.
-  const edgeFields = (target) => [
-    picker(() => choice.section, (name) => {
-      choice.section = name;
-      app.redraw();
-    }, () => app.drawSection(target)),
-    ...sizeFields(choice.section, () => choice, (name, value) => {
-      choice[name] = value;
-      app.syncFields();
-    })];
   function edgeCard(bodyId, edges) {
-    return card('Sweep', ...edgeFields({ edgesOf: bodyId, edges }), goButton(() => app.sweepEdges(bodyId, edges, choice)));
+    return card('Sweep',
+      picker(() => choice.section, (name) => {
+        choice.section = name;
+        app.redraw();
+      }, () => app.drawSection({ edgesOf: bodyId, edges })),
+      ...sizeFields(choice.section, () => choice, (name, value) => {
+        choice[name] = value;
+        app.syncFields();
+      }),
+      goButton(() => app.sweepEdges(bodyId, edges, choice)));
   }
 
-  // For a solid: a section along every edge it has, as a frame (sweepAll in kernel-core.js).
+  // For a solid: a round, square or diamond section along every edge it has, as a frame (sweepAll
+  // in kernel-core.js).
   function allCard(bodyId) {
     const go = h('button', { type: 'button', class: 'btn-secondary', title: 'A new object: the section along every edge of this one' }, 'Sweep all edges');
-    go.addEventListener('click', () => app.sweepAll(bodyId, choice));
-    return card('Sweep edges', ...edgeFields({ allOf: bodyId }), h('div', {}, go));
+    go.addEventListener('click', () => app.sweepAll(bodyId, frame));
+    return card('Sweep edges',
+      picker(() => frame.section, (name) => {
+        frame.section = name;
+        app.syncFields();
+      }, null, FRAME_SECTIONS),
+      ...sizeFields(frame.section, () => frame, (name, value) => {
+        frame[name] = value;
+        app.syncFields();
+      }),
+      h('div', {}, go));
   }
 
   // For a line and a drawing, both selected: the drawing, as the section, along the line.

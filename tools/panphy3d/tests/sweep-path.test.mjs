@@ -3,7 +3,7 @@
 //   node --test tools/panphy3d/tests/sweep-path.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SECTIONS, canOpen, chosenOf, cleanSweep, presetSection, sectionOf, sweepOf } from '../js/sweep-path.js';
+import { FRAME_SECTIONS, SECTIONS, canOpen, chosenOf, cleanSweep, presetSection, sectionOf, sweepOf } from '../js/sweep-path.js';
 import * as G from '../js/geom.js';
 
 const poly = { kind: 'poly', pts: [[0, 0], [40, 0], [40, 30]] };
@@ -34,10 +34,13 @@ test('a common section is kept by name and size, or as the drawing it comes to w
   assert.deepEqual(sectionOf({ section: 'square', ...sizes }), { section: 'square', size: 8, preset: undefined });
   // A tube is a circle with a wall inside it; only the sizes it has are kept with it.
   assert.deepEqual(sectionOf({ section: 'tube', ...sizes }), { section: { profile: { kind: 'circle', cx: 0, cy: 0, r: 4 }, wall: { t: 1.5, out: false } }, size: undefined, preset: { name: 'tube', size: 8, wall: 1.5 } });
+  // Along every edge of a solid: round, square or a diamond, a square on its corner, 8 from corner to corner.
+  assert.deepEqual(FRAME_SECTIONS.map(([name]) => name), ['round', 'square', 'diamond']);
+  assert.deepEqual(sectionOf({ section: 'diamond', ...sizes }), { section: { profile: { kind: 'poly', pts: [[4, 0], [0, 4], [-4, 0], [0, -4]] } }, size: undefined, preset: { name: 'diamond', size: 8 } });
   // A name that is none of them comes to a round one.
   assert.deepEqual(sectionOf({ section: 'flat', ...sizes }), { section: 'round', size: 8, preset: undefined });
   // Every one of them is a drawing with an outline, or one the kernel knows by name.
-  for (const [name, , has] of SECTIONS) {
+  for (const [name, , has] of [...SECTIONS, ...FRAME_SECTIONS]) {
     const drawn = presetSection({ name, ...sizes });
     assert.equal(Boolean(drawn), !['round', 'square'].includes(name), name);
     assert.equal(has[0], 'size');

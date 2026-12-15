@@ -1735,6 +1735,14 @@ kernelTest("a section along every edge of an object is a frame, and the board fo
   assert.equal(frame.edges, 12);
   close(frame.volume, 24 ** 3 - 3 * 24 * 16 ** 2 + 2 * 16 ** 3);
   assert.deepEqual(frame.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-12, -12, -2, 12, 12, 22]);
+  // With a diamond (a square on its corner, the app's drawing), the bars' corners point along the
+  // cube's sides, and run on past each corner by half the diamond, which fills it.
+  const half = 2;
+  const diamond = await all(cube.key, { profile: { kind: 'poly', pts: [[half, 0], [0, half], [-half, 0], [0, -half]] } });
+  assert.equal(diamond.swept, 12);
+  assert.deepEqual(diamond.bbox.map((v) => Math.round(v * 1e3) / 1e3), [-12, -12, -2, 12, 12, 22]);
+  // What the run-on adds at each corner is what the bars meeting there share: 12 bars of 20 by 8.
+  close(diamond.volume, 12 * 20 * 2 * half ** 2);
   // A cylinder: its two rims, each one ring; its seam is no edge to sweep along.
   const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
   const rings = await all(post.key, 'round', 4);
@@ -1751,10 +1759,6 @@ kernelTest("a section along every edge of an object is a frame, and the board fo
   close(o[2], 20);
   close((x[0] * o[0] + x[1] * o[1]) / 15, 1);
   assert.ok(Math.abs(x[2]) < 1e-6 && Math.abs(n[2]) < 1e-6, `${x} ${n}`);
-  // With no edges given, the board is for every edge's sweep, and stands on one of them.
-  const start = await run('edgeStart', { key: cube.key, edges: null });
-  const sides = [[-10, 10], [-10, 10], [0, 20]];
-  assert.ok(start.o.filter((v, i) => sides[i].some((side) => Math.abs(v - side) < 1e-6)).length >= 2, `${start.o}`);
 });
 
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
