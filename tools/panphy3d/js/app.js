@@ -33,12 +33,13 @@
    (set…), since an import cannot be assigned. */
 
 // On a phone the app does not fit: it says so and sends the visitor back to the homepage. The app
-// never starts there: its parts are not run, and the 3D engine (about 6 MB) is not fetched.
+// never starts there: its parts are not run, and the 3D engine (about 6 MB) is not fetched. The
+// app bar's buttons, which would do nothing, are hidden by the same query (css/app.css).
 const PHONE = window.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)');
 if (PHONE.matches) {
   const dialog = document.getElementById('phone-dialog');
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261215b').then(({ start }) => start());
+  import('./app-wiring.js?v=20261215c').then(({ start }) => start());
 }

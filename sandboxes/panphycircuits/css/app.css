@@ -738,3 +738,11 @@ html:has(#dlg-phone[open]), html:has(#dlg-phone[open]) body { overflow: hidden; 
   .graph-actions { grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; justify-content: flex-end; }
   #graph-close { grid-column: 3; grid-row: 1; width: 32px; min-width: 32px; height: 32px; }
 }
+
+/* On a phone the app does not start (js/app.js, whose query this is): the bar has the name alone,
+   over the dialog that says so, with nothing of the workspace behind it. */
+@media (max-width: 599px), (max-height: 500px) and (pointer: coarse) {
+  .appbar-actions { display: none; }
+  .wordmark { display: block; }
+  .main { visibility: hidden; }
+}

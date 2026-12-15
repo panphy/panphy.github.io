@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261215b';
-import * as G from './geom.js?v=20261215b';
-import * as U from './units.js?v=20261215b';
-import { createNumpad } from './numpad.js?v=20261215b';
+import './app-knobs.js?v=20261215c';
+import * as G from './geom.js?v=20261215c';
+import * as U from './units.js?v=20261215c';
+import { createNumpad } from './numpad.js?v=20261215c';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261215b';
-import { run, setFailText } from './app-kernel.js?v=20261215b';
-import { setDoc } from './app-document.js?v=20261215b';
-import { activeSketch } from './app-knobs.js?v=20261215b';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215b';
-import { endLive, setLive } from './app-live.js?v=20261215b';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261215b';
-import { hollowCheck } from './app-hollow.js?v=20261215b';
-import { cutGuide, fontReady } from './app-panels.js?v=20261215b';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261215b';
+} from './app-state.js?v=20261215c';
+import { run, setFailText } from './app-kernel.js?v=20261215c';
+import { setDoc } from './app-document.js?v=20261215c';
+import { activeSketch } from './app-knobs.js?v=20261215c';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215c';
+import { endLive, setLive } from './app-live.js?v=20261215c';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261215c';
+import { hollowCheck } from './app-hollow.js?v=20261215c';
+import { cutGuide, fontReady } from './app-panels.js?v=20261215c';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261215c';
 
 // ---------- Values on the canvas ----------
 

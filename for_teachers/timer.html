@@ -480,12 +480,20 @@
                 font-size: 3vw;
             }
 
-            input {
-                width: 90px;
+            /* Hours, minutes and seconds in a row, the extra time under them, so the choice is not cut off. */
+            .inputs {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 0.6rem;
+            }
+
+            input,
+            select {
+                width: 100%;
             }
 
             select {
-                width: 110px;
+                grid-column: 1 / -1;
             }
 
             .control-area {

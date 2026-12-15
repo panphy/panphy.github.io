@@ -464,12 +464,21 @@
         font-size: 0.95rem;
       }
 
-      /* Unbounded is wide: keep the title from pushing the buttons off a phone screen. */
-      @media (max-width: 480px) {
+      /* Unbounded is wide: on a phone the title takes a row of its own, under the logo and buttons. */
+      @media (max-width: 600px) {
+        .banner {
+          flex-wrap: wrap;
+          row-gap: 4px;
+        }
+
+        .banner-buttons {
+          margin-left: auto;
+        }
+
         .banner-title {
-          min-width: 0;
-          font-size: 0.78rem;
-          line-height: 1.25;
+          order: 1;
+          flex-basis: 100%;
+          padding-bottom: 4px;
         }
       }
 
