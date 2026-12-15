@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261215j';
-import * as O from './objects.js?v=20261215j';
-import * as G from './geom.js?v=20261215j';
+import './app-kernel.js?v=20261215k';
+import * as O from './objects.js?v=20261215k';
+import * as G from './geom.js?v=20261215k';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261215j';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261215j';
-import { renderDims } from './app-values.js?v=20261215j';
-import { endLive } from './app-live.js?v=20261215j';
-import { checkMate } from './app-commands.js?v=20261215j';
-import { checkFlatFaces } from './app-hollow.js?v=20261215j';
-import { unsupported } from './app-import.js?v=20261215j';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261215j';
-import { faceUpright, showUprightBoard } from './app-draw.js?v=20261215j';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261215j';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261215j';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261215j';
-import { updateChrome } from './app-chrome.js?v=20261215j';
-import { scheduleSave } from './app-files.js?v=20261215j';
+} from './app-state.js?v=20261215k';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261215k';
+import { renderDims } from './app-values.js?v=20261215k';
+import { endLive } from './app-live.js?v=20261215k';
+import { checkMate } from './app-commands.js?v=20261215k';
+import { checkFlatFaces } from './app-hollow.js?v=20261215k';
+import { unsupported } from './app-import.js?v=20261215k';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261215k';
+import { faceUpright, showUprightBoard } from './app-draw.js?v=20261215k';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261215k';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261215k';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261215k';
+import { updateChrome } from './app-chrome.js?v=20261215k';
+import { scheduleSave } from './app-files.js?v=20261215k';
 
 // ---------- Document and history ----------
 
@@ -204,7 +204,7 @@ export function showSelection() {
   else if (s.type === 'bodies') view.setSelection({ bodies: s.ids });
   else if (s.type === 'face') view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face } });
   else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
-  else if (s.type === 'corners') view.setSelection({ bodies: [s.bodyId], plain: true, points: shownCorners(true) });
+  else if (s.type === 'corners') view.setSelection({ bodies: [s.bodyId], plain: true, points: shownCorners() });
   else view.setSelection(null);
   // The corners of the object in focus are listed, and marked, ahead of a tap on one.
   showCornerHints();

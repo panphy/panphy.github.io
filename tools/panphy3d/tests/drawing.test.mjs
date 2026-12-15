@@ -665,6 +665,32 @@ test('a wrapped drawing pulled stands straight out from its surface, for a previ
   }
 });
 
+test('corners moved together lie in one plane, through them, or nearest level through one or two', async () => {
+  const { cornerPlane } = await import('../js/geom.js');
+  const near = (a, b, why) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${why}: ${a} is not ${b}`));
+  // One corner, or two at one height: level, measured along x and y.
+  for (const pts of [[[1, 2, 3]], [[0, 0, 5], [10, 4, 5]]]) {
+    const plane = cornerPlane(pts);
+    near(plane.n, [0, 0, 1], 'level');
+    near(plane.u, [1, 0, 0], 'along x');
+    near(plane.v, [0, 1, 0], 'along y');
+  }
+  // Two at different heights: tilted only as far as they need, still level across them.
+  const tilted = cornerPlane([[0, 0, 0], [10, 0, 5]]);
+  assert.ok(Math.abs(tilted.n[1]) < 1e-9 && tilted.n[2] > 0, `${tilted.n}`);
+  near(tilted.u, [0, 1, 0], 'level across the two');
+  // Two straight above each other: upright, square to y.
+  near(cornerPlane([[0, 0, 0], [0, 0, 5]]).n, [0, 1, 0], 'upright');
+  // Three or more fix the plane, at any tilt, on one face or not: the top of a box, or a slice through it.
+  near(cornerPlane([[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20]]).n, [0, 0, 1], 'the top');
+  const slice = cornerPlane([[20, 0, 0], [0, 20, 0], [0, 0, 20]]);
+  near(slice.n, [1, 1, 1].map((v) => v / Math.sqrt(3)), 'a slice');
+  near(slice.o, [20 / 3, 20 / 3, 20 / 3], 'their middle');
+  // Corners in a line are as two; one off the plane of the others has none.
+  near(cornerPlane([[0, 0, 0], [5, 0, 0], [10, 0, 0]]).n, [0, 0, 1], 'in a line');
+  assert.equal(cornerPlane([[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 0]]), null);
+});
+
 test('triangles split until no side is long, covering the same area', async () => {
   const { splitTriangles } = await import('../js/geom.js');
   const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);

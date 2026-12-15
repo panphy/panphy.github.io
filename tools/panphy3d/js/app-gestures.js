@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261215j';
+import './app-draw.js?v=20261215k';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261215j';
-import * as G from './geom.js?v=20261215j';
-import * as U from './units.js?v=20261215j';
+import { axisParam } from './handles.js?v=20261215k';
+import * as G from './geom.js?v=20261215k';
+import * as U from './units.js?v=20261215k';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261215j';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215j';
+} from './app-state.js?v=20261215k';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215k';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownCorners, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261215j';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215j';
-import { cornerGesture } from './app-sizes.js?v=20261215j';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215j';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215j';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261215j';
+} from './app-knobs.js?v=20261215k';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215k';
+import { cornerGesture } from './app-sizes.js?v=20261215k';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215k';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215k';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261215k';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261215j';
+} from './app-draw.js?v=20261215k';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261215j';
+} from './app-ruler.js?v=20261215k';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261215j';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215j';
+} from './app-panels.js?v=20261215k';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215k';
 
 // ---------- Pointer gestures ----------
 
@@ -608,15 +608,17 @@ function opGesture(handle, start) {
   };
 }
 
-// Dragging an arrow of the selected corners moves them all along it, in Snap steps; dragging the
-// ball where the arrows meet slides them over the bed, as an object's ball does, in Snap steps
-// each way. With Symmetric on, their mirror images go the other way (cornerGroup in
-// app-tools.js). The faces that meet there are made again at each step (moveCorners in
-// kernel-core.js); a step that would fold the solid through itself is refused, and the corners
-// stay at the last one that worked. Each drag is one undo step, and the corners stay selected
-// where they end.
-function cornerDrag(live, id, { offset, label }) {
+// The selected corners slide across the plane they lie in (G.cornerPlane), by the ball at their
+// middle or by dragging one of them, in Snap steps along the plane's own two directions; its
+// arrow pushes or pulls them off it, in Snap steps. The faces that meet there are made again at
+// each step (moveCorners in kernel-core.js); a step that would fold the solid through itself is
+// refused, and the corners stay at the last one that worked. Each drag is one undo step, and
+// the corners stay selected where they end.
+// offset(pos): the move so far, or null; text(by): what the label says of it; where(pos): where.
+function cornerDrag(live, id, { offset, text, where }) {
   let at = 0;
+  let pos = null;
+  live.labelOf = (value) => text(live.offsets[value] || [0, 0, 0]);
   if (id) handles.setActive(id);
   else cursor('dragging');
   const stop = () => {
@@ -631,14 +633,15 @@ function cornerDrag(live, id, { offset, label }) {
   });
   return {
     type: id ? 'handle' : 'drag',
-    move(pos) {
+    move(now) {
       if (state.live !== live) return;
-      const by = offset(pos);
+      pos = now;
+      const by = offset(now);
       if (!by) return;
       const next = cornerOffset(live, by);
       if (next === at) return;
       at = next;
-      label(by, pos);
+      setLabel(text(by), where(() => pos));
       liveSet(live, next, true);
     },
     end() {
@@ -669,25 +672,41 @@ function cornerMoveGesture(handle, start) {
       const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, handle.dir);
       return now == null ? null : G.vec.mul(way, G.snapTo(now - from, state.snap));
     },
-    label: (by) => setLabel(U.length(G.vec.dot(by, way)), tip)
+    text: (by) => U.length(G.vec.dot(by, way)),
+    where: () => tip
   });
 }
+// Seen this near edge-on (the sine of the angle), the corners' plane is a line on the screen:
+// they then slide along the screen's right, as an object does over the bed seen from the side.
+const PLANE_EDGE_ON = Math.sin(SIDE_ON);
 function cornerSlideGesture(start) {
-  const live = beginLive();
+  const plane = G.cornerPlane(shownCorners());
+  const live = plane && beginLive();
   if (!live) return idleGesture();
-  const pts = shownCorners();
-  const from = V(pts.reduce((sum, p) => G.vec.add(sum, p), [0, 0, 0])).multiplyScalar(1 / pts.length);
-  // Seen from the side, the bed is a line: the ball then slides along the screen's right.
-  const sideOn = Math.abs(view.cam.pitch) < SIDE_ON;
-  const right = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
-  const place = (pos) => (sideOn ? from.clone().addScaledVector(right, (pos.x - start.x) * view.wpp(from)) : view.planePoint(pos.x, pos.y, from, AXES.z));
+  const from = V(plane.o);
+  const n = V(plane.n);
+  const toEye = new THREE.Vector3().subVectors(view.camera.position, from).normalize();
+  const edgeOn = Math.abs(toEye.dot(n)) < PLANE_EDGE_ON;
+  // The screen's right as it lies in the plane, or its up where the plane faces right.
+  let right = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0).projectOnPlane(n);
+  if (right.lengthSq() < 1e-6) right = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 1).projectOnPlane(n);
+  right.normalize();
+  const place = (pos) => (edgeOn ? from.clone().addScaledVector(right, (pos.x - start.x) * view.wpp(from)) : view.planePoint(pos.x, pos.y, from, n));
+  const startAt = place(start);
+  if (!startAt) {
+    endLive();
+    return idleGesture();
+  }
   return cornerDrag(live, null, {
     offset(pos) {
       const to = place(pos);
       if (!to || to.distanceTo(view.camera.position) > view.cam.dist * 25) return null;
-      return [G.snapTo(to.x - from.x, state.snap), G.snapTo(to.y - from.y, state.snap), 0];
+      const d = to.sub(startAt).toArray();
+      const [a, b] = [G.snapTo(G.vec.dot(d, plane.u), state.snap), G.snapTo(G.vec.dot(d, plane.v), state.snap)];
+      return G.vec.add(G.vec.mul(plane.u, a), G.vec.mul(plane.v, b)).map((value) => value + 0);
     },
-    label: (by, pos) => setLabel(`${U.len(by[0])}, ${U.length(by[1])}`, () => ({ x: pos.x, y: pos.y - 40 }))
+    text: (by) => `${U.len(G.vec.dot(by, plane.u))}, ${U.length(G.vec.dot(by, plane.v))}`,
+    where: (pos) => () => ({ x: pos().x, y: pos().y - 40 })
   });
 }
 
@@ -739,8 +758,8 @@ function promote(pending) {
   if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
   if (handle && handle.id.startsWith('corner-')) return cornerMoveGesture(handle, pending.start);
-  // The ball where the corners' arrows meet slides them over the bed.
-  if (!handle && pending.pivot && state.sel.type === 'corners' && !pending.shift) return cornerSlideGesture(pending.start);
+  // The ball at the corners' middle, or one of them, slides them across their plane.
+  if (!handle && state.sel.type === 'corners' && !pending.shift && (pending.pivot || selectedCornerAt(pending.start.x, pending.start.y, pending.touch))) return cornerSlideGesture(pending.start);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle, Boolean(pending.even));
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
@@ -1014,8 +1033,9 @@ function showHover() {
       else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
       else if (target.type === 'corner') { key = `c${body(target.id).key}:${target.p.join(',')}`; mark = { points: [target.p] }; }
       if (!['none', 'locked', 'mesh'].includes(target.type)) shape = 'pointer';
-      // The selected drawing can be dragged across its plane.
+      // The selected drawing can be dragged across its plane, and selected corners across theirs.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
+      if (target.type === 'corner' && selectedCornerAt(x, y, false)) shape = 'grab';
       // A line to cut along is drawn on the selected face.
       const face = cutFace();
       if (face && target.type === 'face' && target.id === face.bodyId && target.hit.face === face.face) shape = 'draw';

@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261215j';
+import './app-import.js?v=20261215k';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215j';
-import * as O from './objects.js?v=20261215j';
+import * as G from './geom.js?v=20261215k';
+import * as O from './objects.js?v=20261215k';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261215j';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215j';
-import { updateHandles } from './app-knobs.js?v=20261215j';
-import { partAt } from './app-values.js?v=20261215j';
-import { endLive } from './app-live.js?v=20261215j';
-import { landingSpot, mateTap } from './app-commands.js?v=20261215j';
-import { MESH_TEXT } from './app-import.js?v=20261215j';
-import { polyTap, showUpright } from './app-draw.js?v=20261215j';
-import { setHoverKey } from './app-gestures.js?v=20261215j';
+} from './app-state.js?v=20261215k';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215k';
+import { updateHandles } from './app-knobs.js?v=20261215k';
+import { partAt } from './app-values.js?v=20261215k';
+import { endLive } from './app-live.js?v=20261215k';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215k';
+import { MESH_TEXT } from './app-import.js?v=20261215k';
+import { polyTap, showUpright } from './app-draw.js?v=20261215k';
+import { setHoverKey } from './app-gestures.js?v=20261215k';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261215j';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261215j';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215j';
-import { updateChrome } from './app-chrome.js?v=20261215j';
-import { closeMenus } from './app-wiring.js?v=20261215j';
+} from './app-ruler.js?v=20261215k';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215k';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215k';
+import { updateChrome } from './app-chrome.js?v=20261215k';
+import { closeMenus } from './app-wiring.js?v=20261215k';
 
 // ---------- Tools ----------
 
@@ -287,38 +287,16 @@ export function cornerSel(b, pts) {
   return pts.length ? { type: 'corners', bodyId: b.id, key: b.key, pts } : { type: 'bodies', ids: [b.id] };
 }
 
-// Symmetric, on the Corner card: the selected corners keep the object mirror-symmetric left to
-// right and front to back. Each one's mirror images across the object's middle (in X, in Y and in
-// both), where they are corners that can move, go with it the other way across that middle; one
-// on a middle plane does not move across it. Off, as it starts, the corners move together.
-export let cornersSymmetric = false;
-export const setCornersSymmetric = (value) => (cornersSymmetric = value); // set from the Inspector
-// The corners a move of selection s takes, [{ p, flip }]: by is moved as by times flip, for each
-// of x, y and z. The selected corners come first, in their order.
-const MIRROR_NEAR = 1e-4; // mm, how near a mirror image must be to a corner to be its twin
-export function cornerGroup(s) {
-  const plain = s.pts.map((p) => ({ p, flip: [1, 1, 1] }));
-  const b = body(s.bodyId);
-  const list = cornersOf(b);
-  if (!cornersSymmetric || !b || !list) return plain;
-  const box = meshOf(b).bbox;
-  const middle = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
-  const onMiddle = (p, i) => Math.abs(p[i] - middle[i]) < MIRROR_NEAR;
-  const group = s.pts.map((p) => ({ p, flip: [onMiddle(p, 0) ? 0 : 1, onMiddle(p, 1) ? 0 : 1, 1] }));
-  const taken = (q) => group.some((g) => Math.hypot(g.p[0] - q[0], g.p[1] - q[1], g.p[2] - q[2]) < MIRROR_NEAR);
-  for (const { p, flip } of group.slice()) {
-    for (const [fx, fy] of [[-1, 1], [1, -1], [-1, -1]]) {
-      // Across a middle the corner lies on, its image is itself.
-      if ((fx < 0 && !flip[0]) || (fy < 0 && !flip[1])) continue;
-      const q = [fx < 0 ? 2 * middle[0] - p[0] : p[0], fy < 0 ? 2 * middle[1] - p[1] : p[1], p[2]];
-      const twin = list.find((c) => Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]) < MIRROR_NEAR);
-      if (twin && !taken(twin)) group.push({ p: twin, flip: [fx * flip[0], fy * flip[1], 1] });
-    }
-  }
-  return group;
+// Corners selected together lie in one plane (G.cornerPlane), across which they slide; one off it
+// is not added. Whether pts can be moved together.
+export const onOnePlane = (pts) => G.cornerPlane(pts) !== null;
+// The selected corner under (x, y), or null.
+export function selectedCornerAt(x, y, touch) {
+  const s = state.sel;
+  if (s.type !== 'corners') return null;
+  const p = cornerAt(x, y, s.bodyId, touch);
+  return p && s.pts.find((q) => samePoint(p, q)) ? p : null;
 }
-// The corners of group moved by the vector by: { corners, bys }, for moveCorners in the kernel.
-export const groupMoves = (group, by) => ({ corners: group.map((g) => g.p), bys: group.map((g) => g.flip.map((f, i) => f * by[i])) });
 
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
 export function targetAt(x, y, touch, additive) {
@@ -448,7 +426,10 @@ export function tap(pos, touch, shift, finger = false) {
   if (target.type === 'corner') {
     const b = body(target.id);
     const had = s.type === 'corners' && s.bodyId === b.id && s.key === b.key ? s.pts : [];
-    state.sel = cornerSel(b, had.some((p) => samePoint(p, target.p)) ? had.filter((p) => !samePoint(p, target.p)) : [...had, target.p]);
+    const removing = had.some((p) => samePoint(p, target.p));
+    // Corners moved together slide across one plane: one off the plane of those selected stays out.
+    if (!removing && !onOnePlane([...had, target.p])) return void toast(MESSAGES.CORNER_PLANE);
+    state.sel = cornerSel(b, removing ? had.filter((p) => !samePoint(p, target.p)) : [...had, target.p]);
   } else if (target.type === 'edge') {
     const b = body(target.id);
     const had = s.type === 'edges' && s.bodyId === b.id ? s.edges : [];
