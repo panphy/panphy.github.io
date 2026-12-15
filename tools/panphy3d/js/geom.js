@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215j';
+import * as U from './units.js?v=20261215k';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2627,4 +2627,36 @@ export function pulledPoints({ base, out, at }, d) {
     for (let j = 0; j < 3; j++) xyz[i * 3 + j] = base[i * 3 + j] + out[i * 3 + j] * k;
   }
   return xyz;
+}
+
+// The plane corners moved together slide across: through them, where three or more not on one
+// line fix it (null where any of them lies off it by more than near); else the plane through
+// them nearest to level: level through one, and through two at different heights tilted only as
+// far as they need (upright through two straight above each other, square to y). { o, n, u, v }:
+// o their middle, n pointing up (or else toward +y, then +x), and u, v the plane's own
+// directions, u level where it can be, to measure a slide along.
+export function cornerPlane(pts, near = 1e-4) {
+  if (!pts.length) return null;
+  const o = mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length);
+  const [p0] = pts;
+  const p1 = pts.reduce((best, p) => (len(sub(p, p0)) > len(sub(best, p0)) ? p : best), p0);
+  const span = len(sub(p1, p0));
+  let n;
+  if (span < near) n = [0, 0, 1];
+  else {
+    const d = mul(sub(p1, p0), 1 / span);
+    const offLine = (p) => len(cross(sub(p, p0), d));
+    const p2 = pts.reduce((best, p) => (offLine(p) > offLine(best) ? p : best), p0);
+    if (offLine(p2) >= near) {
+      n = unit(cross(d, sub(p2, p0)));
+      if (pts.some((p) => Math.abs(dot(sub(p, p0), n)) > near)) return null;
+    } else if (Math.abs(d[2]) > 1 - 1e-9) n = [0, 1, 0];
+    else n = unit(cross(d, unit(cross(d, [0, 0, 1]))));
+  }
+  const up = n[2] > 1e-9 || (Math.abs(n[2]) <= 1e-9 && (n[1] > 1e-9 || (Math.abs(n[1]) <= 1e-9 && n[0] > 0)));
+  if (!up) n = mul(n, -1);
+  const u = Math.hypot(n[0], n[1]) < 1e-9 ? [1, 0, 0] : unit(cross(n, [0, 0, 1]));
+  let v = cross(n, u);
+  if (v[2] < -1e-9 || (Math.abs(v[2]) <= 1e-9 && v[1] < 0)) v = mul(v, -1);
+  return { o, n, u, v };
 }
