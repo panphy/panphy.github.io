@@ -246,6 +246,8 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   // worked out is left out.
   const sketches = [];
   for (const { host, ...k } of model.sketches) {
+    // Text round a round face goes only with its object.
+    if (k.wrap && !bodies[host]) continue;
     for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
     try {
       sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));

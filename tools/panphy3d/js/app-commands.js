@@ -1527,5 +1527,5 @@ function touchSketches(ids, axis) {
 }
 
 // Align's line-up buttons, for the selected objects or drawings.
-export const alignSelection = (axis, at) => (selectedSketches().length ? alignSketches(selectedSketches(), axis, at) : alignBodies(selectedIds(), axis, at));
-export const touchSelection = (axis) => (selectedSketches().length ? touchSketches(selectedSketches(), axis) : touchBodies(selectedIds(), axis));
+export const alignSelection = (axis, at) => (wrappedIn(selectedSketches()) ? void toast(WRAP_STAYS) : selectedSketches().length ? alignSketches(selectedSketches(), axis, at) : alignBodies(selectedIds(), axis, at));
+export const touchSelection = (axis) => (wrappedIn(selectedSketches()) ? void toast(WRAP_STAYS) : selectedSketches().length ? touchSketches(selectedSketches(), axis) : touchBodies(selectedIds(), axis));

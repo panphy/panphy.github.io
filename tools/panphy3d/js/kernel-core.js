@@ -4558,7 +4558,11 @@ export function createKernel(r, { font } = {}) {
         const o = add(add(at, mul(d, (v0 + v1) / 2)), mul(radial, radius));
         const inner = dot(tuple(target.normalAt(o)), radial) < 0;
         const n = inner ? mul(radial, -1) : radial;
-        return { result: { plane: { o, x: unit(cross(d, n)), n }, wrap: { r: radius, inner }, span: (u1 - u0) * radius, height: v1 - v0 } };
+        // The words stand upright whichever way the cylinder was made: up its axis where that
+        // rises, and on a level one along +x, else +y.
+        const rising = Math.abs(d[2]) > 1e-9 ? d[2] : Math.abs(d[0]) > 1e-9 ? d[0] : d[1];
+        const up = rising < 0 ? mul(d, -1) : d;
+        return { result: { plane: { o, x: unit(cross(up, n)), n }, wrap: { r: radius, inner }, span: (u1 - u0) * radius, height: v1 - v0 } };
       } finally {
         for (const value of made) value.delete();
       }

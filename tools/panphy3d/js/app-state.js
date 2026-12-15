@@ -347,7 +347,7 @@ export function loftPair() {
   const s = state.sel;
   if (s.type !== 'sketches' || s.ids.length !== 2) return null;
   const [a, b] = s.ids.map(sketchOf);
-  return a && b && !a.axis && !b.axis && !isLine(a) && !isLine(b) && !onBoard(a) ? { a, b } : null;
+  return a && b && !a.axis && !b.axis && !a.wrap && !b.wrap && !isLine(a) && !isLine(b) && !onBoard(a) ? { a, b } : null;
 }
 
 // The one selected drawing and a drawing it overlaps on the same flat surface, { a, b }: a loft
@@ -356,7 +356,7 @@ export function loftPair() {
 // from the face the drawing is on (faceLoft). Null where none overlaps it.
 export function stackedPair() {
   const b = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
-  const loftable = (k) => k && !k.axis && !isLine(k) && !onBoard(k);
+  const loftable = (k) => k && !k.axis && !k.wrap && !isLine(k) && !onBoard(k);
   if (!loftable(b)) return null;
   const sameHost = (k) => (b.host == null ? k.host == null : k.host === b.host);
   const a = G.drawingUnder(b, state.doc.sketches.filter((k) => k.id !== b.id && loftable(k) && sameHost(k)));
@@ -367,7 +367,7 @@ export function stackedPair() {
 // drawing of an area, on an object's face, not beside a Revolve axis.
 export function faceLoft() {
   const k = state.sel.type === 'sketch' ? sketchOf(state.sel.id) : null;
-  return k && k.host != null && body(k.host) && !k.axis && !isLine(k) && !onBoard(k) ? k : null;
+  return k && k.host != null && body(k.host) && !k.axis && !k.wrap && !isLine(k) && !onBoard(k) ? k : null;
 }
 
 // While a sweep's own section is drawn, the drawings on its board are those that were not there
@@ -402,7 +402,7 @@ export function sweepPair() {
   const [a, b] = s.ids.map(sketchOf);
   if (!a || !b || isLine(a) === isLine(b)) return null;
   const [path, section] = isLine(a) ? [a, b] : [b, a];
-  return section.axis ? null : { path, section };
+  return section.axis || section.wrap ? null : { path, section };
 }
 
 // The selected drawing, where it is one beside a Revolve axis (`axis`): the axis runs up its

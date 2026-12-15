@@ -1877,3 +1877,37 @@ kernelTest('text wraps round the wall of a hole, reading the right way from insi
   const onPost = await run('faceCylinder', { key: post.key, face: roundFace(post), p: [0, -15, 5] });
   await assert.rejects(run('extrude', { profile: text(0), plane: onPost.plane, wrap: onPost.wrap, dist: 2, host: fat.key }), /WRAP_MOVED/);
 });
+
+kernelTest('wrapped text stands upright on a post turned over, keeps the holes in its letters, and crosses a seam', async () => {
+  const text = (words, cy = 0) => ({ kind: 'text', text: words, size: 8, font: '', cx: 0, cy, angle: 0 });
+  // Turned over, the post's axis points down; the words still read upright.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 }, steps: [{ r: { angle: 180, center: [0, 0, 15], axis: [1, 0, 0] } }] });
+  const { plane, wrap } = await run('faceCylinder', { key: post.key, face: roundFace(post), p: [0, -15, 5] });
+  assert.ok(G.cross(plane.n, plane.x)[2] > 0.999, `${plane.x} ${plane.n}`);
+  const high = addedMiddle(post, await run('extrude', { profile: text('HI', 6), plane, wrap, dist: 2, host: post.key }));
+  assert.ok(high[2] > plane.o[2] + 3, `${high}`);
+  // An O keeps its hole: it adds its ring of letter, not a disc.
+  const upright = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 }, steps: [] });
+  const side = await run('faceCylinder', { key: upright.key, face: roundFace(upright), p: [0, -15, 5] });
+  const { parts } = await run('outline', { profile: text('O') });
+  const area = (loop) => Math.abs(loop.reduce((sum, p, i) => sum + p[0] * loop[(i + 1) % loop.length][1] - loop[(i + 1) % loop.length][0] * p[1], 0)) / 2;
+  const ring = parts.reduce((sum, part) => sum + area(part.outer) - part.holes.reduce((all, hole) => all + area(hole), 0), 0);
+  assert.ok(parts[0].holes.length === 1, 'an O has a hole');
+  const o = await run('extrude', { profile: text('O'), plane: side.plane, wrap: side.wrap, dist: 2, host: upright.key });
+  // A little more than the ring times the height, as the letter widens going out from the axis. The
+  // solid's own volume: one with spline faces is measured by its triangles, which fall short of a
+  // round post by more than a letter.
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const added = (await exact(o.key)) - (await exact(upright.key));
+  assert.ok(added > ring * 2 && added < ring * 2 * 1.2, `${added} for a ring of ${ring}`);
+  // Words over the post's own seam (where its surface begins, at +x), raised and engraved, and on a hole's wall.
+  const seam = await run('faceCylinder', { key: upright.key, face: roundFace(upright), p: [15, 0, 5] });
+  assert.ok((await run('extrude', { profile: text('SEAM'), plane: seam.plane, wrap: seam.wrap, dist: 2, host: upright.key })).volume > upright.volume + 50);
+  assert.ok((await run('extrude', { profile: text('SEAM'), plane: seam.plane, wrap: seam.wrap, dist: -1, host: upright.key })).volume < upright.volume - 25);
+  const block = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 30 }, steps: [] });
+  const bore = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 30 }, steps: [] });
+  const holed = await run('bool', { op: 'cut', keys: [block.key, bore.key] });
+  const wall = await run('faceCylinder', { key: holed.key, face: roundFace(holed), p: [20, 0, 5] });
+  assert.ok((await run('extrude', { profile: text('SEAM'), plane: wall.plane, wrap: wall.wrap, dist: 2, host: holed.key })).volume > holed.volume + 50);
+  assert.ok((await run('extrude', { profile: text('SEAM'), plane: wall.plane, wrap: wall.wrap, dist: -1, host: holed.key })).volume < holed.volume - 25);
+});
