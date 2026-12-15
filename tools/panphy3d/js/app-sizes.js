@@ -409,7 +409,8 @@ export function placeValues() {
   }
   const s = state.sel;
   // A curved face has no arrow. Anchor its Hollow pad at the point that was tapped.
-  const item = handles.items().find((it) => it.id === 'op')
+  // Corners have no arrow of their own: their values sit beside the Z arrow.
+  const item = handles.items().find((it) => it.id === 'op' || it.id === 'corner-z')
     || (s.type === 'face' && !s.planar && numpad.isOpen() ? { origin: V(s.point), dir: V(s.n) } : null);
   // A Revolve or Loft button sits beside the drawing.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;

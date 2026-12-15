@@ -13,7 +13,7 @@ import { setDoc } from './app-document.js?v=20261215d';
 import { activeSketch } from './app-knobs.js?v=20261215d';
 import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215d';
 import { endLive, setLive } from './app-live.js?v=20261215d';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261215d';
+import { loftSketches, setCornerAt, setEdgeSize, sweepLine } from './app-commands.js?v=20261215d';
 import { hollowCheck } from './app-hollow.js?v=20261215d';
 import { cutGuide, fontReady } from './app-panels.js?v=20261215d';
 import { liveValue, renderInspector } from './app-inspector.js?v=20261215d';
@@ -42,6 +42,11 @@ function dimList() {
       ...(size ? [{ name: size.kind === 'circle' ? 'Radius' : 'Length', value: size.value, min: 0.1, max: 2000, apply: setEdgeSize }] : []),
       { name: s.chamfer ? 'Chamfer' : 'Round', value, min: 0, max: 2000, apply: setLive }
     ];
+  }
+  if (s.type === 'corners') {
+    // Where the corner is, or the middle of the corners: typed, they all move there together.
+    const at = (axis) => s.pts.reduce((sum, p) => sum + p[axis], 0) / s.pts.length;
+    return value === 0 ? ['X', 'Y', 'Z'].map((name, axis) => ({ name, value: at(axis), min: -2000, max: 2000, apply: (v) => setCornerAt(axis, v) })) : [];
   }
   if (s.type === 'face') {
     // Beside the arrow, only what it drags. The face is asked about for Hollow on the toolbar.

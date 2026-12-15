@@ -212,17 +212,20 @@ export function closeBoard() {
 // ---------- Corners ----------
 
 // The corners of an object that can move, once the kernel has listed them for its shape: null
-// until then, and the list is asked for. An imported mesh offers none.
+// until then, and the list is asked for. A shape made by moving corners comes with its list. An
+// imported mesh offers none. Where the kernel could not say, it is asked again a little later.
+const CORNERS_RETRY = 2000; // ms
 export function cornersOf(b) {
   if (!b || b.mesh) return null;
-  const had = cornerLists.get(b.key);
-  if (had !== undefined) return had;
-  cornerLists.set(b.key, null);
-  kernel.call('corners', { key: b.key }).then((list) => {
-    cornerLists.set(b.key, list);
-    const s = state.sel;
-    if ((s.type === 'bodies' && s.ids.includes(b.id)) || (s.type === 'corners' && s.bodyId === b.id)) setHoverKey('');
-  }, () => cornerLists.set(b.key, []));
+  const key = b.key;
+  if (cornerLists.has(key)) return cornerLists.get(key);
+  const given = payloads.get(key)?.corners;
+  if (given) return given;
+  cornerLists.set(key, null);
+  kernel.call('corners', { key }).then((list) => {
+    cornerLists.set(key, list);
+    setHoverKey('');
+  }, () => setTimeout(() => cornerLists.delete(key), CORNERS_RETRY));
   return null;
 }
 
@@ -294,6 +297,10 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 }
 
 export function tap(pos, touch, shift, finger = false) {
+  // A tap just after corners were dragged waits for the move to land, or the solid it lands as
+  // would take the next corner tapped away from it.
+  const moving = state.live?.kind === 'corners' && state.live.finishing;
+  if (moving) return void moving.then(() => tap(pos, touch, shift, finger));
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && [...TOOL_TILES, 'section'].includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve', 'section'].includes(drawTool())) return polyTap(pos, touch);

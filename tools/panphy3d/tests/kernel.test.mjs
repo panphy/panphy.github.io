@@ -1783,6 +1783,9 @@ kernelTest('moving a corner of a box bends the faces that meet there, and keeps 
   close(up.volume, 8000 + 500);
   assert.equal(Array.from(up.facePlanar).filter((flat) => !flat).length, 1);
   close(up.bbox[5], 25);
+  // The corners it can move next come with it, the moved one where it now is.
+  assert.equal(up.corners.length, 8);
+  assert.ok(up.corners.some((p) => Math.hypot(p[0] - 10, p[1] - 10, p[2] - 25) < 1e-6));
   // Out on a slant, all three faces that meet there twist.
   const slant = await run('moveCorners', { key: box.key, corners: [top], by: [3, 2, 5] });
   close(slant.volume, 8000 + 1000);

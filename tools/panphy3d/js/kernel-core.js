@@ -4369,9 +4369,13 @@ export function createKernel(r, { font } = {}) {
       return { result: movableCorners(get(key)) };
     },
 
-    // The solid with the corners at the points `corners` moved by the vector `by`.
+    // The solid with the corners at the points `corners` moved by the vector `by`, with the
+    // corners it can move next (corners), so the next tap on one need not wait for them.
     moveCorners({ key, corners, by }) {
-      return emit(movedCorners(get(key), corners, by));
+      const solid = movedCorners(get(key), corners, by);
+      const out = emit(solid);
+      out.result.corners = movableCorners(solid);
+      return out;
     },
 
     // What a curved face measures, for the Ruler: { kind: 'diameter', value } for a whole round
