@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261215c';
+import './app-draw.js?v=20261215d';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261215c';
-import * as G from './geom.js?v=20261215c';
-import * as U from './units.js?v=20261215c';
+import { axisParam } from './handles.js?v=20261215d';
+import * as G from './geom.js?v=20261215d';
+import * as U from './units.js?v=20261215d';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261215c';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215c';
+} from './app-state.js?v=20261215d';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215d';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261215c';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215c';
-import { cornerGesture } from './app-sizes.js?v=20261215c';
-import { beginLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215c';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215c';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261215c';
+} from './app-knobs.js?v=20261215d';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215d';
+import { cornerGesture } from './app-sizes.js?v=20261215d';
+import { beginLive, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215d';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215d';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261215d';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261215c';
+} from './app-draw.js?v=20261215d';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261215c';
+} from './app-ruler.js?v=20261215d';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261215c';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215c';
+} from './app-panels.js?v=20261215d';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215d';
 
 // ---------- Pointer gestures ----------
 
@@ -567,6 +567,54 @@ function opGesture(handle, start) {
   };
 }
 
+// Dragging an arrow of the selected corners moves them all along it, in Snap steps. The faces
+// that meet there are made again at each step (moveCorners in kernel-core.js); a step that would
+// fold the solid through itself is refused, and the corners stay at the last one that worked.
+// Each drag is one undo step, and the corners stay selected where they end.
+function cornerMoveGesture(handle, start) {
+  const live = beginLive();
+  if (!live) return idleGesture();
+  live.dir = handle.dir.toArray();
+  const origin = handle.origin.clone();
+  const from = axisParam(view.ray(start.x, start.y), origin, handle.dir);
+  const tip = () => {
+    const item = handles.items().find((it) => it.id === handle.id);
+    return item ? handles.tip(item) : null;
+  };
+  let value = 0;
+  handles.setActive(handle.id);
+  const finish = () => liveCommit().then(() => {
+    setLabel(null);
+    if (state.live !== live) return;
+    endLive();
+    refresh();
+  });
+  return {
+    type: 'handle',
+    move(pos) {
+      if (state.live !== live) return;
+      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, handle.dir);
+      if (now == null) return;
+      const next = G.snapTo(now - from, state.snap);
+      if (next === value) return;
+      value = next;
+      setLabel(U.length(value), tip);
+      liveSet(live, value, true);
+    },
+    end() {
+      handles.setActive(null);
+      if (state.live !== live) return setLabel(null);
+      return finish();
+    },
+    cancel() {
+      handles.setActive(null);
+      if (state.live !== live) return setLabel(null);
+      liveSet(live, 0);
+      return finish();
+    }
+  };
+}
+
 // A press becomes a drag only once it moves, so a tap on a handle still reaches the face or edge
 // under it.
 function startGesture(pos, event) {
@@ -614,6 +662,7 @@ function promote(pending) {
   if (handle && handle.id === 'cut-plane') return cutPlaneGesture(handle, pending.start);
   if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
+  if (handle && handle.id.startsWith('corner-')) return cornerMoveGesture(handle, pending.start);
   if (handle && handle.kind === 'knob') return handle.id.startsWith('cut-') ? cutEndGesture(handle.id.slice(-1)) : knobGesture(handle, Boolean(pending.even));
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag draws or moves its line, or else looks around.
@@ -885,6 +934,7 @@ function showHover() {
       if (target.type === 'body') { key = `b${target.id}`; mark = { body: target.id }; }
       else if (target.type === 'face') { key = `f${body(target.id).key}:${target.hit.face}`; mark = { face: { payload: meshOf(body(target.id)), index: target.hit.face } }; }
       else if (target.type === 'edge') { key = `e${body(target.id).key}:${target.edge}`; mark = { edges: { payload: meshOf(body(target.id)), indices: [target.edge] } }; }
+      else if (target.type === 'corner') { key = `c${body(target.id).key}:${target.p.join(',')}`; mark = { points: [target.p] }; }
       if (!['none', 'locked', 'mesh'].includes(target.type)) shape = 'pointer';
       // The selected drawing can be dragged across its plane.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';

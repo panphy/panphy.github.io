@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261215c';
+import './app-values.js?v=20261215d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215c';
-import * as O from './objects.js?v=20261215c';
-import * as U from './units.js?v=20261215c';
+import * as G from './geom.js?v=20261215d';
+import * as O from './objects.js?v=20261215d';
+import * as U from './units.js?v=20261215d';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261215c';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261215c';
-import { setDoc } from './app-document.js?v=20261215c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215c';
-import { dims, dists, numpad } from './app-values.js?v=20261215c';
-import { endLive } from './app-live.js?v=20261215c';
+} from './app-state.js?v=20261215d';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261215d';
+import { setDoc } from './app-document.js?v=20261215d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215d';
+import { dims, dists, numpad } from './app-values.js?v=20261215d';
+import { endLive } from './app-live.js?v=20261215d';
 import {
   endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261215c';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215c';
-import { placeRuler } from './app-ruler.js?v=20261215c';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261215c';
-import { sizesLinked } from './app-inspector.js?v=20261215c';
+} from './app-commands.js?v=20261215d';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215d';
+import { placeRuler } from './app-ruler.js?v=20261215d';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261215d';
+import { sizesLinked } from './app-inspector.js?v=20261215d';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -409,7 +409,8 @@ export function placeValues() {
   }
   const s = state.sel;
   // A curved face has no arrow. Anchor its Hollow pad at the point that was tapped.
-  const item = handles.items().find((it) => it.id === 'op')
+  // Corners have no arrow of their own: their values sit beside the Z arrow.
+  const item = handles.items().find((it) => it.id === 'op' || it.id === 'corner-z')
     || (s.type === 'face' && !s.planar && numpad.isOpen() ? { origin: V(s.point), dir: V(s.n) } : null);
   // A Revolve or Loft button sits beside the drawing.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;

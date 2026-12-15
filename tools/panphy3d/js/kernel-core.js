@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215c';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215c';
-import { readThreeMf } from './files.js?v=20261215c';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215c';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215d';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215d';
+import { readThreeMf } from './files.js?v=20261215d';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215d';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2679,6 +2679,130 @@ export function createKernel(r, { font } = {}) {
     return post === bigger ? base.fuse(tool) : base.cut(tool);
   }
 
+  // ---------- Moving corners ----------
+  // A solid whose faces have straight edges can have its corners moved: each face that meets a
+  // moved corner is made again from its corners where they now are, flat where they still lie in
+  // one plane, a twisted (bilinear) patch where four do not, and flat triangles where more do not.
+  // The faces are then sewn back into a solid.
+  const CORNER_NEAR = 1e-5; // mm, how near a point must be to a corner to name it
+  const CORNER_FLAT = 1e-5; // mm, how far from a plane a corner may be for its face to stay flat
+  const CORNER_FACES = 2000; // faces, beyond which a solid (an imported mesh) offers no corners
+  // An edge that runs straight: a line, or a curve every point of which is on its chord (as the
+  // sides of a twisted patch are).
+  function straightEdge(edge) {
+    if (String(edge.geomType) === 'LINE') return true;
+    const [a, b] = [tuple(edge.startPoint), tuple(edge.endPoint)];
+    const span = len(sub(b, a));
+    if (span < TIGHT) return false;
+    const d = mul(sub(b, a), 1 / span);
+    return [0.25, 0.5, 0.75].every((t) => {
+      const p = sub(tuple(edge.pointAt(t)), a);
+      return len(sub(p, mul(d, dot(p, d)))) < CORNER_FLAT;
+    });
+  }
+  // A face's outlines, outer first, as loops of corners in order, or null where an edge of it is
+  // not straight.
+  function straightLoops(face) {
+    const wires = [face.clone().outerWire(), ...face.clone().innerWires()];
+    const loops = [];
+    for (const wire of wires) {
+      const edges = wire.edges;
+      if (!edges.every(straightEdge)) return null;
+      const loop = loopOrder(edges.map((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]), CORNER_NEAR);
+      if (!loop) return null;
+      loops.push(loop);
+    }
+    return loops;
+  }
+  const facePoints = (face) => face.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+  // The corners of a solid that can move: those where every face that meets has straight edges.
+  function movableCorners(shape) {
+    const faces = shape.faces;
+    if (faces.length > CORNER_FACES) return [];
+    const key = (p) => p.map((x) => Math.round(x / CORNER_NEAR)).join(',');
+    const good = new Map();
+    const bad = new Set();
+    for (const face of faces) {
+      const loops = straightLoops(face);
+      if (loops) for (const p of loops.flat()) good.set(key(p), p);
+      else for (const p of facePoints(face)) bad.add(key(p));
+    }
+    return [...good].filter(([k]) => !bad.has(k)).map(([, p]) => p);
+  }
+  const loopWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(p, pts[(i + 1) % pts.length])));
+  // A face made again from its loops of corners, moved: flat, a twisted patch, or triangles.
+  function remadeFace(loops, moved) {
+    if (flatness(moved.flat()).off < CORNER_FLAT) {
+      // A hole runs round the other way from the outline it is in.
+      const way = flatness(moved[0]).n;
+      const holes = moved.slice(1).map((hole) => (dot(flatness(hole).n, way) > 0 ? [...hole].reverse() : hole));
+      return [r.makeFace(loopWire(moved[0]), holes.map(loopWire))];
+    }
+    // A hole in a face that bends would have to be cut again.
+    if (moved.length > 1) throw new Error('CORNER_HOLE');
+    const [pts] = moved;
+    if (pts.length === 4) {
+      // Two opposite sides run the same way, so the patch between them does not twist through itself.
+      const [a, b, c, d] = pts;
+      const shell = r.loft([r.assembleWire([r.makeLine(a, b)]), r.assembleWire([r.makeLine(d, c)])], { ruled: true }, true);
+      return shell.faces;
+    }
+    const was = loops[0];
+    const triangles = earClip(was, flatness(was).n);
+    if (!triangles) throw new Error('CORNER_FOLD');
+    return triangles
+      .filter((tri) => len(cross(sub(pts[tri[1]], pts[tri[0]]), sub(pts[tri[2]], pts[tri[0]]))) > TIGHT)
+      .map((tri) => r.makeFace(loopWire(tri.map((i) => pts[i]))));
+  }
+  // Faces sewn into one solid, refused where they leave a gap, or fold through one another
+  // within box.
+  function sewnSolid(faces, box) {
+    const oc = r.getOC();
+    const sewer = new oc.BRepBuilderAPI_Sewing(CORNER_NEAR * 10, true, true, true, false);
+    const fixer = new oc.ShapeFix_Solid();
+    try {
+      for (const face of faces) sewer.Add(face.wrapped);
+      sewer.Perform();
+      if (sewer.NbFreeEdges() > 0) throw new Error('CORNER_FOLD');
+      const sewn = r.cast(sewer.SewedShape());
+      if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
+      const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(sewn.wrapped)));
+      if (!(solid instanceof r.Solid) || !isWhole(r, solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('CORNER_FOLD');
+      const { vertices, triangles } = solid.mesh({ tolerance: DISPLAY.tolerance, angularTolerance: DISPLAY.angularTolerance });
+      if (meshFolds(vertices, triangles, box)) throw new Error('CORNER_FOLD');
+      return solid;
+    } finally {
+      fixer.delete();
+      sewer.delete();
+    }
+  }
+  // A solid with the corners at picks moved by `by`.
+  function movedCorners(base, picks, by) {
+    const picked = (p) => picks.some((q) => len(sub(p, q)) < CORNER_NEAR);
+    const move = (p) => (picked(p) ? add(p, by) : p);
+    const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    const grow = (p) => p.forEach((x, k) => {
+      box[0][k] = Math.min(box[0][k], x);
+      box[1][k] = Math.max(box[1][k], x);
+    });
+    const faces = [];
+    let touched = 0;
+    for (const face of base.faces) {
+      if (!facePoints(face).some(picked)) {
+        faces.push(face);
+        continue;
+      }
+      touched++;
+      const loops = straightLoops(face);
+      if (!loops) throw new Error('NO_CORNER');
+      const moved = loops.map((loop) => loop.map(move));
+      [...loops.flat(), ...moved.flat()].forEach(grow);
+      faces.push(...remadeFace(loops, moved));
+    }
+    if (!touched) throw new Error('NO_CORNER');
+    return sewnSolid(faces, box);
+  }
+
   // A shape's box as [[min x, y, z], [max x, y, z]], to the nearest millionth of a millimeter. The
   // kernel draws the box of a freehand or ring shape 1e-7 too wide, which would put a solid that
   // stands on the bed a hair below it.
@@ -4238,6 +4362,20 @@ export function createKernel(r, { font } = {}) {
       if (kind === 'LINE') return emit(resizeLine(base, target, value));
       if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
       throw new Error('NO_RESIZE');
+    },
+
+    // The corners of a solid that can be moved (see movableCorners), as points.
+    corners({ key }) {
+      return { result: movableCorners(get(key)) };
+    },
+
+    // The solid with the corners at the points `corners` moved by the vector `by`, with the
+    // corners it can move next (corners), so the next tap on one need not wait for them.
+    moveCorners({ key, corners, by }) {
+      const solid = movedCorners(get(key), corners, by);
+      const out = emit(solid);
+      out.result.corners = movableCorners(solid);
+      return out;
     },
 
     // What a curved face measures, for the Ruler: { kind: 'diameter', value } for a whole round

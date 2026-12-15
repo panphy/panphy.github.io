@@ -1770,3 +1770,56 @@ kernelTest("an object's center for Align is the centroid of its mesh", async () 
   const cone = meshCentroid(await spin({ profile: { kind: 'poly', pts: [[0, 0], [10, 0], [0, 20]] } }));
   [0, 0, 5].forEach((want, i) => assert.ok(Math.abs(cone[i] - want) < 0.05, `${cone}`));
 });
+
+kernelTest('moving a corner of a box bends the faces that meet there, and keeps it one solid', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const corners = await run('corners', { key: box.key });
+  assert.equal(corners.length, 8);
+  const top = [10, 10, 20];
+  assert.ok(corners.some((p) => Math.hypot(p[0] - 10, p[1] - 10, p[2] - 20) < 1e-6), JSON.stringify(corners));
+  // Straight up: the two sides stay flat and only the top twists. One corner of a bilinear patch
+  // moved by h along the normal of a face of area A adds A h / 4.
+  const up = await run('moveCorners', { key: box.key, corners: [top], by: [0, 0, 5] });
+  close(up.volume, 8000 + 500);
+  assert.equal(Array.from(up.facePlanar).filter((flat) => !flat).length, 1);
+  close(up.bbox[5], 25);
+  // The corners it can move next come with it, the moved one where it now is.
+  assert.equal(up.corners.length, 8);
+  assert.ok(up.corners.some((p) => Math.hypot(p[0] - 10, p[1] - 10, p[2] - 25) < 1e-6));
+  // Out on a slant, all three faces that meet there twist.
+  const slant = await run('moveCorners', { key: box.key, corners: [top], by: [3, 2, 5] });
+  close(slant.volume, 8000 + 1000);
+  assert.equal(Array.from(slant.facePlanar).filter((flat) => !flat).length, 3);
+  // A bent corner can be moved again, and back to where it was.
+  assert.ok((await run('corners', { key: slant.key })).some((p) => Math.hypot(p[0] - 13, p[1] - 12, p[2] - 25) < 1e-6));
+  const back = await run('moveCorners', { key: slant.key, corners: [[13, 12, 25]], by: [-3, -2, -5] });
+  close(back.volume, 8000);
+  assert.ok(Array.from(back.facePlanar).every(Boolean));
+  // Two corners together: the top tilts but stays flat.
+  const two = await run('moveCorners', { key: box.key, corners: [top, [10, -10, 20]], by: [0, 0, 5] });
+  close(two.volume, 8000 + 1000);
+  assert.ok(Array.from(two.facePlanar).every(Boolean));
+  // Through the floor, the solid would pass through itself.
+  await assert.rejects(run('moveCorners', { key: box.key, corners: [top], by: [-15, -15, -30] }), /CORNER_FOLD/);
+});
+
+kernelTest('corners of round faces do not move, nor do faces with holes that would bend', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
+  assert.deepEqual(await run('corners', { key: post.key }), []);
+  await assert.rejects(run('moveCorners', { key: post.key, corners: [[10, 0, 20]], by: [0, 0, 5] }), /NO_CORNER/);
+  // A box with a square hole down through its top.
+  const block = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const cutter = await run('prim', { kind: 'box', p: { w: 6, d: 6, h: 10 }, steps: [{ t: [0, 0, 15] }] });
+  const holed = await run('bool', { op: 'cut', keys: [block.key, cutter.key] });
+  await assert.rejects(run('moveCorners', { key: holed.key, corners: [[10, 10, 20]], by: [0, 0, 5] }), /CORNER_HOLE/);
+  // Along the top, its face stays in its plane and keeps the hole.
+  close((await run('moveCorners', { key: holed.key, corners: [[10, 10, 20]], by: [4, 0, 0] })).volume, 8000 - 6 * 6 * 5 + 400 * 4 / 4);
+});
+
+kernelTest('a face of more than four sides that bends is made of flat triangles', async () => {
+  const pts = [[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]];
+  const ell = await run('extrude', { profile: { kind: 'poly', pts }, plane: FLAT, dist: 10 });
+  const moved = await run('moveCorners', { key: ell.key, corners: [[0, 20, 10]], by: [0, 0, 4] });
+  assert.ok(moved.volume > 3000 && moved.volume < 3000 + 300 * 4, `${moved.volume}`);
+  assert.ok(Array.from(moved.facePlanar).every(Boolean));
+});

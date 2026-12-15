@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215c';
+import * as U from './units.js?v=20261215d';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2385,4 +2385,114 @@ export function faceToFace({ from, to, gap = 0, center = true, spin = 0 }) {
   // p → r (p − c1) + c1 + slide + lift nT, as r p + t.
   const t = add(sub(add(c1, slide), turned(r, c1)), mul(nT, lift));
   return [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, t[0], t[1], t[2], 1];
+}
+
+// ---------- Moving corners ----------
+
+// The corners of a closed loop of straight edges, in order round it: segs are the ends of each
+// edge, in any order and either way round. Null where they do not make one loop.
+export function loopOrder(segs, near = 1e-6) {
+  if (segs.length < 3) return null;
+  const same = (p, q) => len(sub(p, q)) < near;
+  const used = new Set([0]);
+  const pts = [segs[0][0]];
+  let at = segs[0][1];
+  while (used.size < segs.length) {
+    const i = segs.findIndex((seg, j) => !used.has(j) && (same(seg[0], at) || same(seg[1], at)));
+    if (i < 0) return null;
+    pts.push(at);
+    used.add(i);
+    at = same(segs[i][0], at) ? segs[i][1] : segs[i][0];
+  }
+  return same(at, pts[0]) ? pts : null;
+}
+
+// The plane that best fits a loop of points (Newell's normal, through their middle), and how far
+// the furthest of them lies from it.
+export function flatness(pts) {
+  let n = [0, 0, 0];
+  let o = [0, 0, 0];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    n = add(n, [(p[1] - q[1]) * (p[2] + q[2]), (p[2] - q[2]) * (p[0] + q[0]), (p[0] - q[0]) * (p[1] + q[1])]);
+    o = add(o, p);
+  });
+  n = unit(n);
+  o = mul(o, 1 / pts.length);
+  return { n, o, off: Math.max(...pts.map((p) => Math.abs(dot(sub(p, o), n)))) };
+}
+
+// A simple polygon (a loop of points round normal n) in triangles, as triples of indices into it,
+// by cutting off one ear at a time.
+export function earClip(pts, n) {
+  const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
+  const v = cross(n, u);
+  const flat = pts.map((p) => [dot(p, u), dot(p, v)]);
+  const turn = (a, b, c) => (flat[b][0] - flat[a][0]) * (flat[c][1] - flat[a][1]) - (flat[b][1] - flat[a][1]) * (flat[c][0] - flat[a][0]);
+  // A corner on the ear's edge counts as inside it, or an ear could reach across a notch.
+  const inside = (p, a, b, c) => turn(a, b, p) >= -1e-12 && turn(b, c, p) >= -1e-12 && turn(c, a, p) >= -1e-12;
+  const left = pts.map((_, i) => i);
+  // Round the normal, the loop turns left at each convex corner.
+  const area = left.reduce((sum, i) => sum + turn(0, i, (i + 1) % pts.length), 0);
+  if (area < 0) left.reverse();
+  const out = [];
+  let guard = left.length * left.length;
+  while (left.length > 3 && guard-- > 0) {
+    for (let k = 0; k < left.length; k++) {
+      const [a, b, c] = [left[(k + left.length - 1) % left.length], left[k], left[(k + 1) % left.length]];
+      if (turn(a, b, c) <= 0) continue;
+      if (left.some((p) => p !== a && p !== b && p !== c && inside(p, a, b, c))) continue;
+      out.push([a, b, c]);
+      left.splice(k, 1);
+      break;
+    }
+  }
+  if (left.length !== 3) return null;
+  out.push(left);
+  return out;
+}
+
+// Whether two triangles pass through each other: an edge of one goes through the inside of the
+// other. Triangles that only touch, along an edge or at a corner they share, do not.
+export function trianglesCross(a, b, eps = 1e-6) {
+  const pierces = (tri, p, q) => {
+    const e1 = sub(tri[1], tri[0]);
+    const e2 = sub(tri[2], tri[0]);
+    const d = sub(q, p);
+    const h = cross(d, e2);
+    const det = dot(e1, h);
+    if (Math.abs(det) < 1e-12) return false;
+    const s = sub(p, tri[0]);
+    const bu = dot(s, h) / det;
+    const qv = cross(s, e1);
+    const bv = dot(d, qv) / det;
+    const t = dot(e2, qv) / det;
+    return t > eps && t < 1 - eps && bu > eps && bv > eps && bu + bv < 1 - eps;
+  };
+  for (let i = 0; i < 3; i++) {
+    if (pierces(b, a[i], a[(i + 1) % 3]) || pierces(a, b[i], b[(i + 1) % 3])) return true;
+  }
+  return false;
+}
+
+// Whether a mesh (vertices as x, y, z runs, triangles as index triples) passes through itself
+// within a box [[x, y, z], [x, y, z]], where a change was made.
+export function meshFolds(vertices, triangles, box, eps = 1e-6) {
+  const tris = [];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const tri = [0, 1, 2].map((k) => [vertices[triangles[i + k] * 3], vertices[triangles[i + k] * 3 + 1], vertices[triangles[i + k] * 3 + 2]]);
+    const low = [0, 1, 2].map((k) => Math.min(tri[0][k], tri[1][k], tri[2][k]));
+    const high = [0, 1, 2].map((k) => Math.max(tri[0][k], tri[1][k], tri[2][k]));
+    if ([0, 1, 2].some((k) => high[k] < box[0][k] - eps || low[k] > box[1][k] + eps)) continue;
+    tris.push({ tri, low, high });
+  }
+  tris.sort((p, q) => p.low[0] - q.low[0]);
+  for (let i = 0; i < tris.length; i++) {
+    for (let j = i + 1; j < tris.length && tris[j].low[0] <= tris[i].high[0] + eps; j++) {
+      const [p, q] = [tris[i], tris[j]];
+      if (p.high[1] < q.low[1] - eps || q.high[1] < p.low[1] - eps || p.high[2] < q.low[2] - eps || q.high[2] < p.low[2] - eps) continue;
+      if (trianglesCross(p.tri, q.tri, eps)) return true;
+    }
+  }
+  return false;
 }

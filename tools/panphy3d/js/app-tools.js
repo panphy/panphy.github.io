@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261215c';
+import './app-import.js?v=20261215d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215c';
-import * as O from './objects.js?v=20261215c';
+import * as G from './geom.js?v=20261215d';
+import * as O from './objects.js?v=20261215d';
 import {
-  MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, body, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, sketchOf,
-  sketchSel, state, toast, view
-} from './app-state.js?v=20261215c';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215c';
-import { updateHandles } from './app-knobs.js?v=20261215c';
-import { partAt } from './app-values.js?v=20261215c';
-import { endLive } from './app-live.js?v=20261215c';
-import { landingSpot, mateTap } from './app-commands.js?v=20261215c';
-import { MESH_TEXT } from './app-import.js?v=20261215c';
-import { polyTap, showUpright } from './app-draw.js?v=20261215c';
-import { setHoverKey } from './app-gestures.js?v=20261215c';
+  MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
+  sketchOf, sketchSel, state, toast, view
+} from './app-state.js?v=20261215d';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215d';
+import { updateHandles } from './app-knobs.js?v=20261215d';
+import { partAt } from './app-values.js?v=20261215d';
+import { endLive } from './app-live.js?v=20261215d';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215d';
+import { MESH_TEXT } from './app-import.js?v=20261215d';
+import { polyTap, showUpright } from './app-draw.js?v=20261215d';
+import { setHoverKey } from './app-gestures.js?v=20261215d';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261215c';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261215c';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215c';
-import { updateChrome } from './app-chrome.js?v=20261215c';
-import { closeMenus } from './app-wiring.js?v=20261215c';
+} from './app-ruler.js?v=20261215d';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215d';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215d';
+import { updateChrome } from './app-chrome.js?v=20261215d';
+import { closeMenus } from './app-wiring.js?v=20261215d';
 
 // ---------- Tools ----------
 
@@ -209,6 +209,54 @@ export function closeBoard() {
   refresh();
 }
 
+// ---------- Corners ----------
+
+// The corners of an object that can move, once the kernel has listed them for its shape: null
+// until then, and the list is asked for. A shape made by moving corners comes with its list. An
+// imported mesh offers none. Where the kernel could not say, it is asked again a little later.
+const CORNERS_RETRY = 2000; // ms
+export function cornersOf(b) {
+  if (!b || b.mesh) return null;
+  const key = b.key;
+  if (cornerLists.has(key)) return cornerLists.get(key);
+  const given = payloads.get(key)?.corners;
+  if (given) return given;
+  cornerLists.set(key, null);
+  kernel.call('corners', { key }).then((list) => {
+    cornerLists.set(key, list);
+    setHoverKey('');
+  }, () => setTimeout(() => cornerLists.delete(key), CORNERS_RETRY));
+  return null;
+}
+
+// The corner of object id nearest (x, y) on the screen, within reach and in sight, or null.
+const CORNER_REACH = { touch: 22, mouse: 11 }; // CSS pixels
+export function cornerAt(x, y, id, touch) {
+  const b = body(id);
+  const list = cornersOf(b);
+  if (!list || !list.length) return null;
+  const reach = touch ? CORNER_REACH.touch : CORNER_REACH.mouse;
+  const eye = view.camera.position;
+  let best = null;
+  for (const p of list) {
+    const at = view.toScreen(V(p));
+    const off = Math.hypot(at.x - x, at.y - y);
+    if (off > reach || (best && off >= best.off)) continue;
+    // Behind the object, or another, it cannot be tapped.
+    const hit = view.pick(at.x, at.y);
+    const far = V(p).distanceTo(eye);
+    if (hit && hit.distance < far - Math.max(0.3, far * 2e-3)) continue;
+    best = { p, off };
+  }
+  return best && best.p;
+}
+
+const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-5;
+// The selection of corners pts of object b, or of the object where there are none.
+export function cornerSel(b, pts) {
+  return pts.length ? { type: 'corners', bodyId: b.id, key: b.key, pts } : { type: 'bodies', ids: [b.id] };
+}
+
 // What a tap at (x, y) would select. With one object in focus its faces and edges come first.
 export function targetAt(x, y, touch, additive) {
   const s = state.sel;
@@ -218,10 +266,15 @@ export function targetAt(x, y, touch, additive) {
   const drawn = view.pickSketch(x, y, touch ? 16 : 8);
   const sketch = drawn && !locked(sketchOf(drawn.id)?.host) ? drawn : null;
   if (hit && locked(hit.id) && !(sketch && sketch.distance < hit.distance - 0.1)) return { type: 'locked', id: hit.id };
-  const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' ? s.bodyId : null;
+  const focus = additive ? null : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' || s.type === 'corners' ? s.bodyId : null;
   // With edges selected, Select several or Shift adds an edge of that object too, as a plain tap does.
   // A mesh's faces and edges are its triangles: a tap on the selected mesh selects none of them.
   if (focus != null && hit && hit.id === focus && body(focus)?.mesh && !(sketch && sketch.distance < hit.distance)) return { type: 'mesh', id: focus };
+  // A corner comes before the edges and faces that meet there; Select several or Shift adds one
+  // to those selected, as a plain tap does.
+  const cornered = focus ?? (s.type === 'corners' ? s.bodyId : null);
+  const corner = cornered != null && !locked(cornered) && cornerAt(x, y, cornered, touch);
+  if (corner && !(sketch && sketch.distance < V(corner).distanceTo(view.camera.position) - 0.1)) return { type: 'corner', id: cornered, p: corner };
   const edged = focus ?? (s.type === 'edges' ? s.bodyId : null);
   const edge = edged != null && !body(edged)?.mesh && view.pickEdge(x, y, edged, touch ? 16 : 9);
   if (edge) return { type: 'edge', id: edged, edge: edge.edge };
@@ -244,6 +297,10 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 }
 
 export function tap(pos, touch, shift, finger = false) {
+  // A tap just after corners were dragged waits for the move to land, or the solid it lands as
+  // would take the next corner tapped away from it.
+  const moving = state.live?.kind === 'corners' && state.live.finishing;
+  if (moving) return void moving.then(() => tap(pos, touch, shift, finger));
   // A finger tap places no corner and no Ruler point when drawing is for the Pencil only.
   if (finger && [...TOOL_TILES, 'section'].includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve', 'section'].includes(drawTool())) return polyTap(pos, touch);
@@ -325,7 +382,11 @@ export function tap(pos, touch, shift, finger = false) {
   const target = targetAt(pos.x, pos.y, touch, additive);
   endLive();
   const s = state.sel;
-  if (target.type === 'edge') {
+  if (target.type === 'corner') {
+    const b = body(target.id);
+    const had = s.type === 'corners' && s.bodyId === b.id && s.key === b.key ? s.pts : [];
+    state.sel = cornerSel(b, had.some((p) => samePoint(p, target.p)) ? had.filter((p) => !samePoint(p, target.p)) : [...had, target.p]);
+  } else if (target.type === 'edge') {
     const b = body(target.id);
     const had = s.type === 'edges' && s.bodyId === b.id ? s.edges : [];
     const edges = had.includes(target.edge) ? had.filter((e) => e !== target.edge) : [...had, target.edge];
