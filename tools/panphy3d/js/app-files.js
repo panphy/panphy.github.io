@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261215d';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261215d';
-import * as O from './objects.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { cleanBed } from './beds.js?v=20261215d';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261215d';
-import { cleanSweep } from './sweep-path.js?v=20261215d';
+import './app-chrome.js?v=20261215e';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261215e';
+import * as O from './objects.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { cleanBed } from './beds.js?v=20261215e';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261215e';
+import { cleanSweep } from './sweep-path.js?v=20261215e';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261215d';
-import { keep, run, setFailText } from './app-kernel.js?v=20261215d';
-import { refresh, setDoc } from './app-document.js?v=20261215d';
-import { withShown } from './app-values.js?v=20261215d';
-import { endLive } from './app-live.js?v=20261215d';
-import { setTool } from './app-tools.js?v=20261215d';
-import { clearRulers } from './app-ruler.js?v=20261215d';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261215d';
-import { fitView, updateChrome } from './app-chrome.js?v=20261215d';
-import { closeMenus } from './app-wiring.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { keep, run, setFailText } from './app-kernel.js?v=20261215e';
+import { refresh, setDoc } from './app-document.js?v=20261215e';
+import { withShown } from './app-values.js?v=20261215e';
+import { endLive } from './app-live.js?v=20261215e';
+import { setTool } from './app-tools.js?v=20261215e';
+import { clearRulers } from './app-ruler.js?v=20261215e';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261215e';
+import { fitView, updateChrome } from './app-chrome.js?v=20261215e';
+import { closeMenus } from './app-wiring.js?v=20261215e';
 
 // ---------- Files ----------
 
@@ -44,7 +44,7 @@ function docData(doc, brepOf) {
     snap: state.snap,
     nozzle: state.nozzle,
     bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
-    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}) }))
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}), ...(k.wrap ? { wrap: k.wrap } : {}) }))
   };
 }
 
@@ -99,6 +99,7 @@ export function restoreHistory() {
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const isPoint = (value, n) => Array.isArray(value) && value.length === n && value.every(isNumber);
 
+const cleanWrap = (w) => (w && isNumber(w.r) && w.r > 0 && w.r <= 1e5 ? { r: w.r, inner: w.inner === true } : null);
 const isPlane = (plane) => Boolean(plane) && isPoint(plane.o, 3) && isPoint(plane.x, 3) && isPoint(plane.n, 3);
 // More than anything drawn in the app has, so that nothing drawn is lost when it is opened again.
 const MOST_POINTS = 5000;
@@ -225,6 +226,10 @@ function cleanModel(data) {
     const taper = isNumber(k.taper) && k.taper && Math.abs(k.taper) <= 60 ? k.taper : 0;
     const twist = isNumber(k.twist) && k.twist && Math.abs(k.twist) <= 720 ? k.twist : 0;
     const axis = k.axis === true && isAxisPlane(k.plane);
+    // Text round a round face is on an object, and goes only where it was.
+    const wrap = k.wrap === undefined ? null : cleanWrap(k.wrap);
+    if (k.wrap !== undefined && !(wrap && profile.kind === 'text' && Number.isInteger(k.host) && k.host >= 0)) return null;
+    if (wrap) return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: k.host, wrap };
     return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
@@ -241,6 +246,8 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   // worked out is left out.
   const sketches = [];
   for (const { host, ...k } of model.sketches) {
+    // Text round a round face goes only with its object.
+    if (k.wrap && !bodies[host]) continue;
     for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
     try {
       sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));

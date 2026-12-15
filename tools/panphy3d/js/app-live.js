@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261215d';
+import './app-sizes.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261215e';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261215d';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215d';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215d';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215d';
-import { renderInspector } from './app-inspector.js?v=20261215d';
-import { updateChrome } from './app-chrome.js?v=20261215d';
-import { scheduleSave } from './app-files.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215e';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215e';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215e';
+import { renderInspector } from './app-inspector.js?v=20261215e';
+import { updateChrome } from './app-chrome.js?v=20261215e';
+import { scheduleSave } from './app-files.js?v=20261215e';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -61,7 +61,7 @@ function liveCall(live, value) {
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   if (live.kind === 'corners') return ['moveCorners', { key: s.key, corners: s.pts, by: G.vec.mul(live.dir, value) }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
-  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0 }];
+  return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0, wrap: live.sketch.wrap || null }];
 }
 
 function liveDoc(live, mesh) {
@@ -131,7 +131,7 @@ export function clearLivePreview() {
   view.previewExtrude();
 }
 
-const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
+const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist, wrapped: Boolean(live.sketch?.wrap) }, value);
 
 // A drag and a release can both need the same measurement. The mesh stays on the UI thread
 // for picking while the worker measures its copy, and only this face's gesture uses the answer.

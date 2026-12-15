@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { createNumpad } from './numpad.js?v=20261215d';
+import './app-knobs.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { createNumpad } from './numpad.js?v=20261215e';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261215d';
-import { run, setFailText } from './app-kernel.js?v=20261215d';
-import { setDoc } from './app-document.js?v=20261215d';
-import { activeSketch } from './app-knobs.js?v=20261215d';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215d';
-import { endLive, setLive } from './app-live.js?v=20261215d';
-import { loftSketches, setCornerAt, setEdgeSize, sweepLine } from './app-commands.js?v=20261215d';
-import { hollowCheck } from './app-hollow.js?v=20261215d';
-import { cutGuide, fontReady } from './app-panels.js?v=20261215d';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { run, setFailText } from './app-kernel.js?v=20261215e';
+import { setDoc } from './app-document.js?v=20261215e';
+import { activeSketch } from './app-knobs.js?v=20261215e';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215e';
+import { endLive, setLive } from './app-live.js?v=20261215e';
+import { loftSketches, setCornerAt, setEdgeSize, sweepLine } from './app-commands.js?v=20261215e';
+import { hollowCheck } from './app-hollow.js?v=20261215e';
+import { cutGuide, fontReady } from './app-panels.js?v=20261215e';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261215e';
 
 // ---------- Values on the canvas ----------
 
@@ -171,7 +171,7 @@ function focusGuide() {
 
 // How deep the object under a drawing on one of its faces goes, behind the drawing's plane.
 export function throughDepth(sketch) {
-  const b = sketch.host != null && body(sketch.host);
+  const b = sketch.host != null && !sketch.wrap && body(sketch.host);
   if (!b) return 0;
   const { positions } = meshOf(b);
   let depth = 0;
@@ -187,7 +187,7 @@ function distList() {
   const s = state.sel;
   if (!state.ready || state.tool !== 'select' || s.type !== 'sketch' || liveValue() !== 0) return [];
   const sketch = activeSketch();
-  const host = sketch && sketch.host != null && body(sketch.host);
+  const host = sketch && sketch.host != null && !sketch.wrap && body(sketch.host);
   if (!host) return [];
   const { plane, profile } = sketch;
   const c = G.sketchCenter(sketch);

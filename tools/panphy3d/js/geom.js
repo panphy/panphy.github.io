@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215d';
+import * as U from './units.js?v=20261215e';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2495,4 +2495,71 @@ export function meshFolds(vertices, triangles, box, eps = 1e-6) {
     }
   }
   return false;
+}
+
+// ---------- Text wrapped round a cylinder ----------
+
+// A drawing with wrap: { r, inner } lies on a cylinder that touches its plane at plane.o, n out of
+// the material (toward the axis on a hole's wall), x the way it reads, y along the axis (see
+// wrappedLetters in kernel-core.js). Its points (u, v) are measured over the surface: u round it
+// along x, v along y, both from plane.o.
+export function wrapFrame({ plane, wrap }) {
+  const n = unit(plane.n);
+  const x = unit(plane.x);
+  return { n, x, y: cross(n, x), r: wrap.r, inner: Boolean(wrap.inner), center: add(plane.o, mul(n, wrap.inner ? wrap.r : -wrap.r)) };
+}
+// Straight out from the axis at u.
+const radialAt = (f, u) => {
+  const a = u / f.r;
+  return add(mul(f.n, f.inner ? -Math.cos(a) : Math.cos(a)), mul(f.x, Math.sin(a)));
+};
+// The point (u, v) of a wrapped drawing, lifted off the surface out of the material.
+export function wrapPoint(sketch, u, v, lift = 0) {
+  const f = wrapFrame(sketch);
+  return add(add(f.center, mul(radialAt(f, u), f.inner ? f.r - lift : f.r + lift)), mul(f.y, v));
+}
+// Out of the material at u.
+export function wrapNormal(sketch, u) {
+  const f = wrapFrame(sketch);
+  const radial = radialAt(f, u);
+  return f.inner ? mul(radial, -1) : radial;
+}
+// Where a point lies over the surface: (u, v).
+export function unwrapPoint(sketch, p) {
+  const f = wrapFrame(sketch);
+  const q = sub(p, f.center);
+  const a = Math.atan2(dot(q, f.x), f.inner ? -dot(q, f.n) : dot(q, f.n));
+  return [a * f.r, dot(q, f.y)];
+}
+// Where a ray (from, along) meets the surface on the side seen: the near side of a post, the far
+// side of a hole's wall; (u, v), or null.
+export function rayOnWrap(sketch, from, along) {
+  const f = wrapFrame(sketch);
+  const flat = (w) => sub(w, mul(f.y, dot(w, f.y)));
+  const [o, d] = [flat(sub(from, f.center)), flat(along)];
+  const [a, b, c] = [dot(d, d), 2 * dot(o, d), dot(o, o) - f.r * f.r];
+  const disc = b * b - 4 * a * c;
+  if (a < 1e-12 || disc < 0) return null;
+  const t = (-b + (f.inner ? 1 : -1) * Math.sqrt(disc)) / (2 * a);
+  return t > 0 ? unwrapPoint(sketch, add(from, mul(along, t))) : null;
+}
+// Flat triangles (x, y runs, three points each) split until no side is longer than most, so that
+// laid over a curved surface they follow it.
+export function splitTriangles(flat, most) {
+  const out = [];
+  const stack = [];
+  for (let i = 0; i + 5 < flat.length; i += 6) stack.push([[flat[i], flat[i + 1]], [flat[i + 2], flat[i + 3]], [flat[i + 4], flat[i + 5]]]);
+  while (stack.length) {
+    const tri = stack.pop();
+    const sides = [0, 1, 2].map((k) => Math.hypot(tri[(k + 1) % 3][0] - tri[k][0], tri[(k + 1) % 3][1] - tri[k][1]));
+    const k = sides.indexOf(Math.max(...sides));
+    if (sides[k] <= most || out.length > 600000) {
+      out.push(...tri[0], ...tri[1], ...tri[2]);
+      continue;
+    }
+    const [p, q, r] = [tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]];
+    const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    stack.push([p, m, r], [m, q, r]);
+  }
+  return out;
 }

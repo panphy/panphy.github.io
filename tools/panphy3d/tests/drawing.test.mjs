@@ -618,3 +618,54 @@ test('past a limit, a move tries only the longest edges for a line', () => {
   assert.equal(few.length, 4);
   assert.deepEqual([...new Set(few.map((p) => p.j))].sort(), [2, 3]);
 });
+
+test('a point over a wrapped surface goes there and back, and its distance round is the arc', async () => {
+  const { wrapPoint, unwrapPoint, wrapNormal, rayOnWrap } = await import('../js/geom.js');
+  const post = { plane: { o: [0, -15, 15], x: [1, 0, 0], n: [0, -1, 0] }, wrap: { r: 15, inner: false } };
+  const hole = { plane: { o: [0, 20, 15], x: [1, 0, 0], n: [0, -1, 0] }, wrap: { r: 20, inner: true } };
+  const near = (a, b, why) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${why}: ${a} is not ${b}`));
+  for (const k of [post, hole]) {
+    near(wrapPoint(k, 0, 0), k.plane.o, 'the middle');
+    near(unwrapPoint(k, wrapPoint(k, 7, -3)), [7, -3], 'back again');
+    near(wrapNormal(k, 0), k.plane.n, 'out of the material');
+    // Round along x: a short step round goes the way x points.
+    assert.ok(wrapPoint(k, 1, 0)[0] > 0.99, `${wrapPoint(k, 1, 0)}`);
+  }
+  // A quarter of the way round a post of radius 15 is 15π/2 round, out at +x.
+  near(wrapPoint(post, (15 * Math.PI) / 2, 0), [15, 0, 15], 'a quarter round');
+  // Lifted out of the material: away from a post's axis, toward a hole's.
+  near(wrapPoint(post, 0, 0, 1), [0, -16, 15], 'lifted off a post');
+  near(wrapPoint(hole, 0, 0, 1), [0, 19, 15], 'lifted off a hole wall');
+  // A ray meets a post on its near side, and a hole's wall on its far side, where it is seen.
+  near(rayOnWrap(post, [0, -50, 15], [0, 1, 0]), [0, 0], 'the near side of a post');
+  near(rayOnWrap(hole, [0, -50, 15], [0, 1, 0]), [0, 0], 'the far side of a hole');
+  assert.equal(rayOnWrap(post, [0, -50, 15], [1, 0, 0]), null);
+});
+
+test('triangles split until no side is long, covering the same area', async () => {
+  const { splitTriangles } = await import('../js/geom.js');
+  const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);
+  let area = 0;
+  for (let i = 0; i < out.length; i += 6) {
+    const [ax, ay, bx, by, cx, cy] = out.slice(i, i + 6);
+    area += Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2;
+    for (const [p, q] of [[[ax, ay], [bx, by]], [[bx, by], [cx, cy]], [[cx, cy], [ax, ay]]]) assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) <= 1 + 1e-9);
+  }
+  assert.ok(Math.abs(area - 50) < 1e-9, `${area}`);
+});
+
+test('a moved corner\'s face is cut into triangles that stay inside it, and folds are found', async () => {
+  const { earClip, trianglesCross, loopOrder, flatness } = await import('../js/geom.js');
+  // An L: an ear across its notch would reach outside it.
+  const ell = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [1, 1, 0], [1, 2, 0], [0, 2, 0]];
+  const tris = earClip(ell, [0, 0, 1]);
+  assert.equal(tris.length, 4);
+  for (const tri of tris) {
+    const [cx, cy] = [0, 1].map((k) => tri.reduce((sum, i) => sum + ell[i][k], 0) / 3);
+    assert.ok(!(cx > 1 && cy > 1), `a triangle in the notch: ${tri}`);
+  }
+  assert.ok(trianglesCross([[0, 0, 0], [2, 0, 0], [0, 2, 0]], [[0.5, 0.5, -1], [0.5, 0.5, 1], [1.5, 0.2, 1]]));
+  assert.ok(!trianglesCross([[0, 0, 0], [2, 0, 0], [0, 2, 0]], [[0, 0, 0], [2, 0, 0], [0, 0, 2]])); // sharing a side
+  assert.deepEqual(loopOrder([[[1, 0, 0], [0, 0, 0]], [[1, 1, 0], [1, 0, 0]], [[0, 1, 0], [0, 0, 0]], [[1, 1, 0], [0, 1, 0]]]), [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]);
+  assert.equal(flatness([[0, 0, 0], [1, 0, 0], [1, 1, 0.5], [0, 1, 0]]).off > 0.1, true);
+});

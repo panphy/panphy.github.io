@@ -283,6 +283,18 @@ Entry point: `tools/panphy3d.html`.
 - The build has no non-uniform scaling, so a solid keeps editable dimensions only until it is
   reshaped; after that it scales as a whole. An edge's length can still be set: the flat face
   that ends it squarely is moved (`resizeEdge`), and a plain round post or hole is remade.
+- **Text on a round face** (a `CYLINDRE` face: `faceCylinder`, `wrappedLetters` in `js/kernel-core.js`)
+  keeps the plane touching the cylinder at the middle of the words, n out of the material, and
+  adds `wrap: { r, inner }`, so whatever moves or turns a drawing with its object moves it too. Its
+  profile's `cx`, `cy` are measured over the surface. The kernel lays the letters on its own
+  cylindrical surface, turned so its seam is behind the words, with replicad's exact unwrap
+  (`sketchOnFace(face, 'original')`; mirrored first on a hole's wall, which runs the other way),
+  thickens each letter along the surface normal (`MakeThickSolidBySimple`) and fuses or cuts them
+  one at a time: a fuse of all the letters at once, reaching into the host, did nothing. Before
+  that it checks the host still has that cylinder (`WRAP_MOVED`). The view bends the outline and
+  fill onto the surface (`wrapPoint`, `splitTriangles` in `js/geom.js`); dragging slides it there
+  (`rayOnWrap`). Knobs, the turn arrow, taper, twist, Through, duplicate, mirror and multiple
+  selection are off for it.
 - **Corners move by remaking the faces that meet there** (`movedCorners` in `js/kernel-core.js`),
   not by a boolean. Each such face must have straight edges (`straightEdge`, which also takes a
   twisted patch's sides). Its corners, moved, make a flat face where they still lie in one plane

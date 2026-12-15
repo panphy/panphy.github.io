@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261215d';
+import './app-import.js?v=20261215e';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215d';
-import * as O from './objects.js?v=20261215d';
+import * as G from './geom.js?v=20261215e';
+import * as O from './objects.js?v=20261215e';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261215d';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215d';
-import { updateHandles } from './app-knobs.js?v=20261215d';
-import { partAt } from './app-values.js?v=20261215d';
-import { endLive } from './app-live.js?v=20261215d';
-import { landingSpot, mateTap } from './app-commands.js?v=20261215d';
-import { MESH_TEXT } from './app-import.js?v=20261215d';
-import { polyTap, showUpright } from './app-draw.js?v=20261215d';
-import { setHoverKey } from './app-gestures.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215e';
+import { updateHandles } from './app-knobs.js?v=20261215e';
+import { partAt } from './app-values.js?v=20261215e';
+import { endLive } from './app-live.js?v=20261215e';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215e';
+import { MESH_TEXT } from './app-import.js?v=20261215e';
+import { polyTap, showUpright } from './app-draw.js?v=20261215e';
+import { setHoverKey } from './app-gestures.js?v=20261215e';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261215d';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261215d';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215d';
-import { updateChrome } from './app-chrome.js?v=20261215d';
-import { closeMenus } from './app-wiring.js?v=20261215d';
+} from './app-ruler.js?v=20261215e';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215e';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215e';
+import { updateChrome } from './app-chrome.js?v=20261215e';
+import { closeMenus } from './app-wiring.js?v=20261215e';
 
 // ---------- Tools ----------
 
@@ -407,8 +407,10 @@ export function tap(pos, touch, shift, finger = false) {
     } else state.sel = { type: 'bodies', ids: O.tapped(state.doc, selectedIds(), target.id) }; // its group first, then the object alone
   } else if (target.type === 'sketch') {
     // With Select several on, or Shift, a tap adds a drawing to those selected, or takes it out.
+    // Text round a round face is only ever selected alone: nothing that takes several drawings takes it.
     const had = selectedSketches();
-    state.sel = sketchSel(!additive ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
+    const alone = !additive || [target.id, ...had].some((id) => sketchOf(id)?.wrap);
+    state.sel = sketchSel(alone ? [target.id] : had.includes(target.id) ? had.filter((id) => id !== target.id) : [...had, target.id]);
   } else if (target.type === 'mesh') {
     toast(`${body(target.id).name} ${MESH_TEXT}`);
   } else if (target.type === 'locked') {
