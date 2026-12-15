@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261215d';
+import './app-live.js?v=20261215e';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as O from './objects.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261215d';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as O from './objects.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261215e';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261215d';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215d';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261215d';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261215d';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261215d';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261215d';
-import { endLive } from './app-live.js?v=20261215d';
-import { combined } from './app-hollow.js?v=20261215d';
-import { addFaceText } from './app-import.js?v=20261215d';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261215d';
-import { hover, hoverPos } from './app-gestures.js?v=20261215d';
-import { polyClose } from './app-draw.js?v=20261215d';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215e';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261215e';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261215e';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261215e';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261215e';
+import { endLive } from './app-live.js?v=20261215e';
+import { combined } from './app-hollow.js?v=20261215e';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261215e';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261215e';
+import { hover, hoverPos } from './app-gestures.js?v=20261215e';
+import { polyClose } from './app-draw.js?v=20261215e';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261215e';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261215d';
+} from './app-panels.js?v=20261215e';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261215d';
+} from './app-inspector.js?v=20261215e';
 
 // ---------- Commands ----------
 
@@ -139,6 +139,7 @@ export let lastWords = TEXT_DEFAULT.text;
 export function addText(words = lastWords) {
   lastWords = words;
   if (state.sel.type === 'face' && state.sel.planar) return addFaceText(state.sel, words);
+  if (state.sel.type === 'face') return addWrappedText(state.sel, words);
   return run(async () => {
     endLive();
     setTool('select', false);
@@ -977,10 +978,12 @@ export async function scaledHosted(doc, id, k, center) {
   for (const sketch of doc.sketches) {
     if (sketch.host !== id) continue;
     const plane = { ...sketch.plane, o: sketch.plane.o.map((value, i) => center[i] + (value - center[i]) * k) };
+    // Text round a round face goes round the face it grows with.
+    const wrap = sketch.wrap ? { wrap: { ...sketch.wrap, r: sketch.wrap.r * k } } : {};
     try {
-      scaled.set(sketch.id, await withShown({ ...sketch, plane, profile: G.scaledProfile(sketch.profile, k, [0, 0]) }));
+      scaled.set(sketch.id, await withShown({ ...sketch, plane, ...wrap, profile: G.scaledProfile(sketch.profile, k, [0, 0]) }));
     } catch {
-      scaled.set(sketch.id, { ...sketch, plane });
+      scaled.set(sketch.id, { ...sketch, plane, ...wrap });
     }
   }
   return withHosted(doc, id, (sketch) => scaled.get(sketch.id));
@@ -1094,8 +1097,13 @@ export function turnDrawings(degrees) {
 // takes objects or drawings is to act on is known only then.
 const pulled = (command) => run(async () => endLive()).then(command);
 
+// Text round a round face belongs to that face: it is not copied or mirrored off it.
+const WRAP_STAYS = 'Text round a round face stays on it: put new text on the face instead.';
+const wrappedIn = (ids) => ids.some((id) => sketchOf(id)?.wrap);
+
 export function duplicate() {
   if (state.live) return pulled(duplicate);
+  if (wrappedIn(selectedSketches())) return void toast(WRAP_STAYS);
   if (selectedSketches().length) return copySketches(selectedSketches());
   const ids = selectedIds();
   return placeCopies(() => ids.map(body));
@@ -1378,6 +1386,7 @@ function mirrorSketches(ids, axis) {
 // Objects or drawings, whichever are selected, mirrored.
 export function mirrorSelection(axis) {
   if (state.live) return pulled(() => mirrorSelection(axis));
+  if (wrappedIn(selectedSketches())) return void toast(WRAP_STAYS);
   return selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis);
 }
 

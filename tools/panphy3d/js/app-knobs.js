@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261215d';
-import { AXIS_COLORS } from './handles.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
+import './app-document.js?v=20261215e';
+import { AXIS_COLORS } from './handles.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261215d';
-import { refresh, shownSketches } from './app-document.js?v=20261215d';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261215d';
-import { cornerKnobs } from './app-sizes.js?v=20261215d';
-import { planeRaw } from './app-draw.js?v=20261215d';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215d';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261215d';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261215d';
-import { movedCorners } from './app-live.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { refresh, shownSketches } from './app-document.js?v=20261215e';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261215e';
+import { cornerKnobs } from './app-sizes.js?v=20261215e';
+import { planeRaw } from './app-draw.js?v=20261215e';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215e';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261215e';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261215e';
+import { movedCorners } from './app-live.js?v=20261215e';
 
 // ---------- Handles ----------
 
@@ -66,7 +66,10 @@ export function updateHandles() {
       // A drawing beside the Revolve axis has no arrow: it is revolved, with the button beside it.
       // Nor has a line, which is swept, nor a shape drawn for a sweep's section.
       const sketch = knobDraft || activeSketch();
-      if (sketch && !sketch.axis && !isLine(sketch) && !onBoard(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, ...G.sketchCenter(sketch))), V(sketch.plane.n)));
+      // Text round a round face is pulled straight out from the surface at its middle.
+      const [u, v] = sketch ? G.sketchCenter(sketch) : [0, 0];
+      if (sketch?.wrap) list.push(opHandle(V(G.wrapPoint(sketch, u, v)), V(G.wrapNormal(sketch, u))));
+      else if (sketch && !sketch.axis && !isLine(sketch) && !onBoard(sketch)) list.push(opHandle(V(G.fromPlane(sketch.plane, u, v)), V(sketch.plane.n)));
       list.push(...sketchKnobs(), ...turnHandle());
     } else if (s.type === 'sketches') list.push(...turnHandle());
   }
@@ -87,7 +90,8 @@ export function shownCorners() {
 // together: the point they turn about, in the coordinates of the first.
 export function turnTarget(ids = selectedSketches(), part = state.sel.type === 'sketch' ? state.sel.part : null) {
   const list = ids.map(sketchOf).filter(Boolean);
-  if (!list.length || liveValue() !== 0) return null;
+  // Text round a round face turns by its Angle alone.
+  if (!list.length || liveValue() !== 0 || list.some((k) => k.wrap)) return null;
   const [first] = list;
   if (list.length === 1 && part != null && first.profile.kind === 'combo') {
     const one = first.profile.parts[part];
@@ -140,7 +144,8 @@ function knobTarget() {
   const s = state.sel;
   if (s.type !== 'sketch' || liveValue() !== 0) return null;
   const sketch = knobDraft || sketchOf(s.id);
-  if (!sketch) return null;
+  // Text round a round face is sized by its Size alone.
+  if (!sketch || sketch.wrap) return null;
   const part = sketch.profile.kind === 'combo' && s.part != null && sketch.profile.parts[s.part] ? s.part : null;
   const profile = partProfile(sketch, part);
   const rim = ['rect', 'circle', 'poly'].includes(profile.kind) ? [] : part == null ? G.rimOf(sketch) : G.outline2d(profile);

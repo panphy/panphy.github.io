@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf } from './geom.js?v=20261215d';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215d';
+import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215e';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215e';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1158,19 +1158,31 @@ export function createView(canvas) {
 
   // style: 'picked' for a selected drawing, which is marked in the color of what is selected, as
   // an object is; 'draft' for a shape being drawn, bolder than a drawing at rest.
+  const WRAP_LIFT = 0.04; // mm a wrapped drawing is shown off its surface
+  const WRAP_STEP = 0.8; // mm, the longest straight piece of a wrapped drawing shown
   function sketchGroup(sketch, style, closes = true) {
     const line = style === 'picked' ? mat.sketchPicked : style === 'draft' ? mat.sketchSelected : mat.sketch;
     const area = style === 'picked' ? mat.sketchFillPicked : style === 'draft' ? mat.sketchFillSelected : mat.sketchFill;
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
-    group.matrix.copy(planeMatrix(sketch.plane, 0.03));
+    // Text wrapped round a round face is bent onto it, in the model's own coordinates: its sides
+    // in short pieces and its area in small triangles, a little off the surface.
+    const wrapped = Boolean(sketch.wrap);
+    const onWrap = (u, v) => wrapPoint(sketch, u, v, WRAP_LIFT);
+    if (!wrapped) group.matrix.copy(planeMatrix(sketch.plane, 0.03));
     const positions = [];
-    const loop = (points, closed) => {
-      for (let i = 0; i + 1 < points.length || (closed && i < points.length); i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        positions.push(a[0], a[1], 0, b[0], b[1], 0);
+    const side = (a, b) => {
+      if (!wrapped) return void positions.push(a[0], a[1], 0, b[0], b[1], 0);
+      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / WRAP_STEP));
+      let from = onWrap(a[0], a[1]);
+      for (let k = 1; k <= steps; k++) {
+        const to = onWrap(a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps);
+        positions.push(...from, ...to);
+        from = to;
       }
+    };
+    const loop = (points, closed) => {
+      for (let i = 0; i + 1 < points.length || (closed && i < points.length); i++) side(points[i], points[(i + 1) % points.length]);
     };
     const path = (points) => new THREE.Path(points.map((p) => new THREE.Vector2(p[0], p[1])));
     // A drawing's areas are filled, and can be tapped; a shape in progress is left open, and a
@@ -1187,7 +1199,18 @@ export function createView(canvas) {
         for (const hole of part.holes) loop(hole, true);
         return shape;
       });
-      fill = new THREE.Mesh(new THREE.ShapeGeometry(shapes), area);
+      let geometry = new THREE.ShapeGeometry(shapes);
+      if (wrapped) {
+        const flat = geometry.toNonIndexed().getAttribute('position');
+        const xy = [];
+        for (let i = 0; i < flat.count; i++) xy.push(flat.getX(i), flat.getY(i));
+        const bent = splitTriangles(xy, WRAP_STEP);
+        const out = [];
+        for (let i = 0; i < bent.length; i += 2) out.push(...onWrap(bent[i], bent[i + 1]));
+        geometry.dispose();
+        geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+      }
+      fill = new THREE.Mesh(geometry, area);
       fill.userData.sketch = sketch.id;
       fill.renderOrder = 1;
       group.add(fill);

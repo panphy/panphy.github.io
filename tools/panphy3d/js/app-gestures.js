@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261215d';
+import './app-draw.js?v=20261215e';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
+import { axisParam } from './handles.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261215d';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215e';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261215d';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215d';
-import { cornerGesture } from './app-sizes.js?v=20261215d';
-import { beginLive, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215d';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215d';
-import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261215d';
+} from './app-knobs.js?v=20261215e';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215e';
+import { cornerGesture } from './app-sizes.js?v=20261215e';
+import { beginLive, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215e';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215e';
+import { drawTool, revolveHalf, setTool, tap, targetAt } from './app-tools.js?v=20261215e';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261215d';
+} from './app-draw.js?v=20261215e';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261215d';
+} from './app-ruler.js?v=20261215e';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261215d';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215d';
+} from './app-panels.js?v=20261215e';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215e';
 
 // ---------- Pointer gestures ----------
 
@@ -89,8 +89,49 @@ function pinchGesture() {
 // It stays on its object, so it still goes with the object when that moves. Its center snaps,
 // one direction at a time, to the lines through the middle of its face (or of the bed) and
 // through the centers of round edges and other drawings there; otherwise it moves in Snap steps.
+// Text round a round face slides over it: round it and along it, in Snap steps.
+function wrapDragGesture(sketch, start) {
+  const onWrap = (pos) => {
+    const ray = view.ray(pos.x, pos.y);
+    return G.rayOnWrap(sketch, ray.origin.toArray(), ray.direction.toArray());
+  };
+  const from = onWrap(start);
+  if (!from) return orbitGesture(start, false);
+  let offset = [0, 0];
+  let at = null;
+  cursor('dragging');
+  const stop = () => {
+    setKnobDraft(null);
+    setLabel(null);
+    cursor('');
+  };
+  return {
+    type: 'drag',
+    move(pos) {
+      const to = onWrap(pos);
+      if (!to) return;
+      at = pos;
+      offset = [0, 1].map((i) => G.snapTo(to[i] - from[i], state.snap));
+      setKnobDraft(shiftedSketch(sketch, offset));
+      view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
+      updateHandles();
+      setLabel(`${U.len(offset[0])}, ${U.length(offset[1])}`, () => ({ x: at.x, y: at.y - 40 }));
+    },
+    end() {
+      stop();
+      if (offset[0] || offset[1]) moveSketch(sketch.id, offset);
+      else refresh();
+    },
+    cancel() {
+      stop();
+      refresh();
+    }
+  };
+}
+
 function sketchDragGesture(start, touch) {
   const sketch = activeSketch();
+  if (sketch?.wrap) return wrapDragGesture(sketch, start);
   const from = sketch && planeRaw(sketch.plane, start);
   if (!from) return orbitGesture(start, false);
   const c0 = G.sketchCenter(sketch);

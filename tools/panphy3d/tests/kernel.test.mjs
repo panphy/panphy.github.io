@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
-import { box2d, faceToFace, isRodEnd, matchingPart, meshCentroid, outline2d, snapPoints, threadProfile } from '../js/geom.js';
+import { box2d, faceToFace, isRodEnd, matchingPart, meshCentroid, outline2d, snapPoints, threadProfile, vec as G } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -1822,4 +1822,58 @@ kernelTest('a face of more than four sides that bends is made of flat triangles'
   const moved = await run('moveCorners', { key: ell.key, corners: [[0, 20, 10]], by: [0, 0, 4] });
   assert.ok(moved.volume > 3000 && moved.volume < 3000 + 300 * 4, `${moved.volume}`);
   assert.ok(Array.from(moved.facePlanar).every(Boolean));
+});
+
+// The middle of what an operation added to a solid, or took from it.
+const addedMiddle = (was, now) => {
+  const [a, b] = [meshCentroid(was), meshCentroid(now)];
+  return [0, 1, 2].map((i) => (b[i] * now.volume - a[i] * was.volume) / (now.volume - was.volume));
+};
+const roundFace = (mesh) => Array.from(mesh.facePlanar).findIndex((flat) => !flat);
+
+kernelTest('text wraps round a post, raised or engraved straight out from it, reading the right way', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 }, steps: [] });
+  const found = await run('faceCylinder', { key: post.key, face: roundFace(post), p: [0, -15, 5] });
+  const { plane, wrap } = found;
+  assert.equal(wrap.inner, false);
+  close(wrap.r, 15);
+  close(found.span, 30 * Math.PI);
+  close(found.height, 30);
+  // On the side tapped, half-way up, n out from the axis and y up it.
+  [0, -15, 15].forEach((want, i) => assert.ok(Math.abs(plane.o[i] - want) < 1e-6, `${plane.o}`));
+  [0, -1, 0].forEach((want, i) => assert.ok(Math.abs(plane.n[i] - want) < 1e-6, `${plane.n}`));
+  const text = (cx) => ({ kind: 'text', text: 'HI', size: 8, font: '', cx, cy: 0, angle: 0 });
+  const raised = await run('extrude', { profile: text(0), plane, wrap, dist: 2, host: post.key });
+  assert.ok(raised.volume > post.volume + 50, `${raised.volume}`);
+  // As far out as the letters stand, and no further.
+  const reach = Math.max(-raised.bbox[1], raised.bbox[4]);
+  assert.ok(reach > 16.9 && reach < 17.05, `${raised.bbox}`);
+  const engraved = await run('extrude', { profile: text(0), plane, wrap, dist: -1, host: post.key });
+  assert.ok(engraved.volume < post.volume - 25, `${engraved.volume}`);
+  // Words set to the right are to the right as they are read: along plane.x.
+  const right = addedMiddle(post, await run('extrude', { profile: text(6), plane, wrap, dist: 2, host: post.key }));
+  assert.ok(G.dot(G.sub(right, plane.o), plane.x) > 3, `${right}`);
+});
+
+kernelTest('text wraps round the wall of a hole, reading the right way from inside it', async () => {
+  const block = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 30 }, steps: [] });
+  const bore = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 30 }, steps: [] });
+  const holed = await run('bool', { op: 'cut', keys: [block.key, bore.key] });
+  const found = await run('faceCylinder', { key: holed.key, face: roundFace(holed), p: [0, 20, 5] });
+  const { plane, wrap } = found;
+  assert.equal(wrap.inner, true);
+  [0, -1, 0].forEach((want, i) => assert.ok(Math.abs(plane.n[i] - want) < 1e-6, `${plane.n}`));
+  const text = (cx) => ({ kind: 'text', text: 'HI', size: 8, font: '', cx, cy: 0, angle: 0 });
+  const raised = await run('extrude', { profile: text(0), plane, wrap, dist: 2, host: holed.key });
+  assert.ok(raised.volume > holed.volume + 50, `${raised.volume}`);
+  const engraved = await run('extrude', { profile: text(0), plane, wrap, dist: -1, host: holed.key });
+  assert.ok(engraved.volume < holed.volume - 25, `${engraved.volume}`);
+  const right = addedMiddle(holed, await run('extrude', { profile: text(6), plane, wrap, dist: 2, host: holed.key }));
+  assert.ok(G.dot(G.sub(right, plane.o), plane.x) > 3, `${right}`);
+  // A flat face has no cylinder, and words on a post that has since grown are refused.
+  assert.equal(await run('faceCylinder', { key: block.key, face: 0, p: [0, 0, 0] }), null);
+  const fat = await run('prim', { kind: 'cylinder', p: { dia: 32, h: 30 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 }, steps: [] });
+  const onPost = await run('faceCylinder', { key: post.key, face: roundFace(post), p: [0, -15, 5] });
+  await assert.rejects(run('extrude', { profile: text(0), plane: onPost.plane, wrap: onPost.wrap, dist: 2, host: fat.key }), /WRAP_MOVED/);
 });

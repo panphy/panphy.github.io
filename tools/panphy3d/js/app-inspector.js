@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261215d';
-import { AXIS_COLORS } from './handles.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import { chosenOf } from './sweep-path.js?v=20261215d';
-import * as O from './objects.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261215d';
-import { icon, picArt } from './icons.js?v=20261215d';
+import './app-panels.js?v=20261215e';
+import { AXIS_COLORS } from './handles.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import { chosenOf } from './sweep-path.js?v=20261215e';
+import * as O from './objects.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261215e';
+import { icon, picArt } from './icons.js?v=20261215e';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261215d';
-import { run, setFailText } from './app-kernel.js?v=20261215d';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261215d';
-import { activeSketch, setLabel, shownCorners, updateHandles } from './app-knobs.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { run, setFailText } from './app-kernel.js?v=20261215e';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261215e';
+import { activeSketch, setLabel, shownCorners, updateHandles } from './app-knobs.js?v=20261215e';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261215d';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261215d';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261215d';
+} from './app-values.js?v=20261215e';
+import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261215e';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261215e';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261215d';
+} from './app-commands.js?v=20261215e';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261215d';
-import { closeBoard, setTool } from './app-tools.js?v=20261215d';
-import { setCornerAt, useSection } from './app-commands.js?v=20261215d';
-import { planeUV } from './app-draw.js?v=20261215d';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215d';
+} from './app-import.js?v=20261215e';
+import { closeBoard, setTool } from './app-tools.js?v=20261215e';
+import { setCornerAt, useSection } from './app-commands.js?v=20261215e';
+import { planeUV } from './app-draw.js?v=20261215e';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215e';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261215d';
-import { updateChrome } from './app-chrome.js?v=20261215d';
+} from './app-panels.js?v=20261215e';
+import { updateChrome } from './app-chrome.js?v=20261215e';
 
 // ---------- Offset ----------
 
@@ -998,6 +998,11 @@ function sketchCards(id) {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Revolve');
     go.addEventListener('click', revolveAll);
     cards.push(card('Make solid', h('div', {}, go)));
+    return cards;
+  }
+  // Text round a round face stands straight out from it: no taper or twist.
+  if (first.wrap) {
+    cards.push(card('Make solid', liveField('Height', -2000, 'Positive raises the letters; negative engraves them')));
     return cards;
   }
   cards.push(card('Make solid',

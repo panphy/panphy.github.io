@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261215d';
+import './app-hollow.js?v=20261215e';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261215d';
-import * as G from './geom.js?v=20261215d';
-import * as O from './objects.js?v=20261215d';
-import * as U from './units.js?v=20261215d';
-import { problemsOf } from './beds.js?v=20261215d';
-import { svgShape } from './svg.js?v=20261215d';
-import { tracePicture } from './trace.js?v=20261215d';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261215e';
+import * as G from './geom.js?v=20261215e';
+import * as O from './objects.js?v=20261215e';
+import * as U from './units.js?v=20261215e';
+import { problemsOf } from './beds.js?v=20261215e';
+import { svgShape } from './svg.js?v=20261215e';
+import { tracePicture } from './trace.js?v=20261215e';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261215d';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215d';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261215d';
-import { throughDepth, withShown } from './app-values.js?v=20261215d';
-import { endLive } from './app-live.js?v=20261215d';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261215d';
-import { setTool } from './app-tools.js?v=20261215d';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261215d';
-import { liveValue } from './app-inspector.js?v=20261215d';
-import { fitView } from './app-chrome.js?v=20261215d';
-import { scheduleSave } from './app-files.js?v=20261215d';
+} from './app-state.js?v=20261215e';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215e';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261215e';
+import { throughDepth, withShown } from './app-values.js?v=20261215e';
+import { endLive } from './app-live.js?v=20261215e';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261215e';
+import { setTool } from './app-tools.js?v=20261215e';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261215e';
+import { liveValue } from './app-inspector.js?v=20261215e';
+import { fitView } from './app-chrome.js?v=20261215e';
+import { scheduleSave } from './app-files.js?v=20261215e';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -136,6 +136,39 @@ export function addFaceText(s, words) {
     const room = 0.8 * (border.box[2] - border.box[0]);
     if (room > 0 && box[2] - box[0] > room) {
       const size = Math.max(1, Math.floor(((profile.size * room) / (box[2] - box[0])) * 2) / 2);
+      sketch = await withShown({ ...sketch, profile: { ...profile, size } });
+    }
+    state.sel = { type: 'sketch', id: sketch.id };
+    setDoc({ ...state.doc, sketches: [...state.doc.sketches, sketch] });
+  });
+}
+
+// Text wrapped round a round face (a post or the wall of a hole): centered round from where the
+// face was tapped, or on the middle of a face that does not go all the way round, half-way along
+// it. Pulled out it stands proud of the face, and pushed in it is engraved, straight out from the
+// surface. A face of another shape cannot take it.
+const WRAP_SMALLEST = 2; // mm, the least radius text goes round
+export function addWrappedText(s, words) {
+  if (liveValue() !== 0) return toast('Select the face again to put text on it.');
+  return run(async () => {
+    endLive();
+    const b = bodyForFeature(s);
+    if (!b) return;
+    const found = await kernel.call('faceCylinder', { key: b.key, face: s.face, p: s.point });
+    if (!found) return void toast(MESSAGES.NO_WRAP_FACE);
+    if (found.wrap.r < WRAP_SMALLEST) return void toast('This round face is too small for text.');
+    setTool('select', false);
+    setFailText('The lettering could not be made.');
+    const profile = { kind: 'text', text: words, size: TEXT_DEFAULT.size, font: (await fontReady(lastFont)) ? lastFont : '', cx: 0, cy: 0, angle: 0 };
+    const id = newId();
+    let sketch = await textOp(profile, (q) => withShown({ id, plane: found.plane, wrap: found.wrap, profile: q, host: b.id }));
+    // Letters too big for the face are made smaller: at most most of the way round it, and of its height.
+    const box = G.box2d(G.rimOf(sketch));
+    const room = Math.min(0.8 * found.span, 0.75 * 2 * Math.PI * found.wrap.r) / (box[2] - box[0]);
+    const tall = (0.8 * found.height) / (box[3] - box[1]);
+    const k = Math.min(room, tall);
+    if (k < 1) {
+      const size = Math.max(1, Math.floor(profile.size * k * 2) / 2);
       sketch = await withShown({ ...sketch, profile: { ...profile, size } });
     }
     state.sel = { type: 'sketch', id: sketch.id };

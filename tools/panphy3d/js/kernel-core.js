@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215d';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215d';
-import { readThreeMf } from './files.js?v=20261215d';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215d';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215e';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215e';
+import { readThreeMf } from './files.js?v=20261215e';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215e';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2679,6 +2679,103 @@ export function createKernel(r, { font } = {}) {
     return post === bigger ? base.fuse(tool) : base.cut(tool);
   }
 
+  // ---------- Text wrapped round a cylinder ----------
+  // Text on a round face keeps the plane that touches the cylinder at the middle of the words (n
+  // out of the material, so toward the axis on a hole's wall; x the way the words read; y along the
+  // axis), and wrap: { r, inner }, the radius and whether the face is a hole's wall. The profile's
+  // cx and cy are measured over the surface: cx round it, from plane.o, and cy along the axis.
+  const WRAP_OVERLAP = 0.02; // mm raised letters reach into what they stand on, or engraved ones start above it
+  const WRAP_NEAR = 1e-4; // mm, how near a face must be to the cylinder the words were put on
+  function wrapAxis(plane, { r: radius, inner }) {
+    const n = unit(plane.n);
+    return { n, y: unit(cross(n, plane.x)), center: add(plane.o, mul(n, inner ? radius : -radius)) };
+  }
+  // Whether shape still has a round face on the cylinder the words were put on: one that a typed
+  // size, say, has not moved.
+  function onCylinder(shape, plane, wrap) {
+    const { y, center } = wrapAxis(plane, wrap);
+    const oc = r.getOC();
+    return shape.faces.some((face) => {
+      if (String(face.geomType) !== 'CYLINDRE') return false;
+      const surface = new oc.BRepAdaptor_Surface(face.wrapped, true);
+      const cylinder = surface.Cylinder();
+      const axis = cylinder.Axis();
+      const [at, way] = [axis.Location(), axis.Direction()];
+      try {
+        const d = [way.X(), way.Y(), way.Z()];
+        const off = sub([at.X(), at.Y(), at.Z()], center);
+        return Math.abs(cylinder.Radius() - wrap.r) < WRAP_NEAR && len(cross(d, y)) < 1e-6 && len(sub(off, mul(y, dot(off, y)))) < WRAP_NEAR;
+      } finally {
+        for (const made of [at, way, axis, cylinder, surface]) made.delete();
+      }
+    });
+  }
+  // The letters of text wrapped round a cylinder, each a solid that stands dist out of the material
+  // (raised) or reaches -dist into it (engraved), straight out from the surface.
+  function wrappedLetters(profile, plane, wrap, dist) {
+    const oc = r.getOC();
+    const { r: radius, inner } = wrap;
+    const { n, y, center } = wrapAxis(plane, wrap);
+    const raise = dist > 0;
+    // The surface the letters are drawn on: a hair inside the material for raised ones, outside it
+    // for engraved ones, so they never meet the face exactly.
+    const sink = raise ? -WRAP_OVERLAP : WRAP_OVERLAP; // along n
+    const rad = inner ? radius - sink : radius + sink;
+    if (!(rad > 0.5)) throw new Error('NO_WRAP');
+    // The angle 0 of the surface is straight behind the words (u = π at plane.o), so they never
+    // cross its seam. Round a hole's wall the surface runs the other way to the words.
+    const made = [];
+    const keep = (value) => (made.push(value), value);
+    try {
+      const ax3 = keep(new oc.gp_Ax3(keep(new oc.gp_Pnt(...center)), keep(new oc.gp_Dir(...y)), keep(new oc.gp_Dir(...(inner ? n : mul(n, -1))))));
+      const face = r.cast(keep(new oc.BRepBuilderAPI_MakeFace(new oc.Geom_CylindricalSurface(ax3, rad), 0, TAU, -1e5, 1e5, 1e-7)).Face());
+      let flat = textDrawing(profile);
+      // Mirrored across the line x = 0 (replicad mirrors across a line through origin along the direction given).
+      if (inner) flat = flat.mirror([0, 1], [0, 0], 'plane');
+      // A letter keeps its angle round the axis whatever radius it is drawn at.
+      flat = flat.stretch(rad / radius, [1, 0], [0, 0]).translate(Math.PI * rad, 0);
+      const out = [];
+      for (const sketch of flat.sketchOnFace(face, 'original').sketches) {
+        let letter = sketch.face();
+        // Thickened along its normal: away from the material for raised letters, into it for engraved ones.
+        const c = tuple(letter.center);
+        const along = sub(c, center);
+        const radial = unit(sub(along, mul(y, dot(along, y))));
+        const want = mul(radial, (inner ? -1 : 1) * (raise ? 1 : -1));
+        if (dot(tuple(letter.normalAt(letter.center)), want) < 0) letter = r.cast(letter.wrapped.Reversed());
+        const maker = new oc.BRepOffsetAPI_MakeThickSolid();
+        try {
+          maker.MakeThickSolidBySimple(letter.wrapped, Math.abs(dist) + WRAP_OVERLAP);
+          let solid = r.cast(maker.Shape());
+          if (r.measureVolume(solid) < 0) solid = r.cast(solid.wrapped.Reversed());
+          out.push(solid);
+        } finally {
+          maker.delete();
+        }
+      }
+      if (!out.length) throw new Error('EMPTY');
+      return out;
+    } finally {
+      for (const value of made) value.delete();
+    }
+  }
+  // The host with the wrapped text pulled out of it (dist > 0) or pushed into it. The letters go on
+  // one at a time: all at once, a fuse of letters that reach into the host changed nothing.
+  function wrappedInto(host, profile, plane, wrap, dist) {
+    if (host == null || profile.kind !== 'text') throw new Error('NO_WRAP');
+    const base = get(host);
+    if (!onCylinder(base, plane, wrap)) throw new Error('WRAP_MOVED');
+    let out = base;
+    for (const letter of wrappedLetters(profile, plane, wrap, dist)) out = dist > 0 ? out.fuse(letter) : out.cut(letter);
+    out = tidy(out);
+    // Raised letters that reach off the face stand apart from it: not one solid.
+    if (!(out instanceof r.Solid)) throw new Error('WRAP_OFF');
+    const was = r.measureVolume(base);
+    const now = r.measureVolume(out);
+    if (dist > 0 ? !(now > was + TIGHT) : !(now < was - TIGHT)) throw new Error('FAILED');
+    return pulledInto(host, dist, out);
+  }
+
   // ---------- Moving corners ----------
   // A solid whose faces have straight edges can have its corners moved: each face that meets a
   // moved corner is made again from its corners where they now are, flat where they still lie in
@@ -3963,7 +4060,8 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Pull a flat drawing into a solid. With a host body, pulling out adds to it and pushing in cuts it.
-    extrude({ profile, plane, dist, host, wall, taper, twist }) {
+    extrude({ profile, plane, dist, host, wall, taper, twist, wrap = null }) {
+      if (wrap) return wrappedInto(host, profile, plane, wrap, dist);
       if (host == null) return emit(pulled(profile, plane, dist, wall, taper, twist));
       const base = get(host);
       const tool = pulled(profile, onFace(base, plane), dist, wall, taper, twist);
@@ -4430,6 +4528,39 @@ export function createKernel(r, { font } = {}) {
       } finally {
         for (const value of made) value.delete();
         surface.delete();
+      }
+    },
+
+    // The round face of a solid that text can wrap round, for a point p on it: the plane touching
+    // it at the middle of the face's height, round from p where the face goes all the way round
+    // and in the middle of it where it does not (see wrappedLetters), wrap, and how far the face
+    // reaches round (span) and along the axis (height); or null for a face that is not round.
+    faceCylinder({ key, face, p }) {
+      const target = get(key).faces[face];
+      if (!target || String(target.geomType) !== 'CYLINDRE') return { result: null };
+      const oc = r.getOC();
+      const surface = new oc.BRepAdaptor_Surface(target.wrapped, true);
+      const made = [surface];
+      const keep = (value) => (made.push(value), value);
+      try {
+        const cylinder = keep(surface.Cylinder());
+        const radius = cylinder.Radius();
+        const xyz = (g) => [g.X(), g.Y(), g.Z()];
+        const position = keep(cylinder.Position());
+        const at = xyz(keep(position.Location()));
+        const d = xyz(keep(position.Direction()));
+        const [ex, ey] = [xyz(keep(position.XDirection())), xyz(keep(position.YDirection()))];
+        const [u0, u1, v0, v1] = [surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter()];
+        const whole = u1 - u0 > TAU - 1e-6;
+        const off = sub(p, at);
+        const u = whole ? Math.atan2(dot(off, ey), dot(off, ex)) : (u0 + u1) / 2;
+        const radial = add(mul(ex, Math.cos(u)), mul(ey, Math.sin(u)));
+        const o = add(add(at, mul(d, (v0 + v1) / 2)), mul(radial, radius));
+        const inner = dot(tuple(target.normalAt(o)), radial) < 0;
+        const n = inner ? mul(radial, -1) : radial;
+        return { result: { plane: { o, x: unit(cross(d, n)), n }, wrap: { r: radius, inner }, span: (u1 - u0) * radius, height: v1 - v0 } };
+      } finally {
+        for (const value of made) value.delete();
       }
     },
 
