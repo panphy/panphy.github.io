@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261215g';
-import * as O from './objects.js?v=20261215g';
-import * as G from './geom.js?v=20261215g';
+import './app-kernel.js?v=20261215h';
+import * as O from './objects.js?v=20261215h';
+import * as G from './geom.js?v=20261215h';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261215g';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261215g';
-import { renderDims } from './app-values.js?v=20261215g';
-import { endLive } from './app-live.js?v=20261215g';
-import { checkMate } from './app-commands.js?v=20261215g';
-import { checkFlatFaces } from './app-hollow.js?v=20261215g';
-import { unsupported } from './app-import.js?v=20261215g';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261215g';
-import { faceUpright, showUprightBoard } from './app-draw.js?v=20261215g';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261215g';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261215g';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261215g';
-import { updateChrome } from './app-chrome.js?v=20261215g';
-import { scheduleSave } from './app-files.js?v=20261215g';
+} from './app-state.js?v=20261215h';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261215h';
+import { renderDims } from './app-values.js?v=20261215h';
+import { endLive } from './app-live.js?v=20261215h';
+import { checkMate } from './app-commands.js?v=20261215h';
+import { checkFlatFaces } from './app-hollow.js?v=20261215h';
+import { unsupported } from './app-import.js?v=20261215h';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261215h';
+import { faceUpright, showUprightBoard } from './app-draw.js?v=20261215h';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261215h';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261215h';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261215h';
+import { updateChrome } from './app-chrome.js?v=20261215h';
+import { scheduleSave } from './app-files.js?v=20261215h';
 
 // ---------- Document and history ----------
 
@@ -31,7 +31,7 @@ export function tellReshaped(before, after) {
     if (localStorage.getItem(RESHAPED_KEY) === '1') return;
     localStorage.setItem(RESHAPED_KEY, '1');
   } catch { return; }
-  toast('Once a solid is reshaped, its width, depth and height change together. Unlink them beside Size to change one alone.');
+  toast('Once a solid is reshaped, its Size card has its overall width, depth and height. Linked, typing one scales the whole object; unlinked, it stretches that way only.');
 }
 
 // The board a sweep's section is drawn on (sectionBoard in app-tools.js) is put away. What was
@@ -88,7 +88,7 @@ export function pushHistory(doc) {
 export function bodyForFeature(s) {
   const b = body(s.bodyId);
   if (b?.key === s.key) return b;
-  toast(`The solid changed. Select the ${s.type === 'edges' ? 'edge' : 'face'} again.`);
+  toast(`The solid changed. Select the ${{ edges: 'edge', corners: 'corner' }[s.type] || 'face'} again.`);
 }
 
 function fixSelection() {

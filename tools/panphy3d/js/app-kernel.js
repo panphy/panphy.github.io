@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261215g';
-import { autosave, fontStore } from './files.js?v=20261215g';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261215g';
+import './app-state.js?v=20261215h';
+import { autosave, fontStore } from './files.js?v=20261215h';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261215h';
 import {
-  $, brepTexts, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261215g';
-import { refresh } from './app-document.js?v=20261215g';
-import { placeBusy } from './app-sizes.js?v=20261215g';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261215g';
-import { endPreview } from './app-commands.js?v=20261215g';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261215g';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261215g';
-import { setTool } from './app-tools.js?v=20261215g';
-import { updateChrome } from './app-chrome.js?v=20261215g';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261215g';
+  $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
+} from './app-state.js?v=20261215h';
+import { refresh } from './app-document.js?v=20261215h';
+import { placeBusy } from './app-sizes.js?v=20261215h';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261215h';
+import { endPreview } from './app-commands.js?v=20261215h';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261215h';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261215h';
+import { setTool } from './app-tools.js?v=20261215h';
+import { updateChrome } from './app-chrome.js?v=20261215h';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261215h';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -60,7 +60,10 @@ export async function placed(key, matrix) {
     }
     return out;
   };
-  return moved(keep({ ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true) }), key, matrix);
+  // The corners that can move, where a corner move listed them, go with the solid too, in full
+  // precision: the kernel names a corner to within 1e-5 mm.
+  const corners = from.corners && from.corners.map(([x, y, z]) => [0, 1, 2].map((i) => e[i] * x + e[i + 4] * y + e[i + 8] * z + e[i + 12]));
+  return moved(keep({ ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true), ...(corners ? { corners } : {}) }), key, matrix);
 }
 
 // Frees every shape that no document in the history still shows.
@@ -75,6 +78,7 @@ export function collect() {
   for (const key of gone) {
     payloads.delete(key);
     brepTexts.delete(key);
+    cornerLists.delete(key);
   }
   kernel.call('free', { keys: gone }).catch(() => {});
 }

@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261215g';
+import './app-import.js?v=20261215h';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261215g';
-import * as O from './objects.js?v=20261215g';
+import * as G from './geom.js?v=20261215h';
+import * as O from './objects.js?v=20261215h';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261215g';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215g';
-import { updateHandles } from './app-knobs.js?v=20261215g';
-import { partAt } from './app-values.js?v=20261215g';
-import { endLive } from './app-live.js?v=20261215g';
-import { landingSpot, mateTap } from './app-commands.js?v=20261215g';
-import { MESH_TEXT } from './app-import.js?v=20261215g';
-import { polyTap, showUpright } from './app-draw.js?v=20261215g';
-import { setHoverKey } from './app-gestures.js?v=20261215g';
+} from './app-state.js?v=20261215h';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261215h';
+import { updateHandles } from './app-knobs.js?v=20261215h';
+import { partAt } from './app-values.js?v=20261215h';
+import { endLive } from './app-live.js?v=20261215h';
+import { landingSpot, mateTap } from './app-commands.js?v=20261215h';
+import { MESH_TEXT } from './app-import.js?v=20261215h';
+import { polyTap, showUpright } from './app-draw.js?v=20261215h';
+import { setHoverKey } from './app-gestures.js?v=20261215h';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261215g';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261215g';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215g';
-import { updateChrome } from './app-chrome.js?v=20261215g';
-import { closeMenus } from './app-wiring.js?v=20261215g';
+} from './app-ruler.js?v=20261215h';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261215h';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261215h';
+import { updateChrome } from './app-chrome.js?v=20261215h';
+import { closeMenus } from './app-wiring.js?v=20261215h';
 
 // ---------- Tools ----------
 
@@ -223,6 +223,8 @@ export function cornersOf(b) {
   if (given) return given;
   cornerLists.set(key, null);
   kernel.call('corners', { key }).then((list) => {
+    // Not for a shape let go meanwhile (collect in app-kernel.js).
+    if (!cornerLists.has(key)) return;
     cornerLists.set(key, list);
     setHoverKey('');
     showCornerHints();
@@ -259,14 +261,24 @@ export function cornerAt(x, y, id, touch) {
 }
 
 // The movable corners of the object in focus are marked faintly, as long as there are few enough
-// to make out; none while corners are being moved.
+// to make out; none while corners are being moved. While a live operation builds its steps (a
+// face pulled or an edge rounded by a drag), the solid changes at each one: its corners are
+// marked, and asked of the kernel, only once it has rested a moment, not for every step.
 const CORNER_HINTS = 80;
+const HINTS_REST = 250; // ms
+let hintsLater = 0;
 export function showCornerHints() {
+  clearTimeout(hintsLater);
   const s = state.sel;
   const focus = state.tool !== 'select' || state.live?.kind === 'corners' ? null
     : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : ['face', 'edges', 'corners'].includes(s.type) ? s.bodyId : null;
+  if (focus != null && state.live?.steps.busy) {
+    view.setCornerHints(null);
+    hintsLater = setTimeout(showCornerHints, HINTS_REST);
+    return;
+  }
   const list = focus != null ? cornersOf(body(focus)) : null;
-  view.setCornerHints(list && list.length <= CORNER_HINTS ? list : null);
+  view.setCornerHints(list && list.length <= CORNER_HINTS ? list : null, focus);
 }
 
 const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-5;

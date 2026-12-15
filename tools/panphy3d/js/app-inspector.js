@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261215g';
-import { AXIS_COLORS } from './handles.js?v=20261215g';
-import * as G from './geom.js?v=20261215g';
-import { chosenOf } from './sweep-path.js?v=20261215g';
-import * as O from './objects.js?v=20261215g';
-import * as U from './units.js?v=20261215g';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261215g';
-import { icon, picArt } from './icons.js?v=20261215g';
+import './app-panels.js?v=20261215h';
+import { AXIS_COLORS } from './handles.js?v=20261215h';
+import * as G from './geom.js?v=20261215h';
+import { chosenOf } from './sweep-path.js?v=20261215h';
+import * as O from './objects.js?v=20261215h';
+import * as U from './units.js?v=20261215h';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261215h';
+import { icon, picArt } from './icons.js?v=20261215h';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261215g';
-import { run, setFailText } from './app-kernel.js?v=20261215g';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261215g';
-import { activeSketch, setLabel, shownCorners, updateHandles } from './app-knobs.js?v=20261215g';
+} from './app-state.js?v=20261215h';
+import { run, setFailText } from './app-kernel.js?v=20261215h';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261215h';
+import { activeSketch, setLabel, shownCorners, updateHandles } from './app-knobs.js?v=20261215h';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261215g';
-import { fitKind, fitsLinked, fittingSet, setFitsLinked } from './app-sizes.js?v=20261215g';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261215g';
+} from './app-values.js?v=20261215h';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261215h';
+import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261215h';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261215g';
+} from './app-commands.js?v=20261215h';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261215g';
-import { closeBoard, setTool } from './app-tools.js?v=20261215g';
-import { setCornerAt, useSection } from './app-commands.js?v=20261215g';
-import { planeUV } from './app-draw.js?v=20261215g';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215g';
+} from './app-import.js?v=20261215h';
+import { closeBoard, setTool } from './app-tools.js?v=20261215h';
+import { setCornerAt, useSection } from './app-commands.js?v=20261215h';
+import { planeUV } from './app-draw.js?v=20261215h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261215h';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261215g';
-import { updateChrome } from './app-chrome.js?v=20261215g';
+} from './app-panels.js?v=20261215h';
+import { updateChrome } from './app-chrome.js?v=20261215h';
 
 // ---------- Offset ----------
 
@@ -147,17 +147,17 @@ export function pictureChoice(options, get, set, extra = '') {
 }
 export const axisLabel = (axis) => `<span class="axis" style="color:${AXIS_COLORS[axis]}">${axis.toUpperCase()}</span>`;
 
-// A reshaped solid's Size card. Its link button chooses what typing one size does: linked, the
-// whole object scales; unlinked, it stretches in that direction only.
+// The link button on every solid's Size card chooses what typing one size does: linked, the whole
+// object scales; unlinked, that size changes alone (a reshaped solid stretches that way only).
+// One choice for every solid.
 export let sizesLinked = true;
-function linkedCard(fields) {
+function sizesLink(unlinked = 'Sizes unlinked: changing one stretches the object that way only') {
   const button = h('button', { type: 'button', class: 'icon-btn link-btn' });
   const sync = () => {
-    const text = sizesLinked ? 'Sizes linked: changing one scales the whole object' : 'Sizes unlinked: changing one stretches the object that way only';
     button.innerHTML = icon(sizesLinked ? 'link' : 'unlink');
     button.setAttribute('aria-pressed', String(sizesLinked));
     button.setAttribute('aria-label', 'Link sizes');
-    button.title = text;
+    button.title = sizesLinked ? 'Sizes linked: changing one scales the whole object' : unlinked;
   };
   button.addEventListener('click', () => {
     sizesLinked = !sizesLinked;
@@ -165,7 +165,11 @@ function linkedCard(fields) {
   });
   syncs.push(sync);
   sync();
-  return h('section', { class: 'icard' }, h('div', { class: 'icard-head' }, h('h3', { class: 'icard-label' }, 'Size'), button), ...fields);
+  return button;
+}
+// A reshaped solid's Size card.
+function linkedCard(fields) {
+  return h('section', { class: 'icard' }, h('div', { class: 'icard-head' }, h('h3', { class: 'icard-label' }, 'Size'), sizesLink()), ...fields);
 }
 
 // The outline of a coil's wire across the turns, about the line the wire follows: [out, up].
@@ -429,9 +433,12 @@ function bodyCards(id) {
     const lettering = b.prim.kind === 'text';
     const words = lettering && textField({ label: 'Words', get: () => get().prim.p.text, set: (value) => setPrim(id, 'text', value) });
     const counted = (name) => name in COUNTS;
+    // Linked, a typed length scales the whole solid (primSize).
+    const typedSize = (name, value, old, alone = () => setPrim(id, name, value)) => primSize(id, name, value, old, alone);
     // A coil's length is its pitch times its turns: typing one changes the turns.
     const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
-      get: () => get().prim.p.pitch * get().prim.p.turns, set: (value) => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / get().prim.p.pitch))) });
+      get: () => get().prim.p.pitch * get().prim.p.turns,
+      set: (value) => typedSize('length', value, get().prim.p.pitch * get().prim.p.turns, () => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / get().prim.p.pitch)))) });
     const coil = b.prim.kind === 'coil';
     // A coil's card has a drawing of it cut through the middle, with the size each field sets
     // marked, and the wire's shape picked from pictures of it.
@@ -505,11 +512,15 @@ function bodyCards(id) {
       max: counted(name) ? COUNTS[name][1] : name === 'clear' ? 1 : 2000,
       // A prism's unset top follows its base.
       get: () => get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined),
-      set: (value) => setPrim(id, name, value)
+      set: (value) => typedSize(name, value, get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined))
     })))), rodClear || null, length ? light('length', length) : null, gearReadings(b.prim.kind, () => get().prim.p),
     threadPart ? matchButton(id, rod) : null);
     // A gear that meshes with others, or a threaded rod in a hole, has a link for scaling them
-    // with it by a corner knob.
+    // with it by a corner knob, before the link for its sizes.
+    const label = size.querySelector('.icard-label');
+    const head = h('div', { class: 'icard-head' });
+    label.replaceWith(head);
+    head.append(label);
     const fitting = fitKind(b.prim);
     if (fitting) {
       const gears = fitting === 'gear';
@@ -517,7 +528,8 @@ function bodyCards(id) {
       const sync = () => {
         const b2 = get();
         button.hidden = !b2 || fittingSet(b2).length < 2;
-        button.innerHTML = icon(fitsLinked ? 'link' : 'unlink');
+        // Gears or a bolt and nut, lit while linked, so it is not taken for the link of its sizes beside it.
+        button.innerHTML = icon(gears ? 'meshing' : 'threads');
         button.setAttribute('aria-pressed', String(fitsLinked));
         button.title = fitsLinked ? `${gears ? 'Meshing gears' : 'Threaded parts'} linked: a corner knob scales the ${gears ? 'gears this one meshes with' : 'rod and holes that fit this one'} too`
           : `${gears ? 'Meshing gears' : 'Threaded parts'} unlinked: a corner knob scales this one only`;
@@ -528,11 +540,9 @@ function bodyCards(id) {
       });
       syncs.push(sync);
       sync();
-      const label = size.querySelector('.icard-label');
-      const head = h('div', { class: 'icard-head' });
-      label.replaceWith(head);
-      head.append(label, button);
+      head.append(button);
     }
+    head.append(sizesLink('Sizes unlinked: changing one changes it alone'));
   } else {
     // A mesh has no end faces to move, so its sizes are always linked: it scales as a whole.
     size = b.mesh ? card('Size', ...scaleFields()) : linkedCard([...(threadChoice ? [threadChoice] : []), ...scaleFields()]);
