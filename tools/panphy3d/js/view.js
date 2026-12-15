@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215f';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215f';
+import { cellsOf, isSeam, outline2d, partsOf, splitTriangles, wrapPoint } from './geom.js?v=20261215g';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215g';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -153,9 +153,11 @@ export function createView(canvas) {
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   })();
-  const DOT = { ring: 15, fill: 10 }; // CSS pixels across
-  const dotMaterial = (opacity = 1) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest: false, depthWrite: false });
-  Object.assign(mat, { dotRing: dotMaterial(), pickDot: dotMaterial(), hoverDot: dotMaterial(0.65) });
+  const DOT = { ring: 15, fill: 10, hint: 8 }; // CSS pixels across
+  const dotMaterial = (opacity = 1, depthTest = false) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest, depthWrite: false });
+  // The corners of the selected object that can move are marked faintly, where in sight, so a finger
+  // can find them; one under the pointer, or selected, has a full dot.
+  Object.assign(mat, { dotRing: dotMaterial(), pickDot: dotMaterial(), hoverDot: dotMaterial(0.65), hintDot: dotMaterial(0.55, true) });
   mat.dotRing.color.set(0xffffff);
 
   // Overhangs are hatched in dark and light gray stripes, which show on an object of any color.
@@ -176,7 +178,7 @@ export function createView(canvas) {
     mat.flashEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
     for (const [kind, set] of Object.entries(rulerSets)) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
@@ -1107,7 +1109,19 @@ export function createView(canvas) {
 
   const selectionRoot = new THREE.Group();
   const hoverRoot = new THREE.Group();
-  markRoot.add(selectionRoot, hoverRoot);
+  const hintRoot = new THREE.Group();
+  markRoot.add(hintRoot, selectionRoot, hoverRoot);
+
+  // points: the corners to mark faintly, or null.
+  function setCornerHints(points) {
+    clearGroup(hintRoot);
+    if (points && points.length) {
+      const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3)), mat.hintDot);
+      dots.renderOrder = 3;
+      hintRoot.add(dots);
+    }
+    invalidate();
+  }
 
   function fillMarks(root, mark, faceMaterial, edgeMaterial) {
     clearGroup(root);
@@ -1804,6 +1818,7 @@ export function createView(canvas) {
     stripe.value = 14 * renderer.getPixelRatio();
     mat.dotRing.size = DOT.ring * renderer.getPixelRatio();
     mat.pickDot.size = mat.hoverDot.size = DOT.fill * renderer.getPixelRatio();
+    mat.hintDot.size = DOT.hint * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();
@@ -1868,7 +1883,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setCornerHints, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

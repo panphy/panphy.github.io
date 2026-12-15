@@ -1931,3 +1931,73 @@ kernelTest('a corner of a face with letters on it moves along the face, and the 
     await assert.rejects(run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [0, 0, 4] }), /CORNER_HOLE/);
   }
 });
+
+kernelTest('text engraved in a slanted face is cut all the way, with no skin left over part of it', async () => {
+  const pyramid = await run('prim', { kind: 'prism', p: { sides: 4, dia: 60, h: 60, top: 0 }, steps: [{ t: [-15, 15, 0] }] });
+  const plane = { o: [-26.666671111106666, 26.666671111106666, 13.333315555559999], x: [-0.7071067811865475, -0.7071067811865475, 0], n: [-0.6666667777776667, 0.6666667777776667, 0.333332888889] };
+  const one = { kind: 'text', text: '1', size: 10, font: '', cx: 0, cy: 7.071086668039235, angle: 0 };
+  const shape = async (key) => engine.deserializeShape((await run('brep', { keys: [key] }))[0]);
+  for (const dist of [-1, 1]) {
+    const made = await shape((await run('extrude', { profile: one, plane, dist, host: pyramid.key })).key);
+    // Faces lying in the slanted face's plane: the face itself and, cut in, the letter's floor; no lid.
+    const flat = made.faces.filter((face) => {
+      const n = face.normalAt();
+      return String(face.geomType) === 'PLANE' && Math.abs(Math.abs(n.x * plane.n[0] + n.y * plane.n[1] + n.z * plane.n[2]) - 1) < 1e-6;
+    });
+    assert.equal(flat.length, 2, `${dist}: ${flat.map((face) => engine.measureArea(face).toFixed(2))}`);
+  }
+});
+
+kernelTest('a mirrored text drawing has the outline of its letters mirrored', async () => {
+  const words = { kind: 'text', text: 'P', size: 10, font: '', cx: 0, cy: 0, angle: 0 };
+  const box = (parts) => {
+    const pts = parts.flatMap((part) => part.outer);
+    return [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))];
+  };
+  const middle = (parts) => {
+    let [sum, area] = [0, 0];
+    for (const loop of parts.map((part) => part.outer)) {
+      loop.forEach((p, i) => {
+        const q = loop[(i + 1) % loop.length];
+        const a = p[0] * q[1] - q[0] * p[1];
+        area += a;
+        sum += (p[0] + q[0]) * a;
+      });
+    }
+    return sum / (3 * area);
+  };
+  const plain = (await run('outline', { profile: words })).parts;
+  const flipped = (await run('outline', { profile: { ...words, mirrored: true } })).parts;
+  const [p0, p1] = box(plain);
+  const [f0, f1] = box(flipped);
+  // Its area leans one way in its box; mirrored, as far the other way.
+  const lean = middle(plain) - (p0 + p1) / 2;
+  assert.ok(Math.abs(lean) > 0.1, `${lean}`);
+  assert.ok(Math.abs(middle(flipped) - (f0 + f1) / 2 + lean) < 1e-3, `${middle(flipped) - (f0 + f1) / 2} is not ${-lean}`);
+});
+
+kernelTest("a cone's point moves, alone or on another solid, and can move again", async () => {
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const cone = await run('prim', { kind: 'cylinder', p: { dia: 20, top: 0, h: 20 }, steps: [] });
+  const [tip] = await run('corners', { key: cone.key });
+  assert.ok(Math.hypot(tip[0], tip[1], tip[2] - 20) < 1e-6, `${tip}`);
+  // Up: a taller cone; sideways: a leaning one of the same volume, a third of base times height.
+  const taller = await run('moveCorners', { key: cone.key, corners: [tip], by: [0, 0, 10] });
+  close(await exact(taller.key), (Math.PI * 100 * 30) / 3);
+  const leaning = await run('moveCorners', { key: cone.key, corners: [tip], by: [6, 3, 0] });
+  close(await exact(leaning.key), (Math.PI * 100 * 20) / 3);
+  // Its point, moved, is offered again, and moves back.
+  assert.equal(leaning.corners.length, 1);
+  const back = await run('moveCorners', { key: leaning.key, corners: leaning.corners, by: [-6, -3, 0] });
+  close(await exact(back.key), (Math.PI * 100 * 20) / 3);
+  // A point standing on a box leans too.
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 10 }, steps: [] });
+  const spike = await run('prim', { kind: 'cylinder', p: { dia: 20, top: 0, h: 20 }, steps: [{ t: [0, 0, 10] }] });
+  const both = await run('bool', { op: 'fuse', keys: [box.key, spike.key] });
+  const top = (await run('corners', { key: both.key })).find((p) => p[2] > 29);
+  const moved = await run('moveCorners', { key: both.key, corners: [top], by: [4, 0, 5] });
+  close((await exact(moved.key)) - (await exact(both.key)), (Math.PI * 100 * 5) / 3);
+  // A frustum has no point to move.
+  const frustum = await run('prim', { kind: 'cylinder', p: { dia: 20, top: 10, h: 20 }, steps: [] });
+  assert.deepEqual(await run('corners', { key: frustum.key }), []);
+});

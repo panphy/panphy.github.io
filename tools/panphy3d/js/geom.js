@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215f';
+import * as U from './units.js?v=20261215g';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -442,7 +442,8 @@ export function clearOfAxis(before, after) {
 
 // A profile reflected in its plane: (u, v) goes to (su u + tu, sv v + tv), where one of su and sv
 // is -1 and the other 1. Outlines are turned back round to run the same way as before, arcs bulge
-// to their mirrored side, and lettering lies along its mirrored line but still reads the right way.
+// to their mirrored side, and lettering is mirrored as a solid of it would be: its letters flipped
+// across their own upright (mirrored), and turned so the whole is the reflection.
 export function mirroredProfile(f, su, sv, [tu, tv]) {
   // A front–back mirror of an upright Revolve board only moves the board.
   if (su === 1 && sv === 1) return movedProfile(f, [tu, tv]);
@@ -459,7 +460,14 @@ export function mirroredProfile(f, su, sv, [tu, tv]) {
     return { ...f, pts: back.pts, ...(f.runs ? { runs: back.runs } : {}), ...(f.bulges ? { bulges: back.bulges } : {}) };
   }
   const [cx, cy] = at([f.cx, f.cy]);
-  if (f.kind === 'text') return { ...f, cx, cy, angle: -(f.angle || 0) + 0 };
+  if (f.kind === 'text') {
+    // A reflection across the upright is the flip with the turn reversed; across the level, a half
+    // turn more.
+    const turned = su < 0 ? -(f.angle || 0) : 180 - (f.angle || 0);
+    const angle = ((((turned + 180) % 360) + 360) % 360) - 180 + 0;
+    const { mirrored, ...rest } = f;
+    return { ...rest, cx, cy, angle: angle === -180 ? 180 : angle, ...(mirrored ? {} : { mirrored: true }) };
+  }
   if (f.angle) return { ...f, cx, cy, angle: -f.angle };
   return { ...f, cx, cy };
 }
@@ -2476,21 +2484,27 @@ export function trianglesCross(a, b, eps = 1e-6) {
 }
 
 // Whether a mesh (vertices as x, y, z runs, triangles as index triples) passes through itself
-// within a box [[x, y, z], [x, y, z]], where a change was made.
-export function meshFolds(vertices, triangles, box, eps = 1e-6) {
+// within a box [[x, y, z], [x, y, z]], where a change was made. faceOf: which face each triangle
+// is of, where known: then only triangles of different faces are compared, since a face's own
+// triangles can overlap a little where they crowd into a point.
+export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null) {
   const tris = [];
   for (let i = 0; i < triangles.length; i += 3) {
     const tri = [0, 1, 2].map((k) => [vertices[triangles[i + k] * 3], vertices[triangles[i + k] * 3 + 1], vertices[triangles[i + k] * 3 + 2]]);
     const low = [0, 1, 2].map((k) => Math.min(tri[0][k], tri[1][k], tri[2][k]));
     const high = [0, 1, 2].map((k) => Math.max(tri[0][k], tri[1][k], tri[2][k]));
     if ([0, 1, 2].some((k) => high[k] < box[0][k] - eps || low[k] > box[1][k] + eps)) continue;
-    tris.push({ tri, low, high });
+    tris.push({ tri, low, high, face: faceOf ? faceOf[i / 3] : i });
   }
   tris.sort((p, q) => p.low[0] - q.low[0]);
   for (let i = 0; i < tris.length; i++) {
     for (let j = i + 1; j < tris.length && tris[j].low[0] <= tris[i].high[0] + eps; j++) {
       const [p, q] = [tris[i], tris[j]];
+      if (p.face === q.face) continue;
       if (p.high[1] < q.low[1] - eps || q.high[1] < p.low[1] - eps || p.high[2] < q.low[2] - eps || q.high[2] < p.low[2] - eps) continue;
+      // Neighbors, sharing a corner, only touch: near a point where many thin triangles meet,
+      // rounding would have them cross.
+      if (p.tri.some((a) => q.tri.some((b) => len(sub(a, b)) < 1e-4))) continue;
       if (trianglesCross(p.tri, q.tri, eps)) return true;
     }
   }

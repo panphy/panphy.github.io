@@ -295,10 +295,20 @@ Entry point: `tools/panphy3d.html`.
   fill onto the surface (`wrapPoint`, `splitTriangles` in `js/geom.js`); dragging slides it there
   (`rayOnWrap`). Knobs, the turn arrow, taper, twist, Through, duplicate, mirror and multiple
   selection are off for it.
+- **A drawing pulled on a face starts a hair off it** (`FACE_LAP` in `extrude`): into the solid for
+  raised parts, above it for a cut. Started exactly on a slanted face, a cut left a skin over part
+  of what it cut (half of an engraved letter on a pyramid's side).
+- **Text drawings mirror as their solids do**: a mirrored one has `mirrored: true`, which flips its
+  letters across their own upright in `textDrawing` (`mirroredProfile` in `js/geom.js` also turns it).
 - **Corners move by remaking the faces that meet there** (`movedCorners` in `js/kernel-core.js`),
   not by a boolean. Each such face must have a straight outer outline (`straightEdge`, which also
   takes a twisted patch's sides); holes with curved edges, such as letters on it, are kept whole,
-  and its corners then move only within its plane (`faceOutlines`, `withCurvedHoles`). Its corners, moved, make a flat face where they still lie in one plane
+  and its corners then move only within its plane (`faceOutlines`, `withCurvedHoles`). A cone's
+  point (`coneTip`: where its straight edges meet and no curved one reaches, since this build cannot
+  read a cone's apex) moves by lofting its foot to the new point, a ruled spline side whose point
+  is offered again. The fold check compares only triangles of different faces: a pointed face's own
+  triangles crowd and overlap a little. Movable corners of the object in focus are marked faintly
+  (`showCornerHints` in `js/app-tools.js`, up to `CORNER_HINTS`). Its corners, moved, make a flat face where they still lie in one plane
   (holes kept), a bilinear patch where four do not (a ruled loft between two opposite sides run the
   same way: the WebAssembly build has no `BRepFill` or `GeomFill`), and flat triangles where more do not
   (`earClip` of the face as it was). The faces are sewn into a solid, which is refused where it

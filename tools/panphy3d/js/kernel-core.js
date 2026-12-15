@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215f';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215f';
-import { readThreeMf } from './files.js?v=20261215f';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215f';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215g';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215g';
+import { readThreeMf } from './files.js?v=20261215g';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215g';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -702,12 +702,15 @@ export function createKernel(r, { font } = {}) {
     return pen.close();
   }
 
-  // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle.
-  function textDrawing({ text, size, font, cx, cy, angle }) {
+  // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle; mirrored,
+  // its letters flipped across their own upright first (replicad mirrors across a line through the
+  // origin along the direction given).
+  function textDrawing({ text, size, font, cx, cy, angle, mirrored }) {
     hasLetters(text, font);
     const flat = r.textBlueprints(text, lettersIn(font, size));
     const [[x0, y0], [x1, y1]] = flat.boundingBox.bounds;
-    const centered = flat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    let centered = flat.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    if (mirrored) centered = centered.mirror([0, 1], [0, 0], 'plane');
     return (angle ? centered.rotate(angle, [0, 0]) : centered).translate(cx, cy);
   }
 
@@ -1942,6 +1945,7 @@ export function createKernel(r, { font } = {}) {
   // few microns inside the solid: a cut from there leaves a skin over the hole. The plane is moved
   // onto the flat face of the solid it lies on, if there is one within ON_FACE.
   const ON_FACE = 1e-3; // millimeters
+  const FACE_LAP = 0.01; // millimeters a drawing pulled on a face starts off it (see extrude)
   function onFace(shape, plane) {
     const n = unit(plane.n);
     let best = null;
@@ -2817,6 +2821,23 @@ export function createKernel(r, { font } = {}) {
     return { loops, kept };
   }
   const facePoints = (face) => face.edges.flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+  // A cone's side that comes to a point at one of its corners: { tip, base }, the point and the
+  // edges of its outline that do not reach it (its round foot); or null.
+  function coneTip(face) {
+    // A cone, or one whose point has been moved already, which is a ruled spline surface.
+    if (!['CONE', 'BSPLINE_SURFACE'].includes(String(face.geomType))) return null;
+    // The point is where all its straight edges (its seam) meet, and no curved one reaches: the
+    // kernel's own apex of a cone cannot be read in this build.
+    const edges = face.clone().outerWire().edges;
+    const ends = (edge) => [tuple(edge.startPoint), tuple(edge.endPoint)];
+    const near = (p, q) => len(sub(p, q)) < CORNER_NEAR;
+    const lines = edges.filter((edge) => edge.length > TIGHT && straightEdge(edge));
+    const curves = edges.filter((edge) => edge.length > TIGHT && !straightEdge(edge));
+    if (!lines.length || !curves.length) return null;
+    const tip = ends(lines[0]).find((p) => lines.every((line) => ends(line).some((q) => near(p, q))) && curves.every((curve) => !ends(curve).some((q) => near(p, q))));
+    return tip ? { tip, base: curves } : null;
+  }
+
   // The corners of a solid that can move: those where every face that meets has straight edges.
   function movableCorners(shape) {
     const faces = shape.faces;
@@ -2826,6 +2847,13 @@ export function createKernel(r, { font } = {}) {
     const bad = new Set();
     for (const face of faces) {
       const outlines = faceOutlines(face);
+      const cone = !outlines && coneTip(face);
+      if (cone) {
+        // A cone's point can move; nothing else of its side can.
+        good.set(key(cone.tip), cone.tip);
+        for (const p of facePoints(face)) if (len(sub(p, cone.tip)) >= CORNER_NEAR) bad.add(key(p));
+        continue;
+      }
       if (!outlines) {
         for (const p of facePoints(face)) bad.add(key(p));
         continue;
@@ -2893,8 +2921,10 @@ export function createKernel(r, { font } = {}) {
       if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
       const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(sewn.wrapped)));
       if (!(solid instanceof r.Solid) || !isWhole(r, solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('CORNER_FOLD');
-      const { vertices, triangles } = solid.mesh({ tolerance: DISPLAY.tolerance, angularTolerance: DISPLAY.angularTolerance });
-      if (meshFolds(vertices, triangles, box)) throw new Error('CORNER_FOLD');
+      const { vertices, triangles, faceGroups } = solid.mesh({ tolerance: DISPLAY.tolerance, angularTolerance: DISPLAY.angularTolerance });
+      const faceOf = new Int32Array(triangles.length / 3);
+      for (const { start, count, faceId } of faceGroups) faceOf.fill(faceId, start / 3, (start + count) / 3);
+      if (meshFolds(vertices, triangles, box, 1e-6, faceOf)) throw new Error('CORNER_FOLD');
       return solid;
     } finally {
       fixer.delete();
@@ -2919,6 +2949,17 @@ export function createKernel(r, { font } = {}) {
       }
       touched++;
       const outlines = faceOutlines(face);
+      const cone = !outlines && coneTip(face);
+      if (cone) {
+        // A cone's side made again from its foot to where its point now is: straight lines from the
+        // one to the other.
+        if (!picked(cone.tip) || cone.base.some((edge) => picked(tuple(edge.startPoint)) || picked(tuple(edge.endPoint)))) throw new Error('NO_CORNER');
+        const tip = move(cone.tip);
+        [cone.tip, tip, ...cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t))))].forEach(grow);
+        const side = r.loft([r.assembleWire(cone.base.map((edge) => edge.clone()))], { ruled: true, endPoint: tip }, true);
+        faces.push(...side.faces);
+        continue;
+      }
       if (!outlines) throw new Error('NO_CORNER');
       const { loops, kept } = outlines;
       const moved = loops.map((loop) => loop.map(move));
@@ -4093,7 +4134,11 @@ export function createKernel(r, { font } = {}) {
       if (wrap) return wrappedInto(host, profile, plane, wrap, dist);
       if (host == null) return emit(pulled(profile, plane, dist, wall, taper, twist));
       const base = get(host);
-      const tool = pulled(profile, onFace(base, plane), dist, wall, taper, twist);
+      // The drawing pulled from a hair off the face: into the solid for raised parts, above it for
+      // a cut. One started exactly on a slanted face left a skin over part of what it cut.
+      const on = onFace(base, plane);
+      const lap = dist > 0 ? FACE_LAP : -FACE_LAP;
+      const tool = pulled(profile, { ...on, o: add(on.o, mul(unit(on.n), -lap)) }, dist + lap, wall, taper, twist);
       return pulledInto(host, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
