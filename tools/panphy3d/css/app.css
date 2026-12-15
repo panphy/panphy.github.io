@@ -107,6 +107,18 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
 .menu-line { height: 1px; margin: 6px 12px; background: var(--line); }
 .menu[hidden] { display: none; }
+/* Narrower than the bar with its labels (about 690px), its buttons show their icons alone, their
+   names kept for screen readers and in their tooltips. On a phone the app does not start (see
+   app.js, whose query this is): the bar has the name alone, over the dialog that says so, and
+   nothing says the 3D engine is loading, since it is not fetched. */
+@media (max-width: 720px) {
+  .appbar-actions .atool { justify-content: center; min-width: 44px; padding: 6px 8px; }
+  .appbar-actions .atool > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 599px), (max-height: 500px) and (pointer: coarse) {
+  .appbar-actions, .loader { display: none; }
+}
+
 /* When the toolbar would wrap, its buttons fold into the More menu one at a time, in data-fold
    order, and a group with nothing left in it goes too (fitToolbar). */
 .tool-more, .toolbar .is-folded { display: none; }
