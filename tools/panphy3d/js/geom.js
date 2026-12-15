@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215h';
+import * as U from './units.js?v=20261215i';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2576,4 +2576,55 @@ export function splitTriangles(flat, most) {
     stack.push([p, m, r], [m, q, r]);
   }
   return out;
+}
+
+// What a wrapped drawing makes when it is pulled, for a preview drawn while a slow pull is dragged:
+// its areas at both ends and its sides, as triangles, and its outline at both ends with an upright
+// edge where the outline turns a corner, as line pieces. parts: its areas (partsOf); flat: their
+// triangles as (u, v) runs, three points each; most: the longest side left straight on the curve.
+// Each point is given as where it lies on the surface (base), the way out of the material there
+// (out) and how far along that way it goes (at: 0 on the surface, 1 at the full pull), so a pull
+// of d puts it at base + out * at * d, which the preview works out again at each step.
+export function wrappedPrism(sketch, parts, flat, most) {
+  const tris = { base: [], out: [], at: [] };
+  const lines = { base: [], out: [], at: [] };
+  const put = (into, [u, v], at) => {
+    into.base.push(...wrapPoint(sketch, u, v));
+    into.out.push(...wrapNormal(sketch, u));
+    into.at.push(at);
+  };
+  const capped = splitTriangles(flat, most);
+  for (const at of [0, 1]) for (let i = 0; i + 1 < capped.length; i += 2) put(tris, [capped[i], capped[i + 1]], at);
+  for (const loop of parts.flatMap((part) => [part.outer, ...part.holes])) {
+    loop.forEach((b, i) => {
+      const a = loop[(i + loop.length - 1) % loop.length];
+      const c = loop[(i + 1) % loop.length];
+      const steps = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / most));
+      for (let k = 0; k < steps; k++) {
+        const p = [b[0] + ((c[0] - b[0]) * k) / steps, b[1] + ((c[1] - b[1]) * k) / steps];
+        const q = [b[0] + ((c[0] - b[0]) * (k + 1)) / steps, b[1] + ((c[1] - b[1]) * (k + 1)) / steps];
+        for (const [point, at] of [[p, 0], [q, 0], [q, 1], [p, 0], [q, 1], [p, 1]]) put(tris, point, at);
+        for (const at of [0, 1]) {
+          put(lines, p, at);
+          put(lines, q, at);
+        }
+      }
+      const u = [b[0] - a[0], b[1] - a[1]];
+      const w = [c[0] - b[0], c[1] - b[1]];
+      if (Math.abs(Math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1])) > 0.35) {
+        put(lines, b, 0);
+        put(lines, b, 1);
+      }
+    });
+  }
+  return { tris, lines };
+}
+// The points of a wrappedPrism part, { base, out, at }, with the pull d: x, y, z runs.
+export function pulledPoints({ base, out, at }, d) {
+  const xyz = new Float32Array(base.length);
+  for (let i = 0; i < at.length; i++) {
+    const k = at[i] * d;
+    for (let j = 0; j < 3; j++) xyz[i * 3 + j] = base[i * 3 + j] + out[i * 3 + j] * k;
+  }
+  return xyz;
 }

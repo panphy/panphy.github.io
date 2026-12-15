@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261215h';
-import * as G from './geom.js?v=20261215h';
-import * as U from './units.js?v=20261215h';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261215h';
+import './app-sizes.js?v=20261215i';
+import * as G from './geom.js?v=20261215i';
+import * as U from './units.js?v=20261215i';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261215i';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261215h';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215h';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215h';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215h';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215h';
-import { renderInspector } from './app-inspector.js?v=20261215h';
-import { updateChrome } from './app-chrome.js?v=20261215h';
-import { scheduleSave } from './app-files.js?v=20261215h';
+} from './app-state.js?v=20261215i';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215i';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215i';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215i';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215i';
+import { renderInspector } from './app-inspector.js?v=20261215i';
+import { updateChrome } from './app-chrome.js?v=20261215i';
+import { scheduleSave } from './app-files.js?v=20261215i';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -45,10 +45,12 @@ export function beginLive() {
   } else return null;
   live = { ...live, base: state.doc, at: null };
   // A solid with spline surfaces is slow to cut, so its pulls preview from the first step, as do
-  // operations on a solid a slow step made.
+  // operations on a solid a slow step made, and text pulled from a solid's face: its letters,
+  // each a fuse or cut, took seconds before a drag moved at all.
   const host = live.kind === 'extrude' ? (live.isNew ? null : body(live.bodyId)) : body(live.bodyId);
   const hostMesh = host && meshOf(host);
-  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key)));
+  const lettered = live.kind === 'extrude' && Boolean(host) && G.textsIn(live.sketch.profile).length > 0;
+  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key) || lettered));
   live.steps = createLiveSteps(liveHooks(live), { slow });
   state.live = live;
   return live;
@@ -131,7 +133,7 @@ export function clearLivePreview() {
   view.previewExtrude();
 }
 
-const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist, wrapped: Boolean(live.sketch?.wrap) }, value);
+const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
 
 // A drag and a release can both need the same measurement. The mesh stays on the UI thread
 // for picking while the worker measures its copy, and only this face's gesture uses the answer.

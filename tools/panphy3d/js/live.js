@@ -11,11 +11,11 @@ export const SLOW_STEP_MS = 150; // a kernel step this slow switches the drag to
 
 // Whether a drag step shows a preview instead of asking the kernel: once the operation is slow,
 // and for a threaded rod's end pulled out from the start. A drawing with taper or twist does not
-// pull straight, so no prism shows it, and it is built at each step.
-export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0, wrapped = false }, value) {
+// pull straight, so no prism shows it, and it is built at each step. Text wrapped round a round
+// face has a preview of its own, its letters standing straight out from the curve.
+export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0 }, value) {
   if (kind === 'pull') return slow || (cap && value >= 0);
-  // Nor does text wrapped round a face: its letters stand straight out from a curve.
-  if (kind === 'extrude') return slow && !taper && !twist && !wrapped;
+  if (kind === 'extrude') return slow && !taper && !twist;
   // Moved corners have no quick outline to show: each step is built.
   if (kind === 'corners') return false;
   return slow;
