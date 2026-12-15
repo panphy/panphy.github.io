@@ -1751,10 +1751,6 @@ kernelTest("a section along every edge of an object is a frame, and the board fo
   close(o[2], 20);
   close((x[0] * o[0] + x[1] * o[1]) / 15, 1);
   assert.ok(Math.abs(x[2]) < 1e-6 && Math.abs(n[2]) < 1e-6, `${x} ${n}`);
-  // With no edges given, the board is for every edge's sweep, and stands on one of them.
-  const start = await run('edgeStart', { key: cube.key, edges: null });
-  const sides = [[-10, 10], [-10, 10], [0, 20]];
-  assert.ok(start.o.filter((v, i) => sides[i].some((side) => Math.abs(v - side) < 1e-6)).length >= 2, `${start.o}`);
 });
 
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {

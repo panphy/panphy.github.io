@@ -35,6 +35,8 @@ export const SECTIONS = [
   ['tube', 'Tube', ['size', 'wall']],
   ['square', 'Square', ['size']]
 ];
+// Along every edge of a solid (allCard): a frame of round or square bars.
+export const FRAME_SECTIONS = SECTIONS.filter(([name]) => name === 'round' || name === 'square');
 const sizesOf = (name) => (SECTIONS.find(([one]) => one === name) || [0, 0, []])[2];
 const isSize = (value) => typeof value === 'number' && value > 0 && value <= 2000;
 
@@ -114,6 +116,7 @@ const sectionArt = (name) => `<svg viewBox="0 0 26 26" aria-hidden="true" focusa
 export function createSweep(app) {
   const { h, card, numField, segmented, readings } = app;
   const choice = { section: 'round', size: 6, wall: 1.5, open: false }; // as last chosen, for the next sweep
+  const frame = { section: 'round', size: 6 }; // the same for a sweep along every edge
 
   const goButton = (run) => {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Sweep');
@@ -124,9 +127,9 @@ export function createSweep(app) {
 
   // The sections to choose from, as pictures: the common ones, and Custom, which is drawn on a
   // board at the start of the line (pick puts it up). get() says which is chosen.
-  // Without pick, as along edges, there is no Custom.
-  const picker = (get, set, pick) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${pick ? 4 : 3}`, role: 'group', 'aria-label': 'Section' },
-    ...[...SECTIONS, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
+  // Without pick there is no Custom. list: the common ones to show.
+  const picker = (get, set, pick, list = SECTIONS) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${list.length + (pick ? 1 : 0)}`, role: 'group', 'aria-label': 'Section' },
+    ...[...list, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
       const title = name === 'custom' ? 'Custom: draw the shape of the section on a board' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
@@ -152,24 +155,34 @@ export function createSweep(app) {
 
   // For edges of an object, selected: one of the common sections along them, or one drawn on the
   // board, which stands where the edges begin.
-  const edgeFields = (target) => [
-    picker(() => choice.section, (name) => {
-      choice.section = name;
-      app.redraw();
-    }, () => app.drawSection(target)),
-    ...sizeFields(choice.section, () => choice, (name, value) => {
-      choice[name] = value;
-      app.syncFields();
-    })];
   function edgeCard(bodyId, edges) {
-    return card('Sweep', ...edgeFields({ edgesOf: bodyId, edges }), goButton(() => app.sweepEdges(bodyId, edges, choice)));
+    return card('Sweep',
+      picker(() => choice.section, (name) => {
+        choice.section = name;
+        app.redraw();
+      }, () => app.drawSection({ edgesOf: bodyId, edges })),
+      ...sizeFields(choice.section, () => choice, (name, value) => {
+        choice[name] = value;
+        app.syncFields();
+      }),
+      goButton(() => app.sweepEdges(bodyId, edges, choice)));
   }
 
-  // For a solid: a section along every edge it has, as a frame (sweepAll in kernel-core.js).
+  // For a solid: a round or square section along every edge it has, as a frame (sweepAll in
+  // kernel-core.js).
   function allCard(bodyId) {
     const go = h('button', { type: 'button', class: 'btn-secondary', title: 'A new object: the section along every edge of this one' }, 'Sweep all edges');
-    go.addEventListener('click', () => app.sweepAll(bodyId, choice));
-    return card('Sweep edges', ...edgeFields({ allOf: bodyId }), h('div', {}, go));
+    go.addEventListener('click', () => app.sweepAll(bodyId, frame));
+    return card('Sweep edges',
+      picker(() => frame.section, (name) => {
+        frame.section = name;
+        app.syncFields();
+      }, null, FRAME_SECTIONS),
+      ...sizeFields(frame.section, () => frame, (name, value) => {
+        frame[name] = value;
+        app.syncFields();
+      }),
+      h('div', {}, go));
   }
 
   // For a line and a drawing, both selected: the drawing, as the section, along the line.

@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261215a';
+import './app-live.js?v=20261215b';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261215a';
-import * as G from './geom.js?v=20261215a';
-import * as O from './objects.js?v=20261215a';
-import * as U from './units.js?v=20261215a';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261215a';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261215b';
+import * as G from './geom.js?v=20261215b';
+import * as O from './objects.js?v=20261215b';
+import * as U from './units.js?v=20261215b';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261215b';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261215a';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215a';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261215a';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261215a';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261215a';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261215a';
-import { endLive } from './app-live.js?v=20261215a';
-import { combined } from './app-hollow.js?v=20261215a';
-import { addFaceText } from './app-import.js?v=20261215a';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261215a';
-import { hover, hoverPos } from './app-gestures.js?v=20261215a';
-import { polyClose } from './app-draw.js?v=20261215a';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261215a';
+} from './app-state.js?v=20261215b';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215b';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261215b';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261215b';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261215b';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261215b';
+import { endLive } from './app-live.js?v=20261215b';
+import { combined } from './app-hollow.js?v=20261215b';
+import { addFaceText } from './app-import.js?v=20261215b';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261215b';
+import { hover, hoverPos } from './app-gestures.js?v=20261215b';
+import { polyClose } from './app-draw.js?v=20261215b';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261215b';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261215a';
+} from './app-panels.js?v=20261215b';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261215a';
+} from './app-inspector.js?v=20261215b';
 
 // ---------- Commands ----------
 
@@ -852,7 +852,6 @@ export function useSection() {
     const { target } = board;
     // Along edges: the shape at the size chosen for the next sweep.
     if (target.edgesOf != null) return edgesSwept(target.edgesOf, target.edges, { section: fitted(sweepTool.choice.size) });
-    if (target.allOf != null) return allSwept(target.allOf, { section: fitted(sweepTool.choice.size) });
     if (target.line != null) return sketchOf(target.line) ? sweepNow(sketchOf(target.line), fitted(sweepTool.choice.size), sweepTool.choice) : closeBoard();
     const b = body(target.body);
     if (!b || !b.prim || b.prim.kind !== 'sweep') return closeBoard();

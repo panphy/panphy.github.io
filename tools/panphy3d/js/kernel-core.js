@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215a';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215a';
-import { readThreeMf } from './files.js?v=20261215a';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215a';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261215b';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261215b';
+import { readThreeMf } from './files.js?v=20261215b';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261215b';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -4115,11 +4115,9 @@ export function createKernel(r, { font } = {}) {
     },
 
     // Where a sweep along edges begins, as the plane a section is drawn on there: o on the edges,
-    // x the way the section's x will point, y its up (see pipedAlong). edges: the chosen ones, or
-    // null for all of them (sweepAll), whose first chain is swept first.
+    // x the way the section's x will point, y its up (see pipedAlong).
     edgeStart({ key, edges }) {
-      const shape = get(key);
-      const spine = edges ? edgeSpine(shape, edges) : r.assembleWire(chainsOf(sweepableEdges(shape)).chains[0] || []);
+      const spine = edgeSpine(get(key), edges);
       const up = spineUp(spine);
       const { start, out } = spineStart(spine, up);
       return { result: { o: start, x: out, n: cross(out, up) } };
@@ -4129,7 +4127,8 @@ export function createKernel(r, { font } = {}) {
     // run end to end is swept, and where three edges or more meet, a round section has a ball
     // and any other runs on past the corner by half its width, so the corner is filled. A chain
     // the section cannot follow (too tight a bend) is left out; the result says how many edges
-    // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES.
+    // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES. section: 'round'
+    // or 'square' of the size given, or a drawing { profile, wall }.
     sweepAll({ key, section, size }) {
       const shape = sectionShape(section, size);
       const { chains, joints } = chainsOf(sweepableEdges(get(key)));
