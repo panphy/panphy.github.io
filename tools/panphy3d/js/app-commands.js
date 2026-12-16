@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261216o';
+import './app-live.js?v=20261216p';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216o';
-import * as G from './geom.js?v=20261216o';
-import * as O from './objects.js?v=20261216o';
-import * as U from './units.js?v=20261216o';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216o';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216p';
+import * as G from './geom.js?v=20261216p';
+import * as O from './objects.js?v=20261216p';
+import * as U from './units.js?v=20261216p';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216p';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261216o';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216o';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216o';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216o';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216o';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216o';
-import { endLive } from './app-live.js?v=20261216o';
-import { combined } from './app-hollow.js?v=20261216o';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261216o';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216o';
-import { hover, hoverPos } from './app-gestures.js?v=20261216o';
-import { polyClose } from './app-draw.js?v=20261216o';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261216o';
+} from './app-state.js?v=20261216p';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216p';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216p';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216p';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216p';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216p';
+import { endLive } from './app-live.js?v=20261216p';
+import { combined } from './app-hollow.js?v=20261216p';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261216p';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216p';
+import { hover, hoverPos } from './app-gestures.js?v=20261216p';
+import { polyClose } from './app-draw.js?v=20261216p';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261216p';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261216o';
+} from './app-panels.js?v=20261216p';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261216o';
+} from './app-inspector.js?v=20261216p';
 
 // ---------- Commands ----------
 
@@ -465,6 +465,40 @@ export function dropToBed() {
     }
     return translation(0, 0, -(b.group ? lows.get(b.group) : meshOf(b).bbox[2]));
   });
+}
+
+// Place on the bed: with a flat face selected, the object (and its group, which moves with it) is
+// turned about its middle so that face looks straight down, by the least turn, and set on the bed
+// on it; otherwise what is selected comes down (dropToBed). The face's way is the kernel's exact
+// one where it has it (faceFrame, as for Face to face), so the face lies flat on the bed.
+export async function placeOnBed() {
+  const s = state.sel;
+  if (!(s.type === 'face' && s.planar)) return dropToBed();
+  const b = body(s.bodyId);
+  if (!b || !O.isFree(b)) return undefined;
+  const ids = O.matesOf(state.doc, b.id).filter((id) => O.isFree(body(id)));
+  let n = s.n;
+  if (!b.mesh) {
+    try {
+      const frame = await kernel.call('faceFrame', { key: b.key, face: s.face, n: s.n });
+      if (frame && frame.n) n = frame.n;
+    } catch { /* the face's way as it is drawn */ }
+  }
+  if (body(b.id)?.key !== b.key) return undefined; // it changed meanwhile
+  const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(n).normalize(), new THREE.Vector3(0, 0, -1)));
+  const [x0, y0, z0, x1, y1, z1] = boxOf(ids);
+  const middle = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+  const about = translation(...middle).multiply(turn).multiply(translation(...middle.map((v) => -v)));
+  // As low as the turned objects reach, from their points.
+  let low = Infinity;
+  const p = new THREE.Vector3();
+  for (const id of ids) {
+    const at = meshOf(body(id)).positions;
+    for (let i = 0; i < at.length; i += 3) low = Math.min(low, p.set(at[i], at[i + 1], at[i + 2]).applyMatrix4(about).z);
+  }
+  const matrix = translation(0, 0, -low).multiply(about);
+  state.sel = { type: 'bodies', ids };
+  return transformEach(ids, () => matrix);
 }
 
 // Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach

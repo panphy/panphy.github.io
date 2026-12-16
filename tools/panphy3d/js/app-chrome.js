@@ -1,28 +1,28 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261216o';
+import './app-inspector.js?v=20261216p';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261216o';
-import * as O from './objects.js?v=20261216o';
-import { shapeArt } from './icons.js?v=20261216o';
-import { problemSummary } from './beds.js?v=20261216o';
+import * as G from './geom.js?v=20261216p';
+import * as O from './objects.js?v=20261216p';
+import { shapeArt } from './icons.js?v=20261216p';
+import { problemSummary } from './beds.js?v=20261216p';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261216o';
-import { objectsBox, refresh } from './app-document.js?v=20261216o';
-import { activeSketch } from './app-knobs.js?v=20261216o';
-import { endLive } from './app-live.js?v=20261216o';
-import { addSolid, boxesApart, matchOf } from './app-commands.js?v=20261216o';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261216o';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261216o';
-import { cursor } from './app-gestures.js?v=20261216o';
-import { printIssues } from './app-import.js?v=20261216o';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261216o';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261216o';
-import { isBlank } from './app-files.js?v=20261216o';
-import { changeSketch } from './app-values.js?v=20261216o';
+} from './app-state.js?v=20261216p';
+import { objectsBox, refresh } from './app-document.js?v=20261216p';
+import { activeSketch } from './app-knobs.js?v=20261216p';
+import { endLive } from './app-live.js?v=20261216p';
+import { addSolid, boxesApart, matchOf } from './app-commands.js?v=20261216p';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261216p';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261216p';
+import { cursor } from './app-gestures.js?v=20261216p';
+import { printIssues } from './app-import.js?v=20261216p';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261216p';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261216p';
+import { isBlank } from './app-files.js?v=20261216p';
+import { changeSketch } from './app-values.js?v=20261216p';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -170,7 +170,10 @@ export function updateChrome() {
   $('btn-overhang').setAttribute('aria-pressed', String(state.overhangs));
   $('btn-hollow').setAttribute('aria-pressed', String(state.tool === 'pick-hollow'));
   $('btn-offset').setAttribute('aria-pressed', String(state.tool === 'pick-offset'));
-  $('btn-drop').disabled = !ids.length;
+  // With a flat face of an object that is free to move selected, that face goes down on the bed.
+  const faceDown = state.sel.type === 'face' && state.sel.planar && O.isFree(body(state.sel.bodyId));
+  $('btn-drop').disabled = !ids.length && !faceDown;
+  $('btn-drop').title = faceDown ? 'Place on the bed: turn the object so the selected face lies on the print bed' : 'Place on the bed: lower the object until it rests on the print bed';
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
