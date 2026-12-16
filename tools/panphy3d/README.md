@@ -158,7 +158,9 @@ tools and fields, so update it when they change.
   meshed by `js/sweep.js` from what the builders say they are (`swept`, checked per face in
   `drawFace`, carried through `xform`). Whole untrimmed freeform faces (sweep, loft and twist sides)
   are drawn as a grid of the surface's own lines and normals (`gridFace`), as the kernel's triangles
-  showed as blotches. Exports still use the kernel's triangles. The kernel's `stats` counts both.
+  showed as blotches; one that closes to a point takes its normals there from a hair inside.
+  Exports still use the kernel's triangles, meshed again from the shape read back where they enclose
+  a volume far from the one shown (`fineMesh`). The kernel's `stats` counts both.
 - **Exact directions, not mesh ones.** The display mesh is single precision, so a face's normal
   (`exactNormal` in `pushPull`), a reshaped solid's frame (`exactFrame` over `frameOf`) and Face to
   face's frames (`faceFrame`) are read from the kernel; mesh values leave slivers or failed
@@ -204,16 +206,21 @@ tools and fields, so update it when they change.
 ### Corners
 
 - **Corners move by remaking the faces that meet there** (`movedCorners`), not by booleans: a flat
-  face where moved corners stay coplanar, a bilinear patch for four that do not, flat triangles
-  (`earClip`) for more; faces with curved holes keep them whole and move only in-plane
-  (`withCurvedHoles`). The sewn solid is refused if open, invalid or self-intersecting (`meshFolds`,
-  which compares only triangles of different faces).
+  face where moved corners stay coplanar, a bilinear patch for four that do not (a ruled loft with
+  the kernel's compatibility check off, which otherwise joined the sides crosswise), flat triangles
+  (`loopTriangles`, cut alike whatever corner the outline starts at) for more; faces with curved
+  holes keep them whole and move only in-plane (`withCurvedHoles`); a cone's side is lofted to its
+  new point and drawn as a grid (`gridFace`), as the kernel's mesher fanned it with a triangle
+  through the inside, and its point may not pass through its foot. A face
+  that would turn over on itself is refused (`faceTurns`), and so is the sewn solid if open, invalid
+  or self-intersecting (`meshFolds`, which compares only triangles of different faces).
 - The app keeps selected corners as points (`sel`, `sel.plane` from `planeWith`), since a remade
   solid renumbers its vertices. A drag is a live operation (`kind: 'corners'`) rebuilt each step from
   the solid as it was; its steps skip the corner list (`list: false`). A slow drag's preview remakes the
   touched faces as the kernel will (`previewMesh` in `js/geom.js`: flat faces re-cut from their moved
-  outline, twisted quads as a grid patch), since the old triangles folded over one another and
-  flickered; a preview that would fold stays put (`previewFolds`); a move the kernel refuses goes
+  outline, twisted quads as a grid patch, a cone's side stretched from its foot to its point), since
+  the old triangles folded over one another and flickered; a preview that would fold or turn a face
+  over stays put (`previewFolds`); a move the kernel refuses goes
   as far as it can (`cornerHalfway`).
   Folding is checked on the display mesh (`foldsIn`), not a second meshing.
 

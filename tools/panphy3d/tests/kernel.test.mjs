@@ -2033,4 +2033,33 @@ kernelTest("a cone's point moves, alone or on another solid, and can move again"
   // A frustum has no point to move.
   const frustum = await run('prim', { kind: 'cylinder', p: { dia: 20, top: 10, h: 20 }, steps: [] });
   assert.deepEqual(await run('corners', { key: frustum.key }), []);
+  // Moved twice, far over, it is drawn whole: the kernel's mesher once cut its side with a triangle
+  // through the inside, a twelfth of its volume.
+  const meshVolume = ({ positions: p, indices: t }) => {
+    let v = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [p[t[i + k] * 3], p[t[i + k] * 3 + 1], p[t[i + k] * 3 + 2]]);
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return v;
+  };
+  const over = await run('moveCorners', { key: cone.key, corners: [tip], by: [-3, -14, -8] });
+  const further = await run('moveCorners', { key: over.key, corners: over.corners, by: [-10, -5, 0] });
+  close(meshVolume(further), (Math.PI * 100 * 12) / 3, 1e-2);
+  // And exported whole: the kernel's mesher cut it so at every setting, until it was read back.
+  const [printed] = await run('fine', { keys: [further.key] });
+  close(meshVolume(printed), (Math.PI * 100 * 12) / 3, 1e-2);
+  // Its point may not pass through its foot.
+  await assert.rejects(run('moveCorners', { key: cone.key, corners: [tip], by: [0, 0, -25] }), /CORNER_FOLD/);
+});
+
+kernelTest('three corners of a wedge move, twisting two of its sides, and it stays closed', async () => {
+  // The kernel's loft joined one twisted side corner to corner across it, and the solid was open.
+  const wedge = await run('prim', { kind: 'prism', p: { sides: 3, dia: 20, h: 8 }, steps: [] });
+  const corners = await run('corners', { key: wedge.key });
+  const at = (p) => corners.find((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.1);
+  const moved = await run('moveCorners', { key: wedge.key, corners: [[8.7, -5, 8], [0, 10, 0], [-8.7, -5, 0]].map(at), by: [1, 8, 0] });
+  // A sideways shear of the whole: the same volume, half the base's area times its height.
+  const base = (3 * Math.sqrt(3) * 100) / 4;
+  close(moved.volume, base * 8, 1e-2);
 });

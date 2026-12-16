@@ -757,6 +757,69 @@ test("a drag's preview of moved corners is made as the kernel makes it, and know
   assert.equal(previewFolds(previewMesh(one, [-15, -15, -30])), true);
 });
 
+test('a bent face is cut alike whatever corner its outline starts at, and a face that turns over is known', async () => {
+  const { loopTriangles, faceTurns, loopCrosses } = await import('../js/geom.js');
+  // A hexagon with one corner lowered: not flat.
+  const hex = [0, 1, 2, 3, 4, 5].map((k) => [10 * Math.cos((k * Math.PI) / 3), 10 * Math.sin((k * Math.PI) / 3), k === 2 ? -6 : 0]);
+  const cut = (pts) => loopTriangles(pts).map((tri) => tri.map((i) => pts[i].map((x) => Math.round(x * 1e6)).join()).sort().join('|')).sort();
+  const same = cut(hex);
+  for (let start = 1; start < 6; start++) {
+    const turned = [...hex.slice(start), ...hex.slice(0, start)];
+    assert.deepEqual(cut(turned), same, `starting at ${start}`);
+    assert.deepEqual(cut([...turned].reverse()), same, `starting at ${start}, the other way`);
+  }
+  // A square on the bed: one corner slid within it keeps it a simple outline; slid across the
+  // far corner's diagonal it crosses itself; and a twisted square whose patch turns over is known.
+  const square = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]];
+  const moved = (k, by) => square.map((p, i) => (i === k ? p.map((x, c) => x + by[c]) : p));
+  assert.equal(faceTurns(square, moved(2, [-4, -4, 0])), false);
+  assert.equal(faceTurns(square, moved(2, [-8, -8, 0])), false); // a concave dart: whole
+  assert.equal(faceTurns(square, moved(2, [-16, -16, 0])), true); // past the far corner: turned round
+  assert.equal(loopCrosses(moved(2, [0, -15, 0]), [0, 0, 1]), true); // a bow-tie
+  assert.equal(faceTurns(square, moved(2, [0, -15, 0])), true);
+  assert.equal(loopCrosses(moved(1, [-15, 15, 0]), [0, 0, 1]), false); // turned round, not crossed
+  assert.equal(faceTurns(square, moved(1, [-15, 15, 0])), true);
+  assert.equal(faceTurns(square, moved(2, [0, 0, 6])), false); // twisted, whole
+  assert.equal(faceTurns(square, moved(2, [-25, -25, 4])), true); // twisted past its far corner
+  // The hexagon's bend is no turn, in either order.
+  const bent = hex.map((p, k) => (k === 2 ? [p[0], p[1], -9] : p));
+  assert.equal(faceTurns(hex, bent), false);
+  assert.equal(faceTurns([...hex].reverse(), [...bent].reverse()), false);
+});
+
+test("a cone's point dragged: its side leans from its foot, and stops short of passing through it", async () => {
+  const { cornerPreview, previewMesh, previewFolds } = await import('../js/geom.js');
+  // A cone of 16 sides, its foot a disk on the bed: its side in rows, as the kernel draws one, its
+  // point shared by the top row.
+  const sides = 16;
+  const positions = [];
+  const ring = (z, r) => { const start = positions.length / 3; for (let k = 0; k < sides; k++) positions.push(r * Math.cos((2 * Math.PI * k) / sides), r * Math.sin((2 * Math.PI * k) / sides), z); return start; };
+  const foot = ring(0, 10);
+  const middle = ring(10, 5);
+  const tip = positions.length / 3;
+  positions.push(0, 0, 20);
+  const center = positions.length / 3;
+  positions.push(0, 0, 0);
+  const disk = [];
+  for (let k = 0; k < sides; k++) disk.push(center, foot + ((k + 1) % sides), foot + k);
+  const side = [];
+  for (let k = 0; k < sides; k++) {
+    const [a, b] = [k, (k + 1) % sides];
+    side.push(foot + a, foot + b, middle + b, foot + a, middle + b, middle + a, middle + a, middle + b, tip);
+  }
+  const mesh = { positions: Float32Array.from(positions), indices: Uint32Array.from([...disk, ...side]), faceGroups: Uint32Array.from([0, disk.length, disk.length, side.length]), facePlanar: Uint8Array.from([1, 0]) };
+  const prep = cornerPreview(mesh, [[0, 0, 20]]);
+  const leaned = previewMesh(prep, [6, 0, 0]);
+  const at = (i) => [0, 1, 2].map((c) => leaned.positions[i * 3 + c]);
+  assert.deepEqual(at(tip).map((v) => Math.round(v * 1e4) / 1e4), [6, 0, 20]);
+  // Halfway up, half the move; the foot stays put.
+  assert.ok(Math.abs(at(middle)[0] - (5 + 3)) < 1e-4, `${at(middle)}`);
+  assert.ok(Math.abs(at(foot)[0] - 10) < 1e-4, `${at(foot)}`);
+  assert.equal(previewFolds(leaned), false);
+  // Down through its foot: the preview holds.
+  assert.equal(previewFolds(previewMesh(prep, [0, 0, -25])), true);
+});
+
 test('triangles split until no side is long, covering the same area', async () => {
   const { splitTriangles } = await import('../js/geom.js');
   const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);
