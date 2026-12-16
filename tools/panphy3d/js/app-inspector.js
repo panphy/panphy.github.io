@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261216m';
-import { AXIS_COLORS } from './handles.js?v=20261216m';
-import * as G from './geom.js?v=20261216m';
-import { chosenOf } from './sweep-path.js?v=20261216m';
-import * as O from './objects.js?v=20261216m';
-import * as U from './units.js?v=20261216m';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261216m';
-import { icon, picArt } from './icons.js?v=20261216m';
+import './app-panels.js?v=20261216n';
+import { AXIS_COLORS } from './handles.js?v=20261216n';
+import * as G from './geom.js?v=20261216n';
+import { chosenOf } from './sweep-path.js?v=20261216n';
+import * as O from './objects.js?v=20261216n';
+import * as U from './units.js?v=20261216n';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261216n';
+import { icon, picArt } from './icons.js?v=20261216n';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261216m';
-import { run, setFailText } from './app-kernel.js?v=20261216m';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216m';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216m';
+} from './app-state.js?v=20261216n';
+import { run, setFailText } from './app-kernel.js?v=20261216n';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216n';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216n';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261216m';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216m';
-import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216m';
+} from './app-values.js?v=20261216n';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216n';
+import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216n';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261216m';
+} from './app-commands.js?v=20261216n';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261216m';
-import { closeBoard, setTool } from './app-tools.js?v=20261216m';
-import { useSection } from './app-commands.js?v=20261216m';
-import { planeUV } from './app-draw.js?v=20261216m';
-import { cursor, idleGesture } from './app-gestures.js?v=20261216m';
+} from './app-import.js?v=20261216n';
+import { closeBoard, setTool } from './app-tools.js?v=20261216n';
+import { useSection } from './app-commands.js?v=20261216n';
+import { planeUV } from './app-draw.js?v=20261216n';
+import { cursor, idleGesture } from './app-gestures.js?v=20261216n';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261216m';
-import { updateChrome } from './app-chrome.js?v=20261216m';
+} from './app-panels.js?v=20261216n';
+import { updateChrome } from './app-chrome.js?v=20261216n';
 
 // ---------- Offset ----------
 
@@ -737,15 +737,16 @@ function mateCard() {
   // While it is dragged the objects turn on the model and the angle shows beside them; let go,
   // they are placed there. Let go where it started, nothing changes.
   // The spin shown can catch on an angle where edges run the same way, between the slider's steps.
-  // Dragged, the catch reaches as far as the slider goes in 10 pixels (16 for a pen or finger)
-  // and holds (previewMate); stepped with the keys, it stays small, so each step shows.
+  // Dragged, the catch reaches as far as the slider goes in 4 pixels (6 for a pen or finger), at
+  // most 4°, and holds a little (previewMate); stepped with the keys, it stays small, so each step
+  // shows. The slider is short, a degree and more to a pixel: a wider reach left no spin free.
   let shown = null;
   let dragged = null; // the pointer's kind while the slider is dragged
   slider.addEventListener('pointerdown', (event) => { dragged = event.pointerType || 'mouse'; });
   for (const type of ['pointerup', 'pointercancel']) slider.addEventListener(type, () => { dragged = null; });
   slider.addEventListener('input', () => {
     const width = slider.getBoundingClientRect().width;
-    const reach = dragged && width > 0 ? Math.min(10, Math.max(1.5, ((dragged === 'mouse' ? 10 : 16) * 2 * SPIN_MAX) / width)) : undefined;
+    const reach = dragged && width > 0 ? Math.min(4, Math.max(1.5, ((dragged === 'mouse' ? 4 : 6) * 2 * SPIN_MAX) / width)) : undefined;
     shown = previewMate({ spin: Number(slider.value) }, reach, Boolean(dragged)) ?? Number(slider.value);
     typed.value = G.fmt(shown, 1);
   });
