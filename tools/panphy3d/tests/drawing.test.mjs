@@ -710,6 +710,15 @@ test("corners take a face's plane or the level one, and the plane is fixed from 
   assert.equal(planeWith(plane, [[10, -10, 20], [10, 10, 20], [10, 10, 0]], [-10, 10, 0]), null);
   near(planeLeft(plane, [[10, -10, 20]]).n, [1, 0, 0], 'stays');
   assert.equal(planeLeft(plane, []), null);
+  // With fewer than three left it is no longer fixed: a new third off it sets the plane through the
+  // three, and a new second joins one left alone.
+  const two = planeLeft(plane, [[10, -10, 20], [10, 10, 20]]);
+  assert.equal(two.locked, false);
+  const again = planeWith(two, [[10, -10, 20], [10, 10, 20]], [-10, 10, 20]);
+  assert.ok(again && again.locked, 'a new third');
+  near(again.n, [0, 0, 1], 'through the three');
+  assert.ok(planeWith(planeLeft(plane, [[10, -10, 20]]), [[10, -10, 20]], [-10, 10, 0]), 'a new second');
+  assert.equal(planeLeft(again, [[10, -10, 20], [10, 10, 20], [-10, 10, 20]]).locked, true);
   // Without a face: level, and the second off a soft plane takes the one nearest level through both.
   let level = planeWith(null, [], [10, -10, 20]);
   near(level.n, [0, 0, 1], 'level');
