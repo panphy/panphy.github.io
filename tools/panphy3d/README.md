@@ -1,8 +1,8 @@
 # PanPhy3D
 
-A beginner's 3D modeling app for 3D printing, in millimeters: solids, text and parts (springs,
-threads, gears), flat drawings pulled, revolved, lofted or swept into solids, direct editing of
-faces, edges and corners, booleans, measurement, print checks, STEP/STL/3MF/SVG import and
+A lightweight direct-modeling CAD app for 3D printing, in millimeters: solids, text and parts
+(springs, threads, gears), flat drawings pulled, revolved, lofted or swept into solids, direct
+editing of faces, edges and corners, booleans, measurement, print checks, STEP/STL/3MF/SVG import and
 STL/3MF/STEP export. Entry point: `tools/panphy3d.html`. What each tool does for the user is in
 the manual (`manual.html`); this file covers the code.
 
