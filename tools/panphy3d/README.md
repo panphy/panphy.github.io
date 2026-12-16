@@ -323,13 +323,20 @@ Entry point: `tools/panphy3d.html`.
   has no `BRepAlgoAPI_Check`). The app lists an object's movable corners once per shape
   (`corners`, `cornersOf` in `js/app-tools.js`) and keeps a selection of corners as points, since
   a remade solid numbers its vertices afresh. A drag is a live operation (`kind: 'corners'`) built
-  at every step from the solid as it was, moved by the whole offset so far. Corners selected together lie in one plane
-  (`cornerPlane` in `js/geom.js`: through three or more, or nearest level through one or two; a
-  corner off it is refused by `onOnePlane` in `js/app-tools.js`). They slide across it, by the
-  ball at their middle or by dragging one (`cornerSlideGesture`), in Snap steps along its own
-  directions, and its arrow pushes or pulls them off it (`cornerMoveGesture`). A step's value
-  numbers the offset it is at (`offsets`, `cornerOffset` in `js/app-live.js`), as the steps carry
-  one number; `moveCorners` also takes a vector for each corner (`bys`).
+  at every step from the solid as it was, moved by the whole offset so far. Corners selected together lie in one plane, kept
+  with the selection (`sel.plane`, from `planeWith` in `js/geom.js`) and drawn as a faint grid
+  (`setCornerPlane` in `js/view.js`): the flat face the first was tapped on (`tappedFace` in
+  `js/app-tools.js`) or the level one; a second keeps it where it lies on it, else the plane
+  nearest level through both (`cornerPlane`); the third fixes it (`locked`), keeping the plane
+  shown where it lies on it, else the plane through the three, and a corner off a fixed plane is
+  refused. They slide across it, by the ball at their middle or by dragging one
+  (`cornerSlideGesture`), in Snap steps along its own directions (`planeAxes`: u level, v up the
+  slope), and its arrow pushes or pulls them off it (`cornerMoveGesture`). A move stays open, as
+  a face's pull does: its fields (`cornerParts`, `setCornerPart` in `js/app-live.js`, named by
+  `cornerPartNames`) show and take how far it has gone along u, v and n, and a drag goes on from
+  there, all one undo step. A step's value numbers the offset it is at (`offsets`,
+  `cornerOffset`), as the steps carry one number; `moveCorners` also takes a vector for each
+  corner (`bys`).
 - **A live drag's label shows only the newest value the drag asked for** (`live.asked` in
   `liveHooks`): a step that landed after the pointer had passed it pulled the label back to its
   own value, and the label flickered between the two. It stays where the drag put it.

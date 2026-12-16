@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261215k';
-import { AXIS_COLORS } from './handles.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import { chosenOf } from './sweep-path.js?v=20261215k';
-import * as O from './objects.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261215k';
-import { icon, picArt } from './icons.js?v=20261215k';
+import './app-panels.js?v=20261216a';
+import { AXIS_COLORS } from './handles.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import { chosenOf } from './sweep-path.js?v=20261216a';
+import * as O from './objects.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261216a';
+import { icon, picArt } from './icons.js?v=20261216a';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261215k';
-import { run, setFailText } from './app-kernel.js?v=20261215k';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261215k';
-import { activeSketch, setLabel, shownCorners, updateHandles } from './app-knobs.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { run, setFailText } from './app-kernel.js?v=20261216a';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216a';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216a';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261215k';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261215k';
-import { clearLivePreview, endLive, liveCommit, pullStop, setLive } from './app-live.js?v=20261215k';
+} from './app-values.js?v=20261216a';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216a';
+import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216a';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261215k';
+} from './app-commands.js?v=20261216a';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261215k';
-import { closeBoard, setTool } from './app-tools.js?v=20261215k';
-import { setCornerAt, useSection } from './app-commands.js?v=20261215k';
-import { planeUV } from './app-draw.js?v=20261215k';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215k';
+} from './app-import.js?v=20261216a';
+import { closeBoard, setTool } from './app-tools.js?v=20261216a';
+import { useSection } from './app-commands.js?v=20261216a';
+import { planeUV } from './app-draw.js?v=20261216a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261216a';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261215k';
-import { updateChrome } from './app-chrome.js?v=20261215k';
+} from './app-panels.js?v=20261216a';
+import { updateChrome } from './app-chrome.js?v=20261216a';
 
 // ---------- Offset ----------
 
@@ -834,14 +834,12 @@ function inspectorCards() {
     sweepTool.edgeCard(s.bodyId, s.edges)];
   }
   if (s.type === 'corners') {
-    // Typed, the middle of the corners moves there along that axis, taking them all with it.
-    const middle = (axis) => shownCorners().reduce((sum, p) => sum + p[axis], 0) / s.pts.length;
-    const field = (name, axis) => numField({
-      label: name, min: -2000, max: 2000, title: s.pts.length === 1 ? `Where the corner is along ${name}` : `Where the middle of the corners is along ${name}`,
-      get: () => middle(axis), set: (value) => setCornerAt(axis, value), disabled: () => liveValue() !== 0
-    });
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.pts.length === 1 ? 'Corner' : `${s.pts.length} corners`),
-      field('X', 0), field('Y', 1), field('Z', 2))];
+    // How far the corners have moved across their plane and off it: typed, they move that far,
+    // as a face's Pull does (setCornerPart).
+    const fields = cornerPartNames().map(([label, title], k) => numField({
+      label, title, min: -2000, max: 2000, get: () => cornerParts()[k], set: (value) => setCornerPart(k, value)
+    }));
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, s.pts.length === 1 ? 'Corner' : `${s.pts.length} corners`), ...fields)];
   }
   if (s.type === 'sketch') return sketchCards(s.id);
   if (s.type === 'sketches') {
@@ -1247,7 +1245,7 @@ export function renderInspector() {
   }
   else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
-  else if (s.type === 'corners') key += `:${s.bodyId}:${s.pts.length}`;
+  else if (s.type === 'corners') key += `:${s.bodyId}:${s.pts.length}:${cornerPartNames()[0][0]}`;
   else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;
   else if (s.type === 'sketch') {
     const k = activeSketch();

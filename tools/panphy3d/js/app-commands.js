@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261215k';
+import './app-live.js?v=20261216a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import * as O from './objects.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261215k';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import * as O from './objects.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261215k';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261215k';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261215k';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261215k';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261215k';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261215k';
-import { endLive } from './app-live.js?v=20261215k';
-import { combined } from './app-hollow.js?v=20261215k';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261215k';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261215k';
-import { hover, hoverPos } from './app-gestures.js?v=20261215k';
-import { polyClose } from './app-draw.js?v=20261215k';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216a';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216a';
+import { endLive } from './app-live.js?v=20261216a';
+import { combined } from './app-hollow.js?v=20261216a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261216a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216a';
+import { hover, hoverPos } from './app-gestures.js?v=20261216a';
+import { polyClose } from './app-draw.js?v=20261216a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261216a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261215k';
+} from './app-panels.js?v=20261216a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261215k';
+} from './app-inspector.js?v=20261216a';
 
 // ---------- Commands ----------
 
@@ -660,25 +660,6 @@ export function setEdgeSize(value) {
     setFailText(alone ? MESSAGES.NO_EDGE_TAPER : MESSAGES.NO_RESIZE);
     const mesh = await op('resizeEdge', { key: current.key, edge: s.edges[0], value, ...(taper ? { taper } : {}) });
     setDoc(reseated(withBody(state.doc, current.id, { key: mesh.key, prim: null }), current.id, meshOf(current), mesh));
-  });
-}
-
-// The middle of the selected corners, typed along one axis (0, 1, 2 for x, y, z): every corner
-// moves by as much, and stays selected where it ends.
-export function setCornerAt(axis, value) {
-  const s = state.sel;
-  if (s.type !== 'corners' || liveValue() !== 0) return undefined;
-  const middle = s.pts.reduce((sum, p) => sum + p[axis], 0) / s.pts.length;
-  if (Math.abs(value - middle) < 1e-6) return undefined;
-  const by = [0, 0, 0];
-  by[axis] = value - middle;
-  return run(async () => {
-    endLive();
-    const current = bodyForFeature(s);
-    if (!current) return;
-    const mesh = await op('moveCorners', { key: current.key, corners: s.pts, by });
-    state.sel = { ...s, key: mesh.key, pts: s.pts.map((p) => G.vec.add(p, by)) };
-    setDoc(withBody(state.doc, current.id, { key: mesh.key, prim: null }));
   });
 }
 

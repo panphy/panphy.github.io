@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
-import { createNumpad } from './numpad.js?v=20261215k';
+import './app-knobs.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
+import { createNumpad } from './numpad.js?v=20261216a';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261215k';
-import { run, setFailText } from './app-kernel.js?v=20261215k';
-import { setDoc } from './app-document.js?v=20261215k';
-import { activeSketch } from './app-knobs.js?v=20261215k';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261215k';
-import { endLive, setLive } from './app-live.js?v=20261215k';
-import { loftSketches, setCornerAt, setEdgeSize, sweepLine } from './app-commands.js?v=20261215k';
-import { hollowCheck } from './app-hollow.js?v=20261215k';
-import { cutGuide, fontReady } from './app-panels.js?v=20261215k';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { run, setFailText } from './app-kernel.js?v=20261216a';
+import { setDoc } from './app-document.js?v=20261216a';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261216a';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261216a';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261216a';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261216a';
+import { hollowCheck } from './app-hollow.js?v=20261216a';
+import { cutGuide, fontReady } from './app-panels.js?v=20261216a';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261216a';
 
 // ---------- Values on the canvas ----------
 
@@ -44,9 +44,9 @@ function dimList() {
     ];
   }
   if (s.type === 'corners') {
-    // Where the corner is, or the middle of the corners: typed, they all move there together.
-    const at = (axis) => s.pts.reduce((sum, p) => sum + p[axis], 0) / s.pts.length;
-    return value === 0 ? ['X', 'Y', 'Z'].map((name, axis) => ({ name, value: at(axis), min: -2000, max: 2000, apply: (v) => setCornerAt(axis, v) })) : [];
+    // How far they have moved across their plane and off it, as their fields show it.
+    const parts = cornerParts();
+    return cornerPartNames().map(([name], k) => ({ name, value: parts[k], min: -2000, max: 2000, apply: (v) => setCornerPart(k, v) }));
   }
   if (s.type === 'face') {
     // Beside the arrow, only what it drags. The face is asked about for Hollow on the toolbar.

@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261215k';
-import { AXIS_COLORS } from './handles.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
+import './app-document.js?v=20261216a';
+import { AXIS_COLORS } from './handles.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261215k';
-import { refresh, shownSketches } from './app-document.js?v=20261215k';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261215k';
-import { cornerKnobs } from './app-sizes.js?v=20261215k';
-import { planeRaw } from './app-draw.js?v=20261215k';
-import { cursor, idleGesture } from './app-gestures.js?v=20261215k';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261215k';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261215k';
-import { movedCorners } from './app-live.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { refresh, shownSketches } from './app-document.js?v=20261216a';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261216a';
+import { cornerKnobs } from './app-sizes.js?v=20261216a';
+import { planeRaw } from './app-draw.js?v=20261216a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261216a';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261216a';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261216a';
+import { movedCorners, movedPlane } from './app-live.js?v=20261216a';
 
 // ---------- Handles ----------
 
@@ -58,10 +58,9 @@ export function updateHandles() {
     } else if (s.type === 'edges') {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'corners') {
-      // The corners slide across their plane (G.cornerPlane) by the ball at their middle, or by
-      // dragging one of them (cornerSlideGesture), and are pushed or pulled off it by its arrow.
-      const pts = shownCorners();
-      const plane = G.cornerPlane(pts);
+      // The corners slide across their plane by the ball at their middle, or by dragging one of
+      // them (cornerSlideGesture), and are pushed or pulled off it by its arrow.
+      const plane = shownPlane();
       if (plane) {
         const center = V(plane.o);
         list.push({ id: 'corner-n', kind: 'arrow', origin: center, dir: V(plane.n), color: HANDLE_COLOR, dot: true });
@@ -81,11 +80,21 @@ export function updateHandles() {
   handles.set(list);
 }
 
-// The selected corners where they are shown: moved along with a drag.
-export function shownCorners() {
-  const live = state.live;
-  return live?.kind === 'corners' && live.sel === state.sel ? movedCorners(live) : state.sel.pts;
+// The selected corners where they are shown, and their plane: moved along with a move of them.
+const moving = () => state.live?.kind === 'corners' && state.live.sel === state.sel;
+export const shownCorners = () => (moving() ? movedCorners(state.live) : state.sel.pts);
+// The names of the parts of a move of corners (cornerParts in app-live.js), with what each does:
+// across a level plane X and Y, across a tilted one Across (level) and Up (the slope), and Pull
+// off it.
+export function cornerPartNames(plane = state.sel.plane) {
+  const level = Boolean(plane) && Math.abs(plane.n[2]) > 1 - 1e-9;
+  return [
+    level ? ['X', 'How far the corners slide along X, across their plane'] : ['Across', 'How far the corners slide level across their plane'],
+    level ? ['Y', 'How far the corners slide along Y, across their plane'] : ['Up', 'How far the corners slide up their plane'],
+    ['Pull', 'How far the corners move off their plane: positive the way its arrow points']
+  ];
 }
+export const shownPlane = () => (state.sel.type !== 'corners' ? null : moving() ? movedPlane(state.live) : state.sel.plane);
 
 // ---------- Turning drawings ----------
 

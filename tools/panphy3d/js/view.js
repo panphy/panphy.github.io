@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261215k';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261215k';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216a';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216a';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -179,6 +179,8 @@ export function createView(canvas) {
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
+    // The corners' plane (setCornerPlane), made before the first call at the end.
+    for (const material of [planeFill, planeGrid]) material.color.set(colors.select);
     for (const [kind, set] of Object.entries(rulerSets)) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
@@ -1115,6 +1117,37 @@ export function createView(canvas) {
   const hintRoot = new THREE.Group();
   markRoot.add(hintRoot, selectionRoot, hoverRoot);
 
+  // The plane selected corners slide across ({ o, n, u, v } and half, how far it is shown each
+  // way from o), as a faint patch of grid, or null for none. Seen through what is in front of it,
+  // as it often lies in a face.
+  const cornerPlaneRoot = new THREE.Group();
+  markRoot.add(cornerPlaneRoot);
+  const planeFill = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.07, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  const planeGrid = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.32, depthTest: false, depthWrite: false });
+  let shownPlane = '';
+  function setCornerPlane(plane, half = 0) {
+    const key = plane ? [...plane.o, ...plane.n, half].map((v) => v.toFixed(5)).join() : '';
+    if (key === shownPlane) return;
+    shownPlane = key;
+    clearGroup(cornerPlaneRoot);
+    if (plane) {
+      const at = (a, b) => [0, 1, 2].map((i) => plane.o[i] + plane.u[i] * a + plane.v[i] * b);
+      // Lines about every tenth of the patch, at a round spacing.
+      const step = [1, 2, 5, 10, 20, 50, 100].find((one) => (2 * half) / one <= 12) || 200;
+      const lines = [];
+      for (let k = -Math.floor(half / step); k <= Math.floor(half / step); k++) {
+        lines.push(...at(k * step, -half), ...at(k * step, half), ...at(-half, k * step), ...at(half, k * step));
+      }
+      for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) lines.push(...at(a * half, b * half), ...at(c * half, d * half));
+      const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3)), planeGrid);
+      const corners = [at(-half, -half), at(half, -half), at(half, half), at(-half, half)];
+      const fill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => corners[i]), 3)), planeFill);
+      grid.renderOrder = fill.renderOrder = 2;
+      cornerPlaneRoot.add(fill, grid);
+    }
+    invalidate();
+  }
+
   // points: the corners of object id to mark faintly, or null. They go with the object where a
   // drag shows it moved (previewTransform).
   let hinted = { points: null, id: null };
@@ -1922,7 +1955,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setCornerHints, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

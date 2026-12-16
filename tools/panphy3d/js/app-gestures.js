@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261215k';
+import './app-draw.js?v=20261216a';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
+import { axisParam } from './handles.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261215k';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216a';
 import {
-  activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownCorners, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261215k';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261215k';
-import { cornerGesture } from './app-sizes.js?v=20261215k';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261215k';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261215k';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261215k';
+  activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
+} from './app-knobs.js?v=20261216a';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216a';
+import { cornerGesture } from './app-sizes.js?v=20261216a';
+import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216a';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216a';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216a';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261215k';
+} from './app-draw.js?v=20261216a';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261215k';
+} from './app-ruler.js?v=20261216a';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261215k';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261215k';
+} from './app-panels.js?v=20261216a';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216a';
 
 // ---------- Pointer gestures ----------
 
@@ -608,15 +608,18 @@ function opGesture(handle, start) {
   };
 }
 
-// The selected corners slide across the plane they lie in (G.cornerPlane), by the ball at their
-// middle or by dragging one of them, in Snap steps along the plane's own two directions; its
-// arrow pushes or pulls them off it, in Snap steps. The faces that meet there are made again at
-// each step (moveCorners in kernel-core.js); a step that would fold the solid through itself is
-// refused, and the corners stay at the last one that worked. Each drag is one undo step, and
-// the corners stay selected where they end.
-// offset(pos): the move so far, or null; text(by): what the label says of it; where(pos): where.
+// The selected corners slide across their plane (sel.plane; shownPlane), by the ball at their
+// middle or by dragging one of them, in Snap steps along the plane's own two directions; its arrow
+// pushes or pulls them off it, in Snap steps. The faces that meet there are made again at each
+// step (moveCorners in kernel-core.js); a step that would fold the solid through itself is
+// refused, and the corners stay at the last one that worked. A drag goes on from the move so
+// far, which stays open afterwards, as a face's pull does: its fields show it and take another
+// value, and it is all one undo step until something else is selected.
+// offset(pos): the drag so far, or null; text(by): what the label says of the whole move.
 function cornerDrag(live, id, { offset, text, where }) {
-  let at = 0;
+  const base = live.offsets[live.steps.value] || [0, 0, 0];
+  const before = live.steps.value;
+  let at = before;
   let pos = null;
   live.labelOf = (value) => text(live.offsets[value] || [0, 0, 0]);
   if (id) handles.setActive(id);
@@ -627,17 +630,16 @@ function cornerDrag(live, id, { offset, text, where }) {
   };
   const finish = () => liveCommit().then(() => {
     setLabel(null);
-    if (state.live !== live) return;
-    endLive();
-    refresh();
+    if (state.live === live) refresh();
   });
   return {
     type: id ? 'handle' : 'drag',
     move(now) {
       if (state.live !== live) return;
       pos = now;
-      const by = offset(now);
-      if (!by) return;
+      const d = offset(now);
+      if (!d) return;
+      const by = G.vec.add(base, d);
       const next = cornerOffset(live, by);
       if (next === at) return;
       at = next;
@@ -652,7 +654,7 @@ function cornerDrag(live, id, { offset, text, where }) {
     cancel() {
       stop();
       if (state.live !== live) return setLabel(null);
-      liveSet(live, 0);
+      liveSet(live, before);
       return finish();
     }
   };
@@ -680,7 +682,7 @@ function cornerMoveGesture(handle, start) {
 // they then slide along the screen's right, as an object does over the bed seen from the side.
 const PLANE_EDGE_ON = Math.sin(SIDE_ON);
 function cornerSlideGesture(start) {
-  const plane = G.cornerPlane(shownCorners());
+  const plane = shownPlane();
   const live = plane && beginLive();
   if (!live) return idleGesture();
   const from = V(plane.o);
@@ -693,10 +695,7 @@ function cornerSlideGesture(start) {
   right.normalize();
   const place = (pos) => (edgeOn ? from.clone().addScaledVector(right, (pos.x - start.x) * view.wpp(from)) : view.planePoint(pos.x, pos.y, from, n));
   const startAt = place(start);
-  if (!startAt) {
-    endLive();
-    return idleGesture();
-  }
+  if (!startAt) return idleGesture();
   return cornerDrag(live, null, {
     offset(pos) {
       const to = place(pos);
