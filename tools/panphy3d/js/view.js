@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216j';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216j';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216k';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216k';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1481,14 +1481,21 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // Edges of two objects that run the same way, drawn boldly over the model in the color of the
-  // Measurement tool's angles: [x, y, z, ...], two ends to a segment, or null.
+  // Edges of two objects that run the same way, drawn over the model in the color of the
+  // Measurement tool's angles: [x, y, z, ...], two ends to a segment, or null. axis ('x', 'y' or
+  // 'z'): an edge lined up with that axis of the bed, drawn in the axis's color instead.
   const parallelRoot = new THREE.Group();
   scene.add(parallelRoot);
-  function setParallel(positions) {
+  const parallelAxis = {};
+  function setParallel(positions, axis = null) {
     clearGroup(parallelRoot);
     if (positions && positions.length >= 6) {
-      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), mat.parallel);
+      let material = mat.parallel;
+      if (AXIS_COLORS[axis]) {
+        material = parallelAxis[axis] ||= lineMaterial({ linewidth: 2.5, depthTest: false, depthWrite: false, transparent: true });
+        material.color.set(AXIS_COLORS[axis]);
+      }
+      const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
       lines.renderOrder = 6;
       parallelRoot.add(lines);
     }
