@@ -691,6 +691,37 @@ test('corners moved together lie in one plane, through them, or nearest level th
   assert.equal(cornerPlane([[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 0]]), null);
 });
 
+test("corners take a face's plane or the level one, and the plane is fixed from the third on", async () => {
+  const { planeWith, planeAxes, planeLeft } = await import('../js/geom.js');
+  const near = (a, b, why) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${why}: ${a} is not ${b}`));
+  // A box from (-10, -10, 0) to (10, 10, 20). Its top right front corner, tapped on its right side.
+  const side = planeAxes([10, 10, 20], [1, 0, 0]);
+  let plane = planeWith(null, [], [10, -10, 20], side);
+  near(plane.n, [1, 0, 0], 'the face tapped');
+  near(plane.u, [0, 1, 0], 'u toward +y');
+  assert.equal(plane.locked, false);
+  // Two more on that side keep it, and the third fixes it.
+  plane = planeWith(plane, [[10, -10, 20]], [10, 10, 20]);
+  near(plane.n, [1, 0, 0], 'kept');
+  plane = planeWith(plane, [[10, -10, 20], [10, 10, 20]], [10, 10, 0]);
+  assert.equal(plane.locked, true);
+  near(plane.o, [10, 10 / 3, 40 / 3], 'their middle');
+  // Fixed, a corner off it is not added; taken out, the plane stays.
+  assert.equal(planeWith(plane, [[10, -10, 20], [10, 10, 20], [10, 10, 0]], [-10, 10, 0]), null);
+  near(planeLeft(plane, [[10, -10, 20]]).n, [1, 0, 0], 'stays');
+  assert.equal(planeLeft(plane, []), null);
+  // Without a face: level, and the second off a soft plane takes the one nearest level through both.
+  let level = planeWith(null, [], [10, -10, 20]);
+  near(level.n, [0, 0, 1], 'level');
+  level = planeWith(level, [[10, -10, 20]], [10, 10, 0]);
+  assert.ok(Math.abs(level.n[1]) > 0.1 && level.n[2] > 0 && !level.locked, `${level.n}`);
+  // A third off the plane shown sets the plane through the three, where they fix one.
+  const tilted = planeWith(planeWith(planeWith(null, [], [10, -10, 20]), [[10, -10, 20]], [-10, -10, 20]), [[10, -10, 20], [-10, -10, 20]], [10, 10, 0]);
+  assert.equal(tilted.locked, true);
+  near(tilted.n, [0, 1, 1].map((v) => v / Math.SQRT2), 'through the three');
+  near(tilted.u, [1, 0, 0], 'u level');
+});
+
 test('triangles split until no side is long, covering the same area', async () => {
   const { splitTriangles } = await import('../js/geom.js');
   const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);

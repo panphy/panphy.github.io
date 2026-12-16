@@ -1,20 +1,20 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261215k';
-import * as G from './geom.js?v=20261215k';
-import * as U from './units.js?v=20261215k';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261215k';
+import './app-sizes.js?v=20261216a';
+import * as G from './geom.js?v=20261216a';
+import * as U from './units.js?v=20261216a';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261216a';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261215k';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261215k';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261215k';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261215k';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261215k';
-import { renderInspector } from './app-inspector.js?v=20261215k';
-import { updateChrome } from './app-chrome.js?v=20261215k';
-import { scheduleSave } from './app-files.js?v=20261215k';
+} from './app-state.js?v=20261216a';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216a';
+import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261216a';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216a';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216a';
+import { renderInspector } from './app-inspector.js?v=20261216a';
+import { updateChrome } from './app-chrome.js?v=20261216a';
+import { scheduleSave } from './app-files.js?v=20261216a';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -134,10 +134,34 @@ export function cornerOffset(live, by) {
   live.offsets.push(by);
   return last + 1;
 }
-// Where the corners being moved are now.
-export function movedCorners(live) {
-  const by = live.offsets[live.steps.value] || [0, 0, 0];
-  return live.sel.pts.map((p) => G.vec.add(p, by));
+// Where the corners being moved are now, and their plane.
+const cornerBy = (live) => live.offsets[live.steps.value] || [0, 0, 0];
+export const movedCorners = (live) => live.sel.pts.map((p) => G.vec.add(p, cornerBy(live)));
+export const movedPlane = (live) => ({ ...live.sel.plane, o: G.vec.add(live.sel.plane.o, cornerBy(live)) });
+// How far the corners being moved have gone across their plane and off it: [u, v, n] (see
+// G.planeAxes), as their fields show it. None where no move of them is open.
+export function cornerParts() {
+  const live = state.live;
+  if (live?.kind !== 'corners' || live.sel !== state.sel) return [0, 0, 0];
+  const by = cornerBy(live);
+  const { u, v, n } = live.sel.plane;
+  return [u, v, n].map((way) => G.vec.dot(by, way) + 0);
+}
+// One part of that typed (k: 0 and 1 across the plane, 2 off it), as Pull is typed for a face:
+// the move stays open, so a drag or another value goes on from it, all one undo step.
+export function setCornerPart(k, value) {
+  if (pending && (!state.live || state.live.finishing)) {
+    const sel = state.sel;
+    return chain.then(() => { if (state.sel === sel) setCornerPart(k, value); });
+  }
+  const live = beginLive();
+  if (!live || live.kind !== 'corners') return;
+  const parts = cornerParts();
+  parts[k] = value;
+  const { u, v, n } = live.sel.plane;
+  const by = [0, 1, 2].map((i) => u[i] * parts[0] + v[i] * parts[1] + n[i] * parts[2]);
+  liveSet(live, cornerOffset(live, by));
+  liveCommit().then(() => renderInspector());
 }
 
 export function clearLivePreview() {
@@ -357,7 +381,7 @@ export function endLive() {
   // Moved corners stay selected where they now are.
   if (live.kind === 'corners') {
     const b = body(live.bodyId);
-    if (live.steps.value !== 0 && b) state.sel = { ...live.sel, key: b.key, pts: movedCorners(live) };
+    if (live.steps.value !== 0 && b) state.sel = { ...live.sel, key: b.key, pts: movedCorners(live), plane: movedPlane(live) };
   } else if (live.steps.value !== 0) state.sel = { type: 'bodies', ids: [live.bodyId] };
   collect();
 }

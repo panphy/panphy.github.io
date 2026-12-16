@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261215k';
+import * as U from './units.js?v=20261216a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2653,10 +2653,42 @@ export function cornerPlane(pts, near = 1e-4) {
     } else if (Math.abs(d[2]) > 1 - 1e-9) n = [0, 1, 0];
     else n = unit(cross(d, unit(cross(d, [0, 0, 1]))));
   }
+  return planeAxes(o, n);
+}
+
+// A plane through o with normal n, as cornerPlane gives one: n turned to point up (or else toward
+// +y, then +x), u level where it can be (toward +x or +y), v up the slope.
+export function planeAxes(o, n) {
+  n = unit(n);
   const up = n[2] > 1e-9 || (Math.abs(n[2]) <= 1e-9 && (n[1] > 1e-9 || (Math.abs(n[1]) <= 1e-9 && n[0] > 0)));
   if (!up) n = mul(n, -1);
-  const u = Math.hypot(n[0], n[1]) < 1e-9 ? [1, 0, 0] : unit(cross(n, [0, 0, 1]));
+  let u = Math.hypot(n[0], n[1]) < 1e-9 ? [1, 0, 0] : unit(cross(n, [0, 0, 1]));
+  if (u[0] < -1e-9 || (Math.abs(u[0]) <= 1e-9 && u[1] < 0)) u = mul(u, -1);
   let v = cross(n, u);
   if (v[2] < -1e-9 || (Math.abs(v[2]) <= 1e-9 && v[1] < 0)) v = mul(v, -1);
   return { o, n, u, v };
 }
+
+// Whether p lies on plane, to within near.
+export const onPlane = (plane, p, near = 1e-4) => Math.abs(dot(sub(p, plane.o), plane.n)) <= near;
+
+// The plane corners selected together slide across, after q is added to those selected (pts),
+// whose plane is plane ({ o, n, u, v, locked }, or null for none yet); or null where q may not be
+// added. face: the plane of the flat face q was tapped on, if it lies on one. The first corner
+// takes that face's plane, or else the level one. A second keeps it where it lies on it, and else
+// the two take the plane nearest level through both. A third or later keeps the plane where it
+// lies on it, and else the plane through them all is taken, where they lie in one; from the
+// third on the plane is fixed (locked), so a corner off it is not added. o is their middle.
+export function planeWith(plane, pts, q, face = null, near = 1e-4) {
+  const all = [...pts, q];
+  const middle = mul(all.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / all.length);
+  const fixed = all.length >= 3;
+  const kept = (from) => ({ ...planeAxes(middle, from.n), locked: fixed });
+  if (!pts.length || !plane) return face ? kept(face) : { ...cornerPlane([q]), locked: false };
+  if (onPlane(plane, q, near)) return kept(plane);
+  if (plane.locked) return null;
+  const through = cornerPlane(all, near);
+  return through && { ...through, locked: fixed };
+}
+// The plane after corners are taken out, leaving pts: as it was, centered on those left.
+export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length) } : null);
