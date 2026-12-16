@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261216t';
+import './app-import.js?v=20261216u';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261216t';
-import * as O from './objects.js?v=20261216t';
+import * as G from './geom.js?v=20261216u';
+import * as O from './objects.js?v=20261216u';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261216t';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261216t';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261216t';
-import { partAt } from './app-values.js?v=20261216t';
-import { endLive } from './app-live.js?v=20261216t';
-import { landingSpot, mateTap } from './app-commands.js?v=20261216t';
-import { MESH_TEXT } from './app-import.js?v=20261216t';
-import { polyTap, showUpright } from './app-draw.js?v=20261216t';
-import { setHoverKey } from './app-gestures.js?v=20261216t';
+} from './app-state.js?v=20261216u';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261216u';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261216u';
+import { partAt } from './app-values.js?v=20261216u';
+import { endLive } from './app-live.js?v=20261216u';
+import { landingSpot, mateTap } from './app-commands.js?v=20261216u';
+import { MESH_TEXT } from './app-import.js?v=20261216u';
+import { polyTap, showUpright } from './app-draw.js?v=20261216u';
+import { setHoverKey } from './app-gestures.js?v=20261216u';
 import {
-  clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261216t';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261216t';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261216t';
-import { updateChrome } from './app-chrome.js?v=20261216t';
-import { closeMenus } from './app-wiring.js?v=20261216t';
+  clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
+} from './app-ruler.js?v=20261216u';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261216u';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261216u';
+import { updateChrome } from './app-chrome.js?v=20261216u';
+import { closeMenus } from './app-wiring.js?v=20261216u';
 
 // ---------- Tools ----------
 
@@ -364,11 +364,15 @@ export function tap(pos, touch, shift, finger = false) {
   if (finger && [...TOOL_TILES, 'section'].includes(drawTool())) return undefined;
   if (['line', 'poly', 'free', 'revolve', 'section'].includes(drawTool())) return polyTap(pos, touch);
   // A tap on a measurement's line or length selects it; with the Select tool, a tap on its length or
-  // an end also takes up its tool, to adjust it. With the Measurement or Angle tool, a tap on an end
-  // of one it made starts a new measurement there (a drag moves the end).
+  // an end also takes up its tool, to adjust it. With the Measurement or Angle tool, a tap on the
+  // length of one it made puts the tool away instead (below), and a tap on an end of one starts a
+  // new measurement there (a drag moves the end).
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
   const adding = state.tool === 'select' && (shift || state.multi);
   const measuring = MEASURE_TOOLS.includes(state.tool);
+  // A tap on the size showing, or on the value of a measurement its tool made, keeps it and puts
+  // the tool away, as a tap off the model does; a finger can do it when drawing is for the Pencil.
+  if (measuring && !state.cut && rulerPillAt(pos, touch)) return void settleRuler();
   if ((state.tool === 'select' || (measuring && !state.ruler)) && !state.cut && !adding) {
     const grip = state.tool === 'select' && rulerGripAt(pos, touch);
     if (grip) {

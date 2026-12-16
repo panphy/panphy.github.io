@@ -1,23 +1,25 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261216t';
+import './app-gestures.js?v=20261216u';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261216t';
-import * as O from './objects.js?v=20261216t';
-import * as U from './units.js?v=20261216t';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261216t';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261216t';
-import { refresh } from './app-document.js?v=20261216t';
-import { floatAt } from './app-sizes.js?v=20261216t';
-import { endLive } from './app-live.js?v=20261216t';
-import { setTool } from './app-tools.js?v=20261216t';
-import { updateChrome } from './app-chrome.js?v=20261216t';
+import * as G from './geom.js?v=20261216u';
+import * as O from './objects.js?v=20261216u';
+import * as U from './units.js?v=20261216u';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261216u';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261216u';
+import { refresh } from './app-document.js?v=20261216u';
+import { floatAt } from './app-sizes.js?v=20261216u';
+import { endLive } from './app-live.js?v=20261216u';
+import { setTool } from './app-tools.js?v=20261216u';
+import { updateChrome } from './app-chrome.js?v=20261216u';
+import { syncRulerCard } from './app-inspector.js?v=20261216u';
 
 // ---------- Measurement and Angle ----------
 
 // Measurements stay on the model until they are deleted: state.rulers holds them, as { id, a, b }
 // for a length or a size (see keepSize) and { id, kind: 'angle', a, v, b } for an angle, with its
-// corner at v; state.rulerSel is the one selected. state.ruler is the measurement being made with
+// corner at v, and hidden: true once hidden from the Measurements list; state.rulerSel is the one
+// selected. state.ruler is the measurement being made with
 // the Measurement tool (the Ruler) or the Angle tool.
 let rulerCount = 0;
 export const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
@@ -111,11 +113,12 @@ function placeRulerEnds() {
 function placeEnds(list) {
   for (const r of list) {
     r.gone = false;
+    r.lost = false; // an end's object is gone, not hidden
     for (const end of endsOf(r)) {
       if (end.bodyId == null) continue;
       const list = piecesOf(end.bodyId);
       if (!list.length) {
-        r.gone = true;
+        r.gone = r.lost = true;
         continue;
       }
       if (!end.spots) {
@@ -134,7 +137,7 @@ function placeEnds(list) {
       // An end on a piece that has been deleted goes with it.
       if (!spot && was != null && !body(was)) {
         end.on = was;
-        r.gone = true;
+        r.gone = r.lost = true;
         continue;
       }
       end.stale = !spot;
@@ -154,7 +157,8 @@ function shownAt(end) {
   if (!state.previewM || end.on == null || !state.previewIds.includes(end.on)) return end.p;
   return V(end.p).applyMatrix4(state.previewM).toArray();
 }
-const shownRulers = () => state.rulers.filter((r) => !r.gone);
+const shown = (r) => !r.gone && !r.hidden;
+const shownRulers = () => state.rulers.filter(shown);
 
 // Where an end is on the screen, if it is within reach of (x, y) and the model does not hide it:
 // { d, at }, or null. An end the model hides cannot be tapped or dragged through it.
@@ -395,10 +399,53 @@ export function rulerEndAt(pos, touch) {
 // The measurement whose label or line is under (x, y), or null. With the Measurement or Angle
 // tool, a press near the ends of a line starts a new measurement there instead, so measurements
 // can share a corner.
-const onLabel = (r, pos) => {
-  const box = labels.get(r.id);
-  return Boolean(box && !box.hidden && box.place && pos.x >= box.place.x && pos.x <= box.place.x + box.place.w && pos.y >= box.place.y && pos.y <= box.place.y + box.place.h);
-};
+const inPill = (box, pos, pad = 0) => Boolean(box && !box.hidden && box.place && pos.x >= box.place.x - pad && pos.x <= box.place.x + box.place.w + pad && pos.y >= box.place.y - pad && pos.y <= box.place.y + box.place.h + pad);
+const onLabel = (r, pos, pad = 0) => inPill(labels.get(r.id), pos, pad);
+
+// Whether (x, y) is on the size showing for the measurement being made, or, with none being made,
+// on the value of a measurement the tool in use made: a tap there keeps it and puts the tool away
+// (settleRuler), as a tap off the model does.
+export function rulerPillAt(pos, touch) {
+  if (!measuring()) return false;
+  const pad = touch ? 6 : 0;
+  const r = state.ruler;
+  if (r) return Boolean(r.size && r.size.center) && inPill($('ruler-label'), pos, pad);
+  return shownRulers().some((one) => ofTool(one) && onLabel(one, pos, pad));
+}
+export function settleRuler() {
+  const r = state.ruler;
+  if (r && r.size && r.size.center) keepSize(r);
+  state.rulerSel = null;
+  setTool('select');
+  showRuler();
+}
+
+// Hides a measurement, or shows it again, from the Measurements list. Like the measurements
+// themselves, this is outside the document: Undo passes over it.
+export function setRulerHidden(id, on) {
+  const r = savedRuler(id);
+  if (!r) return;
+  r.hidden = on;
+  if (on && state.rulerSel === id) state.rulerSel = null;
+  showRuler();
+  updateChrome();
+}
+
+// The rows of the Measurements list: each measurement made, except those on an object that is
+// gone (which come back with it on Undo); those on a hidden object are listed as hidden with it.
+// { id, name, value, color, hidden, withHidden }: hidden by its own eye, or with its object.
+const SIZE_NAMES = { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' };
+export function rulerRows() {
+  return state.rulers.filter((r) => !r.lost).map((r) => {
+    const base = { id: r.id, hidden: Boolean(r.hidden), withHidden: r.gone };
+    if (isAngle(r)) {
+      const angle = angleOf(shownAt(r.v), shownAt(r.a), shownAt(r.b));
+      return { ...base, name: 'Angle', value: angle ? `${G.fmt(angle.deg, 1)}°` : '', color: 'var(--p3-ruler-angle)' };
+    }
+    if (r.size) return { ...base, name: SIZE_NAMES[r.size.kind], value: U.length(sizeNow(r).value), color: 'var(--p3-ruler-size)' };
+    return { ...base, name: 'Length', value: U.length(G.vec.len(G.vec.sub(shownAt(r.b), shownAt(r.a)))), color: 'var(--p3-ruler)' };
+  });
+}
 
 // The measurement whose label or end is under (x, y), or null: a tap there with the Select tool
 // takes up the measurement's own tool (rulerToolOf), so that it can be adjusted.
@@ -651,7 +698,7 @@ function rulerSize(r) {
   if (point.kind !== 'face' || point.planar) return;
   kernel.call('faceSize', { key: b.key, face: point.face, p: point.p }).then((size) => {
     if (!size || state.ruler !== r || r.b) return;
-    r.size = { kind: size.kind, name: { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' }[size.kind], value: size.value, center: size.center };
+    r.size = { kind: size.kind, name: SIZE_NAMES[size.kind], value: size.value, center: size.center };
     showRuler();
     updateChrome();
   }).catch(() => { /* no size is shown */ });
@@ -809,7 +856,7 @@ export function showRuler() {
     }
     const selected = one.id === state.rulerSel;
     const label = labels.get(one.id);
-    const content = angle ? (!one.gone && one.shownAngle ? angleLabel(one.shownAngle) : []) : one.size ? sizeLabel(sizeNow(one)) : lengthLabel([shownAt(one.a), shownAt(one.b)]);
+    const content = angle ? (shown(one) && one.shownAngle ? angleLabel(one.shownAngle) : []) : one.size ? sizeLabel(sizeNow(one)) : lengthLabel([shownAt(one.a), shownAt(one.b)]);
     label.replaceChildren(...content);
     label.classList.toggle('is-selected', selected);
     label.classList.toggle('is-size', Boolean(one.size));
@@ -822,6 +869,7 @@ export function showRuler() {
       el.classList.toggle('is-stale', Boolean(one[endKeys(one)[i]].stale));
     });
   }
+  syncRulerCard();
   view.invalidate();
 }
 
@@ -941,7 +989,7 @@ export function placeRuler() {
     const label = labels.get(one.id);
     if (!label) continue;
     const dots = endDots.get(one.id);
-    const at = endKeys(one).map((k, i) => putRulerEnd(dots[i], !one.gone && one[k]));
+    const at = endKeys(one).map((k, i) => putRulerEnd(dots[i], shown(one) && one[k]));
     label.hidden = at.some((p) => !p || p.behind) || (isAngle(one) && !one.shownAngle);
     if (!label.hidden && !isAngle(one)) placeLengthLabel(label, [shownAt(one.a), shownAt(one.b)], taken);
   }

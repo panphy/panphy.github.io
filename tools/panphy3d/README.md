@@ -259,7 +259,8 @@ tools and fields, so update it when they change.
   reshaped.
 - **Cut in two** is a mode (`state.cut`), not a document object; old files' cut lines and `spin`
   solids open as plain ones. **Measurements** (`state.rulers`) are outside the document: no undo,
-  not in files.
+  not in files. So is hiding one from the Inspector's Measurements list (`hidden`, apart from
+  `gone`, which `placeEnds` sets for one on a deleted or hidden object).
 
 ### Import
 
