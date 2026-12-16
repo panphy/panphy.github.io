@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261216g';
+import * as U from './units.js?v=20261216h';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2690,8 +2690,10 @@ export function planeWith(plane, pts, q, face = null, near = 1e-4) {
   const through = cornerPlane(all, near);
   return through && { ...through, locked: fixed };
 }
-// The plane after corners are taken out, leaving pts: as it was, centered on those left.
-export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length) } : null);
+// The plane after corners are taken out, leaving pts: as it was, centered on those left, and fixed
+// only while three or more are left, as when they were picked (planeWith): with fewer, a corner off
+// it may join again, through a plane of its own.
+export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length), locked: pts.length >= 3 } : null);
 
 // A loop of corners of a face that does not stay flat, cut into triangles one way whichever corner
 // its list starts at and whichever way round it runs, so the kernel (movedCorners) and a drag's
