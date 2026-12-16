@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216h';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216h';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216i';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216i';
 
 const FOV = 32;
 const RAD = Math.PI / 180;

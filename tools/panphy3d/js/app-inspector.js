@@ -1,42 +1,42 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261216h';
-import { AXIS_COLORS } from './handles.js?v=20261216h';
-import * as G from './geom.js?v=20261216h';
-import { chosenOf } from './sweep-path.js?v=20261216h';
-import * as O from './objects.js?v=20261216h';
-import * as U from './units.js?v=20261216h';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261216h';
-import { icon, picArt } from './icons.js?v=20261216h';
+import './app-panels.js?v=20261216i';
+import { AXIS_COLORS } from './handles.js?v=20261216i';
+import * as G from './geom.js?v=20261216i';
+import { chosenOf } from './sweep-path.js?v=20261216i';
+import * as O from './objects.js?v=20261216i';
+import * as U from './units.js?v=20261216i';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261216i';
+import { icon, picArt } from './icons.js?v=20261216i';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261216h';
-import { run, setFailText } from './app-kernel.js?v=20261216h';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216h';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216h';
+} from './app-state.js?v=20261216i';
+import { run, setFailText } from './app-kernel.js?v=20261216i';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216i';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216i';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261216h';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216h';
-import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216h';
+} from './app-values.js?v=20261216i';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216i';
+import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216i';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261216h';
+} from './app-commands.js?v=20261216i';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261216h';
-import { closeBoard, setTool } from './app-tools.js?v=20261216h';
-import { useSection } from './app-commands.js?v=20261216h';
-import { planeUV } from './app-draw.js?v=20261216h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261216h';
+} from './app-import.js?v=20261216i';
+import { closeBoard, setTool } from './app-tools.js?v=20261216i';
+import { useSection } from './app-commands.js?v=20261216i';
+import { planeUV } from './app-draw.js?v=20261216i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261216i';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261216h';
-import { updateChrome } from './app-chrome.js?v=20261216h';
+} from './app-panels.js?v=20261216i';
+import { updateChrome } from './app-chrome.js?v=20261216i';
 
 // ---------- Offset ----------
 

@@ -729,6 +729,14 @@ test("corners take a face's plane or the level one, and the plane is fixed from 
   assert.equal(tilted.locked, true);
   near(tilted.n, [0, 1, 1].map((v) => v / Math.SQRT2), 'through the three');
   near(tilted.u, [1, 0, 0], 'u level');
+  // Shown as a square that holds every corner on it, with room to spare.
+  const { planeCover } = await import('../js/geom.js');
+  const spread = [[10, -10, 20], [-10, -10, 20], [10, 10, 0]];
+  const reach = planeCover(tilted, spread);
+  for (const p of spread) {
+    const d = p.map((v, i) => v - tilted.o[i]);
+    for (const axis of [tilted.u, tilted.v]) assert.ok(Math.abs(d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2]) + 2 <= reach + 1e-9, `${p} is outside ${reach}`);
+  }
 });
 
 test("a drag's preview of moved corners is made as the kernel makes it, and knows when it would fold", async () => {

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261216h';
+import * as U from './units.js?v=20261216i';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2689,6 +2689,15 @@ export function planeWith(plane, pts, q, face = null, near = 1e-4) {
   if (plane.locked) return null;
   const through = cornerPlane(all, near);
   return through && { ...through, locked: fixed };
+}
+// How far each way from its middle a plane shown as a square must reach to hold corners pts, with
+// a margin, so none sits on its border.
+export function planeCover(plane, pts) {
+  const reach = pts.reduce((most, p) => {
+    const d = sub(p, plane.o);
+    return Math.max(most, Math.abs(dot(d, plane.u)), Math.abs(dot(d, plane.v)));
+  }, 0);
+  return reach + Math.max(2, 0.15 * reach);
 }
 // The plane after corners are taken out, leaving pts: as it was, centered on those left, and fixed
 // only while three or more are left, as when they were picked (planeWith): with fewer, a corner off
