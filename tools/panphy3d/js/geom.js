@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261216e';
+import * as U from './units.js?v=20261216f';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2693,31 +2693,113 @@ export function planeWith(plane, pts, q, face = null, near = 1e-4) {
 // The plane after corners are taken out, leaving pts: as it was, centered on those left.
 export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length) } : null);
 
-// Whether a display mesh ({ positions, indices, faceGroups }) passes through itself once its points
-// at (offsets of x in positions) are moved by the vector by: as the kernel asks of a solid with
-// moved corners (foldsIn in kernel-core.js), for a drag's preview, which shows the mesh so moved.
-// Only within the box of the triangles that move, before and after. moving: at, with the triangles
-// that touch it and which face each triangle is of, worked out once (movingPart).
-export function movingPart(mesh, at) {
-  const { indices, faceGroups } = mesh;
-  const faceOf = new Int32Array(indices.length / 3);
-  for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
-  const moved = new Set(at.map((i) => i / 3));
-  const touched = [];
-  for (let t = 0; t < indices.length; t += 3) if (moved.has(indices[t]) || moved.has(indices[t + 1]) || moved.has(indices[t + 2])) touched.push(indices[t], indices[t + 1], indices[t + 2]);
-  return { at, faceOf, touched };
-}
-export function movedMeshFolds(mesh, moving, by, eps = 1e-3) {
-  const positions = Float32Array.from(mesh.positions);
-  for (const i of moving.at) for (let c = 0; c < 3; c++) positions[i + c] += by[c];
-  const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-  for (const list of [mesh.positions, positions]) {
-    for (const v of moving.touched) {
-      for (let c = 0; c < 3; c++) {
-        box[0][c] = Math.min(box[0][c], list[v * 3 + c]);
-        box[1][c] = Math.max(box[1][c], list[v * 3 + c]);
+// A drag's preview of moved corners (a display mesh, { positions, indices, faceGroups }, with its
+// points at the corners moved), made as the kernel makes the solid (movedCorners in
+// kernel-core.js) so it looks like what a release makes: a face that stays flat is cut into
+// triangles again from its moved outline, a four-sided one that does not is a twisted patch (a
+// grid of PATCH by PATCH across its corners), and one with more sides keeps the triangles of its
+// outline as it was. Moving the mesh's own points kept its old triangles, which folded over one
+// another once a corner crossed a face's middle (a concave face, a twisted side): they flickered,
+// and read as the solid passing through itself where the kernel made it whole.
+// cornerPreview works out once which points move and the outline of each face they touch (null
+// where a face has points inside it or holes, whose triangles then just move); previewMesh makes
+// the mesh for a move by `by`, with box, the space it changed in, for previewFolds.
+const PATCH = 8;
+export function cornerPreview(mesh, pts, near = 1e-3) {
+  const { positions, indices, faceGroups } = mesh;
+  const moved = new Set();
+  for (let v = 0; v < positions.length / 3; v++) {
+    if (pts.some((p) => Math.abs(positions[v * 3] - p[0]) < near && Math.abs(positions[v * 3 + 1] - p[1]) < near && Math.abs(positions[v * 3 + 2] - p[2]) < near)) moved.add(v);
+  }
+  const faces = new Map(); // face -> its outline, as point numbers in order, or null
+  for (let f = 0; f < faceGroups.length / 2; f++) {
+    const [start, count] = [faceGroups[f * 2], faceGroups[f * 2 + 1]];
+    const tri = indices.subarray(start, start + count);
+    if (!tri.some((v) => moved.has(v))) continue;
+    const uses = new Map();
+    const next = new Map();
+    for (let t = 0; t < tri.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [tri[t + k], tri[t + ((k + 1) % 3)]];
+        const key = a < b ? `${a},${b}` : `${b},${a}`;
+        uses.set(key, (uses.get(key) || 0) + 1);
+        next.set(a, [...(next.get(a) || []), b]);
       }
     }
+    const rim = new Map();
+    for (const [a, list] of next) for (const b of list) if (uses.get(a < b ? `${a},${b}` : `${b},${a}`) === 1) rim.set(a, b);
+    const all = new Set(tri);
+    let loop = null;
+    if (rim.size === all.size && rim.size >= 3) {
+      loop = [];
+      let v = rim.keys().next().value;
+      while (loop.length <= rim.size && !(loop.length && v === loop[0])) {
+        loop.push(v);
+        v = rim.get(v);
+      }
+      if (loop.length !== rim.size) loop = null;
+    }
+    faces.set(f, loop);
   }
-  return moving.touched.length > 0 && meshFolds(positions, mesh.indices, box, eps, moving.faceOf);
+  return { mesh, moved: [...moved], faces };
+}
+export function previewMesh(prep, by) {
+  const { mesh, moved, faces } = prep;
+  const pos = Array.from(mesh.positions);
+  for (const v of moved) for (let c = 0; c < 3; c++) pos[v * 3 + c] += by[c];
+  const at = (v, list = pos) => [list[v * 3], list[v * 3 + 1], list[v * 3 + 2]];
+  const out = [];
+  const groups = [];
+  const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  const grow = (p) => p.forEach((x, c) => {
+    box[0][c] = Math.min(box[0][c], x);
+    box[1][c] = Math.max(box[1][c], x);
+  });
+  // A triangle turned to face as the face did.
+  const facing = (a, b, c, n) => (dot(cross(sub(at(b), at(a)), sub(at(c), at(a))), n) < 0 ? [a, c, b] : [a, b, c]);
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) {
+    const [start, count] = [mesh.faceGroups[f * 2], mesh.faceGroups[f * 2 + 1]];
+    const first = out.length;
+    const loop = faces.get(f);
+    const own = () => { for (let i = start; i < start + count; i++) out.push(mesh.indices[i]); };
+    if (faces.has(f)) for (let i = start; i < start + count; i++) { grow(at(mesh.indices[i], mesh.positions)); grow(at(mesh.indices[i])); }
+    if (!loop) own();
+    else {
+      const was = loop.map((v) => at(v, mesh.positions));
+      const now = loop.map((v) => at(v));
+      const n = flatness(was).n;
+      if (flatness(now).off < 1e-5) {
+        const tris = earClip(now, n);
+        if (tris) for (const [a, b, c] of tris) out.push(...facing(loop[a], loop[b], loop[c], n));
+        else own();
+      } else if (loop.length === 4) {
+        const [a, b, c, d] = now;
+        const base = pos.length / 3;
+        for (let j = 0; j <= PATCH; j++) {
+          for (let i = 0; i <= PATCH; i++) {
+            const [s, t] = [i / PATCH, j / PATCH];
+            pos.push(...add(mul(add(a, mul(sub(b, a), s)), 1 - t), mul(add(d, mul(sub(c, d), s)), t)));
+          }
+        }
+        const v = (i, j) => base + j * (PATCH + 1) + i;
+        for (let j = 0; j < PATCH; j++) {
+          for (let i = 0; i < PATCH; i++) out.push(...facing(v(i, j), v(i + 1, j), v(i + 1, j + 1), n), ...facing(v(i, j), v(i + 1, j + 1), v(i, j + 1), n));
+        }
+      } else {
+        const tris = earClip(was, n);
+        if (tris) for (const [a, b, c] of tris) out.push(...facing(loop[a], loop[b], loop[c], n));
+        else own();
+      }
+    }
+    groups.push(first, out.length - first);
+  }
+  return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box };
+}
+// Whether a preview (previewMesh) passes through itself where it changed, as the kernel would
+// refuse it (foldsIn in kernel-core.js).
+export function previewFolds(preview, eps = 1e-3) {
+  const { indices, faceGroups, positions, box } = preview;
+  const faceOf = new Int32Array(indices.length / 3);
+  for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
+  return box[0][0] <= box[1][0] && meshFolds(positions, indices, box, eps, faceOf);
 }

@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261216e';
-import * as G from './geom.js?v=20261216e';
-import * as U from './units.js?v=20261216e';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261216e';
+import './app-sizes.js?v=20261216f';
+import * as G from './geom.js?v=20261216f';
+import * as U from './units.js?v=20261216f';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261216f';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261216e';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216e';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216e';
-import { showCornerHints } from './app-tools.js?v=20261216e';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216e';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216e';
-import { renderInspector } from './app-inspector.js?v=20261216e';
-import { updateChrome } from './app-chrome.js?v=20261216e';
-import { scheduleSave } from './app-files.js?v=20261216e';
+} from './app-state.js?v=20261216f';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216f';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216f';
+import { showCornerHints } from './app-tools.js?v=20261216f';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216f';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216f';
+import { renderInspector } from './app-inspector.js?v=20261216f';
+import { updateChrome } from './app-chrome.js?v=20261216f';
+import { scheduleSave } from './app-files.js?v=20261216f';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -127,7 +127,8 @@ function showLivePreview(live, first = false) {
   } else if (live.kind === 'corners') {
     // The solid as it was before the move, which a preview shows (showBodies), with its points at
     // the corners moved to where the drag has them.
-    view.previewCorners(live.bodyId, live.sel.pts, live.offsets[target] || [0, 0, 0]);
+    const by = live.offsets[target] || [0, 0, 0];
+    view.previewCorners(live.bodyId, cornerPreviewAt(live, by), live.sel.pts, by);
     showCornerMarks();
     showCornerHints();
   }
@@ -205,17 +206,11 @@ function measurePullWall(live) {
 // shows the swept outline, since part of that volume may already be outside or inside the body.
 // A threaded rod's end, a solid with spline surfaces, and a solid whose last pull step was slow
 // preview; anything else is built at each step (live.js keeps only the newest request).
-// Whether a corner move's preview to the offset by would show the solid passing through itself,
-// as the kernel would refuse it (G.movedMeshFolds, on the solid as it was, which a preview shows).
-function previewFolds(live, by) {
-  if (!live.moving) {
-    const mesh = meshOf(bodyIn(live.base, live.bodyId));
-    const near = (i) => live.sel.pts.some((p) => Math.abs(mesh.positions[i] - p[0]) < 1e-3 && Math.abs(mesh.positions[i + 1] - p[1]) < 1e-3 && Math.abs(mesh.positions[i + 2] - p[2]) < 1e-3);
-    const at = [];
-    for (let i = 0; i < mesh.positions.length; i += 3) if (near(i)) at.push(i);
-    live.moving = { mesh, part: G.movingPart(mesh, at) };
-  }
-  return G.movedMeshFolds(live.moving.mesh, live.moving.part, by);
+// The preview of a corner move by the offset by: the solid as it was, which a preview shows,
+// with its faces made as the kernel will make them (G.previewMesh).
+function cornerPreviewAt(live, by) {
+  live.prep ??= G.cornerPreview(meshOf(bodyIn(live.base, live.bodyId)), live.sel.pts);
+  return G.previewMesh(live.prep, by);
 }
 
 // A corner move the kernel refused goes as far as it can instead: halfway back toward the last
@@ -241,7 +236,7 @@ export function liveSet(live, value, dragging = false) {
   // A preview of moved corners that would fold the solid through itself stays where it was, as a
   // step the kernel refuses does: it drew faces crossing and flickering through one another. The
   // label says why, and a release makes the solid where the preview stands.
-  if (dragging && live.kind === 'corners' && previewable(live, value) && previewFolds(live, live.offsets[value] || [0, 0, 0])) {
+  if (dragging && live.kind === 'corners' && previewable(live, value) && G.previewFolds(cornerPreviewAt(live, live.offsets[value] || [0, 0, 0]))) {
     if (label.text) setLabel(MESSAGES.CORNER_FOLD.replace(/\.$/, ''), label.where, true);
     return;
   }

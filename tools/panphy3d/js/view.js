@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216e';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216e';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216f';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216f';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -559,6 +559,8 @@ export function createView(canvas) {
   }
 
   function stepBack(body, level, faces) {
+    // A body shown as moved corners' preview has its faces' triangles where the preview put them.
+    if (cornerPreview && cornerPreview.body === body) return;
     const back = body.mesh.material[1];
     back.polygonOffsetFactor = 1 + level;
     back.polygonOffsetUnits = 1 + 2 * level;
@@ -803,20 +805,18 @@ export function createView(canvas) {
   }
 
   // Corners being moved, shown on the body itself while the kernel is too slow to make each step:
-  // its display mesh as it is, with its points at the corners pts moved by the vector by, and its
-  // edges with them. The faces that meet there stretch with their triangles, as near as a preview
-  // need be to what the kernel makes of them. Null ends it, putting the body's mesh back unless a
-  // new one has come meanwhile.
+  // preview, its mesh as the kernel will make it (previewMesh in geom.js), and its edges with
+  // their ends at the corners pts moved by the vector by. Null ends it, putting the body's mesh
+  // back unless a new one has come meanwhile.
   let cornerPreview = null;
-  function previewCorners(id, pts, by) {
+  function previewCorners(id, preview, pts, by) {
     if (id == null) {
       if (!cornerPreview) return;
-      const { body, payload, positions, lines } = cornerPreview;
+      const { body, payload, geometry, lines } = cornerPreview;
       cornerPreview = null;
       if (body.payload === payload) {
-        body.mesh.geometry.setAttribute('position', positions);
-        body.mesh.geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
-        body.mesh.geometry.computeBoundingSphere();
+        body.mesh.geometry.dispose();
+        body.mesh.geometry = geometry;
         setLines(body.lines, lines);
       }
       invalidate();
@@ -826,29 +826,26 @@ export function createView(canvas) {
     if (!body || !body.payload) return;
     if (!cornerPreview || cornerPreview.body !== body || cornerPreview.payload !== body.payload) {
       if (cornerPreview) previewCorners(null);
-      const payload = body.payload;
-      const near = (list, i) => pts.some((p) => Math.abs(list[i] - p[0]) < 1e-3 && Math.abs(list[i + 1] - p[1]) < 1e-3 && Math.abs(list[i + 2] - p[2]) < 1e-3);
-      const lines = visibleEdgeLines(payload, body.soft);
-      const moved = (list) => {
-        const at = [];
-        for (let i = 0; i < list.length; i += 3) if (near(list, i)) at.push(i);
-        return at;
-      };
-      cornerPreview = { body, payload, positions: body.mesh.geometry.getAttribute('position'), lines, at: moved(payload.positions), lineAt: moved(lines) };
+      const lines = visibleEdgeLines(body.payload, body.soft);
+      const lineAt = [];
+      for (let i = 0; i < lines.length; i += 3) {
+        if (pts.some((p) => Math.abs(lines[i] - p[0]) < 1e-3 && Math.abs(lines[i + 1] - p[1]) < 1e-3 && Math.abs(lines[i + 2] - p[2]) < 1e-3)) lineAt.push(i);
+      }
+      // The body's own geometry is kept aside, to be put back.
+      cornerPreview = { body, payload: body.payload, geometry: body.mesh.geometry, lines, lineAt };
     }
-    const { payload, at, lines, lineAt } = cornerPreview;
-    const shift = (list, where) => {
-      const out = Float32Array.from(list);
-      for (const i of where) for (let c = 0; c < 3; c++) out[i + c] += by[c];
-      return out;
-    };
-    const geometry = body.mesh.geometry;
-    geometry.setAttribute('position', new THREE.BufferAttribute(shift(payload.positions, at), 3));
-    // Normals of its own: worked out in place, they would overwrite the body's.
-    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(payload.normals.length), 3));
+    const { geometry: own, lines, lineAt } = cornerPreview;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(preview.positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(preview.indices, 1));
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    setLines(body.lines, shift(lines, lineAt));
+    geometry.addGroup(0, preview.indices.length, 0);
+    if (body.mesh.geometry !== own) body.mesh.geometry.dispose();
+    body.mesh.geometry = geometry;
+    const moved = Float32Array.from(lines);
+    for (const i of lineAt) for (let c = 0; c < 3; c++) moved[i + c] += by[c];
+    setLines(body.lines, moved);
     invalidate();
   }
 
