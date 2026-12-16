@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261216l';
+import './app-live.js?v=20261216m';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216l';
-import * as G from './geom.js?v=20261216l';
-import * as O from './objects.js?v=20261216l';
-import * as U from './units.js?v=20261216l';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216l';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216m';
+import * as G from './geom.js?v=20261216m';
+import * as O from './objects.js?v=20261216m';
+import * as U from './units.js?v=20261216m';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216m';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261216l';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216l';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216l';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216l';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216l';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216l';
-import { endLive } from './app-live.js?v=20261216l';
-import { combined } from './app-hollow.js?v=20261216l';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261216l';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216l';
-import { hover, hoverPos } from './app-gestures.js?v=20261216l';
-import { polyClose } from './app-draw.js?v=20261216l';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261216l';
+} from './app-state.js?v=20261216m';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216m';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216m';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216m';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216m';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216m';
+import { endLive } from './app-live.js?v=20261216m';
+import { combined } from './app-hollow.js?v=20261216m';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261216m';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216m';
+import { hover, hoverPos } from './app-gestures.js?v=20261216m';
+import { polyClose } from './app-draw.js?v=20261216m';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261216m';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261216l';
+} from './app-panels.js?v=20261216m';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261216l';
+} from './app-inspector.js?v=20261216m';
 
 // ---------- Commands ----------
 
@@ -280,14 +280,18 @@ export function mateTap(hit) {
 // A Spin or a Gap not yet placed, shown on the model while it is dragged or typed (patch: { spin }
 // or { gap }): the objects moved there from where the last placing left them, with no kernel
 // work, and the value beside them. Near an angle where a straight edge of the face set down runs
-// the same way as one of the other face's, a spin catches there (within SPIN_CATCH degrees) and
-// the nearest such pair of edges is drawn boldly. Gives the value shown, which the slider places
-// when it is let go and the field when it is left (setMate); null puts the objects back.
+// the same way as one of the other face's, a spin catches there (within reach degrees, SPIN_CATCH
+// unless the slider says how far its pointer goes in a few pixels) and the nearest such pair of
+// edges is drawn. Caught by a drag, it holds there until the spin asked for is twice the reach
+// away, so the lined-up edges stay to be seen: a pixel of the slider is more than a degree. Gives
+// the value shown, which the slider places when it is let go and the field when it is left
+// (setMate); null puts the objects back.
 const SPIN_CATCH = 1.5;
-export function previewMate(patch) {
+export function previewMate(patch, reach = SPIN_CATCH, hold = false) {
   const m = mateShown();
   if (!m || !m.exact || !m.applied) return null;
   if (!patch) {
+    m.spinHeld = null;
     // Let go of as they are being placed, the objects stay where they are shown until they are.
     if (m.waiting) return null;
     endPreview();
@@ -323,13 +327,19 @@ export function previewMate(patch) {
   let matrix = placeAt(spin);
   let parallel = false;
   if (spinning) {
+    if (!hold || (m.spinHeld != null && Math.abs(spin - m.spinHeld) > 2 * reach)) m.spinHeld = null;
+    if (m.spinHeld != null) {
+      spin = m.spinHeld;
+      matrix = placeAt(spin);
+    }
     let near = nearest(matrix);
-    if (near && Math.abs(near.turn) <= SPIN_CATCH && Math.abs(spin + near.turn) <= 90 + 1e-9) {
+    if (near && Math.abs(near.turn) <= reach && Math.abs(spin + near.turn) <= 90 + 1e-9) {
       spin = Math.round((spin + near.turn) * 1e6) / 1e6;
       matrix = placeAt(spin);
       near = nearest(matrix);
     }
     parallel = Boolean(near) && Math.abs(near.turn) < 1e-6;
+    if (hold && parallel) m.spinHeld = spin;
     view.setParallel(parallel ? [...near.mine.flat(), ...near.theirs.flat()] : null);
   }
   const delta = matrix.multiply(m.applied.clone().invert());
