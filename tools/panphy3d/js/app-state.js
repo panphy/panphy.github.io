@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261216s';
-import { createHandles } from './handles.js?v=20261216s';
-import { createKernelClient } from './kernel.js?v=20261216s';
-import { STL_LIMIT } from './kernel-core.js?v=20261216s';
-import * as G from './geom.js?v=20261216s';
-import * as O from './objects.js?v=20261216s';
-import * as U from './units.js?v=20261216s';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261216s';
-import { failText } from './app-kernel.js?v=20261216s';
-import { numpad } from './app-values.js?v=20261216s';
+import { createView } from './view.js?v=20261216t';
+import { createHandles } from './handles.js?v=20261216t';
+import { createKernelClient } from './kernel.js?v=20261216t';
+import { STL_LIMIT } from './kernel-core.js?v=20261216t';
+import * as G from './geom.js?v=20261216t';
+import * as O from './objects.js?v=20261216t';
+import * as U from './units.js?v=20261216t';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261216t';
+import { failText } from './app-kernel.js?v=20261216t';
+import { numpad } from './app-values.js?v=20261216t';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -143,6 +143,8 @@ export const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
 // Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
 export const PEN_SEEN_KEY = 'panphy3d-pen-seen';
 export const PENCIL_ONLY_KEY = 'panphy3d-pencil-only';
+// Buttons and tiles light up under a hovering Pencil, as under a mouse: off unless chosen.
+export const PEN_HOVER_KEY = 'panphy3d-pen-hover';
 export const UNITS_KEY = 'panphy3d-inches'; // sizes are shown and typed in inches
 // Whether the inspector was last shown ('1') or hidden ('0'); with none kept, it starts shown where
 // it is a column and hidden where it slides over the model.
@@ -154,6 +156,8 @@ export let penSeen = stored(PEN_SEEN_KEY);
 export const setPenSeen = (value) => (penSeen = value); // penSeen is set from another part of the app
 export let pencilOnly = penSeen && stored(PENCIL_ONLY_KEY);
 export const setPencilOnly = (value) => (pencilOnly = value); // pencilOnly is set from another part of the app
+export let penHover = stored(PEN_HOVER_KEY);
+export const setPenHover = (value) => (penHover = value); // penHover is set from another part of the app
 export const NONE = { type: 'none' };
 export const TAP_SLOP = 5; // px a press on the model may move and still be a tap, not a drag to turn the view
 // Where the inspector slides over the model instead of standing beside it: narrow screens, and
