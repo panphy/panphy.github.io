@@ -69,8 +69,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Hover styles are kept to a mouse or trackpad: an Apple Pencil held over the screen moves a hover
    pointer too, which lit buttons and tiles as it passed. While the last pointer is a Pencil the page
-   has .pen-pointer (app-wiring.js), and every :hover rule below stands behind
-   :where(:root:not(.pen-pointer)), which adds nothing to its specificity. */
+   has .pen-pointer (app-wiring.js; not with Pencil hover on in Settings), and every :hover rule
+   below stands behind :where(:root:not(.pen-pointer)), which adds nothing to its specificity. */
 
 /* ---------- App bar ---------- */
 
