@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216n';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216n';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216o';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216o';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -181,6 +181,7 @@ export function createView(canvas) {
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
     // The corners' plane (setCornerPlane), made before the first call at the end.
     for (const material of [planeFill, planeGrid]) material.color.set(colors.select);
+    cutPlaneFill.color.set(colors.sketch); // Cut in two's plane (setCutPlane), as its outline
     for (const [kind, set] of Object.entries(rulerSets)) {
       for (const key of ['line', 'selected', 'hidden', 'hiddenSelected']) set[key].color.set(colors[RULER_COLORS[kind]]);
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
@@ -1482,8 +1483,8 @@ export function createView(canvas) {
   }
 
   // Edges of two objects that run the same way, drawn over the model in a yellow lime that stands
-  // apart from the Y axis's green (--p3-parallel): [x, y, z, ...], two ends to a segment, or null. axis ('x', 'y' or
-  // 'z'): an edge lined up with that axis of the bed, drawn in the axis's color instead.
+  // apart from the Y axis's green (--p3-parallel): [x, y, z, ...], two ends to a segment, or null.
+  // axis ('x', 'y' or 'z'): an edge lined up with that axis of the bed, drawn in its color instead.
   const parallelRoot = new THREE.Group();
   scene.add(parallelRoot);
   const parallelAxis = {};
@@ -1498,6 +1499,22 @@ export function createView(canvas) {
       const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
       lines.renderOrder = 6;
       parallelRoot.add(lines);
+    }
+    invalidate();
+  }
+
+  // The plane Cut in two will cut along, filled faintly in its outline's color inside the
+  // outline (setGuides): its four corners in order, or null. The model hides it where the model is
+  // nearer, so where it goes into the object shows; it hides nothing.
+  const cutPlaneRoot = new THREE.Group();
+  scene.add(cutPlaneRoot);
+  const cutPlaneFill = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+  function setCutPlane(corners) {
+    clearGroup(cutPlaneRoot);
+    if (corners && corners.length === 4) {
+      const fill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => corners[i]), 3)), cutPlaneFill);
+      fill.renderOrder = 3;
+      cutPlaneRoot.add(fill);
     }
     invalidate();
   }
@@ -2010,7 +2027,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
