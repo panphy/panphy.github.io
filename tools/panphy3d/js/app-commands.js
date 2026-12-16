@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261216p';
+import './app-live.js?v=20261216q';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216p';
-import * as G from './geom.js?v=20261216p';
-import * as O from './objects.js?v=20261216p';
-import * as U from './units.js?v=20261216p';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216p';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261216q';
+import * as G from './geom.js?v=20261216q';
+import * as O from './objects.js?v=20261216q';
+import * as U from './units.js?v=20261216q';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261216q';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
-  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, stackedPair, newId,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261216p';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216p';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection } from './app-document.js?v=20261216p';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216p';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216p';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216p';
-import { endLive } from './app-live.js?v=20261216p';
-import { combined } from './app-hollow.js?v=20261216p';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261216p';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216p';
-import { hover, hoverPos } from './app-gestures.js?v=20261216p';
-import { polyClose } from './app-draw.js?v=20261216p';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261216p';
+} from './app-state.js?v=20261216q';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261216q';
+import { bodyForFeature, objectsBox, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261216q';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261216q';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261216q';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261216q';
+import { endLive } from './app-live.js?v=20261216q';
+import { combined } from './app-hollow.js?v=20261216q';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261216q';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261216q';
+import { hover, hoverPos } from './app-gestures.js?v=20261216q';
+import { polyClose } from './app-draw.js?v=20261216q';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261216q';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261216p';
+} from './app-panels.js?v=20261216q';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261216p';
+} from './app-inspector.js?v=20261216q';
 
 // ---------- Commands ----------
 
@@ -208,19 +208,44 @@ export function transformEach(ids, matrixFor) {
 // ---------- Face to face ----------
 
 // state.mate, while the Face to face tool (pick-mate) is on: {} until the face to move is tapped,
-// then { from: { id, ids, key, face, n } } (ids: the object and its group, which move together).
+// then { from: { id, ids, key, face, n } } (ids: the object and its group, which move together),
+// or, for a drawing to set on a face, { from: { sketchId, sketch } }: the drawing's back is the
+// face that meets (drawingFrame), and it comes to lie on the face, which then carries it (host).
 // Once the second face is tapped: { from, to, ids, base, opts, doc }, where base is the document
 // before the move and doc the one the move made. Every change of the options is made again from
 // base, so nothing drifts and no change counts twice; the Inspector offers them while the
 // document is still doc and the objects are still selected (mateShown).
 export const MATE_START = { gap: 0, center: true, spin: 0 };
+// A drawing that can be set on a face: a flat one, not on a round face, beside a Revolve axis or
+// on a sweep's board.
+const mateDrawing = (k) => Boolean(k) && !k.wrap && !k.axis && !onBoard(k);
+// A drawing as the face Face to face sets down (faceFrame's shape): its middle, its back (the way
+// it faces the face it meets), its longest straight side and its straight sides, in the world.
+function drawingFrame(k) {
+  const lines = G.straightSides(k.profile).map((side) => side.map((p) => G.fromPlane(k.plane, ...p)));
+  let e = null;
+  let longest = 0;
+  for (const [a, b] of lines) {
+    const d = G.vec.sub(b, a);
+    if (G.vec.len(d) > longest + 1e-9) [longest, e] = [G.vec.len(d), G.vec.unit(d)];
+  }
+  return { c: G.fromPlane(k.plane, ...G.sketchCenter(k)), n: G.vec.mul(k.plane.n, -1), e: e || k.plane.x, lines };
+}
+// The drawing of a Face to face, as the options in base have it set on the face (matrix).
+const matedDrawing = (m, matrix) => {
+  const k = m.base.sketches.find((one) => one.id === m.from.sketchId);
+  return k && { ...k, plane: movedPlane(k.plane, matrix), host: m.to.id };
+};
 export function faceToFaceTool() {
   endLive();
   const on = state.tool === 'pick-mate';
   const s = state.sel;
   setTool(on ? 'select' : 'pick-mate');
   state.mate = on ? null : {};
-  // A flat face already selected is the face to move, so only the face it meets is left to tap.
+  // A flat face already selected is the face to move, so only the face it meets is left to tap;
+  // so is one drawing that can be set on a face.
+  const k = !on && s.type === 'sketch' && s.part == null && sketchOf(s.id);
+  if (mateDrawing(k)) state.mate.from = { sketchId: k.id, sketch: k };
   const b = !on && s.type === 'face' && s.planar && body(s.bodyId);
   if (b && O.isFree(b) && !b.mesh) {
     const ids = O.matesOf(state.doc, b.id).filter((id) => O.isFree(body(id)));
@@ -232,7 +257,8 @@ export function faceToFaceTool() {
   refresh();
 }
 // Whether the object to move, and its group, are still as they were when its face was tapped.
-const mateHolds = (from) => body(from.id)?.key === from.key && from.ids.every((id) => body(id) && O.isFree(body(id)));
+const mateHolds = (from) => (from.sketchId != null ? sketchOf(from.sketchId) === from.sketch
+  : body(from.id)?.key === from.key && from.ids.every((id) => body(id) && O.isFree(body(id))));
 // Anything else done to it before the second face is tapped (an Undo, a nudge, a delete) lets the
 // face go, for another to be tapped.
 export function checkMate() {
@@ -245,14 +271,24 @@ export function mateShown() {
   // keeps its focus: rebuilt, it lost it, and the next arrow key moved the objects instead.
   if (m && m.placing) return m;
   if (!m || !m.doc) return null;
+  if (m.doc === state.doc && m.from.sketchId != null && s.type === 'sketch' && s.id === m.from.sketchId && s.part == null) return m;
   if (m.doc === state.doc && s.type === 'bodies' && s.ids.length === m.ids.length && s.ids.every((id) => m.ids.includes(id))) return m;
   state.mate = null;
   return null;
 }
 
-// A tap with Face to face on: hit is what view.pick found there.
-export function mateTap(hit) {
+// A tap with Face to face on: hit is what view.pick found there, drawn the drawing view.pickSketch
+// found (a drawing tapped first is the one set on the face tapped next).
+export function mateTap(hit, drawn = null) {
   const mate = state.mate || (state.mate = {});
+  if (!mate.from && drawn && !(hit && hit.distance < drawn.distance - 0.1)) {
+    const k = sketchOf(drawn.id);
+    if (k && k.host != null && body(k.host)?.locked) return void toast(`${body(k.host).name} is locked. Unlock it in the Objects list to move what is drawn on it.`);
+    if (!mateDrawing(k)) return void toast(k?.wrap ? 'A drawing on a round face stays on it. Tap a flat face or another drawing.' : 'That drawing cannot be set on a face. Tap another.');
+    mate.from = { sketchId: k.id, sketch: k };
+    state.sel = sketchSel([k.id]);
+    return void refresh();
+  }
   const b = hit && body(hit.id);
   if (!b) {
     // A tap beside the model puts the tool away.
@@ -271,8 +307,9 @@ export function mateTap(hit) {
     state.sel = { type: 'bodies', ids };
     return void refresh();
   }
-  if (mate.from.ids.includes(b.id)) return void toast('Tap a face of another object.');
-  state.mate = { from: mate.from, to: { id: b.id, key: b.key, face: hit.face, n: rough }, ids: mate.from.ids, base: state.doc, opts: { ...MATE_START } };
+  if (mate.from.sketchId == null && mate.from.ids.includes(b.id)) return void toast('Tap a face of another object.');
+  if (mate.from.sketchId != null && b.locked) return void toast(`${b.name} is locked. Unlock it in the Objects list to draw on it.`);
+  state.mate = { from: mate.from, to: { id: b.id, key: b.key, face: hit.face, n: rough }, ids: mate.from.ids || [], base: state.doc, opts: { ...MATE_START } };
   setTool('select', false);
   return void placeMate();
 }
@@ -297,12 +334,14 @@ export function previewMate(patch, reach = SPIN_CATCH, hold = false) {
     // Let go of as they are being placed, the objects stay where they are shown until they are.
     if (m.waiting) return null;
     endPreview();
+    if (m.from.sketchId != null) view.setSketches(shownSketches(), selectedSketches());
     setLabel(null);
     view.setParallel(null);
     return null;
   }
   const spinning = 'spin' in patch;
-  const opts = { ...m.opts, ...patch };
+  const drawing = m.from.sketchId != null;
+  const opts = { ...m.opts, ...patch, ...(drawing ? { gap: 0 } : {}) };
   const { from, to } = m.exact;
   const n = G.vec.unit(to.n);
   const u = G.vec.unit(G.vec.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
@@ -344,10 +383,17 @@ export function previewMate(patch, reach = SPIN_CATCH, hold = false) {
     if (hold && parallel && Math.abs(spin - (m.opts.spin || 0)) > 1e-6) m.spinHeld = spin;
     view.setParallel(parallel ? [...near.mine.flat(), ...near.theirs.flat()] : null);
   }
-  const delta = matrix.multiply(m.applied.clone().invert());
-  showPreview(m.ids, delta);
-  updateHandles();
-  const middle = centerOf(m.ids).applyMatrix4(delta);
+  let middle;
+  if (drawing) {
+    const moved = matedDrawing(m, matrix);
+    view.setSketches(shownSketches().map((k) => (k.id === moved.id ? moved : k)), [moved.id]);
+    middle = V(G.fromPlane(moved.plane, ...G.sketchCenter(moved)));
+  } else {
+    const delta = matrix.multiply(m.applied.clone().invert());
+    showPreview(m.ids, delta);
+    updateHandles();
+    middle = centerOf(m.ids).applyMatrix4(delta);
+  }
   setLabel(spinning ? `${G.fmt(spin, 1)}°${parallel ? ' ∥' : ''}` : `Gap ${U.length(opts.gap)}`, () => {
     const at = view.toScreen(middle);
     return { x: at.x, y: at.y - 56 };
@@ -381,16 +427,19 @@ function placeMate() {
       m.base = state.doc;
     }
     setFailText('Those faces could not be brought together.');
+    const drawing = m.from.sketchId != null;
     if (!m.exact) {
+      const start = drawing && m.base.sketches.find((k) => k.id === m.from.sketchId);
       const [from, to] = await Promise.all([
-        kernel.call('faceFrame', { key: m.from.key, face: m.from.face, n: m.from.n }),
+        drawing ? (start ? drawingFrame(start) : null) : kernel.call('faceFrame', { key: m.from.key, face: m.from.face, n: m.from.n }),
         kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n })
       ]);
       if (!from || !to) throw new Error('FAILED');
       m.exact = { from, to };
     }
-    const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts }));
+    const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, ...(drawing ? { gap: 0 } : {}) }));
     let doc = m.base;
+    if (drawing) doc = withSketch(doc, m.from.sketchId, matedDrawing(m, matrix));
     for (const id of m.ids) {
       const b = bodyIn(m.base, id);
       const made = stepsFromMatrix(matrix).length ? await placed(b.key, matrix) : { key: b.key };
@@ -398,7 +447,7 @@ function placeMate() {
       doc = withHosted(doc, id, (k) => ({ ...k, plane: movedPlane(k.plane, matrix) }));
     }
     if (state.mate !== m) return;
-    state.sel = { type: 'bodies', ids: m.ids };
+    state.sel = drawing ? sketchSel([m.from.sketchId]) : { type: 'bodies', ids: m.ids };
     m.placing = true;
     // However often it is adjusted, the move is one undo step, as a pull is: the step that the
     // last placing made gives way to this one.
