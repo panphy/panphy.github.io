@@ -67,6 +67,11 @@ button, input, select { font: inherit; color: inherit; }
 
 .app { --statusbar-h: 32px; height: 100%; display: flex; flex-direction: column; }
 
+/* Hover styles are kept to a mouse or trackpad: an Apple Pencil held over the screen moves a hover
+   pointer too, which lit buttons and tiles as it passed. While the last pointer is a Pencil the page
+   has .pen-pointer (app-wiring.js), and every :hover rule below stands behind
+   :where(:root:not(.pen-pointer)), which adds nothing to its specificity. */
+
 /* ---------- App bar ---------- */
 
 /* Color the home-screen top strip like the app bar, so they read as one header. */
@@ -89,21 +94,21 @@ button, input, select { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; border: 1px solid transparent; border-radius: 10px;
   background: none; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 0.86rem; white-space: nowrap; cursor: pointer;
 }
-.atool:hover, .atool[aria-expanded="true"] { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .atool:hover, .atool[aria-expanded="true"] { background: var(--surface-3); }
 .atool .icon { width: 18px; height: 18px; color: var(--accent); }
 .atool-quiet { color: var(--ink-2); }
 .atool-quiet .icon { color: inherit; }
 /* New model: green, so it reads apart from the File and Export menus. */
 .atool-new { color: var(--p3-new); }
 .atool-new .icon { color: inherit; }
-.atool-new:hover:not(:disabled) { background: color-mix(in srgb, var(--p3-new) 12%, transparent); }
+:where(:root:not(.pen-pointer)) .atool-new:hover:not(:disabled) { background: color-mix(in srgb, var(--p3-new) 12%, transparent); }
 .atool:disabled { opacity: 0.45; cursor: default; }
 .atool-new:disabled { color: var(--ink-2); background: none; }
 .atool .icon-chevron { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-3); }
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); z-index: 50; }
 .menu > button { display: block; width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 0.9rem; }
-.menu > button:hover, .menu > button:focus-visible { background: var(--accent-soft); }
+:where(:root:not(.pen-pointer)) .menu > button:hover, .menu > button:focus-visible { background: var(--accent-soft); }
 .menu > button:disabled { opacity: 0.4; cursor: default; background: transparent; }
 .menu > button strong { display: block; font-weight: 650; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
@@ -134,8 +139,8 @@ button, input, select { font: inherit; color: inherit; }
 .board-actions[hidden] { display: none; }
 .tool.board-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .tool.board-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
-.tool.board-use:not(:disabled), .tool.board-use:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
-.tool.board-use:hover:not(:disabled) { filter: brightness(1.06); }
+.tool.board-use:not(:disabled), :where(:root:not(.pen-pointer)) .tool.board-use:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+:where(:root:not(.pen-pointer)) .tool.board-use:hover:not(:disabled) { filter: brightness(1.06); }
 .draw-back { position: absolute; left: 50%; top: 12px; z-index: 5; transform: translateX(-50%); font-weight: 650; }
 .draw-back[hidden] { display: none; }
 .draw-back .icon { width: 18px; height: 18px; color: var(--danger); }
@@ -144,7 +149,7 @@ button, input, select { font: inherit; color: inherit; }
 .menu-panel .seg { margin: 4px 0; }
 .menu-panel .icard-label:not(:first-child) { margin-top: 10px; }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+:where(:root:not(.pen-pointer)) .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
 .btn-primary:disabled { opacity: 0.45; cursor: default; }
 #menu-file, #menu-export { min-width: 250px; }
 
@@ -158,7 +163,7 @@ button, input, select { font: inherit; color: inherit; }
 .pane-heading { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 0.98rem; letter-spacing: -0.02em; white-space: nowrap; }
 .panel-top { display: none; align-items: center; justify-content: space-between; padding: 4px 4px 8px; }
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; border: 0; background: transparent; cursor: pointer; color: var(--ink-2); }
-.icon-btn:hover { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
 
 /* ---------- Shapes rail ---------- */
 
@@ -177,7 +182,7 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--ink-2); box-shadow: var(--shadow-1); cursor: pointer;
 }
 .more-btn[hidden] { display: none; }
-.more-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .more-btn:hover { border-color: var(--line-strong); color: var(--ink); }
 .more-up { top: 8px; }
 .more-down { bottom: 8px; }
 .more-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -189,7 +194,7 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; user-select: none; -webkit-user-select: none;
   transition: border-color 0.12s, background-color 0.12s;
 }
-.part:hover:not(:disabled) { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .part:hover:not(:disabled) { background: var(--surface-3); }
 .part[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .part:disabled { opacity: 0.45; cursor: default; }
 /* Each group of tiles draws in its own color: violet for Draw (the sketch color), teal for Solids,
@@ -213,14 +218,14 @@ button, input, select { font: inherit; color: inherit; }
 .menu.parts-menu > button.part { display: flex; width: 88px; min-height: 72px; padding: 6px 2px 5px; text-align: center; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); }
 .menu.parts-menu > button.part[data-part="gear"] { grid-column: 1; }
 .menu.parts-menu > button.part .part-name { margin: 0; font-size: 0.7rem; color: var(--ink); }
-.menu.parts-menu > button.part:hover, .menu.parts-menu > button.part:focus-visible { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .menu.parts-menu > button.part:hover, .menu.parts-menu > button.part:focus-visible { background: var(--surface-3); }
 /* The Text box: the number pad's display and Apply key, for words. */
 .menu.text-entry { display: flex; align-items: center; gap: 6px; width: 260px; min-width: 0; padding: 8px; }
 .menu.text-entry[hidden] { display: none; }
 .text-entry-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 1rem; }
 .text-entry-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .menu > button.text-entry-ok { display: grid; place-items: center; width: 48px; min-height: 48px; height: 48px; flex: none; padding: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
-.menu > button.text-entry-ok:hover { background: var(--accent); filter: brightness(1.06); }
+:where(:root:not(.pen-pointer)) .menu > button.text-entry-ok:hover { background: var(--accent); filter: brightness(1.06); }
 .text-entry-ok .icon { width: 22px; height: 22px; stroke-width: 2.4; }
 .part-name { font-size: 0.7rem; font-weight: 650; text-align: center; line-height: 1.15; color: var(--ink); }
 
@@ -230,7 +235,7 @@ button, input, select { font: inherit; color: inherit; }
 .tool-group { display: flex; gap: 2px; padding-right: 4px; border-right: 1px solid var(--line); flex: 0 0 auto; }
 .tool-group.is-last { border-right: 0; padding-right: 0; } /* the last group shown (fitToolbar) */
 .tool { display: inline-grid; place-items: center; width: var(--tool-size); height: var(--tool-size); border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; flex: none; }
-.tool:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .tool:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
 .tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .tool:disabled { opacity: 0.35; cursor: default; }
 .tool-panel { display: none; }
@@ -268,7 +273,7 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label { position: absolute; left: 0; top: 0; min-height: 28px; padding: 4px 10px; gap: 4px; border-color: var(--rc); box-shadow: var(--shadow-1); cursor: default; }
 .dim.ruler-label .dim-value { font-size: 0.8rem; }
 .dim.ruler-label .dim-unit { font-size: 0.68rem; }
-.dim.ruler-label:hover { border-color: var(--rc); }
+:where(:root:not(.pen-pointer)) .dim.ruler-label:hover { border-color: var(--rc); }
 /* The selected measurement: a filled length and ends big enough to grab. */
 .dim.ruler-label.is-selected { background: var(--rc); color: var(--p3-ruler-halo); }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
@@ -291,7 +296,7 @@ button, input, select { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 999px; white-space: nowrap; cursor: pointer; line-height: 1;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); font-size: 0.8rem;
 }
-.dim:hover { border-color: var(--accent); }
+:where(:root:not(.pen-pointer)) .dim:hover { border-color: var(--accent); }
 /* How far a drawing on a face is from the face's edges: one chip at the end of each measuring line. */
 .dists { position: absolute; left: 0; top: 0; z-index: 5; }
 .dists .dim { position: absolute; left: 0; top: 0; border-color: var(--p3-sketch); }
@@ -318,7 +323,7 @@ button, input, select { font: inherit; color: inherit; }
 .busy-label[hidden] { display: none; }
 /* Stop appears in the label once the work has gone on for a couple of seconds. */
 .busy-stop { pointer-events: auto; min-height: 36px; margin: -4px -10px -4px 2px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-2); color: var(--danger); font: inherit; cursor: pointer; }
-.busy-stop:hover { background: var(--danger-soft); }
+:where(:root:not(.pen-pointer)) .busy-stop:hover { background: var(--danger-soft); }
 .busy-stop[hidden] { display: none; }
 .busy-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: busy-spin 0.8s linear infinite; }
 @keyframes busy-spin { to { transform: rotate(360deg); } }
@@ -336,13 +341,13 @@ button, input, select { font: inherit; color: inherit; }
 .numpad-value.is-fresh { background: var(--accent-soft); }
 .numpad-unit { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-3); }
 .numpad-close { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; }
-.numpad-close:hover { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .numpad-close:hover { background: var(--surface-3); color: var(--ink); }
 .numpad-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .numpad-keys button {
   display: grid; place-items: center; min-height: 48px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
   font-family: var(--font-mono); font-size: 1.1rem; cursor: pointer; user-select: none; -webkit-user-select: none;
 }
-.numpad-keys button:hover:not(:disabled) { border-color: var(--line-strong); }
+:where(:root:not(.pen-pointer)) .numpad-keys button:hover:not(:disabled) { border-color: var(--line-strong); }
 .numpad-keys button:active:not(:disabled) { background: var(--surface-3); }
 .numpad-keys button:disabled { opacity: 0.35; cursor: default; }
 .numpad-keys [data-key="0"] { grid-column: span 2; }
@@ -359,14 +364,14 @@ button, input, select { font: inherit; color: inherit; }
   border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); color: var(--ink-2);
   font: 700 0.5rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
 }
-.cube-face:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+:where(:root:not(.pen-pointer)) .cube-face:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 /* X, Y and Z run from the origin corner (front, left, bottom) along its three edges, in the colors of
    the move arrows (AXIS_COLORS in js/handles.js): X along the front, Y back along the left side, Z up. */
 .viewcube { --cube-x: #E5484D; --cube-y: #2FA36B; --cube-z: #3B82F6; }
 .cube-front { border-bottom: 2px solid var(--cube-x); border-left: 2px solid var(--cube-z); }
 .cube-left { border-bottom: 2px solid var(--cube-y); border-right: 2px solid var(--cube-z); }
 .cube-bottom { border-top: 2px solid var(--cube-x); border-left: 2px solid var(--cube-y); }
-.cube-face:hover { border-color: var(--accent); }
+:where(:root:not(.pen-pointer)) .cube-face:hover { border-color: var(--accent); }
 .cube-face::before { content: ''; position: absolute; inset: -4px; }
 .cube-home { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .cube-home + .cube-home { margin-top: 4px; }
@@ -376,7 +381,7 @@ button, input, select { font: inherit; color: inherit; }
 .history-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
 .delete-btn { position: absolute; left: 10px; bottom: 10px; z-index: 6; } /* the corner buttons stay above sizes and labels */
 .delete-btn:not(:disabled) { color: var(--danger); }
-.delete-btn:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+:where(:root:not(.pen-pointer)) .delete-btn:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 /* Section view: its settings sit beside the view buttons while the view is cut open. */
 .section-panel, .cut-panel { position: absolute; top: 10px; right: 60px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }
@@ -428,7 +433,7 @@ footer.panphy-footer.statusbar { display: grid; grid-template-columns: minmax(ma
    clips that area, which would otherwise make the page scroll. */
 .hidden-note { position: relative; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .hidden-note::before { content: ''; position: absolute; inset: -14px -12px; }
-.hidden-note:hover { text-decoration: underline; }
+:where(:root:not(.pen-pointer)) .hidden-note:hover { text-decoration: underline; }
 .print-warnings span:not(:last-child)::after { content: '|'; content: '|' / ''; margin-left: 8px; color: var(--ink-3); font-weight: 400; }
 .statusbar-status { min-width: 0; max-width: 40vw; display: flex; align-items: center; gap: 12px; }
 .hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); text-align: left; }
@@ -456,14 +461,14 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
   display: block; width: 100%; min-height: 32px; margin: 0 0 0 -6px; padding: 2px 6px; border: 1px solid transparent; border-radius: 8px; background: none;
   font-family: var(--font-display); font-weight: 500; font-size: 1rem; letter-spacing: -0.02em; text-overflow: ellipsis;
 }
-.insp-title:hover { border-color: var(--line-strong); }
+:where(:root:not(.pen-pointer)) .insp-title:hover { border-color: var(--line-strong); }
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
 .text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px) 1px 54px; gap: 4px; align-items: center; justify-content: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
 .align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
-.align-btn:hover { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .align-btn:hover { background: var(--surface-3); }
 .align-btn .align-art { display: block; width: 44px; height: 44px; }
 .align-art { --a3-edge: rgba(11, 13, 20, 0.55); --a3-g-t: #E9ECF2; --a3-g-f: #C9CED9; --a3-g-s: #A9B0BF; --a3-a-t: #8FB5F2; --a3-a-f: #3A7BE3; --a3-a-s: #1C58BE; --a3-p-t: #FDBA8C; --a3-p-f: #F76808; --a3-p-s: #C2510A; }
 [data-theme="dark"] .align-art { --a3-edge: rgba(0, 0, 0, 0.55); --a3-g-t: #8A93A6; --a3-g-f: #5D6578; --a3-g-s: #454C5C; --a3-a-t: #A9C7FF; --a3-a-f: #5B92F5; --a3-a-s: #3A6FD0; --a3-p-t: #FFB27A; --a3-p-f: #FF8B3D; --a3-p-s: #D0661F; }
@@ -478,7 +483,7 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 .a3-arrow path { fill: none; }
 .align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
 .align-btn:disabled { opacity: 0.4; cursor: default; }
-.align-btn:disabled:hover { background: var(--surface-2); }
+:where(:root:not(.pen-pointer)) .align-btn:disabled:hover { background: var(--surface-2); }
 /* Face to face, under the grid: a row of its own, lit while its faces are being tapped. */
 .align-btn.align-mate { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 52px; margin-top: 4px; font-size: 0.78rem; }
 .align-mate[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
@@ -494,8 +499,8 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 /* Its unit is a single °, so the angle keeps most of the box: -90.0 fits whole. */
 .mate-spin .num input { padding-right: 26px; }
 .spin-slider { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--accent); }
-.mate-spin:is(:hover, :focus-within) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
-.mate-spin:is(:hover, :focus-within) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
+:where(:root:not(.pen-pointer)) .mate-spin:is(:hover, :focus-within) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
+:where(:root:not(.pen-pointer)) .mate-spin:is(:hover, :focus-within) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
 @media (prefers-reduced-motion: reduce) { .mate-spin .pic-art * { animation: none !important; } }
 /* Picture tiles in the Mirror, Repeat, Round edges and Cut panels. The picked tile, or one under the
    pointer or focused, plays its motion: a copy flips or slides out, an edge rounds off, pieces part. */
@@ -505,7 +510,7 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
   border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); text-align: center;
   font-size: 0.7rem; font-weight: 650; line-height: 1.15; cursor: pointer;
 }
-.pic-tile:hover, .menu > button.pic-tile:hover { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .pic-tile:hover, :where(:root:not(.pen-pointer)) .menu > button.pic-tile:hover { background: var(--surface-3); }
 .pic-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .pic-tile[aria-pressed="true"] { background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box; border-color: transparent; box-shadow: var(--shadow-1); }
 .menu > button.pic-tile span { display: inline; margin: 0; font-size: inherit; color: inherit; }
@@ -534,10 +539,10 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 @media (prefers-reduced-motion: reduce) { .make-art .pic-art * { animation: none !important; } }
 .loft-ends { margin: 0; align-items: center; }
 .loft-ends .readings { flex: 1; min-width: 0; }
-.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-in { animation: pic-appear 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
-.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-split { animation: pic-split 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
-.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
-.pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
+:where(:root:not(.pen-pointer)) .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-in { animation: pic-appear 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
+:where(:root:not(.pen-pointer)) .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-split { animation: pic-split 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
+:where(:root:not(.pen-pointer)) .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-before { animation: pic-before 2.6s ease-in-out infinite both; }
+:where(:root:not(.pen-pointer)) .pic-tile:is([aria-pressed="true"], :hover, :focus-visible) .m-after { animation: pic-after 2.6s ease-in-out infinite both; }
 @keyframes pic-appear { 0%, 12% { opacity: 0; transform: translate(var(--fx), var(--fy)); } 42%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 @keyframes pic-split { 0%, 15% { transform: translate(var(--sx), var(--sy)); } 45%, 85% { transform: none; } 100% { transform: translate(var(--sx), var(--sy)); } }
 @keyframes pic-before { 0%, 15% { opacity: 1; } 40%, 85% { opacity: 0; } 100% { opacity: 1; } }
@@ -553,7 +558,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 /* An object's name stays whole on one line; what is wrong with it goes underneath. */
 .issue { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 8px; width: 100%; min-height: 40px; padding: 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 0.84rem; }
-.issue:hover { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .issue:hover { background: var(--surface-3); }
 .issue[aria-pressed="true"] { background: var(--accent-soft); }
 .issue-name { min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .issue-text { grid-column: 2; color: var(--danger); font-size: 0.76rem; font-weight: 600; }
@@ -562,19 +567,19 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 /* Folded, the Objects list fades out below its first rows over an arrow that unfolds it. */
 .obj-fold.is-folded { overflow: clip; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
 .obj-more { display: grid; place-items: center; width: 100%; height: 40px; margin-top: 2px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
-.obj-more:hover { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .obj-more:hover { background: var(--surface-3); color: var(--ink); }
 .obj-more .icon { width: 20px; height: 20px; transition: transform 0.2s ease; }
 .obj-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .obj-more .icon { transition: none; } }
 .issue:disabled { cursor: default; }
-.issue:disabled:hover { background: none; }
+:where(:root:not(.pen-pointer)) .issue:disabled:hover { background: none; }
 .is-hidden .issue > * { opacity: 0.45; }
 /* A hidden object's row, while the status bar's reminder shows the object on the canvas. */
 .is-found { border-radius: 8px; animation: row-found 1.2s ease; }
 @keyframes row-found { 0%, 100% { background: transparent; } 8%, 70% { background: var(--accent-soft); } }
 .obj-mark { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
 .obj-mark .icon { width: 18px; height: 18px; }
-.obj-mark:hover { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .obj-mark:hover { background: var(--surface-3); color: var(--ink); }
 .obj-mark[aria-pressed="true"] { color: var(--accent); }
 .obj-group-name { color: var(--ink-2); }
 .obj-group-name .icon { width: 16px; height: 16px; margin-left: -1px; }
@@ -616,7 +621,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 
 .seg { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); }
 .seg button { min-height: 38px; padding: 2px 4px; border: 1.5px solid transparent; border-radius: 999px; background: transparent; color: var(--ink-2); font-size: 0.8rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
-.seg button:hover:not([aria-pressed="true"]) { color: var(--ink); }
+:where(:root:not(.pen-pointer)) .seg button:hover:not([aria-pressed="true"]) { color: var(--ink); }
 /* The chosen option: a spectrum outline on a solid fill, as in PanPhyMech. */
 .seg button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box; box-shadow: var(--shadow-1); }
 .seg-mono button { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 500; }
@@ -642,13 +647,13 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .mini-actions.is-split { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mini-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 0; white-space: nowrap; border: 0; border-radius: 10px; background: none; color: var(--ink-2); font-size: 0.72rem; font-weight: 600; cursor: pointer; }
 .mini-tool .icon { width: 18px; height: 18px; color: var(--accent); }
-.mini-tool:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+:where(:root:not(.pen-pointer)) .mini-tool:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
 .mini-tool:disabled { opacity: 0.4; cursor: default; }
 .mini-tool.danger, .mini-tool.danger .icon { color: var(--danger); }
-.mini-tool.danger:hover { background: var(--danger-soft); }
+:where(:root:not(.pen-pointer)) .mini-tool.danger:hover { background: var(--danger-soft); }
 /* The secondary button, as a dialog's Cancel is too. */
 .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
-.btn-secondary:hover { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .btn-secondary:hover { background: var(--surface-3); }
 .btn-secondary .axis { font-family: var(--font-mono); font-weight: 700; }
 .field + .btn-secondary { margin-top: 8px; }
 .hole-go, .match-go { margin-top: 20px; }
@@ -682,9 +687,9 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .confirm-actions button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 650; font-size: 0.86rem; cursor: pointer; }
 .confirm-cancel { border: 1px solid var(--line-strong); background: var(--surface-2); }
-.confirm-cancel:hover { background: var(--surface-3); }
+:where(:root:not(.pen-pointer)) .confirm-cancel:hover { background: var(--surface-3); }
 .confirm-go { border: 1px solid var(--p3-new); background: var(--p3-new); color: var(--surface); }
-.confirm-go:hover { filter: brightness(1.08); }
+:where(:root:not(.pen-pointer)) .confirm-go:hover { filter: brightness(1.08); }
 /* Tracing a picture: what would be inside the outline, in black on paper, above its threshold. */
 .trace-dialog { width: min(460px, calc(100vw - 32px)); }
 .trace-preview { display: block; width: 100%; max-height: min(46vh, 380px); object-fit: contain; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
