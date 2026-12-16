@@ -292,20 +292,28 @@ async function tag() {
   await capture('round');
   await press('#menu-round .btn-primary');
 
-  // The Text tile asks for the words in a box beside it, the words already selected.
+  // With the tag's top selected (a tap on it, clear of the hole), the Text tile puts the words on
+  // that face as a drawing, in its middle, with its distances from the nearest edges. The one
+  // toward the hole (the pill farthest left) moves the name clear of it; Height raises the
+  // letters out of the tag, one object with it.
+  await clickAt(c.x + 180, c.y + 70);
   await press('.part', 'Text');
   await enter('Angelo');
   await idle();
   await field('Letter size', 9);
+  const dists = await evaluate(`[...document.querySelectorAll('#dists .dim')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })`);
+  const end = dists.reduce((a, b) => (b.x < a.x ? b : a));
+  await clickAt(end.x, end.y);
+  await enter(13);
+  await idle();
   await field('Height', 1);
-  await field('X', 6);
-  await field('Y', 0);
-  await field('Z', 3);
+  await idle();
   await capture('text');
 
-  // Merge the letters into the tag: a tap on the tag's top, clear of the letters.
-  await clickAt(c.x + 180, c.y + 70, 8);
-  await press('#btn-merge');
+  // Name the object: nothing selected, a tap on the tag selects it.
+  await key('Escape');
+  await idle(200);
+  await clickAt(c.x + 180, c.y + 70);
   await evaluate(`(() => { const t = document.querySelector('.insp-title'); t.focus(); t.select(); return true; })()`);
   await enter('Tag');
   await key('Escape');
