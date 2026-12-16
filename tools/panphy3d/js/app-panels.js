@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261216n';
-import { AXIS_COLORS } from './handles.js?v=20261216n';
-import * as G from './geom.js?v=20261216n';
-import { fontStore } from './files.js?v=20261216n';
-import * as U from './units.js?v=20261216n';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261216n';
-import { icon, alignArt, picArt } from './icons.js?v=20261216n';
+import './app-ruler.js?v=20261216o';
+import { AXIS_COLORS } from './handles.js?v=20261216o';
+import * as G from './geom.js?v=20261216o';
+import { fontStore } from './files.js?v=20261216o';
+import * as U from './units.js?v=20261216o';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261216o';
+import { icon, alignArt, picArt } from './icons.js?v=20261216o';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penSeen, pencilOnly, selectedIds, selectedSketches, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261216n';
-import { op, run, slowNotice } from './app-kernel.js?v=20261216n';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261216n';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261216n';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261216n';
-import { endLive } from './app-live.js?v=20261216n';
+} from './app-state.js?v=20261216o';
+import { op, run, slowNotice } from './app-kernel.js?v=20261216o';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261216o';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261216o';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261216o';
+import { endLive } from './app-live.js?v=20261216o';
 import {
   addMatching, alignSelection, dropToBed, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261216n';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261216n';
+} from './app-commands.js?v=20261216o';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261216o';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261216n';
-import { setTool } from './app-tools.js?v=20261216n';
-import { planeRaw, planeUV } from './app-draw.js?v=20261216n';
-import { cursor } from './app-gestures.js?v=20261216n';
+} from './app-import.js?v=20261216o';
+import { setTool } from './app-tools.js?v=20261216o';
+import { planeRaw, planeUV } from './app-draw.js?v=20261216o';
+import { cursor } from './app-gestures.js?v=20261216o';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261216n';
-import { updateChrome } from './app-chrome.js?v=20261216n';
-import { scheduleSave } from './app-files.js?v=20261216n';
-import { closeMenus } from './app-wiring.js?v=20261216n';
+} from './app-inspector.js?v=20261216o';
+import { updateChrome } from './app-chrome.js?v=20261216o';
+import { scheduleSave } from './app-files.js?v=20261216o';
+import { closeMenus } from './app-wiring.js?v=20261216o';
 
 // ---------- Inspector ----------
 
@@ -515,16 +515,17 @@ export function syncCut() {
   else cutSync();
 }
 
-// The cut on the model: its outline around the object and, for a cut along a line, the line.
+// The cut on the model: its plane, outlined and faintly filled, around the object and, for a cut
+// along a line, the line.
 export function showCut() {
   const c = state.cut;
   const b = c && cutTarget();
   cutGuide = [];
   cutCorners = [];
   let ends = null;
+  let ring = null;
   if (b && (c.axis !== 'line' || c.line)) {
     const box = meshOf(b).bbox;
-    let ring;
     if (c.axis === 'line') {
       ends = cutEnds(c.line);
       const along = G.vec.unit(G.vec.sub(ends[1], ends[0]));
@@ -549,6 +550,7 @@ export function showCut() {
     cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
   }
   view.setCutLine(ends);
+  view.setCutPlane(ring);
   renderDists();
 }
 
