@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216k';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216k';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216l';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216l';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -171,7 +171,7 @@ export function createView(canvas) {
 
   function applyTheme() {
     const css = getComputedStyle(document.documentElement);
-    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch', 'ruler', 'ruler-angle', 'ruler-size', 'ruler-halo']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
+    for (const name of ['stage', 'bed', 'grid', 'grid-major', 'edge', 'ghost', 'select', 'sketch', 'ruler', 'ruler-angle', 'ruler-size', 'ruler-halo', 'parallel']) colors[name] = css.getPropertyValue(`--p3-${name}`).trim();
     scene.background = new THREE.Color(colors.stage);
     mat.edge.color.set(colors.edge);
     mat.ghostEdge.color.set(colors.ghost);
@@ -187,7 +187,7 @@ export function createView(canvas) {
     }
     for (const material of Object.values(rulerGlow)) material.color.set(colors.ruler);
     for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
-    mat.parallel.color.set(colors['ruler-angle']);
+    mat.parallel.color.set(colors.parallel);
     mat.sheet.color.set(colors.bed);
     mat.sheetGrid.color.set(colors.grid);
     mat.sheetMajor.color.set(colors['grid-major']);
@@ -1481,8 +1481,8 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // Edges of two objects that run the same way, drawn over the model in the color of the
-  // Measurement tool's angles: [x, y, z, ...], two ends to a segment, or null. axis ('x', 'y' or
+  // Edges of two objects that run the same way, drawn over the model in a yellow lime that stands
+  // apart from the Y axis's green (--p3-parallel): [x, y, z, ...], two ends to a segment, or null. axis ('x', 'y' or
   // 'z'): an edge lined up with that axis of the bed, drawn in the axis's color instead.
   const parallelRoot = new THREE.Group();
   scene.add(parallelRoot);

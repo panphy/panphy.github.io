@@ -17,6 +17,7 @@
   --p3-new: #0B6B44;
   --p3-ruler: #B5127A;
   --p3-ruler-angle: #4D7C0F;
+  --p3-parallel: #9CBF00; /* two edges lined up: a yellow lime, apart from the Y axis's green */
   --p3-ruler-size: #0E7490;
   --p3-ruler-halo: #FFFFFF;
   --appbar-h: 56px;
@@ -41,6 +42,7 @@
   --p3-new: var(--good);
   --p3-ruler: #FF6BD2;
   --p3-ruler-angle: #A3E635;
+  --p3-parallel: #D2F53C;
   --p3-ruler-size: #22D3EE;
   --p3-ruler-halo: #0E1118;
   --paper-minor: rgba(150, 175, 255, 0.03);
