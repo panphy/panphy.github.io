@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261216b';
-import * as O from './objects.js?v=20261216b';
-import * as G from './geom.js?v=20261216b';
+import './app-kernel.js?v=20261216c';
+import * as O from './objects.js?v=20261216c';
+import * as G from './geom.js?v=20261216c';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261216b';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261216b';
-import { renderDims } from './app-values.js?v=20261216b';
-import { endLive } from './app-live.js?v=20261216b';
-import { checkMate } from './app-commands.js?v=20261216b';
-import { checkFlatFaces } from './app-hollow.js?v=20261216b';
-import { unsupported } from './app-import.js?v=20261216b';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261216b';
-import { faceUpright, showUprightBoard } from './app-draw.js?v=20261216b';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261216b';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261216b';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261216b';
-import { updateChrome } from './app-chrome.js?v=20261216b';
-import { scheduleSave } from './app-files.js?v=20261216b';
+} from './app-state.js?v=20261216c';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261216c';
+import { renderDims } from './app-values.js?v=20261216c';
+import { endLive } from './app-live.js?v=20261216c';
+import { checkMate } from './app-commands.js?v=20261216c';
+import { checkFlatFaces } from './app-hollow.js?v=20261216c';
+import { unsupported } from './app-import.js?v=20261216c';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261216c';
+import { faceUpright, showUprightBoard } from './app-draw.js?v=20261216c';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261216c';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261216c';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261216c';
+import { updateChrome } from './app-chrome.js?v=20261216c';
+import { scheduleSave } from './app-files.js?v=20261216c';
 
 // ---------- Document and history ----------
 
@@ -195,6 +195,16 @@ function showSketches() {
   view.setSketches(shownSketches(), state.sel.part != null ? [] : selectedSketches());
 }
 
+// Selected corners marked where they are shown, and the plane they slide across, well past the
+// object round their middle: also at each step of a drag's preview (showLivePreview).
+export function showCornerMarks() {
+  const s = state.sel;
+  if (s.type === 'corners') view.setSelection({ bodies: [s.bodyId], plain: true, points: shownCorners() });
+  const plane = shownPlane();
+  const box = plane && body(s.bodyId) && meshOf(body(s.bodyId)).bbox;
+  view.setCornerPlane(box ? plane : null, box ? Math.max(10, 0.65 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2])) : 0);
+}
+
 export function showSelection() {
   const s = state.sel;
   const changed = liveValue() !== 0;
@@ -204,12 +214,8 @@ export function showSelection() {
   else if (s.type === 'bodies') view.setSelection({ bodies: s.ids });
   else if (s.type === 'face') view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face } });
   else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
-  else if (s.type === 'corners') view.setSelection({ bodies: [s.bodyId], plain: true, points: shownCorners() });
-  else view.setSelection(null);
-  // The plane selected corners slide across, shown well past the object round their middle.
-  const plane = shownPlane();
-  const box = plane && body(s.bodyId) && meshOf(body(s.bodyId)).bbox;
-  view.setCornerPlane(box ? plane : null, box ? Math.max(10, 0.65 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2])) : 0);
+  else if (s.type !== 'corners') view.setSelection(null);
+  showCornerMarks();
   // The corners of the object in focus are listed, and marked, ahead of a tap on one.
   showCornerHints();
   checkFlatFaces();

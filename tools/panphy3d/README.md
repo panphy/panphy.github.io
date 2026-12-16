@@ -336,7 +336,12 @@ Entry point: `tools/panphy3d.html`.
   `cornerPartNames`) show and take how far it has gone along u, v and n, and a drag goes on from
   there, all one undo step. A step's value numbers the offset it is at (`offsets`,
   `cornerOffset`), as the steps carry one number; `moveCorners` also takes a vector for each
-  corner (`bys`).
+  corner (`bys`). Once a step is slow, a drag previews (`previewCorners` in `js/view.js`: the
+  solid as it was before the move, its display mesh's points and edges at the corners moved) and
+  the solid is made once on release. A drag's steps ask for no list of the corners the solid can
+  move next (`list: false`; the hints ask once it rests), and whether a step folds the solid
+  through itself is asked of its display mesh (`foldsIn`), not of a second meshing; a step of a
+  long box with engraved text went from 152 to 110 ms.
 - **A live drag's label shows only the newest value the drag asked for** (`live.asked` in
   `liveHooks`): a step that landed after the pointer had passed it pulled the label back to its
   own value, and the label flickered between the two. It stays where the drag put it.

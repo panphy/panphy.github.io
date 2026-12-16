@@ -1,20 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261216b';
-import * as G from './geom.js?v=20261216b';
-import * as U from './units.js?v=20261216b';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261216b';
+import './app-sizes.js?v=20261216c';
+import * as G from './geom.js?v=20261216c';
+import * as U from './units.js?v=20261216c';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261216c';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261216b';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216b';
-import { pushHistory, refresh, tellReshaped } from './app-document.js?v=20261216b';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216b';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216b';
-import { renderInspector } from './app-inspector.js?v=20261216b';
-import { updateChrome } from './app-chrome.js?v=20261216b';
-import { scheduleSave } from './app-files.js?v=20261216b';
+} from './app-state.js?v=20261216c';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216c';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216c';
+import { showCornerHints } from './app-tools.js?v=20261216c';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216c';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216c';
+import { renderInspector } from './app-inspector.js?v=20261216c';
+import { updateChrome } from './app-chrome.js?v=20261216c';
+import { scheduleSave } from './app-files.js?v=20261216c';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -63,7 +64,8 @@ function liveCall(live, value) {
   if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value }];
   if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
-  if (live.kind === 'corners') return ['moveCorners', { key: s.key, corners: s.pts, by: live.offsets[value] }];
+  // A drag's steps leave out the corners the solid can move next: the last is listed once it rests.
+  if (live.kind === 'corners') return ['moveCorners', { key: s.key, corners: s.pts, by: live.offsets[value], list: !live.dragging }];
   const host = live.isNew ? null : bodyIn(live.base, live.bodyId).key;
   return ['extrude', { profile: live.sketch.profile, plane: live.sketch.plane, dist: value, host, wall: live.sketch.wall, taper: live.sketch.taper || 0, twist: live.sketch.twist || 0, wrap: live.sketch.wrap || null }];
 }
@@ -122,8 +124,15 @@ function showLivePreview(live, first = false) {
     if (live.isNew && !live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
     const color = live.isNew ? live.color : bodyIn(live.base, live.bodyId).color;
     view.previewExtrude(live.sketch, target, color, live.isNew || target > 0);
+  } else if (live.kind === 'corners') {
+    // The solid as it was before the move, which a preview shows (showBodies), with its points at
+    // the corners moved to where the drag has them.
+    view.previewCorners(live.bodyId, live.sel.pts, live.offsets[target] || [0, 0, 0]);
+    showCornerMarks();
+    showCornerHints();
   }
-  if (label.text) setLabel(pullText(live, target), null, thin);
+  // The label stays where the drag put it, saying what the drag says (see showLabel).
+  if (label.text) setLabel(live.labelOf ? live.labelOf(target) : pullText(live, target), label.where, thin);
 }
 
 // The number of a step of a corner move by the vector by: a new one, unless by is the last asked for.
@@ -134,8 +143,9 @@ export function cornerOffset(live, by) {
   live.offsets.push(by);
   return last + 1;
 }
-// Where the corners being moved are now, and their plane.
-const cornerBy = (live) => live.offsets[live.steps.value] || [0, 0, 0];
+// Where the corners being moved are now, and their plane: as a preview shows them, or as the
+// solid was last made.
+const cornerBy = (live) => live.offsets[live.steps.preview ?? live.steps.value] || [0, 0, 0];
 export const movedCorners = (live) => live.sel.pts.map((p) => G.vec.add(p, cornerBy(live)));
 export const movedPlane = (live) => ({ ...live.sel.plane, o: G.vec.add(live.sel.plane.o, cornerBy(live)) });
 // How far the corners being moved have gone across their plane and off it: [u, v, n] (see
@@ -165,6 +175,7 @@ export function setCornerPart(k, value) {
 }
 
 export function clearLivePreview() {
+  view.previewCorners(null);
   view.previewPull();
   view.previewRound();
   view.previewExtrude();
