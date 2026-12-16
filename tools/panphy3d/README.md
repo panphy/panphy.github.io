@@ -339,7 +339,11 @@ Entry point: `tools/panphy3d.html`.
   corner (`bys`). Once a step is slow, a drag previews (`previewCorners` in `js/view.js`: the
   solid as it was before the move, its display mesh's points and edges at the corners moved) and
   the solid is made once on release. A drag's steps ask for no list of the corners the solid can
-  move next (`list: false`; the hints ask once it rests), and whether a step folds the solid
+  move next (`list: false`; the hints ask once it rests). A preview that would fold the mesh it
+  shows through itself stays where it was (`movedMeshFolds` in `js/geom.js`): its faces crossed
+  and flickered through one another. The kernel remakes faces its own way, so it can still refuse
+  a move the preview allowed; then the move goes as far as it can, halving back toward the last
+  that worked in Snap steps (`cornerHalfway` in `js/app-live.js`). Whether a step folds the solid
   through itself is asked of its display mesh (`foldsIn`), not of a second meshing; a step of a
   long box with engraved text went from 152 to 110 ms.
 - **A live drag's label shows only the newest value the drag asked for** (`live.asked` in

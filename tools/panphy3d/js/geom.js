@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261216c';
+import * as U from './units.js?v=20261216d';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2692,3 +2692,32 @@ export function planeWith(plane, pts, q, face = null, near = 1e-4) {
 }
 // The plane after corners are taken out, leaving pts: as it was, centered on those left.
 export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length) } : null);
+
+// Whether a display mesh ({ positions, indices, faceGroups }) passes through itself once its points
+// at (offsets of x in positions) are moved by the vector by: as the kernel asks of a solid with
+// moved corners (foldsIn in kernel-core.js), for a drag's preview, which shows the mesh so moved.
+// Only within the box of the triangles that move, before and after. moving: at, with the triangles
+// that touch it and which face each triangle is of, worked out once (movingPart).
+export function movingPart(mesh, at) {
+  const { indices, faceGroups } = mesh;
+  const faceOf = new Int32Array(indices.length / 3);
+  for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
+  const moved = new Set(at.map((i) => i / 3));
+  const touched = [];
+  for (let t = 0; t < indices.length; t += 3) if (moved.has(indices[t]) || moved.has(indices[t + 1]) || moved.has(indices[t + 2])) touched.push(indices[t], indices[t + 1], indices[t + 2]);
+  return { at, faceOf, touched };
+}
+export function movedMeshFolds(mesh, moving, by, eps = 1e-3) {
+  const positions = Float32Array.from(mesh.positions);
+  for (const i of moving.at) for (let c = 0; c < 3; c++) positions[i + c] += by[c];
+  const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (const list of [mesh.positions, positions]) {
+    for (const v of moving.touched) {
+      for (let c = 0; c < 3; c++) {
+        box[0][c] = Math.min(box[0][c], list[v * 3 + c]);
+        box[1][c] = Math.max(box[1][c], list[v * 3 + c]);
+      }
+    }
+  }
+  return moving.touched.length > 0 && meshFolds(positions, mesh.indices, box, eps, moving.faceOf);
+}

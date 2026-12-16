@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261216c';
-import * as G from './geom.js?v=20261216c';
-import * as U from './units.js?v=20261216c';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261216c';
+import './app-sizes.js?v=20261216d';
+import * as G from './geom.js?v=20261216d';
+import * as U from './units.js?v=20261216d';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261216d';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261216c';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216c';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216c';
-import { showCornerHints } from './app-tools.js?v=20261216c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216c';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216c';
-import { renderInspector } from './app-inspector.js?v=20261216c';
-import { updateChrome } from './app-chrome.js?v=20261216c';
-import { scheduleSave } from './app-files.js?v=20261216c';
+} from './app-state.js?v=20261216d';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216d';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216d';
+import { showCornerHints } from './app-tools.js?v=20261216d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216d';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216d';
+import { renderInspector } from './app-inspector.js?v=20261216d';
+import { updateChrome } from './app-chrome.js?v=20261216d';
+import { scheduleSave } from './app-files.js?v=20261216d';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -205,8 +205,46 @@ function measurePullWall(live) {
 // shows the swept outline, since part of that volume may already be outside or inside the body.
 // A threaded rod's end, a solid with spline surfaces, and a solid whose last pull step was slow
 // preview; anything else is built at each step (live.js keeps only the newest request).
+// Whether a corner move's preview to the offset by would show the solid passing through itself,
+// as the kernel would refuse it (G.movedMeshFolds, on the solid as it was, which a preview shows).
+function previewFolds(live, by) {
+  if (!live.moving) {
+    const mesh = meshOf(bodyIn(live.base, live.bodyId));
+    const near = (i) => live.sel.pts.some((p) => Math.abs(mesh.positions[i] - p[0]) < 1e-3 && Math.abs(mesh.positions[i + 1] - p[1]) < 1e-3 && Math.abs(mesh.positions[i + 2] - p[2]) < 1e-3);
+    const at = [];
+    for (let i = 0; i < mesh.positions.length; i += 3) if (near(i)) at.push(i);
+    live.moving = { mesh, part: G.movingPart(mesh, at) };
+  }
+  return G.movedMeshFolds(live.moving.mesh, live.moving.part, by);
+}
+
+// A corner move the kernel refused goes as far as it can instead: halfway back toward the last
+// one that worked, in Snap steps measured on the corners' plane, again and again until the two
+// are a step apart (live.foldBad: the nearest refused). A drag's preview, which cannot know every
+// fold the kernel finds, was otherwise thrown away whole on release. The number of the step to
+// try next, or null where there is none between.
+function cornerHalfway(live) {
+  const { u, v, n } = live.sel.plane;
+  const parts = (w) => [u, v, n].map((way) => G.vec.dot(w, way));
+  const good = parts(live.offsets[live.steps.value] || [0, 0, 0]);
+  const bad = parts(live.foldBad);
+  const step = state.snap || 0.1;
+  const mid = good.map((x, i) => G.snapTo((x + bad[i]) / 2, step));
+  const same = (p, q) => p.every((x, i) => Math.abs(x - q[i]) < 1e-9);
+  if (same(mid, good) || same(mid, bad)) return null;
+  return cornerOffset(live, [0, 1, 2].map((k) => u[k] * mid[0] + v[k] * mid[1] + n[k] * mid[2]));
+}
+
 export function liveSet(live, value, dragging = false) {
   const steps = live.steps;
+  live.foldBad = null; // a new value ends a search for how far the last could go
+  // A preview of moved corners that would fold the solid through itself stays where it was, as a
+  // step the kernel refuses does: it drew faces crossing and flickering through one another. The
+  // label says why, and a release makes the solid where the preview stands.
+  if (dragging && live.kind === 'corners' && previewable(live, value) && previewFolds(live, live.offsets[value] || [0, 0, 0])) {
+    if (label.text) setLabel(MESSAGES.CORNER_FOLD.replace(/\.$/, ''), label.where, true);
+    return;
+  }
   if (dragging) live.asked = value;
   if (dragging && previewable(live, value)) {
     const first = steps.preview == null;
@@ -289,6 +327,12 @@ function liveHooks(live) {
       refresh();
       collect();
       showLabel(value);
+      // A corner move that went part of the way tries further, toward the one refused.
+      if (live.kind === 'corners' && live.foldBad) {
+        const next = cornerHalfway(live);
+        if (next != null) live.steps.request(next);
+        else live.foldBad = null;
+      }
     },
     same(value, had) {
       if (had) {
@@ -304,6 +348,20 @@ function liveHooks(live) {
       if (had) {
         clearLivePreview();
         refresh();
+      }
+      // A corner move that would fold the solid tries part of the way (cornerHalfway), saying
+      // why once.
+      if (live.kind === 'corners' && error.message === 'CORNER_FOLD') {
+        const first = !live.foldBad;
+        live.foldBad = live.offsets[value] || [0, 0, 0];
+        const next = cornerHalfway(live);
+        if (next == null) live.foldBad = null;
+        if (!first) return next ?? undefined;
+        const why = MESSAGES.CORNER_FOLD.replace(/\.$/, '');
+        if (label.text && !live.finishing) setLabel(why, label.where, true);
+        else toast(`${why}: it goes as far as it can.`);
+        renderInspector();
+        return next ?? undefined;
       }
       // Where going through fails, the push stops at the thinnest wall instead.
       if (live.kind === 'pull' && live.through) {
