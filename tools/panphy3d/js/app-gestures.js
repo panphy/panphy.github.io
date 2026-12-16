@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261216j';
+import './app-draw.js?v=20261216k';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261216j';
-import * as G from './geom.js?v=20261216j';
-import * as U from './units.js?v=20261216j';
+import { axisParam } from './handles.js?v=20261216k';
+import * as G from './geom.js?v=20261216k';
+import * as U from './units.js?v=20261216k';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261216j';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216j';
+} from './app-state.js?v=20261216k';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216k';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261216j';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216j';
-import { cornerGesture } from './app-sizes.js?v=20261216j';
-import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216j';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216j';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216j';
+} from './app-knobs.js?v=20261216k';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216k';
+import { cornerGesture } from './app-sizes.js?v=20261216k';
+import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216k';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216k';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216k';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261216j';
+} from './app-draw.js?v=20261216k';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261216j';
+} from './app-ruler.js?v=20261216k';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261216j';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216j';
+} from './app-panels.js?v=20261216k';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216k';
 
 // ---------- Pointer gestures ----------
 
@@ -182,7 +182,7 @@ function sketchDragGesture(start, touch) {
       if (lined && lined.every((value, i) => value >= low[i] - 1e-9)) {
         locked = locked.map((was, i) => was && Math.abs(lined[i] - offset[i]) < 1e-9);
         offset = lined;
-        view.setParallel(caught.cue);
+        view.setParallel(caught.cue, caught.axis);
       } else view.setParallel(null);
       setKnobDraft(shiftedSketch(sketch, offset));
       view.setSketches(shownSketches().map((k) => (k.id === sketch.id ? knobDraft : k)), [sketch.id]);
@@ -233,7 +233,7 @@ function partDragGesture(sketch, i, start, touch = false) {
       const lined = caught && inPlane(sketch.plane, caught.offset);
       const fits = lined && lined.every((value, c) => value >= low[c] - 1e-9);
       if (fits) offset = lined;
-      view.setParallel(fits ? caught.cue : null);
+      view.setParallel(fits ? caught.cue : null, caught?.axis);
       const moved = G.movedProfile(f, offset);
       view.setDraft({ plane: sketch.plane, profile: moved });
       setKnobDraft(withProfile(sketch, i, moved));
@@ -283,7 +283,7 @@ function bodyDragGesture(hit, start, touch = false) {
       dy = G.snapTo(to.y - from.y, state.snap);
       const caught = onLine([dx, dy, 0], free, [from.x + dx, from.y + dy, from.z]);
       if (caught) [dx, dy] = caught.offset;
-      view.setParallel(caught ? caught.cue : null);
+      view.setParallel(caught ? caught.cue : null, caught?.axis);
       showPreview(ids, translation(dx, dy, 0));
       updateHandles();
       setLabel(`${U.len(dx)}, ${U.length(dy)}`, () => ({ x: at.x, y: at.y - 40 }));
@@ -323,7 +323,7 @@ function moveGesture(handle, start, touch = false) {
       const way = dir.toArray();
       const caught = onLine(way.map((value) => value * d), { along: way }, origin.clone().addScaledVector(dir, d).toArray());
       if (caught) d = G.vec.dot(caught.offset, way);
-      view.setParallel(caught ? caught.cue : null);
+      view.setParallel(caught ? caught.cue : null, caught?.axis);
       showPreview(ids, translation(dir.x * d, dir.y * d, dir.z * d));
       updateHandles();
       setLabel(`${U.length(d)}`);
@@ -390,7 +390,7 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
     const caught = held || (catchAt && !coarse ? catchAt(raw, reach) : null);
     held = caught;
     angle = caught ? caught.turn : turnStep(base + raw, coarse) - base;
-    view.setParallel(caught ? caught.cue : null);
+    view.setParallel(caught ? caught.cue : null, caught?.axis);
     preview(angle);
     setLabel(`${G.fmt(base ? G.tidyAngle(base + angle) : angle)}°${caught ? ' ∥' : ''}`, flat && (() => {
       const item = handles.items().find((it) => it.id === handle.id);
@@ -440,13 +440,22 @@ function edgesAround(ids = [], sketchIds = []) {
 // across it, Z up from it.
 function bedAxes() {
   const { w, d } = state.doc.bed;
-  return [[[-w / 2, 0, 0], [w / 2, 0, 0]], [[0, -d / 2, 0], [0, d / 2, 0]], [[0, 0, 0], [0, 0, Math.max(w, d) / 2]]];
+  return asAxes([[[-w / 2, 0, 0], [w / 2, 0, 0]], [[0, -d / 2, 0], [0, d / 2, 0]], [[0, 0, 0], [0, 0, Math.max(w, d) / 2]]]);
 }
 // The Revolve board's two axes, whole, for a drawing on it: the one it turns about, up its middle,
 // and the bed's, across its foot.
 function boardAxes(plane) {
   const half = revolveHalf();
-  return [[G.fromPlane(plane, 0, 0), G.fromPlane(plane, 0, half * 2)], [G.fromPlane(plane, -half, 0), G.fromPlane(plane, half, 0)]];
+  return asAxes([[G.fromPlane(plane, 0, 0), G.fromPlane(plane, 0, half * 2)], [G.fromPlane(plane, -half, 0), G.fromPlane(plane, half, 0)]]);
+}
+// Axes, each marked with the one of x, y and z it runs along (or null), so that an edge caught on
+// one is shown in that axis's color (view.setParallel) rather than the green of two edges.
+function asAxes(lines) {
+  return lines.map((line) => {
+    const d = G.vec.unit(G.vec.sub(line[1], line[0]));
+    const k = d.findIndex((value) => Math.abs(value) > 1 - 1e-6);
+    return Object.assign(line, { axis: k < 0 ? null : 'xyz'[k] });
+  });
 }
 // For a move: where it brings a straight edge of what moves (mine) within reach (EDGE_REACH
 // pixels, more for a finger) of the line of a parallel edge round about (theirs), the move that
@@ -463,7 +472,7 @@ function lineCatch(mine, theirs, touch = false) {
     const reach = (touch ? 1.6 : 1) * EDGE_REACH * view.wpp(V(at));
     const c = G.lineSnap(pairs, mine, theirs, offset, free, reach, (i, j, moved) => near(shifted(i, moved), theirs[j], i, j));
     if (!c) return null;
-    return { offset: c.offset, cue: G.lineSpan(shifted(c.i, c.offset), theirs[c.j]).flat() };
+    return { offset: c.offset, cue: G.lineSpan(shifted(c.i, c.offset), theirs[c.j]).flat(), axis: theirs[c.j].axis || null };
   };
 }
 // A move in a drawing's plane, [du, dv], as one in space, and back.
@@ -511,7 +520,7 @@ function rotateGesture(handle, start) {
   return turnGesture(handle, start, {
     catchAt(raw, reach) {
       const c = catches.length && G.caughtTurn(catches, raw, reach, (i, j, turn) => near(turnedEdge(mine[i], turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
-      return c ? { turn: c.turn, cue: [...turnedEdge(mine[c.i], c.turn).flat(), ...theirs[c.j].flat()] } : null;
+      return c ? { turn: c.turn, cue: [...turnedEdge(mine[c.i], c.turn).flat(), ...theirs[c.j].flat()], axis: theirs[c.j].axis || null } : null;
     },
     show: (angle) => showPreview(ids, matrix(angle)),
     done: (angle) => transformBodies(ids, matrix(angle)),
@@ -558,7 +567,7 @@ function turnDrawingsGesture(handle, start) {
     catchAt(raw, reach) {
       const c = catches.length && G.caughtTurn(catches, raw, reach, (i, j, turn) => (j >= axesFrom ? -1e12 : 0) + near(turnedSide(i, turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
       const side = c && turnedSide(c.i, c.turn);
-      return side ? { turn: c.turn, cue: [...side.flat(), ...theirs[c.j].flat()] } : null;
+      return side ? { turn: c.turn, cue: [...side.flat(), ...theirs[c.j].flat()], axis: theirs[c.j].axis || null } : null;
     },
     flat(pos) {
       const at = planeRaw(list[0].plane, pos);
