@@ -210,8 +210,11 @@ tools and fields, so update it when they change.
   which compares only triangles of different faces).
 - The app keeps selected corners as points (`sel`, `sel.plane` from `planeWith`), since a remade
   solid renumbers its vertices. A drag is a live operation (`kind: 'corners'`) rebuilt each step from
-  the solid as it was; its steps skip the corner list (`list: false`). A preview that would fold the
-  mesh stays put (`movedMeshFolds`); a move the kernel refuses goes as far as it can (`cornerHalfway`).
+  the solid as it was; its steps skip the corner list (`list: false`). A slow drag's preview remakes the
+  touched faces as the kernel will (`previewMesh` in `js/geom.js`: flat faces re-cut from their moved
+  outline, twisted quads as a grid patch), since the old triangles folded over one another and
+  flickered; a preview that would fold stays put (`previewFolds`); a move the kernel refuses goes
+  as far as it can (`cornerHalfway`).
   Folding is checked on the display mesh (`foldsIn`), not a second meshing.
 
 ### Drawings
