@@ -235,6 +235,11 @@ button, input, select { font: inherit; color: inherit; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 
 .workspace { position: relative; flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; background: var(--p3-stage); }
+/* A long press on the view, above all with a finger on iPad, selects nothing and brings up no
+   Copy menu: the chips, labels and headings over the canvas are not text to copy. Fields typed
+   into still take a selection. */
+.stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.stage :is(input, textarea, select, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .scene-canvas { display: block; width: 100%; height: 0; flex: 1; min-height: 0; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 .scene-canvas:focus-visible:not([data-pointer-focus]) { box-shadow: inset 0 0 0 3px var(--focus); }
 /* X, Y and Z at the tips of the bed axes (view.js). */
