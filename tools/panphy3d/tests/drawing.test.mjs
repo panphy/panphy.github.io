@@ -722,6 +722,29 @@ test("corners take a face's plane or the level one, and the plane is fixed from 
   near(tilted.u, [1, 0, 0], 'u level');
 });
 
+test("a drag's preview of moved corners knows when it would fold the solid through itself", async () => {
+  const { movingPart, movedMeshFolds } = await import('../js/geom.js');
+  // A 20 mm cube as a display mesh: six faces, each its own four points and two triangles.
+  const quads = [
+    [[0, 0, 0], [0, 20, 0], [20, 20, 0], [20, 0, 0]], [[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20]],
+    [[0, 0, 0], [20, 0, 0], [20, 0, 20], [0, 0, 20]], [[0, 20, 0], [0, 20, 20], [20, 20, 20], [20, 20, 0]],
+    [[0, 0, 0], [0, 0, 20], [0, 20, 20], [0, 20, 0]], [[20, 0, 0], [20, 20, 0], [20, 20, 20], [20, 0, 20]]
+  ];
+  const positions = new Float32Array(quads.flat(2));
+  const indices = new Uint32Array(quads.flatMap((_, f) => [0, 1, 2, 0, 2, 3].map((k) => f * 4 + k)));
+  const faceGroups = new Uint32Array(quads.flatMap((_, f) => [f * 6, 6]));
+  const mesh = { positions, indices, faceGroups };
+  const pick = (p) => [...Array(positions.length / 3).keys()].map((v) => v * 3).filter((i) => [0, 1, 2].every((c) => Math.abs(positions[i + c] - p[c]) < 1e-6));
+  // The top four corners slid sideways: a leaning block, whole.
+  const top = movingPart(mesh, [[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20]].flatMap(pick));
+  assert.equal(movedMeshFolds(mesh, top, [8, 5, 0]), false);
+  assert.equal(movedMeshFolds(mesh, top, [0, 0, 6]), false);
+  // One top corner pushed down through the bottom: its faces cross the others.
+  const one = movingPart(mesh, pick([20, 20, 20]));
+  assert.equal(movedMeshFolds(mesh, one, [0, 0, -5]), false);
+  assert.equal(movedMeshFolds(mesh, one, [-15, -15, -30]), true);
+});
+
 test('triangles split until no side is long, covering the same area', async () => {
   const { splitTriangles } = await import('../js/geom.js');
   const out = splitTriangles([0, 0, 10, 0, 0, 10], 1);
