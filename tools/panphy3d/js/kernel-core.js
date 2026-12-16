@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261216f';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261216f';
-import { readThreeMf } from './files.js?v=20261216f';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261216f';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261216g';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261216g';
+import { readThreeMf } from './files.js?v=20261216g';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261216g';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
-// The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
+// The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 const EXPORT = [
   { tolerance: 0.02, angularTolerance: 0.1 },
   { tolerance: 0.02, angularTolerance: 0.12 },
@@ -2028,6 +2028,9 @@ export function createKernel(r, { font } = {}) {
   // solid that is inside out.
   function volumeOf(shape, faces, v, triangles) {
     if (faces.every((face) => EXACT_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
+    return meshVolume(v, triangles);
+  }
+  function meshVolume(v, triangles) {
     let six = 0;
     for (let i = 0; i < triangles.length; i += 3) {
       const a = triangles[i] * 3;
@@ -2903,6 +2906,7 @@ export function createKernel(r, { font } = {}) {
   // A face made again from its loops of corners, moved: flat, a twisted patch, or triangles.
   function remadeFace(loops, moved) {
     if (flatness(moved.flat()).off < CORNER_FLAT) {
+      if (loops.some((loop, i) => faceTurns(loop, moved[i]))) throw new Error('CORNER_FOLD');
       // A hole runs round the other way from the outline it is in.
       const way = flatness(moved[0]).n;
       const holes = moved.slice(1).map((hole) => (dot(flatness(hole).n, way) > 0 ? [...hole].reverse() : hole));
@@ -2910,15 +2914,32 @@ export function createKernel(r, { font } = {}) {
     }
     // A hole in a face that bends would have to be cut again.
     if (moved.length > 1) throw new Error('CORNER_HOLE');
+    // A face that would turn over on itself, as no test of one face crossing another sees.
+    if (faceTurns(loops[0], moved[0])) throw new Error('CORNER_FOLD');
     const [pts] = moved;
     if (pts.length === 4) {
       // Two opposite sides run the same way, so the patch between them does not twist through itself.
+      // The kernel's loft turns one round where it thinks that twists less, which joined a wedge's
+      // side corner to corner across it, leaving it open (sewnSolid): not asked to here.
       const [a, b, c, d] = pts;
-      const shell = r.loft([r.assembleWire([r.makeLine(a, b)]), r.assembleWire([r.makeLine(d, c)])], { ruled: true }, true);
-      return shell.faces;
+      const oc = r.getOC();
+      const builder = new oc.BRepOffsetAPI_ThruSections(false, true, 1e-6);
+      const [one, two] = [r.assembleWire([r.makeLine(a, b)]), r.assembleWire([r.makeLine(d, c)])];
+      try {
+        builder.CheckCompatibility(false);
+        builder.AddWire(one.wrapped);
+        builder.AddWire(two.wrapped);
+        builder.Build();
+        if (!builder.IsDone()) throw new Error('CORNER_FOLD');
+        return r.cast(builder.Shape()).faces;
+      } finally {
+        builder.delete();
+        one.delete();
+        two.delete();
+      }
     }
-    const was = loops[0];
-    const triangles = earClip(was, flatness(was).n);
+    // Cut one way whatever corner the outline starts at, as a drag's preview cuts it.
+    const triangles = loopTriangles(loops[0]);
     if (!triangles) throw new Error('CORNER_FOLD');
     return triangles
       .filter((tri) => len(cross(sub(pts[tri[1]], pts[tri[0]]), sub(pts[tri[2]], pts[tri[0]]))) > TIGHT)
@@ -2929,6 +2950,7 @@ export function createKernel(r, { font } = {}) {
   function withCurvedHoles(loops, moved, kept) {
     const { n, o } = flatness(loops[0]);
     if (moved.flat().some((p) => Math.abs(dot(sub(p, o), n)) > CORNER_FLAT)) throw new Error('CORNER_HOLE');
+    if (loops.some((loop, i) => faceTurns(loop, moved[i]))) throw new Error('CORNER_FOLD');
     // Each hole runs round the other way from the outline it is in.
     const way = flatness(moved[0]).n;
     const against = (pts) => (dot(flatness(pts).n, way) > 0 ? [...pts].reverse() : pts);
@@ -3004,6 +3026,10 @@ export function createKernel(r, { font } = {}) {
         // one to the other.
         if (!picked(cone.tip) || cone.base.some((edge) => picked(tuple(edge.startPoint)) || picked(tuple(edge.endPoint)))) throw new Error('NO_CORNER');
         const tip = move(cone.tip);
+        // Its point may not go through the plane of its foot, which would turn the cone inside out
+        // (a drag's preview, previewMesh in geom.js, stops there too).
+        const foot = flatness(cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t)))));
+        if (foot.off < 1e-3 && !(dot(sub(tip, foot.o), foot.n) / dot(sub(cone.tip, foot.o), foot.n) > 1e-3)) throw new Error('CORNER_FOLD');
         [cone.tip, tip, ...cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t))))].forEach(grow);
         const side = r.loft([r.assembleWire(cone.base.map((edge) => edge.clone()))], { ruled: true, endPoint: tip }, true);
         faces.push(...side.faces);
@@ -3194,7 +3220,23 @@ export function createKernel(r, { font } = {}) {
   // face of a complicated solid, or a few of a face's triangles, and says nothing: the file would
   // have a hole. Other settings close it, so they are tried until one does; if none does, the
   // mesh with the fewest open sides is the one given, mended as far as it can be.
-  function fineMesh(shape) {
+  // want: the volume the shape is shown with, where it is known. The kernel's mesher cut the side of
+  // a cone whose point had moved twice with a triangle through the inside, at every setting, as the
+  // shape was made; the same shape read back meshed true. So triangles that enclose a volume far
+  // from the one shown are made again from the shape read back, and the nearer kept.
+  function fineMesh(shape, want = null) {
+    const mesh = closedMesh(shape);
+    const off = (one) => Math.abs(Math.abs(meshVolume(one.positions, one.indices)) - Math.abs(want));
+    if (!(Math.abs(want) > TIGHT) || off(mesh) <= 0.015 * Math.abs(want)) return mesh;
+    const copy = r.deserializeShape(r.cast(shape).serialize());
+    try {
+      const again = closedMesh(copy.wrapped);
+      return again.open <= mesh.open && off(again) < off(mesh) ? again : mesh;
+    } finally {
+      copy.delete();
+    }
+  }
+  function closedMesh(shape) {
     let best = null;
     for (const setting of EXPORT) {
       const mesh = uncollapsed(meshAt(shape, setting));
@@ -3206,7 +3248,8 @@ export function createKernel(r, { font } = {}) {
     // What is still open may be no more than hairline gaps, which are filled.
     const { positions, indices } = mended(readStl(stlBytes(best)));
     const filled = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
-    return openSides(filled) < best.open ? filled : best;
+    const open = openSides(filled);
+    return open < best.open ? { ...filled, open } : best;
   }
   // A shape's triangles at a setting, read straight from the kernel's memory.
   function meshAt(shape, { tolerance, angularTolerance }) {
@@ -3529,11 +3572,11 @@ export function createKernel(r, { font } = {}) {
     try {
       const [u0, u1, v0, v1] = [surface.FirstUParameter(), surface.LastUParameter(), surface.FirstVParameter(), surface.LastVParameter()];
       if (![u0, u1, v0, v1].every(Number.isFinite) || !(u1 > u0) || !(v1 > v0)) return false;
-      // Every edge runs along a border of the rectangle.
+      // Every edge runs along a border of the rectangle; one that is a point (the point of a cone
+      // whose point has moved, a ruled loft to it) too.
       const [eu, ev] = [(u1 - u0) * 1e-6, (v1 - v0) * 1e-6];
       for (const edge of r.cast(part.entry.local).edges) {
         const one = oc.TopoDS.Edge(edge.wrapped);
-        if (oc.BRep_Tool.Degenerated(one)) return false;
         const curve = new oc.BRepAdaptor_Curve2d(one, face);
         const [first, last] = [curve.FirstParameter(), curve.LastParameter()];
         const at = [0, 0.25, 0.5, 0.75, 1].map((f) => { const q = curve.Value(first + (last - first) * f); const uv = [q.X(), q.Y()]; q.delete(); return uv; });
@@ -3541,10 +3584,20 @@ export function createKernel(r, { font } = {}) {
         const along = (i, value, slack) => at.every((uv) => Math.abs(uv[i] - value) < slack);
         if (!along(0, u0, eu) && !along(0, u1, eu) && !along(1, v0, ev) && !along(1, v1, ev)) return false;
       }
-      const at = (u, v) => {
+      const normalAt = (u, v) => {
         surface.D1(u, v, p, du, dv);
-        const [a, b] = [[du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]];
-        return { p: [p.X(), p.Y(), p.Z()], n: cross(a, b) };
+        return cross([du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]);
+      };
+      // Where the surface closes to a point it has no one normal: there each line across takes the
+      // normal it has a hair inside, so the triangles that meet at the point shade toward it.
+      const at = (u, v) => {
+        let n = normalAt(u, v);
+        const q = [p.X(), p.Y(), p.Z()];
+        for (const step of [1e-4, 1e-3, 1e-2]) {
+          if (len(n) > 1e-9) break;
+          n = normalAt(Math.min(u1, Math.max(u0, u + (u < (u0 + u1) / 2 ? 1 : -1) * (u1 - u0) * step)), Math.min(v1, Math.max(v0, v + (v < (v0 + v1) / 2 ? 1 : -1) * (v1 - v0) * step)));
+        }
+        return { p: q, n };
       };
       // Finely along a few lines each way, then the fewest rows that keep within the tolerances:
       // the surface turns no more than the angle from one row to the next, and sags no more than
@@ -4865,7 +4918,7 @@ export function createKernel(r, { font } = {}) {
           const local = placed.Located(nowhere, false);
           let done = meshed.find((one) => one.local.IsSame(local) && one.local.Orientation() === local.Orientation());
           if (done) local.delete();
-          else meshed.push((done = { local, ...fineMesh(local) }));
+          else meshed.push((done = { local, ...fineMesh(local, shown.get(key)?.volume) }));
           const { positions, indices } = movedMesh(done, placeOf(placed));
           out.result.push({ positions, indices });
           out.transfer.push(positions.buffer, indices.buffer);
