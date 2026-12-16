@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261216i';
+import './app-draw.js?v=20261216j';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261216i';
-import * as G from './geom.js?v=20261216i';
-import * as U from './units.js?v=20261216i';
+import { axisParam } from './handles.js?v=20261216j';
+import * as G from './geom.js?v=20261216j';
+import * as U from './units.js?v=20261216j';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261216i';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216i';
+} from './app-state.js?v=20261216j';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216j';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261216i';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216i';
-import { cornerGesture } from './app-sizes.js?v=20261216i';
-import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216i';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216i';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216i';
+} from './app-knobs.js?v=20261216j';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216j';
+import { cornerGesture } from './app-sizes.js?v=20261216j';
+import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216j';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216j';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216j';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261216i';
+} from './app-draw.js?v=20261216j';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261216i';
+} from './app-ruler.js?v=20261216j';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261216i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216i';
+} from './app-panels.js?v=20261216j';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216j';
 
 // ---------- Pointer gestures ----------
 
@@ -352,12 +352,16 @@ function turnStep(raw, coarse) {
 // whole), done(angle) and cancel() say what the turn does. flat(pos): the direction of the pointer
 // from the middle on the plane of a drawing, which then follows the pointer however the view is
 // tilted; without it, or where it is null, the direction on the screen is what counts.
-// catchAt(raw): where a straight edge of what turns comes to run the same way as another edge
-// within EDGE_CATCH degrees of a turn of raw degrees, { turn, cue } (cue: the two edges' ends, drawn
-// boldly in green, as Face to face's spin does), or null. The turn then catches there, ahead of the
-// 45° steps, unless Shift is held.
+// catchAt(raw, reach): where a straight edge of what turns comes to run the same way as another
+// edge within reach degrees of a turn of raw degrees, { turn, cue } (cue: the two edges' ends,
+// drawn in green, as Face to face's spin does), or null. The turn then catches there, ahead of the
+// 45° steps, unless Shift is held. The reach is as far as the pointer goes round in EDGE_REACH
+// pixels (more for a finger or a pen), between EDGE_CATCH and EDGE_CATCH_MOST degrees: a fixed 2°
+// went by in a frame near the middle, where a pencil's least move turns a long way. Caught, the turn
+// holds there until the pointer goes twice as far again, so the green line stays to be seen.
 const EDGE_ON = 0.2; // a plane seen this near its edge (the sine of the angle) is turned by the screen
 const EDGE_CATCH = 2;
+const EDGE_CATCH_MOST = 8;
 function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, show: preview, done, cancel }) {
   const center = handle.origin.clone();
   const axis = handle.dir;
@@ -371,6 +375,8 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
   let swept = 0;
   let angle = 0;
   let coarse = false;
+  let reach = EDGE_CATCH;
+  let held = null; // the catch the turn holds at, { turn, cue }
   handles.setActive(handle.id);
   const stop = () => {
     handles.setActive(null);
@@ -379,7 +385,10 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
   };
   const show = () => {
     const raw = (swept * facing * 180) / Math.PI;
-    const caught = catchAt && !coarse ? catchAt(raw) : null;
+    const off = (turn) => Math.abs(raw - turn - 360 * Math.round((raw - turn) / 360));
+    if (!catchAt || coarse || (held && off(held.turn) > 2 * reach)) held = null;
+    const caught = held || (catchAt && !coarse ? catchAt(raw, reach) : null);
+    held = caught;
     angle = caught ? caught.turn : turnStep(base + raw, coarse) - base;
     view.setParallel(caught ? caught.cue : null);
     preview(angle);
@@ -393,6 +402,10 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
     move(pos, event) {
       const now = wayTo(pos);
       if (now == null) return;
+      // Degrees the pointer turns through in EDGE_REACH pixels at its distance from the middle.
+      const pixels = (event && event.pointerType && event.pointerType !== 'mouse' ? 1.6 : 1) * EDGE_REACH;
+      const out = Math.max(1, Math.hypot(pos.x - middle.x, pos.y - middle.y));
+      reach = Math.min(EDGE_CATCH_MOST, Math.max(EDGE_CATCH, (pixels / out) * (180 / Math.PI)));
       swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
       previous = now;
       coarse = Boolean(event && event.shiftKey);
@@ -496,8 +509,8 @@ function rotateGesture(handle, start) {
   };
   const near = pairNear();
   return turnGesture(handle, start, {
-    catchAt(raw) {
-      const c = catches.length && G.caughtTurn(catches, raw, EDGE_CATCH, (i, j, turn) => near(turnedEdge(mine[i], turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
+    catchAt(raw, reach) {
+      const c = catches.length && G.caughtTurn(catches, raw, reach, (i, j, turn) => near(turnedEdge(mine[i], turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
       return c ? { turn: c.turn, cue: [...turnedEdge(mine[c.i], c.turn).flat(), ...theirs[c.j].flat()] } : null;
     },
     show: (angle) => showPreview(ids, matrix(angle)),
@@ -542,8 +555,8 @@ function turnDrawingsGesture(handle, start) {
   const near = pairNear();
   return turnGesture(handle, start, {
     base: f && G.keepsAngle(f) ? f.angle || 0 : 0,
-    catchAt(raw) {
-      const c = catches.length && G.caughtTurn(catches, raw, EDGE_CATCH, (i, j, turn) => (j >= axesFrom ? -1e12 : 0) + near(turnedSide(i, turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
+    catchAt(raw, reach) {
+      const c = catches.length && G.caughtTurn(catches, raw, reach, (i, j, turn) => (j >= axesFrom ? -1e12 : 0) + near(turnedSide(i, turn), theirs[j], `${i}:${turn.toFixed(4)}`, j));
       const side = c && turnedSide(c.i, c.turn);
       return side ? { turn: c.turn, cue: [...side.flat(), ...theirs[c.j].flat()] } : null;
     },
