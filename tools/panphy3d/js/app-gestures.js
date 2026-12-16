@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261216q';
+import './app-draw.js?v=20261216r';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261216q';
-import * as G from './geom.js?v=20261216q';
-import * as U from './units.js?v=20261216q';
+import { axisParam } from './handles.js?v=20261216r';
+import * as G from './geom.js?v=20261216r';
+import * as U from './units.js?v=20261216r';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261216q';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216q';
+} from './app-state.js?v=20261216r';
+import { refresh, shownSketches, syncSection } from './app-document.js?v=20261216r';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261216q';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216q';
-import { cornerGesture } from './app-sizes.js?v=20261216q';
-import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216q';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216q';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216q';
+} from './app-knobs.js?v=20261216r';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261216r';
+import { cornerGesture } from './app-sizes.js?v=20261216r';
+import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261216r';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261216r';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261216r';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261216q';
+} from './app-draw.js?v=20261216r';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerShown
-} from './app-ruler.js?v=20261216q';
+} from './app-ruler.js?v=20261216r';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261216q';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216q';
+} from './app-panels.js?v=20261216r';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261216r';
 
 // ---------- Pointer gestures ----------
 
@@ -177,7 +177,11 @@ function sketchDragGesture(start, touch) {
         }
         return Math.max(low[i], G.snapTo(raw[i], state.snap));
       });
-      const caught = onLine(inSpace(sketch.plane, offset), { n: sketch.plane.n }, G.fromPlane(sketch.plane, c0[0] + offset[0], c0[1] + offset[1]));
+      // A center line comes first: a straight side catches on an edge only by moving along a way
+      // not held on one, or on a face crowded with edges (raised letters) the edges always won
+      // and the drawing could not be centered.
+      const free = locked[0] && locked[1] ? null : locked[0] ? { along: inSpace(sketch.plane, [0, 1]) } : locked[1] ? { along: inSpace(sketch.plane, [1, 0]) } : { n: sketch.plane.n };
+      const caught = free && onLine(inSpace(sketch.plane, offset), free, G.fromPlane(sketch.plane, c0[0] + offset[0], c0[1] + offset[1]));
       const lined = caught && inPlane(sketch.plane, caught.offset);
       if (lined && lined.every((value, i) => value >= low[i] - 1e-9)) {
         locked = locked.map((was, i) => was && Math.abs(lined[i] - offset[i]) < 1e-9);
