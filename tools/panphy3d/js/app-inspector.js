@@ -1,42 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261216t';
-import { AXIS_COLORS } from './handles.js?v=20261216t';
-import * as G from './geom.js?v=20261216t';
-import { chosenOf } from './sweep-path.js?v=20261216t';
-import * as O from './objects.js?v=20261216t';
-import * as U from './units.js?v=20261216t';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261216t';
-import { icon, picArt } from './icons.js?v=20261216t';
+import './app-panels.js?v=20261216u';
+import { AXIS_COLORS } from './handles.js?v=20261216u';
+import * as G from './geom.js?v=20261216u';
+import { chosenOf } from './sweep-path.js?v=20261216u';
+import * as O from './objects.js?v=20261216u';
+import * as U from './units.js?v=20261216u';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261216u';
+import { icon, picArt } from './icons.js?v=20261216u';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261216t';
-import { run, setFailText } from './app-kernel.js?v=20261216t';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216t';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216t';
+} from './app-state.js?v=20261216u';
+import { run, setFailText } from './app-kernel.js?v=20261216u';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261216u';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261216u';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261216t';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216t';
-import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216t';
+} from './app-values.js?v=20261216u';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261216u';
+import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261216u';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261216t';
+} from './app-commands.js?v=20261216u';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261216t';
-import { closeBoard, setTool } from './app-tools.js?v=20261216t';
-import { useSection } from './app-commands.js?v=20261216t';
-import { planeUV } from './app-draw.js?v=20261216t';
-import { cursor, idleGesture } from './app-gestures.js?v=20261216t';
+} from './app-import.js?v=20261216u';
+import { closeBoard, setTool } from './app-tools.js?v=20261216u';
+import { useSection } from './app-commands.js?v=20261216u';
+import { planeUV } from './app-draw.js?v=20261216u';
+import { cursor, idleGesture } from './app-gestures.js?v=20261216u';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261216t';
-import { updateChrome } from './app-chrome.js?v=20261216t';
+} from './app-panels.js?v=20261216u';
+import { updateChrome } from './app-chrome.js?v=20261216u';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261216u';
 
 // ---------- Offset ----------
 
@@ -1104,24 +1105,23 @@ function sketchCards(id) {
 // listed under it; the group's own row selects, hides and locks them together. The list stays
 // under whatever is selected, so that with Select several or Shift an object can be added or
 // taken out from here too. Hidden on an empty bed.
-// The Objects list shows its first rows and folds the rest away under a fade, with an arrow to
-// unfold it; a row reached by the keyboard unfolds it too. It stays as it was left while the app
-// is open.
+// The Objects and Measurements lists show their first rows and fold the rest away under a fade,
+// with an arrow to unfold them; a row reached by the keyboard unfolds them too. Each stays as it
+// was left while the app is open (open: { on }). rowsOf: the rows that count, which stand in
+// order; total: how many things the list holds, and noun what they are.
 const FOLDED_ROWS = 5;
-let objectsOpen = false;
-function objectsCard() {
-  const list = h('ul', { class: 'issue-list' });
+const objectsOpen = { on: false };
+const rulersOpen = { on: false };
+function foldedCard(title, list, rowsOf, open, total, noun) {
   const wrap = h('div', { class: 'obj-fold' }, list);
   const more = h('button', { type: 'button', class: 'obj-more', html: icon('chevron') });
-  const section = card('Objects', wrap, more);
-  const rows = () => [...list.querySelectorAll('.obj-row, .obj-members > li')];
-  // Each row is an object or a group's heading; only those past the first few are folded away.
+  const section = card(title, wrap, more);
   const fold = () => {
-    const all = rows();
+    const all = rowsOf();
     const extra = all.length > FOLDED_ROWS;
-    const folded = extra && !objectsOpen;
+    const folded = extra && !open.on;
     more.hidden = !extra;
-    const label = folded ? `Show all ${state.doc.bodies.length} objects` : 'Show fewer objects';
+    const label = folded ? `Show all ${total()} ${noun}` : `Show fewer ${noun}`;
     more.setAttribute('aria-expanded', String(!folded));
     more.setAttribute('aria-label', label);
     more.title = label;
@@ -1130,18 +1130,27 @@ function objectsCard() {
     wrap.style.maxHeight = cut > 0 ? `${cut}px` : '';
   };
   more.addEventListener('click', () => {
-    objectsOpen = !objectsOpen;
+    open.on = !open.on;
     fold();
   });
   wrap.addEventListener('focusin', (event) => {
-    if (objectsOpen || !wrap.classList.contains('is-folded')) return;
-    if (rows().slice(FOLDED_ROWS).some((row) => row.contains(event.target))) {
-      objectsOpen = true;
+    if (open.on || !wrap.classList.contains('is-folded')) return;
+    if (rowsOf().slice(FOLDED_ROWS).some((row) => row.contains(event.target))) {
+      open.on = true;
       fold();
     }
   });
   // The rows are measured once they are laid out: the Inspector can be hidden when they are made.
   new ResizeObserver(() => fold()).observe(section);
+  return { section, fold };
+}
+
+function objectsCard() {
+  const list = h('ul', { class: 'issue-list' });
+  // Each row is an object or a group's heading; only those past the first few are folded away.
+  const rows = () => [...list.querySelectorAll('.obj-row, .obj-members > li')];
+  const { section, fold } = foldedCard('Objects', list, rows, objectsOpen, () => state.doc.bodies.length, 'objects');
+  section.classList.add('is-objects');
   let doc, selection;
   const pick = (ids, event) => {
     if (!(event.shiftKey || state.multi)) return select({ type: 'bodies', ids });
@@ -1186,6 +1195,43 @@ function objectsCard() {
   return section;
 }
 
+// Every measurement made, as the Objects list lists objects: each a button that selects it, with
+// an eye that hides it. A hidden measurement cannot be tapped, so it is brought back from here; one
+// on a hidden object is listed as hidden with it. Hidden while there are none. The list is
+// brought up to date whenever the measurements are drawn (syncRulerCard, from showRuler).
+let rulerCardSync = null;
+export const syncRulerCard = () => rulerCardSync && rulerCardSync();
+function measurementsCard() {
+  const list = h('ul', { class: 'issue-list' });
+  const rows = () => [...list.children];
+  const { section, fold } = foldedCard('Measurements', list, rows, rulersOpen, () => rows().length, 'measurements');
+  let shown = '';
+  const sync = () => {
+    const all = rulerRows();
+    const name = `${state.rulerSel} ${all.map((r) => `${r.id}:${r.hidden}:${r.withHidden}:${r.name}:${r.value}`).join()}`;
+    if (name === shown) return;
+    shown = name;
+    section.hidden = !all.length;
+    list.replaceChildren(...all.map((r) => {
+      const away = r.hidden || r.withHidden;
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(state.rulerSel === r.id), disabled: away },
+        h('span', { class: 'multi-dot', style: `--c:${r.color}` }), h('span', { class: 'issue-name' }, r.name, ' ', h('span', { class: 'meas-value' }, r.value)));
+      button.addEventListener('click', () => selectRuler(r.id));
+      const label = `${r.name} ${r.value}`;
+      const eye = h('button', { type: 'button', class: 'obj-mark', 'aria-pressed': String(r.hidden), 'aria-label': `${r.hidden ? 'Show' : 'Hide'} ${label}`, title: r.hidden ? 'Show' : 'Hide', html: icon(r.hidden ? 'eyeOff' : 'eye') });
+      eye.addEventListener('click', () => setRulerHidden(r.id, !r.hidden));
+      const row = h('li', { class: `obj-row is-single${away ? ' is-hidden' : ''}` }, button, eye);
+      if (r.withHidden && !r.hidden) row.title = 'Hidden with its object';
+      return row;
+    }));
+    fold();
+  };
+  rulerCardSync = sync;
+  syncs.push(sync);
+  sync();
+  return section;
+}
+
 // Shows the hidden objects on the canvas for a moment, and marks their rows in the Objects list if
 // the Inspector is open. The view moves only if the middle of one of them is out of sight.
 export function flashHidden() {
@@ -1196,9 +1242,10 @@ export function flashHidden() {
   if (!hidden.every((b) => inSight(view.toScreen(centerOf([b.id]))))) view.fit(G.unionBox([boxOf(hidden.map((b) => b.id)), modelBox()].filter(Boolean)));
   view.flash(hidden.map((b) => ({ color: b.color, payload: meshOf(b), soft: Boolean(b.mesh) })));
   const body = $('inspector-body');
-  const rows = [...body.querySelectorAll('.is-hidden')];
+  const objects = body.querySelector('.is-objects');
+  const rows = objects ? [...objects.querySelectorAll('.is-hidden')] : [];
   if (!rows.length || $('btn-show-inspector').getAttribute('aria-expanded') !== 'true') return;
-  if (body.querySelector('.obj-fold.is-folded')) body.querySelector('.obj-more').click(); // none of them stays folded away
+  if (objects.querySelector('.obj-fold.is-folded')) objects.querySelector('.obj-more').click(); // none of them stays folded away
   const [at, room] = [rows[0].getBoundingClientRect(), body.getBoundingClientRect()];
   if (at.top < room.top || at.bottom > room.bottom) body.scrollTop += (at.top + at.bottom - room.top - room.bottom) / 2;
   for (const row of rows) {
@@ -1268,6 +1315,7 @@ export function renderInspector() {
   setInspectorKey(key);
   setSyncs([]);
   // The model is out of sight while a sweep's section is drawn, and so is the list of its objects.
-  $('inspector-body').replaceChildren(...inspectorCards(), ...(state.sweepBoard ? [] : [objectsCard()]));
+  rulerCardSync = null;
+  $('inspector-body').replaceChildren(...inspectorCards(), ...(state.sweepBoard ? [] : [objectsCard(), measurementsCard()]));
   for (const sync of syncs) sync();
 }
