@@ -236,6 +236,9 @@ test('which drags preview: a slow operation, a rod end pulled out, never a leani
   assert.equal(previewsDrag({ kind: 'extrude', slow: true, twist: 90 }, 5), false);
   assert.equal(previewsDrag({ kind: 'extrude', slow: false }, 5), false);
   assert.equal(previewsDrag({ kind: 'fillet', slow: true }, 1), true);
+  // Moved corners preview once slow, as the rest do.
+  assert.equal(previewsDrag({ kind: 'corners', slow: true }, 3), true);
+  assert.equal(previewsDrag({ kind: 'corners', slow: false }, 3), false);
   assert.equal(previewsDrag({ kind: 'fillet', slow: false }, 1), false);
 });
 

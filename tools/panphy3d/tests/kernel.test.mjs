@@ -1831,6 +1831,9 @@ kernelTest('corners move each by its own amount, so mirror images keep a solid s
   // One by alone still moves them all alike.
   const lifted = await run('moveCorners', { key: box.key, corners: [[10, 10, 20], [-10, 10, 20]], by: [0, 0, 4] });
   close(lifted.volume, 8000 + 20 * 20 * 4 / 2);
+  // A drag's steps leave out the corners the solid can move next; a last step lists them.
+  assert.equal((await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: [0, 0, 2], list: false })).corners, undefined);
+  assert.ok(lifted.corners.length >= 8);
 });
 
 kernelTest('corners of round faces do not move, nor do faces with holes that would bend', async () => {

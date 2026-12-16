@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261216b';
+import './app-import.js?v=20261216c';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261216b';
-import * as O from './objects.js?v=20261216b';
+import * as G from './geom.js?v=20261216c';
+import * as O from './objects.js?v=20261216c';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261216b';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261216b';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261216b';
-import { partAt } from './app-values.js?v=20261216b';
-import { endLive } from './app-live.js?v=20261216b';
-import { landingSpot, mateTap } from './app-commands.js?v=20261216b';
-import { MESH_TEXT } from './app-import.js?v=20261216b';
-import { polyTap, showUpright } from './app-draw.js?v=20261216b';
-import { setHoverKey } from './app-gestures.js?v=20261216b';
+} from './app-state.js?v=20261216c';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261216c';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261216c';
+import { partAt } from './app-values.js?v=20261216c';
+import { endLive } from './app-live.js?v=20261216c';
+import { landingSpot, mateTap } from './app-commands.js?v=20261216c';
+import { MESH_TEXT } from './app-import.js?v=20261216c';
+import { polyTap, showUpright } from './app-draw.js?v=20261216c';
+import { setHoverKey } from './app-gestures.js?v=20261216c';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerTap, rulerToolOf, selectRuler, showRuler
-} from './app-ruler.js?v=20261216b';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261216b';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261216b';
-import { updateChrome } from './app-chrome.js?v=20261216b';
-import { closeMenus } from './app-wiring.js?v=20261216b';
+} from './app-ruler.js?v=20261216c';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261216c';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261216c';
+import { updateChrome } from './app-chrome.js?v=20261216c';
+import { closeMenus } from './app-wiring.js?v=20261216c';
 
 // ---------- Tools ----------
 
@@ -272,7 +272,9 @@ export function showCornerHints() {
   const s = state.sel;
   const focus = state.tool !== 'select' ? null
     : s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : ['face', 'edges', 'corners'].includes(s.type) ? s.bodyId : null;
-  if (focus != null && state.live?.steps.busy) {
+  // While a preview stands in for the solid (a slow drag), its corners are not where the list has
+  // them; and a drag's solids come and go too fast to list them for.
+  if (focus != null && (state.live?.steps.busy || state.live?.steps.preview != null || state.live?.dragging)) {
     view.setCornerHints(null);
     hintsLater = setTimeout(showCornerHints, HINTS_REST);
     return;

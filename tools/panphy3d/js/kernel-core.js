@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261216b';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261216b';
-import { readThreeMf } from './files.js?v=20261216b';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261216b';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, earClip, flatness, loopOrder, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261216c';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261216c';
+import { readThreeMf } from './files.js?v=20261216c';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261216c';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see fineMesh).
@@ -2943,9 +2943,9 @@ export function createKernel(r, { font } = {}) {
     throw new Error('CORNER_FOLD');
   }
 
-  // Faces sewn into one solid, refused where they leave a gap, or fold through one another
-  // within box.
-  function sewnSolid(faces, box) {
+  // Faces sewn into one solid, refused where they leave a gap. Whether they fold through one
+  // another is asked of its display mesh, once it is made (foldsIn).
+  function sewnSolid(faces) {
     const oc = r.getOC();
     const sewer = new oc.BRepBuilderAPI_Sewing(CORNER_NEAR * 10, true, true, true, false);
     const fixer = new oc.ShapeFix_Solid();
@@ -2957,17 +2957,26 @@ export function createKernel(r, { font } = {}) {
       if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
       const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(sewn.wrapped)));
       if (!(solid instanceof r.Solid) || !isWhole(r, solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('CORNER_FOLD');
-      const { vertices, triangles, faceGroups } = solid.mesh({ tolerance: DISPLAY.tolerance, angularTolerance: DISPLAY.angularTolerance });
-      const faceOf = new Int32Array(triangles.length / 3);
-      for (const { start, count, faceId } of faceGroups) faceOf.fill(faceId, start / 3, (start + count) / 3);
-      if (meshFolds(vertices, triangles, box, 1e-6, faceOf)) throw new Error('CORNER_FOLD');
       return solid;
     } finally {
       fixer.delete();
       sewer.delete();
     }
   }
+  // Whether a display mesh (see meshWith) passes through itself within box: its triangles of
+  // different faces are compared. It was meshed a second time for this, as finely, which took as
+  // long as showing it. Its points are single precision, so a crossing must reach a thousandth of
+  // the way into a triangle to count, where any real fold reaches far further.
+  const FOLD_EPS = 1e-3;
+  function foldsIn(mesh, box) {
+    const { positions, indices, faceGroups } = mesh;
+    const faceOf = new Int32Array(indices.length / 3);
+    for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
+    return meshFolds(positions, indices, box, FOLD_EPS, faceOf);
+  }
+
   // A solid with corners moved: moves, [{ p, by }], each the corner at p moved by the vector by.
+  // { solid, box }: box, where the change was made, for foldsIn.
   function movedCorners(base, moves) {
     const moveOf = (p) => moves.find((m) => len(sub(p, m.p)) < CORNER_NEAR);
     const picked = (p) => Boolean(moveOf(p));
@@ -3007,7 +3016,7 @@ export function createKernel(r, { font } = {}) {
       faces.push(...(kept.length ? withCurvedHoles(loops, moved, kept) : remadeFace(loops, moved)));
     }
     if (!touched) throw new Error('NO_CORNER');
-    return sewnSolid(faces, box);
+    return { solid: sewnSolid(faces), box };
   }
 
   // A shape's box as [[min x, y, z], [max x, y, z]], to the nearest millionth of a millimeter. The
@@ -4584,12 +4593,17 @@ export function createKernel(r, { font } = {}) {
     },
 
     // The solid with the corners at the points `corners` moved by the vector `by`, or each by its
-    // own (bys, in the same order: the mirror images of a symmetric move go the other way), with
-    // the corners it can move next (corners), so the next tap on one need not wait for them.
-    moveCorners({ key, corners, by, bys = null }) {
-      const solid = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
+    // own (bys, in the same order), with the corners it can move next (corners), so the next tap on
+    // one need not wait for them. list: false leaves them out, for the steps of a drag, which come
+    // too fast to tap between: listed each time, they took an eighth of each step.
+    moveCorners({ key, corners, by, bys = null, list = true }) {
+      const { solid, box } = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
       const out = emit(solid);
-      out.result.corners = movableCorners(solid);
+      if (foldsIn(out.result, box)) {
+        drop([out.result.key]);
+        throw new Error('CORNER_FOLD');
+      }
+      if (list) out.result.corners = movableCorners(solid);
       return out;
     },
 

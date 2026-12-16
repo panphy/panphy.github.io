@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216b';
-import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216b';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261216c';
+import { SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261216c';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -594,6 +594,7 @@ export function createView(canvas) {
         geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
         geometry.setIndex(new THREE.BufferAttribute(payload.indices, 1));
         body.mesh.geometry = geometry;
+        body.soft = item.soft;
         setLines(body.lines, visibleEdgeLines(payload, item.soft));
         body.bounds.geometry.dispose();
         body.bounds.geometry = new LineSegmentsGeometry().setPositions(boxLines(payload.bbox));
@@ -798,6 +799,56 @@ export function createView(canvas) {
       pullPreview.visible = distance !== 0;
       pullPreview.scale.z = distance;
     }
+    invalidate();
+  }
+
+  // Corners being moved, shown on the body itself while the kernel is too slow to make each step:
+  // its display mesh as it is, with its points at the corners pts moved by the vector by, and its
+  // edges with them. The faces that meet there stretch with their triangles, as near as a preview
+  // need be to what the kernel makes of them. Null ends it, putting the body's mesh back unless a
+  // new one has come meanwhile.
+  let cornerPreview = null;
+  function previewCorners(id, pts, by) {
+    if (id == null) {
+      if (!cornerPreview) return;
+      const { body, payload, positions, lines } = cornerPreview;
+      cornerPreview = null;
+      if (body.payload === payload) {
+        body.mesh.geometry.setAttribute('position', positions);
+        body.mesh.geometry.setAttribute('normal', new THREE.BufferAttribute(payload.normals, 3));
+        body.mesh.geometry.computeBoundingSphere();
+        setLines(body.lines, lines);
+      }
+      invalidate();
+      return;
+    }
+    const body = bodies.get(id);
+    if (!body || !body.payload) return;
+    if (!cornerPreview || cornerPreview.body !== body || cornerPreview.payload !== body.payload) {
+      if (cornerPreview) previewCorners(null);
+      const payload = body.payload;
+      const near = (list, i) => pts.some((p) => Math.abs(list[i] - p[0]) < 1e-3 && Math.abs(list[i + 1] - p[1]) < 1e-3 && Math.abs(list[i + 2] - p[2]) < 1e-3);
+      const lines = visibleEdgeLines(payload, body.soft);
+      const moved = (list) => {
+        const at = [];
+        for (let i = 0; i < list.length; i += 3) if (near(list, i)) at.push(i);
+        return at;
+      };
+      cornerPreview = { body, payload, positions: body.mesh.geometry.getAttribute('position'), lines, at: moved(payload.positions), lineAt: moved(lines) };
+    }
+    const { payload, at, lines, lineAt } = cornerPreview;
+    const shift = (list, where) => {
+      const out = Float32Array.from(list);
+      for (const i of where) for (let c = 0; c < 3; c++) out[i + c] += by[c];
+      return out;
+    };
+    const geometry = body.mesh.geometry;
+    geometry.setAttribute('position', new THREE.BufferAttribute(shift(payload.positions, at), 3));
+    // Normals of its own: worked out in place, they would overwrite the body's.
+    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(payload.normals.length), 3));
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    setLines(body.lines, shift(lines, lineAt));
     invalidate();
   }
 
@@ -1955,7 +2006,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
