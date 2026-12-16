@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261216l';
-import * as G from './geom.js?v=20261216l';
-import * as U from './units.js?v=20261216l';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261216l';
+import './app-sizes.js?v=20261216m';
+import * as G from './geom.js?v=20261216m';
+import * as U from './units.js?v=20261216m';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261216m';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261216l';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216l';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216l';
-import { showCornerHints } from './app-tools.js?v=20261216l';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216l';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216l';
-import { renderInspector } from './app-inspector.js?v=20261216l';
-import { updateChrome } from './app-chrome.js?v=20261216l';
-import { scheduleSave } from './app-files.js?v=20261216l';
+} from './app-state.js?v=20261216m';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261216m';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261216m';
+import { showCornerHints } from './app-tools.js?v=20261216m';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261216m';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261216m';
+import { renderInspector } from './app-inspector.js?v=20261216m';
+import { updateChrome } from './app-chrome.js?v=20261216m';
+import { scheduleSave } from './app-files.js?v=20261216m';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
