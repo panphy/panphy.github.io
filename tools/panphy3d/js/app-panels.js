@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261217c';
-import { AXIS_COLORS } from './handles.js?v=20261217c';
-import * as G from './geom.js?v=20261217c';
-import { fontStore } from './files.js?v=20261217c';
-import * as U from './units.js?v=20261217c';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261217c';
-import { icon, alignArt, picArt } from './icons.js?v=20261217c';
+import './app-ruler.js?v=20261217d';
+import { AXIS_COLORS } from './handles.js?v=20261217d';
+import * as G from './geom.js?v=20261217d';
+import { fontStore } from './files.js?v=20261217d';
+import * as U from './units.js?v=20261217d';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261217d';
+import { icon, alignArt, picArt } from './icons.js?v=20261217d';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261217c';
-import { op, run, slowNotice } from './app-kernel.js?v=20261217c';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217c';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261217c';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217c';
-import { endLive } from './app-live.js?v=20261217c';
+} from './app-state.js?v=20261217d';
+import { op, run, slowNotice } from './app-kernel.js?v=20261217d';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217d';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261217d';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217d';
+import { endLive } from './app-live.js?v=20261217d';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261217c';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217c';
+} from './app-commands.js?v=20261217d';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217d';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261217c';
-import { setTool } from './app-tools.js?v=20261217c';
-import { planeRaw, planeUV } from './app-draw.js?v=20261217c';
-import { cursor } from './app-gestures.js?v=20261217c';
+} from './app-import.js?v=20261217d';
+import { setTool } from './app-tools.js?v=20261217d';
+import { planeRaw, planeUV } from './app-draw.js?v=20261217d';
+import { cursor } from './app-gestures.js?v=20261217d';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261217c';
-import { updateChrome } from './app-chrome.js?v=20261217c';
-import { scheduleSave } from './app-files.js?v=20261217c';
-import { closeMenus } from './app-wiring.js?v=20261217c';
+} from './app-inspector.js?v=20261217d';
+import { updateChrome } from './app-chrome.js?v=20261217d';
+import { scheduleSave } from './app-files.js?v=20261217d';
+import { closeMenus } from './app-wiring.js?v=20261217d';
 
 // ---------- Inspector ----------
 
@@ -846,8 +846,10 @@ function roundAll(ids) {
       let mesh;
       try {
         mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer, most: true });
-      } catch {
-        toast(`No edge of ${b.name} can be ${done} that much. Try a smaller size.`);
+      } catch (error) {
+        toast(error.message === 'ROUND_TIMEOUT'
+          ? `${b.name} has too many edges to try them all in time: none were ${done}. Select the edges to ${edgeAll.chamfer ? 'chamfer' : 'round'} instead.`
+          : `No edge of ${b.name} can be ${done} that much. Try a smaller size.`);
         continue;
       }
       if (mesh.rounded < edges.length) left.push(`${mesh.rounded} of ${edges.length} edges of ${b.name}`);
