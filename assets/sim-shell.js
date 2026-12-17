@@ -38,4 +38,11 @@
   document.querySelectorAll('.view-tools').forEach(tools => {
     ['pointerdown', 'pointerup', 'keydown'].forEach(type => tools.addEventListener(type, event => event.stopPropagation()));
   });
+  // "About this model" shows only the paragraphs for the experiment on screen, which the page names on <body>.
+  const showAbout = () => {
+    const current = document.body.dataset.mode ?? document.body.dataset.model;
+    document.querySelectorAll('[data-about]').forEach(el => { el.hidden = !el.dataset.about.split(' ').includes(current); });
+  };
+  new MutationObserver(showAbout).observe(document.body, { attributes: true, attributeFilter: ['data-mode', 'data-model'] });
+  showAbout();
 })();

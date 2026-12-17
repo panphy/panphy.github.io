@@ -1309,6 +1309,7 @@ function setMode(mode, { fromHash = false } = {}) {
     tab.setAttribute('aria-selected', String(on));
     tab.tabIndex = on ? 0 : -1;
   });
+  document.querySelectorAll('[data-about]').forEach((el) => { el.hidden = !el.dataset.about.split(' ').includes(mode); });
   if (!fromHash) history.replaceState(null, '', `#${mode}`);
   state.t = 0;
   if (mode === 'diffraction') { ensureSolver(); clearRipples(); }

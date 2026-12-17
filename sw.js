@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-17T13:16:53Z';
+const BUILD_ID = '2026-12-17T13:27:57Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -80,7 +80,7 @@ const ASSETS_TO_CACHE = [
   '/assets/graph-range.js',
   '/assets/standalone-top.css',
   '/assets/sim-shell.css?v=20261217b',
-  '/assets/sim-shell.js?v=20261130g',
+  '/assets/sim-shell.js?v=20261217a',
   '/assets/design.css',
   '/assets/footer.css',
   '/assets/fonts/fonts.css',
