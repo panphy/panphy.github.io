@@ -857,7 +857,8 @@ kernelTest('rounding every edge it can leaves out those too short or tight for t
   // block's long edges but not round the notch.
   const notched = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [30, 20], [15.5, 20], [15.5, 19.5], [14.5, 19.5], [14.5, 20], [0, 20]] }, plane: FLAT, dist: 10 });
   const edges = Array.from({ length: notched.edgeGroups.length / 2 }, (_, e) => e);
-  await assert.rejects(run('fillet', { key: notched.key, edges, radius: 2 }));
+  // Refused, it says the size is the trouble: a much smaller one would work.
+  await assert.rejects(run('fillet', { key: notched.key, edges, radius: 2 }), /ROUND_TOO_LARGE/);
   const most = await run('fillet', { key: notched.key, edges, radius: 2, most: true });
   assert.ok(most.rounded > 0 && most.rounded < edges.length);
   assert.ok(most.volume < notched.volume);

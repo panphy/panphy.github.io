@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261217f';
-import * as G from './geom.js?v=20261217f';
-import * as U from './units.js?v=20261217f';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261217f';
+import './app-sizes.js?v=20261217h';
+import * as G from './geom.js?v=20261217h';
+import * as U from './units.js?v=20261217h';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261217h';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261217f';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217f';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217f';
-import { showCornerHints } from './app-tools.js?v=20261217f';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217f';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217f';
-import { renderInspector } from './app-inspector.js?v=20261217f';
-import { updateChrome } from './app-chrome.js?v=20261217f';
-import { scheduleSave } from './app-files.js?v=20261217f';
+} from './app-state.js?v=20261217h';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217h';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217h';
+import { showCornerHints } from './app-tools.js?v=20261217h';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217h';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217h';
+import { renderInspector } from './app-inspector.js?v=20261217h';
+import { updateChrome } from './app-chrome.js?v=20261217h';
+import { scheduleSave } from './app-files.js?v=20261217h';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -104,9 +104,54 @@ function liveLabel(live, value) {
   return `${live.kind === 'fillet' && !live.sel.chamfer ? 'R ' : ''}${U.length(value)}`;
 }
 
+// Why the kernel refused a live step, as its label and toast say it.
+function failReason(live, error) {
+  const code = error.message;
+  if (live.kind === 'fillet') {
+    const what = live.sel.edges.length > 1 ? 'These edges' : 'This edge';
+    if (code === 'NO_ROUND') return 'This edge runs into a point and cannot be rounded';
+    if (code === 'NO_ROUND_HERE') return `${what} cannot be ${live.sel.chamfer ? 'chamfered' : 'rounded'} here`;
+    return 'Too large for this edge';
+  }
+  if (live.kind === 'corners') return (MESSAGES[code] || MESSAGES.CORNER_FOLD).replace(/\.$/, '');
+  return { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[code] || 'Not possible here';
+}
+
+// A round's or dome's preview is checked: once the drag rests on a value, the kernel builds it in
+// the background (steps.check), and the preview turns red with the reason where it refuses.
+// What the checks found, for the selection they were made on: value → reason, or null where the
+// kernel built it.
+const CHECK_REST_MS = 300;
+const checks = (live) => {
+  if (live.checksOf !== live.sel) Object.assign(live, { checksOf: live.sel, checks: new Map() });
+  return live.checks;
+};
+// Why the preview of value cannot be made, or null as far as the checks know. A round refused at
+// one size is taken to be refused at any larger one, unless a check of one as large worked.
+function previewFault(live, value) {
+  const found = checks(live);
+  if (found.has(value)) return found.get(value);
+  if (live.kind !== 'fillet') return null;
+  let fault = null;
+  for (const [size, why] of found) {
+    if (why == null && size >= value) return null;
+    if (why != null && (size <= value || why !== 'Too large for this edge')) fault = why;
+  }
+  return fault;
+}
+function scheduleCheck(live, value) {
+  clearTimeout(live.checkTimer);
+  if (live.kind !== 'fillet' && live.kind !== 'dome') return;
+  if (checks(live).has(value)) return;
+  live.checkTimer = setTimeout(() => {
+    if (state.live === live && !live.finishing && live.steps.preview === value) live.steps.check(value);
+  }, CHECK_REST_MS);
+}
+
 // A rounding's preview is its outline on the solid as it was before the drag.
 function showLivePreview(live, first = false) {
   const { target, thin } = noteStop(live, pullStop(live, live.steps.preview));
+  const fault = live.kind === 'fillet' || live.kind === 'dome' ? previewFault(live, target) : null;
   if (first) refresh();
   else {
     updateHandles();
@@ -114,11 +159,11 @@ function showLivePreview(live, first = false) {
   }
   if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
-  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null);
+  else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null, Boolean(fault));
   else if (live.kind === 'fillet') {
     const s = live.sel;
     live.frames ??= G.roundFrames(payloads.get(s.key), s.edges);
-    view.previewRound(live.bodyId, target > 0 ? G.roundOutline(live.frames, target, s.chamfer) : null);
+    view.previewRound(live.bodyId, target > 0 ? G.roundOutline(live.frames, target, s.chamfer) : null, Boolean(fault));
   } else if (live.kind === 'extrude') {
     // A new solid takes its name and color now, so the preview shows the color it will have (liveDoc).
     if (live.isNew && !live.name) Object.assign(live, { name: nextName('Solid'), color: nextColor() });
@@ -133,7 +178,7 @@ function showLivePreview(live, first = false) {
     showCornerHints();
   }
   // The label stays where the drag put it, saying what the drag says (see showLabel).
-  if (label.text) setLabel(live.labelOf ? live.labelOf(target) : pullText(live, target), label.where, thin);
+  if (label.text) setLabel(fault || (live.labelOf ? live.labelOf(target) : pullText(live, target)), label.where, thin || Boolean(fault));
 }
 
 // The number of a step of a corner move by the vector by: a new one, unless by is the last asked for.
@@ -245,6 +290,7 @@ export function liveSet(live, value, dragging = false) {
     const first = steps.preview == null;
     steps.drag(value);
     showLivePreview(live, first);
+    scheduleCheck(live, value);
     // A measurement failure is reported on release, before any cut can run.
     if (live.kind === 'pull' && value < 0 && !live.wallReady) measurePullWall(live).catch(() => {});
     return;
@@ -365,11 +411,21 @@ function liveHooks(live) {
         else toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
         return value;
       }
-      const why = live.kind === 'fillet' ? (error.message === 'NO_ROUND' ? 'This edge runs into a point and cannot be rounded' : 'Too large for this edge') : live.kind === 'corners' ? (MESSAGES[error.message] || MESSAGES.CORNER_FOLD).replace(/\.$/, '') : { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[error.message] || 'Not possible here';
+      const why = failReason(live, error);
       if (label.text && !live.finishing) setLabel(why, label.where, true);
       else toast(`${why}.`);
       renderInspector();
       return undefined;
+    },
+    // A check's answer shows on the preview if it is still of that value; a drag that moved on
+    // while the kernel worked has its own value checked next.
+    checked(value, error) {
+      if (state.live !== live || live.finishing) return;
+      checks(live).set(value, error ? failReason(live, error) : null);
+      const shown = live.steps.preview;
+      if (shown == null) return;
+      if (shown === value || live.kind === 'fillet') showLivePreview(live);
+      if (shown !== value) scheduleCheck(live, shown);
     },
     // A slow step says so, as a command does (run), and the label stays up while the drag keeps it busy.
     busy() {

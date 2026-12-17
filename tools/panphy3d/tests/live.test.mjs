@@ -14,6 +14,7 @@ function fakeKernel({ resolve = (v) => v } = {}) {
     same: (value, had) => log.push(['same', value, had]),
     discard: (result) => log.push(['discard', result]),
     fail: (error, value, had) => (log.push(['fail', error.message, value, had]), undefined),
+    checked: (value, error) => log.push(['checked', value, error ? error.message : null]),
     busy: () => (log.push(['busy']), () => log.push(['idle'])),
     now: () => clock
   };
@@ -258,4 +259,65 @@ test('a changed profile rebuilds at the same height and keeps the last successfu
   await k.tick();
   await k.answer('new profile');
   assert.deepEqual(k.log.filter(([kind]) => kind === 'apply'), [['apply', 5, 'mesh5'], ['apply', 5, 'new profile']]);
+});
+
+test('a check of a preview reports the refusal, and a release on it fails without asking again', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks, { slow: true });
+  steps.drag(9);
+  steps.check(9);
+  steps.check(9);
+  assert.equal(k.calls.length, 1, 'one check at a time');
+  k.calls.shift().fail(new Error('ROUND_TOO_LARGE'));
+  await k.tick();
+  await k.tick();
+  assert.deepEqual(k.log, [['checked', 9, 'ROUND_TOO_LARGE']]);
+  await steps.release();
+  assert.equal(k.calls.length, 0, 'the refusal checked is not asked for again');
+  assert.equal(steps.failed, true);
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'fail'), [['fail', 'ROUND_TOO_LARGE', 9, true]]);
+});
+
+test('a release on the value checked uses its build; a release elsewhere throws it away', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks, { slow: true });
+  steps.drag(4);
+  steps.check(4);
+  const released = steps.release(); // while the check is still being built
+  await k.answer('built4');
+  await released;
+  assert.equal(k.calls.length, 0, 'built once');
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'apply'), [['apply', 4, 'built4']]);
+
+  const other = fakeKernel();
+  const later = createLiveSteps(other.hooks, { slow: true });
+  later.drag(4);
+  later.check(4);
+  await other.answer('built4');
+  later.drag(6);
+  const done = later.release();
+  await other.tick();
+  assert.deepEqual(other.calls.map((c) => c.value), [6]);
+  await other.answer();
+  await done;
+  assert.deepEqual(other.log.filter(([kind]) => kind !== 'busy' && kind !== 'idle'), [['checked', 4, null], ['discard', 'built4'], ['apply', 6, 'mesh6']]);
+});
+
+test('a rebuild or a close throws away a check made before it', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks, { slow: true });
+  steps.drag(3);
+  steps.check(3);
+  await k.answer('old3');
+  steps.request(3, true);
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [3], 'built again with what changed');
+  await k.answer('new3');
+  await steps.idle();
+  steps.drag(5);
+  steps.check(5);
+  steps.close();
+  await k.answer('late5');
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'discard' || kind === 'apply' || kind === 'checked'),
+    [['checked', 3, null], ['discard', 'old3'], ['apply', 3, 'new3'], ['discard', 'late5']]);
 });

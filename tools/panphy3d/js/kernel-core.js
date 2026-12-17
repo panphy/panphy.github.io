@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217f';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217f';
-import { readThreeMf } from './files.js?v=20261217f';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217f';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217h';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217h';
+import { readThreeMf } from './files.js?v=20261217h';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217h';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -2049,6 +2049,23 @@ export function createKernel(r, { font } = {}) {
   const isValid = (shape) => isWhole(r, shape);
 
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
+  // Whether the edges picked of a solid take a size much smaller than one refused: asked once for
+  // each solid, edges and kind, since a drag asks for one size after another.
+  const roundables = new Map();
+  function roundable(key, base, picked, radius, chamfer, made) {
+    const id = `${key}|${chamfer ? 'c' : 'r'}|${picked.map((edge) => base.edges.findIndex((e) => e.isSame(edge))).join(',')}`;
+    if (!roundables.has(id)) {
+      if (roundables.size > 64) roundables.clear();
+      let ok = false;
+      try {
+        made(picked, Math.min(radius / 10, 0.05)).delete();
+        ok = true;
+      } catch { /* not even that */ }
+      roundables.set(id, ok);
+    }
+    return roundables.get(id);
+  }
+
   function sound(shape) {
     if (!isValid(shape)) throw new Error('FAILED');
     return shape;
@@ -4580,6 +4597,8 @@ export function createKernel(r, { font } = {}) {
     // rounded cost a few tries each rather than one try for every edge. Past ROUND_SEARCH_MS of
     // trying, the edges not tried yet are left as they are too: on two threaded rods merged, each
     // try took seconds, and the search ran for many minutes.
+    // A refusal of the chosen edges says why, as far as a second try can tell: ROUND_TOO_LARGE
+    // where a much smaller size works, NO_ROUND_HERE where even that fails.
     fillet({ key, edges, radius, chamfer, most = false }) {
       const base = get(key);
       const all = base.edges;
@@ -4588,11 +4607,19 @@ export function createKernel(r, { font } = {}) {
       const pointed = (edge) => tips.some((tip) => [edge.startPoint, edge.endPoint].some((end) => len(sub(tuple(end), tip)) < TIGHT));
       const picked = edges.map((i) => all[i]).filter((edge) => !pointed(edge));
       if (!picked.length) throw new Error('NO_ROUND');
-      const made = (list) => {
-        const size = (edge) => (list.some((p) => p.isSame(edge)) ? radius : null);
+      const made = (list, r0 = radius) => {
+        const size = (edge) => (list.some((p) => p.isSame(edge)) ? r0 : null);
         return sound(chamfer ? base.chamfer(size) : base.fillet(size));
       };
-      if (!most) return emit(made(picked));
+      if (!most) {
+        let shape;
+        try {
+          shape = made(picked);
+        } catch {
+          throw new Error(roundable(key, base, picked, radius, chamfer, made) ? 'ROUND_TOO_LARGE' : 'NO_ROUND_HERE');
+        }
+        return emit(shape);
+      }
       const kept = [];
       let shape = null;
       const until = performance.now() + ROUND_SEARCH_MS;
