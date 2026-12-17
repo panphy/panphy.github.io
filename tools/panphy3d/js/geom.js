@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217d';
+import * as U from './units.js?v=20261217e';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2712,6 +2712,57 @@ export function turnedPlane(plane, axis, degrees) {
   // Rodrigues' rotation of the normal about k.
   const turned = add(add(mul(n, c), mul(cross(k, n), s)), mul(k, dot(k, n) * (1 - c)));
   return { ...plane, ...planeAxes(plane.o, turned) };
+}
+// The four sides of the square a plane is shown as (half: how far it reaches each way from o):
+// two along u, then two along v, [[a, b], ...].
+export function planeSides({ o, u, v, half = 10 }) {
+  const at = (a, b) => add(o, add(mul(u, a * half), mul(v, b * half)));
+  return [[at(-1, -1), at(1, -1)], [at(-1, 1), at(1, 1)], [at(-1, -1), at(-1, 1)], [at(1, -1), at(1, 1)]];
+}
+// The turns of a plane about axis (turnedPlane), in degrees over -180 up to 180, at which it lies
+// square to one of ways (normals), { turn, i: -1, j }, or one of its sides runs the same way as a
+// straight edge (theirs, [[a, b], ...]), { turn, i, j } for side i (planeSides) and theirs[j]. Its
+// sides do not turn with it as an object's edges do (u stays level), so edgeCatches cannot say:
+// a side can only run along an edge square to the normal, and whether one does is looked up there.
+// A side that keeps its way however the plane turns catches nothing. Turns the same but for
+// rounding are made one, a way's where there is one, so the edges there are found with it.
+export function planeCatches(plane, theirs, ways, axis) {
+  const k = unit(axis);
+  const n = plane.n;
+  const out = edgeCatches([[[0, 0, 0], n]], ways.map((way) => [[0, 0, 0], way]), k).map((c) => ({ ...c, i: -1 }));
+  const along = mul(k, dot(k, n));
+  const flat = sub(n, along);
+  const side = cross(k, n);
+  theirs.forEach(([p, q], j) => {
+    const e = unit(sub(q, p));
+    // The turned normal along the edge: a cos(turn) + b sin(turn) + c, which is to be nothing.
+    const [a, b, c] = [dot(flat, e), dot(side, e), dot(along, e)];
+    const size = Math.hypot(a, b);
+    if (size < 1e-3 || Math.abs(c) > size * (1 + 1e-6)) return;
+    const middle = Math.atan2(b, a);
+    const apart = Math.acos(Math.max(-1, Math.min(1, -c / size)));
+    for (const angle of apart < 1e-6 || apart > Math.PI - 1e-6 ? [middle + apart] : [middle + apart, middle - apart]) {
+      const turn = (angle * 180) / Math.PI;
+      const { u, v } = turnedPlane(plane, k, turn);
+      const first = len(cross(u, e)) < 1e-3 ? 0 : len(cross(v, e)) < 1e-3 ? 2 : -1;
+      if (first >= 0) out.push({ turn, i: first, j }, { turn, i: first + 1, j });
+    }
+  });
+  const SAME = 1e-3;
+  for (const c of out) {
+    c.turn -= 360 * Math.round(c.turn / 360);
+    if (c.turn <= -180 + SAME) c.turn += 360;
+  }
+  out.sort((c, d) => c.turn - d.turn);
+  for (let from = 0; from < out.length;) {
+    let to = from + 1;
+    while (to < out.length && out[to].turn - out[from].turn < SAME) to++;
+    const same = out.slice(from, to);
+    const { turn } = same.find((c) => c.i < 0) || same[0];
+    for (const c of same) c.turn = turn;
+    from = to;
+  }
+  return out;
 }
 // How far each way from its middle a plane shown as a square must reach to hold corners pts, with
 // a margin, so none sits on its border.
