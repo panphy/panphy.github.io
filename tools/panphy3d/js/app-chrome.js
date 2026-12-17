@@ -1,28 +1,29 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261216u';
+import './app-inspector.js?v=20261217a';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261216u';
-import * as O from './objects.js?v=20261216u';
-import { shapeArt } from './icons.js?v=20261216u';
-import { problemSummary } from './beds.js?v=20261216u';
+import * as G from './geom.js?v=20261217a';
+import * as O from './objects.js?v=20261217a';
+import { shapeArt } from './icons.js?v=20261217a';
+import { problemSummary } from './beds.js?v=20261217a';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view
-} from './app-state.js?v=20261216u';
-import { objectsBox, refresh } from './app-document.js?v=20261216u';
-import { activeSketch } from './app-knobs.js?v=20261216u';
-import { endLive } from './app-live.js?v=20261216u';
-import { addSolid, boxesApart, matchOf } from './app-commands.js?v=20261216u';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261216u';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261216u';
-import { cursor } from './app-gestures.js?v=20261216u';
-import { printIssues } from './app-import.js?v=20261216u';
-import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261216u';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261216u';
-import { isBlank } from './app-files.js?v=20261216u';
-import { changeSketch } from './app-values.js?v=20261216u';
+} from './app-state.js?v=20261217a';
+import { objectsBox, refresh } from './app-document.js?v=20261217a';
+import { activeSketch } from './app-knobs.js?v=20261217a';
+import { endLive } from './app-live.js?v=20261217a';
+import { addSolid, boxesApart, matchOf } from './app-commands.js?v=20261217a';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261217a';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261217a';
+import { cursor } from './app-gestures.js?v=20261217a';
+import { printIssues } from './app-import.js?v=20261217a';
+import { cutPrompt, cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261217a';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261217a';
+import { isBlank } from './app-files.js?v=20261217a';
+import { changeSketch } from './app-values.js?v=20261217a';
+import { strokeHistory } from './app-draw.js?v=20261217a';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -129,8 +130,10 @@ export const setIntroHidden = (value) => (introHidden = value); // introHidden i
 
 export function updateChrome() {
   const ids = selectedIds();
-  $('btn-undo').disabled = !state.ready || state.at <= historyFloor();
-  $('btn-redo').disabled = !state.ready || state.at >= state.history.length - 1;
+  // While a Sweep's line or a Revolve outline is drawn, they take back and put back its sections.
+  const strokes = strokeHistory();
+  $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : state.at <= historyFloor());
+  $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
   // A line has no area to combine.

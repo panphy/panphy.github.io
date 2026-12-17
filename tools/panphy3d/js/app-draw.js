@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261216u';
-import * as G from './geom.js?v=20261216u';
-import * as U from './units.js?v=20261216u';
+import './app-tools.js?v=20261217a';
+import * as G from './geom.js?v=20261217a';
+import * as U from './units.js?v=20261217a';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261216u';
-import { setLabel } from './app-knobs.js?v=20261216u';
-import { addSketch, sweepLine } from './app-commands.js?v=20261216u';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261216u';
-import { orbitGesture } from './app-gestures.js?v=20261216u';
-import { updateChrome } from './app-chrome.js?v=20261216u';
+} from './app-state.js?v=20261217a';
+import { setLabel } from './app-knobs.js?v=20261217a';
+import { addSketch, sweepLine } from './app-commands.js?v=20261217a';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261217a';
+import { orbitGesture } from './app-gestures.js?v=20261217a';
+import { updateChrome } from './app-chrome.js?v=20261217a';
 
 // ---------- Drawing flat shapes ----------
 
@@ -305,6 +305,7 @@ function pointAway(plane, mirrored, p, pos) {
 function addSection(poly, section, closes = false) {
   const { pts } = poly;
   const from = section.pts ? section.pts[0] : section.from;
+  forgetRedo();
   poly.marks.push(pts.length);
   const tail = pts[pts.length - 1];
   if (!tail || gap(tail, from) > 1e-9) pts.push(from.slice());
@@ -569,6 +570,7 @@ export function polyTap(pos, touch) {
   // Tapping the last corner again finishes, as a double tap does: easy to reach with a finger.
   if (count >= (curved || poly.revolve || poly.line ? 2 : 3) && near(last)) return void polyClose();
   if (!last || last[0] !== uv[0] || last[1] !== uv[1]) {
+    forgetRedo();
     poly.marks.push(count);
     poly.pts.push(uv);
   }
@@ -635,13 +637,44 @@ export function polyClose(ring = false, spin = false) {
 export function polyBack() {
   const poly = state.poly;
   if (!poly) return;
+  const before = polyCopy(poly);
   const n = Math.max(0, poly.marks.length ? poly.marks.pop() : poly.pts.length - 1);
   poly.pts.length = n;
   poly.runs = poly.runs.filter((run) => run[1] < n);
   poly.bulges.length = Math.max(0, n - 1);
+  const kept = redo && redo.poly === poly ? redo.kept : [];
   if (n) polyDraft(null);
   else setTool(state.tool);
+  // Redo puts back what went, while nothing else has changed: a section added since starts a new list.
+  redo = { poly, kept: [...kept, before], tool: state.tool, doc: state.doc };
   updateChrome();
+}
+
+// While a Sweep's line or an outline beside the Revolve axis is being drawn, Undo is Clear last and
+// Redo puts back the sections it took, one at a time; once the line or outline is made, they work on
+// the model again.
+let redo = null; // { poly, kept: copies of the outline before each section went, tool, doc }
+const polyCopy = (poly) => ({ pts: poly.pts.map((p) => p.slice()), runs: poly.runs.map((run) => run.slice()), bulges: poly.bulges.slice(), marks: poly.marks.slice() });
+const strokeMode = (poly) => Boolean(poly && (poly.line || poly.revolve));
+const forgetRedo = () => void (redo = null);
+// With the first section taken back the outline is gone, but can still come back until anything else is done.
+const redoable = () => Boolean(redo && redo.kept.length && strokeMode(redo.poly)
+  && (state.poly ? state.poly === redo.poly : state.tool === redo.tool && state.doc === redo.doc));
+export const strokeHistory = () => (strokeMode(state.poly) || redoable() ? { undo: strokeMode(state.poly) && state.poly.pts.length > 0, redo: redoable() } : null);
+// Undo (by -1) or Redo (by 1) of a section; false where the model's history is meant.
+export function strokeStep(by) {
+  const strokes = strokeHistory();
+  if (!strokes) return false;
+  if (by < 0 && strokes.undo) polyBack();
+  else if (by < 0 && !state.poly) return false; // the outline already gone: Undo goes back through the model
+  else if (by > 0 && strokes.redo) {
+    const { poly, kept } = redo;
+    Object.assign(poly, kept.pop());
+    state.poly = poly;
+    polyDraft(null);
+    updateChrome();
+  }
+  return true;
 }
 
 // The side of the polygon in progress under the pointer, if any: a drag on it bends it.
@@ -677,6 +710,7 @@ export function bendGesture(i) {
   const right = [(b[1] - a[1]) / chord, -(b[0] - a[0]) / chord];
   const before = polyBulge(poly, i);
   const set = (bulge) => {
+    forgetRedo();
     poly.bulges[i] = bulge;
     polyDraft(null);
   };
