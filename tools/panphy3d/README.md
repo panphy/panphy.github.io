@@ -94,6 +94,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
+| `js/corners.js` | How faces with curved edges or holes follow a moved corner |
 | `js/mesh-simplify.js` | Reads, mends, simplifies and separates STL meshes |
 | `js/view.js` | Three.js scene, camera, picking, section view, previews |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
@@ -214,24 +215,41 @@ tools and fields, so update it when they change.
 
 ### Corners
 
-- **Corners move by remaking the faces that meet there** (`movedCorners`), not by booleans: a flat
-  face where moved corners stay coplanar, a bilinear patch for four that do not (a ruled loft with
-  the kernel's compatibility check off, which otherwise joined the sides crosswise), flat triangles
-  (`loopTriangles`, cut alike whatever corner the outline starts at) for more; faces with curved
-  holes keep them whole and move only in-plane (`withCurvedHoles`); a cone's side is lofted to its
-  new point and drawn as a grid (`gridFace`), as the kernel's mesher fanned it with a triangle
-  through the inside, and its point may not pass through its foot. A face
-  that would turn over on itself is refused (`faceTurns`), and so is the sewn solid if open, invalid
-  or self-intersecting (`meshFolds`, which compares only triangles of different faces).
+- **Corners move by remaking the faces that meet there** (`movedCorners`), not by booleans. A face
+  with straight edges and no hole is made from its corners: flat where they stay coplanar, a
+  bilinear patch for four that do not (a ruled loft with the kernel's compatibility check off, which
+  otherwise joined the sides crosswise), flat triangles (`loopTriangles`, cut alike whatever corner
+  the outline starts at) for more. A cone's side whose point alone moves is lofted to its new point
+  and drawn as a grid (`gridFace`), as the kernel's mesher fanned it with a triangle through the
+  inside, and its point may not pass through its foot.
+- **Any other face follows as `js/corners.js` plans it** (`readFace`, `planFace`): an edge that
+  ends at a moved corner goes along by less and less toward its other end, so curves keep their
+  character. A flat face whose outline stays in one plane is made again within it, holes and all
+  (`stillFlat`). A face of two to four sides becomes one B-spline patch over its moved edges
+  (`wholePatch`, `gridPatch`). Any other is parted by a crease just inside the edges that move
+  (`creased`): the strips between bend and the rest, with its holes, stays on its own surface
+  (`restFace`). Every face reads its edges at the same evenly spaced points (`followSpans`) and
+  puts a cubic through them (`polesThrough`), so two faces make the same curve of the edge between
+  them and sew shut; an edge no such curve follows (a thread's) gives `CORNER_STIFF`.
+- **Corners offered** (`movableCorners`): those of straight-edged faces, a cone's point, and any
+  point where sharp edges meet (`sharpCorners`), not a round face's seam nor the ends of a rounding,
+  where the faces run smoothly on. A move of any other point is refused.
+- A face that would turn over on itself is refused (`faceTurns`, `gridTurns`), and so is the sewn
+  solid if open, invalid or self-intersecting (`foldsIn`, `meshFolds`, which compares only triangles
+  of different faces). Patches are drawn by rows of their own (`gridFace`), which cross a neighbor
+  along a curved edge by what each strays from it, so a solid with faces that follow is refused only
+  if the kernel's own mesh (`sharedMesh`) folds too, by more than its tolerance. Pieces left in one
+  plane are joined again when a drag rests (`tidiedResult`).
 - The app keeps selected corners as points (`sel`, `sel.plane` from `planeWith`), since a remade
   solid renumbers its vertices. A drag is a live operation (`kind: 'corners'`) rebuilt each step from
   the solid as it was; its steps skip the corner list (`list: false`). A slow drag's preview remakes the
   touched faces as the kernel will (`previewMesh` in `js/geom.js`: flat faces re-cut from their moved
   outline, twisted quads as a grid patch, a cone's side stretched from its foot to its point), since
-  the old triangles folded over one another and flickered; a preview that would fold or turn a face
-  over stays put (`previewFolds`); a move the kernel refuses goes
-  as far as it can (`cornerHalfway`).
-  Folding is checked on the display mesh (`foldsIn`), not a second meshing.
+  the old triangles folded over one another and flickered. Faces that follow are drawn from the
+  kernel's plan, asked for once when the move begins (`cornerFollow`, `live.follow`, `followFace`):
+  each point with its share of the move, so a step is arithmetic. A preview that would fold or turn
+  a face over stays put (`previewFolds`); a move the kernel refuses goes as far as it can
+  (`cornerHalfway`).
 
 ### Drawings
 

@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { cleanSizes, createKernel, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-core.js';
 import { stlBinary, threeMf } from '../js/files.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
-import { box2d, faceToFace, isRodEnd, matchingPart, meshCentroid, outline2d, snapPoints, threadProfile, vec as G } from '../js/geom.js';
+import { box2d, cornerPreview, faceToFace, isRodEnd, matchingPart, meshCentroid, outline2d, previewFolds, previewMesh, snapPoints, threadProfile, vec as G } from '../js/geom.js';
 
 const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
 const wasm = path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm');
@@ -1870,7 +1870,7 @@ kernelTest('corners move each by its own amount, so mirror images keep a solid s
   assert.ok(lifted.corners.length >= 8);
 });
 
-kernelTest('corners of round faces do not move, nor do faces with holes that would bend', async () => {
+kernelTest('the seam of a round face is no corner, and a face with a hole bends round it', async () => {
   const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
   assert.deepEqual(await run('corners', { key: post.key }), []);
   await assert.rejects(run('moveCorners', { key: post.key, corners: [[10, 0, 20]], by: [0, 0, 5] }), /NO_CORNER/);
@@ -1878,7 +1878,16 @@ kernelTest('corners of round faces do not move, nor do faces with holes that wou
   const block = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
   const cutter = await run('prim', { kind: 'box', p: { w: 6, d: 6, h: 10 }, steps: [{ t: [0, 0, 15] }] });
   const holed = await run('bool', { op: 'cut', keys: [block.key, cutter.key] });
-  await assert.rejects(run('moveCorners', { key: holed.key, corners: [[10, 10, 20]], by: [0, 0, 5] }), /CORNER_HOLE/);
+  // Up, the top is creased round the hole, which stays as it is: the solid gains less than the
+  // quarter of the top's area times the lift that a top with no hole would.
+  const up = await run('moveCorners', { key: holed.key, corners: [[10, 10, 20]], by: [0, 0, 5] });
+  assert.ok(up.volume > holed.volume + 100 && up.volume < holed.volume + 500, `${up.volume}`);
+  assert.ok(Array.from(up.facePlanar).every(Boolean)); // the sides tilt, and the top folds along the crease
+  assert.ok(up.facePlanar.length > holed.facePlanar.length);
+  // Back down, the pieces of the top are one face again.
+  const down = await run('moveCorners', { key: up.key, corners: [[10, 10, 25]], by: [0, 0, -5] });
+  close(down.volume, holed.volume);
+  assert.equal(down.facePlanar.length, holed.facePlanar.length);
   // Along the top, its face stays in its plane and keeps the hole.
   close((await run('moveCorners', { key: holed.key, corners: [[10, 10, 20]], by: [4, 0, 0] })).volume, 8000 - 6 * 6 * 5 + 400 * 4 / 4);
 });
@@ -1994,8 +2003,10 @@ kernelTest('a corner of a face with letters on it moves along the face, and the 
     // Along the top, the side it leans adds a quarter of its area times the move.
     const moved = await run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [4, 0, 0] });
     close((await exact(moved.key)) - (await exact(lettered.key)), 400 * 4 / 4, 1e-4);
-    // Up, the top would bend, and the letters would have to be cut again.
-    await assert.rejects(run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [0, 0, 4] }), /CORNER_HOLE/);
+    // Up, the top is creased clear of the letters, which stay as they are.
+    const up = await run('moveCorners', { key: lettered.key, corners: [[10, 10, 20]], by: [0, 0, 4] });
+    const gained = (await exact(up.key)) - (await exact(lettered.key));
+    assert.ok(gained > 10 && gained < 400, `${dist}: ${gained}`);
   }
 });
 
@@ -2085,6 +2096,82 @@ kernelTest("a cone's point moves, alone or on another solid, and can move again"
   close(meshVolume(printed), (Math.PI * 100 * 12) / 3, 1e-2);
   // Its point may not pass through its foot.
   await assert.rejects(run('moveCorners', { key: cone.key, corners: [tip], by: [0, 0, -25] }), /CORNER_FOLD/);
+});
+
+kernelTest('corners where curved edges meet move, and the curved faces follow', async () => {
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const near = (list, p) => list.find((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 1e-3);
+  // Half a post: its four corners are where its flat side meets its round one.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
+  const block = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [{ t: [0, 20, -10] }] });
+  const half = await run('bool', { op: 'cut', keys: [post.key, block.key] });
+  const corners = await run('corners', { key: half.key });
+  assert.equal(corners.length, 4);
+  for (const x of [-10, 10]) for (const z of [0, 20]) assert.ok(near(corners, [x, 0, z]), `no corner at ${[x, 0, z]}`);
+  // Both top corners up: the whole top goes up, and the solid is half a taller post.
+  const taller = await run('moveCorners', { key: half.key, corners: [[-10, 0, 20], [10, 0, 20]], by: [0, 0, 2] });
+  close(await exact(taller.key), (Math.PI * 100 * 22) / 2, 1e-5);
+  assert.equal(taller.facePlanar.length, 4);
+  // One alone: the top bends, the round side follows, and the corner can move back. The top rises
+  // by as much on one side of its middle as it falls short on the other: half the lift, on average.
+  const one = await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: [0, 0, 4] });
+  close((await exact(one.key)) - (await exact(half.key)), (Math.PI * 100 * 4) / 4, 1e-4);
+  assert.ok(near(one.corners, [10, 0, 24]));
+  close(await exact((await run('moveCorners', { key: one.key, corners: [[10, 0, 24]], by: [0, 0, -4] })).key), (Math.PI * 100 * 20) / 2, 1e-5);
+  // Outward along the flat side, and off on a slant: still one whole solid, drawn as large as it is.
+  for (const by of [[3, 0, 0], [-2, 1, 0], [1.5, -2, 3]]) {
+    const moved = await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by });
+    close(moved.volume, await exact(moved.key), 5e-3);
+  }
+  // Through its own flat side, it would fold.
+  await assert.rejects(run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: [-25, 0, 0] }), /CORNER_FOLD/);
+  // A box with one edge rounded: its six sharp corners, and not the two ends of the rounding on each
+  // face it runs between, where one face runs smoothly on into the next.
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const rounded = await run('fillet', { key: box.key, edges: [0], radius: 5, chamfer: false });
+  const sharp = await run('corners', { key: rounded.key });
+  assert.equal(sharp.length, 6);
+  // A corner of a face the rounding ends on moves, off the face too.
+  for (const p of sharp) {
+    const moved = await run('moveCorners', { key: rounded.key, corners: [p], by: [p[0] > 0 ? 2 : -2, 1, p[2] > 10 ? 3 : -3] });
+    assert.ok(moved.volume > rounded.volume, `${p}`);
+  }
+  // A dome over a square: its four ridges meet at a corner on top, which moves with them.
+  const domed = await run('dome', { key: box.key, face: Array.from(box.facePlanar).length - 1, n: [0, 0, 1], height: 6, top: null });
+  const top = (await run('corners', { key: domed.key })).find((p) => p[2] > 25);
+  assert.ok(top, 'no corner on top');
+  assert.ok((await run('moveCorners', { key: domed.key, corners: [top], by: [2, 0, 3] })).volume > domed.volume);
+});
+
+kernelTest("a drag's preview of faces that follow is the solid the kernel makes", async () => {
+  const volume = ({ positions: p, indices: t }) => {
+    let v = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [p[t[i + k] * 3], p[t[i + k] * 3 + 1], p[t[i + k] * 3 + 2]]);
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return v;
+  };
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
+  const block = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [{ t: [0, 20, -10] }] });
+  const bore = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 30 }, steps: [{ t: [0, 0, -5] }] });
+  const solids = [[await run('bool', { op: 'cut', keys: [post.key, block.key] }), [10, 0, 20]], [await run('bool', { op: 'cut', keys: [box.key, bore.key] }), [10, 10, 20]]];
+  // A box has no face that follows.
+  assert.equal(await run('cornerFollow', { key: box.key, corners: [[10, 10, 20]] }), null);
+  for (const [solid, corner] of solids) {
+    const follow = await run('cornerFollow', { key: solid.key, corners: [corner] });
+    assert.ok(follow.faces.length >= 1);
+    const prep = cornerPreview(solid, [corner], follow);
+    for (const by of [[0, 0, 3], [2, 1, 0], [-1, 2, -2]]) {
+      const preview = previewMesh(prep, by);
+      assert.equal(previewFolds(preview), false, `${by}`);
+      const made = await run('moveCorners', { key: solid.key, corners: [corner], by });
+      close(volume(preview), volume(made), 2e-3);
+    }
+    // Far through the solid, the preview stops as the kernel does.
+    assert.equal(previewFolds(previewMesh(prep, [-25, -25, 0])), true);
+  }
 });
 
 kernelTest('three corners of a wedge move, twisting two of its sides, and it stays closed', async () => {
