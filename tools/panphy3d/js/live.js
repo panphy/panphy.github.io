@@ -5,7 +5,11 @@
    Each request gets the next number. A drag over a slow solid shows a preview instead of asking
    the kernel, and an answer to a request older than the newest preview is thrown away, as is any
    answer once the operation is closed. Requests made while the kernel works are not queued: only
-   the newest one runs next. */
+   the newest one runs next.
+
+   A preview can also be checked: the kernel builds the value it shows in the background (check),
+   so a preview the kernel will refuse can say so before the gesture ends. A release on the value
+   checked uses that build rather than making it again. */
 
 export const SLOW_STEP_MS = 150; // a kernel step this slow switches the drag to the preview
 
@@ -28,6 +32,7 @@ export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0 }, 
                           on screen), keep the solid
    discard(result)      → an answer nobody wants any more
    fail(error, value, had) → returns a value to try instead, or undefined to give up
+   checked(value, error) → a check's answer for the value: error null where the kernel built it
    busy()               → called when work starts; returns a function called when it stops
    now()                → milliseconds, for timing kernel steps */
 export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
@@ -37,6 +42,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
   let want = null;
   let closed = false;
   let running = null;
+  // The newest check: { value, promise, gone }. gone once its build is used or thrown away.
+  let checked = null;
+  let checking = false;
 
   const steps = {
     value,
@@ -58,6 +66,8 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     // Ask for a value. A preview on screen stays until its replacement is ready.
     request(v, rebuild = false) {
       if (closed) return;
+      // A rebuild is of something changed, which a check made before it did not see.
+      if (rebuild) drop();
       want = { value: v, seq: ++seq, rebuild };
       start();
     },
@@ -65,8 +75,28 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     // The gesture ended: build what the preview shows, unless something was asked after it (a
     // cancelled drag asks for where it started). Resolves when the work is done.
     release() {
-      if (steps.preview != null && previewSeq === seq) steps.request(steps.preview);
+      const built = steps.preview != null && previewSeq === seq ? steps.preview : null;
+      // A check of another value is not wanted now (the loop takes one of this value).
+      if (checked && checked.value !== built) drop();
+      if (built != null) steps.request(built);
       return steps.idle();
+    },
+
+    // Build v in the background, to learn whether the kernel can, while the preview shows it.
+    // One check at a time, none while a step runs, and none of a value just checked.
+    check(v) {
+      if (closed || checking || running || checked?.value === v) return;
+      drop();
+      const entry = { value: v, gone: false };
+      entry.promise = hooks.compute(v);
+      checked = entry;
+      checking = true;
+      entry.promise.then(() => null, (error) => error).then((error) => {
+        checking = false;
+        // A refusal is kept too: a release on it fails at once rather than asking again.
+        if (closed || checked !== entry) return;
+        hooks.checked?.(v, error);
+      });
     },
 
     async idle() {
@@ -78,7 +108,25 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
       closed = true;
       want = null;
       steps.preview = null;
+      drop();
     }
+  };
+
+  // The newest check is not wanted: its build is thrown away once it comes.
+  const drop = () => {
+    const entry = checked;
+    checked = null;
+    if (!entry || entry.gone) return;
+    entry.gone = true;
+    entry.promise.then((result) => hooks.discard(result), () => {});
+  };
+  // The newest check's build of value, taken for a step, or null.
+  const take = (value) => {
+    if (!checked || checked.gone || checked.value !== value) return null;
+    const entry = checked;
+    checked = null;
+    entry.gone = true;
+    return entry.promise;
   };
 
   const stale = (n) => closed || n < previewSeq;
@@ -116,8 +164,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
           let result = null;
           if (target !== 0) {
             const from = now();
-            result = await hooks.compute(target);
-            if (now() - from > SLOW_STEP_MS) steps.slow = true;
+            const built = rebuild ? null : take(target);
+            result = await (built || hooks.compute(target));
+            if (!built && now() - from > SLOW_STEP_MS) steps.slow = true;
             if (stale(n)) {
               hooks.discard(result);
               continue;
