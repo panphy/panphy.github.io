@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217d';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217d';
-import { readThreeMf } from './files.js?v=20261217d';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217d';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217e';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217e';
+import { readThreeMf } from './files.js?v=20261217e';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217e';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).

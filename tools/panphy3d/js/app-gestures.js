@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261217d';
+import './app-draw.js?v=20261217e';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261217d';
-import * as G from './geom.js?v=20261217d';
-import * as U from './units.js?v=20261217d';
+import { axisParam } from './handles.js?v=20261217e';
+import * as G from './geom.js?v=20261217e';
+import * as U from './units.js?v=20261217e';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261217d';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261217d';
+} from './app-state.js?v=20261217e';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261217e';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261217d';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261217d';
-import { cornerGesture } from './app-sizes.js?v=20261217d';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261217d';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261217d';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261217d';
+} from './app-knobs.js?v=20261217e';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261217e';
+import { cornerGesture } from './app-sizes.js?v=20261217e';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261217e';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261217e';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261217e';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261217d';
+} from './app-draw.js?v=20261217e';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261217d';
+} from './app-ruler.js?v=20261217e';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261217d';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261217d';
+} from './app-panels.js?v=20261217e';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261217e';
 
 // ---------- Pointer gestures ----------
 
@@ -543,11 +543,17 @@ function planeTurnGesture(handle, start) {
   if (s.type !== 'corners' || !s.plane) return idleGesture();
   const axis = handle.dir.toArray();
   const turned = (angle) => ({ ...s, plane: G.turnedPlane(s.plane, axis, angle) });
-  // It catches where it lies along a flat face of the object, or level with the bed, as an object
-  // turned by its arcs catches where its edges line up.
+  // It catches where it lies along a flat face of the object, or level with the bed, and where a
+  // side of the square it is shown as runs the same way as a straight edge in sight or an axis of
+  // the bed, as an object turned by its arcs does. An edge is shown ahead of an axis.
   const b = body(s.bodyId);
-  const ways = [[0, 0, 1], ...(b && meshOf(b) ? G.flatNormals(meshOf(b)) : [])].map((n) => [[0, 0, 0], n]);
-  const catches = G.edgeCatches([[[0, 0, 0], s.plane.n]], ways, axis);
+  const ways = [[0, 0, 1], ...(b && meshOf(b) ? G.flatNormals(meshOf(b)) : [])];
+  const theirs = edgesAround();
+  const axesFrom = theirs.length;
+  theirs.push(...bedAxes());
+  const catches = G.planeCatches(s.plane, theirs, ways, axis);
+  const sideAt = (i, angle) => G.planeSides(turned(angle).plane)[i];
+  const near = pairNear();
   const show = (sel) => {
     state.sel = sel;
     showCornerMarks();
@@ -555,8 +561,10 @@ function planeTurnGesture(handle, start) {
   };
   return turnGesture(handle, start, {
     catchAt(raw, reach) {
-      const c = catches.length && G.caughtTurn(catches, raw, reach);
-      return c ? { turn: c.turn, cue: null, axis: null } : null;
+      const c = G.caughtTurn(catches, raw, reach, (i, j, turn) => (i < 0 ? Infinity : (j >= axesFrom ? 1e12 : 0) + near(sideAt(i, turn), theirs[j], `${i}:${turn.toFixed(4)}`, j)));
+      if (!c) return null;
+      // Along a flat face none of whose edges runs along its sides, there is no line to show.
+      return c.i < 0 ? { turn: c.turn, cue: null, axis: null } : { turn: c.turn, cue: [...sideAt(c.i, c.turn).flat(), ...theirs[c.j].flat()], axis: theirs[c.j].axis || null };
     },
     show: (angle) => show(turned(angle)),
     done(angle) {

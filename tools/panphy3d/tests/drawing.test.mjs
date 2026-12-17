@@ -750,6 +750,40 @@ test("corners start on the level plane, keep a turned one, and the plane is fixe
   }
 });
 
+test('the plane of moved corners catches where a side of it runs along an edge', async () => {
+  const { planeCatches, planeSides, planeWith, turnedPlane } = await import('../js/geom.js');
+  const level = { ...planeWith(null, [], [0, 0, 0]), half: 10 };
+  const turns = (list) => [...new Set(list.map((c) => Math.round(c.turn * 1e6) / 1e6))];
+  const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((d) => [[0, 0, 0], d]);
+  // Tilted about x: level along y, upright along z; the sides along x keep their way.
+  assert.deepEqual(turns(planeCatches(level, [y], [], x[1])), [0, 180]);
+  assert.deepEqual(turns(planeCatches(level, [z], [], x[1])), [-90, 90]);
+  assert.equal(planeCatches(level, [x], [], x[1]).length, 0);
+  // A sloping edge is met by the side up the slope, and one that leans out of reach by none.
+  const slope = planeCatches(level, [[[0, 5, 5], [0, 15, 10]]], [], x[1]);
+  const angle = (Math.atan2(1, 2) * 180) / Math.PI;
+  assert.deepEqual(turns(slope).map((t) => Math.round(t * 1e3) / 1e3), [angle - 180, angle].map((t) => Math.round(t * 1e3) / 1e3));
+  assert.equal(planeCatches(level, [[[0, 0, 0], [1, 1, 1]]], [], x[1]).length, 0);
+  // Upright and turned about z, its level sides come along an edge at 30 degrees.
+  const upright = turnedPlane(level, x[1], 90);
+  const at30 = [[0, 0, 0], [Math.cos(Math.PI / 6), 0.5, 0]];
+  const round = planeCatches(upright, [at30], [], z[1]);
+  assert.deepEqual(turns(round), [-150, 30]);
+  // The side each catch names runs along its edge, and is as long as the plane is shown.
+  for (const [plane, edge, axis, list] of [[level, [[0, 5, 5], [0, 15, 10]], x[1], slope], [upright, at30, z[1], round]]) {
+    for (const c of list) {
+      const [a, b] = planeSides(turnedPlane(plane, axis, c.turn))[c.i];
+      const d = b.map((v, i) => (v - a[i]) / 20);
+      const e = edge[1].map((v, i) => v - edge[0][i]);
+      close(Math.abs(d.reduce((sum, v, i) => sum + v * e[i], 0)) / Math.hypot(...e), 1);
+    }
+  }
+  // An edge a rounding error off a face's turn is found with it, at the face's turn.
+  const off = planeCatches(level, [[[0, 0, 0], [0, 1, 1e-6]]], [z[1]], x[1]).filter((c) => Math.abs(c.turn) < 1);
+  assert.deepEqual(off.map((c) => c.i).sort(), [-1, 2, 3]);
+  assert.ok(off.every((c) => c.turn === off[0].turn));
+});
+
 test("a drag's preview of moved corners is made as the kernel makes it, and knows when it would fold", async () => {
   const { cornerPreview, previewMesh, previewFolds } = await import('../js/geom.js');
   // A 20 mm cube as a display mesh: six faces, each its own four points and two triangles.
