@@ -1,39 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261217e';
-import { AXIS_COLORS } from './handles.js?v=20261217e';
-import * as G from './geom.js?v=20261217e';
-import { fontStore } from './files.js?v=20261217e';
-import * as U from './units.js?v=20261217e';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261217e';
-import { icon, alignArt, picArt } from './icons.js?v=20261217e';
+import './app-ruler.js?v=20261217f';
+import { AXIS_COLORS } from './handles.js?v=20261217f';
+import * as G from './geom.js?v=20261217f';
+import { fontStore } from './files.js?v=20261217f';
+import * as U from './units.js?v=20261217f';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261217f';
+import { icon, alignArt, picArt } from './icons.js?v=20261217f';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261217e';
-import { op, run, slowNotice } from './app-kernel.js?v=20261217e';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217e';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261217e';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217e';
-import { endLive } from './app-live.js?v=20261217e';
+} from './app-state.js?v=20261217f';
+import { op, run, slowNotice } from './app-kernel.js?v=20261217f';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217f';
+import { updateHandles } from './app-knobs.js?v=20261217f';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217f';
+import { endLive } from './app-live.js?v=20261217f';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261217e';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217e';
+} from './app-commands.js?v=20261217f';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217f';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261217e';
-import { setTool } from './app-tools.js?v=20261217e';
-import { planeRaw, planeUV } from './app-draw.js?v=20261217e';
-import { cursor } from './app-gestures.js?v=20261217e';
+} from './app-import.js?v=20261217f';
+import { setTool } from './app-tools.js?v=20261217f';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261217e';
-import { updateChrome } from './app-chrome.js?v=20261217e';
-import { scheduleSave } from './app-files.js?v=20261217e';
-import { closeMenus } from './app-wiring.js?v=20261217e';
+} from './app-inspector.js?v=20261217f';
+import { updateChrome } from './app-chrome.js?v=20261217f';
+import { scheduleSave } from './app-files.js?v=20261217f';
+import { closeMenus } from './app-wiring.js?v=20261217f';
 
 // ---------- Inspector ----------
 
@@ -448,14 +446,16 @@ export function fitToolbar() {
   if (wasFolded && wasFolded.length !== foldedTools().length) closeMenus((menu) => menu.id !== 'menu-more');
 }
 
-// Cut in two: across X, Y or Z at a typed place, or along a line drawn on a flat face. While its
-// panel is open the cut is outlined on the model, and the line can be moved and turned.
-let cutAxis = 2; // the axis last cut across
+// Cut in two: along a plane, which starts square to X, Y or Z through the middle of the object.
+// While its panel is open the plane is outlined on the model; its double arrow slides it along
+// its normal and its arcs turn it about its middle (cutTurnGesture), and the X, Y and Z tiles set
+// it square to an axis again.
+let cutAxis = 2; // the axis last chosen
 export let cutGuide = []; // the outline of the cut, as the ends of lines in the world
-export let cutCorners = []; // the corners of that outline, for a cut across an axis
+export let cutCorners = []; // the corners of that outline, [[x, y, z] × 4]
 // The color the outline is drawn in, for the grip that drags it.
 export const guideColor = () => getComputedStyle(document.documentElement).getPropertyValue('--p3-sketch').trim();
-let cutShown = ''; // what the panel was last built for
+let cutShown = false; // whether the panel was last built for a cut
 export let cutSync = () => {};
 
 // The object a cut would divide: the one selected, or the one whose face or edge is.
@@ -464,24 +464,44 @@ export function cutTarget() {
   const id = s.type === 'bodies' && s.ids.length === 1 ? s.ids[0] : s.type === 'face' || s.type === 'edges' || s.type === 'corners' ? s.bodyId : null;
   return id != null ? body(id) : null;
 }
-const cutMiddle = (b, axis) => { const box = meshOf(b).bbox; return (box[axis] + box[axis + 3]) / 2; };
-export const cutEnds = (line) => [line.a, line.b].map((p) => G.fromPlane(line.plane, ...p));
-// The selected flat face, which the line is drawn on.
-export const cutFace = () => (state.cut && state.cut.axis === 'line' && state.sel.type === 'face' && state.sel.planar ? state.sel : null);
-// The line's angle on its face, from 0° up to 180°.
-function cutAngle({ a, b }) {
-  const angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
-  return ((Math.round(angle * 10) / 10) % 180 + 180) % 180;
+const boxCorners = (box) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [box[k & 1 ? 3 : 0], box[k & 2 ? 4 : 1], box[k & 4 ? 5 : 2]]);
+const boxCenter = (box) => [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2);
+// The plane through o square to n, kept within the object (box): its point o is where the line
+// from the middle of the box square to it meets it, and it goes no further from that middle than
+// the box reaches along n, so it always passes through the box.
+export function cutPlaneIn(box, o, n) {
+  const c = boxCenter(box);
+  const { n: way } = G.planeAxes(c, n);
+  const reach = boxCorners(box).map((p) => G.vec.dot(G.vec.sub(p, c), way));
+  const t = Math.max(Math.min(...reach), Math.min(Math.max(...reach), G.vec.dot(G.vec.sub(o, c), way)));
+  return G.planeAxes(G.vec.add(c, G.vec.mul(way, t)), way);
 }
+// The axis a plane lies square to, 0, 1 or 2, or null.
+export const cutAxisOf = (plane) => { const k = plane.n.findIndex((value) => Math.abs(value) > 1 - 1e-9); return k < 0 ? null : k; };
+// Where the plane lies along its normal: for a plane square to an axis, where along that axis.
+export const cutAt = (plane) => G.vec.dot(plane.o, plane.n);
+const unitAxis = (axis) => [0, 1, 2].map((i) => (i === axis ? 1 : 0));
+function axisPlane(b, axis) {
+  const box = meshOf(b).bbox;
+  return cutPlaneIn(box, boxCenter(box), unitAxis(axis));
+}
+// The outline of the plane round the object, a little larger than it, as four corners: the first
+// two along u, then on round, so its sides run as G.planeSides lists a plane's.
+export function cutRing(plane, box) {
+  const { o, u, v } = plane;
+  const span = (dir) => { const at = boxCorners(box).map((p) => G.vec.dot(G.vec.sub(p, o), dir)); return [Math.min(...at) - 4, Math.max(...at) + 4]; };
+  const [su, sv] = [span(u), span(v)];
+  return [[su[0], sv[0]], [su[1], sv[0]], [su[1], sv[1]], [su[0], sv[1]]].map(([du, dv]) => G.vec.add(o, G.vec.add(G.vec.mul(u, du), G.vec.mul(v, dv))));
+}
+// The four sides of that outline, in G.planeSides's order: two along u, then two along v.
+export const cutSides = (ring) => [[ring[0], ring[1]], [ring[3], ring[2]], [ring[0], ring[3]], [ring[1], ring[2]]];
 
 export function toggleCut() {
   const b = !state.cut && cutTarget();
   if (b) {
     endLive();
     if (state.tool !== 'select') setTool('select');
-    // With a flat face picked already, the cut is along a line on it.
-    const axis = state.sel.type === 'face' && state.sel.planar ? 'line' : cutAxis;
-    state.cut = { bodyId: b.id, axis, at: axis === 'line' ? 0 : cutMiddle(b, axis), line: null };
+    state.cut = { bodyId: b.id, plane: axisPlane(b, cutAxis) };
   } else state.cut = null;
   syncCut();
   updateHandles();
@@ -491,223 +511,83 @@ export function toggleCut() {
 
 function setCutAxis(axis) {
   const b = cutTarget();
-  if (!b || state.cut.axis === axis) return;
-  Object.assign(state.cut, { axis, line: null, at: axis === 'line' ? 0 : cutMiddle(b, axis) });
-  if (axis !== 'line') cutAxis = axis;
-  syncCut();
+  if (!b) return;
+  state.cut.plane = axisPlane(b, axis);
+  cutAxis = axis;
+  showCut();
   updateHandles();
-  updateChrome();
+  cutSync();
 }
 
-// Keeps the cut with what is selected: it ends when no one object is, starts again on another
-// object, and loses its line when the line's face is no longer the one selected.
+// Moves the plane: to plane, kept within the object.
+export function setCutPlane(plane) {
+  const b = state.cut && cutTarget();
+  if (!b) return;
+  state.cut.plane = cutPlaneIn(meshOf(b).bbox, plane.o, plane.n);
+  showCut();
+  updateHandles();
+  cutSync();
+}
+
+// Keeps the cut with what is selected: it ends when no one object is, and starts again, square to
+// the same axis, on another object.
 export function syncCut() {
   const c = state.cut;
   const b = c && state.tool === 'select' ? cutTarget() : null;
   if (c && !b) state.cut = null;
-  else if (c) {
-    if (c.bodyId !== b.id) Object.assign(c, { bodyId: b.id, line: null, at: c.axis === 'line' ? 0 : cutMiddle(b, c.axis) });
-    const s = state.sel;
-    if (c.line && !(s.type === 'face' && s.face === c.line.face && s.key === c.line.key)) c.line = null;
-  }
+  else if (c && c.bodyId !== b.id) Object.assign(c, { bodyId: b.id, plane: axisPlane(b, cutAxisOf(c.plane) ?? cutAxis) });
   showCut();
-  const shown = state.cut ? `${state.cut.axis === 'line'}:${Boolean(state.cut.line)}` : '';
-  if (shown !== cutShown) drawCutPanel();
+  if (Boolean(state.cut) !== cutShown) drawCutPanel();
   else cutSync();
 }
 
-// The cut on the model: its plane, outlined and faintly filled, around the object and, for a cut
-// along a line, the line.
+// The cut on the model: its plane, outlined and faintly filled, around the object.
 export function showCut() {
   const c = state.cut;
   const b = c && cutTarget();
   cutGuide = [];
   cutCorners = [];
-  let ends = null;
   let ring = null;
-  if (b && (c.axis !== 'line' || c.line)) {
-    const box = meshOf(b).bbox;
-    if (c.axis === 'line') {
-      ends = cutEnds(c.line);
-      const along = G.vec.unit(G.vec.sub(ends[1], ends[0]));
-      const { n } = c.line.plane;
-      // As far along the line, and as deep, as the object goes.
-      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => G.vec.sub([box[k & 1 ? 3 : 0], box[k & 2 ? 4 : 1], box[k & 4 ? 5 : 2]], ends[0]));
-      const span = (dir) => { const at = corners.map((p) => G.vec.dot(p, dir)); return [Math.min(...at) - 4, Math.max(...at) + 4]; };
-      const [u, v] = [span(along), span(n)];
-      ring = [[u[0], v[0]], [u[1], v[0]], [u[1], v[1]], [u[0], v[1]]].map(([du, dv]) => G.vec.add(ends[0], G.vec.add(G.vec.mul(along, du), G.vec.mul(n, dv))));
-    } else {
-      const [u, v] = [0, 1, 2].filter((i) => i !== c.axis);
-      const corner = (highU, highV) => {
-        const p = [0, 0, 0];
-        p[c.axis] = c.at;
-        p[u] = highU ? box[u + 3] + 4 : box[u] - 4;
-        p[v] = highV ? box[v + 3] + 4 : box[v] - 4;
-        return p;
-      };
-      ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-      cutCorners = ring;
-    }
+  if (b) {
+    ring = cutRing(c.plane, meshOf(b).bbox);
+    cutCorners = ring;
     cutGuide = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]);
   }
-  view.setCutLine(ends);
   view.setCutPlane(ring);
   renderDists();
-}
-
-// What to do next for a cut along a line.
-export function cutPrompt() {
-  if (!cutFace()) return 'Tap a flat face to draw the line on';
-  return state.cut.line ? '' : 'Drag across the face to draw the line';
 }
 
 export function applyCut() {
   const c = state.cut;
   const b = c && cutTarget();
-  if (!b || (c.axis === 'line' && !c.line)) return;
-  const o = [0, 0, 0];
-  let n = [0, 0, 0];
-  if (c.axis === 'line') {
-    // The cut stands square to the face the line is on.
-    const [from, to] = cutEnds(c.line);
-    o.splice(0, 3, ...from);
-    n = G.vec.unit(G.vec.cross(G.vec.sub(to, from), c.line.plane.n));
-  } else {
-    o[c.axis] = c.at;
-    n[c.axis] = 1;
-  }
-  cutBody(b.id, o, n);
+  if (b) cutBody(b.id, c.plane.o.slice(), c.plane.n.slice());
 }
 
 function drawCutPanel() {
   const root = $('cut-panel');
   const c = state.cut;
-  cutShown = c ? `${c.axis === 'line'}:${Boolean(c.line)}` : '';
+  cutShown = Boolean(c);
   cutSync = () => {};
   root.hidden = !c;
   if (!c) return root.replaceChildren();
   const { children, sync } = panel(() => {
-    const line = c.axis === 'line';
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Cut');
-    go.disabled = line && !c.line;
     go.addEventListener('click', applyCut);
-    const prompt = line ? h('p', { class: 'panel-prompt', role: 'status' }) : null;
-    if (prompt) syncs.push(() => { prompt.textContent = cutPrompt(); });
-    const turn = (angle) => {
-      const { a, b } = state.cut.line;
-      const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
-      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const dir = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
-      Object.assign(state.cut.line, { a: [mid[0] - dir[0] * half, mid[1] - dir[1] * half], b: [mid[0] + dir[0] * half, mid[1] + dir[1] * half] });
-      showCut();
-      updateHandles();
+    const slide = (value) => {
+      const { o, n } = state.cut.plane;
+      setCutPlane({ o: G.vec.add(o, G.vec.mul(n, value - cutAt(state.cut.plane))), n });
     };
     return [
-      pictureChoice([...['x', 'y', 'z'].map((name, axis) => [axis, axisLabel(name), `Cut across the ${name.toUpperCase()} axis`, `cut${name.toUpperCase()}`]),
-        ['line', 'Line', 'Cut along a line drawn on a flat face', 'cutLine']], () => state.cut.axis, setCutAxis, 'is-small'),
-      prompt,
-      line && c.line ? numField({ label: 'Angle', unit: '°', digits: 1, min: 0, max: 180, title: 'Which way the line runs across the face', get: () => cutAngle(state.cut.line), set: turn }) : null,
-      line ? null : numField({ label: 'At', title: 'Where along that axis the cut goes; or drag the arrows on its outline', get: () => state.cut.at, set: (value) => { state.cut.at = value; showCut(); updateHandles(); } }),
+      pictureChoice(['x', 'y', 'z'].map((name, axis) => [axis, axisLabel(name), `Cut square to the ${name.toUpperCase()} axis, through the middle`, `cut${name.toUpperCase()}`]),
+        () => cutAxisOf(state.cut.plane), setCutAxis, 'is-small'),
+      numField({ label: 'At', title: 'Where the cut lies along the line square to it (along the axis it is square to); or drag the arrows on its outline', get: () => cutAt(state.cut.plane), set: slide }),
       h('div', {}, go)
-    ].filter(Boolean);
+    ];
   });
   root.replaceChildren(...children);
   cutSync = sync;
   sync();
   return undefined;
-}
-
-// Drawing the line to cut along, on the selected face: a drag from one end to the other.
-function cutLabel(at) {
-  const { a, b } = state.cut.line;
-  setLabel(`${U.length(Math.hypot(b[0] - a[0], b[1] - a[1]))} · ${G.fmt(cutAngle(state.cut.line), 1)}°`, () => ({ x: at.x, y: at.y - 40 }));
-}
-export function cutLineGesture(pending) {
-  const face = cutFace();
-  if (!face) return null;
-  const had = state.cut.line;
-  const { start, touch } = pending;
-  // A drag on the line itself slides it across its face.
-  if (had) {
-    const [from, to] = cutEnds(had).map((p) => view.toScreen(V(p)));
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const t = Math.max(0, Math.min(1, ((start.x - from.x) * dx + (start.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
-    if (!from.behind && !to.behind && Math.hypot(start.x - (from.x + dx * t), start.y - (from.y + dy * t)) <= (touch ? 18 : 9)) return cutMoveGesture(start);
-  }
-  const hit = view.pick(start.x, start.y);
-  if (!hit || hit.id !== face.bodyId || hit.face !== face.face) return null;
-  const plane = G.planeFrom(face.point, face.n);
-  const a = planeUV(plane, start);
-  if (!a) return null;
-  cursor('draw');
-  return cutDrag((pos) => {
-    const b = planeUV(plane, pos);
-    if (!b) return false;
-    state.cut.line = Math.hypot(b[0] - a[0], b[1] - a[1]) >= 1 ? { face: face.face, key: face.key, plane, a, b } : had;
-    return state.cut.line !== had;
-  }, had);
-}
-
-// One end of the line follows the pointer, which turns the line about its other end.
-export function cutEndGesture(end) {
-  const had = state.cut.line;
-  const fixed = end === 'a' ? had.b : had.a;
-  cursor('dragging');
-  return cutDrag((pos) => {
-    const p = planeUV(had.plane, pos);
-    if (!p || Math.hypot(p[0] - fixed[0], p[1] - fixed[1]) < 1) return false;
-    state.cut.line = { ...had, [end]: p };
-    return true;
-  }, had);
-}
-
-function cutMoveGesture(start) {
-  const had = state.cut.line;
-  const from = planeRaw(had.plane, start);
-  if (!from) return null;
-  cursor('dragging');
-  return cutDrag((pos) => {
-    const to = planeRaw(had.plane, pos);
-    if (!to) return false;
-    const by = [G.snapTo(to[0] - from[0], state.snap), G.snapTo(to[1] - from[1], state.snap)];
-    state.cut.line = { ...had, a: [had.a[0] + by[0], had.a[1] + by[1]], b: [had.b[0] + by[0], had.b[1] + by[1]] };
-    return true;
-  }, had);
-}
-
-// A drag that changes the line: place(pos) sets it and says whether to show its size.
-function cutDrag(place, had) {
-  const show = () => {
-    showCut();
-    updateHandles();
-    cutSync();
-  };
-  const stop = () => {
-    setLabel(null);
-    cursor('');
-  };
-  return {
-    type: 'drag',
-    move(pos) {
-      const sized = place(pos);
-      show();
-      if (sized) cutLabel(pos);
-      else setLabel(null);
-    },
-    end() {
-      stop();
-      syncCut();
-      updateHandles();
-      updateChrome();
-    },
-    cancel() {
-      stop();
-      if (!state.cut) return;
-      state.cut.line = had;
-      show();
-    }
-  };
 }
 
 // Section: the view cut open across X, Y or Z, to look inside. The model itself is not changed.

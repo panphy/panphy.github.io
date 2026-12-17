@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261217e';
-import { createHandles } from './handles.js?v=20261217e';
-import { createKernelClient } from './kernel.js?v=20261217e';
-import { STL_LIMIT } from './kernel-core.js?v=20261217e';
-import * as G from './geom.js?v=20261217e';
-import * as O from './objects.js?v=20261217e';
-import * as U from './units.js?v=20261217e';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261217e';
-import { failText } from './app-kernel.js?v=20261217e';
-import { numpad } from './app-values.js?v=20261217e';
+import { createView } from './view.js?v=20261217f';
+import { createHandles } from './handles.js?v=20261217f';
+import { createKernelClient } from './kernel.js?v=20261217f';
+import { STL_LIMIT } from './kernel-core.js?v=20261217f';
+import * as G from './geom.js?v=20261217f';
+import * as O from './objects.js?v=20261217f';
+import * as U from './units.js?v=20261217f';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261217f';
+import { failText } from './app-kernel.js?v=20261217f';
+import { numpad } from './app-values.js?v=20261217f';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -225,7 +225,7 @@ export const state = {
   resume: null,
   lineShape: null, // the Draw tile (rect, circle or ellipse) a Sweep line is drawn with, as its outline; null to draw it by hand
   drawOn: null, // null, or bed | front | side: the plane the drawing tools face, chosen while one is in use
-  cut: null, // the cut being set up: { bodyId, axis: 0, 1, 2 or 'line', at, line: { face, key, plane, a, b } }
+  cut: null, // the cut being set up: { bodyId, plane: { o, n, u, v } } (G.planeAxes)
   section: null, // the view cut open to look inside: { axis, at, flip }
   overhangs: false, // faces that need support are marked
   upright: null, // the plane chosen to draw on (drawOn): the upright board, or the bed seen from the top, and the view to go back to

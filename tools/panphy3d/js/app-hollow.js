@@ -1,15 +1,15 @@
 /* PanPhy3D app: the second kernel, which tries Hollow and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261217e';
-import { createKernelClient } from './kernel.js?v=20261217e';
-import * as G from './geom.js?v=20261217e';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261217e';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261217e';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261217e';
-import { renderDims } from './app-values.js?v=20261217e';
-import { endLive } from './app-live.js?v=20261217e';
-import { hollowWall } from './app-import.js?v=20261217e';
-import { updateChrome } from './app-chrome.js?v=20261217e';
+import './app-commands.js?v=20261217f';
+import { createKernelClient } from './kernel.js?v=20261217f';
+import * as G from './geom.js?v=20261217f';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261217f';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261217f';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261217f';
+import { renderDims } from './app-values.js?v=20261217f';
+import { endLive } from './app-live.js?v=20261217f';
+import { hollowWall } from './app-import.js?v=20261217f';
+import { updateChrome } from './app-chrome.js?v=20261217f';
 
 // ---------- Hollow checks ----------
 

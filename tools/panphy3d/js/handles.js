@@ -6,7 +6,7 @@ const ARROW = { gap: 12, shaft: 37, head: 15, shaftRadius: 1.8, headRadius: 6.5,
 // A turning handle is a curved double arrow with a knob, outside the tips of two of the arrows.
 // While it is dragged it shows as the whole ring.
 const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 5, head: 10, headRadius: 4.5 };
-const KNOB = 8; // a knob on its own: an end of the line to cut along
+const KNOB = 8; // a knob on its own, such as the dome's top
 const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
 const PIVOT = 3; // the ball at the middle of the move arrows
 const RAD = Math.PI / 180;

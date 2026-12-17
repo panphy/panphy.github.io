@@ -260,30 +260,6 @@ function cutAcross(axis) {
   return picture([cuboid(...lo, 'g'), cuboid(...hi, 'a', { cls: 'm-split', style: offset('s', off.map((v) => -v)) })],
     axis === 'z' ? { over: square(plane) } : { under: square(plane) });
 }
-function cutAlong() {
-  const W = 2.2, D = 1.6, H = 0.7, a = (68 * Math.PI) / 180, cx = W / 2, cy = D / 2, dx = Math.cos(a), dy = Math.sin(a);
-  const rect = [[0, 0], [W, 0], [W, D], [0, D]];
-  const side = (p) => (p[0] - cx) * dy - (p[1] - cy) * dx;
-  const clip = (keep) => {
-    const out = [];
-    rect.forEach((p, i) => {
-      const q = rect[(i + 1) % 4], sp = side(p), sq = side(q);
-      if (keep(sp)) out.push(p);
-      if ((sp > 0) !== (sq > 0)) {
-        const t = sp / (sp - sq);
-        out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-      }
-    });
-    return out;
-  };
-  const g = 0.34, n = [dy * g, -dx * g];
-  const moved = clip((s) => s > 0).map(([x, y]) => [x + n[0], y + n[1]]);
-  const l = 1.05;
-  return picture([prism(clip((s) => s <= 0), 'z', 0, H, 'g'), prism(moved, 'z', 0, H, 'a', { cls: 'm-split', style: offset('s', [-n[0], -n[1], 0]) })], {
-    over: ({ line }) => line([[cx - dx * l, cy - dy * l, H], [cx + dx * l, cy + dy * l, H]].map(([x, y, z]) => [x + n[0] / 2, y + n[1] / 2, z]), 'a3-cutline')
-  });
-}
-
 // Loft: a circle and a square drawn flat (before) become the solid between them (after), the
 // square lifted to its top. As the kernel makes it, each side of the square runs down to a
 // quarter of the circle in straight lines, point for point, so the sides are smooth; only a faint
@@ -463,8 +439,7 @@ const PIC_ART = {
   chamfer: () => edged(true),
   cutX: () => cutAcross('x'),
   cutY: () => cutAcross('y'),
-  cutZ: () => cutAcross('z'),
-  cutLine: cutAlong
+  cutZ: () => cutAcross('z')
 };
 const picCache = {};
 export function picArt(name) {

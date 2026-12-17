@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261217e';
-import { AXIS_COLORS } from './handles.js?v=20261217e';
-import * as G from './geom.js?v=20261217e';
-import * as U from './units.js?v=20261217e';
+import './app-document.js?v=20261217f';
+import { AXIS_COLORS } from './handles.js?v=20261217f';
+import * as G from './geom.js?v=20261217f';
+import * as U from './units.js?v=20261217f';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261217e';
-import { refresh, shownSketches } from './app-document.js?v=20261217e';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261217e';
-import { cornerKnobs } from './app-sizes.js?v=20261217e';
-import { planeRaw } from './app-draw.js?v=20261217e';
-import { cursor, idleGesture } from './app-gestures.js?v=20261217e';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261217e';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261217e';
-import { movedCorners, movedPlane } from './app-live.js?v=20261217e';
+} from './app-state.js?v=20261217f';
+import { refresh, shownSketches } from './app-document.js?v=20261217f';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261217f';
+import { cornerKnobs } from './app-sizes.js?v=20261217f';
+import { planeRaw } from './app-draw.js?v=20261217f';
+import { cursor, idleGesture } from './app-gestures.js?v=20261217f';
+import { cutCorners, guideColor } from './app-panels.js?v=20261217f';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261217f';
+import { movedCorners, movedPlane } from './app-live.js?v=20261217f';
 
 // ---------- Handles ----------
 
@@ -36,11 +36,15 @@ export function updateHandles() {
   const s = state.sel;
   const list = [];
   if (state.ready && state.cut) {
-    // While a cut is set up only its line has handles: a knob at each end.
-    if (state.cut.line) cutEnds(state.cut.line).forEach((p, i) => list.push({ id: `cut-${'ab'[i]}`, kind: 'knob', origin: V(p), color: HANDLE_COLOR }));
-    // A cut across an axis has a grip on the corner of its outline nearest the viewer, to drag
-    // it along the axis.
-    if (state.cut.axis !== 'line' && cutCorners.length) list.push({ id: 'cut-plane', kind: 'slide', origins: cutCorners.map(V), dir: [AXES.x, AXES.y, AXES.z][state.cut.axis], color: guideColor() });
+    // While a cut is set up only its plane has handles: a grip on the corner of its outline
+    // nearest the viewer, to slide it along its normal, and the arcs an object turns by, to turn
+    // it about its middle (cutTurnGesture).
+    const plane = state.cut.plane;
+    if (cutCorners.length) {
+      const center = V(plane.o);
+      list.push({ id: 'cut-plane', kind: 'slide', origins: cutCorners.map(V), dir: V(plane.n), color: guideColor() });
+      for (const [axis, u, v] of TURNS) list.push({ id: `cut-r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
+    }
   } else if (state.ready && state.tool === 'select') {
     if (s.type === 'bodies') {
       const center = centerOf(s.ids);
