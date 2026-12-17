@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217b';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217b';
-import { readThreeMf } from './files.js?v=20261217b';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217b';
+import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217c';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217c';
+import { readThreeMf } from './files.js?v=20261217c';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217c';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -20,6 +20,7 @@ const EXPORT = [
   { tolerance: 0.05, angularTolerance: 0.2 }
 ];
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
+const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 const TIGHT = 1e-6;
 const TAU = 2 * Math.PI;
 const MIN_WALL = 1; // mm, round a threaded hole
@@ -108,13 +109,17 @@ export function meshShares(counts) {
   return counts.map((count) => Math.min(count, each));
 }
 
+// Whether a file of length bytes holds a binary STL of count triangles: some programs add a few
+// bytes after the last one.
+export const binarySize = (length, count) => count > 0 && length >= 84 + count * 50 && length <= 84 + count * 50 + 512;
+
 // How many triangles an STL file holds: a binary one says, and a text one has a line for each.
 // 0 for a file that is neither.
 export function stlTriangles(data) {
   const bytes = new Uint8Array(data);
   if (bytes.length >= 84) {
     const count = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true);
-    if (count > 0 && bytes.length === 84 + count * 50) return count;
+    if (binarySize(bytes.length, count)) return count;
   }
   const text = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 256)));
   if (!/^\s*solid\b/.test(text)) return 0;
@@ -3333,8 +3338,10 @@ export function createKernel(r, { font } = {}) {
     }
     const raw = oc.ReplicadMeshExtractor.extract(all, DISPLAY.tolerance, DISPLAY.angularTolerance, false);
     try {
+      // Copied out: the engine's memory can grow while the faces are read (r.cast below), which
+      // would leave views on the old buffer empty, as edgesOf says.
       const buffer = oc.wasmMemory.buffer;
-      const read = (Kind, pointer, size) => new Kind(buffer, pointer >>> 0, size);
+      const read = (Kind, pointer, size) => new Kind(buffer, pointer >>> 0, size).slice();
       const vertices = read(Float32Array, raw.getVerticesPtr(), raw.getVerticesSize());
       const normals = read(Float32Array, raw.getNormalsPtr(), raw.getNormalsSize());
       const triangles = read(Uint32Array, raw.getTrianglesPtr(), raw.getTrianglesSize());
@@ -3603,11 +3610,15 @@ export function createKernel(r, { font } = {}) {
       // the surface turns no more than the angle from one row to the next, and sags no more than
       // the tolerance between them.
       const fine = (count) => Math.max(240, Math.min(4000, 24 * count));
-      const [mu, mv] = kind === 'BSPLINE_SURFACE' ? [fine(surface.NbUKnots()), fine(surface.NbVKnots())] : [fine(basisKnots(surface)), fine(1)];
+      // An extrusion surface runs straight along v, and every line along u is the same curve moved:
+      // one line along u is enough, and two rows along v. Gears' teeth are such faces, a hundred
+      // of them to a gear, and sampling them as any surface tripled the time to merge 100 gears.
+      const extruded = kind === 'EXTRUSION_SURFACE';
+      const [mu, mv] = !extruded ? [fine(surface.NbUKnots()), fine(surface.NbVKnots())] : [fine(basisKnots(surface)), 1];
       const mids = (n) => Array.from({ length: n }, (_, k) => (k + 0.5) / n);
       const lined = (m, point, across) => across.map((g) => Array.from({ length: m + 1 }, (_, i) => { const q = point(i / m, g); return { p: q.p, n: unit(q.n) }; }));
-      const uLines = lined(mu, (f, g) => at(u0 + (u1 - u0) * f, v0 + (v1 - v0) * g), mids(5));
-      const vLines = lined(mv, (f, g) => at(u0 + (u1 - u0) * g, v0 + (v1 - v0) * f), mids(9));
+      const uLines = lined(mu, (f, g) => at(u0 + (u1 - u0) * f, v0 + (v1 - v0) * g), extruded ? [0.5] : mids(5));
+      const vLines = extruded ? [] : lined(mv, (f, g) => at(u0 + (u1 - u0) * g, v0 + (v1 - v0) * f), mids(9));
       const turn = Math.cos(DISPLAY.angularTolerance / 2);
       const rows = (m, set) => {
         const kept = [0];
@@ -3629,7 +3640,7 @@ export function createKernel(r, { font } = {}) {
         return kept;
       };
       let us = rows(mu, uLines).map((i) => u0 + ((u1 - u0) * i) / mu);
-      let vs = rows(mv, vLines).map((i) => v0 + ((v1 - v0) * i) / mv);
+      let vs = extruded ? [v0, v1] : rows(mv, vLines).map((i) => v0 + ((v1 - v0) * i) / mv);
       // A cell of a twisted surface is no flat quad: where its two diagonals pass each other by
       // more than the tolerance, the rows through it are halved.
       for (let pass = 0; pass < 5; pass++) {
@@ -4566,7 +4577,9 @@ export function createKernel(r, { font } = {}) {
     // most: round as many of the edges as can be, leaving out those that cannot take the size;
     // the result then says how many were rounded (rounded). The edges are tried all together, and
     // a group that fails is split in two and each half tried again, so a few edges that cannot be
-    // rounded cost a few tries each rather than one try for every edge.
+    // rounded cost a few tries each rather than one try for every edge. Past ROUND_SEARCH_MS of
+    // trying, the edges not tried yet are left as they are too: on two threaded rods merged, each
+    // try took seconds, and the search ran for many minutes.
     fillet({ key, edges, radius, chamfer, most = false }) {
       const base = get(key);
       const all = base.edges;
@@ -4582,7 +4595,12 @@ export function createKernel(r, { font } = {}) {
       if (!most) return emit(made(picked));
       const kept = [];
       let shape = null;
+      const until = performance.now() + ROUND_SEARCH_MS;
+      let tries = 0;
+      let unfinished = false;
       const grow = (list) => {
+        // The first try, of them all, is always made.
+        if (tries++ && performance.now() > until) return void (unfinished = true);
         let next = null;
         try {
           next = made([...kept, ...list]);
@@ -4601,6 +4619,7 @@ export function createKernel(r, { font } = {}) {
       if (!shape) throw new Error('NO_ROUND');
       const out = emit(shape);
       out.result.rounded = kept.length;
+      if (unfinished) out.result.unfinished = true; // some edges were never tried
       return out;
     },
 
@@ -4942,7 +4961,9 @@ export function createKernel(r, { font } = {}) {
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     try {
-      const lettered = args && ((op === 'prim' && args.kind === 'text') || [args.profile, ...drawnIn(args.p)].some(hasText));
+      // Text may come as a sweep's or a loft's section too: a new engine (after Stop) has no font yet.
+      const drawings = args ? [args.profile, args.b?.profile, args.section?.profile, args.p?.section?.profile, ...drawnIn(args.p)] : [];
+      const lettered = args && ((op === 'prim' && args.kind === 'text') || drawings.some(hasText));
       if (lettered) await loadFont();
       return await ops[op](args || {});
     } catch (error) {

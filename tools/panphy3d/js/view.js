@@ -2,11 +2,12 @@
    navigation and picking. Z is up, as on a printer, and one unit is one millimeter. The scene is
    drawn on demand: call invalidate() after any change. */
 import * as THREE from 'three';
+import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217b';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217b';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217c';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217c';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -141,18 +142,8 @@ export function createView(canvas) {
     sheetMajor: new THREE.LineBasicMaterial()
   };
   // A corner's dot: a disc a fixed size on the screen, ringed in white so it shows on any color.
-  const disc = (() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const pen = canvas.getContext('2d');
-    pen.fillStyle = '#fff';
-    pen.beginPath();
-    pen.arc(32, 32, 30, 0, 2 * Math.PI);
-    pen.fill();
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  })();
+  // Made pixel by pixel, not on a 2D canvas, which Safari can speckle (see /assets/three-textures.js).
+  const disc = rgbaTexture(THREE, 64, 64, (x, y) => [255, 255, 255, Math.round(255 * Math.min(1, Math.max(0, 30.5 - Math.hypot(x - 32, y - 32))))]);
   const DOT = { ring: 15, fill: 10, hint: 8 }; // CSS pixels across
   const dotMaterial = (opacity = 1, depthTest = false) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest, depthWrite: false });
   // The corners of the selected object that can move are marked faintly, where in sight, so a finger
@@ -615,6 +606,10 @@ export function createView(canvas) {
     for (const [id, body] of bodies) {
       if (seen.has(id)) continue;
       bodyRoot.remove(body.group);
+      if (cornerPreview?.body === body) {
+        cornerPreview.geometry.dispose();
+        cornerPreview = null;
+      }
       body.mesh.geometry.dispose();
       for (const material of body.mesh.material) material.dispose();
       body.lines.geometry.dispose();
@@ -819,7 +814,7 @@ export function createView(canvas) {
         body.mesh.geometry.dispose();
         body.mesh.geometry = geometry;
         setLines(body.lines, lines);
-      }
+      } else geometry.dispose(); // a new mesh came meanwhile
       invalidate();
       return;
     }

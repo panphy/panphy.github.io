@@ -134,6 +134,10 @@ test('an STL file is read, binary or text, with shared corners made one', () => 
   assert.equal(back.indices.length / 3, 12);
   assert.equal(back.positions.length / 3, 8);
   close(volumeOf(back), 1000, 1e-9);
+  // A binary file with a few bytes after its last triangle, as some programs write, is still read.
+  const padded = new Uint8Array(stlBytes(box).byteLength + 2);
+  padded.set(new Uint8Array(stlBytes(box)));
+  assert.equal(readStl(padded.buffer).indices.length / 3, 12);
   const lines = ['solid box'];
   for (let i = 0; i < box.indices.length; i += 3) {
     lines.push('facet normal 0 0 0', 'outer loop', ...[0, 1, 2].map((k) => `vertex ${box.positions.slice(box.indices[i + k] * 3, box.indices[i + k] * 3 + 3).join(' ')}`), 'endloop', 'endfacet');

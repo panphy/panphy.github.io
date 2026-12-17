@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261217b';
-import * as G from './geom.js?v=20261217b';
-import * as U from './units.js?v=20261217b';
+import './app-tools.js?v=20261217c';
+import * as G from './geom.js?v=20261217c';
+import * as U from './units.js?v=20261217c';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261217b';
-import { setLabel } from './app-knobs.js?v=20261217b';
-import { addSketch, sweepLine } from './app-commands.js?v=20261217b';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261217b';
-import { orbitGesture } from './app-gestures.js?v=20261217b';
-import { updateChrome } from './app-chrome.js?v=20261217b';
+} from './app-state.js?v=20261217c';
+import { setLabel } from './app-knobs.js?v=20261217c';
+import { addSketch, sweepLine } from './app-commands.js?v=20261217c';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261217c';
+import { orbitGesture } from './app-gestures.js?v=20261217c';
+import { updateChrome } from './app-chrome.js?v=20261217c';
 
 // ---------- Drawing flat shapes ----------
 
@@ -79,6 +79,7 @@ export function setDrawOn(where) {
   const back = had ? had.back : view.pose();
   state.drawOn = state.drawOn === where ? null : where;
   state.poly = null;
+  dropStrokes();
   view.setDraft(null);
   showUpright(back);
   if (had && !state.upright) view.look(back);
@@ -485,7 +486,11 @@ export function strokeGesture(start, touch) {
       const spun = revolve && !section.closes && pts[0][0] === 0 && pts[pts.length - 1][0] === 0 && (pts.length > 2 || outline.bulges.some(Boolean));
       if (section.closes || spun) {
         // A section that cannot close the outline is taken back.
-        if (!polyClose(section.closes)) polyBack();
+        if (!polyClose(section.closes)) {
+          polyBack();
+          forgetRedo(); // a section refused is not one to put back
+          updateChrome();
+        }
         return undefined;
       }
       polyDraft(null);
@@ -657,6 +662,8 @@ let redo = null; // { poly, kept: copies of the outline before each section went
 const polyCopy = (poly) => ({ pts: poly.pts.map((p) => p.slice()), runs: poly.runs.map((run) => run.slice()), bulges: poly.bulges.slice(), marks: poly.marks.slice() });
 const strokeMode = (poly) => Boolean(poly && (poly.line || poly.revolve));
 const forgetRedo = () => void (redo = null);
+// An outline put away (another shape tile, another plane, a shape finished) cannot come back.
+export const dropStrokes = forgetRedo;
 // With the first section taken back the outline is gone, but can still come back until anything else is done.
 const redoable = () => Boolean(redo && redo.kept.length && strokeMode(redo.poly)
   && (state.poly ? state.poly === redo.poly : state.tool === redo.tool && state.doc === redo.doc));
@@ -730,6 +737,7 @@ export function bendGesture(i) {
     },
     end() {
       setLabel(null);
+      updateChrome(); // a bend ends what Redo could put back
     },
     cancel() {
       setLabel(null);

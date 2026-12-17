@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217b';
+import * as U from './units.js?v=20261217c';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1678,6 +1678,22 @@ export function straightEdges(mesh) {
   return out;
 }
 
+// The ways the flat faces of a display mesh face, one for each line of them (a face and the one
+// opposite it count once), kept with the mesh: what the plane of moved corners can be turned to
+// lie along.
+const flatCache = new WeakMap();
+export function flatNormals(mesh) {
+  if (flatCache.has(mesh)) return flatCache.get(mesh);
+  const out = [];
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    if (!mesh.facePlanar[f]) continue;
+    const n = unit(at(mesh.normals, mesh.indices[mesh.faceGroups[f * 2]]));
+    if (!out.some((m) => Math.abs(dot(m, n)) > 1 - 1e-6)) out.push(n);
+  }
+  flatCache.set(mesh, out);
+  return out;
+}
+
 // The turns, in degrees counterclockwise about a unit axis (right-handed), that set a straight
 // edge of what turns (mine, [[a, b], ...]) to run the same way as one of the others (theirs):
 // [{ turn, i, j }], turn over -180° up to 180°, for mine[i] and theirs[j]. An edge along the axis
@@ -2671,17 +2687,16 @@ export function planeAxes(o, n) {
 
 // The plane corners selected together slide across, after q is added to those selected (pts),
 // whose plane is plane ({ o, n, u, v, locked }, or null for none yet); or null where q may not be
-// added. face: the plane of the flat face q was tapped on, if it lies on one. The first corner
-// takes that face's plane, or else the level one, and a second keeps it, however it was turned
+// added. The first corner takes the level one, and a second keeps it, however it was turned
 // (turnedPlane), wherever the two lie. A third or later keeps the plane where they all lie on it,
 // and else the plane through them all is taken, where they lie in one; from the third on the plane
 // is fixed (locked), so a corner off it is not added. o is their middle.
-export function planeWith(plane, pts, q, face = null, near = 1e-4) {
+export function planeWith(plane, pts, q, near = 1e-4) {
   const all = [...pts, q];
   const middle = mul(all.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / all.length);
   const fixed = all.length >= 3;
   const kept = (from) => ({ ...planeAxes(middle, from.n), locked: fixed });
-  if (!pts.length || !plane) return face ? kept(face) : { ...cornerPlane([q]), locked: false };
+  if (!pts.length || !plane) return { ...cornerPlane([q]), locked: false };
   if (!fixed || all.every((p) => Math.abs(dot(sub(p, q), plane.n)) <= near)) return kept(plane);
   if (plane.locked) return null;
   const through = cornerPlane(all, near);

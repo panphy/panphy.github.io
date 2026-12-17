@@ -691,13 +691,13 @@ test('corners moved together lie in one plane, through them, or nearest level th
   assert.equal(cornerPlane([[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 0]]), null);
 });
 
-test("corners take a face's plane or the level one, and the plane is fixed from the third on", async () => {
+test("corners start on the level plane, keep a turned one, and the plane is fixed from the third on", async () => {
   const { planeWith, planeAxes, planeLeft } = await import('../js/geom.js');
   const near = (a, b, why) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${why}: ${a} is not ${b}`));
-  // A box from (-10, -10, 0) to (10, 10, 20). Its top right front corner, tapped on its right side.
-  const side = planeAxes([10, 10, 20], [1, 0, 0]);
-  let plane = planeWith(null, [], [10, -10, 20], side);
-  near(plane.n, [1, 0, 0], 'the face tapped');
+  // A box from (-10, -10, 0) to (10, 10, 20). Its top right front corner, with its plane turned to
+  // lie along the box's right side.
+  let plane = { ...planeAxes([10, -10, 20], [1, 0, 0]), locked: false };
+  near(plane.n, [1, 0, 0], 'turned to the side');
   near(plane.u, [0, 1, 0], 'u toward +y');
   assert.equal(plane.locked, false);
   // Two more on that side keep it, and the third fixes it.

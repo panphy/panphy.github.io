@@ -1,39 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261217b';
-import { AXIS_COLORS } from './handles.js?v=20261217b';
-import * as G from './geom.js?v=20261217b';
-import { fontStore } from './files.js?v=20261217b';
-import * as U from './units.js?v=20261217b';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261217b';
-import { icon, alignArt, picArt } from './icons.js?v=20261217b';
+import './app-ruler.js?v=20261217c';
+import { AXIS_COLORS } from './handles.js?v=20261217c';
+import * as G from './geom.js?v=20261217c';
+import { fontStore } from './files.js?v=20261217c';
+import * as U from './units.js?v=20261217c';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261217c';
+import { icon, alignArt, picArt } from './icons.js?v=20261217c';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261217b';
-import { op, run, slowNotice } from './app-kernel.js?v=20261217b';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217b';
-import { setLabel, updateHandles } from './app-knobs.js?v=20261217b';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217b';
-import { endLive } from './app-live.js?v=20261217b';
+} from './app-state.js?v=20261217c';
+import { op, run, slowNotice } from './app-kernel.js?v=20261217c';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217c';
+import { setLabel, updateHandles } from './app-knobs.js?v=20261217c';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217c';
+import { endLive } from './app-live.js?v=20261217c';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261217b';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217b';
+} from './app-commands.js?v=20261217c';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217c';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261217b';
-import { setTool } from './app-tools.js?v=20261217b';
-import { planeRaw, planeUV } from './app-draw.js?v=20261217b';
-import { cursor } from './app-gestures.js?v=20261217b';
+} from './app-import.js?v=20261217c';
+import { setTool } from './app-tools.js?v=20261217c';
+import { planeRaw, planeUV } from './app-draw.js?v=20261217c';
+import { cursor } from './app-gestures.js?v=20261217c';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261217b';
-import { updateChrome } from './app-chrome.js?v=20261217b';
-import { scheduleSave } from './app-files.js?v=20261217b';
-import { closeMenus } from './app-wiring.js?v=20261217b';
+} from './app-inspector.js?v=20261217c';
+import { updateChrome } from './app-chrome.js?v=20261217c';
+import { scheduleSave } from './app-files.js?v=20261217c';
+import { closeMenus } from './app-wiring.js?v=20261217c';
 
 // ---------- Inspector ----------
 
@@ -837,6 +837,7 @@ function roundAll(ids) {
     let doc = state.doc;
     const done = edgeAll.chamfer ? 'chamfered' : 'rounded';
     const left = [];
+    let unfinished = false;
     for (const id of ids) {
       const b = bodyIn(doc, id);
       if (!b || b.mesh) continue;
@@ -850,11 +851,13 @@ function roundAll(ids) {
         continue;
       }
       if (mesh.rounded < edges.length) left.push(`${mesh.rounded} of ${edges.length} edges of ${b.name}`);
+      if (mesh.unfinished) unfinished = true;
       doc = withBody(doc, id, { key: mesh.key, prim: null });
     }
     if (doc !== state.doc) setDoc(doc);
     // Edges that could not take the size are left as they were.
-    if (left.length) toast(`${left.join('; ')} were ${done}: the others are too short or tight for that size.`);
+    // On a shape with very many edges the search for them stops after a while (fillet in kernel-core.js).
+    if (left.length) toast(`${left.join('; ')} were ${done}: the others are too short or tight for that size${unfinished ? ', or too many to try them all' : ''}.`);
   });
 }
 
