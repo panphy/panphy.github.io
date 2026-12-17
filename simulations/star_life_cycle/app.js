@@ -1700,3 +1700,15 @@ view.cloud = 1;
 showBigPlay();
 $('load-status').hidden = true;
 requestAnimationFrame(frame);
+
+// The notes on the model close when you click elsewhere or press Escape.
+const modelNote = $('model-note');
+document.addEventListener('pointerdown', event => {
+  if (modelNote.open && !modelNote.contains(event.target)) modelNote.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && modelNote.open) {
+    modelNote.open = false;
+    modelNote.querySelector('summary').focus();
+  }
+});
