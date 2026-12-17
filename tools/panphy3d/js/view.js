@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217i';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217i';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217j';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217j';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -114,7 +114,7 @@ export function createView(canvas) {
     pickEdge: lineMaterial({ linewidth: 5.5, depthTest: false }),
     hoverEdge: lineMaterial({ linewidth: 4, depthTest: false, transparent: true, opacity: 0.6 }),
     pullOutline: lineMaterial({ linewidth: 2, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }),
-    badOutline: lineMaterial({ linewidth: 2, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 }),
+    badOutline: lineMaterial({ linewidth: 3.5, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, dashed: true }),
     bedAxisCorner: lineMaterial({ color: 0x8B93A7, linewidth: 1.2, transparent: true, opacity: 0.8, depthWrite: false }),
     bedAxisHead: Object.fromEntries([['x', 0xE5484D], ['y', 0x2FA36B], ['z', 0x3B82F6]].map(([name, color]) =>
       [name, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })])),
@@ -168,7 +168,7 @@ export function createView(canvas) {
     mat.ghostEdge.color.set(colors.ghost);
     mat.flashEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
-    mat.badOutline.color.set(css.getPropertyValue('--danger').trim() || '#d93025');
+    mat.badOutline.color.set(css.getPropertyValue('--p3-refused').trim());
     if (section) placeFrame(); // the grip takes the new color
     for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
     // The corners' plane (setCornerPlane), made before the first call at the end.
@@ -849,7 +849,8 @@ export function createView(canvas) {
   // A rounding's outline, drawn over the body while the kernel is too slow to show each size:
   // positions are line segments in the body's frame (null ends the preview).
   let roundPreview = null;
-  // bad: the kernel refused it, and it is drawn in the danger color.
+  // bad: the kernel refused it. It is drawn thicker, dashed and in red, since red alone is hard to
+  // tell from the orange of one that can be made.
   function previewRound(id, positions, bad = false) {
     if (roundPreview) {
       roundPreview.removeFromParent();
@@ -861,6 +862,11 @@ export function createView(canvas) {
       roundPreview = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), bad ? mat.badOutline : mat.pullOutline);
       roundPreview.renderOrder = 3;
       body.group.add(roundPreview);
+      if (bad) {
+        roundPreview.computeLineDistances();
+        const pixel = wpp(body.group.localToWorld(new THREE.Vector3(positions[0], positions[1], positions[2])));
+        Object.assign(mat.badOutline, { dashSize: 9 * pixel, gapSize: 5 * pixel });
+      }
     }
     invalidate();
   }

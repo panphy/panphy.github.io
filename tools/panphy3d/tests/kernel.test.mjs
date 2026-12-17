@@ -665,7 +665,7 @@ async function work(command) {
   const before = await run('stats');
   const mesh = await command();
   const after = await run('stats');
-  return { mesh, drawn: after.drawn - before.drawn, meshed: after.meshed - before.meshed, faces: after.faces - before.faces };
+  return { mesh, drawn: after.drawn - before.drawn, meshed: after.meshed - before.meshed, evened: after.evened - before.evened, faces: after.faces - before.faces };
 }
 
 kernelTest('the sides of coils, threaded rods and revolved outlines are drawn without the kernel', async () => {
@@ -850,6 +850,39 @@ kernelTest('a drawing tapped a hair inside a face cuts through it without leavin
   close(cut.volume, 8000 - 14 * 14 * 5);
   const hole = await run('hole', { key: box.key, plane, at: [0, 0], dia: 4, head: 0, depth: 30 });
   assert.equal(hole.facePlanar.length, 7);
+});
+
+kernelTest('a round that its neighbors cut to shape shades smoothly, and still meets them', async () => {
+  // A doorway with one corner moved, so two of its faces are twisted, then one edge of a twisted
+  // face rounded. The round is no whole patch of its surface, and the kernel's triangles for it
+  // were fans whose corners' normals lay 30 to 50 degrees apart, which showed as kinks.
+  const door = await run('extrude', { profile: combo('subtract', rect(0, 0, 40, 30), rect(0, -5, 18, 20)), plane: { o: [0, 0, 0], x: [1, 0, 0], n: [0, -1, 0] }, dist: 14 });
+  for (const [corner, by, ends, radius] of [
+    [[-20, 0, -15], [-3, -2, 3], [[20, 0, 15], [-20, 0, 15]], 4],
+    [[-20, -14, 15], [2, 3, 4], [[-18, -11, 19], [-9, -14, -15]], 2],
+    [[-20, -14, -15], [4, 4, -3], [[-20, -14, 15], [-9, -14, -15]], 4]
+  ]) {
+    const bent = await run('moveCorners', { key: door.key, corners: [corner], by, list: false });
+    const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-3;
+    let edge = edgeEnds(bent).findIndex(([a, b]) => (same(a, ends[0]) && same(b, ends[1])) || (same(a, ends[1]) && same(b, ends[0])));
+    if (edge < 0) edge = edgeEnds(bent).findIndex(([a]) => same(a, ends[0]));
+    const made = await work(() => run('fillet', { key: bent.key, edges: [edge], radius }));
+    const { positions, normals, indices, faceGroups, volume } = made.mesh;
+    assert.ok(made.evened > 0, `${corner}: ${made.evened} evened`);
+    const n = (i) => [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]];
+    let worst = 1;
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [n(indices[t]), n(indices[t + 1]), n(indices[t + 2])];
+      worst = Math.min(worst, G.dot(a, b), G.dot(b, c), G.dot(a, c));
+    }
+    assert.ok(worst > Math.cos(0.3), `${corner}: normals ${Math.acos(worst)} rad apart in one triangle`);
+    // Closed as far as the eye can tell: the triangles hold the solid's volume, facing out.
+    const p = (i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+    let held = 0;
+    for (let t = 0; t < indices.length; t += 3) held += G.dot(p(indices[t]), G.cross(p(indices[t + 1]), p(indices[t + 2]))) / 6;
+    close(held, volume, 3e-3);
+    assert.ok(faceGroups.length / 2 >= 10);
+  }
 });
 
 kernelTest('rounding every edge it can leaves out those too short or tight for the size', async () => {

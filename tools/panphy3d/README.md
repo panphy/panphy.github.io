@@ -162,6 +162,11 @@ tools and fields, so update it when they change.
   showed as blotches; one that closes to a point takes its normals there from a hair inside.
   Extrusion surfaces (a gear's teeth, letters' sides) are sampled along one line only: they run
   straight the other way, and sampling them as any surface tripled the time to merge 100 gears.
+  Freeform faces their neighbors trim (a round that runs into another) keep the kernel's points
+  round the border, so they meet the faces beside them, and are filled again inside from the same
+  kind of grid (`evened`, with `fillRegion` in `js/geom.js`): the kernel's fans of triangles showed
+  as kinks. Where the outline crosses itself or the surface folds, the kernel's triangles are parted
+  where the normal strays (`parted`); a patch the kernel itself made folded still looks it.
   Exports still use the kernel's triangles, meshed again from the shape read back where they enclose
   a volume far from the one shown (`fineMesh`). The kernel's `stats` counts both.
 - **Exact directions, not mesh ones.** The display mesh is single precision, so a face's normal
