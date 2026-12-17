@@ -764,6 +764,11 @@ footer.panphy-footer kbd {
 }
 .model-note-body p { margin: 0; }
 .model-note-body p + p { margin-top: 8px; }
+.model-note summary { list-style: none; }
+.model-note summary::-webkit-details-marker { display: none; }
+.model-note summary::after { content: ''; flex: none; width: 6px; height: 6px; margin: 3px 0 0 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-135deg); transition: transform .15s, margin .15s; }
+.model-note[open] summary::after { margin-top: -3px; transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .model-note summary::after { transition: none; } }
 @media (pointer: coarse) { .model-note summary { min-height: 44px; } }
 @media (max-width: 640px) {
   .model-note { margin-left: 0; }

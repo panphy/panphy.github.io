@@ -124,6 +124,9 @@ aside p { margin: 0 0 14px; font-size: .92rem; color: var(--text-secondary); }
 .about-model { margin-top: 18px; border-top: 1px solid var(--card-border); }
 .about-model summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; list-style: none; font-weight: 700; color: var(--brand-primary); }
 .about-model summary::-webkit-details-marker { display: none; }
+.about-model summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s, margin .15s; }
+.about-model[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+@media (prefers-reduced-motion: reduce) { .about-model summary::after { transition: none; } }
 .about-model p { margin: 0 0 10px; font-size: .88rem; color: var(--text-secondary); }
 
 /* Controls */

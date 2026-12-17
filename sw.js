@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-17T13:27:57Z';
+const BUILD_ID = '2026-12-17T13:37:10Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -79,7 +79,7 @@ const ASSETS_TO_CACHE = [
   '/assets/math.js',
   '/assets/graph-range.js',
   '/assets/standalone-top.css',
-  '/assets/sim-shell.css?v=20261217b',
+  '/assets/sim-shell.css?v=20261217c',
   '/assets/sim-shell.js?v=20261217a',
   '/assets/design.css',
   '/assets/footer.css',
@@ -436,7 +436,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/charges_in_fields/app.js?v=20261209a',
   '/simulations/charges_in_fields/content.js',
   '/simulations/star_life_cycle.html',
-  '/simulations/star_life_cycle/style.css?v=20261217a',
+  '/simulations/star_life_cycle/style.css?v=20261217b',
   '/simulations/star_life_cycle/app.js?v=20261217a',
   '/simulations/star_life_cycle/content.js',
   '/simulations/star_life_cycle/physics.js',
@@ -454,7 +454,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/superposition/physics.js',
   '/simulations/standing_wave.html',
   '/simulations/states.html',
-  '/simulations/states/style.css?v=20261215a',
+  '/simulations/states/style.css?v=20261217a',
   '/simulations/states/app.js?v=20261202e',
   '/simulations/states/physics.js?v=20261202b',
   '/simulations/lorentz.html',
