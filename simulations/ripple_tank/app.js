@@ -1092,6 +1092,13 @@ function card(title, colorVar, switchSpec, ...children) {
   return c;
 }
 
+// A wave source's card: its sliders and switch take the color of its waves in the tank.
+function sourceCard(title, colorVar, switchSpec, ...children) {
+  const c = card(title, colorVar, switchSpec, ...children);
+  c.style.setProperty('--control-color', `var(${colorVar})`);
+  return c;
+}
+
 const choiceRow = (text, group, cls = '') => {
   const row = el('div', `choice-row ${cls}`.trim());
   if (text) row.append(el('span', 'field-label', text));
@@ -1112,7 +1119,7 @@ function buildControls() {
     for (const n of [1, 2]) {
       const src = s[`s${n}`];
       const g = `Source ${n}`;
-      controlsEl.append(card(g, `--source${n}-color`,
+      controlsEl.append(sourceCard(g, `--source${n}-color`,
         { title: `Turn source ${n} on or off`, get: () => src.on, set: (v) => { src.on = v; } },
         numberField({ group: g, label: 'Frequency', unit: 'Hz', unitName: 'hertz', min: 0.5, max: 5, step: 0.1, get: () => src.frequency, set: (v) => { src.frequency = v; } }),
         numberField({ group: g, label: 'Amplitude', unit: 'cm', unitName: 'centimeters', min: 0, max: 1, step: 0.05, get: () => src.amplitude, set: (v) => { src.amplitude = v; } }),
@@ -1133,7 +1140,7 @@ function buildControls() {
   }
 
   const r = state.settings.refraction;
-  controlsEl.append(card('Waves', '--region1-color', null,
+  controlsEl.append(sourceCard('Waves', '--region1-color', null,
     numberField({ label: 'Frequency', unit: 'Hz', unitName: 'hertz', min: 0.5, max: 5, step: 0.1, get: () => r.frequency, set: (v) => { r.frequency = v; } }),
     numberField({ label: 'Amplitude', unit: 'cm', unitName: 'centimeters', min: 0, max: 1, step: 0.05, get: () => r.amplitude, set: (v) => { r.amplitude = v; } })
   ));
@@ -1172,7 +1179,7 @@ function buildBarrierControls() {
   const clearBtn = b.waveform === 'pulse'
     ? actionButton('Send a pulse', () => { clearRipples(); state.playing = true; updatePlayButton(); })
     : actionButton('Clear ripples', () => { clearRipples(); });
-  controlsEl.append(card('Waves', '--source1-color', null,
+  controlsEl.append(sourceCard('Waves', '--source1-color', null,
     choiceRow('Source', segmented([{ value: 'straight', label: 'Straight' }, { value: 'point', label: 'Point' }], b.source,
       (v) => { b.source = v; clearRipples(); changed(); }, 'Wave source')),
     choiceRow('Send', segmented([{ value: 'continuous', label: 'Continuous' }, { value: 'pulse', label: 'Single pulse' }], b.waveform,

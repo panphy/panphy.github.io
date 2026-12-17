@@ -128,6 +128,8 @@
       if (guide.index < guide.def.steps.length - 1) goTo(guide.index + 1);
       else endGuide();
     });
+    card.addEventListener('pointerdown', startDrag);
+    eyebrow.title = 'Drag the card to move it';
     document.body.appendChild(card);
     return { card, eyebrow, progress, title, points, tryBox, status, back, next };
   }
@@ -139,6 +141,7 @@
     guide.done = !step.try;
     guide.openedAt = performance.now();
     guide.scrollTarget = null;
+    guide.manual = null;
 
     ui.eyebrow.textContent = `${def.title} · Step ${index + 1} of ${def.steps.length}`;
     ui.progress.replaceChildren(...def.steps.map((s, i) => {
@@ -197,6 +200,52 @@
     });
     updateDone();
     ui.card.focus({ preventScroll: true });
+  }
+
+  // --- Dragging the card ----------------------------------------------------------------
+  // The card can be moved aside to show what it covers; it stays where it is put until the step
+  // changes, and its arrows follow it.
+  function clampManual(left, top) {
+    const { card } = guide.ui;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    return {
+      left: Math.max(EDGE - card.offsetWidth + 80, Math.min(vw - 80, left)),
+      top: Math.max(topEdge(), Math.min(vh - 48, top))
+    };
+  }
+
+  function startDrag(e) {
+    if (!guide || e.button !== 0 || e.target.closest('button, a, input, select, textarea')) return;
+    const { card } = guide.ui;
+    const start = { x: e.clientX, y: e.clientY };
+    let origin = null;
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId || !guide) return;
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      if (!origin) {
+        if (Math.hypot(dx, dy) < 4) return;
+        // Leave the dock (or the computed spot) from where the card is drawn now
+        const r = card.getBoundingClientRect();
+        card.classList.remove('is-docked');
+        origin = { left: r.left, top: r.top };
+        card.classList.add('is-dragging');
+      }
+      ev.preventDefault();
+      guide.manual = clampManual(origin.left + dx, origin.top + dy);
+    };
+    // On the window, so a quick move that leaves the card before the drag begins is not lost
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      card.classList.remove('is-dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   function setFocus(i) {
@@ -279,12 +328,21 @@
 
     const size = floatingSize();
     const u = regions.length ? union(regions) : null;
-    const mode = u ? chooseMode(u, size) : 'center';
+    let mode = u ? chooseMode(u, size) : 'center';
+    if (guide.manual) {
+      // A moved card: arrows leave the side that faces the spotlight
+      guide.manual = clampManual(guide.manual.left, guide.manual.top);
+      const middle = u ? (u.left + u.right) / 2 : vw / 2;
+      mode = guide.manual.left + size.width / 2 < middle ? 'left' : 'right';
+    }
     guide.mode = mode;
     ui.card.classList.toggle('is-docked', mode === 'docked');
     // The numbers sit on the side the arrows leave from, facing what they point at
     ui.card.classList.toggle('numbers-right', mode === 'left');
-    if (mode === 'docked') {
+    if (guide.manual) {
+      ui.card.style.left = `${Math.round(guide.manual.left)}px`;
+      ui.card.style.top = `${Math.round(guide.manual.top)}px`;
+    } else if (mode === 'docked') {
       ui.card.style.left = '';
       ui.card.style.top = '';
     } else {
@@ -293,7 +351,7 @@
       ui.card.style.top = `${Math.round(spot.top)}px`;
     }
     // Keep checking while the page settles (fonts, math, layout) after the step opens
-    if (u && performance.now() - guide.openedAt < 800) scrollIntoView(regions, mode, size);
+    if (u && !guide.manual && performance.now() - guide.openedAt < 800) scrollIntoView(regions, mode, size);
 
     const cardRect = rectOf(ui.card.getBoundingClientRect());
     guide.arrows.forEach((arrow, i) => drawArrow(arrow, i, cardRect, app));

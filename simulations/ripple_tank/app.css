@@ -491,13 +491,13 @@ canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--accent) var(--pct), var(--line-strong) var(--pct));
+  background: linear-gradient(90deg, var(--control-color, var(--accent)) var(--pct), var(--line-strong) var(--pct));
 }
 
 .range::-moz-range-track {
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--accent) var(--pct), var(--line-strong) var(--pct));
+  background: linear-gradient(90deg, var(--control-color, var(--accent)) var(--pct), var(--line-strong) var(--pct));
 }
 
 .range::-webkit-slider-thumb {
@@ -507,7 +507,7 @@ canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   margin-top: -7px;
   border: 3px solid var(--surface);
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--control-color, var(--accent));
   box-shadow: 0 0 0 1px var(--line-strong), 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
@@ -516,7 +516,7 @@ canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   height: 12px;
   border: 3px solid var(--surface);
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--control-color, var(--accent));
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 
@@ -615,6 +615,7 @@ footer.panphy-footer kbd {
 .readout-verdict:empty { visibility: hidden; }
 .readout-verdict:empty::before { content: '\00a0'; }
 
+/* A source's card colors its sliders and switch like its waves (--control-color); others keep the accent. */
 /* A switch in a card title. */
 .card-title .switch { margin-left: auto; }
 
@@ -650,7 +651,7 @@ footer.panphy-footer kbd {
   transition: transform 0.15s ease;
 }
 
-.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span { background: var(--control-color, var(--accent)); }
 .switch input:checked + span::before { transform: translateX(16px); }
 .switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus); }
 
