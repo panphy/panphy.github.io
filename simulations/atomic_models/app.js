@@ -132,20 +132,23 @@ let bohrRings = [];
 let cameraTween = null;
 let beam = null;
 let excite = null;
-// Rutherford view with the beam on: the view zooms in on the nucleus, so the electrons and
-// their orbit guides grow together and pass out of view, since at the nucleus's drawn size
-// they would really be hundreds of meters away. t runs 0 → 1.
+// Rutherford view with the beam on: as the camera pulls back, the electrons and their orbit guides
+// move out of view, since at the nucleus's drawn size they would really be hundreds of meters away.
+// t runs 0 → 1. The camera, the orbits and the fade all follow this one clock and curve, and both
+// distances change geometrically, so on screen the orbits only ever widen and the nucleus only ever
+// shrinks: with separate timings the atom swells, shrinks and swells again.
 const spread = { t: 0, target: 0 };
-const SPREAD_TIME = 2.5;
-const ZOOM_FACTOR = 6; // How much the electron system grows by the end of the zoom.
+const SPREAD_TIME = 2.2;
+const SPREAD_FACTOR = 4.5; // How much wider the orbits are by the end.
 let zoomRings = [];
+// Starts and stops gently without the rush in the middle that ease() has.
+const glide = k => THREE.MathUtils.smoothstep(k, 0, 1);
 function spreadScale() {
-  // Geometric growth reads as a steady zoom rather than a push outward.
-  return reducedMotion ? 1 : ZOOM_FACTOR ** spread.t;
+  return reducedMotion ? 1 : SPREAD_FACTOR ** glide(spread.t);
 }
 function spreadOpacity() {
-  // Stay solid until the electrons near the edge of the view, then fade.
-  return 1 - THREE.MathUtils.smoothstep(spread.t, reducedMotion ? 0 : 0.35, 1);
+  // Gone before the electrons reach the edge of the view.
+  return 1 - THREE.MathUtils.smoothstep(spread.t, 0.1, 0.8);
 }
 
 function readPalette() {
@@ -273,16 +276,13 @@ const FLOOR_Y = -2.9;
 floorShadow.position.y = FLOOR_Y;
 floorShadow.raycast = () => {};
 scene.add(floorShadow);
-function zoomShadow(scale = 1, opacity = 1) {
-  // During the Rutherford zoom the floor drops away and the shadow grows with the electrons.
-  floorShadow.scale.setScalar(scale);
-  floorShadow.position.y = FLOOR_Y * scale;
+function fadeShadow(opacity = 1) {
   floorShadow.material.opacity = (palette.dark ? 0.7 : 0.25) * opacity;
 }
 const halo = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false }));
 halo.raycast = () => {};
 function applyThemeToPersistent() {
-  zoomShadow();
+  fadeShadow();
   halo.material.color.copy(palette.accent);
 }
 applyThemeToPersistent();
@@ -309,7 +309,7 @@ function clearAtom() {
   bohrRings = [];
   spread.t = 0;
   zoomRings = [];
-  zoomShadow();
+  fadeShadow();
   positiveBody = null;
   cloud = null;
   cloudFlash = null;
@@ -364,6 +364,8 @@ function buildRutherford() {
     const radius = 1.5 + (i % 3) * 0.28;
     const tilt = (i % 3 - 1) * 0.9;
     const mesh = makeElectron();
+    // Ready to fade from the start: switching this on later recompiles the shader mid-animation.
+    mesh.material.transparent = true;
     atom.add(mesh);
     // Rutherford gave no direction, so the middle path runs the other way.
     electrons.push({ mesh, radius, angle: i * Math.PI / 3, tilt, speed: i % 3 === 1 ? -0.6 : 0.6 });
@@ -761,7 +763,7 @@ function positionElectrons() {
 }
 
 // ---------- Camera ----------
-function flyTo({ direction, distance }) {
+function flyTo({ direction, distance, duration = 0.9, curve = ease }) {
   const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   const dir = (direction || camera.position.clone().sub(controls.target)).clone().normalize();
   const to = new THREE.Spherical().setFromVector3(dir.multiplyScalar(THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance)));
@@ -769,16 +771,16 @@ function flyTo({ direction, distance }) {
   let turn = to.theta - from.theta;
   turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   to.theta = from.theta + turn;
-  cameraTween = { from, to, t: 0, duration: reducedMotion ? 0 : 0.9 };
+  cameraTween = { from, to, t: 0, duration: reducedMotion ? 0 : duration, curve };
   stepCamera(0);
 }
 function stepCamera(delta) {
   if (!cameraTween) return;
   cameraTween.t += delta;
-  const k = cameraTween.duration ? ease(Math.min(1, cameraTween.t / cameraTween.duration)) : 1;
+  const k = cameraTween.duration ? cameraTween.curve(Math.min(1, cameraTween.t / cameraTween.duration)) : 1;
   const { from, to } = cameraTween;
   const spherical = new THREE.Spherical(
-    THREE.MathUtils.lerp(from.radius, to.radius, k),
+    from.radius * (to.radius / from.radius) ** k, // Geometric, which reads as a steady zoom.
     THREE.MathUtils.lerp(from.phi, to.phi, k),
     THREE.MathUtils.lerp(from.theta, to.theta, k)
   );
@@ -906,7 +908,7 @@ function startBeam() {
   $('alpha-legend').hidden = false;
   $('deflected-legend').hidden = state.model === 'plum';
   if (!state.playing) setPlaying(true);
-  flyTo({ direction: new THREE.Vector3(0, 0.3, 1), distance: THREE.MathUtils.clamp(fitDistance(7), 15, 24) });
+  flyTo({ direction: new THREE.Vector3(0, 0.3, 1), distance: THREE.MathUtils.clamp(fitDistance(7), 15, 24), ...(state.model === 'rutherford' && { duration: SPREAD_TIME, curve: glide }) });
   setMath(readout, state.model === 'plum'
     ? 'ALPHA BEAM · The alpha particles arrive from the left as a wide, parallel beam. Spread-out positive charge only nudges them: they all pass almost straight through.'
     : `${PARTICLES.alpha} They arrive from the left as a wide, parallel beam.`);
@@ -919,28 +921,14 @@ function startBeam() {
 }
 function stepSpread(delta) {
   if (spread.t === spread.target) return;
-  // spread.t is the eased amount itself. It eases out in whichever direction it moves, so the
-  // electrons set off at once, together with the camera's pull-back, and slow as they leave the
-  // view, instead of gathering speed like an explosion once the camera has stopped. Working
-  // back from the current amount keeps the motion smooth if the beam stops part-way.
   const step = delta / SPREAD_TIME;
-  const out = spread.target > spread.t;
-  const remaining = out ? 1 - spread.t : spread.t; // (1 - progress) cubed
-  const progress = Math.min(1, 1 - Math.cbrt(remaining) + step);
-  const left = (1 - progress) ** 3;
-  spread.t = progress >= 1 ? spread.target : out ? 1 - left : left;
+  spread.t = spread.target > spread.t ? Math.min(spread.target, spread.t + step) : Math.max(spread.target, spread.t - step);
   applySpread();
 }
 function applySpread() {
   const scale = spreadScale();
   const opacity = spreadOpacity();
   for (const { mesh } of electrons) {
-    mesh.scale.setScalar(scale);
-    const fading = opacity < 1;
-    if (mesh.material.transparent !== fading) {
-      mesh.material.transparent = fading;
-      mesh.material.needsUpdate = true;
-    }
     mesh.material.opacity = opacity;
     const glowSprite = mesh.children[0];
     glowSprite.userData.base ??= glowSprite.material.opacity;
@@ -948,7 +936,7 @@ function applySpread() {
     mesh.visible = opacity > 0;
   }
   for (const line of zoomRings) line.scale.setScalar(scale);
-  zoomShadow(scale, opacity);
+  fadeShadow(opacity);
   applyOpacity(1);
 }
 function stopBeam() {
