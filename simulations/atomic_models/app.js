@@ -21,17 +21,17 @@ const state = {
 const ELECTRON_RADIUS = 0.09;
 const NUCLEON_RADIUS = 0.17;
 const PLUM_RADIUS = 2;
-const RUTHERFORD_NUCLEUS = 0.32;
+const RUTHERFORD_NUCLEUS = 0.23;
 const BOHR_NUCLEUS = 0.45;
 const CLOUD_NUCLEUS_SCALE = 0.6;
 const BOHR_RADII = [1.0, 1.95, 2.9];
 const ALPHA_SPEED = 4;
 const ALPHA_K = 1.5; // Plum pudding: the positive charge spread through the whole atom.
 // Nucleus: a stronger charge screened by the electrons outside it, so the push is strong
-// close in (a head-on alpha turns back about 0.45 from the center, clear of the enlarged
-// nucleus and the alpha's own size) but weak further out, where most alphas pass almost
-// straight through. Near the atom's edge the push matches the plum pudding's.
-const NUCLEAR_K = 9;
+// close in but weak further out, where most alphas pass almost straight through. About 1 alpha
+// in 450 of the even beam bounces back (the real figure is about 1 in 8000). A head-on alpha
+// turns back about 0.32 from the center, clear of the enlarged nucleus and the alpha's own size.
+const NUCLEAR_K = 5;
 const SCREENING = 0.5;
 // Electron cloud: hydrogen-like orbitals. Each level has its own length scale a0/Z (its own
 // effective nuclear charge), in scene units.
@@ -351,7 +351,7 @@ function buildPlum() {
 function buildRutherford() {
   const nucleus = sphere(RUTHERFORD_NUCLEUS, new THREE.Color(palette.dark ? '#E8A94A' : '#D99A36'), { map: symbolTexture(new THREE.Color(palette.dark ? '#E8A94A' : '#D99A36'), '+'), emissive: 0.1 });
   nucleus.userData.kind = 'nucleus';
-  nucleus.add(glow(new THREE.Color('#F2B04E'), 1.3));
+  nucleus.add(glow(new THREE.Color('#F2B04E'), 1));
   atom.add(nucleus);
   positiveBody = nucleus;
   pickables.push({ object: nucleus, kind: 'nucleus' });
@@ -964,11 +964,11 @@ function randomEntry(radius) {
 // appears on screen to cross the nucleus is faded by how far it really lies in front of or
 // behind it, so only paths that truly pass close are drawn at full strength over it. Paths
 // that visibly pass above or below the nucleus are left alone.
-const DEPTH_CLEAR = 0.3; // Depth offsets up to this stay at full strength.
+const DEPTH_CLEAR = 0.22; // Depth offsets up to this stay at full strength.
 const DEPTH_FADE = 1.2; // Extra depth over which a path fades to its minimum.
 const DEPTH_MIN = 0.15;
-const SCREEN_NEAR = 0.4; // On-screen offsets up to this appear to cross the nucleus.
-const SCREEN_CLEAR = 0.9; // Beyond this on-screen offset a path is never faded.
+const SCREEN_NEAR = 0.3; // On-screen offsets up to this appear to cross the nucleus.
+const SCREEN_CLEAR = 0.68; // Beyond this on-screen offset a path is never faded.
 const viewDirection = new THREE.Vector3();
 function depthFade(offset) {
   if (state.model === 'plum') return 1;
@@ -1295,7 +1295,7 @@ $('nucleus').addEventListener('click', () => {
     flyTo({ distance: 2.1 });
   } else {
     select(positiveBody, describe('nucleus'));
-    flyTo({ distance: 2.2 });
+    flyTo({ distance: 1.65 });
   }
 });
 $('alpha').addEventListener('click', () => (beam ? stopBeam() : startBeam()));
