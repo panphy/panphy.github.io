@@ -11,8 +11,8 @@
   --p3-edge: #232A3A;
   --p3-ghost: #232A3A;
   --p3-select: #F76808;
-  --p3-refused: #C8003C; /* what cannot be made: a crimson, well away from the orange of --p3-select */
-  --p3-refused-fill: #C8003C;
+  --p3-refused: #B8466B; /* what cannot be made: a dusty rose, well away from the orange of --p3-select */
+  --p3-refused-fill: #A93E61;
   --p3-sketch: #6D3BE0;
   --p3-solid: #0B8F7A;
   --p3-make: #B07A00;
@@ -38,8 +38,8 @@
   --p3-edge: #06080D;
   --p3-ghost: #C3CBDD;
   --p3-select: #FF8B3D;
-  --p3-refused: #FF1F5A;
-  --p3-refused-fill: #D1103F;
+  --p3-refused: #E08AA6;
+  --p3-refused-fill: #A93E61;
   --p3-sketch: #A78BFA;
   --p3-solid: #2DD4BF;
   --p3-make: #E9B949;
