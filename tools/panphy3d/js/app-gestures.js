@@ -1,34 +1,34 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261217a';
+import './app-draw.js?v=20261217b';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261217a';
-import * as G from './geom.js?v=20261217a';
-import * as U from './units.js?v=20261217a';
+import { axisParam } from './handles.js?v=20261217b';
+import * as G from './geom.js?v=20261217b';
+import * as U from './units.js?v=20261217b';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261217a';
-import { refresh, shownSketches, syncSection } from './app-document.js?v=20261217a';
+} from './app-state.js?v=20261217b';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261217b';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261217a';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261217a';
-import { cornerGesture } from './app-sizes.js?v=20261217a';
-import { beginLive, cornerOffset, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261217a';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261217a';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261217a';
+} from './app-knobs.js?v=20261217b';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261217b';
+import { cornerGesture } from './app-sizes.js?v=20261217b';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261217b';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261217b';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261217b';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261217a';
+} from './app-draw.js?v=20261217b';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261217a';
+} from './app-ruler.js?v=20261217b';
 import {
   cutEndGesture, cutFace, cutLineGesture, cutSync, cutTarget, showCut
-} from './app-panels.js?v=20261217a';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261217a';
+} from './app-panels.js?v=20261217b';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261217b';
 
 // ---------- Pointer gestures ----------
 
@@ -510,6 +510,7 @@ function pairNear() {
 
 function rotateGesture(handle, start) {
   if (handle.id === 'd-turn') return turnDrawingsGesture(handle, start);
+  if (handle.id.startsWith('cplane-')) return planeTurnGesture(handle, start);
   const ids = selectedIds().slice();
   const matrix = (angle) => turnAbout(handle.origin, handle.dir, angle);
   const mine = ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b)));
@@ -529,6 +530,30 @@ function rotateGesture(handle, start) {
     show: (angle) => showPreview(ids, matrix(angle)),
     done: (angle) => transformBodies(ids, matrix(angle)),
     cancel: endPreview
+  });
+}
+
+// The plane one or two selected corners slide across, turned by an arc about the line through its
+// middle, in the steps an object turns by; the corners stay where they are. A move of them still
+// open is settled first, so the next one is measured across the plane as turned.
+function planeTurnGesture(handle, start) {
+  if (state.live?.finishing) return idleGesture();
+  if (state.live?.kind === 'corners') endLive();
+  const s = state.sel;
+  if (s.type !== 'corners' || !s.plane) return idleGesture();
+  const turned = (angle) => ({ ...s, plane: G.turnedPlane(s.plane, handle.dir.toArray(), angle) });
+  const show = (sel) => {
+    state.sel = sel;
+    showCornerMarks();
+    updateHandles();
+  };
+  return turnGesture(handle, start, {
+    show: (angle) => show(turned(angle)),
+    done(angle) {
+      state.sel = turned(angle);
+      refresh();
+    },
+    cancel: () => show(s)
   });
 }
 

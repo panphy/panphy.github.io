@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217a';
+import * as U from './units.js?v=20261217b';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2669,26 +2669,34 @@ export function planeAxes(o, n) {
   return { o, n, u, v };
 }
 
-// Whether p lies on plane, to within near.
-export const onPlane = (plane, p, near = 1e-4) => Math.abs(dot(sub(p, plane.o), plane.n)) <= near;
-
 // The plane corners selected together slide across, after q is added to those selected (pts),
 // whose plane is plane ({ o, n, u, v, locked }, or null for none yet); or null where q may not be
 // added. face: the plane of the flat face q was tapped on, if it lies on one. The first corner
-// takes that face's plane, or else the level one. A second keeps it where it lies on it, and else
-// the two take the plane nearest level through both. A third or later keeps the plane where it
-// lies on it, and else the plane through them all is taken, where they lie in one; from the
-// third on the plane is fixed (locked), so a corner off it is not added. o is their middle.
+// takes that face's plane, or else the level one, and a second keeps it, however it was turned
+// (turnedPlane), wherever the two lie. A third or later keeps the plane where they all lie on it,
+// and else the plane through them all is taken, where they lie in one; from the third on the plane
+// is fixed (locked), so a corner off it is not added. o is their middle.
 export function planeWith(plane, pts, q, face = null, near = 1e-4) {
   const all = [...pts, q];
   const middle = mul(all.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / all.length);
   const fixed = all.length >= 3;
   const kept = (from) => ({ ...planeAxes(middle, from.n), locked: fixed });
   if (!pts.length || !plane) return face ? kept(face) : { ...cornerPlane([q]), locked: false };
-  if (onPlane(plane, q, near)) return kept(plane);
+  if (!fixed || all.every((p) => Math.abs(dot(sub(p, q), plane.n)) <= near)) return kept(plane);
   if (plane.locked) return null;
   const through = cornerPlane(all, near);
   return through && { ...through, locked: fixed };
+}
+// The plane turned by degrees about the line through its middle along axis, as an arc turns it:
+// its own directions worked out again from its normal (planeAxes), so u stays level where it can.
+export function turnedPlane(plane, axis, degrees) {
+  const a = (degrees * Math.PI) / 180;
+  const k = unit(axis);
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const n = plane.n;
+  // Rodrigues' rotation of the normal about k.
+  const turned = add(add(mul(n, c), mul(cross(k, n), s)), mul(k, dot(k, n) * (1 - c)));
+  return { ...plane, ...planeAxes(plane.o, turned) };
 }
 // How far each way from its middle a plane shown as a square must reach to hold corners pts, with
 // a margin, so none sits on its border.

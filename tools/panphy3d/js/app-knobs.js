@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261217a';
-import { AXIS_COLORS } from './handles.js?v=20261217a';
-import * as G from './geom.js?v=20261217a';
-import * as U from './units.js?v=20261217a';
+import './app-document.js?v=20261217b';
+import { AXIS_COLORS } from './handles.js?v=20261217b';
+import * as G from './geom.js?v=20261217b';
+import * as U from './units.js?v=20261217b';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261217a';
-import { refresh, shownSketches } from './app-document.js?v=20261217a';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261217a';
-import { cornerKnobs } from './app-sizes.js?v=20261217a';
-import { planeRaw } from './app-draw.js?v=20261217a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261217a';
-import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261217a';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261217a';
-import { movedCorners, movedPlane } from './app-live.js?v=20261217a';
+} from './app-state.js?v=20261217b';
+import { refresh, shownSketches } from './app-document.js?v=20261217b';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261217b';
+import { cornerKnobs } from './app-sizes.js?v=20261217b';
+import { planeRaw } from './app-draw.js?v=20261217b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261217b';
+import { cutCorners, cutEnds, guideColor } from './app-panels.js?v=20261217b';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261217b';
+import { movedCorners, movedPlane } from './app-live.js?v=20261217b';
 
 // ---------- Handles ----------
 
@@ -59,11 +59,13 @@ export function updateHandles() {
       list.push(opHandle(V(s.frame.mid), V(s.frame.dir)));
     } else if (s.type === 'corners') {
       // The corners slide across their plane by the ball at their middle, or by dragging one of
-      // them (cornerSlideGesture), and are pushed or pulled off it by its arrow.
+      // them (cornerSlideGesture), and are pushed or pulled off it by its arrow. One or two corners
+      // have no plane of their own: the arcs an object turns by turn theirs (planeTurnGesture).
       const plane = shownPlane();
       if (plane) {
         const center = V(plane.o);
         list.push({ id: 'corner-n', kind: 'arrow', origin: center, dir: V(plane.n), color: HANDLE_COLOR, dot: true });
+        if (s.pts.length <= 2) for (const [axis, u, v] of TURNS) list.push({ id: `cplane-r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
         list.push({ id: 'corner-pivot', kind: 'pivot', origin: center });
       }
     } else if (s.type === 'sketch') {
