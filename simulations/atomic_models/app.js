@@ -136,16 +136,16 @@ let excite = null;
 // their orbit guides grow together and pass out of view, since at the nucleus's drawn size
 // they would really be hundreds of meters away. t runs 0 → 1.
 const spread = { t: 0, target: 0 };
-const SPREAD_TIME = 3;
+const SPREAD_TIME = 2.5;
 const ZOOM_FACTOR = 6; // How much the electron system grows by the end of the zoom.
 let zoomRings = [];
 function spreadScale() {
   // Geometric growth reads as a steady zoom rather than a push outward.
-  return reducedMotion ? 1 : ZOOM_FACTOR ** ease(spread.t);
+  return reducedMotion ? 1 : ZOOM_FACTOR ** spread.t;
 }
 function spreadOpacity() {
   // Stay solid until the electrons near the edge of the view, then fade.
-  return 1 - THREE.MathUtils.smoothstep(ease(spread.t), reducedMotion ? 0 : 0.35, 1);
+  return 1 - THREE.MathUtils.smoothstep(spread.t, reducedMotion ? 0 : 0.35, 1);
 }
 
 function readPalette() {
@@ -919,8 +919,16 @@ function startBeam() {
 }
 function stepSpread(delta) {
   if (spread.t === spread.target) return;
+  // spread.t is the eased amount itself. It eases out in whichever direction it moves, so the
+  // electrons set off at once, together with the camera's pull-back, and slow as they leave the
+  // view, instead of gathering speed like an explosion once the camera has stopped. Working
+  // back from the current amount keeps the motion smooth if the beam stops part-way.
   const step = delta / SPREAD_TIME;
-  spread.t = spread.target > spread.t ? Math.min(spread.target, spread.t + step) : Math.max(spread.target, spread.t - step);
+  const out = spread.target > spread.t;
+  const remaining = out ? 1 - spread.t : spread.t; // (1 - progress) cubed
+  const progress = Math.min(1, 1 - Math.cbrt(remaining) + step);
+  const left = (1 - progress) ** 3;
+  spread.t = progress >= 1 ? spread.target : out ? 1 - left : left;
   applySpread();
 }
 function applySpread() {
