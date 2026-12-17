@@ -67,6 +67,7 @@
   <script src="/assets/fullscreen-button.js"></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
   <link rel="stylesheet" href="/assets/footer.css">
+  <noscript><style>#physics-panel[hidden] { display: block !important; }</style></noscript>
 </head>
 <body data-mode="efield">
   <header class="banner">
@@ -125,7 +126,7 @@
         <p id="description"></p>
         <h3>What does it mean?</h3><p id="evidence"></p>
         <div class="deeper"><h3>Going further</h3><p id="deeper"></p></div>
-        <details class="about-model"><summary>About this model</summary><p data-math-static>Every track is calculated step by step from the force \(q\boldsymbol{E} + q\boldsymbol{v} \times \boldsymbol{B}\) using real charges, masses, voltages and fields, so the shapes and sizes are right. The plates, fields and tracks are drawn to scale in centimeters (the cyclotron in tens of centimeters), but the particles are drawn enormously larger than they really are.</p><p>The motion is slowed down billions of times: an electron crosses these plates in a few nanoseconds. Each track is replayed at a speed that makes it easy to follow, so different particles are not shown at their true relative speeds. Gravity is ignored because it is far too weak to matter, and so are the forces between particles in the beam.</p><p>The fields are perfectly uniform inside the plates or the shaded region and zero outside; real fields spread out at the edges. The cyclotron is non-relativistic, its dees have no deflector to steer the beam out, and the particle starts from rest at the center.</p></details>
+        <details class="about-model"><summary>About this model</summary><p data-math-static>Every track is calculated from the force \(q\boldsymbol{E} + q\boldsymbol{v} \times \boldsymbol{B}\) using real charges, masses, voltages and fields, so the shapes and sizes are right, but the particles are drawn enormously larger than they really are.</p><p>The motion is slowed down billions of times: an electron crosses these plates in a few nanoseconds. Gravity is ignored because it is far too weak to matter, and so are the forces between particles in the beam.</p><p>The fields are uniform inside the plates or the shaded region and zero outside; real fields spread out at the edges. The cyclotron ignores relativity, and its dees have no deflector to steer the beam out.</p></details>
         </div>
       </aside>
     </section>
@@ -134,7 +135,7 @@
     <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
-  <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The descriptions remain available above.</p></noscript>
+  <noscript><p class="no-script">Enable JavaScript to explore the 3D models. About this model remains available above.</p></noscript>
   <script src="/assets/sim-shell.js?v=20261130g"></script>
   <script type="module">import('./charges_in_fields/app.js?v=20261209a').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
