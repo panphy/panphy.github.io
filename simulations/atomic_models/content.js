@@ -7,16 +7,14 @@ export const MODELS = {
     heading: 'A positive sphere, with electrons inside.',
     description: 'Negative electrons are embedded in a spread of positive charge, like fruit in a pudding. The + marks show the positive charge spread through the whole atom. The electrons sit inside it and can only vibrate about fixed places. There is no nucleus in this model.',
     evidence: 'Some alpha particles bounced back in the gold-foil experiment. Spread-out positive charge could not explain these large deflections. Try “Fire alpha particles” to see what this model predicts.',
-    positiveLabel: 'Positive charge (spread)',
-    beamNote: 'The alpha beam here is spread evenly across the atom, as in the real experiment, with nothing added. In this model no alpha is turned through a large angle, however close to the center it passes. In the Rutherford view, the simulation quietly adds extra alpha particles aimed close to the nucleus, so that large deflections show up often enough to watch.'
+    positiveLabel: 'Positive charge (spread)'
   },
   rutherford: {
     title: 'RUTHERFORD MODEL',
     heading: 'A tiny nucleus. Mostly empty space.',
     description: 'Positive charge and most of the mass are concentrated in a tiny central nucleus. Electrons are outside it. This model did not specify fixed electron energy levels or the paths of the electrons: the orbit lines are only this animation’s choice.',
     evidence: 'Most alpha particles passed straight through gold foil; a few turned sharply or bounced back. This supported a small, dense, positive nucleus. The nuclear model alone did not explain atoms’ discrete light spectra.',
-    positiveLabel: 'Nucleus (positive)',
-    beamNote: 'In Geiger and Marsden’s experiment only about 1 alpha particle in 8000 bounced back, so with an even beam alone you could watch for a long time without seeing one. To make large deflections easier to observe, every few seconds the simulation adds an extra alpha particle aimed close to the nucleus. These extra alphas look and move exactly like the rest of the beam, and the forces on them are the same. Together with the enlarged nucleus, this makes large deflections and bounce-backs far more frequent here than in reality.'
+    positiveLabel: 'Nucleus (positive)'
   },
   bohr: {
     title: 'BOHR MODEL',

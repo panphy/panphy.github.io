@@ -14,7 +14,7 @@ const state = {
   inspectIndex: 0,
   orbitals: ['1s', '2s', '2px', '2py'],
   exciteIndex: 0,
-  beamFast: false
+  beamSlow: false
 };
 
 // Display sizes in scene units. Markers are enlarged and not to scale.
@@ -887,26 +887,22 @@ function alphaForce(position, target) {
   return target.copy(position).multiplyScalar(NUCLEAR_K * screen / (soft * Math.sqrt(soft)));
 }
 const BEAM_RADIUS = 4; // Wider than the atom, so nearly all of the beam (about 95%) passes almost straight.
-// In the nuclear views, one extra alpha is quietly aimed close to the nucleus now and
-// then. With an even beam a bounce-back is uncommon, so without these shots a student
-// could watch for a while before seeing one. They are drawn exactly like the rest of the beam
-// on purpose: the sim illustrates the idea (a tiny, dense nucleus can turn an alpha back),
-// not the real rates, so there is no need to point the extra shots out. Their entry points
-// are spread over a small disk so they scatter in different directions (some bounce back,
-// some turn sharply) instead of retracing one path. The plum pudding view needs none: the
-// even beam already shows every alpha passing almost straight through.
-const AIMED_INTERVAL = 8; // Seconds between the extra shots.
-const AIMED_RADIUS = 0.43; // About 40% of these come within the >90° bounce-back range.
-const FAST_FORWARD = 4; // How much faster the beam runs while fast forward is on.
+// The beam is even, with nothing aimed at the nucleus: in the nuclear views about 1 alpha in 220
+// bounces back (the enlarged nucleus makes that far more than the real 1 in 8000). It runs at
+// BEAM_RATE times the alphas' own speed so that one turns up every few seconds; slow motion runs
+// at their own speed, to show the paths as they bend.
+const BEAM_RATE = 4;
+const SLOW_RATE = 1;
+const SPAWN_INTERVAL = 0.135; // Beam seconds between alphas: as dense as before over the wider beam.
 const TRAIL_SAMPLE = 1 / 60; // Seconds between trail points, whatever the display's frame rate.
 // While the beam runs, one message says both what is hidden and what to watch.
 const RUTHERFORD_BEAM = `${PARTICLES.farElectrons} Watch: most alpha particles pass straight through, but a few pass close to the nucleus and are deflected or bounce back.`;
 function startBeam() {
   stopBeam();
-  beam = { alphas: [], history: [], backHistory: [], timer: 0, aimTimer: 1.5 };
+  beam = { alphas: [], history: [], backHistory: [], timer: 0 };
   $('alpha').setAttribute('aria-pressed', 'true');
   $('alpha').textContent = 'Stop the beam';
-  $('beam-fast').hidden = false;
+  $('beam-slow').hidden = false;
   $('alpha-legend').hidden = false;
   $('deflected-legend').hidden = state.model === 'plum';
   if (!state.playing) setPlaying(true);
@@ -958,8 +954,8 @@ function stopBeam() {
   if (readout.textContent === RUTHERFORD_BEAM) setMath(readout, DEFAULT_READOUT[state.model]);
   $('alpha').setAttribute('aria-pressed', 'false');
   $('alpha').textContent = 'Fire alpha particles';
-  setBeamFast(false);
-  $('beam-fast').hidden = true;
+  setBeamSlow(false);
+  $('beam-slow').hidden = true;
   $('alpha-legend').hidden = true;
   $('deflected-legend').hidden = true;
 }
@@ -998,9 +994,8 @@ function applyDepthFade() {
   }
   for (const trail of [...beam.history, ...beam.backHistory]) trail.material.opacity = depthFade(trail.userData.offset);
 }
-function spawnAlpha(aimed) {
-  // Extra shots enter near the axis; otherwise they look and behave like any other alpha.
-  const position = randomEntry(aimed ? AIMED_RADIUS : BEAM_RADIUS);
+function spawnAlpha() {
+  const position = randomEntry(BEAM_RADIUS);
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: palette.alpha, emissive: palette.alpha, emissiveIntensity: 0.3, transparent: true }));
   mesh.position.copy(position);
   mesh.add(glow(palette.alpha, 0.4));
@@ -1047,47 +1042,52 @@ function keepPath(list, line, limit) {
     beamGroup.remove(old);
   }
 }
-function setBeamFast(fast) {
-  state.beamFast = fast;
-  const button = $('beam-fast');
-  button.setAttribute('aria-pressed', String(fast));
-  const label = fast ? 'Normal speed' : 'Fast forward the beam';
+function setBeamSlow(slow) {
+  state.beamSlow = slow;
+  const button = $('beam-slow');
+  button.setAttribute('aria-pressed', String(slow));
+  const label = slow ? 'Normal speed' : 'Slow motion';
   button.setAttribute('aria-label', label);
   button.title = label;
+}
+function addTrailPoint(alpha) {
+  const { position: positions, color: colors } = alpha.trail.geometry.attributes;
+  if (alpha.count >= positions.count) return;
+  if (alpha.turnedAt < 0 && deflection(alpha.velocity) > TURNED_ANGLE) alpha.turnedAt = alpha.count;
+  const shade = alpha.turnedAt >= 0 ? palette.deflected : palette.alpha;
+  positions.setXYZ(alpha.count, alpha.position.x, alpha.position.y, alpha.position.z);
+  colors.setXYZW(alpha.count, shade.r, shade.g, shade.b, 0.8);
+  alpha.count += 1;
+  alpha.trail.geometry.setDrawRange(0, alpha.count);
+  positions.needsUpdate = true;
+  colors.needsUpdate = true;
 }
 function stepBeam(realDelta) {
   if (!beam) return;
   // In the Rutherford view, fire only once the electrons have zoomed fully out of view.
   if (state.model === 'rutherford' && spread.t < 1) return;
-  const delta = realDelta * (state.beamFast ? FAST_FORWARD : 1);
+  const delta = realDelta * (state.beamSlow ? SLOW_RATE : BEAM_RATE);
+  // Several alphas may be due in one frame at the normal rate.
   beam.timer -= delta;
-  beam.aimTimer -= delta;
-  if (beam.timer <= 0 && beam.alphas.length < 28) {
-    spawnAlpha(false);
-    beam.timer = 0.135; // Keeps the beam as dense as before over its wider cross-section.
-  }
-  if (beam.aimTimer <= 0) {
-    if (state.model !== 'plum') spawnAlpha(true);
-    beam.aimTimer = AIMED_INTERVAL;
+  while (beam.timer <= 0) {
+    if (beam.alphas.length < 28) spawnAlpha();
+    beam.timer += SPAWN_INTERVAL;
   }
   for (const alpha of [...beam.alphas]) {
-    integrate(alpha.position, alpha.velocity, delta, 0.02);
-    alpha.mesh.position.copy(alpha.position);
-    const { position: positions, color: colors } = alpha.trail.geometry.attributes;
-    // Sampling by time, not per frame, so 120 Hz displays do not fill the trail halfway.
-    alpha.sampleTimer -= delta;
-    if (alpha.count < positions.count && alpha.sampleTimer <= 0) {
-      alpha.sampleTimer += TRAIL_SAMPLE;
-      if (alpha.turnedAt < 0 && deflection(alpha.velocity) > TURNED_ANGLE) alpha.turnedAt = alpha.count;
-      const shade = alpha.turnedAt >= 0 ? palette.deflected : palette.alpha;
-      positions.setXYZ(alpha.count, alpha.position.x, alpha.position.y, alpha.position.z);
-      colors.setXYZW(alpha.count, shade.r, shade.g, shade.b, 0.8);
-      alpha.count += 1;
-      alpha.trail.geometry.setDrawRange(0, alpha.count);
-      positions.needsUpdate = true;
-      colors.needsUpdate = true;
-      alpha.trail.geometry.computeBoundingSphere();
+    // Trail points by beam time, not per frame, so a path bends smoothly at any speed or frame rate.
+    let remaining = delta;
+    while (remaining > 0) {
+      const step = Math.min(remaining, Math.max(alpha.sampleTimer, 1e-6));
+      integrate(alpha.position, alpha.velocity, step, 0.02);
+      remaining -= step;
+      alpha.sampleTimer -= step;
+      if (alpha.sampleTimer <= 1e-9) {
+        alpha.sampleTimer += TRAIL_SAMPLE;
+        addTrailPoint(alpha);
+      }
     }
+    alpha.mesh.position.copy(alpha.position);
+    alpha.trail.geometry.computeBoundingSphere();
     if (alpha.position.length() > 7.5) {
       const angle = deflection(alpha.velocity);
       disposeObject(alpha.mesh);
@@ -1305,7 +1305,7 @@ $('nucleus').addEventListener('click', () => {
   }
 });
 $('alpha').addEventListener('click', () => (beam ? stopBeam() : startBeam()));
-$('beam-fast').addEventListener('click', () => setBeamFast(!state.beamFast));
+$('beam-slow').addEventListener('click', () => setBeamSlow(!state.beamSlow));
 $('excite').addEventListener('click', startExcite);
 viewer.addEventListener('keydown', event => {
   const step = 0.12;
@@ -1351,8 +1351,6 @@ function selectModel(model, animate = true) {
   $('energy-diagram').hidden = model !== 'bohr';
   $('alpha').hidden = !['plum', 'rutherford'].includes(model);
   $('excite').hidden = model !== 'bohr';
-  $('beam-note').hidden = !data.beamNote;
-  if (data.beamNote) setMath($('beam-note-text'), data.beamNote);
   // The electron cloud has its own experiment and views in place of inspecting one electron.
   for (const id of ['measure', 'cloud-controls', 'radial-graph']) $(id).hidden = model !== 'cloud';
   $('look-closer').hidden = model === 'cloud';
