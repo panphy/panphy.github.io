@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261216u';
-import { AXIS_COLORS } from './handles.js?v=20261216u';
-import { autosave, fontStore } from './files.js?v=20261216u';
-import { icon, shapeArt, picArt } from './icons.js?v=20261216u';
-import { createTips } from './tips.js?v=20261216u';
+import './app-files.js?v=20261217a';
+import { AXIS_COLORS } from './handles.js?v=20261217a';
+import { autosave, fontStore } from './files.js?v=20261217a';
+import { icon, shapeArt, picArt } from './icons.js?v=20261217a';
+import { createTips } from './tips.js?v=20261217a';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261216u';
-import { run, stopWork } from './app-kernel.js?v=20261216u';
-import { objectsBox, refresh, select } from './app-document.js?v=20261216u';
-import { updateHandles } from './app-knobs.js?v=20261216u';
-import { numpad } from './app-values.js?v=20261216u';
+} from './app-state.js?v=20261217a';
+import { run, stopWork } from './app-kernel.js?v=20261217a';
+import { objectsBox, refresh, select } from './app-document.js?v=20261217a';
+import { updateHandles } from './app-knobs.js?v=20261217a';
+import { numpad } from './app-values.js?v=20261217a';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261216u';
+} from './app-commands.js?v=20261217a';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261216u';
-import { closeBoard, setTool } from './app-tools.js?v=20261216u';
-import { revolveAll, useSection } from './app-commands.js?v=20261216u';
-import { polyBack, polyClose, setDrawOn } from './app-draw.js?v=20261216u';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261216u';
+} from './app-import.js?v=20261217a';
+import { closeBoard, setTool } from './app-tools.js?v=20261217a';
+import { revolveAll, useSection } from './app-commands.js?v=20261217a';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261217a';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261217a';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261216u';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261216u';
+} from './app-panels.js?v=20261217a';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261217a';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261216u';
+} from './app-chrome.js?v=20261217a';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261216u';
+} from './app-files.js?v=20261217a';
 
 // ---------- Wiring ----------
 
@@ -188,6 +188,9 @@ function wireMenus() {
   });
 }
 
+// Undo and Redo: the sections of a Sweep's line or a Revolve outline being drawn, else the model.
+const undoRedo = (by) => strokeStep(by) || step(by);
+
 function wireToolbar() {
   $('btn-hide-intro').addEventListener('click', () => {
     setIntroHidden(true);
@@ -198,8 +201,8 @@ function wireToolbar() {
   $('btn-stop').addEventListener('click', stopWork);
   $('btn-board-use').addEventListener('click', useSection);
   $('btn-board-cancel').addEventListener('click', closeBoard);
-  $('btn-undo').addEventListener('click', () => step(-1));
-  $('btn-redo').addEventListener('click', () => step(1));
+  $('btn-undo').addEventListener('click', () => undoRedo(-1));
+  $('btn-redo').addEventListener('click', () => undoRedo(1));
   $('btn-multi').addEventListener('click', () => {
     state.multi = !state.multi;
     updateChrome();
@@ -303,8 +306,8 @@ function wireKeys() {
     const command = event.ctrlKey || event.metaKey;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     let used = true;
-    if (command && key === 'z') step(event.shiftKey ? 1 : -1);
-    else if (command && key === 'y') step(1);
+    if (command && key === 'z') undoRedo(event.shiftKey ? 1 : -1);
+    else if (command && key === 'y') undoRedo(1);
     else if (command && key === 'd') duplicate();
     else if (command && key === 'g') groupButton(event.shiftKey ? 'ungroup' : 'group');
     else if (command && key === 'c' && selectedIds().length && !String(window.getSelection())) copySelection();
