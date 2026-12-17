@@ -59,7 +59,7 @@
   <script src="/assets/math.js"></script>
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
-  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261217b">
+  <link rel="stylesheet" href="/assets/sim-shell.css?v=20261217c">
   <link rel="stylesheet" href="electric_motors/style.css?v=20261209a">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
@@ -143,7 +143,7 @@
           <p id="description"></p>
           <h3>What does it mean?</h3><p id="evidence"></p>
           <div class="deeper"><h3>Going further</h3><p id="deeper"></p></div>
-          <details class="about-model"><summary>About this model</summary><p>The forces and torques use real formulas and values: a 5.0 cm rod in the motor-effect view, and a coil with 4.0 cm long sides and an area of 20 cm² in the DC and AC views, drawn with one loop for about every 10 turns. Real motors turn tens of times every second, so the motion is slowed down a great deal.</p><p>Friction and air resistance follow a simple model, and the supply keeps the current at its set value; in a real motor the back emf makes the current fall as the motor speeds up. The force on the AC motor’s coil averages to a steady turning effect only when the coil turns in step with the supply, so this simple motor cannot start itself: switching on brings it up to speed, as a starter would. If friction needs more turning effect than the current can give, it drops out of step and slows to a stop.</p></details>
+          <details class="about-model"><summary>About this model</summary><p data-math-static data-about="force">The force uses the real formula \(F = BIL\sin\theta\) and real values for a 5.0 cm rod.</p><p data-about="force"><strong>What the model leaves out.</strong> The supply keeps the current at its set value; in reality an emf is induced in a rod moving through the field, which reduces the current.</p><p data-about="dc" hidden>The forces and torque use real formulas and values for a coil with 4.0 cm long sides and an area of 20 cm², drawn with one loop for about every 10 turns.</p><p data-about="dc" hidden><strong>What the model leaves out.</strong> Real motors turn tens of times every second, so the motion is slowed down a great deal. Friction and air resistance follow a simple model, and the supply keeps the current at its set value; in a real motor the back emf makes the current fall as the motor speeds up.</p><p data-about="ac" hidden>The forces and torque use real formulas and values for a coil with 4.0 cm long sides and an area of 20 cm², drawn with one loop for about every 10 turns. The force on the coil averages to a steady turning effect only when the coil turns in step with the supply, so this simple motor cannot start itself: switching on brings it up to speed, as a starter would. If friction needs more turning effect than the current can give, it drops out of step and slows to a stop.</p><p data-about="ac" hidden><strong>What the model leaves out.</strong> Real motors turn tens of times every second, so the motion is slowed down a great deal. Friction and air resistance follow a simple model, and the supply keeps the current at its set value; in a real motor the back emf makes the current fall as the motor speeds up.</p></details>
         </div>
       </aside>
     </section>
@@ -153,7 +153,7 @@
       <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support my projects</a></span>
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. About this model remains available above.</p></noscript>
-  <script src="/assets/sim-shell.js?v=20261130g"></script>
+  <script src="/assets/sim-shell.js?v=20261217a"></script>
   <script type="module">import('./electric_motors/app.js?v=20261130f').catch(error => { console.error(error); document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>
