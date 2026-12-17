@@ -141,8 +141,9 @@ tools and fields, so update it when they change.
   before it (seconds on a solid of thousands of faces), with hashed ones in the same order.
   **`onceBooleans`** replaces `fuse`, `cut` and `intersect`, which run OpenCascade's operation twice.
   Kernel tests check both.
-- **Never call OpenCascade's `SimplifyResult`.** It joins the pieces of round edges, breaking some
-  merges and the input shapes (so Undo brought back broken ones). `tidiedResult` joins faces and
+- **Never call OpenCascade's `SimplifyResult`** on solids. It joins the pieces of round edges, breaking some
+  merges and the input shapes (so Undo brought back broken ones). `faceBool` is the one exception: it
+  combines freshly made flat faces of drawings, where joining is the point. `tidiedResult` joins faces and
   straight edges only. `solidsBool` checks the result's volume, retries in halves (`inHalves`) and
   fails rather than return a wrong solid. Merge and Subtract of several objects go in one operation
   (`atOnce`); Intersect goes one by one, since OpenCascade's takes what the first shares with any.
@@ -159,6 +160,8 @@ tools and fields, so update it when they change.
   `drawFace`, carried through `xform`). Whole untrimmed freeform faces (sweep, loft and twist sides)
   are drawn as a grid of the surface's own lines and normals (`gridFace`), as the kernel's triangles
   showed as blotches; one that closes to a point takes its normals there from a hair inside.
+  Extrusion surfaces (a gear's teeth, letters' sides) are sampled along one line only: they run
+  straight the other way, and sampling them as any surface tripled the time to merge 100 gears.
   Exports still use the kernel's triangles, meshed again from the shape read back where they enclose
   a volume far from the one shown (`fineMesh`). The kernel's `stats` counts both.
 - **Exact directions, not mesh ones.** The display mesh is single precision, so a face's normal
@@ -178,7 +181,8 @@ tools and fields, so update it when they change.
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has
   one side face. Outline-drawing fits and closing tests are made in screen space, because a tilted
   plane skews distances.
-- **Round edges** (`fillet` with `most`) halves a failing group of edges and retries each half.
+- **Round edges** (`fillet` with `most`) halves a failing group of edges and retries each half,
+  for at most `ROUND_SEARCH_MS`: on merged threaded rods each try takes seconds.
 
 ### Lofts and sweeps
 

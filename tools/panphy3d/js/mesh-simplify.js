@@ -68,7 +68,8 @@ export function readStl(data) {
   };
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.length >= 84 ? view.getUint32(80, true) : 0;
-  if (count > 0 && bytes.length === 84 + count * 50) {
+  // As stlTriangles in kernel-core.js: a few bytes after the last triangle are let pass.
+  if (count > 0 && bytes.length >= 84 + count * 50 && bytes.length <= 84 + count * 50 + 512) {
     for (let i = 0, at = 96; i < count; i++, at += 50) {
       for (let k = 0; k < 3; k++) corner(view.getFloat32(at + k * 12, true), view.getFloat32(at + k * 12 + 4, true), view.getFloat32(at + k * 12 + 8, true));
     }
