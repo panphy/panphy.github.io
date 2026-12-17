@@ -72,7 +72,9 @@ const FUSION = {
   criticalTemp: 100, // million °C at which the nuclei just reach contact
   massD: 2,
   massT: 3,
-  mergeTime: 0.6,
+  pull: 8, // per second: how quickly the strong force draws the nucleons together
+  mergeTime: 0.3, // from touching to the neutron leaving, while the nucleons are still closing in
+  kickTime: 0.05, // how quickly the neutron and helium reach full speed
   neutronSpeed: 5,
   heliumSpeed: 1.25,
   minTemp: 10,
@@ -1176,8 +1178,7 @@ function stepFusion(delta) {
       f.closest = Math.min(f.closest, f.d);
       if (f.phase === 'approach') {
         if (f.energy >= 1 && f.d <= FUSION.contact * 1.03) {
-          f.d = FUSION.contact * 1.03;
-          startMerge();
+          startMerge((steps - 1 - i) * dt);
           break;
         }
         if (f.v >= 0) {
@@ -1194,102 +1195,139 @@ function stepFusion(delta) {
         break;
       }
     }
-    placeFusion();
+    if (f.phase === 'merge') stepMerge(0);
+    else placeFusion();
   } else if (f.phase === 'merge') {
     stepMerge(delta);
   } else if (f.phase === 'released') {
     stepReleased(delta);
   }
   // A small jiggle keeps the nuclei alive.
+  if (f.helium) return;
   for (const cluster of [f.D, f.T]) {
-    if (cluster.group.parent !== stage) continue;
     for (const n of cluster.nucs) n.mesh.position.copy(n.home).addScaledVector(n.axis, 0.012 * Math.sin(state.time * 9 + n.phase));
   }
 }
-function startMerge() {
+// `late` is how much of this frame is left after the nuclei touched.
+function startMerge(late) {
   const f = fusion;
   f.phase = 'merge';
-  f.t = 0;
+  f.t = late;
+  placeFusion();
   f.helium = new THREE.Group();
   stage.add(f.helium);
-  const all = [...f.D.nucs, ...f.T.nucs];
-  for (const n of all) {
-    const holder = f.D.nucs.includes(n) ? f.D.group : f.T.group;
-    n.from = n.mesh.position.clone().add(holder.position);
-    f.helium.add(n.mesh);
-    n.mesh.position.copy(n.from);
-    n.home = null;
+  const total = FUSION.massD + FUSION.massT;
+  for (const [cluster, speed] of [[f.D, -f.v * FUSION.massT / total], [f.T, f.v * FUSION.massD / total]]) {
+    cluster.start = cluster.group.position.x;
+    for (const n of cluster.nucs) {
+      // Each nucleon carries on from where it is, at the speed its nucleus had.
+      n.from = n.home.clone().add(cluster.group.position);
+      n.velocity = new THREE.Vector3(speed, 0, 0);
+      f.helium.add(n.mesh);
+    }
   }
-  for (const cluster of [f.D, f.T]) {
-    disposeObject(cluster.label);
-    stage.remove(cluster.group);
-  }
-  // A five-nucleon shape: three around the middle, one at each end. One end nucleon is the neutron that will leave.
+  f.heliumHalo = glow(palette.proton, 3.0, palette.dark ? 0.3 : 0.18);
+  f.helium.add(f.heliumHalo);
+  // A five-nucleon shape: three around the middle, one at each end. Every nucleon goes to the place nearest to it,
+  // so none has to cross the others. The tritium neutron on the far side is the one that will leave.
   const R = f.R;
   const rho = 2 * R / Math.sqrt(3);
   const lift = Math.sqrt(4 * R * R - rho * rho);
-  const angle = THREE.MathUtils.degToRad(35);
+  const angle = THREE.MathUtils.degToRad(-20);
   f.axis = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
   const u = new THREE.Vector3(-Math.sin(angle), Math.cos(angle), 0);
   const w = new THREE.Vector3(0, 0, 1);
   const ring = deg => u.clone().multiplyScalar(rho * Math.cos(THREE.MathUtils.degToRad(deg))).addScaledVector(w, rho * Math.sin(THREE.MathUtils.degToRad(deg)));
   const [pD, nD] = f.D.nucs;
   const [pT, nT1, nT2] = f.T.nucs;
-  pD.target = ring(90);
-  nD.target = ring(210);
-  pT.target = ring(330);
-  nT1.target = f.axis.clone().multiplyScalar(-lift);
+  pD.target = f.axis.clone().multiplyScalar(-lift);
+  pT.target = ring(-30);
+  nD.target = ring(-150);
+  nT1.target = ring(90); // in front, so all four helium nucleons show
   nT2.target = f.axis.clone().multiplyScalar(lift);
   f.ejected = nT2;
   f.helium.userData.radius = 0.5;
   setMath(readout, 'FUSING · The nuclei touch and the strong nuclear force pulls all five nucleons into one nucleus…');
 }
+// Draws the nucleons together a time t after touching: a critically damped pull, so they never stop or overshoot on the way.
+function pullTogether(t) {
+  const f = fusion;
+  const nucs = [...f.D.nucs, ...f.T.nucs].filter(n => !n.released);
+  const left = Math.exp(-FUSION.pull * t);
+  for (const n of nucs) {
+    n.mesh.position.subVectors(n.from, n.target).multiplyScalar(1 + FUSION.pull * t).addScaledVector(n.velocity, t)
+      .multiplyScalar(left).add(n.target);
+  }
+  // Nucleons that would overlap roll around each other instead.
+  for (let pass = 0; pass < 12; pass++) {
+    for (let i = 1; i < nucs.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = nucs[i].mesh.position;
+        const b = nucs[j].mesh.position;
+        scratch.subVectors(a, b);
+        const gap = scratch.length();
+        if (gap >= 2 * f.R) continue;
+        scratch.multiplyScalar((2 * f.R - gap) / (2 * gap));
+        a.add(scratch);
+        b.sub(scratch);
+      }
+    }
+  }
+  for (const n of nucs) n.mesh.position.addScaledVector(n.axis, 0.012 * Math.sin(state.time * 9 + n.phase));
+}
 function stepMerge(delta) {
   const f = fusion;
   f.t += delta;
-  const k = ease(Math.min(1, f.t / FUSION.mergeTime));
-  for (const n of [...f.D.nucs, ...f.T.nucs]) {
-    if (n.released) continue;
-    n.mesh.position.lerpVectors(n.from, n.target, k).addScaledVector(randomDirectionFixed(n), 0.02 * Math.sin(state.time * 20));
+  pullTogether(Math.min(f.t, FUSION.mergeTime));
+  // The two nuclei's labels and glows close in and fade as the new nucleus's glow comes up.
+  const k = Math.min(1, f.t / FUSION.mergeTime);
+  for (const { group, label, start } of [f.D, f.T]) {
+    group.position.x = start * (1 - ease(k));
+    setOpacity(group, 1 - k);
+    setOpacity(label, Math.max(0, 1 - 2.5 * k));
   }
-  if (f.t >= FUSION.mergeTime) release();
-}
-const fixedDirections = new WeakMap();
-function randomDirectionFixed(n) {
-  if (!fixedDirections.has(n)) fixedDirections.set(n, randomDirection(random(Math.floor(n.phase * 100) + 3)));
-  return fixedDirections.get(n);
+  setOpacity(f.heliumHalo, k);
+  if (f.t < FUSION.mergeTime) return;
+  release();
+  // Spend what is left of this frame, so the release costs no time.
+  stepReleased(0);
 }
 function release() {
   const f = fusion;
+  for (const { group } of [f.D, f.T]) {
+    disposeObject(group);
+    stage.remove(group);
+  }
   const n = f.ejected;
   n.released = true;
   stage.add(n.mesh);
-  n.mesh.position.copy(n.target);
   n.mesh.material = n.mesh.material.clone();
   n.mesh.add(glow(palette.neutron, 0.7, palette.dark ? 0.5 : 0.25));
   const direction = f.axis.clone();
-  const flyer = addFlyer(n.mesh, straightFlight(n.mesh, { direction, speed: FUSION.neutronSpeed, range: 9 }));
+  const flyer = addFlyer(n.mesh, straightFlight(n.mesh, { direction, speed: FUSION.neutronSpeed, range: 9, move: step => n.mesh.position.addScaledVector(direction, step * speedUp(f.t)) }));
   flyer.pick = n.pick;
   f.heVelocity = f.axis.clone().multiplyScalar(-FUSION.heliumSpeed);
-  const label = labelSprite('He-4', palette.line, 1.3);
-  label.position.set(0, 1.6, 0);
-  f.helium.add(label);
-  f.helium.add(glow(palette.proton, 3.0, palette.dark ? 0.3 : 0.18));
+  f.heliumLabel = labelSprite('He-4', palette.line, 1.3);
+  f.heliumLabel.position.set(0, 1.6, 0);
+  setOpacity(f.heliumLabel, 0);
+  f.helium.add(f.heliumLabel);
   flash(new THREE.Vector3(0, 0, 0), 6);
   f.phase = 'released';
-  f.t = 0;
+  f.t -= FUSION.mergeTime;
   renderEquation(true);
   setMath(readout, 'FUSION · Helium-4 and a fast neutron. 17.6 MeV is released: the light neutron carries 14.1 MeV and the heavier helium nucleus 3.5 MeV, in opposite directions.');
+}
+// The share of its full speed a product has reached a time t after the release.
+function speedUp(t) {
+  return 1 - Math.exp(-t / FUSION.kickTime);
 }
 function stepReleased(delta) {
   const f = fusion;
   f.t += delta;
-  f.helium.position.addScaledVector(f.heVelocity, delta);
+  f.helium.position.addScaledVector(f.heVelocity, delta * speedUp(f.t));
   f.heVelocity.multiplyScalar(Math.exp(-0.9 * delta));
-  for (const n of [...f.D.nucs, ...f.T.nucs]) {
-    if (n.released) continue;
-    n.mesh.position.copy(n.target).addScaledVector(randomDirectionFixed(n), 0.012 * Math.sin(state.time * 9 + n.phase));
-  }
+  setOpacity(f.heliumLabel, Math.min(1, f.t / 0.25));
+  pullTogether(FUSION.mergeTime + f.t);
   if (f.t >= 3.4) {
     f.phase = 'done';
     f.outcome = 'fused';
@@ -1297,6 +1335,7 @@ function stepReleased(delta) {
     updateFusionControls();
   }
 }
+
 function drawFusionGraph() {
   const f = fusion;
   const canvas = $('graph-canvas');
@@ -1983,9 +2022,10 @@ function frame(time) {
     state.time += delta;
     stepDecay(delta);
     stepNucleus(delta);
+    stepFusion(delta);
+    // After the reactions, so a flash or particle they send out is already right in its first frame.
     stepFlyers(delta);
     stepChain(delta);
-    stepFusion(delta);
   }
   if (fadeIn) {
     fadeIn.t += delta;
