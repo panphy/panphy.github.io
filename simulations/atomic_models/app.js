@@ -138,13 +138,11 @@ let excite = null;
 // distances change geometrically, so on screen the orbits only ever widen and the nucleus only ever
 // shrinks: with separate timings the atom swells, shrinks and swells again.
 const spread = { t: 0, target: 0 };
-const SPREAD_TIME = 2.2;
+const SPREAD_TIME = 0.9; // The same pull-back as the plum pudding view's.
 const SPREAD_FACTOR = 4.5; // How much wider the orbits are by the end.
 let zoomRings = [];
-// Starts and stops gently without the rush in the middle that ease() has.
-const glide = k => THREE.MathUtils.smoothstep(k, 0, 1);
 function spreadScale() {
-  return reducedMotion ? 1 : SPREAD_FACTOR ** glide(spread.t);
+  return reducedMotion ? 1 : SPREAD_FACTOR ** ease(spread.t);
 }
 function spreadOpacity() {
   // Gone before the electrons reach the edge of the view.
@@ -908,7 +906,7 @@ function startBeam() {
   $('alpha-legend').hidden = false;
   $('deflected-legend').hidden = state.model === 'plum';
   if (!state.playing) setPlaying(true);
-  flyTo({ direction: new THREE.Vector3(0, 0.3, 1), distance: THREE.MathUtils.clamp(fitDistance(7), 15, 24), ...(state.model === 'rutherford' && { duration: SPREAD_TIME, curve: glide }) });
+  flyTo({ direction: new THREE.Vector3(0, 0.3, 1), distance: THREE.MathUtils.clamp(fitDistance(7), 15, 24), ...(state.model === 'rutherford' && { duration: SPREAD_TIME }) });
   setMath(readout, state.model === 'plum'
     ? 'ALPHA BEAM · The alpha particles arrive from the left as a wide, parallel beam. Spread-out positive charge only nudges them: they all pass almost straight through.'
     : `${PARTICLES.alpha} They arrive from the left as a wide, parallel beam.`);

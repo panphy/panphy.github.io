@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-17T10:48:58Z';
+const BUILD_ID = '2026-12-17T10:56:32Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -417,7 +417,7 @@ const ASSETS_TO_CACHE = [
   // Simulations
   '/simulations/atomic_models.html',
   '/simulations/atomic_models/style.css?v=20261217b',
-  '/simulations/atomic_models/app.js?v=20261217d',
+  '/simulations/atomic_models/app.js?v=20261217e',
   '/simulations/atomic_models/content.js',
   '/simulations/nuclear_decay.html',
   '/simulations/nuclear_decay/style.css?v=20261130e',
