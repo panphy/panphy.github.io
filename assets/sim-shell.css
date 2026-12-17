@@ -121,6 +121,10 @@ aside p { margin: 0 0 14px; font-size: .92rem; color: var(--text-secondary); }
 .deeper { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--card-border); }
 .deeper h3 { color: var(--brand-primary); }
 .deeper p { margin: 6px 0 0; font-size: .88rem; }
+.about-model { margin-top: 18px; border-top: 1px solid var(--card-border); }
+.about-model summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; list-style: none; font-weight: 700; color: var(--brand-primary); }
+.about-model summary::-webkit-details-marker { display: none; }
+.about-model p { margin: 0 0 10px; font-size: .88rem; color: var(--text-secondary); }
 
 /* Controls */
 .panel.controls { display: flex; flex-direction: column; gap: 10px; }
