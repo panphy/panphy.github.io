@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217e';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217e';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217f';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217f';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -128,7 +128,6 @@ export function createView(canvas) {
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillPicked: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    cutLine: lineMaterial({ linewidth: 4.5, depthTest: false }),
     parallel: lineMaterial({ linewidth: 2.5, depthTest: false, depthWrite: false, transparent: true }), // drawn after the bed, which would cover it
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
@@ -169,7 +168,7 @@ export function createView(canvas) {
     mat.flashEdge.color.set(colors.ghost);
     mat.sectionFrame.color.set(colors.ghost);
     if (section) placeFrame(); // the grip takes the new color
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'cutLine', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
     // The corners' plane (setCornerPlane), made before the first call at the end.
     for (const material of [planeFill, planeGrid]) material.color.set(colors.select);
     cutPlaneFill.color.set(colors.sketch); // Cut in two's plane (setCutPlane), as its outline
@@ -1514,19 +1513,6 @@ export function createView(canvas) {
     invalidate();
   }
 
-  // The line an object is to be cut along, drawn boldly over the model: its two ends, or null.
-  const cutLineRoot = new THREE.Group();
-  scene.add(cutLineRoot);
-  function setCutLine(ends) {
-    clearGroup(cutLineRoot);
-    if (ends) {
-      const line = new LineSegments2(new LineSegmentsGeometry().setPositions([...ends[0], ...ends[1]]), mat.cutLine);
-      line.renderOrder = 5;
-      cutLineRoot.add(line);
-    }
-    invalidate();
-  }
-
   // The Ruler's lines, on a halo that keeps them clear on an object of any color: solid where they
   // are in sight, faint and dashed where the model hides them. [{ ends: [a, b], selected }], or
   // [{ segments: [x, y, z, ...], selected }] for an angle's sides or arc, two ends to a segment;
@@ -2022,7 +2008,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutLine, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
