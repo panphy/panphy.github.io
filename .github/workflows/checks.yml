@@ -12,6 +12,8 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    # The longest full run has taken about 13 minutes; this stops a frozen step long before GitHub's 6-hour limit.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:

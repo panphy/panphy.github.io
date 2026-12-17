@@ -1,7 +1,9 @@
 // Headless Chrome for the page checks (a11y-smoke.mjs, deck-check.mjs): serves the repository on a
 // local port and drives Chrome tabs over the DevTools protocol, a few pages at once if asked.
 // Needs Node 22+ and Chrome only. Set CHROME to the browser binary if it is not in a usual place,
-// and PAGE_CHECK_TABS to override the number of tabs a check asks for.
+// and PAGE_CHECK_TABS to override the number of tabs a check asks for. A check that passes `timeoutMs`
+// gives each item that long: an item that takes longer is reported as timed out, and its tab is
+// replaced, so a page that freezes Chrome cannot stall the whole run.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -71,6 +73,7 @@ async function launchChrome(chromePath) {
   const started = Date.now();
   let socket = null;
   let port = 0;
+  let targetId = '';
   let reason = 'no response';
   while (!socket) {
     if (exited) { reason = `Chrome exited (${exited})`; break; }
@@ -85,12 +88,13 @@ async function launchChrome(chromePath) {
           const candidate = new WebSocket(target.webSocketDebuggerUrl);
           await new Promise((done, fail) => { candidate.onopen = done; candidate.onerror = fail; });
           socket = candidate;
+          targetId = target.id;
         }
       }
     } catch { /* not up yet */ }
     if (!socket) await sleep(200);
   }
-  if (socket) return { chrome, closed, profile, port, socket };
+  if (socket) return { chrome, closed, profile, port, socket, targetId };
   await stopChrome(chrome, closed, profile);
   const tail = stderr.trim().split('\n').slice(-15).join('\n');
   throw new Error(tail ? `${reason}. Chrome said:\n${tail}` : reason);
@@ -108,17 +112,17 @@ async function stopChrome(chrome, closed, profile) {
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the OS clears temp files */ }
 }
 
-// Opens another tab and connects to it.
+// Opens another tab and connects to it: { socket, targetId }.
 async function openTab(port) {
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
-  return socket;
+  return { socket, targetId: target.id };
 }
 
 // One tab: { send, open(path) → load problems, evaluate(fn) → value, errors() }, each with its own
 // connection, so uncaught errors and settings belong to the page that tab is showing.
-async function makeTab(socket, base) {
+async function makeTab({ socket, targetId }, base, port) {
   let nextId = 1;
   const pending = new Map();
   let errors = [];
@@ -133,7 +137,13 @@ async function makeTab(socket, base) {
       errors.push((details.exception && details.exception.description) || details.text || 'Uncaught error');
     }
   };
+  // A closed tab answers nothing, so everything still waiting on it fails at once.
+  socket.onclose = () => {
+    for (const { fail, method } of pending.values()) fail(new Error(`${method}: the tab was closed`));
+    pending.clear();
+  };
   const send = (method, params = {}) => {
+    if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error(`${method}: the tab is closed`));
     const id = nextId++;
     socket.send(JSON.stringify({ id, method, params }));
     return new Promise((done, fail) => pending.set(id, { done, fail, method }));
@@ -167,14 +177,20 @@ async function makeTab(socket, base) {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   };
-  return { send, open, evaluate, errors: () => errors, close: () => { try { socket.close(); } catch { /* already closed */ } } };
+  const close = () => {
+    try { socket.close(); } catch { /* already closed */ }
+    // Closing the connection leaves the tab open; a frozen tab has to be closed in Chrome as well.
+    if (targetId) fetch(`http://127.0.0.1:${port}/json/close/${targetId}`).catch(() => {});
+  };
+  return { send, open, evaluate, errors: () => errors, close };
 }
 
 // Checks `items` in `tabs` tabs at once. SwiftShader renders on the CPU and pages settle for a
 // fixed time, so pages that keep animating (decks) need one tab; a few suit lighter pages. `setup(tab)` runs once per tab (viewport and the like);
 // `check(tab, item)` returns that item's result; `report(item, result)` is called in the items'
-// order, whichever finishes first. Exits 2 when Chrome is missing or fails.
-export async function checkPages(items, { tabs: wanted = 1, setup = async () => {}, check, report, serve }) {
+// order, whichever finishes first. With `timeoutMs`, an item still unfinished after that long gets
+// `timedOut(item)` as its result and a fresh tab takes over. Exits 2 when Chrome is missing or fails.
+export async function checkPages(items, { tabs: wanted = 1, setup = async () => {}, check, report, serve, timeoutMs = 0, timedOut }) {
   const chromePath = findChrome();
   if (!chromePath) {
     console.error('Chrome was not found. Set CHROME to the browser binary.');
@@ -197,7 +213,7 @@ export async function checkPages(items, { tabs: wanted = 1, setup = async () => 
     server.close();
     process.exit(2);
   }
-  const { chrome, closed, profile, port, socket } = launched;
+  const { chrome, closed, profile, port, socket, targetId } = launched;
   const tabs = [];
   const cleanUp = async () => {
     for (const tab of tabs) tab.close();
@@ -208,8 +224,8 @@ export async function checkPages(items, { tabs: wanted = 1, setup = async () => 
 
   try {
     const count = Math.min(Math.max(1, Number(process.env.PAGE_CHECK_TABS) || wanted), items.length) || 1;
-    tabs.push(await makeTab(socket, base));
-    while (tabs.length < count) tabs.push(await makeTab(await openTab(port), base));
+    tabs.push(await makeTab({ socket, targetId }, base, port));
+    while (tabs.length < count) tabs.push(await makeTab(await openTab(port), base, port));
     for (const tab of tabs) await setup(tab);
 
     const results = new Array(items.length);
@@ -221,10 +237,32 @@ export async function checkPages(items, { tabs: wanted = 1, setup = async () => 
         reported += 1;
       }
     };
-    await Promise.all(tabs.map(async (tab) => {
+    // Resolves to `check`'s result, or to TIMED_OUT when the item runs out of time.
+    const TIMED_OUT = Symbol('timed out');
+    const run = (tab, item) => {
+      const checking = check(tab, item);
+      if (!timeoutMs) return checking;
+      checking.catch(() => {}); // a check given up on may still fail later
+      let timer;
+      const limit = new Promise((done) => { timer = setTimeout(() => done(TIMED_OUT), timeoutMs); });
+      return Promise.race([checking, limit]).finally(() => clearTimeout(timer));
+    };
+    await Promise.all(tabs.map(async (first) => {
+      let tab = first;
       while (next < items.length) {
         const index = next++;
-        results[index] = await check(tab, items[index]);
+        const result = await run(tab, items[index]);
+        if (result === TIMED_OUT) {
+          results[index] = timedOut(items[index]);
+          // The new tab opens before the frozen one closes, so Chrome always has a tab.
+          const fresh = await makeTab(await openTab(port), base, port);
+          tab.close();
+          tabs[tabs.indexOf(tab)] = fresh;
+          tab = fresh;
+          await setup(tab);
+        } else {
+          results[index] = result;
+        }
         flush();
       }
     }));
