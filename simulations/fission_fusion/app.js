@@ -20,22 +20,26 @@ const TRANSITION_TIME = 0.6;
 // Half-width and half-height of what each 3D view must keep in frame.
 const HOME_EXTENT = { fission: { w: 4.6, h: 4.9 }, chain: { w: 4.8, h: 4.8 }, fusion: { w: 4.8, h: 3.2 } };
 // The fission view looks slightly above the nucleus so the fragments stay clear of the equation panel.
-const HOME_TARGET = { fission: [0, 0.6, 0], chain: [0, 0, 0], fusion: [0, 0, 0] };
+// The fusion view looks midway between the two starting nuclei. They meet at their center of mass, just right of there.
+const HOME_TARGET = { fission: [0, 0.6, 0], chain: [0, 0, 0], fusion: [-0.7, 0, 0] };
 const HOME_DIRECTION = { fission: [0, 0.3, 1], chain: [0.6, 0.5, 1], fusion: [0, 0.2, 1] };
 
 // Fission: one exact 236-nucleon nucleus. Times are in seconds.
-const WOBBLE_RATE = 5.5; // radians per second
+const WOBBLE_RATE = 4.6; // radians per second
 const FISSION = {
   approachSpeed: 2.4,
   startGap: 2.8,
-  // Two and a quarter swings: the wobble ends at full stretch, where it is momentarily still,
-  // so the stretch carries straight on instead of the nucleus stopping mid-swing.
-  wobbleTime: 4.5 * Math.PI / WOBBLE_RATE,
-  stretchTime: 1.1,
+  // Two whole swings: the wobble ends round but lengthening at its fastest, and the stretch carries
+  // on at that speed. Ending at full stretch, where the nucleus is momentarily still, looks like a pause.
+  wobbleTime: 4 * Math.PI / WOBBLE_RATE,
+  wobbleSize: 0.22, // how far the last swing stretches the nucleus
+  stretchTime: 0.7,
+  splitStretch: 1.7, // how long the nucleus is, compared with a round one, when its waist breaks
   separateTime: 2.6,
   packTime: 1.2,
   travel: 3.2, // total distance the two fragments move apart
-  drag: 1, // per second: the fragments lose speed gradually and are never brought to a halt
+  drag: 1.5, // per second: the fragments lose speed gradually and are never brought to a halt
+  kickTime: 0.12, // how quickly the repulsion speeds the fragments up once the waist has broken
   krShare: 141 / 233, // the lighter fragment moves faster and further (momentum is conserved)
   neutronSpeed: 3.2,
   gammaSpeed: 5
@@ -603,7 +607,7 @@ function nucleonPosition(n, out) {
   out.z *= across;
   if (d.pinch) {
     const rel = out.y - nucleus.y0 * d.stretch;
-    const f = 1 - d.pinch * Math.exp(-(rel * rel) / 0.5);
+    const f = 1 - d.pinch * Math.exp(-(rel * rel) / 0.8);
     out.x *= f;
     out.z *= f;
   }
@@ -617,6 +621,7 @@ function stepNucleus(delta) {
     nucleonPosition(nucleon, scratch);
     nucleon.mesh.position.copy(scratch).addScaledVector(nucleon.axis, amplitude * Math.sin(state.time * 9 + nucleon.phase));
   }
+  nucleus.label.position.y = nucleus.radius * Math.max(1, nucleus.deform.stretch) + 0.45;
   if (nucleus.excited) {
     nucleus.glow.material.opacity = palette.dark ? 0.32 + 0.1 * Math.sin(state.time * 5) : 0.6 + 0.15 * Math.sin(state.time * 5);
   }
@@ -637,7 +642,7 @@ function stepDecay(delta) {
   else if (decay.phase === 'wobble') stepWobble();
   else if (decay.phase === 'stretch') stepStretch();
   // The fragments keep drifting and jiggling after the reaction is over.
-  else if (decay.phase === 'separate' || decay.phase === 'done') stepSeparate(delta);
+  else if (decay.phase === 'separate' || decay.phase === 'done') stepSeparate();
 }
 function stepApproach(delta) {
   const incoming = nucleus.incoming;
@@ -656,29 +661,52 @@ function stepApproach(delta) {
 function stepWobble() {
   const t = Math.min(decay.t, FISSION.wobbleTime);
   const s = t / FISSION.wobbleTime;
-  nucleus.deform.stretch = 1 + (0.05 + 0.22 * s) * Math.sin(t * WOBBLE_RATE);
+  nucleus.deform.stretch = 1 + (0.05 + (FISSION.wobbleSize - 0.05) * s) * Math.sin(t * WOBBLE_RATE);
   nucleus.jiggle = 0.012 + 0.03 * s;
   if (s >= 1) {
     decay.phase = 'stretch';
     decay.t -= FISSION.wobbleTime;
-    decay.startStretch = nucleus.deform.stretch;
     setMath(readout, 'STRETCHING · The nucleus elongates and a waist forms. The repulsion between its protons now beats the strong force holding it together.');
   }
 }
+// The shape of the nucleus a time t into the stretch. It starts at the speed the wobble left it with and only gets faster.
+function setStretch(t) {
+  const k = t / FISSION.stretchTime;
+  const carried = FISSION.wobbleSize * WOBBLE_RATE * FISSION.stretchTime;
+  nucleus.deform.stretch = 1 + carried * k + (FISSION.splitStretch - 1 - carried) * k * k;
+  nucleus.deform.pinch = 0.72 * k * k;
+  nucleus.deform.gap = 0.16 * k ** 3;
+}
 function stepStretch() {
-  // Speed up into the split, so the fragments never look as if they stop before flying apart.
-  const k = Math.min(1, decay.t / FISSION.stretchTime) ** 2;
-  const d = nucleus.deform;
-  d.stretch = decay.startStretch + (1.5 - decay.startStretch) * k;
-  d.pinch = 0.55 * k;
-  d.gap = 0.5 * k;
-  if (k >= 1) splitNucleus();
+  setStretch(Math.min(decay.t, FISSION.stretchTime));
+  if (decay.t < FISSION.stretchTime) return;
+  splitNucleus();
+  // Spend what is left of this frame on the fragments, so the split costs no time.
+  decay.t -= FISSION.stretchTime;
+  stepSeparate();
+}
+// Give every nucleon of a fragment a place in its compact shape: the nearest one free, so they do not cross the middle.
+function assignPlaces(list, places) {
+  const free = [...places];
+  for (const n of [...list].sort((a, b) => b.local0.lengthSq() - a.local0.lengthSq())) {
+    let best = 0;
+    for (let i = 1; i < free.length; i++) {
+      if (free[i].distanceToSquared(n.local0) < free[best].distanceToSquared(n.local0)) best = i;
+    }
+    n.pack = free.splice(best, 1)[0];
+  }
 }
 function splitNucleus() {
   const groups = { ba: [], kr: [] };
   const neck = [];
+  // The velocity each nucleon has at the split, which the fragments carry on with.
+  const step = 0.001;
+  setStretch(FISSION.stretchTime - step);
+  for (const n of nucleus.nucleons) n.velocity = nucleonPosition(n, new THREE.Vector3());
+  setStretch(FISSION.stretchTime);
   for (const n of nucleus.nucleons) {
     nucleonPosition(n, n.current);
+    n.velocity.subVectors(n.current, n.velocity).divideScalar(step);
     (n.group === 'neck' ? neck : groups[n.group]).push(n);
   }
   nucleus.split = true;
@@ -687,25 +715,26 @@ function splitNucleus() {
   for (const key of ['ba', 'kr']) {
     const list = groups[key];
     const center = list.reduce((sum, n) => sum.add(n.current), new THREE.Vector3()).divideScalar(list.length);
+    const drift = list.reduce((sum, n) => sum.add(n.velocity), new THREE.Vector3()).divideScalar(list.length);
     const g = new THREE.Group();
     g.position.copy(center);
     stage.add(g);
     for (const n of list) {
       n.local0 = n.current.clone().sub(center);
+      n.velocity.sub(drift);
       g.add(n.mesh);
       n.mesh.position.copy(n.local0);
     }
     // Every fragment nucleon moves to a place in a compact, closely packed nucleus.
     const packed = nucleus.packed[key];
-    [...list].sort((a, b) => a.local0.length() - b.local0.length()).forEach((n, i) => { n.pack = packed[i]; });
+    assignPlaces(list, packed);
     const radius = packed[packed.length - 1].length() + NUCLEON_RADIUS;
     const side = key === 'ba' ? 1 : -1;
     const share = key === 'kr' ? FISSION.krShare : 1 - FISSION.krShare;
     const label = labelSprite(key === 'kr' ? 'Kr-92' : 'Ba-141', palette.line, 1.5);
     label.position.set(0, side * (radius + 0.4), 0);
     g.add(label);
-    // Under this drag a fragment covers speed / drag in total, so the two end up `travel` apart.
-    nucleus.fragments.push({ key, list, g, side, speed: FISSION.travel * share * FISSION.drag });
+    nucleus.fragments.push({ key, list, g, center, drift, side, travel: FISSION.travel * share });
   }
   // The three neutrons from the waist fly out sideways.
   neck.forEach((n, i) => {
@@ -721,27 +750,34 @@ function splitNucleus() {
     flyer.pick = n.pick;
   });
   nucleus.nucleons = nucleus.nucleons.filter(n => !n.free);
-  flash(new THREE.Vector3(0, 0, 0), 7);
+  const waist = new THREE.Vector3(0, nucleus.y0 * nucleus.deform.stretch, 0);
+  flash(waist, 7);
   const gammaDirections = [new THREE.Vector3(0.85, 0.25, 0.45).normalize(), new THREE.Vector3(-0.8, 0.2, 0.5).normalize()];
   for (const direction of gammaDirections) {
-    const center = new THREE.Vector3();
+    const center = waist.clone();
     const line = makeWave(palette.photon);
     line.userData.center = center;
     addFlyer(line, straightFlight(line, { direction, speed: FISSION.gammaSpeed, range: 6, getPosition: () => center, move: step => center.addScaledVector(direction, step), onFrame: () => drawWave(line, center, direction, state.time) }), 'gamma');
   }
   decay.phase = 'separate';
-  decay.t = 0;
   renderEquation(true);
   setMath(readout, 'FISSION · Two smaller nuclei (barium-141 and krypton-92), 3 free neutrons and gamma rays. About 170 MeV of energy is released, mostly as movement of the fragments.');
 }
-function stepSeparate(delta) {
-  const pack = ease(Math.min(1, decay.t / FISSION.packTime));
-  const slow = Math.exp(-FISSION.drag * delta);
+function stepSeparate() {
+  const { drag, kickTime, packTime } = FISSION;
+  const t = decay.t;
+  const k = Math.min(1, t / packTime);
+  // A cubic from where each nucleon was, moving as it was, to rest in its place in the compact shape.
+  const toPlace = k * k * (3 - 2 * k);
+  const carried = packTime * k * (1 - k) * (1 - k);
+  const jiggle = THREE.MathUtils.lerp(nucleus.jiggle, 0.012, toPlace);
   for (const fragment of nucleus.fragments) {
-    fragment.g.position.y += fragment.side * fragment.speed * (1 - slow) / FISSION.drag;
-    fragment.speed *= slow;
+    // Starts at the fragment's speed in the stretching nucleus, is kicked up to travel * drag, then slows under the drag.
+    const kick = fragment.travel * drag - Math.abs(fragment.drift.y);
+    const moved = fragment.travel * (1 - Math.exp(-drag * t)) - kick * kickTime * (1 - Math.exp(-t / kickTime));
+    fragment.g.position.y = fragment.center.y + fragment.side * moved;
     for (const n of fragment.list) {
-      n.mesh.position.lerpVectors(n.local0, n.pack, pack).addScaledVector(n.axis, 0.012 * Math.sin(state.time * 9 + n.phase));
+      n.mesh.position.lerpVectors(n.local0, n.pack, toPlace).addScaledVector(n.velocity, carried).addScaledVector(n.axis, jiggle * Math.sin(state.time * 9 + n.phase));
     }
   }
   if (decay.phase === 'separate' && decay.t >= FISSION.separateTime) {
@@ -1833,6 +1869,7 @@ function buildMode(animate) {
   else if (mode === 'chain') buildChain();
   else if (mode === 'fusion') buildFusion();
   floorShadow.visible = three;
+  if (three) floorShadow.position.x = HOME_TARGET[mode][0];
   renderEquation(false);
   updateFireButton();
   updateMotionButton();
@@ -1943,8 +1980,8 @@ function frame(time) {
   }
   if (state.playing) {
     state.time += delta;
-    stepNucleus(delta);
     stepDecay(delta);
+    stepNucleus(delta);
     stepFlyers(delta);
     stepChain(delta);
     stepFusion(delta);
