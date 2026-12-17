@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261217c';
-import { AXIS_COLORS } from './handles.js?v=20261217c';
-import { autosave, fontStore } from './files.js?v=20261217c';
-import { icon, shapeArt, picArt } from './icons.js?v=20261217c';
-import { createTips } from './tips.js?v=20261217c';
+import './app-files.js?v=20261217d';
+import { AXIS_COLORS } from './handles.js?v=20261217d';
+import { autosave, fontStore } from './files.js?v=20261217d';
+import { icon, shapeArt, picArt } from './icons.js?v=20261217d';
+import { createTips } from './tips.js?v=20261217d';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261217c';
-import { run, stopWork } from './app-kernel.js?v=20261217c';
-import { objectsBox, refresh, select } from './app-document.js?v=20261217c';
-import { updateHandles } from './app-knobs.js?v=20261217c';
-import { numpad } from './app-values.js?v=20261217c';
+} from './app-state.js?v=20261217d';
+import { run, stopWork } from './app-kernel.js?v=20261217d';
+import { objectsBox, refresh, select } from './app-document.js?v=20261217d';
+import { updateHandles } from './app-knobs.js?v=20261217d';
+import { numpad } from './app-values.js?v=20261217d';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261217c';
+} from './app-commands.js?v=20261217d';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261217c';
-import { closeBoard, setTool } from './app-tools.js?v=20261217c';
-import { revolveAll, useSection } from './app-commands.js?v=20261217c';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261217c';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261217c';
+} from './app-import.js?v=20261217d';
+import { closeBoard, setTool } from './app-tools.js?v=20261217d';
+import { revolveAll, useSection } from './app-commands.js?v=20261217d';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261217d';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261217d';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261217c';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261217c';
+} from './app-panels.js?v=20261217d';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261217d';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261217c';
+} from './app-chrome.js?v=20261217d';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261217c';
+} from './app-files.js?v=20261217d';
 
 // ---------- Wiring ----------
 
@@ -290,6 +290,20 @@ function wireToolbar() {
   apply();
 }
 
+// A value chip that appears under a finger, as a tap selects a corner or an edge, is not tapped by
+// that same tap: a touch's click goes to whatever is under it once the finger lifts, and opened
+// the chip's number pad. A chip takes a click only where the press began on it (or from the keyboard).
+function wireChipTaps() {
+  let pressed = null;
+  window.addEventListener('pointerdown', (event) => { pressed = event.target; }, true);
+  window.addEventListener('click', (event) => {
+    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button');
+    if (!chip || event.detail === 0 || (pressed instanceof Node && chip.contains(pressed))) return;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+}
+
 function wireKeys() {
   for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (event) => {
@@ -353,6 +367,7 @@ export async function start() {
   wireMenus();
   wireToolbar();
   wireKeys();
+  wireChipTaps();
   createTips();
   // A Pencil held over the screen moves a hover pointer, which lit buttons and tiles as it passed:
   // while the last pointer is a Pencil, the page shows no hover (see app.css), unless Pencil hover
