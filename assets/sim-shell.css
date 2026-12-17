@@ -183,10 +183,6 @@ label.setting { flex-wrap: wrap; gap: 4px; }
 .switch[aria-pressed=true] .switch-track::after, .switch-input:checked + .switch-track::after { transform: translateX(18px); }
 
 /* Below the workspace */
-.reality { margin: 18px 0 30px; padding: 8px 24px; border: 1px solid var(--card-border); border-radius: 16px; background: var(--card-bg); }
-.reality summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; list-style: none; font-weight: 700; color: var(--brand-primary); }
-.reality summary::-webkit-details-marker { display: none; }
-.reality p { margin: 0 0 10px; font-size: .92rem; color: var(--text-secondary); }
 footer { display: flex; justify-content: space-between; gap: 20px; padding: 0 0 max(28px, env(safe-area-inset-bottom)); color: var(--text-secondary); font-size: .82rem; }
 .no-script { padding: 24px; }
 
@@ -225,7 +221,6 @@ footer { display: flex; justify-content: space-between; gap: 20px; padding: 0 0 
   .deck .fire { flex: 1 1 auto; margin: 0 4px; padding: 6px 12px; font-size: .9rem; white-space: normal; }
   aside { padding: 0 16px 16px; }
   .tabs { margin: 0 -16px 12px; padding: 0 16px; }
-  .reality { padding: 6px 16px; }
   footer { flex-direction: column; gap: 8px; }
 }
 /* Fullscreen: the view fills the height, with the tabs beside it. The experiment stays the one chosen. */
