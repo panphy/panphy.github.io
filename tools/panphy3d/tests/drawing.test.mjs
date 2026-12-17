@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget, matchingPart, threadProfile, MATCH_WALL } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -921,4 +921,42 @@ test('mirrored text is flipped as a solid of it would be, and mirrored back it i
   // Twice is no mirror at all.
   const back = mirroredProfile(across, -1, 1, [0, 0]);
   assert.deepEqual(back, words);
+});
+
+test('a region fills with triangles that keep to its border, holes and all', () => {
+  const ring = (n, r, cx = 0, cy = 0, turn = 1) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos((turn * 2 * Math.PI * i) / n), cy + r * Math.sin((turn * 2 * Math.PI * i) / n)]);
+  const loop = (from, n) => Array.from({ length: n }, (_, i) => [from + i, from + ((i + 1) % n)]);
+  const area = (pts, tris) => {
+    let sum = 0;
+    for (let t = 0; t < tris.length; t += 3) {
+      const one = polygonArea([pts[tris[t]], pts[tris[t + 1]], pts[tris[t + 2]]]);
+      assert.ok(one > 0, 'counterclockwise');
+      sum += one;
+    }
+    return sum;
+  };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9 * Math.abs(b), `${a} is not ${b}`);
+  const bordered = (tris, sides) => {
+    const has = new Set();
+    for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) has.add(`${tris[t + k]},${tris[t + ((k + 1) % 3)]}`);
+    for (const [a, b] of sides) assert.ok(has.has(`${a},${b}`) && !has.has(`${b},${a}`), `${a} to ${b} is on the border`);
+  };
+  // A round plate with an off-center hole, and an even grid of points between.
+  const outer = ring(40, 10), hole = ring(24, 3, 4, 1, -1);
+  const grid = [];
+  for (let y = -9; y <= 9; y++) for (let x = -9; x <= 9; x++) if (Math.hypot(x, y) < 9.6 && Math.hypot(x - 4, y - 1) > 3.4) grid.push([x, y]);
+  const pts = [...outer, ...hole, ...grid];
+  const sides = [...loop(0, 40), ...loop(40, 24)];
+  const plate = fillRegion(pts, sides);
+  near(area(pts, plate), polygonArea(outer) + polygonArea(hole));
+  bordered(plate, sides);
+  assert.equal(new Set(plate).size, pts.length, 'every point is used');
+  // A comb, whose long sides no point beside them helps along, has them all the same.
+  const comb = [[0, 0], [30, 0], [30, 9], [29.9, 9], [20, 0.2], [19.9, 9], [19.8, 9], [10, 0.1], [0.1, 9], [0, 9]];
+  const teeth = fillRegion(comb, loop(0, comb.length));
+  near(area(comb, teeth), polygonArea(comb));
+  bordered(teeth, loop(0, comb.length));
+  // A border that crosses itself, or has two points in one place, is refused.
+  assert.equal(fillRegion([[0, 0], [10, 10], [10, 0], [0, 8]], loop(0, 4)), null);
+  assert.equal(fillRegion([[0, 0], [10, 0], [10, 10], [10, 10]], loop(0, 4)), null);
 });

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217i';
+import * as U from './units.js?v=20261217j';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2162,6 +2162,170 @@ export function unionBox(boxes) {
     }
   }
   return boxes.length ? out : null;
+}
+
+// ---------- Filling a region with triangles ----------
+
+// The triangles that fill a region of the plane through all of its points: pts are [x, y], the
+// first of them on its border and the rest inside it, and sides are the border's, [from, to] as
+// indices into pts, each with the region on its left (so a hole runs the other way round). They
+// are as near equal-sided as the points allow (Delaunay), and every side of the border is a side
+// of one. Counterclockwise triples of indices in one list, or null where that cannot be done (a
+// border that crosses itself, two points in one place).
+// Points are put in one at a time into a triangle round them all, and sides turned over until
+// none has a fourth point within its triangle's circle; then sides that cross the border are
+// turned over until it is there. A half side e runs from T[e] to T[next(e)], and H[e] is the
+// same side of the triangle next to it, the other way.
+export function fillRegion(pts, sides) {
+  const n = pts.length;
+  const [x0, y0, x1, y1] = box2d(pts);
+  const size = Math.max(x1 - x0, y1 - y0);
+  if (!(size > 0) || sides.length < 3) return null;
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const all = [...pts, [cx - 30 * size, cy - 20 * size], [cx + 30 * size, cy - 20 * size], [cx, cy + 40 * size]];
+  const T = [n, n + 1, n + 2];
+  const H = [-1, -1, -1];
+  const start = new Int32Array(n + 3).fill(-1); // a half side that begins at each point
+  for (let k = 0; k < 3; k++) start[n + k] = k;
+  const next = (e) => (e % 3 === 2 ? e - 2 : e + 1);
+  const prev = (e) => (e % 3 === 0 ? e + 2 : e - 1);
+  const side = (a, b, c) => {
+    const [p, q, o] = [all[a], all[b], all[c]];
+    return (q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]);
+  };
+  const inCircle = (a, b, c, d) => {
+    const [ox, oy] = all[d];
+    const [ax, ay, bx, by, ex, ey] = [all[a][0] - ox, all[a][1] - oy, all[b][0] - ox, all[b][1] - oy, all[c][0] - ox, all[c][1] - oy];
+    const [aa, bb, cc] = [ax * ax + ay * ay, bx * bx + by * by, ex * ex + ey * ey];
+    // More than rounding could make of nothing, so four points on one circle are left alone.
+    const most = (Math.abs(bx * ey) + Math.abs(by * ex)) * aa + (Math.abs(ex * ay) + Math.abs(ey * ax)) * bb + (Math.abs(ax * by) + Math.abs(ay * bx)) * cc;
+    return aa * (bx * ey - by * ex) + bb * (ex * ay - ey * ax) + cc * (ax * by - ay * bx) > 1e-14 * most;
+  };
+  const join = (e, h) => { H[e] = h; if (h >= 0) H[h] = e; };
+  // The side a-b between triangles a b p and b a d becomes p-d.
+  const turnOver = (e) => {
+    const h = H[e];
+    const [en, ep, hn, hp] = [next(e), prev(e), next(h), prev(h)];
+    const [a, b, p, d] = [T[e], T[h], T[ep], T[hp]];
+    const [pa, db] = [H[ep], H[hp]];
+    T[e] = d;
+    T[h] = p;
+    join(e, db);
+    join(h, pa);
+    join(ep, hp);
+    start[a] = hn;
+    start[b] = en;
+    start[d] = e;
+    start[p] = h;
+  };
+  let at = 0; // the triangle the last point went into
+  for (let i = 0; i < n; i++) {
+    for (let walked = 0, moved = true; moved; walked++) {
+      if (walked > T.length + 10) return null;
+      moved = false;
+      for (let k = 0; k < 3; k++) {
+        const e = at * 3 + ((k + walked) % 3);
+        if (H[e] >= 0 && side(T[e], T[next(e)], i) < 0) {
+          at = Math.floor(H[e] / 3);
+          moved = true;
+          break;
+        }
+      }
+    }
+    const e = at * 3;
+    const [a, b, c] = [T[e], T[e + 1], T[e + 2]];
+    if ([a, b, c].some((k) => Math.hypot(all[k][0] - all[i][0], all[k][1] - all[i][1]) < 1e-10 * size)) return null;
+    const [hb, hc] = [H[e + 1], H[e + 2]];
+    const m = T.length;
+    T[e + 2] = i; // a b i, b c i, c a i
+    T.push(b, c, i, c, a, i);
+    H.push(-1, -1, -1, -1, -1, -1);
+    join(m, hb);
+    join(m + 3, hc);
+    join(e + 1, m + 2);
+    join(m + 1, m + 5);
+    join(m + 4, e + 2);
+    [start[a], start[b], start[c], start[i]] = [e, m, m + 3, e + 2];
+    const look = [e, m, m + 3];
+    // Points all but in line can have rounding turn the same sides over for ever.
+    for (let turns = 0; look.length; turns++) {
+      if (turns > 12 * (i + 20)) return null;
+      const one = look.pop();
+      const h = H[one];
+      if (h < 0 || !inCircle(T[one], T[h], T[prev(one)], T[prev(h)])) continue;
+      const along = next(h);
+      turnOver(one);
+      look.push(one, along);
+    }
+  }
+  // The half side from a to b, or -1. Round a corner of the outermost triangle the sides stop at
+  // its edge, so they are looked through one way from the first, and then the other.
+  const between = (a, b) => {
+    let e = start[a];
+    for (let k = 0; k < n + 3 && e >= 0; k++) {
+      if (T[next(e)] === b) return e;
+      e = H[prev(e)];
+      if (e === start[a]) return -1;
+    }
+    e = start[a];
+    for (let k = 0; k < n + 3 && H[e] >= 0; k++) {
+      e = next(H[e]);
+      if (T[next(e)] === b) return e;
+    }
+    return -1;
+  };
+  const border = new Set();
+  for (const [a, b] of sides) {
+    if (between(a, b) < 0) {
+      // The sides between a and b, as pairs of points: the first has one end each side of a-b.
+      let e = start[a];
+      for (let k = 0; ; k++) {
+        if (k > n + 3 || e < 0) return null;
+        if (side(a, b, T[next(e)]) < 0 && side(a, b, T[prev(e)]) > 0) break;
+        e = H[prev(e)];
+      }
+      const crossed = [];
+      for (let x = next(e); ;) {
+        crossed.push([T[x], T[next(x)]]);
+        const h = H[x];
+        if (h < 0) return null;
+        const d = T[prev(h)];
+        if (d === b) break;
+        const off = side(a, b, d);
+        if (off === 0 || crossed.length > T.length) return null;
+        x = off > 0 ? next(h) : prev(h);
+      }
+      for (let k = 0; crossed.length; k++) {
+        if (k > 1000 + 50 * crossed.length) return null;
+        const [p, q] = crossed.shift();
+        const x = between(p, q);
+        if (x < 0) return null;
+        const [c, d] = [T[prev(x)], T[prev(H[x])]];
+        // Only a side across a quad with no corner turned in can be turned over.
+        if (!(side(c, d, p) * side(c, d, q) < 0)) crossed.push([p, q]);
+        else {
+          turnOver(x);
+          if (c !== a && c !== b && d !== a && d !== b && side(a, b, c) * side(a, b, d) < 0) crossed.push([c, d]);
+        }
+      }
+      if (between(a, b) < 0) return null;
+    }
+    border.add(a * (n + 3) + b);
+  }
+  // Inside: every triangle on the left of the border, and those joined to one across no border.
+  const inside = new Uint8Array(T.length / 3);
+  const look = sides.map(([a, b]) => Math.floor(between(a, b) / 3));
+  const out = [];
+  while (look.length) {
+    const t = look.pop();
+    if (inside[t]) continue;
+    inside[t] = 1;
+    const tri = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]];
+    if (tri.some((i) => i >= n)) return null;
+    out.push(...tri);
+    for (let e = t * 3; e < t * 3 + 3; e++) if (!border.has(T[e] * (n + 3) + T[next(e)])) look.push(Math.floor(H[e] / 3));
+  }
+  return out;
 }
 
 // ---------- Domes ----------

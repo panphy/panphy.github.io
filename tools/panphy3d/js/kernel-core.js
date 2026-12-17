@@ -5,10 +5,10 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, domeMiddle, domeSection, faceTurns, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217i';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217i';
-import { readThreeMf } from './files.js?v=20261217i';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217i';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217j';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217j';
+import { readThreeMf } from './files.js?v=20261217j';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217j';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -3186,7 +3186,7 @@ export function createKernel(r, { font } = {}) {
   const faceCache = new Map(); // hash -> [{ local, hash, refs, positions, normals, indices, reversed, reach }]
   const edgeCache = new Map(); // hash -> [{ local, hash, refs, points }]
   const shown = new Map(); // a shape's key -> what it shows: { entries, bounds, hint, volume }
-  const made = { drawn: 0, meshed: 0 }; // faces drawn from a sweep, and triangulated by the kernel
+  const made = { drawn: 0, meshed: 0, evened: 0 }; // faces drawn from a sweep, triangulated by the kernel, and of those filled again (evened)
   let nowhere = null;
 
   function entryFor(cache, shape) {
@@ -3384,7 +3384,8 @@ export function createKernel(r, { font } = {}) {
         entry.normals = normals.slice(first * 3, (last + 1) * 3);
         entry.indices = triangles.slice(start, start + count);
         for (let i = 0; i < count; i++) entry.indices[i] -= first;
-        if (!SMOOTH_KINDS.includes(String(r.cast(entry.local).geomType))) splitPoles(entry);
+        const kind = String(r.cast(entry.local).geomType);
+        if (!SMOOTH_KINDS.includes(kind) && !(FREEFORM.includes(kind) && (evened(entry) || parted(entry)))) splitPoles(entry);
       }
       edgesOf(entries, all, used);
     } finally {
@@ -3608,21 +3609,7 @@ export function createKernel(r, { font } = {}) {
         const along = (i, value, slack) => at.every((uv) => Math.abs(uv[i] - value) < slack);
         if (!along(0, u0, eu) && !along(0, u1, eu) && !along(1, v0, ev) && !along(1, v1, ev)) return false;
       }
-      const normalAt = (u, v) => {
-        surface.D1(u, v, p, du, dv);
-        return cross([du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]);
-      };
-      // Where the surface closes to a point it has no one normal: there each line across takes the
-      // normal it has a hair inside, so the triangles that meet at the point shade toward it.
-      const at = (u, v) => {
-        let n = normalAt(u, v);
-        const q = [p.X(), p.Y(), p.Z()];
-        for (const step of [1e-4, 1e-3, 1e-2]) {
-          if (len(n) > 1e-9) break;
-          n = normalAt(Math.min(u1, Math.max(u0, u + (u < (u0 + u1) / 2 ? 1 : -1) * (u1 - u0) * step)), Math.min(v1, Math.max(v0, v + (v < (v0 + v1) / 2 ? 1 : -1) * (v1 - v0) * step)));
-        }
-        return { p: q, n };
-      };
+      const at = surfaceAt(surface, [u0, u1, v0, v1], [p, du, dv]);
       // Finely along a few lines each way, then the fewest rows that keep within the tolerances:
       // the surface turns no more than the angle from one row to the next, and sags no more than
       // the tolerance between them.
@@ -3636,28 +3623,8 @@ export function createKernel(r, { font } = {}) {
       const lined = (m, point, across) => across.map((g) => Array.from({ length: m + 1 }, (_, i) => { const q = point(i / m, g); return { p: q.p, n: unit(q.n) }; }));
       const uLines = lined(mu, (f, g) => at(u0 + (u1 - u0) * f, v0 + (v1 - v0) * g), extruded ? [0.5] : mids(5));
       const vLines = extruded ? [] : lined(mv, (f, g) => at(u0 + (u1 - u0) * g, v0 + (v1 - v0) * f), mids(9));
-      const turn = Math.cos(DISPLAY.angularTolerance / 2);
-      const rows = (m, set) => {
-        const kept = [0];
-        let from = 0;
-        const within = (j) => set.every((line) => {
-          const [a, b] = [line[from], line[j]];
-          if (dot(a.n, b.n) < turn) return false;
-          const chord = sub(b.p, a.p);
-          const l = len(chord) || 1;
-          return [0.25, 0.5, 0.75].every((f) => len(cross(sub(line[from + Math.round((j - from) * f)].p, a.p), chord)) / l <= DISPLAY.tolerance);
-        });
-        for (let j = 1; j <= m; j++) {
-          if (within(j)) continue;
-          from = Math.max(from + 1, j - 1);
-          kept.push(from);
-          j = from;
-        }
-        if (kept[kept.length - 1] !== m) kept.push(m);
-        return kept;
-      };
-      let us = rows(mu, uLines).map((i) => u0 + ((u1 - u0) * i) / mu);
-      let vs = extruded ? [v0, v1] : rows(mv, vLines).map((i) => v0 + ((v1 - v0) * i) / mv);
+      let us = rowsAlong(mu, uLines).map((i) => u0 + ((u1 - u0) * i) / mu);
+      let vs = extruded ? [v0, v1] : rowsAlong(mv, vLines).map((i) => v0 + ((v1 - v0) * i) / mv);
       // A cell of a twisted surface is no flat quad: where its two diagonals pass each other by
       // more than the tolerance, the rows through it are halved.
       for (let pass = 0; pass < 5; pass++) {
@@ -3710,6 +3677,377 @@ export function createKernel(r, { font } = {}) {
     } finally {
       for (const temp of [p, du, dv, surface]) temp.delete();
     }
+  }
+
+  // Reads a surface over a rectangle of its parameters: the point there and its normal (not of
+  // length 1). Where the surface closes to a point it has no one normal: there each line across
+  // takes the normal it has a hair inside, so the triangles that meet at the point shade toward it.
+  function surfaceAt(surface, [u0, u1, v0, v1], [p, du, dv]) {
+    const normalAt = (u, v) => {
+      surface.D1(u, v, p, du, dv);
+      return cross([du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()]);
+    };
+    return (u, v) => {
+      let n = normalAt(u, v);
+      const q = [p.X(), p.Y(), p.Z()];
+      for (const step of [1e-4, 1e-3, 1e-2]) {
+        if (len(n) > 1e-9) break;
+        n = normalAt(Math.min(u1, Math.max(u0, u + (u < (u0 + u1) / 2 ? 1 : -1) * (u1 - u0) * step)), Math.min(v1, Math.max(v0, v + (v < (v0 + v1) / 2 ? 1 : -1) * (v1 - v0) * step)));
+      }
+      return { p: q, n };
+    };
+  }
+
+  // The fewest of m + 1 places along a set of lines (each { p, n } at every place, n of length 1,
+  // or null where the line is off the face) that keep within the tolerances: the surface turns no
+  // more than half the angle from one to the next, and sags no more than the tolerance between.
+  function rowsAlong(m, set) {
+    const turn = Math.cos(DISPLAY.angularTolerance / 2);
+    const kept = [0];
+    let from = 0;
+    const within = (j) => set.every((line) => {
+      // Between the two, the part of the line that is on the face.
+      let [i, k] = [from, j];
+      while (i < k && !line[i]) i++;
+      while (k > i && !line[k]) k--;
+      if (i === k) return true;
+      const [a, b] = [line[i], line[k]];
+      if (dot(a.n, b.n) < turn) return false;
+      const chord = sub(b.p, a.p);
+      const l = len(chord) || 1;
+      return [0.25, 0.5, 0.75].every((f) => { const q = line[i + Math.round((k - i) * f)]; return !q || len(cross(sub(q.p, a.p), chord)) / l <= DISPLAY.tolerance; });
+    });
+    for (let j = 1; j <= m; j++) {
+      if (within(j)) continue;
+      from = Math.max(from + 1, j - 1);
+      kept.push(from);
+      j = from;
+    }
+    if (kept[kept.length - 1] !== m) kept.push(m);
+    return kept;
+  }
+
+  // A freeform face its neighbors cut to some other outline than a whole patch (gridFace), as a
+  // round that runs into another: the kernel's triangles for it are fans and slivers, whose
+  // shading shows as kinks in a surface that is smooth. Its border stays as the kernel has it, so
+  // it meets the faces beside it, and the inside is filled again: with the crossings of rows of
+  // the surface's own lines, set as gridFace sets them, and with the surface's normals. The
+  // triangles are chosen with the rows evenly spaced, so each spans about one row each way,
+  // however much closer the rows are one way than the other. False where the kernel's triangles
+  // are to stay: where the border is not clear, or the surface folds too much for any rows.
+  const meshArea = (p, indices) => {
+    let sum = 0;
+    const at = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+    for (let t = 0; t < indices.length; t += 3) {
+      const a = at(indices[t]);
+      sum += len(cross(sub(at(indices[t + 1]), a), sub(at(indices[t + 2]), a))) / 2;
+    }
+    return sum;
+  };
+  const FREEFORM = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'EXTRUSION_SURFACE', 'REVOLUTION_SURFACE', 'OFFSET_SURFACE'];
+  const EVENED_MOST = 10000; // places where rows cross
+  const evened = (entry) => { const done = evenedBy(entry, true); return done === null ? evenedBy(entry, false) === true : done; };
+  function evenedBy(entry, traced) {
+    const oc = r.getOC();
+    const face = oc.TopoDS.Face(entry.local);
+    const place = new oc.TopLoc_Location();
+    const temps = [place];
+    try {
+      const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
+      if (!mesh || !mesh.HasUVNodes() || mesh.NbNodes() * 3 !== entry.positions.length) return false;
+      // The border: the sides only one triangle has, the way that triangle runs.
+      const open = new Map();
+      for (let t = 0; t < entry.indices.length; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const [a, b] = [entry.indices[t + k], entry.indices[t + ((k + 1) % 3)]];
+          if (!open.delete(`${b},${a}`)) open.set(`${a},${b}`, [a, b]);
+        }
+      }
+      const ends = [...open.values()];
+      if (ends.length < 3) return false;
+      const surface = new oc.BRepAdaptor_Surface(face, true);
+      const held = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+      temps.push(surface, ...held);
+      const spots = []; // the border's points, each { uv, p }: where the kernel has them, and between
+      const known = new Map();
+      for (const [a] of ends) {
+        if (known.has(a)) continue;
+        const q = mesh.UVNode(a + 1);
+        known.set(a, spots.length);
+        spots.push({ uv: [q.X(), q.Y()], p: [entry.positions[a * 3], entry.positions[a * 3 + 1], entry.positions[a * 3 + 2]] });
+        q.delete();
+      }
+      if (ends.some(([, b]) => !known.has(b))) return false;
+      // The point of the surface nearest to p, from a first guess: its parameters, and how far the
+      // guess was from there on the surface. null where none is found near.
+      const OFF = 0.5; // millimeters a point of the border may lie from the surface
+      const nearest = (point, guess) => {
+        let [u, v] = guess;
+        for (let k = 0; k < 8; k++) {
+          surface.D1(u, v, ...held);
+          const [q, du, dv] = held.map((one) => [one.X(), one.Y(), one.Z()]);
+          const off = sub(point, q);
+          const [a, b, c, d, e] = [dot(du, du), dot(du, dv), dot(dv, dv), dot(off, du), dot(off, dv)];
+          const det = a * c - b * b;
+          if (!(det > 1e-12 * a * c)) return null;
+          const [su, sv] = [(d * c - e * b) / det, (e * a - d * b) / det];
+          u += su;
+          v += sv;
+          if (len(add(mul(du, su), mul(dv, sv))) > 1e-4) continue;
+          return len(off) > OFF ? null : { uv: [u, v], moved: len(add(mul(du, u - guess[0]), mul(dv, v - guess[1]))) };
+        }
+        return null;
+      };
+      // Between two of the kernel's points the border is a straight line in space, which may run
+      // in a curve over the parameters: points are put along it until it runs straight in both.
+      // Toward the tip of a needle two sides so traced can cross (null): it is then tried without.
+      let sides = [];
+      const trace = (a, b, depth) => {
+        const [from, to] = [spots[a], spots[b]];
+        const way = sub(to.p, from.p);
+        if (traced && depth < 6 && len(way) > 4 * DISPLAY.tolerance) {
+          const along = (f) => nearest(add(from.p, mul(way, f)), [0, 1].map((k) => from.uv[k] + (to.uv[k] - from.uv[k]) * f));
+          const found = [0.5, 0.25, 0.75].map(along);
+          if (found[0] && found.some((one) => one && one.moved > DISPLAY.tolerance / 2)) {
+            const mid = spots.length;
+            spots.push({ uv: found[0].uv, p: add(from.p, mul(way, 0.5)) });
+            trace(a, mid, depth + 1);
+            trace(mid, b, depth + 1);
+            return;
+          }
+        }
+        sides.push([a, b]);
+      };
+      for (const [a, b] of ends) trace(known.get(a), known.get(b), 0);
+      const twice = sides.reduce((sum, [a, b]) => sum + spots[a].uv[0] * spots[b].uv[1] - spots[b].uv[0] * spots[a].uv[1], 0);
+      if (twice < 0) sides = sides.map(([a, b]) => [b, a]);
+      const [u0, v0, u1, v1] = box2d(spots.map((one) => one.uv));
+      if (!(u1 > u0) || !(v1 > v0)) return false;
+      const at = surfaceAt(surface, [u0, u1, v0, v1], held);
+      // Where a line of one u (way 0) or one v (way 1) is on the face: the border's crossings, in order.
+      const crossings = (way, value) => {
+        const out = [];
+        for (const [a, b] of sides) {
+          const [p, q] = [spots[a].uv, spots[b].uv];
+          if ((p[way] > value) !== (q[way] > value)) out.push(p[1 - way] + ((value - p[way]) / (q[way] - p[way])) * (q[1 - way] - p[1 - way]));
+        }
+        return out.sort((a, b) => a - b);
+      };
+      const within = (cuts, value) => cuts.reduce((count, cut) => count + (cut < value ? 1 : 0), 0) % 2 === 1;
+      const lines = (m, way, across) => Array.from({ length: across }, (_, k) => {
+        const f = (k + 0.5) / across;
+        const fixed = way ? v0 + (v1 - v0) * f : u0 + (u1 - u0) * f;
+        const cuts = crossings(way, fixed);
+        return Array.from({ length: m + 1 }, (__, i) => {
+          const along = way ? u0 + ((u1 - u0) * i) / m : v0 + ((v1 - v0) * i) / m;
+          if (!within(cuts, along)) return null;
+          const q = way ? at(along, fixed) : at(fixed, along);
+          const l = len(q.n);
+          return l > 1e-12 ? { p: q.p, n: mul(q.n, 1 / l) } : null;
+        });
+      });
+      const [mu, mv] = [surface.NbUKnots, surface.NbVKnots].map((knots) => {
+        let count = 2;
+        try { count = knots.call(surface); } catch { /* not a B-spline */ }
+        return Math.max(96, Math.min(960, 8 * count));
+      });
+      let us = rowsAlong(mu, lines(mu, 1, 9)).map((i) => u0 + ((u1 - u0) * i) / mu);
+      let vs = rowsAlong(mv, lines(mv, 0, 9)).map((i) => v0 + ((v1 - v0) * i) / mv);
+      // Rows are halved where the surface turns more than that, or twists, within a cell.
+      const turn = Math.cos(DISPLAY.angularTolerance / 2);
+      const read = new Map(); // "u,v" -> { p, n } on the face, or null off it
+      const gridOf = () => vs.map((v) => {
+        const cuts = crossings(1, v);
+        return us.map((u) => {
+          const key = `${u},${v}`;
+          if (!read.has(key)) {
+            const q = within(cuts, u) ? at(u, v) : null;
+            const l = q ? len(q.n) : 0;
+            read.set(key, l > 1e-12 ? { p: q.p, n: mul(q.n, 1 / l) } : null);
+          }
+          return read.get(key);
+        });
+      });
+      if (us.length * vs.length > EVENED_MOST) return false;
+      let grid = gridOf();
+      for (let pass = 0; pass < 4; pass++) {
+        const [splitU, splitV] = [new Set(), new Set()];
+        for (let j = 0; j + 1 < vs.length; j++) {
+          for (let i = 0; i + 1 < us.length; i++) {
+            const [a, b, c, d] = [grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]];
+            const bends = (one, other) => one && other && dot(one.n, other.n) < turn;
+            if (bends(a, b) || bends(c, d)) splitU.add(i);
+            if (bends(a, c) || bends(b, d)) splitV.add(j);
+            if (a && b && c && d && len(sub(add(a.p, d.p), add(b.p, c.p))) / 4 > DISPLAY.tolerance) {
+              splitU.add(i);
+              splitV.add(j);
+            }
+          }
+        }
+        if (!splitU.size && !splitV.size) break;
+        const halved = (list, split) => list.flatMap((value, i) => (split.has(i) ? [value, (value + list[i + 1]) / 2] : [value]));
+        const [more, finer] = [halved(us, splitU), halved(vs, splitV)];
+        if (more.length * finer.length > EVENED_MOST) break;
+        [us, vs] = [more, finer];
+        grid = gridOf();
+      }
+      // A parameter as a row number, with a fraction between rows.
+      const numbered = (list, value) => {
+        let [lo, hi] = [0, list.length - 1];
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (list[mid] <= value) lo = mid;
+          else hi = mid;
+        }
+        return lo + (value - list[lo]) / (list[hi] - list[lo]);
+      };
+      const [flat, points, normals] = [[], [], []];
+      const put = (u, v, p, n) => {
+        flat.push([numbered(us, u), numbered(vs, v)]);
+        points.push(p);
+        normals.push(n);
+        return flat.length - 1;
+      };
+      for (const { uv, p } of spots) {
+        const q = at(...uv);
+        const l = len(q.n);
+        if (!(l > 1e-12)) return false;
+        put(...uv, p, mul(q.n, 1 / l));
+      }
+      // The border is cut where it crosses a row too, on its own straight lines, which the faces
+      // beside it have as well: at the point of the line nearest to where the surface has it.
+      const edges = [];
+      for (const [a, b] of sides) {
+        const [p, q] = [spots[a].uv, spots[b].uv];
+        const cuts = [];
+        [us, vs].forEach((list, way) => {
+          if (Math.abs(q[way] - p[way]) < 1e-9 * (list[list.length - 1] - list[0])) return;
+          for (const value of list) {
+            const f = (value - p[way]) / (q[way] - p[way]);
+            if (f > 0.02 && f < 0.98) cuts.push(f);
+          }
+        });
+        cuts.sort((f, g) => f - g);
+        const [start, way] = [spots[a].p, sub(spots[b].p, spots[a].p)];
+        let [from, last, reached] = [a, 0, 0];
+        for (const f of cuts) {
+          if (f - last < 0.02) continue;
+          const [u, v] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+          const one = at(u, v);
+          const l = len(one.n);
+          const g = dot(sub(one.p, start), way) / (dot(way, way) || 1);
+          const spot = add(start, mul(way, g));
+          if (!(l > 1e-12) || !(g > reached + 1e-3 && g < 0.999) || len(sub(one.p, spot)) > OFF) continue;
+          const to = put(u, v, spot, mul(one.n, 1 / l));
+          edges.push([from, to]);
+          [from, last, reached] = [to, f, g];
+        }
+        edges.push([from, b]);
+      }
+      // Crossings of rows inside, but for those so near the border that a sliver would be left.
+      const CLEAR = 0.3;
+      const taken = new Set();
+      for (const [a, b] of edges) {
+        const [p, q] = [flat[a], flat[b]];
+        for (let j = Math.ceil(Math.min(p[1], q[1]) - CLEAR); j <= Math.max(p[1], q[1]) + CLEAR; j++) {
+          for (let i = Math.ceil(Math.min(p[0], q[0]) - CLEAR); i <= Math.max(p[0], q[0]) + CLEAR; i++) {
+            const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+            const f = Math.max(0, Math.min(1, ((i - p[0]) * dx + (j - p[1]) * dy) / (dx * dx + dy * dy || 1)));
+            if (Math.hypot(p[0] + dx * f - i, p[1] + dy * f - j) < CLEAR) taken.add(j * us.length + i);
+          }
+        }
+      }
+      grid.forEach((row, j) => row.forEach((one, i) => {
+        if (one && !taken.has(j * us.length + i)) put(us[i], vs[j], one.p, one.n);
+      }));
+      const triangles = fillRegion(flat, edges);
+      if (!triangles) return null;
+      const facing = entry.reversed ? -1 : 1;
+      const indices = Uint32Array.from(triangles);
+      if (entry.reversed) for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
+      const positions = Float32Array.from(points.flat());
+      // Where the surface folds near the border, a part of the face can be lost.
+      const [had, has] = [meshArea(entry.positions, entry.indices), meshArea(positions, indices)];
+      if (Math.abs(has - had) > 0.02 * had) return false;
+      Object.assign(entry, { positions, normals: Float32Array.from(normals.flatMap((n) => mul(n, facing))), indices });
+      made.evened++;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+  }
+
+  // Where evened can do nothing (an outline that crosses itself, a surface that folds), the
+  // kernel's triangles stay and are parted instead: a side is halved, at the surface's own point
+  // and normal there, where that normal is off the one the shading would have between its ends.
+  // A side on the border keeps to its straight line, as the faces beside it do.
+  const PARTED_MOST = 40000; // triangles
+  function parted(entry) {
+    const oc = r.getOC();
+    const face = oc.TopoDS.Face(entry.local);
+    const place = new oc.TopLoc_Location();
+    const temps = [place];
+    try {
+      const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
+      const count = entry.positions.length / 3;
+      if (!mesh || !mesh.HasUVNodes() || mesh.NbNodes() !== count) return false;
+      const read = (list, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
+      const points = Array.from({ length: count }, (_, i) => {
+        const q = mesh.UVNode(i + 1);
+        const uv = [q.X(), q.Y()];
+        q.delete();
+        return { uv, p: read(entry.positions, i), n: read(entry.normals, i) };
+      });
+      const [u0, v0, u1, v1] = box2d(points.map((one) => one.uv));
+      const surface = new oc.BRepAdaptor_Surface(face, true);
+      const held = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+      temps.push(surface, ...held);
+      const at = surfaceAt(surface, [u0, u1, v0, v1], held);
+      const facing = entry.reversed ? -1 : 1;
+      let tris = Array.from(entry.indices);
+      const near = Math.cos(DISPLAY.angularTolerance / 8);
+      for (let pass = 0; pass < 4; pass++) {
+        const name = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`);
+        const uses = new Map();
+        for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) { const side = name(tris[t + k], tris[t + ((k + 1) % 3)]); uses.set(side, (uses.get(side) || 0) + 1); }
+        const middles = new Map();
+        for (const [side, times] of uses) {
+          const [a, b] = side.split(',').map((i) => points[i]);
+          const chord = mul(add(a.p, b.p), 0.5);
+          if (len(sub(a.p, b.p)) < DISPLAY.tolerance) continue;
+          const uv = [(a.uv[0] + b.uv[0]) / 2, (a.uv[1] + b.uv[1]) / 2];
+          const q = at(...uv);
+          const l = len(q.n);
+          const blend = add(a.n, b.n);
+          if (!(l > 1e-12)) continue;
+          const n = mul(q.n, facing / l);
+          if (dot(n, blend) >= near * len(blend) && (times === 1 || len(sub(q.p, chord)) <= DISPLAY.tolerance)) continue;
+          middles.set(side, points.length);
+          points.push({ uv, p: times === 1 ? chord : q.p, n });
+        }
+        if (!middles.size) break;
+        const out = [];
+        for (let t = 0; t < tris.length; t += 3) {
+          // Turned so that the sides halved come first: one, two or all three.
+          let [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]];
+          let [x, y, z] = [middles.get(name(a, b)), middles.get(name(b, c)), middles.get(name(c, a))];
+          for (let k = 0; k < 2 && (x === undefined ? y !== undefined || z !== undefined : z !== undefined && y === undefined); k++) [a, b, c, x, y, z] = [b, c, a, y, z, x];
+          if (x === undefined) out.push(a, b, c);
+          else if (y === undefined) out.push(a, x, c, x, b, c);
+          else if (z === undefined) out.push(x, b, y, a, x, y, a, y, c);
+          else out.push(a, x, z, x, b, y, z, y, c, x, y, z);
+        }
+        tris = out;
+        if (tris.length / 3 > PARTED_MOST) break;
+      }
+      Object.assign(entry, { positions: Float32Array.from(points.flatMap((one) => one.p)), normals: Float32Array.from(points.flatMap((one) => one.n)), indices: Uint32Array.from(tris) });
+    } catch { /* the kernel's triangles stay as they are */
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+    return false; // a point without one normal is still to be split (splitPoles)
   }
 
   // How many knots the curve an extrusion surface pulls straight has: 1 where it is no B-spline.

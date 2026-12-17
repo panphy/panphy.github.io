@@ -11,6 +11,8 @@
   --p3-edge: #232A3A;
   --p3-ghost: #232A3A;
   --p3-select: #F76808;
+  --p3-refused: #C8003C; /* what cannot be made: a crimson, well away from the orange of --p3-select */
+  --p3-refused-fill: #C8003C;
   --p3-sketch: #6D3BE0;
   --p3-solid: #0B8F7A;
   --p3-make: #B07A00;
@@ -36,6 +38,8 @@
   --p3-edge: #06080D;
   --p3-ghost: #C3CBDD;
   --p3-select: #FF8B3D;
+  --p3-refused: #FF1F5A;
+  --p3-refused-fill: #D1103F;
   --p3-sketch: #A78BFA;
   --p3-solid: #2DD4BF;
   --p3-make: #E9B949;
@@ -288,7 +292,7 @@ button, input, select { font: inherit; color: inherit; }
   position: absolute; left: 0; top: 0; z-index: 5; padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 500; box-shadow: var(--shadow-1); transform: translate(-50%, -50%);
 }
-.value-label.is-error { background: var(--danger); color: #fff; }
+.value-label.is-error { background: var(--p3-refused-fill); color: #fff; }
 
 /* The sizes of what is selected, beside its handle: tap one to type it on the number pad. */
 .dims { position: absolute; left: 0; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
