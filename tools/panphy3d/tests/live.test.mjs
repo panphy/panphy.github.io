@@ -321,3 +321,39 @@ test('a rebuild or a close throws away a check made before it', async () => {
   assert.deepEqual(k.log.filter(([kind]) => kind === 'discard' || kind === 'apply' || kind === 'checked'),
     [['checked', 3, null], ['discard', 'old3'], ['apply', 3, 'new3'], ['discard', 'late5']]);
 });
+
+test('a rebuild may take a check made after the change, and forget throws one away', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks, { slow: true });
+  steps.request(4);
+  await k.tick();
+  await k.answer();
+  // A dome's top moves: what was built is checked again from the new top.
+  steps.forget();
+  steps.check(4);
+  assert.equal(steps.checking, true);
+  await k.answer('top A');
+  steps.forget();
+  steps.check(4);
+  await k.answer('top B');
+  steps.request(4, true, true);
+  await steps.idle();
+  assert.equal(k.calls.length, 0, 'the check of the new top is the build');
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'apply' || kind === 'discard'),
+    [['apply', 4, 'mesh4'], ['discard', 'top A'], ['apply', 4, 'top B']]);
+});
+
+test('a release just after a rebuild that takes a check keeps the check for it', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks, { slow: true });
+  steps.request(4);
+  await k.tick();
+  await k.answer();
+  steps.forget();
+  steps.check(4);
+  await k.answer('new top');
+  steps.request(4, true, true);
+  await steps.release();
+  assert.equal(k.calls.length, 0);
+  assert.deepEqual(k.log.filter(([kind]) => kind === 'apply').at(-1), ['apply', 4, 'new top']);
+});

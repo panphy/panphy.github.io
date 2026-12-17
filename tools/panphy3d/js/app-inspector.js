@@ -1,43 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261217h';
-import { AXIS_COLORS } from './handles.js?v=20261217h';
-import * as G from './geom.js?v=20261217h';
-import { chosenOf } from './sweep-path.js?v=20261217h';
-import * as O from './objects.js?v=20261217h';
-import * as U from './units.js?v=20261217h';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261217h';
-import { icon, picArt } from './icons.js?v=20261217h';
+import './app-panels.js?v=20261217i';
+import { AXIS_COLORS } from './handles.js?v=20261217i';
+import * as G from './geom.js?v=20261217i';
+import { chosenOf } from './sweep-path.js?v=20261217i';
+import * as O from './objects.js?v=20261217i';
+import * as U from './units.js?v=20261217i';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261217i';
+import { icon, picArt } from './icons.js?v=20261217i';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261217h';
-import { run, setFailText } from './app-kernel.js?v=20261217h';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261217h';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261217h';
+} from './app-state.js?v=20261217i';
+import { run, setFailText } from './app-kernel.js?v=20261217i';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261217i';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261217i';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261217h';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261217h';
-import { clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261217h';
+} from './app-values.js?v=20261217i';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261217i';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261217i';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261217h';
+} from './app-commands.js?v=20261217i';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261217h';
-import { closeBoard, setTool } from './app-tools.js?v=20261217h';
-import { useSection } from './app-commands.js?v=20261217h';
-import { planeUV } from './app-draw.js?v=20261217h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261217h';
+} from './app-import.js?v=20261217i';
+import { closeBoard, setTool } from './app-tools.js?v=20261217i';
+import { useSection } from './app-commands.js?v=20261217i';
+import { planeUV } from './app-draw.js?v=20261217i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261217i';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261217h';
-import { updateChrome } from './app-chrome.js?v=20261217h';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261217h';
+} from './app-panels.js?v=20261217i';
+import { updateChrome } from './app-chrome.js?v=20261217i';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261217i';
 
 // ---------- Offset ----------
 
@@ -642,7 +642,8 @@ export function domeTopOf(s) {
 
 // Dragging the dome's top knob about the face, in Snap steps, and back onto the top the outline
 // gives when it comes near. A place the whole outline cannot be seen from is passed over. A face
-// already domed is domed again from the new top when the knob is let go.
+// already domed is domed again from the new top when the knob is let go; until then the kernel
+// tries each new top the knob rests on, and the dome turns red with the reason where it refuses.
 export function domeTopGesture() {
   const s = state.sel;
   const mesh = payloads.get(s.key);
@@ -654,14 +655,28 @@ export function domeTopGesture() {
   const homeAt = view.toScreen(V(G.vec.add(home.top, lift)));
   const before = s.top;
   let at = null;
+  let text = '';
+  let fault = null; // why the kernel refused the dome from the knob's top, as it is shown
   handles.setActive('dome-top');
   cursor('dragging');
+  const sameTop = (a, b) => (a && b ? G.vec.len(G.vec.sub(a, b)) < 1e-9 : !a && !b);
   const place = (top) => {
     state.sel = { ...state.sel, top: top || undefined };
-    if (state.live && state.live.kind === 'dome') {
-      state.live.sel = state.sel;
-      const value = state.live.steps.value;
-      view.previewRound(state.live.bodyId, value ? G.domeOutline(mesh, s.face, s.n, value, top) : null);
+    const live = state.live;
+    if (live && live.kind === 'dome') {
+      live.sel = state.sel;
+      const value = live.steps.value;
+      const draw = (why) => {
+        fault = why;
+        view.previewRound(live.bodyId, value ? G.domeOutline(mesh, s.face, s.n, value, top) : null, Boolean(why));
+        if (at) setLabel(why || text, () => ({ x: at.x, y: at.y - 34 }), Boolean(why));
+      };
+      // Back on the top already made, there is nothing to try.
+      if (value && !live.finishing && !sameTop(top, before)) checkDomeTop(live, draw);
+      else {
+        checkDomeTop(live, null);
+        draw(null);
+      }
     }
     updateHandles();
   };
@@ -680,17 +695,23 @@ export function domeTopGesture() {
       const want = near ? null : G.vec.sub(G.fromPlane(plane, ...uv), lift);
       const found = want && G.domeTop(mesh, s.face, s.n, want);
       if (want && !found) return void setLabel('The whole outline must be seen from the top', () => ({ x: at.x, y: at.y - 34 }), true);
-      place(want);
       const off = want ? G.vec.len(G.vec.sub(want, home.top)) : 0;
-      setLabel(off ? `${U.length(off)} from the middle` : 'Middle', () => ({ x: at.x, y: at.y - 34 }));
+      text = off ? `${U.length(off)} from the middle` : 'Middle';
+      // A step that keeps the knob's top keeps what was found of it.
+      if (sameTop(want, state.sel.top)) return void setLabel(fault || text, () => ({ x: at.x, y: at.y - 34 }), Boolean(fault));
+      fault = null;
+      setLabel(text, () => ({ x: at.x, y: at.y - 34 }));
+      place(want);
     },
     end() {
       finish();
       const live = state.live;
+      if (live?.kind === 'dome') checkDomeTop(live, null, true);
       if (live && live.kind === 'dome' && live.steps.value && !live.finishing) {
         clearLivePreview();
-        if (state.sel.top !== before) {
-          live.steps.request(live.steps.value, true);
+        if (!sameTop(state.sel.top, before)) {
+          // A check of this top, if one was made, is the dome to keep.
+          live.steps.request(live.steps.value, true, true);
           liveCommit().then(() => {
             if (state.live === live && live.steps.failed) {
               live.sel = state.sel = s;
@@ -703,7 +724,10 @@ export function domeTopGesture() {
     },
     cancel() {
       finish();
-      if (state.live?.kind === 'dome') state.live.sel = s;
+      if (state.live?.kind === 'dome') {
+        checkDomeTop(state.live, null);
+        state.live.sel = s;
+      }
       state.sel = s;
       clearLivePreview();
       updateHandles();

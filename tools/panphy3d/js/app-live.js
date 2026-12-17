@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261217h';
-import * as G from './geom.js?v=20261217h';
-import * as U from './units.js?v=20261217h';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261217h';
+import './app-sizes.js?v=20261217i';
+import * as G from './geom.js?v=20261217i';
+import * as U from './units.js?v=20261217i';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261217i';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261217h';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217h';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217h';
-import { showCornerHints } from './app-tools.js?v=20261217h';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217h';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217h';
-import { renderInspector } from './app-inspector.js?v=20261217h';
-import { updateChrome } from './app-chrome.js?v=20261217h';
-import { scheduleSave } from './app-files.js?v=20261217h';
+} from './app-state.js?v=20261217i';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217i';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217i';
+import { showCornerHints } from './app-tools.js?v=20261217i';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217i';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217i';
+import { renderInspector } from './app-inspector.js?v=20261217i';
+import { updateChrome } from './app-chrome.js?v=20261217i';
+import { scheduleSave } from './app-files.js?v=20261217i';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -139,13 +139,32 @@ function previewFault(live, value) {
   }
   return fault;
 }
+// The value a check is wanted for: the preview's, or while a dome's top knob is dragged
+// (live.knobShow), the height built, from the top the knob is at.
+const checkedValue = (live) => (live.knobShow ? live.steps.value : live.steps.preview);
 function scheduleCheck(live, value) {
   clearTimeout(live.checkTimer);
   if (live.kind !== 'fillet' && live.kind !== 'dome') return;
   if (checks(live).has(value)) return;
   live.checkTimer = setTimeout(() => {
-    if (state.live === live && !live.finishing && live.steps.preview === value) live.steps.check(value);
+    if (state.live !== live || live.finishing || checkedValue(live) !== value) return;
+    // The kernel still checks what was there before: once it is done.
+    if (live.steps.checking) return scheduleCheck(live, value);
+    live.steps.check(value);
   }, CHECK_REST_MS);
+}
+
+// A dome's top knob moved to a new top (the selection, live.sel, has it): any check of the old
+// one is no use, and the new one is checked once the knob rests. show(fault) draws the dome
+// from the knob's top, red with the reason where the kernel refused it (fault, or null).
+// show null: the knob is let go or went back to the top already built.
+// keep: the knob is let go on its top, and a check of it is the dome to make.
+export function checkDomeTop(live, show, keep = false) {
+  if (!keep) live.steps.forget();
+  live.knobShow = show;
+  if (!show) return void clearTimeout(live.checkTimer);
+  show(previewFault(live, live.steps.value));
+  scheduleCheck(live, live.steps.value);
 }
 
 // A rounding's preview is its outline on the solid as it was before the drag.
@@ -422,6 +441,7 @@ function liveHooks(live) {
     checked(value, error) {
       if (state.live !== live || live.finishing) return;
       checks(live).set(value, error ? failReason(live, error) : null);
+      if (live.knobShow) return void live.knobShow(previewFault(live, value));
       const shown = live.steps.preview;
       if (shown == null) return;
       if (shown === value || live.kind === 'fillet') showLivePreview(live);

@@ -45,6 +45,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
   // The newest check: { value, promise, gone }. gone once its build is used or thrown away.
   let checked = null;
   let checking = false;
+  let asking = null; // the value the loop is building, from want
 
   const steps = {
     value,
@@ -53,6 +54,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     failed: false,
     get busy() {
       return running !== null;
+    },
+    get checking() {
+      return checking;
     },
 
     // A drag step over a slow solid: show it, ask the kernel nothing.
@@ -64,11 +68,12 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     },
 
     // Ask for a value. A preview on screen stays until its replacement is ready.
-    request(v, rebuild = false) {
+    // reuse: a rebuild may take a check, which was made after the change (see forget).
+    request(v, rebuild = false, reuse = false) {
       if (closed) return;
       // A rebuild is of something changed, which a check made before it did not see.
-      if (rebuild) drop();
-      want = { value: v, seq: ++seq, rebuild };
+      if (rebuild && !reuse) drop();
+      want = { value: v, seq: ++seq, rebuild, reuse };
       start();
     },
 
@@ -76,8 +81,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     // cancelled drag asks for where it started). Resolves when the work is done.
     release() {
       const built = steps.preview != null && previewSeq === seq ? steps.preview : null;
-      // A check of another value is not wanted now (the loop takes one of this value).
-      if (checked && checked.value !== built) drop();
+      // A check of another value than the one to build is not wanted now (the loop takes one of
+      // that value: a rebuild asked just before, as a dome's top knob let go, may be underway).
+      if (checked && checked.value !== (built ?? want?.value ?? asking)) drop();
       if (built != null) steps.request(built);
       return steps.idle();
     },
@@ -97,6 +103,11 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
         if (closed || checked !== entry) return;
         hooks.checked?.(v, error);
       });
+    },
+
+    // What is built changed (a dome's top moved): a check made before is no use.
+    forget() {
+      drop();
     },
 
     async idle() {
@@ -149,7 +160,8 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
     const done = hooks.busy?.();
     try {
       while (want && !closed) {
-        const { value: asked, seq: n, rebuild } = want;
+        const { value: asked, seq: n, rebuild, reuse } = want;
+        asking = asked;
         want = null;
         steps.failed = false;
         let target = asked;
@@ -164,7 +176,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
           let result = null;
           if (target !== 0) {
             const from = now();
-            const built = rebuild ? null : take(target);
+            const built = rebuild && !reuse ? null : take(target);
             result = await (built || hooks.compute(target));
             if (!built && now() - from > SLOW_STEP_MS) steps.slow = true;
             if (stale(n)) {
@@ -184,6 +196,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
         }
       }
     } finally {
+      asking = null;
       done?.();
     }
   }
