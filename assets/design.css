@@ -177,6 +177,11 @@
 	color: var(--ink-3);
 }
 
+/* Units and symbols keep their case inside an uppercase label or header. */
+.nocase {
+	text-transform: none;
+}
+
 /* Numeric readout. */
 .ds-readout {
 	font-family: var(--font-mono);
