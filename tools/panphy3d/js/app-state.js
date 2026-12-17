@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261217k';
-import { createHandles } from './handles.js?v=20261217k';
-import { createKernelClient } from './kernel.js?v=20261217k';
-import { STL_LIMIT } from './kernel-core.js?v=20261217k';
-import * as G from './geom.js?v=20261217k';
-import * as O from './objects.js?v=20261217k';
-import * as U from './units.js?v=20261217k';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261217k';
-import { failText } from './app-kernel.js?v=20261217k';
-import { numpad } from './app-values.js?v=20261217k';
+import { createView } from './view.js?v=20261217l';
+import { createHandles } from './handles.js?v=20261217l';
+import { createKernelClient } from './kernel.js?v=20261217l';
+import { STL_LIMIT } from './kernel-core.js?v=20261217l';
+import * as G from './geom.js?v=20261217l';
+import * as O from './objects.js?v=20261217l';
+import * as U from './units.js?v=20261217l';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261217l';
+import { failText } from './app-kernel.js?v=20261217l';
+import { numpad } from './app-values.js?v=20261217l';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -172,12 +172,12 @@ export const MESSAGES = {
   NO_ROUND: 'This edge runs into a point and cannot be rounded.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
-  NO_CORNER: 'Only corners where faces with straight edges meet can move.',
+  NO_CORNER: 'This corner cannot move.',
   NO_WRAP_FACE: 'Text goes on a flat face or a round one, such as a post or the wall of a hole.',
   WRAP_MOVED: 'The round face this text was put on has changed. Put the text on it again.',
   WRAP_OFF: 'The letters reach off the round face. Make them smaller or move them onto it.',
   NO_WRAP: 'This text cannot go round that face.',
-  CORNER_HOLE: 'A face with a hole in it stays flat: move the corner along the face.',
+  CORNER_STIFF: 'A face here cannot bend to follow this corner.',
   CORNER_FOLD: 'The solid would pass through itself.',
   CORNER_PLANE: 'Corners selected together lie in one plane, the one shown. This one is off it.',
   OTHER_HOLLOW_FACE: 'This face cannot be left open. Tap another face to leave open.',

@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217k';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217k';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217l';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217l';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -802,11 +802,11 @@ export function createView(canvas) {
   }
 
   // Corners being moved, shown on the body itself while the kernel is too slow to make each step:
-  // preview, its mesh as the kernel will make it (previewMesh in geom.js), and its edges with
-  // their ends at the corners pts moved by the vector by. Null ends it, putting the body's mesh
+  // preview, its mesh as the kernel will make it (previewMesh in geom.js), and its edges, each point
+  // moved by its share of the vector by (sharesOf(lines), lineShares in geom.js). Null ends it, putting the body's mesh
   // back unless a new one has come meanwhile.
   let cornerPreview = null;
-  function previewCorners(id, preview, pts, by) {
+  function previewCorners(id, preview, sharesOf, by) {
     if (id == null) {
       if (!cornerPreview) return;
       const { body, payload, geometry, lines } = cornerPreview;
@@ -824,14 +824,10 @@ export function createView(canvas) {
     if (!cornerPreview || cornerPreview.body !== body || cornerPreview.payload !== body.payload) {
       if (cornerPreview) previewCorners(null);
       const lines = visibleEdgeLines(body.payload, body.soft);
-      const lineAt = [];
-      for (let i = 0; i < lines.length; i += 3) {
-        if (pts.some((p) => Math.abs(lines[i] - p[0]) < 1e-3 && Math.abs(lines[i + 1] - p[1]) < 1e-3 && Math.abs(lines[i + 2] - p[2]) < 1e-3)) lineAt.push(i);
-      }
       // The body's own geometry is kept aside, to be put back.
-      cornerPreview = { body, payload: body.payload, geometry: body.mesh.geometry, lines, lineAt };
+      cornerPreview = { body, payload: body.payload, geometry: body.mesh.geometry, lines, shares: sharesOf(lines) };
     }
-    const { geometry: own, lines, lineAt } = cornerPreview;
+    const { geometry: own, lines, shares } = cornerPreview;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(preview.positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(preview.indices, 1));
@@ -841,7 +837,7 @@ export function createView(canvas) {
     if (body.mesh.geometry !== own) body.mesh.geometry.dispose();
     body.mesh.geometry = geometry;
     const moved = Float32Array.from(lines);
-    for (const i of lineAt) for (let c = 0; c < 3; c++) moved[i + c] += by[c];
+    for (const [i, share] of shares) for (let c = 0; c < 3; c++) moved[i + c] += by[c] * share;
     setLines(body.lines, moved);
     invalidate();
   }

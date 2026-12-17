@@ -5,10 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, loopOrder, loopTriangles, meshFolds, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217k';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217k';
-import { readThreeMf } from './files.js?v=20261217k';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217k';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopOrder, loopTriangles, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217l';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261217l';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217l';
+import { readThreeMf } from './files.js?v=20261217l';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217l';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -2842,10 +2843,10 @@ export function createKernel(r, { font } = {}) {
   }
 
   // ---------- Moving corners ----------
-  // A solid whose faces have straight edges can have its corners moved: each face that meets a
-  // moved corner is made again from its corners where they now are, flat where they still lie in
-  // one plane, a twisted (bilinear) patch where four do not, and flat triangles where more do not.
-  // The faces are then sewn back into a solid.
+  // Each face that meets a moved corner is made again, and the faces are then sewn back into a solid.
+  // A face with straight edges and no hole is made from its corners where they now are, flat where
+  // they still lie in one plane, a twisted (bilinear) patch where four do not, and flat triangles
+  // where more do not. One with curved edges or holes follows as corners.js plans it.
   const CORNER_NEAR = 1e-5; // mm, how near a point must be to a corner to name it
   const CORNER_FLAT = 1e-5; // mm, how far from a plane a corner may be for its face to stay flat
   const CORNER_FACES = 2000; // faces, beyond which a solid (an imported mesh) offers no corners
@@ -2899,8 +2900,14 @@ export function createKernel(r, { font } = {}) {
     return tip ? { tip, base: curves } : null;
   }
 
-  // The corners of a solid that can move: those where every face that meets has straight edges.
+  // The corners of a solid that can move: those where every face that meets has straight edges, a
+  // cone's point, and any other point where sharp edges meet (sharpCorners).
+  const listed = new WeakMap(); // a shape -> its corners, once listed
   function movableCorners(shape) {
+    if (!listed.has(shape)) listed.set(shape, listCorners(shape));
+    return listed.get(shape);
+  }
+  function listCorners(shape) {
     const faces = shape.faces;
     if (faces.length > CORNER_FACES) return [];
     const key = (p) => p.map((x) => Math.round(x / CORNER_NEAR)).join(',');
@@ -2922,7 +2929,390 @@ export function createKernel(r, { font } = {}) {
       for (const p of outlines.loops.flat()) good.set(key(p), p);
       for (const wire of outlines.kept) for (const p of facePoints(wire)) bad.add(key(p));
     }
-    return [...good].filter(([k]) => !bad.has(k)).map(([, p]) => p);
+    const plain = [...good].filter(([k]) => !bad.has(k)).map(([, p]) => p);
+    return bad.size ? [...plain, ...sharpCorners(faces, plain)] : plain;
+  }
+  // The points besides those known where sharp edges meet, or one turns a corner: not where an edge
+  // only starts and ends (the seam of a round face), runs smoothly on into the next, or lies
+  // between two faces that run smoothly on into each other (the border of a rounding). Those on
+  // an edge too winding to follow a move (a thread) are left out.
+  const SMOOTH = 0.01; // radians two faces, or two edges, may turn and still run smoothly on
+  function sharpCorners(faces, known) {
+    const oc = r.getOC();
+    const edges = new Map(); // hash -> [{ edge, uses: [face number, the edge as that face has it] }]
+    const { TopAbs_EDGE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
+    faces.forEach((face, f) => {
+      const explorer = new oc.TopExp_Explorer(face.wrapped, TopAbs_EDGE, TopAbs_SHAPE);
+      for (; explorer.More(); explorer.Next()) {
+        const edge = oc.TopoDS.Edge(explorer.Current());
+        if (oc.BRep_Tool.Degenerated(edge)) continue;
+        const hash = oc.ReplicadShapeHasher.HashCode(edge, 2147483647);
+        if (!edges.has(hash)) edges.set(hash, []);
+        const had = edges.get(hash).find((one) => one.edge.IsSame(edge));
+        if (had) had.uses.push([f, edge]);
+        else edges.get(hash).push({ edge, uses: [[f, edge]] });
+      }
+      explorer.delete();
+    });
+    const key = (p) => p.map((x) => Math.round(x / 1e-4)).join(',');
+    const done = new Set(known.map(key));
+    const ends = new Map(); // point -> { p, ways: the ways sharp edges leave it, edges }
+    const normalAt = ([f, edge], s) => {
+      const surface = new oc.BRepAdaptor_Surface(faces[f].wrapped, true);
+      const curve = new oc.BRepAdaptor_Curve2d(edge, faces[f].wrapped);
+      const [p, du, dv] = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+      try {
+        const q = curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * s);
+        surface.D1(q.X(), q.Y(), p, du, dv);
+        q.delete();
+        return mul(unit(cross([du.X(), du.Y(), du.Z()], [dv.X(), dv.Y(), dv.Z()])), reversedIn(faces[f].wrapped) ? -1 : 1);
+      } finally {
+        for (const temp of [surface, curve, p, du, dv]) temp.delete();
+      }
+    };
+    for (const { edge, uses } of [...edges.values()].flat()) {
+      if (uses.length !== 2 || uses[0][0] === uses[1][0]) continue;
+      const curve = new oc.BRepAdaptor_Curve(edge);
+      const [a, b] = [curve.FirstParameter(), curve.LastParameter()];
+      const at = (s) => { const q = curve.Value(a + (b - a) * s); const p = [q.X(), q.Y(), q.Z()]; q.delete(); return p; };
+      for (const [end, next] of [[0, 1e-3], [1, 1 - 1e-3]]) {
+        const p = at(end);
+        const k = key(p);
+        if (done.has(k)) continue;
+        const [m, n] = uses.map((use) => normalAt(use, end ? 0.99 : 0.01));
+        if (dot(m, n) > Math.cos(SMOOTH)) continue;
+        if (!ends.has(k)) ends.set(k, { p, ways: [], edges: new Set() });
+        ends.get(k).ways.push(unit(sub(at(next), p)));
+        ends.get(k).edges.add(edge);
+      }
+      curve.delete();
+    }
+    const follows = new Map(); // edge -> whether a curve can be put through it
+    const followed = (edge) => {
+      if (!follows.has(edge)) {
+        const side = edgeLine(edge);
+        follows.set(edge, side.straight || spansFor(side) > 0);
+        side.done();
+      }
+      return follows.get(edge);
+    };
+    return [...ends.values()]
+      .filter(({ ways, edges: own }) => (ways.length > 2 || (ways.length === 2 && len(cross(...ways)) > SMOOTH)) && [...own].every(followed))
+      .map(({ p }) => p);
+  }
+
+  // ---------- Faces that follow a corner (corners.js) ----------
+  const FOLLOW_NEAR = 2e-5; // mm a face made again may be from the one it was
+  const END_NEAR = 2e-4; // mm the ends of two edges that meet at a corner may be apart
+  // An edge of the kernel's as one of replicad's, which deletes what it is given in its own time.
+  const ownEdge = (edge) => new r.Edge(r.getOC().TopoDS.Edge(edge.Oriented(edge.Orientation())));
+  // An edge as a side of an outline: { to(s), straight, done() }, s from 0 to 1 the way it runs.
+  function edgeLine(edge) {
+    const oc = r.getOC();
+    const curve = new oc.BRepAdaptor_Curve(edge);
+    const [a, b] = [curve.FirstParameter(), curve.LastParameter()];
+    const back = reversedIn(edge);
+    const held = new Map();
+    const to = (s) => {
+      const f = back ? 1 - s : s;
+      if (!held.has(f)) {
+        const q = curve.Value(a + (b - a) * f);
+        held.set(f, [q.X(), q.Y(), q.Z()]);
+        q.delete();
+      }
+      return held.get(f);
+    };
+    return { to, straight: straightEdge(ownEdge(edge)), done: () => curve.delete() };
+  }
+  // The fewest spans a smooth curve follows a side in, or 0 where none does.
+  const spansFor = (side) => SPANS.find((n) => splineMiss(Array.from({ length: n + 1 }, (_, i) => side.to(i / n)), side.to) < FOLLOW_NEAR) || 0;
+
+  // A face read for planFace: { flat, loops, point }, with the kernel's own in each side (edge, and
+  // order, its place among the face's edges) and done() to let go of it all. moveOf(p): how far the
+  // corner at p moves, or null.
+  function readFace(face, moveOf) {
+    const oc = r.getOC();
+    const { TopAbs_EDGE, TopAbs_WIRE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
+    // Seen from its surface's own front, so that its outline runs with the face on its left.
+    const front = oc.TopoDS.Face(face.wrapped.Oriented(oc.TopAbs_Orientation.TopAbs_FORWARD));
+    const surface = new oc.BRepAdaptor_Surface(front, true);
+    const held = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
+    const ends = [surface, ...held];
+    const read = (u, v) => { surface.D1(u, v, ...held); return held.map((one) => [one.X(), one.Y(), one.Z()]); };
+    const flat = String(face.geomType) === 'PLANE';
+    const [o, x, y] = flat ? read(0, 0) : [];
+    const middle = flat ? null : read((surface.FirstUParameter() + surface.LastUParameter()) / 2, (surface.FirstVParameter() + surface.LastVParameter()) / 2);
+    const [su, sv] = flat ? [1, 1] : [len(middle[1]) || 1, len(middle[2]) || 1];
+    const point = flat ? ([u, v]) => add(o, add(mul(x, u), mul(y, v))) : ([u, v]) => read(u / su, v / sv)[0];
+    const loops = [];
+    let order = 0;
+    const wires = new oc.TopExp_Explorer(front, TopAbs_WIRE, TopAbs_SHAPE);
+    for (; wires.More(); wires.Next()) {
+      const sides = [];
+      const explorer = new oc.TopExp_Explorer(wires.Current(), TopAbs_EDGE, TopAbs_SHAPE);
+      for (; explorer.More(); explorer.Next()) {
+        const edge = oc.TopoDS.Edge(explorer.Current());
+        const tip = oc.BRep_Tool.Degenerated(edge);
+        let line = null;
+        if (!tip) {
+          line = edgeLine(edge);
+          ends.push({ delete: line.done });
+        }
+        let at;
+        if (flat) at = (s) => { const q = sub(line.to(s), o); return [dot(q, x), dot(q, y)]; };
+        else {
+          const curve = new oc.BRepAdaptor_Curve2d(edge, front);
+          ends.push(curve);
+          const [a, b] = [curve.FirstParameter(), curve.LastParameter()];
+          const back = reversedIn(edge);
+          at = (s) => { const q = curve.Value(back ? b - (b - a) * s : a + (b - a) * s); const uv = [q.X() * su, q.Y() * sv]; q.delete(); return uv; };
+        }
+        const one = tip ? point(at(0)) : null;
+        const to = tip ? () => one : line.to;
+        const [da, db] = [0, 1].map((s) => moveOf(to(s)) || [0, 0, 0]);
+        sides.push({ at, to, da, db, straight: !tip && line.straight, point: tip, edge, order: order++ });
+      }
+      explorer.delete();
+      // In order round the outline: each side from where the last ended.
+      const loop = sides.splice(0, 1);
+      while (sides.length) {
+        const end = loop[loop.length - 1].at(1);
+        const far = sides.map((side) => { const q = side.at(0); return Math.hypot(q[0] - end[0], q[1] - end[1]); });
+        loop.push(...sides.splice(far.indexOf(Math.min(...far)), 1));
+      }
+      loops.push(loop);
+    }
+    wires.delete();
+    return { face, front, flat, loops, point, scale: [su, sv], done: () => { for (const temp of ends) temp.delete(); } };
+  }
+  const sidePoints = (side, n) => (side.straight || side.point ? [0, 1] : Array.from({ length: n + 1 }, (_, i) => i / n)).map((s) => ({ p: side.to(s), d: add(mul(side.da, 1 - s), mul(side.db, s)) }));
+  // A loop's points round it and how far each moves, none twice.
+  const loopPoints = (loop, n) => loop.filter((side) => !side.point).flatMap((side) => sidePoints(side, n).slice(0, -1));
+
+  // Arrays for OpenCascade, kept in temps to be deleted.
+  function filled(kind, values, temps) {
+    const array = new (r.getOC()[`NCollection_Array1_${kind}`])(1, values.length);
+    temps.push(array);
+    values.forEach((v, i) => array.SetValue(i + 1, v));
+    return array;
+  }
+  const pointArray = (kind, pts, temps) => filled(kind, pts.map((p) => { const q = new (r.getOC()[kind])(...p); temps.push(q); return q; }), temps);
+  const knotsFor = (count) => (count === 2 ? [[0, 2], [1, 2]] : splineKnots(count - 1));
+  const splineTerms = (count, temps) => { const list = knotsFor(count); return [filled('double', list.map(([k]) => k), temps), filled('int', list.map(([, m]) => m), temps)]; };
+  // A smooth edge through points.
+  function splineEdge(pts) {
+    const oc = r.getOC();
+    const temps = [];
+    try {
+      const curve = new oc.Geom_BSplineCurve(pointArray('gp_Pnt', polesThrough(pts), temps), ...splineTerms(pts.length, temps), pts.length === 2 ? 1 : 3, false);
+      const maker = new oc.BRepBuilderAPI_MakeEdge(curve);
+      temps.push(maker);
+      if (!maker.IsDone()) throw new Error('CORNER_FOLD');
+      return new r.Edge(maker.Edge());
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+  }
+  // A smooth face through a grid of points; flat where they are.
+  function gridPatch(rows) {
+    const oc = r.getOC();
+    const flat = flatness([...rows[0], ...rows.slice(1).map((row) => row[row.length - 1]), ...[...rows[rows.length - 1]].reverse().slice(1), ...rows.slice(1, -1).map((row) => row[0]).reverse()]);
+    if (rows.flat().every((p) => Math.abs(dot(sub(p, flat.o), flat.n)) < CORNER_FLAT)) {
+      const sides = [rows[0], rows.map((row) => row[row.length - 1]), [...rows[rows.length - 1]].reverse(), rows.map((row) => row[0]).reverse()];
+      const reach = (pts) => pts.reduce((most, p) => Math.max(most, len(sub(p, pts[0]))), 0);
+      return r.makeFace(r.assembleWire(sides.filter((pts) => reach(pts) > TIGHT).map(splineEdge)));
+    }
+    const across = rows.map(polesThrough);
+    const up = across[0].map((_, i) => polesThrough(across.map((row) => row[i])));
+    const temps = [];
+    try {
+      const poles = new oc.NCollection_Array2_gp_Pnt(1, up.length, 1, rows.length);
+      temps.push(poles);
+      up.forEach((line, i) => line.forEach((p, j) => {
+        const q = new oc.gp_Pnt(...p);
+        poles.SetValue(i + 1, j + 1, q);
+        q.delete();
+      }));
+      const [[uKnots, uMults], [vKnots, vMults]] = [splineTerms(up.length, temps), splineTerms(rows.length, temps)];
+      const surface = new oc.Geom_BSplineSurface(poles, uKnots, vKnots, uMults, vMults, up.length === 2 ? 1 : 3, rows.length === 2 ? 1 : 3, false, false);
+      const maker = new oc.BRepBuilderAPI_MakeFace(surface, TIGHT);
+      temps.push(maker);
+      if (!maker.IsDone()) throw new Error('CORNER_FOLD');
+      return new r.Face(maker.Face());
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+  }
+  // A flat face within loops of edges, the outer one first. The kernel takes a hole that runs the
+  // wrong way round for the plane it found as no hole, so they are then turned over.
+  function flatWithin(loops) {
+    const oc = r.getOC();
+    const [outer, ...holes] = loops.map((edges) => r.assembleWire(edges));
+    let made = null;
+    for (const turned of holes.length ? [false, true] : [false]) {
+      const maker = new oc.BRepBuilderAPI_MakeFace(outer.wrapped, true);
+      try {
+        if (!maker.IsDone()) throw new Error('CORNER_FOLD');
+        for (const hole of holes) maker.Add(oc.TopoDS.Wire(turned ? hole.wrapped.Reversed() : hole.wrapped));
+        made = new r.Face(maker.Face());
+      } finally {
+        maker.delete();
+      }
+      if (!holes.length || isWhole(r, made)) return made;
+    }
+    throw new Error('CORNER_FOLD');
+  }
+  const outerFirst = (read) => {
+    const size = (loop) => Math.abs(area2(loop.flatMap((side) => [0, 0.25, 0.5, 0.75].map(side.at))));
+    read.loops.sort((a, b) => size(b) - size(a));
+    return read;
+  };
+
+  // What stays of a face beside its crease (rest, from planFace), n the spans of a crease.
+  function restFace(read, rest, n) {
+    const oc = r.getOC();
+    const places = Array.from({ length: n + 1 }, (_, i) => i / n);
+    if (read.flat) {
+      return flatWithin(rest.map((loop) => loop.filter((one) => !one.side?.point).map(({ side, at, straight }) => {
+        if (side) return ownEdge(side.edge);
+        return straight ? r.makeLine(read.point(at(0)), read.point(at(1))) : splineEdge(places.map((s) => read.point(at(s))));
+      })));
+    }
+    // On the face's own surface, with the edges it has there; a crease is drawn on that surface.
+    const temps = [];
+    const keep = (value) => (temps.push(value), value);
+    const place = keep(new oc.TopLoc_Location());
+    const surface = oc.BRep_Tool.Surface(read.front, place);
+    const home = keep(new oc.TopLoc_Location());
+    const own = [];
+    const explorer = keep(new oc.TopExp_Explorer(read.front.Located(home), oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+    for (; explorer.More(); explorer.Next()) own.push(oc.TopoDS.Edge(explorer.Current()));
+    try {
+      const wires = rest.map((loop) => {
+        const maker = keep(new oc.BRepBuilderAPI_MakeWire());
+        for (const { side, at } of loop) {
+          if (side) {
+            maker.Add(own[side.order]);
+            continue;
+          }
+          const uv = places.map((s) => at(s).map((x, k) => x / read.scale[k]));
+          const curve = new oc.Geom2d_BSplineCurve(pointArray('gp_Pnt2d', polesThrough(uv), temps), ...splineTerms(uv.length, temps), 3, false);
+          const edge = keep(new oc.BRepBuilderAPI_MakeEdge(curve, surface)).Edge();
+          if (!oc.BRepLib.BuildCurve3d(edge, 1e-6)) throw new Error('CORNER_STIFF');
+          maker.Add(edge);
+        }
+        if (!maker.IsDone()) throw new Error('CORNER_STIFF');
+        return maker.Wire();
+      });
+      const maker = keep(new oc.BRepBuilderAPI_MakeFace(surface, wires[0], false));
+      if (!maker.IsDone()) throw new Error('CORNER_STIFF');
+      for (const wire of wires.slice(1)) maker.Add(wire);
+      return new r.Face(oc.TopoDS.Face(maker.Face().Moved(place)));
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+  }
+
+  // The spans every face that follows is read in, so that they meet: as many as their edges need.
+  function followSpans(reads) {
+    let n = SPANS[0];
+    for (const { loops } of reads) {
+      for (const side of loops.flat()) {
+        if (side.straight || side.point || (!sideMoves(side) && (loops.length > 1 || loops[0].length > 4))) continue;
+        const own = spansFor(side);
+        if (!own) throw new Error('CORNER_STIFF');
+        n = Math.max(n, own);
+      }
+    }
+    return n;
+  }
+  // The plans of the faces that follow: { n, plans }, a plan null where a face cannot.
+  // least: the fewest spans to take, where the points themselves are shown.
+  function followPlans(reads, least = SPANS[0]) {
+    let best = null;
+    const from = Math.max(least, followSpans(reads));
+    for (const n of SPANS.filter((count) => count >= from)) {
+      const plans = reads.map((read) => planFace(read, n, FOLLOW_NEAR, least));
+      if (plans.every(Boolean)) return { n, plans };
+      best ??= { n, plans };
+      if (n >= 64) break;
+    }
+    return best;
+  }
+  // Where a face's outline stays in one plane as its corners move, that face made again: its edges
+  // moved, its holes as they are or moved too. Null where it bends.
+  function stillFlat(read, n) {
+    if (!read.flat) return null;
+    const loops = read.loops.map((loop) => loopPoints(loop, n));
+    const moved = loops.map((loop) => loop.map(({ p, d }) => add(p, d)));
+    const plane = flatness(moved[0]);
+    if (moved.flat().some((p) => Math.abs(dot(sub(p, plane.o), plane.n)) > CORNER_FLAT)) return null;
+    if (loops.some((loop, i) => faceTurns(loop.map(({ p }) => p), moved[i]))) throw new Error('CORNER_FOLD');
+    return flatWithin(read.loops.map((loop) => loop.filter((side) => !side.point).map((side) => {
+      if (!sideMoves(side)) return ownEdge(side.edge);
+      const pts = sidePoints(side, n).map(({ p, d }) => add(p, d));
+      return side.straight ? r.makeLine(...pts) : splineEdge(pts);
+    })));
+  }
+  // The faces made of one that follows, by its plan.
+  function followedFaces(read, plan, n) {
+    if (!plan) throw new Error('CORNER_STIFF');
+    const out = plan.rest ? [restFace(read, plan.rest, n)] : [];
+    for (const { grid, poly, moves } of plan.strips) {
+      if (poly) {
+        out.push(...remadeFace([poly], [movedPoints(poly, moves)]));
+        continue;
+      }
+      if (gridTurns(grid)) throw new Error('CORNER_FOLD');
+      out.push(gridPatch(grid.p.map((row, j) => movedPoints(row, grid.d[j]))));
+    }
+    return out;
+  }
+  // Whether a face is made again from its corners alone (remadeFace), or a cone's side from its
+  // point, rather than following as corners.js plans it.
+  const plainFace = (outlines) => Boolean(outlines) && outlines.loops.length === 1 && !outlines.kept.length;
+  const tipOnly = (face, picked) => {
+    const cone = coneTip(face);
+    return cone && picked(cone.tip) && !cone.base.some((edge) => picked(tuple(edge.startPoint)) || picked(tuple(edge.endPoint))) ? cone : null;
+  };
+
+  // What a drag's preview needs to draw the faces that follow (previewMesh in geom.js): faces, each
+  // { face, reversed, loops, strips, rest }: its number, whether it faces back from its surface's
+  // front, its outlines where it is flat ([{ p, d }]), the
+  // patches and flat pieces it becomes where it bends (null where it cannot), and the mesh of what
+  // stays; and lines, the curved edges that move, as points ([{ p, d }]). A d is a corner's share of the move.
+  function followPreview(base, corners) {
+    const moveOf = (p) => (corners.some((q) => len(sub(p, q)) < END_NEAR) ? [1, 0, 0] : null);
+    const reads = [];
+    try {
+      base.faces.forEach((face, f) => {
+        if (!facePoints(face).some(moveOf) || plainFace(faceOutlines(face)) || tipOnly(face, moveOf)) return;
+        reads.push(Object.assign(outerFirst(readFace(face, moveOf)), { number: f }));
+      });
+      if (!reads.length) return null;
+      const { n, plans } = followPlans(reads, 16);
+      const shared = ({ p, d }) => ({ p, d: d[0] });
+      const faces = reads.map((read, i) => {
+        const plan = plans[i];
+        const rest = plan?.rest && restFace(read, plan.rest, n).mesh(DISPLAY);
+        // Its triangles seen from the front of the face's surface, as the patches run.
+        if (rest && read.flat) {
+          const [a, b, c] = rest.triangles.slice(0, 3).map((k) => rest.vertices.slice(k * 3, k * 3 + 3));
+          if (dot(cross(sub(b, a), sub(c, a)), cross(sub(read.point([1, 0]), read.point([0, 0])), sub(read.point([0, 1]), read.point([0, 0])))) < 0) rest.triangles.reverse();
+        }
+        return {
+          face: read.number,
+          reversed: reversedIn(read.face.wrapped),
+          loops: read.flat ? read.loops.map((loop) => loopPoints(loop, 64).map(shared)) : null,
+          strips: plan && plan.strips.map(({ grid, poly, moves }) => (poly ? { poly, shares: moves.map((d) => d[0]) } : { p: grid.p, shares: grid.d.map((row) => row.map((d) => d[0])) })),
+          rest: rest ? { positions: Array.from(rest.vertices), indices: Array.from(rest.triangles) } : null
+        };
+      });
+      const lines = reads.flatMap((read) => read.loops.flat()).filter((side) => !side.point && sideMoves(side)).map((side) => sidePoints(side, n).map(shared));
+      return { faces, lines };
+    } finally {
+      for (const read of reads) read.done();
+    }
   }
   const loopWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(p, pts[(i + 1) % pts.length])));
   // A face made again from its loops of corners, moved: flat, a twisted patch, or triangles.
@@ -2934,8 +3324,6 @@ export function createKernel(r, { font } = {}) {
       const holes = moved.slice(1).map((hole) => (dot(flatness(hole).n, way) > 0 ? [...hole].reverse() : hole));
       return [r.makeFace(loopWire(moved[0]), holes.map(loopWire))];
     }
-    // A hole in a face that bends would have to be cut again.
-    if (moved.length > 1) throw new Error('CORNER_HOLE');
     // A face that would turn over on itself, as no test of one face crossing another sees.
     if (faceTurns(loops[0], moved[0])) throw new Error('CORNER_FOLD');
     const [pts] = moved;
@@ -2967,26 +3355,6 @@ export function createKernel(r, { font } = {}) {
       .filter((tri) => len(cross(sub(pts[tri[1]], pts[tri[0]]), sub(pts[tri[2]], pts[tri[0]]))) > TIGHT)
       .map((tri) => r.makeFace(loopWire(tri.map((i) => pts[i]))));
   }
-  // A face with holes of curved edges made again: its corners may move only within its own plane,
-  // since the holes are kept as they are.
-  function withCurvedHoles(loops, moved, kept) {
-    const { n, o } = flatness(loops[0]);
-    if (moved.flat().some((p) => Math.abs(dot(sub(p, o), n)) > CORNER_FLAT)) throw new Error('CORNER_HOLE');
-    if (loops.some((loop, i) => faceTurns(loop, moved[i]))) throw new Error('CORNER_FOLD');
-    // Each hole runs round the other way from the outline it is in.
-    const way = flatness(moved[0]).n;
-    const against = (pts) => (dot(flatness(pts).n, way) > 0 ? [...pts].reverse() : pts);
-    const holes = moved.slice(1).map((hole) => loopWire(against(hole)));
-    const flipped = (wire) => r.cast(wire.wrapped.Reversed());
-    const turned = kept.map((wire) => (dot(flatness(pointsAround(wire, 8)).n, way) > 0 ? flipped(wire) : wire));
-    // The way round a curved outline is read from points along it, which can miss: then the other way.
-    for (const curved of [turned, turned.map(flipped)]) {
-      const face = r.makeFace(loopWire(moved[0]), [...holes.map((wire) => wire.clone()), ...curved.map((wire) => wire.clone())]);
-      if (isWhole(r, face)) return [face];
-    }
-    throw new Error('CORNER_FOLD');
-  }
-
   // Faces sewn into one solid, refused where they leave a gap. Whether they fold through one
   // another is asked of its display mesh, once it is made (foldsIn).
   function sewnSolid(faces) {
@@ -3012,20 +3380,33 @@ export function createKernel(r, { font } = {}) {
   // long as showing it. Its points are single precision, so a crossing must reach a thousandth of
   // the way into a triangle to count, where any real fold reaches far further.
   const FOLD_EPS = 1e-3;
-  function foldsIn(mesh, box) {
+  function foldsIn(mesh, box, slack = 0) {
     const { positions, indices, faceGroups } = mesh;
     const faceOf = new Int32Array(indices.length / 3);
     for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
-    return meshFolds(positions, indices, box, FOLD_EPS, faceOf);
+    return meshFolds(positions, indices, box, FOLD_EPS, faceOf, slack);
+  }
+
+  // A solid's mesh as the kernel makes it, its faces meeting at the same points along every edge.
+  // The display mesh draws whole patches by rows of their own (gridFace): along a curved edge
+  // between two, they cross by as much as each strays from it, which is no fold. So a solid of
+  // faces that follow is refused only where this mesh folds too, by more than it strays itself.
+  function sharedMesh(solid) {
+    const { vertices, triangles, faceGroups } = solid.clone().mesh(DISPLAY);
+    return { positions: vertices, indices: triangles, faceGroups: faceGroups.flatMap(({ start, count }) => [start, count]) };
   }
 
   // A solid with corners moved: moves, [{ p, by }], each the corner at p moved by the vector by.
-  // { solid, box }: box, where the change was made, for foldsIn.
+  // { solid, box, followed }: box, where the change was made, for foldsIn; followed, whether a face
+  // followed as corners.js plans it.
   function movedCorners(base, moves) {
-    const moveOf = (p) => moves.find((m) => len(sub(p, m.p)) < CORNER_NEAR);
-    const picked = (p) => Boolean(moveOf(p));
+    const moveOf = (p, near = CORNER_NEAR) => moves.find((m) => len(sub(p, m.p)) < near);
+    // Only corners that are offered: a point where an edge merely starts (a round face's seam) is none.
+    const offered = movableCorners(base);
+    if (!moves.every((m) => offered.some((p) => len(sub(p, m.p)) < END_NEAR))) throw new Error('NO_CORNER');
+    const picked = (p) => Boolean(moveOf(p, END_NEAR));
     const move = (p) => {
-      const m = moveOf(p);
+      const m = moveOf(p, END_NEAR);
       return m ? add(p, m.by) : p;
     };
     const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
@@ -3034,37 +3415,57 @@ export function createKernel(r, { font } = {}) {
       box[1][k] = Math.max(box[1][k], x);
     });
     const faces = [];
+    const reads = [];
     let touched = 0;
-    for (const face of base.faces) {
-      if (!facePoints(face).some(picked)) {
-        faces.push(face);
-        continue;
+    try {
+      for (const face of base.faces) {
+        if (!facePoints(face).some(picked)) {
+          faces.push(face);
+          continue;
+        }
+        touched++;
+        const outlines = faceOutlines(face);
+        if (plainFace(outlines)) {
+          const { loops } = outlines;
+          const moved = loops.map((loop) => loop.map(move));
+          [...loops.flat(), ...moved.flat()].forEach(grow);
+          faces.push(...remadeFace(loops, moved));
+          continue;
+        }
+        const cone = !outlines && tipOnly(face, picked);
+        if (cone) {
+          // A cone's side made again from its foot to where its point now is: straight lines from the
+          // one to the other.
+          const tip = move(cone.tip);
+          // Its point may not go through the plane of its foot, which would turn the cone inside out
+          // (a drag's preview, previewMesh in geom.js, stops there too).
+          const foot = flatness(cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t)))));
+          if (foot.off < 1e-3 && !(dot(sub(tip, foot.o), foot.n) / dot(sub(cone.tip, foot.o), foot.n) > 1e-3)) throw new Error('CORNER_FOLD');
+          [cone.tip, tip, ...cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t))))].forEach(grow);
+          const side = r.loft([r.assembleWire(cone.base.map((edge) => edge.clone()))], { ruled: true, endPoint: tip }, true);
+          faces.push(...side.faces);
+          continue;
+        }
+        reads.push(outerFirst(readFace(face, (p) => moveOf(p, END_NEAR)?.by)));
       }
-      touched++;
-      const outlines = faceOutlines(face);
-      const cone = !outlines && coneTip(face);
-      if (cone) {
-        // A cone's side made again from its foot to where its point now is: straight lines from the
-        // one to the other.
-        if (!picked(cone.tip) || cone.base.some((edge) => picked(tuple(edge.startPoint)) || picked(tuple(edge.endPoint)))) throw new Error('NO_CORNER');
-        const tip = move(cone.tip);
-        // Its point may not go through the plane of its foot, which would turn the cone inside out
-        // (a drag's preview, previewMesh in geom.js, stops there too).
-        const foot = flatness(cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t)))));
-        if (foot.off < 1e-3 && !(dot(sub(tip, foot.o), foot.n) / dot(sub(cone.tip, foot.o), foot.n) > 1e-3)) throw new Error('CORNER_FOLD');
-        [cone.tip, tip, ...cone.base.flatMap((edge) => [0, 0.25, 0.5, 0.75].map((t) => tuple(edge.pointAt(t))))].forEach(grow);
-        const side = r.loft([r.assembleWire(cone.base.map((edge) => edge.clone()))], { ruled: true, endPoint: tip }, true);
-        faces.push(...side.faces);
-        continue;
+      if (!touched) throw new Error('NO_CORNER');
+      if (reads.length) {
+        const n = followSpans(reads);
+        for (const { p, d } of reads.flatMap((read) => read.loops.flatMap((loop) => loopPoints(loop, n)))) { grow(p); grow(add(p, d)); }
+        const bent = reads.filter((read) => {
+          const flat = stillFlat(read, n);
+          if (flat) faces.push(flat);
+          return !flat;
+        });
+        if (bent.length) {
+          const made = followPlans(bent);
+          bent.forEach((read, i) => faces.push(...followedFaces(read, made.plans[i], made.n)));
+        }
       }
-      if (!outlines) throw new Error('NO_CORNER');
-      const { loops, kept } = outlines;
-      const moved = loops.map((loop) => loop.map(move));
-      [...loops.flat(), ...moved.flat()].forEach(grow);
-      faces.push(...(kept.length ? withCurvedHoles(loops, moved, kept) : remadeFace(loops, moved)));
+      return { solid: sewnSolid(faces), box, followed: reads.length > 0 };
+    } finally {
+      for (const read of reads) read.done();
     }
-    if (!touched) throw new Error('NO_CORNER');
-    return { solid: sewnSolid(faces), box };
   }
 
   // A shape's box as [[min x, y, z], [max x, y, z]], to the nearest millionth of a millimeter. The
@@ -5030,18 +5431,25 @@ export function createKernel(r, { font } = {}) {
       return { result: movableCorners(get(key)) };
     },
 
+    // What a preview of a move of corners draws of the faces that follow (see followPreview), or null.
+    cornerFollow({ key, corners }) {
+      return { result: followPreview(get(key), corners) };
+    },
+
     // The solid with the corners at the points `corners` moved by the vector `by`, or each by its
     // own (bys, in the same order), with the corners it can move next (corners), so the next tap on
     // one need not wait for them. list: false leaves them out, for the steps of a drag, which come
     // too fast to tap between: listed each time, they took an eighth of each step.
     moveCorners({ key, corners, by, bys = null, list = true }) {
-      const { solid, box } = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
-      const out = emit(solid);
-      if (foldsIn(out.result, box)) {
+      const { solid, box, followed } = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
+      // Pieces of a face that was parted to bend (by a crease, or into triangles) that lie in one
+      // plane again are joined, once a drag rests.
+      const out = emit(list ? tidiedResult(r, { Shape: () => solid.wrapped }) : solid);
+      if (foldsIn(out.result, box) && (!followed || foldsIn(sharedMesh(get(out.result.key)), box, DISPLAY.tolerance))) {
         drop([out.result.key]);
         throw new Error('CORNER_FOLD');
       }
-      if (list) out.result.corners = movableCorners(solid);
+      if (list) out.result.corners = movableCorners(get(out.result.key));
       return out;
     },
 

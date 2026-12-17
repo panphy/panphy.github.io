@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261217k';
-import * as G from './geom.js?v=20261217k';
-import * as U from './units.js?v=20261217k';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261217k';
+import './app-sizes.js?v=20261217l';
+import * as G from './geom.js?v=20261217l';
+import * as U from './units.js?v=20261217l';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261217l';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261217k';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217k';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217k';
-import { showCornerHints } from './app-tools.js?v=20261217k';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217k';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217k';
-import { renderInspector } from './app-inspector.js?v=20261217k';
-import { updateChrome } from './app-chrome.js?v=20261217k';
-import { scheduleSave } from './app-files.js?v=20261217k';
+} from './app-state.js?v=20261217l';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217l';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217l';
+import { showCornerHints } from './app-tools.js?v=20261217l';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217l';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217l';
+import { renderInspector } from './app-inspector.js?v=20261217l';
+import { updateChrome } from './app-chrome.js?v=20261217l';
+import { scheduleSave } from './app-files.js?v=20261217l';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -56,6 +56,7 @@ export function beginLive() {
   const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key) || lettered));
   live.steps = createLiveSteps(liveHooks(live), { slow });
   state.live = live;
+  if (live.kind === 'corners') kernel.call('cornerFollow', { key: s.key, corners: s.pts }).then((follow) => { live.follow = follow; }, () => {});
   return live;
 }
 
@@ -192,7 +193,7 @@ function showLivePreview(live, first = false) {
     // The solid as it was before the move, which a preview shows (showBodies), with its points at
     // the corners moved to where the drag has them.
     const by = live.offsets[target] || [0, 0, 0];
-    view.previewCorners(live.bodyId, cornerPreviewAt(live, by), live.sel.pts, by);
+    view.previewCorners(live.bodyId, cornerPreviewAt(live, by), (lines) => G.lineShares(live.prep, lines), by);
     showCornerMarks();
     showCornerHints();
   }
@@ -246,7 +247,9 @@ export function clearLivePreview() {
   view.previewExtrude();
 }
 
-const previewable = (live, value) => previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
+// A corner move previews once the kernel has said how the faces round those corners follow
+// (live.follow); until then its steps are built.
+const previewable = (live, value) => (live.kind !== 'corners' || live.follow !== undefined) && previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
 
 // A drag and a release can both need the same measurement. The mesh stays on the UI thread
 // for picking while the worker measures its copy, and only this face's gesture uses the answer.
@@ -273,7 +276,7 @@ function measurePullWall(live) {
 // The preview of a corner move by the offset by: the solid as it was, which a preview shows,
 // with its faces made as the kernel will make them (G.previewMesh).
 function cornerPreviewAt(live, by) {
-  live.prep ??= G.cornerPreview(meshOf(bodyIn(live.base, live.bodyId)), live.sel.pts);
+  live.prep ??= G.cornerPreview(meshOf(bodyIn(live.base, live.bodyId)), live.sel.pts, live.follow);
   return G.previewMesh(live.prep, by);
 }
 
@@ -300,9 +303,12 @@ export function liveSet(live, value, dragging = false) {
   // A preview of moved corners that would fold the solid through itself stays where it was, as a
   // step the kernel refuses does: it drew faces crossing and flickering through one another. The
   // label says why, and a release makes the solid where the preview stands.
-  if (dragging && live.kind === 'corners' && previewable(live, value) && G.previewFolds(cornerPreviewAt(live, live.offsets[value] || [0, 0, 0]))) {
-    if (label.text) setLabel(MESSAGES.CORNER_FOLD.replace(/\.$/, ''), label.where, true);
-    return;
+  if (dragging && live.kind === 'corners' && previewable(live, value)) {
+    const preview = cornerPreviewAt(live, live.offsets[value] || [0, 0, 0]);
+    if (G.previewFolds(preview)) {
+      if (label.text) setLabel(MESSAGES[preview.stiff ? 'CORNER_STIFF' : 'CORNER_FOLD'].replace(/\.$/, ''), label.where, true);
+      return;
+    }
   }
   if (dragging) live.asked = value;
   if (dragging && previewable(live, value)) {

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217k';
+import * as U from './units.js?v=20261217l';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2641,8 +2641,10 @@ export function earClip(pts, n) {
 }
 
 // Whether two triangles pass through each other: an edge of one goes through the inside of the
-// other. Triangles that only touch, along an edge or at a corner they share, do not.
-export function trianglesCross(a, b, eps = 1e-6) {
+// other. Triangles that only touch, along an edge or at a corner they share, do not. slack: how far
+// through, in millimeters, the edge must reach and how far inside it must go through, for meshes
+// that stray that far from the faces they stand for.
+export function trianglesCross(a, b, eps = 1e-6, slack = 0) {
   const pierces = (tri, p, q) => {
     const e1 = sub(tri[1], tri[0]);
     const e2 = sub(tri[2], tri[0]);
@@ -2655,7 +2657,12 @@ export function trianglesCross(a, b, eps = 1e-6) {
     const qv = cross(s, e1);
     const bv = dot(d, qv) / det;
     const t = dot(e2, qv) / det;
-    return t > eps && t < 1 - eps && bu > eps && bv > eps && bu + bv < 1 - eps;
+    if (!(t > eps && t < 1 - eps && bu > eps && bv > eps && bu + bv < 1 - eps)) return false;
+    if (!slack) return true;
+    const n = cross(e1, e2);
+    const twice = len(n);
+    const through = Math.abs(dot(d, n)) / twice;
+    return Math.min(t, 1 - t) * through > slack && Math.min((bu * twice) / len(e2), (bv * twice) / len(e1), ((1 - bu - bv) * twice) / len(sub(e2, e1))) > slack;
   };
   for (let i = 0; i < 3; i++) {
     if (pierces(b, a[i], a[(i + 1) % 3]) || pierces(a, b[i], b[(i + 1) % 3])) return true;
@@ -2666,8 +2673,8 @@ export function trianglesCross(a, b, eps = 1e-6) {
 // Whether a mesh (vertices as x, y, z runs, triangles as index triples) passes through itself
 // within a box [[x, y, z], [x, y, z]], where a change was made. faceOf: which face each triangle
 // is of, where known: then only triangles of different faces are compared, since a face's own
-// triangles can overlap a little where they crowd into a point.
-export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null) {
+// triangles can overlap a little where they crowd into a point. slack: see trianglesCross.
+export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null, slack = 0) {
   const tris = [];
   for (let i = 0; i < triangles.length; i += 3) {
     const tri = [0, 1, 2].map((k) => [vertices[triangles[i + k] * 3], vertices[triangles[i + k] * 3 + 1], vertices[triangles[i + k] * 3 + 2]]);
@@ -2685,7 +2692,7 @@ export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null) {
       // Neighbors, sharing a corner, only touch: near a point where many thin triangles meet,
       // rounding would have them cross.
       if (p.tri.some((a) => q.tri.some((b) => len(sub(a, b)) < 1e-4))) continue;
-      if (trianglesCross(p.tri, q.tri, eps)) return true;
+      if (trianglesCross(p.tri, q.tri, eps, slack)) return true;
     }
   }
   return false;
@@ -3003,6 +3010,18 @@ export function faceTurns(was, now, flatOff = 1e-5) {
   });
 }
 
+// Points each moved by its own move, k times as far; and whether a patch of rows of points ({ p, d },
+// see corners.js) so moved turns over: a cell of it that faces back from the way it faced.
+export const movedPoints = (p, d, k = 1) => p.map((q, i) => add(q, mul(d[i], k)));
+export function gridTurns({ p, d }) {
+  const now = p.map((row, j) => movedPoints(row, d[j]));
+  const facing = (g, j, i) => cross(sub(g[j + 1][i + 1], g[j][i]), sub(g[j + 1][i], g[j][i + 1]));
+  return p.slice(1).some((row, j) => row.slice(1).some((_, i) => {
+    const was = facing(p, j, i);
+    return len(was) > 1e-9 && !(dot(was, facing(now, j, i)) > 0);
+  }));
+}
+
 // A drag's preview of moved corners (a display mesh, { positions, indices, faceGroups }, with its
 // points at the corners moved), made as the kernel makes the solid (movedCorners in
 // kernel-core.js) so it looks like what a release makes: a face that stays flat is cut into
@@ -3014,20 +3033,23 @@ export function faceTurns(was, now, flatOff = 1e-5) {
 // cornerPreview works out once which points move and the outline of each face they touch (null
 // where a face has points inside it or holes, whose triangles then just move); previewMesh makes
 // the mesh for a move by `by`, with box, the space it changed in, for previewFolds.
+// follow: the faces with curved edges or holes that the move touches, as the kernel plans them
+// (cornerFollow in kernel-core.js), or null for none: those are drawn by their plan (followFace).
 const PATCH = 8;
 const PREVIEW_FLAT = 1e-4; // mm off flat a face of the preview may be and stay flat: its points are single precision
-export function cornerPreview(mesh, pts, near = 1e-3) {
+export function cornerPreview(mesh, pts, follow = null, near = 1e-3) {
   const { positions, indices, faceGroups } = mesh;
   const moved = new Set();
   for (let v = 0; v < positions.length / 3; v++) {
     if (pts.some((p) => Math.abs(positions[v * 3] - p[0]) < near && Math.abs(positions[v * 3 + 1] - p[1]) < near && Math.abs(positions[v * 3 + 2] - p[2]) < near)) moved.add(v);
   }
   const faces = new Map(); // face -> its outline, as point numbers in order, or null
+  const followed = new Map((follow?.faces || []).map((one) => [one.face, one]));
   let cones = null; // a cone's side whose point moves: face -> { tip, base, height, shares: [[point, share of the move]] }
   for (let f = 0; f < faceGroups.length / 2; f++) {
     const [start, count] = [faceGroups[f * 2], faceGroups[f * 2 + 1]];
     const tri = indices.subarray(start, start + count);
-    if (!tri.some((v) => moved.has(v))) continue;
+    if (followed.has(f) || !tri.some((v) => moved.has(v))) continue;
     const uses = new Map();
     const next = new Map();
     for (let t = 0; t < tri.length; t += 3) {
@@ -3097,13 +3119,95 @@ export function cornerPreview(mesh, pts, near = 1e-3) {
       }
     }
   }
-  return { mesh, moved: [...moved], faces, cones: cones || new Map() };
+  return { mesh, pts, moved: [...moved], faces, cones: cones || new Map(), followed, lines: follow?.lines || [] };
+}
+// A face that follows, as its plan has it for a move by `by`: { positions, indices, fault }, fault
+// 'fold' where it would turn over and 'stiff' where the kernel has no plan for such a move.
+function followFace({ loops, strips, rest, reversed }, by) {
+  const positions = [];
+  const indices = [];
+  const put = (pts, tris) => {
+    const base = positions.length / 3;
+    for (const p of pts) positions.push(...p);
+    for (const [a, b, c] of tris) indices.push(...(reversed ? [a, c, b] : [a, b, c]).map((i) => i + base));
+  };
+  const went = ({ p, d }) => add(p, mul(by, d));
+  // A flat face whose outline stays in one plane is filled again within it.
+  if (loops) {
+    const now = loops.map((loop) => loop.map(went));
+    const { n, o } = flatness(now[0]);
+    if (now.flat().every((p) => Math.abs(dot(sub(p, o), n)) < PREVIEW_FLAT)) {
+      if (loops.some((loop, i) => faceTurns(loop.map(({ p }) => p), now[i], PREVIEW_FLAT))) return { positions, indices, fault: 'fold' };
+      const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
+      const v = cross(n, u);
+      const sides = [];
+      let first = 0;
+      for (const loop of now) {
+        loop.forEach((_, i) => sides.push([first + i, first + ((i + 1) % loop.length)]));
+        first += loop.length;
+      }
+      const tris = fillRegion(now.flat().map((p) => [dot(p, u), dot(p, v)]), sides);
+      if (!tris) return { positions, indices, fault: 'fold' };
+      put(now.flat(), Array.from({ length: tris.length / 3 }, (_, t) => tris.slice(t * 3, t * 3 + 3)));
+      return { positions, indices, fault: null };
+    }
+  }
+  if (!strips) return { positions, indices, fault: 'stiff' };
+  let fault = null;
+  for (const { p, poly, shares } of strips) {
+    if (poly) {
+      const now = poly.map((q, i) => add(q, mul(by, shares[i])));
+      if (faceTurns(poly, now, PREVIEW_FLAT)) fault = 'fold';
+      put(now, now.slice(2).map((_, i) => [0, i + 1, i + 2]));
+      continue;
+    }
+    const grid = { p, d: shares.map((row) => row.map((share) => mul(by, share))) };
+    if (gridTurns(grid)) fault = 'fold';
+    const wide = p[0].length;
+    put(p.flatMap((row, j) => movedPoints(row, grid.d[j])), p.slice(1).flatMap((_, j) => p[0].slice(1).flatMap((__, i) => {
+      const a = j * wide + i;
+      return [[a, a + 1, a + wide + 1], [a, a + wide + 1, a + wide]];
+    })));
+  }
+  if (rest) {
+    const at = (i) => rest.positions.slice(i * 3, i * 3 + 3);
+    put(Array.from({ length: rest.positions.length / 3 }, (_, i) => at(i)), Array.from({ length: rest.indices.length / 3 }, (_, t) => rest.indices.slice(t * 3, t * 3 + 3)));
+  }
+  return { positions, indices, fault };
+}
+// How much of a move of corners each point of a solid's edge lines (x, y, z runs) goes along with:
+// [where it begins in the runs, its share], for those that move. The corners go all the way, and
+// a point of a curved edge that ends at one (prep.lines) by how far along it is.
+export function lineShares(prep, lines) {
+  const out = [];
+  const curves = prep.lines.filter((line) => line.length > 2).map((line) => ({ line, box: [0, 1, 2].map((k) => [Math.min(...line.map(({ p }) => p[k])) - 0.1, Math.max(...line.map(({ p }) => p[k])) + 0.1]) }));
+  for (let i = 0; i < lines.length; i += 3) {
+    const q = [lines[i], lines[i + 1], lines[i + 2]];
+    if (prep.pts.some((p) => Math.abs(q[0] - p[0]) < 1e-3 && Math.abs(q[1] - p[1]) < 1e-3 && Math.abs(q[2] - p[2]) < 1e-3)) {
+      out.push([i, 1]);
+      continue;
+    }
+    let best = { off: 0.02, share: 0 };
+    for (const { line, box } of curves) {
+      if (box.some(([low, high], k) => q[k] < low || q[k] > high)) continue;
+      for (let j = 1; j < line.length; j++) {
+        const [a, b] = [line[j - 1], line[j]];
+        const way = sub(b.p, a.p);
+        const t = Math.max(0, Math.min(1, dot(sub(q, a.p), way) / (dot(way, way) || 1)));
+        const off = len(sub(q, add(a.p, mul(way, t))));
+        if (off < best.off) best = { off, share: a.d + (b.d - a.d) * t };
+      }
+    }
+    if (best.share) out.push([i, best.share]);
+  }
+  return out;
 }
 export function previewMesh(prep, by) {
-  const { mesh, moved, faces, cones } = prep;
+  const { mesh, moved, faces, cones, followed } = prep;
   const pos = Array.from(mesh.positions);
   for (const v of moved) for (let c = 0; c < 3; c++) pos[v * 3 + c] += by[c];
   let turns = false; // a face turned over on itself (faceTurns), or a cone's point through its foot
+  let stiff = false; // a face the kernel has no plan for (followFace)
   for (const { tip, base, height, shares } of cones.values()) {
     for (const [v, share] of shares) for (let c = 0; c < 3; c++) pos[v * 3 + c] += by[c] * share;
     if (!(dot(sub(add(tip, by), base.o), base.n) / height > 1e-3)) turns = true;
@@ -3123,6 +3227,22 @@ export function previewMesh(prep, by) {
     const first = out.length;
     const loop = faces.get(f);
     const own = () => { for (let i = start; i < start + count; i++) out.push(mesh.indices[i]); };
+    if (followed.has(f)) {
+      const made = followFace(followed.get(f), by);
+      if (made.fault === 'stiff') stiff = true;
+      if (made.fault) {
+        turns = true;
+        own();
+      } else {
+        const base = pos.length / 3;
+        for (const x of made.positions) pos.push(x);
+        for (const i of made.indices) out.push(i + base);
+        for (let i = start; i < start + count; i++) grow(at(mesh.indices[i], mesh.positions));
+        for (let i = base; i < pos.length / 3; i++) grow(at(i));
+      }
+      groups.push(first, out.length - first);
+      continue;
+    }
     if (faces.has(f)) for (let i = start; i < start + count; i++) { grow(at(mesh.indices[i], mesh.positions)); grow(at(mesh.indices[i])); }
     if (!loop) own();
     else {
@@ -3155,14 +3275,16 @@ export function previewMesh(prep, by) {
     }
     groups.push(first, out.length - first);
   }
-  return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box, turns };
+  return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box, turns, stiff, followed: followed.size > 0 };
 }
 // Whether a preview (previewMesh) passes through itself where it changed, as the kernel would
-// refuse it (foldsIn in kernel-core.js).
+// refuse it (foldsIn in kernel-core.js). Along a curved edge, a face drawn by its plan and the mesh
+// beside it stray from each other by as much as each does from the edge (SLACK), which is no fold.
+const SLACK = 0.12; // mm
 export function previewFolds(preview, eps = 1e-3) {
-  const { indices, faceGroups, positions, box, turns } = preview;
+  const { indices, faceGroups, positions, box, turns, followed } = preview;
   if (turns) return true;
   const faceOf = new Int32Array(indices.length / 3);
   for (let f = 0; f < faceGroups.length / 2; f++) faceOf.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
-  return box[0][0] <= box[1][0] && meshFolds(positions, indices, box, eps, faceOf);
+  return box[0][0] <= box[1][0] && meshFolds(positions, indices, box, eps, faceOf, followed ? SLACK : 0);
 }
