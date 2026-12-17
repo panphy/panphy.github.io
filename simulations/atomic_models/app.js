@@ -899,7 +899,7 @@ const TRAIL_SAMPLE = 1 / 60; // Seconds between trail points, whatever the displ
 const RUTHERFORD_BEAM = `${PARTICLES.farElectrons} Watch: most alpha particles pass straight through, but a few pass close to the nucleus and are deflected or bounce back.`;
 function startBeam() {
   stopBeam();
-  beam = { alphas: [], history: [], backHistory: [], timer: 0 };
+  beam = { alphas: [], paths: [], timer: 0 };
   $('alpha').setAttribute('aria-pressed', 'true');
   $('alpha').textContent = 'Stop the beam';
   $('beam-slow').hidden = false;
@@ -986,7 +986,7 @@ function applyDepthFade() {
     alpha.mesh.material.opacity = fadeFactor;
     alpha.mesh.children[0].material.opacity = alpha.glowBase * fadeFactor;
   }
-  for (const trail of [...beam.history, ...beam.backHistory]) trail.material.opacity = depthFade(trail.userData.offset);
+  for (const trail of beam.paths) trail.material.opacity = depthFade(trail.userData.offset) * pathLife(trail);
 }
 function spawnAlpha() {
   const position = randomEntry(BEAM_RADIUS);
@@ -1028,13 +1028,32 @@ function integrate(position, velocity, duration, maxStep) {
 function deflection(velocity) {
   return THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(velocity.x / velocity.length(), -1, 1)));
 }
-function keepPath(list, line, limit) {
-  list.push(line);
-  if (list.length > limit) {
-    const old = list.shift();
-    disposeObject(old);
-    beamGroup.remove(old);
-  }
+// Finished paths fade out by age, in beam seconds (so slow motion keeps them proportionally
+// longer, and a pause keeps them all). Large deflections stay longer, to be noticed, but never
+// pile up. The beam's default rate is 4, so these are about a quarter as long on screen.
+const PATH_LIFE = { straight: [4, 4], turned: [12, 6], back: [36, 8] }; // [hold, fade]
+const MAX_PATHS = 200;
+function pathLife(trail) {
+  const { age, hold, fade } = trail.userData;
+  return age <= hold ? 1 : Math.max(0, 1 - (age - hold) / fade);
+}
+function removePath(trail) {
+  disposeObject(trail);
+  beamGroup.remove(trail);
+}
+function keepPath(trail, kind) {
+  [trail.userData.hold, trail.userData.fade] = PATH_LIFE[kind];
+  trail.userData.age = 0;
+  beam.paths.push(trail);
+  if (beam.paths.length > MAX_PATHS) removePath(beam.paths.shift());
+}
+function agePaths(delta) {
+  for (const trail of beam.paths) trail.userData.age += delta;
+  beam.paths = beam.paths.filter(trail => {
+    if (pathLife(trail) > 0) return true;
+    removePath(trail);
+    return false;
+  });
 }
 function setBeamSlow(slow) {
   state.beamSlow = slow;
@@ -1063,6 +1082,7 @@ function stepBeam(realDelta) {
   const delta = realDelta * (state.beamSlow ? SLOW_RATE : BEAM_RATE);
   // Several alphas may be due in one frame at the normal rate.
   beam.timer -= delta;
+  agePaths(delta);
   while (beam.timer <= 0) {
     if (beam.alphas.length < 28) spawnAlpha();
     beam.timer += SPAWN_INTERVAL;
@@ -1090,8 +1110,7 @@ function stepBeam(realDelta) {
       // incoming legs of shots near the nucleus do not stack up into a dense central beam.
       if (angle > TURNED_ANGLE) fadeTrail(alpha, 0.1, angle > 90 ? 0.75 : 0.4);
       else fadeTrail(alpha, 0.3, 0.3);
-      // Rare bounce-backs are kept separately so common paths never push them off screen.
-      keepPath(angle > 90 ? beam.backHistory : beam.history, alpha.trail, angle > 90 ? 4 : 60);
+      keepPath(alpha.trail, angle > 90 ? 'back' : angle > TURNED_ANGLE ? 'turned' : 'straight');
       beam.alphas.splice(beam.alphas.indexOf(alpha), 1);
     }
   }
