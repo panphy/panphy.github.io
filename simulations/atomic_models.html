@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/assets/design.css">
   <link rel="stylesheet" href="/assets/sim-shell.css?v=20261130g">
-  <link rel="stylesheet" href="atomic_models/style.css?v=20261130e">
+  <link rel="stylesheet" href="atomic_models/style.css?v=20261217a">
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <script src="/assets/theme-toggle.js"></script>
@@ -110,8 +110,9 @@
         <div class="deck" role="group" aria-label="Playback">
           <button type="button" id="motion" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motion-icon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span class="label" id="motion-label">Pause motion</span></button>
           <button type="button" id="alpha" class="fire" aria-pressed="false">Fire alpha particles</button>
+          <button type="button" id="beam-fast" aria-pressed="false" aria-label="Fast forward the beam" title="Fast forward the beam" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l9 6-9 6zM12 6l9 6-9 6z"/></svg></button>
           <button type="button" id="excite" class="fire" hidden>Excite an electron</button>
-          <button type="button" id="measure" class="fire" hidden>Measure the position</button>
+          <button type="button" id="measure" class="fire" hidden>Measure an electron’s position</button>
           <button type="button" id="reset" title="Start this experiment again: every setting and the view go back to how they were on arrival."><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg><span class="label">Reset</span></button>
         </div>
       </div>
@@ -124,11 +125,11 @@
         <p class="particle-readout" id="particle-readout" role="status">Tap a particle to discover its job.</p>
         <div class="sample-controls" id="cloud-controls" hidden>
           <div class="section">
-            <span class="section-title">Measure again <output id="measure-count" aria-live="off"></output></span>
+            <span class="section-title">Measure more positions <output id="measure-count" aria-live="off"></output></span>
             <div class="choice-row">
-              <button type="button" data-measure="10" aria-label="Measure 10 more times">+10</button>
-              <button type="button" data-measure="100" aria-label="Measure 100 more times">+100</button>
-              <button type="button" data-measure="1000" aria-label="Measure 1000 more times">+1000</button>
+              <button type="button" data-measure="10" aria-label="Measure 10 more electron positions">+10</button>
+              <button type="button" data-measure="100" aria-label="Measure 100 more electron positions">+100</button>
+              <button type="button" data-measure="1000" aria-label="Measure 1000 more electron positions">+1000</button>
               <button type="button" id="full-cloud" disabled>Show full cloud</button>
             </div>
           </div>
@@ -156,10 +157,11 @@
         <h2 id="model-heading">A positive sphere, with electrons inside.</h2>
         <p id="description">Negative electrons are embedded in a spread of positive charge, like fruit in a pudding. The + marks show the positive charge spread through the whole atom. The electrons sit inside it and can only vibrate about fixed places. There is no nucleus in this model.</p>
         <h3>Why did the idea change?</h3><p id="evidence">Some alpha particles bounced back in the gold-foil experiment. Spread-out positive charge could not explain these large deflections.</p>
+        <details class="sim-note" id="beam-note"><summary>About this simulation</summary><p id="beam-note-text"></p></details>
         </div>
       </aside>
     </section>
-    <section class="reality"><details><summary>About this model</summary><p>Colors, particle sizes and distances are chosen to help you see the ideas. The nucleus and electrons are enlarged to make them visible: a real nucleus is about 1/100 000 of the atom’s width. Particle sizes are illustrative: they do not represent a mass ratio or actual relative sizes. Motion is illustrative, not a simulation of real electron trajectories. Real atoms are mostly empty space, and electrons do not follow neat planetary paths.</p><p>The alpha beam arrives evenly across the atom, as in the real experiment, where the beam was millions of atoms wide. Alphas passing in front of or behind the nucleus are drawn fainter, so a bright path over the nucleus really does pass close to it. Because the nucleus is enlarged, bounce-backs are far more common here than in reality: in Geiger and Marsden’s experiment only about 1 in 8000 alpha particles bounced back. The electron cloud is drawn from hydrogen-like orbitals, a simplification for carbon: each energy level has its own effective nuclear charge, and the repulsion between electrons is otherwise ignored. The sign (phase) of each orbital is not shown, and the directions chosen for the x, y and z axes are arbitrary. Each measurement stands for one result on a freshly prepared atom.</p><p>These are simplified classroom versions of historical models. Each view uses six electrons for comparison; the Bohr view shows a carbon arrangement (2, 4). Rutherford’s nucleus is one positive region. Our Bohr view is a modern classroom adaptation: carbon-12 with six protons and six neutrons. Neutrons were discovered by James Chadwick in 1932, after Bohr’s 1913 model. <a href="https://www.nobelprize.org/laureate/41" target="_blank" rel="noopener noreferrer">The neutron discovery ↗</a></p></details></section>
+    <section class="reality"><details><summary>About this model</summary><p>Colors, particle sizes and distances are chosen to help you see the ideas. The nucleus and electrons are enlarged to make them visible: a real nucleus is about 1/100 000 of the atom’s width. Particle sizes are illustrative: they do not represent a mass ratio or actual relative sizes. Motion is illustrative, not a simulation of real electron trajectories. Real atoms are mostly empty space, and electrons do not follow neat planetary paths.</p><p>The alpha beam arrives evenly across the atom, as in the real experiment, where the beam was millions of atoms wide. Alphas passing in front of or behind the nucleus are drawn fainter, so a bright path over the nucleus really does pass close to it. Because the nucleus is enlarged, bounce-backs are far more common here than in reality: in Geiger and Marsden’s experiment only about 1 in 8000 alpha particles bounced back. The electron cloud is drawn from hydrogen-like orbitals, a simplification for carbon: each energy level has its own effective nuclear charge, and the repulsion between electrons is otherwise ignored. The sign (phase) of each orbital is not shown, and the directions chosen for the x, y and z axes are arbitrary. Each measurement of an electron’s position stands for one result on a freshly prepared atom.</p><p>These are simplified classroom versions of historical models. Each view uses six electrons for comparison; the Bohr view shows a carbon arrangement (2, 4). Rutherford’s nucleus is one positive region. Our Bohr view is a modern classroom adaptation: carbon-12 with six protons and six neutrons. Neutrons were discovered by James Chadwick in 1932, after Bohr’s 1913 model. <a href="https://www.nobelprize.org/laureate/41" target="_blank" rel="noopener noreferrer">The neutron discovery ↗</a></p></details></section>
   </main>
   <footer class="panphy-footer">
     <span class="panphy-footer-legal">&copy; <a href="https://panphy.app/" target="_blank" rel="noopener noreferrer">PanPhy Labs</a>. All rights reserved. &middot;
@@ -167,6 +169,6 @@
   </footer>
   <noscript><p class="no-script">Enable JavaScript to explore the 3D models. The model descriptions remain available above.</p></noscript>
   <script src="/assets/sim-shell.js?v=20261130g"></script>
-  <script type="module">import('./atomic_models/app.js?v=20261130e').catch(() => { document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
+  <script type="module">import('./atomic_models/app.js?v=20261217a').catch(() => { document.getElementById('load-status').hidden = false; document.getElementById('load-status').textContent = 'The 3D viewer could not load. Check your internet connection and reload. You can still read the explanation on this page.'; });</script>
 </body>
 </html>

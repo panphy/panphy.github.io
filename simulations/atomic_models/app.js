@@ -13,7 +13,8 @@ const state = {
   visible: true,
   inspectIndex: 0,
   orbitals: ['1s', '2s', '2px', '2py'],
-  exciteIndex: 0
+  exciteIndex: 0,
+  beamFast: false
 };
 
 // Display sizes in scene units. Markers are enlarged and not to scale.
@@ -24,7 +25,6 @@ const RUTHERFORD_NUCLEUS = 0.32;
 const BOHR_NUCLEUS = 0.45;
 const CLOUD_NUCLEUS_SCALE = 0.6;
 const BOHR_RADII = [1.0, 1.95, 2.9];
-const POSITIVE_RADIUS = { plum: PLUM_RADIUS, rutherford: RUTHERFORD_NUCLEUS, bohr: BOHR_NUCLEUS, cloud: BOHR_NUCLEUS * CLOUD_NUCLEUS_SCALE };
 const ALPHA_SPEED = 4;
 const ALPHA_K = 1.5; // Plum pudding: the positive charge spread through the whole atom.
 // Nucleus: a stronger charge screened by the electrons outside it, so the push is strong
@@ -33,7 +33,6 @@ const ALPHA_K = 1.5; // Plum pudding: the positive charge spread through the who
 // straight through. Near the atom's edge the push matches the plum pudding's.
 const NUCLEAR_K = 9;
 const SCREENING = 0.5;
-const TRANSITION_TIME = 1.3;
 // Electron cloud: hydrogen-like orbitals. Each level has its own length scale a0/Z (its own
 // effective nuclear charge), in scene units.
 const ORBITAL_KEYS = ['1s', '2s', '2px', '2py', '2pz'];
@@ -130,7 +129,6 @@ let cloudKeep = null;
 let cloudFlash = null;
 let measure = null;
 let bohrRings = [];
-let transition = null;
 let cameraTween = null;
 let beam = null;
 let excite = null;
@@ -542,7 +540,7 @@ function orbitalText() {
   if (name) return ORBITALS[name];
   const shown = state.orbitals;
   const electrons = shown.reduce((sum, key) => sum + ORBITAL_SPECS[key].electrons, 0);
-  const empty = shown.includes('2pz') ? ' The gray dots show the empty \\(\\mathrm{2p}_z\\) orbital: no electron is measured there.' : '';
+  const empty = shown.includes('2pz') ? ' The gray dots show the empty \\(\\mathrm{2p}_z\\) orbital: no electron is ever found there.' : '';
   return `${shown.map(key => ORBITAL_TEX[key]).join(' + ')} · ${electrons} electron${electrons === 1 ? '' : 's'} · Each color is one orbital. Compare their sizes and shapes. The graph adds their \\(P(r)\\) curves, weighted by the electrons in each.${empty}`;
 }
 function measuredCount() {
@@ -614,9 +612,9 @@ function renderRadialGraph() {
 }
 function measureText(total) {
   const count = total.toLocaleString('en-US');
-  if (total === 1) return `MEASUREMENT 1 · An electron was found here. The theory cannot say where the next result will be: only how likely each place is. Measure again.`;
-  if (total < 50) return `${count} MEASUREMENTS · Each dot is one result, each on a freshly prepared atom. No path joins them. Add more with +100 and +1000.`;
-  return `${count} MEASUREMENTS · Single results cannot be predicted, but the pattern can: the dots build the cloud, and the bars on the graph approach the curve \\(P(r)\\).`;
+  if (total === 1) return `1 POSITION MEASURED · The electron’s position was measured, and it was found here. The theory cannot say where the next measurement will find an electron: only how likely each place is. Measure again.`;
+  if (total < 50) return `${count} POSITIONS MEASURED · Each dot is where an electron was found in one position measurement, each on a freshly prepared atom. No path joins them. Add more with +100 and +1000.`;
+  return `${count} POSITIONS MEASURED · No single electron position can be predicted, but the pattern can: the dots build the cloud, and the bars on the graph approach the curve \\(P(r)\\).`;
 }
 function takeMeasurement() {
   const items = cloud.filter(item => shownOrbitals().includes(item.key) && item.measured < CLOUD_CAPACITY);
@@ -686,51 +684,14 @@ function stepCloud(delta) {
 
 const BUILDERS = { plum: buildPlum, rutherford: buildRutherford, bohr: buildBohr, cloud: buildCloud };
 
-function buildAtom(animate) {
-  const previousModel = atom.userData.model;
-  const fromPositions = electrons.map(electron => electron.mesh.position.clone());
-  if (previousModel === 'cloud' && cloud) {
-    const positions = cloud[2].points.geometry.attributes.position;
-    for (let i = 0; i < 6; i++) fromPositions.push(new THREE.Vector3().fromBufferAttribute(positions, i * 97));
-  }
+// Switching models swaps the atom at once: a morph would suggest that one model's parts turn
+// into the next one's.
+function buildAtom() {
   clearAtom();
   atom.userData.model = state.model;
   BUILDERS[state.model]();
   positionElectrons();
-  transition = null;
-  if (!animate || reducedMotion || !previousModel || previousModel === state.model) {
-    applyOpacity(1);
-    return;
-  }
-  const ghosts = [];
-  if (state.model === 'cloud') {
-    // Electron markers dissolve into the probability cloud.
-    fromPositions.slice(0, 6).forEach((position, i) => {
-      const mesh = sphere(ELECTRON_RADIUS, palette.electron, { opacity: 0.99 });
-      mesh.position.copy(position);
-      atom.add(mesh);
-      ghosts.push({ mesh, from: position, to: sampleOrbital(['1s', '1s', '2s', '2s', '2px', '2py'][i]) });
-    });
-  }
-  transition = {
-    t: 0,
-    from: fromPositions,
-    ghosts,
-    startScale: POSITIVE_RADIUS[previousModel] / POSITIVE_RADIUS[state.model],
-    solids: []
-  };
-  if (transition.startScale > 1) {
-    // Spread-out charge collapsing into a nucleus: see-through until it is small.
-    positiveBody.traverse(child => {
-      if (child.isMesh && !child.material.transparent) {
-        child.material.transparent = true;
-        child.material.depthWrite = false;
-        child.material.needsUpdate = true;
-        transition.solids.push(child.material);
-      }
-    });
-  }
-  stepTransition(0);
+  applyOpacity(1);
 }
 
 function ease(k) {
@@ -749,35 +710,6 @@ function applyOpacity(k) {
     label.material.opacity = label.material.userData.base * shown * k;
   }
 }
-function stepTransition(delta) {
-  if (!transition) return;
-  transition.t = Math.min(1, transition.t + delta / TRANSITION_TIME);
-  const k = ease(transition.t);
-  if (positiveBody) positiveBody.scale.setScalar(THREE.MathUtils.lerp(transition.startScale, 1, k) * (positiveBody.userData.baseScale || 1));
-  electrons.forEach((electron, i) => {
-    if (transition.from[i]) electron.mesh.position.lerpVectors(transition.from[i], electron.mesh.position, k);
-  });
-  for (const ghost of transition.ghosts) {
-    ghost.mesh.position.lerpVectors(ghost.from, ghost.to, k);
-    ghost.mesh.material.opacity = 1 - k;
-  }
-  applyOpacity(k);
-  for (const material of transition.solids) material.opacity = THREE.MathUtils.lerp(0.25, 1, k * k);
-  if (transition.t >= 1) {
-    for (const material of transition.solids) {
-      material.transparent = false;
-      material.depthWrite = true;
-      material.opacity = 1;
-      material.needsUpdate = true;
-    }
-    for (const ghost of transition.ghosts) {
-      disposeObject(ghost.mesh);
-      atom.remove(ghost.mesh);
-    }
-    transition = null;
-  }
-}
-
 // ---------- Motion ----------
 function orbitPosition(radius, angle, tilt, target) {
   return target.set(radius * Math.cos(angle), radius * Math.sin(angle) * Math.cos(tilt), radius * Math.sin(angle) * Math.sin(tilt));
@@ -965,6 +897,7 @@ const BEAM_RADIUS = 4; // Wider than the atom, so nearly all of the beam (about 
 // even beam already shows every alpha passing almost straight through.
 const AIMED_INTERVAL = 8; // Seconds between the extra shots.
 const AIMED_RADIUS = 0.43; // About 40% of these come within the >90° bounce-back range.
+const FAST_FORWARD = 4; // How much faster the beam runs while fast forward is on.
 const TRAIL_SAMPLE = 1 / 60; // Seconds between trail points, whatever the display's frame rate.
 // While the beam runs, one message says both what is hidden and what to watch.
 const RUTHERFORD_BEAM = `${PARTICLES.farElectrons} Watch: most alpha particles pass straight through, but a few pass close to the nucleus and are deflected or bounce back.`;
@@ -973,6 +906,7 @@ function startBeam() {
   beam = { alphas: [], history: [], backHistory: [], timer: 0, aimTimer: 1.5 };
   $('alpha').setAttribute('aria-pressed', 'true');
   $('alpha').textContent = 'Stop the beam';
+  $('beam-fast').hidden = false;
   $('alpha-legend').hidden = false;
   $('deflected-legend').hidden = state.model === 'plum';
   if (!state.playing) setPlaying(true);
@@ -1011,7 +945,7 @@ function applySpread() {
   }
   for (const line of zoomRings) line.scale.setScalar(scale);
   zoomShadow(scale, opacity);
-  if (!transition) applyOpacity(1);
+  applyOpacity(1);
 }
 function stopBeam() {
   for (const child of [...beamGroup.children]) {
@@ -1024,6 +958,8 @@ function stopBeam() {
   if (readout.textContent === RUTHERFORD_BEAM) setMath(readout, DEFAULT_READOUT[state.model]);
   $('alpha').setAttribute('aria-pressed', 'false');
   $('alpha').textContent = 'Fire alpha particles';
+  setBeamFast(false);
+  $('beam-fast').hidden = true;
   $('alpha-legend').hidden = true;
   $('deflected-legend').hidden = true;
 }
@@ -1111,10 +1047,19 @@ function keepPath(list, line, limit) {
     beamGroup.remove(old);
   }
 }
-function stepBeam(delta) {
+function setBeamFast(fast) {
+  state.beamFast = fast;
+  const button = $('beam-fast');
+  button.setAttribute('aria-pressed', String(fast));
+  const label = fast ? 'Normal speed' : 'Fast forward the beam';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+function stepBeam(realDelta) {
   if (!beam) return;
   // In the Rutherford view, fire only once the electrons have zoomed fully out of view.
   if (state.model === 'rutherford' && spread.t < 1) return;
+  const delta = realDelta * (state.beamFast ? FAST_FORWARD : 1);
   beam.timer -= delta;
   beam.aimTimer -= delta;
   if (beam.timer <= 0 && beam.alphas.length < 28) {
@@ -1360,6 +1305,7 @@ $('nucleus').addEventListener('click', () => {
   }
 });
 $('alpha').addEventListener('click', () => (beam ? stopBeam() : startBeam()));
+$('beam-fast').addEventListener('click', () => setBeamFast(!state.beamFast));
 $('excite').addEventListener('click', startExcite);
 viewer.addEventListener('keydown', event => {
   const step = 0.12;
@@ -1405,6 +1351,8 @@ function selectModel(model, animate = true) {
   $('energy-diagram').hidden = model !== 'bohr';
   $('alpha').hidden = !['plum', 'rutherford'].includes(model);
   $('excite').hidden = model !== 'bohr';
+  $('beam-note').hidden = !data.beamNote;
+  if (data.beamNote) setMath($('beam-note-text'), data.beamNote);
   // The electron cloud has its own experiment and views in place of inspecting one electron.
   for (const id of ['measure', 'cloud-controls', 'radial-graph']) $(id).hidden = model !== 'cloud';
   $('look-closer').hidden = model === 'cloud';
@@ -1413,7 +1361,7 @@ function selectModel(model, animate = true) {
   document.querySelectorAll('.models [data-model]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.model === model)));
   viewer.setAttribute('aria-label', `${data.title}. ${data.heading} Drag or use arrow keys to rotate; click then scroll, pinch, or use plus and minus keys to zoom.`);
   if (previous !== model || !animate) resetView();
-  buildAtom(animate && previous !== model);
+  buildAtom();
 }
 document.querySelectorAll('.models [data-model]').forEach(button => button.addEventListener('click', () => {
   if (button.dataset.model !== state.model) selectModel(button.dataset.model);
@@ -1429,7 +1377,7 @@ window.addEventListener('panphy:theme-change', () => {
   stopBeam();
   endExcite();
   cloudKeep = cloud;
-  buildAtom(false);
+  buildAtom();
   if (hadBeam) startBeam();
   // Rebuilding resets the electrons; keep them where they were rather than replay the drift.
   spread.t = spreadT;
@@ -1437,7 +1385,7 @@ window.addEventListener('panphy:theme-change', () => {
 });
 document.fonts?.ready.then(() => {
   // Redraw canvas labels once the mono font has loaded.
-  if (state.model === 'bohr' && !transition && !excite) buildAtom(false);
+  if (state.model === 'bohr' && !excite) buildAtom();
 });
 
 // ---------- Rendering ----------
@@ -1478,7 +1426,6 @@ function frame(time) {
   stepSpread(delta);
   stepCloud(delta);
   positionElectrons();
-  stepTransition(delta);
   stepCamera(delta);
   if (halo.parent) halo.material.opacity = 0.28 + 0.14 * Math.sin(time / 220);
   controls.update();

@@ -651,6 +651,8 @@
       const dot = el('span', 'card-dot');
       dot.style.background = `var(${colorVar})`;
       h.append(dot);
+      // Only the waves' and pulses' cards have a color: their sliders take it too.
+      c.style.setProperty('--control-color', `var(${colorVar})`);
     }
     h.append(title);
     c.append(h, ...children);

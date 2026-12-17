@@ -115,6 +115,20 @@
   box-shadow: var(--shadow-2);
   font-family: var(--font-body, inherit);
   outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lguide-card.is-dragging {
+  cursor: grabbing;
+}
+
+/* A long list still scrolls by touch; the card moves from its header, sides and buttons row */
+.lguide-points,
+.lguide-try {
+  touch-action: pan-y;
 }
 
 .lguide-card.is-docked {
