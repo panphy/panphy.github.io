@@ -4,8 +4,9 @@
 //   - throws an uncaught error while loading,
 //   - scrolls sideways,
 //   - has no <h1>,
-//   - shows a button, link or form control with no accessible name, or
-//   - shows an image with no alt attribute.
+//   - shows a button, link or form control with no accessible name,
+//   - shows an image with no alt attribute, or
+//   - gives no answer within 90 s (it then moves on in a fresh tab).
 // It needs only Node 22+ and Chrome: no packages. It serves the repository itself (headless.mjs).
 //   node .github/scripts/a11y-smoke.mjs [path ...]     e.g. simulations/collision.html
 // Set CHROME to the browser binary if it is not in a usual place.
@@ -17,6 +18,8 @@ const VIEWPORT = { width: 768, height: 1024 };
 const PHONE_VIEWPORT = { width: 375, height: 812 };
 const PHONE_PAGES = new Set(['', 'index.html']);
 const SETTLE_MS = 1500;
+// Each page gets this long in all: loading can take up to 45 s on a busy runner (headless.mjs).
+const PAGE_TIMEOUT_MS = 90000;
 
 // Errors that say more about the test browser than about the page: headless Chrome has no camera
 // or microphone and may have no graphics card.
@@ -81,6 +84,8 @@ async function main() {
   let failed = 0;
   await checkPages(pages, {
     tabs: 2,
+    timeoutMs: PAGE_TIMEOUT_MS,
+    timedOut: () => [`could not be checked: no answer from the page in ${PAGE_TIMEOUT_MS / 1000} s`],
     setup: async ({ send }) => {
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     },
