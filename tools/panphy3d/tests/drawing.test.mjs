@@ -719,11 +719,22 @@ test("corners take a face's plane or the level one, and the plane is fixed from 
   near(again.n, [0, 0, 1], 'through the three');
   assert.ok(planeWith(planeLeft(plane, [[10, -10, 20]]), [[10, -10, 20]], [-10, 10, 0]), 'a new second');
   assert.equal(planeLeft(again, [[10, -10, 20], [10, 10, 20], [-10, 10, 20]]).locked, true);
-  // Without a face: level, and the second off a soft plane takes the one nearest level through both.
+  // Without a face: level, and a second keeps the plane as it is, wherever it lies.
   let level = planeWith(null, [], [10, -10, 20]);
   near(level.n, [0, 0, 1], 'level');
   level = planeWith(level, [[10, -10, 20]], [10, 10, 0]);
-  assert.ok(Math.abs(level.n[1]) > 0.1 && level.n[2] > 0 && !level.locked, `${level.n}`);
+  near(level.n, [0, 0, 1], 'still level');
+  assert.equal(level.locked, false);
+  near(level.o, [10, 0, 10], 'their middle');
+  // Turned by its arcs, it keeps the turn for a second corner.
+  const { turnedPlane } = await import('../js/geom.js');
+  const turned = turnedPlane(planeWith(null, [], [0, 0, 0]), [1, 0, 0], 30);
+  near(turned.n, [0, -0.5, Math.sqrt(3) / 2], 'turned about x');
+  near(turned.u, [1, 0, 0], 'u still level');
+  near(planeWith(turned, [[0, 0, 0]], [10, 10, 10]).n, turned.n, 'kept for a second');
+  near(turnedPlane(turnedPlane(turned, [1, 0, 0], -30), [0, 0, 1], 45).n, [0, 0, 1], 'level turned about z stays level');
+  // A third off a turned plane takes the plane through the three.
+  assert.equal(planeWith({ ...turned, locked: false }, [[0, 0, 0], [10, 0, 0]], [0, 10, 0]).n[2], 1);
   // A third off the plane shown sets the plane through the three, where they fix one.
   const tilted = planeWith(planeWith(planeWith(null, [], [10, -10, 20]), [[10, -10, 20]], [-10, -10, 20]), [[10, -10, 20], [-10, -10, 20]], [10, 10, 0]);
   assert.equal(tilted.locked, true);

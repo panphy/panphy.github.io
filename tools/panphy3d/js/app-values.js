@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261217a';
-import * as G from './geom.js?v=20261217a';
-import * as U from './units.js?v=20261217a';
-import { createNumpad } from './numpad.js?v=20261217a';
+import './app-knobs.js?v=20261217b';
+import * as G from './geom.js?v=20261217b';
+import * as U from './units.js?v=20261217b';
+import { createNumpad } from './numpad.js?v=20261217b';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261217a';
-import { run, setFailText } from './app-kernel.js?v=20261217a';
-import { setDoc } from './app-document.js?v=20261217a';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261217a';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261217a';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261217a';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261217a';
-import { hollowCheck } from './app-hollow.js?v=20261217a';
-import { cutGuide, fontReady } from './app-panels.js?v=20261217a';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261217a';
+} from './app-state.js?v=20261217b';
+import { run, setFailText } from './app-kernel.js?v=20261217b';
+import { setDoc } from './app-document.js?v=20261217b';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261217b';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261217b';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261217b';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261217b';
+import { hollowCheck } from './app-hollow.js?v=20261217b';
+import { cutGuide, fontReady } from './app-panels.js?v=20261217b';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261217b';
 
 // ---------- Values on the canvas ----------
 

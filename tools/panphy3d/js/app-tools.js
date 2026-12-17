@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261217a';
+import './app-import.js?v=20261217b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261217a';
-import * as O from './objects.js?v=20261217a';
+import * as G from './geom.js?v=20261217b';
+import * as O from './objects.js?v=20261217b';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261217a';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261217a';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261217a';
-import { partAt } from './app-values.js?v=20261217a';
-import { endLive } from './app-live.js?v=20261217a';
-import { landingSpot, mateTap } from './app-commands.js?v=20261217a';
-import { MESH_TEXT } from './app-import.js?v=20261217a';
-import { polyTap, showUpright } from './app-draw.js?v=20261217a';
-import { setHoverKey } from './app-gestures.js?v=20261217a';
+} from './app-state.js?v=20261217b';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261217b';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261217b';
+import { partAt } from './app-values.js?v=20261217b';
+import { endLive } from './app-live.js?v=20261217b';
+import { landingSpot, mateTap } from './app-commands.js?v=20261217b';
+import { MESH_TEXT } from './app-import.js?v=20261217b';
+import { polyTap, showUpright } from './app-draw.js?v=20261217b';
+import { setHoverKey } from './app-gestures.js?v=20261217b';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261217a';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261217a';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261217a';
-import { updateChrome } from './app-chrome.js?v=20261217a';
-import { closeMenus } from './app-wiring.js?v=20261217a';
+} from './app-ruler.js?v=20261217b';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261217b';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261217b';
+import { updateChrome } from './app-chrome.js?v=20261217b';
+import { closeMenus } from './app-wiring.js?v=20261217b';
 
 // ---------- Tools ----------
 
@@ -299,14 +299,6 @@ export function cornerSel(b, pts, plane, half = plane?.half) {
   return { type: 'corners', bodyId: b.id, key: b.key, pts, plane: { ...plane, half: Math.max(half ?? planeHalf(b), G.planeCover(plane, pts)) } };
 }
 
-// The plane of the flat face of object b under (x, y), where corner p lies on it: the plane a
-// corner tapped there slides across (G.planeWith). Null for a curved face, or none.
-function tappedFace(b, p, x, y) {
-  const hit = view.pick(x, y);
-  if (!hit || hit.id !== b.id || !hit.planar) return null;
-  const plane = G.planeAxes(hit.point.toArray(), hit.normal.toArray());
-  return G.onPlane(plane, p, 1e-3) ? plane : null;
-}
 // The selected corner under (x, y), or null.
 export function selectedCornerAt(x, y, touch) {
   const s = state.sel;
@@ -449,13 +441,14 @@ export function tap(pos, touch, shift, finger = false) {
     const b = body(target.id);
     const had = s.type === 'corners' && s.bodyId === b.id && s.key === b.key ? s.pts : [];
     const removing = had.some((p) => samePoint(p, target.p));
-    // Corners moved together slide across one plane, shown with them: a face's, the level one, or
-    // the one through them, fixed from the third on; one off a fixed plane stays out.
+    // Corners moved together slide across one plane, shown with them: level for the first, and
+    // turned by its arcs as it is for the second; from the third on the one through them, fixed,
+    // and one off it stays out.
     if (removing) {
       const left = had.filter((p) => !samePoint(p, target.p));
       state.sel = cornerSel(b, left, G.planeLeft(s.plane, left));
     } else {
-      const plane = G.planeWith(had.length ? s.plane : null, had, target.p, tappedFace(b, target.p, pos.x, pos.y));
+      const plane = G.planeWith(had.length ? s.plane : null, had, target.p);
       if (!plane) return void toast(MESSAGES.CORNER_PLANE);
       state.sel = cornerSel(b, [...had, target.p], plane, had.length ? s.plane.half : undefined);
     }
