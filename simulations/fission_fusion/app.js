@@ -1159,8 +1159,9 @@ function startFusion() {
   updateFusionControls();
 }
 function updateFusionControls() {
-  const running = fusion && fusion.phase !== 'idle' && fusion.phase !== 'done';
-  for (const id of ['temp-slider', 'temp-input']) $(id).disabled = Boolean(running);
+  // Locked until Try again or Reset brings back two fresh nuclei: a new temperature does nothing before then.
+  const used = fusion && fusion.phase !== 'idle';
+  for (const id of ['temp-slider', 'temp-input']) $(id).disabled = Boolean(used);
 }
 function stepFusion(delta) {
   const f = fusion;
