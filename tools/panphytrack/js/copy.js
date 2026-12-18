@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { chartCanvasContainer, chartCopyActionButton, graphHint, positionChartCanvas } from './dom.js';
+import { chartCanvasContainer, chartCopyActionButton, graphDeleteButton, graphHint, positionChartCanvas } from './dom.js';
 import { getCssVar } from './theme.js';
 import { setMessage } from './ui.js';
 import { isSafariBrowser } from './video.js';
@@ -206,6 +206,8 @@ function initializeCopy() {
 
 	chartCanvasContainer.addEventListener('click', (event) => {
 		if (!chartCanvasContainer.classList.contains('has-data')) return;
+		// The graph's delete cross is not a request to copy.
+		if (graphDeleteButton && graphDeleteButton.contains(event.target)) return;
 		if (state.graphTouchCopyMode) {
 			if (chartCopyActionButton && chartCopyActionButton.contains(event.target)) {
 				return;

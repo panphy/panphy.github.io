@@ -798,7 +798,21 @@ a.mt-tool { text-decoration: none; }
   cursor: crosshair;
 }
 
-/* The cross beside a selected mark or ruler. The script places it. */
+/* A pencil or finger dragging over the video or the graph must not select text or open the image callout. */
+#videoPane,
+#graphPane {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#videoPane :is(input, select, textarea),
+#graphPane :is(input, select, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The cross beside a selected mark, ruler or graph point. The script places it. */
 .stage-delete {
   position: absolute;
   z-index: 3;
@@ -815,6 +829,10 @@ a.mt-tool { text-decoration: none; }
   color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+}
+
+#graphDelete {
+  z-index: 11;
 }
 
 .stage-delete[hidden] {

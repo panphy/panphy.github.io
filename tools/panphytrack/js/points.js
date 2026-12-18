@@ -250,6 +250,7 @@ export {
 	redoPoint,
 	setSelectMarksMode,
 	deleteMark,
+	selectMark,
 	setTrackingMode,
 	renderPointRows,
 	highlightCurrentRow,

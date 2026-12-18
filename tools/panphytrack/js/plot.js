@@ -2,6 +2,7 @@ import { state } from './state.js';
 import {
 	chartCanvasContainer,
 	graphControls,
+	graphDeleteButton,
 	graphEmpty,
 	graphHint,
 	graphView,
@@ -19,7 +20,7 @@ import {
 import { getAnalysisTime, getVelocityData } from './analysis.js';
 import { closeTouchGraphCopyActions } from './copy.js';
 import { applyThemeToChart, getChartTheme } from './theme.js';
-import { highlightCurrentRow } from './points.js';
+import { deleteMark, highlightCurrentRow, selectMark } from './points.js';
 
 // Speed has no components, so the component choice is kept for the return to position or velocity.
 let lastComponent = 'xy';
@@ -90,6 +91,75 @@ function usesSelectedMark(sample) {
 // (which would animate every point again).
 function refreshGraphSelection() {
 	if (state.positionChart) state.positionChart.update('none');
+	// Chart.js may draw on the next animation frame; the cross need not wait for it.
+	updateGraphDelete();
+}
+
+// The mark behind a graph point. A velocity or speed point comes from four marks; the one
+// nearest it in time stands for it.
+function markForGraphPoint(index) {
+	if (!isVelocityMode() && !isSpeedMode()) return state.frameData[index] || null;
+	const sample = getVelocityData().smoothed[index];
+	if (!sample) return null;
+	let nearest = null;
+	for (let i = sample.first; i <= sample.last; i++) {
+		const mark = state.frameData[i];
+		if (mark && (!nearest || Math.abs(getAnalysisTime(mark.playbackTime) - sample.time) < Math.abs(getAnalysisTime(nearest.playbackTime) - sample.time))) nearest = mark;
+	}
+	return nearest;
+}
+
+// The graph point that carries the cross: the one for the mark on a position graph, or the
+// velocity or speed point nearest the mark in time.
+function graphPointForSelectedMark() {
+	const selected = selectedMarkIndex();
+	if (selected < 0) return -1;
+	if (!isVelocityMode() && !isSpeedMode()) return selected;
+	const time = getAnalysisTime(state.frameData[selected].playbackTime);
+	let best = -1;
+	getVelocityData().smoothed.forEach((sample, index) => {
+		if (!usesSelectedMark(sample)) return;
+		if (best < 0 || Math.abs(sample.time - time) < Math.abs(getVelocityData().smoothed[best].time - time)) best = index;
+	});
+	return best;
+}
+
+// In Edit mode a cross beside the selected point on the graph deletes its mark, as the one on the video does.
+let graphDeleteDataset = 0;
+function updateGraphDelete() {
+	const chart = state.positionChart;
+	let spot = null;
+	if (chart && state.selectMarksMode && !state.trackRun && !graphView.hidden && state.videoReady) {
+		const index = graphPointForSelectedMark();
+		const datasets = chart.data.datasets.length;
+		const dataset = graphDeleteDataset < datasets ? graphDeleteDataset : 0;
+		const element = index >= 0 && datasets > 0 ? chart.getDatasetMeta(dataset).data[index] : null;
+		if (element && Number.isFinite(element.x) && Number.isFinite(element.y)) spot = { x: element.x + 18, y: element.y - 18 };
+	}
+	graphDeleteButton.hidden = !spot;
+	if (!spot) return;
+	const size = graphDeleteButton.offsetWidth || 28;
+	const width = chartCanvasContainer.clientWidth, height = chartCanvasContainer.clientHeight;
+	graphDeleteButton.style.left = `${Math.min(Math.max(spot.x - size / 2, 2), width - size - 2)}px`;
+	graphDeleteButton.style.top = `${Math.min(Math.max(spot.y - size / 2, 2), height - size - 2)}px`;
+}
+
+// Chart.js redraws on replots, resizes, animations and theme changes; the cross follows each time.
+const graphDeletePlugin = { id: 'graphDelete', afterDraw: updateGraphDelete };
+
+// In Edit mode, a point tapped or clicked on the graph selects its mark. The tap is then a
+// selection, not a request to copy the graph.
+function pickGraphPoint(event) {
+	const chart = state.positionChart;
+	if (!chart || !state.selectMarksMode || !state.videoReady || state.trackRun) return;
+	const hits = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false);
+	if (!hits.length) return;
+	const mark = markForGraphPoint(hits[0].index);
+	if (!mark) return;
+	event.stopPropagation();
+	closeTouchGraphCopyActions();
+	graphDeleteDataset = hits[0].datasetIndex;
+	selectMark(mark);
 }
 
 function pointStyle(color, isSelected) {
@@ -101,6 +171,8 @@ function pointStyle(color, isSelected) {
 		showLine: false,
 		pointRadius: (c) => isSelected(c.dataIndex) ? 7 : 4,
 		pointHoverRadius: (c) => isSelected(c.dataIndex) ? 8 : 5,
+		// Easy to hit with a finger or a pencil when selecting a point in Edit mode.
+		pointHitRadius: 10,
 		pointBorderColor: (c) => isSelected(c.dataIndex) ? ringColor() : color,
 		pointBorderWidth: (c) => isSelected(c.dataIndex) ? 2.5 : 1
 	};
@@ -141,6 +213,7 @@ function plotPosition(mode) {
 		state.positionChart = new Chart(positionChartCanvas.getContext("2d"), {
 			type: "scatter",
 			data: { datasets },
+			plugins: [graphDeletePlugin],
 			options: {
 				responsive: true,
 				maintainAspectRatio: false,
@@ -229,6 +302,7 @@ function setResultsView(view) {
 		? 'Positions from the origin, in the scale units. Edit a value to move a mark, or click a time to show its frame.'
 		: (state.graphTouchCopyMode ? 'Tap the graph to copy it' : 'Click the graph to copy it');
 	if (points) highlightCurrentRow(true);
+	updateGraphDelete();
 }
 
 function initializePlot() {
@@ -245,6 +319,13 @@ function initializePlot() {
 	showGraphTab.addEventListener('click', () => setResultsView('graph'));
 
 	showPointsTab.addEventListener('click', () => setResultsView('points'));
+
+	positionChartCanvas.addEventListener('click', pickGraphPoint);
+
+	graphDeleteButton.addEventListener('click', (event) => {
+		event.stopPropagation();
+		deleteMark(state.selectedMarkTime);
+	});
 }
 
-export { updateActivePlotButton, refreshGraphSelection, replotCurrentView, plotPosition, initializePlot };
+export { updateActivePlotButton, refreshGraphSelection, markForGraphPoint, replotCurrentView, plotPosition, initializePlot };

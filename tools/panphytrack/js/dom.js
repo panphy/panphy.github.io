@@ -43,6 +43,7 @@ const autoTrackToggle = document.getElementById('autoTrackToggle');
 const autoStopButton = document.getElementById('autoStop');
 const chartCanvasContainer = document.getElementById('chartCanvasContainer');
 const chartCopyActionButton = document.getElementById('chartCopyAction');
+const graphDeleteButton = document.getElementById('graphDelete');
 const graphEmpty = document.getElementById('graphEmpty');
 const graphHint = document.getElementById('graphPaneTitle');
 const graphControls = document.getElementById('graphControls');
@@ -127,6 +128,7 @@ export {
 	autoStopButton,
 	chartCanvasContainer,
 	chartCopyActionButton,
+	graphDeleteButton,
 	graphEmpty,
 	graphHint,
 	graphControls,
