@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218j';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218j';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218j';
-import { readThreeMf } from './files.js?v=20261218j';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218j';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218k';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218k';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218k';
+import { readThreeMf } from './files.js?v=20261218k';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218k';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -62,12 +62,12 @@ const COIL_WIRES = {
 };
 export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
 
+// The solids that have a Twist (a pyramid is a prism). A round one would look the same twisted.
+export const TWISTS = ['box', 'prism', 'text'];
+export const TWIST_MOST = 720; // degrees either way
+
 // A primitive's own sizes from a saved file, which can come from anywhere: those its kind has, and
 // the ones it may have besides; null where a size is missing or is no length.
-// The solids whose Twist is built; a sphere, cylinder or cone keeps a twist but looks the same.
-const TWISTED = ['box', 'prism', 'text'];
-export const TWISTS = ['box', 'sphere', 'prism', 'cylinder', 'cone', 'text'];
-export const TWIST_MOST = 720; // degrees either way
 export function cleanSizes(kind, p) {
   const size = (value) => Number.isFinite(value) && value >= 0;
   const names = Object.keys(PRIM_DEFAULTS[kind] || {});
@@ -465,9 +465,7 @@ export function createKernel(r, { font } = {}) {
   // A primitive in its home pose: centered on the origin in x and y, standing on z = 0.
   function primitive(kind, p) {
     swept = null;
-    // A twist turns a box, prism or text as it rises; a round solid twisted is the same solid, so
-    // its twist changes nothing (twistExtrude would only give it slower spline sides).
-    if (p.twist && TWISTED.includes(kind)) return twistedPrim(kind, p);
+    if (p.twist && TWISTS.includes(kind)) return twistedPrim(kind, p);
     switch (kind) {
       case 'box': return r.makeBaseBox(p.w, p.d, p.h);
       case 'cylinder': case 'cone': return taperedOf(p);

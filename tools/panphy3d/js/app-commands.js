@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261218j';
+import './app-live.js?v=20261218k';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218j';
-import * as G from './geom.js?v=20261218j';
-import * as O from './objects.js?v=20261218j';
-import * as U from './units.js?v=20261218j';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218j';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218k';
+import * as G from './geom.js?v=20261218k';
+import * as O from './objects.js?v=20261218k';
+import * as U from './units.js?v=20261218k';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218k';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261218j';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218j';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218j';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218j';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218j';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218j';
-import { endLive } from './app-live.js?v=20261218j';
-import { combined } from './app-hollow.js?v=20261218j';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261218j';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218j';
-import { hover, hoverPos } from './app-gestures.js?v=20261218j';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261218j';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261218j';
+} from './app-state.js?v=20261218k';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218k';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218k';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218k';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218k';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218k';
+import { endLive } from './app-live.js?v=20261218k';
+import { combined } from './app-hollow.js?v=20261218k';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261218k';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218k';
+import { hover, hoverPos } from './app-gestures.js?v=20261218k';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261218k';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261218k';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261218j';
+} from './app-panels.js?v=20261218k';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261218j';
+} from './app-inspector.js?v=20261218k';
 
 // ---------- Commands ----------
 
@@ -1133,20 +1133,23 @@ function placeCopies(bodies) {
   });
 }
 
-// Copies of the selected drawings, kept in their arrangement, slid along their planes to beside them.
-// A copy on the face of an object stays on it.
-function copySketches(ids) {
+// Copies of drawings, kept in their arrangement, slid along their planes to beside them, past any
+// copy already there. A copy on the face of an object stays on it.
+// sketches: gives the drawings when the command runs.
+function copySketches(sketches) {
   return run(async () => {
     endLive();
-    const list = ids.map(sketchOf).filter(Boolean);
+    const list = sketches().filter(Boolean);
     if (!list.length) return;
     setFailText('The copy could not be made.');
     const boxes = list.map((k) => G.box2d(G.rimOf(k))).filter((b) => b.every(Number.isFinite));
     const width = boxes.length ? Math.max(...boxes.map((b) => b[2])) - Math.min(...boxes.map((b) => b[0])) : 10;
     const step = G.snapTo(width + 5, 1);
+    const middle = (k) => sketchSpots(k)[1];
+    const shift = step * G.clearSteps(middle(list[0]), G.vec.mul(list[0].plane.x, step), state.doc.sketches.map(middle));
     const made = [];
     for (const k of list) {
-      const moved = shiftedSketch({ ...k, id: newId() }, [step, 0]);
+      const moved = shiftedSketch({ ...k, id: newId() }, [shift, 0]);
       made.push(k.axis ? await withShown(moved) : moved);
     }
     state.sel = sketchSel(made.map((k) => k.id));
@@ -1181,19 +1184,53 @@ const wrappedIn = (ids) => ids.some((id) => sketchOf(id)?.wrap);
 export function duplicate() {
   if (state.live) return pulled(duplicate);
   if (wrappedIn(selectedSketches())) return void toast(WRAP_STAYS);
-  if (selectedSketches().length) return copySketches(selectedSketches());
+  if (selectedSketches().length) {
+    const drawings = selectedSketches().slice();
+    return copySketches(() => drawings.map(sketchOf));
+  }
   const ids = selectedIds();
   return placeCopies(() => ids.map(body));
 }
 
 // Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
-// originals are changed or deleted.
+// originals are changed or deleted. Drawings are kept as they are.
 export function copySelection() {
+  const drawings = selectedSketches();
+  if (drawings.length) {
+    if (state.live) return pulled(copySelection);
+    if (wrappedIn(drawings)) return void toast(WRAP_STAYS);
+    state.copiedSketches = drawings.map(sketchOf);
+    state.clipboard = null;
+    return undefined;
+  }
   const list = selectedIds().map(body);
-  if (list.length) state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
+  if (!list.length) return undefined;
+  state.copiedSketches = null;
+  state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
 }
 
-export const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
+// A copied drawing as it is to be pasted. While the drawing it was copied from is there, the copy
+// goes on the plane that one is on now, which went with its object. With that one gone, the copy
+// still belongs to the object if it lies on one of its flat faces, and otherwise to none.
+function pastable(k) {
+  if (k.host == null) return k;
+  const host = body(k.host);
+  if (!host) return { ...k, host: null };
+  const from = sketchOf(k.id);
+  if (from && from.host === k.host) return { ...k, plane: from.plane };
+  const mesh = meshOf(host);
+  const on = sketchSpots(k).some((spot) => Array.from(mesh.facePlanar).some((flat, f) => flat && G.onFlatFace(mesh, f, spot, k.plane.n)));
+  return on ? k : { ...k, host: null };
+}
+
+export function paste() {
+  const list = state.copiedSketches;
+  if (!list) return state.clipboard ? placeCopies(state.clipboard) : undefined;
+  // The board for a sweep's section takes only what was drawn on it.
+  const board = state.sweepBoard?.plane;
+  if (board && !list.every((k) => G.planeShift(board, k.plane))) return void toast('Finish the section before pasting this drawing.');
+  return copySketches(() => list.map(pastable));
+}
 
 export function remove() {
   if (state.rulerSel != null) return void deleteRuler();

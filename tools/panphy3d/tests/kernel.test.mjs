@@ -57,6 +57,7 @@ test('the sizes of a solid from a file keep an ISO thread, and nothing that is n
   assert.deepEqual(cleanSizes('box', { w: 20, d: 20, h: 20, twist: -90 }), { w: 20, d: 20, h: 20, twist: -90 });
   assert.equal('twist' in cleanSizes('box', { w: 20, d: 20, h: 20, twist: 800 }), false);
   assert.equal('twist' in cleanSizes('torus', { dia: 30, tube: 8, twist: 90 }), false);
+  assert.equal('twist' in cleanSizes('cylinder', { dia: 20, h: 20, twist: 90 }), false); // round: it would look the same
 });
 
 kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async () => {
@@ -86,8 +87,6 @@ kernelTest('a twisted box, prism, pyramid or text keeps its volume and turns its
   close(pyramid.bbox[5], 10);
   const words = { text: 'Hi', size: 10, h: 4 };
   close((await prim('text', { ...words, twist: 30 })).volume, (await prim('text', words)).volume, 1e-2);
-  // A round solid twisted is the same solid.
-  close((await prim('cylinder', { dia: 20, h: 10, twist: 90 })).volume, 1000 * Math.PI, 1e-2);
 });
 
 kernelTest('a face pulled or pushed with a twist turns as it goes, adding or taking its area times the distance', async () => {

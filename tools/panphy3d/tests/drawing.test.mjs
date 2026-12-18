@@ -1065,3 +1065,13 @@ test('a grid Repeat puts the copies row by row, leaving the original in the firs
   assert.deepEqual(gridSteps(1, 1, 10, 5), []);
   assert.equal(gridSteps(20, 20, 1, 1, true).length, 399);
 });
+
+test('drawings pasted again and again land side by side', async () => {
+  const { clearSteps } = await import('../js/geom.js');
+  // On the drawing copied, which is still there or not: beside it either way.
+  assert.equal(clearSteps([0, 0, 5], [15, 0, 0], [[0, 0, 5]]), 1);
+  assert.equal(clearSteps([0, 0, 5], [15, 0, 0], []), 1);
+  // Past the copies already there; one on another plane, or moved away, is not in the way.
+  assert.equal(clearSteps([0, 0, 5], [15, 0, 0], [[0, 0, 5], [15, 0, 5], [30, 0, 5]]), 3);
+  assert.equal(clearSteps([0, 0, 5], [15, 0, 0], [[15, 0, 0], [15, 4, 5]]), 1);
+});
