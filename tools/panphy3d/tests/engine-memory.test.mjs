@@ -115,6 +115,9 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a corner move refused': async (i) => { await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: [-25 - (i % 3), -25, -30], list: false }).then(freed, () => {}); },
     'a face pulled': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5) })),
     'a face pulled with a twist': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5), twist: 30 })),
+    // Its twisted sides are trimmed by the solid's own: faces the kernel's triangles are evened on.
+    'a face pushed in with a twist': async (i) => freed(await run('pushPull', { key: box.key, face: topOf(box), n: [0, 0, 1], dist: -(2 + (i % 4)), twist: 40 })),
+    'a twisted loft': async (i) => freed(await run('prim', { kind: 'loft', p: { a: { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 12 } }, b: { profile: { kind: 'rect', cx: 0, cy: 0, w: 12, h: 8 } }, h: 10 + (i % 4), twist: 40 }, steps: [] })),
     'a twisted box and pyramid': async (i) => {
       freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5), twist: 45 }, steps: [] }));
       freed(await run('prim', { kind: 'prism', p: { sides: 4, dia: 20, top: 0, h: 20 + (i % 5), twist: 45 }, steps: [] }));
@@ -126,7 +129,13 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a corner moved, a face twisting': async (i) => freed(await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: by(i), list: false })),
     'a corner moved, a curved face following': async (i) => freed(await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: by(i) })),
     'the plan of faces that follow': async () => { await run('cornerFollow', { key: half.key, corners: [[10, 0, 20]] }); },
-    'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); }
+    'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); },
+    'copies saved and opened': async (i) => {
+      const copy = await run('place', { key: half.key, steps: [{ r: { angle: 30 + i, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [30 + i, 0, 0] }] });
+      const meshes = await run('load', { breps: await run('brep', { keys: [half.key, copy.key] }), twins: true });
+      assert.equal(meshes[1].twin, 0);
+      for (const mesh of [copy, ...meshes]) await freed(mesh);
+    }
   };
   for (const [name, step] of Object.entries(ops)) {
     const count = await left(step);

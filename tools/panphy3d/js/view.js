@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218k';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218k';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218l';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218l';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -125,6 +125,8 @@ export function createView(canvas) {
     sketchPicked: lineMaterial({ linewidth: 3.6 }),
     guide: lineMaterial({ linewidth: 1.6, depthTest: false, transparent: true, opacity: 0.85 }),
     pickFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
+    // A selected face with a color of its own: a wash faint enough to show the color, inside its outline.
+    pickFaceOwn: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.12, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     hoverFace: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
     sketchFill: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sketchFillSelected: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -170,7 +172,7 @@ export function createView(canvas) {
     mat.sectionFrame.color.set(colors.ghost);
     mat.badOutline.color.set(css.getPropertyValue('--p3-refused').trim());
     if (section) placeFrame(); // the grip takes the new color
-    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'pickFace', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
+    for (const key of ['edgeSelected', 'edgeHover', 'bounds', 'pickEdge', 'hoverEdge', 'pullOutline', 'pickFace', 'pickFaceOwn', 'hoverFace', 'sketchPicked', 'sketchFillPicked', 'focusLine', 'pickDot', 'hoverDot', 'hintDot']) mat[key].color.set(colors.select);
     // The corners' plane (setCornerPlane), made before the first call at the end.
     for (const material of [planeFill, planeGrid]) material.color.set(colors.select);
     cutPlaneFill.color.set(colors.sketch); // Cut in two's plane (setCutPlane), as its outline
@@ -732,8 +734,11 @@ export function createView(canvas) {
   let pullPreview = null;
 
   // The body stays on screen. The selected triangles and their rim make a unit-height prism
-  // in the face's own plane, so dragging only scales this group along its z.
-  function makePullPreview(body, face, normal) {
+  // in the face's own plane, so dragging only scales this group along its z. With a turn (degrees,
+  // counterclockwise seen from outside, by the far end) the outline shown is that of a twisted
+  // pull: the far outline turned about middle, a point of the face, and each corner's line wound
+  // round to it. Only the outline: a twisted pull is never shown filled.
+  function makePullPreview(body, face, normal, turn = 0, middle = null) {
     const { positions, indices, faceGroups, edgeGroups, edgeFaces, edgeLines } = body.payload;
     const start = faceGroups[face * 2];
     const end = start + faceGroups[face * 2 + 1];
@@ -759,10 +764,18 @@ export function createView(canvas) {
         if (!border.delete(b + ',' + a)) border.set(a + ',' + b, [a, b]);
       }
     }
+    const pivot = turn ? local(middle, 0) : [0, 0];
+    const turned = ([x, y], t) => {
+      if (!turn) return [x, y];
+      const angle = (turn * t * Math.PI) / 180;
+      const [c, s, dx, dy] = [Math.cos(angle), Math.sin(angle), x - pivot[0], y - pivot[1]];
+      return [pivot[0] + dx * c - dy * s, pivot[1] + dx * s + dy * c];
+    };
+    const winds = turn ? Math.max(1, Math.min(72, Math.ceil(Math.abs(turn) / 10))) : 1; // a piece every 10°
     for (const [a, b] of border.values()) {
       const p = local(positions, a * 3), q = local(positions, b * 3);
       surface.push(...p, 0, ...q, 0, ...q, 1, ...p, 0, ...q, 1, ...p, 1);
-      lines.push(...p, 1, ...q, 1);
+      lines.push(...turned(p, 1), 1, ...turned(q, 1), 1);
     }
     // Only CAD vertices leave a vertical edge, not each sample of the curved rim.
     const corners = new Set();
@@ -773,14 +786,14 @@ export function createView(canvas) {
       for (const index of [first, first + count - 1]) {
         const p = local(edgeLines, index * 3);
         const key = p.join(',');
-        if (!corners.has(key)) lines.push(...p, 0, ...p, 1);
+        if (!corners.has(key)) for (let k = 0; k < winds; k++) lines.push(...turned(p, k / winds), k / winds, ...turned(p, (k + 1) / winds), (k + 1) / winds);
         corners.add(key);
       }
     }
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(surface, 3));
     geometry.computeVertexNormals();
     group.add(new THREE.Mesh(geometry, body.mesh.material[0]), new LineSegments2(new LineSegmentsGeometry().setPositions(lines), mat.edge));
-    group.userData = { body, closed: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...surface, ...bottom], 3)), extras: [] };
+    group.userData = { body, turn, closed: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...surface, ...bottom], 3)), extras: [] };
     body.group.add(group);
     return group;
   }
@@ -809,18 +822,24 @@ export function createView(canvas) {
     for (const part of pullPreview.userData.extras) part.visible = pullPreview.children[0].visible;
   }
 
-  function previewPull(id, face, normal, distance, filled) {
-    if (id == null) {
-      if (!pullPreview) return;
-      pullPreview.removeFromParent();
-      // The section's parts share the closed geometry and the body's materials.
-      for (const part of pullPreview.userData.extras) pullPreview.remove(part);
-      pullPreview.userData.closed.dispose();
-      clearGroup(pullPreview);
-      pullPreview = null;
-    } else {
+  function endPullPreview() {
+    if (!pullPreview) return;
+    pullPreview.removeFromParent();
+    // The section's parts share the closed geometry and the body's materials.
+    for (const part of pullPreview.userData.extras) pullPreview.remove(part);
+    pullPreview.userData.closed.dispose();
+    clearGroup(pullPreview);
+    pullPreview = null;
+  }
+
+  // twist: the face's twist in degrees, about middle; pushed in, it turns the other way.
+  function previewPull(id, face, normal, distance, filled, twist = 0, middle = null) {
+    if (id == null) endPullPreview();
+    else {
+      const turn = twist && middle ? (distance > 0 ? twist : -twist) : 0;
+      if (pullPreview && pullPreview.userData.turn !== turn) endPullPreview();
       if (!pullPreview) {
-        pullPreview = makePullPreview(bodies.get(id), face, normal);
+        pullPreview = makePullPreview(bodies.get(id), face, normal, turn, middle);
         syncPullSection();
       }
       const [surface, outline] = pullPreview.children;
@@ -934,7 +953,7 @@ export function createView(canvas) {
   const capRoot = new THREE.Group();
   scene.add(capRoot);
   let section = null;
-  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.hoverFace, mat.overhang, mat.pullOutline, mat.badOutline,
+  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.pickFaceOwn, mat.hoverFace, mat.overhang, mat.pullOutline, mat.badOutline,
     ...[...bodies.values()].flatMap((body) => body.mesh.material)];
 
   // The plane of the cut is outlined, a little beyond the model, so that it shows the cut stays
@@ -1271,7 +1290,16 @@ export function createView(canvas) {
 
   function fillMarks(root, mark, faceMaterial, edgeMaterial) {
     clearGroup(root);
-    if (mark && mark.face) root.add(faceMesh(mark.face.payload, mark.face.index, faceMaterial));
+    if (mark && mark.face) {
+      const { payload, index, own } = mark.face;
+      root.add(faceMesh(payload, index, own ? mat.pickFaceOwn : faceMaterial));
+      if (own) {
+        const round = [];
+        for (let e = 0; e < payload.edgeGroups.length / 2; e++) if (payload.edgeFaces[e * 2] === index || payload.edgeFaces[e * 2 + 1] === index) round.push(e);
+        const outline = edgeLines(payload, round, edgeMaterial);
+        if (outline) root.add(outline);
+      }
+    }
     if (mark && mark.edges) {
       const lines = edgeLines(mark.edges.payload, mark.edges.indices, edgeMaterial);
       if (lines) root.add(lines);
@@ -1286,7 +1314,9 @@ export function createView(canvas) {
     }
   }
 
-  // mark: { bodies: [id], face: { payload, index }, edges: { payload, indices }, points: [[x, y, z]], plain }
+  // mark: { bodies: [id], face: { payload, index, own }, edges: { payload, indices }, points: [[x, y, z]], plain }
+  // A face with own set has a color of its own, which a full wash would hide: it is marked by its
+  // outline over a faint one.
   // Whole bodies get a box around them; a body shown for its face or edge (or plain) does not.
   function setSelection(mark) {
     marks.selected = new Set((mark && mark.bodies) || []);

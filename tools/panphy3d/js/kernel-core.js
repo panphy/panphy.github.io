@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218k';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218k';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218k';
-import { readThreeMf } from './files.js?v=20261218k';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218k';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218l';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218l';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218l';
+import { readThreeMf } from './files.js?v=20261218l';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218l';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -65,6 +65,7 @@ export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
 // The solids that have a Twist (a pyramid is a prism). A round one would look the same twisted.
 export const TWISTS = ['box', 'prism', 'text'];
 export const TWIST_MOST = 720; // degrees either way
+const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
 // A primitive's own sizes from a saved file, which can come from anywhere: those its kind has, and
 // the ones it may have besides; null where a size is missing or is no length.
@@ -588,7 +589,7 @@ export function createKernel(r, { font } = {}) {
     const edges = [];
     for (let k = 0; k < n; k++) {
       const rise = k < n - 1 ? pitch : height - k * pitch;
-      edges.push(...r.makeHelix(pitch, rise, radius, [0, 0, z0 + k * pitch], [0, 0, 1]).edges);
+      edges.push(...helixOf(pitch, rise, [0, 0, z0 + k * pitch], [0, 0, 1], radius).edges);
     }
     return r.assembleWire(edges);
   }
@@ -1263,16 +1264,16 @@ export function createKernel(r, { font } = {}) {
     return solid;
   }
 
-  // A helix round the line through center along dir (a unit vector), of radius 1, rising pitch
-  // each turn (a negative pitch turns it the other way) for height: replicad's makeHelix, less
-  // the edge it leaves in the engine for good.
-  function helixOf(pitch, height, center, dir) {
+  // A helix round the line through center along dir (a unit vector), of radius 1 unless given,
+  // rising pitch each turn (a negative pitch turns it the other way) for height: replicad's
+  // makeHelix, less the edge and the points it leaves in the engine for good.
+  function helixOf(pitch, height, center, dir, radius = 1) {
     const oc = r.getOC();
     const [g, gc] = r.localGC();
     try {
       const line = g(new oc.Geom2d_Line(g(new oc.gp_Pnt2d(0, 0)), g(new oc.gp_Dir2d(2 * Math.PI, pitch))));
       const segment = g(new oc.GC_MakeSegment2d(g(line.Value(0)), g(line.Value((height / pitch) * Math.hypot(2 * Math.PI, pitch)))));
-      const surface = g(new oc.Geom_CylindricalSurface(g(r.makeAx3(center, dir)), 1));
+      const surface = g(new oc.Geom_CylindricalSurface(g(r.makeAx3(center, dir)), radius));
       const edge = g(g(new oc.BRepBuilderAPI_MakeEdge(g(segment.Value()), surface)).Edge());
       const wire = g(new oc.BRepBuilderAPI_MakeWire(edge)).Wire();
       oc.BRepLib.BuildCurves3d(wire);
@@ -1288,6 +1289,16 @@ export function createKernel(r, { font } = {}) {
   function twistSweep(wire, angle, at, up, endFactor = 1) {
     const oc = r.getOC();
     const length = len(up);
+    // Wound so tightly that its rim goes TWIST_STEEP times as far round as up (a plate 2 mm thick
+    // twisted twice round), a solid is nothing to print and takes minutes and gigabytes to make
+    // and to mesh: it is refused. The rim is as far from the middle line as the outline's box reaches.
+    const [low, high] = wire.boundingBox.bounds;
+    const along = unit(up);
+    const reach = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+      const from = sub([k & 1 ? high[0] : low[0], k & 2 ? high[1] : low[1], k & 4 ? high[2] : low[2]], at);
+      return len(sub(from, mul(along, dot(from, along))));
+    }));
+    if ((Math.abs(angle) * Math.PI / 180) * reach > TWIST_STEEP * length) throw new Error('TWIST_STEEP');
     const spine = r.assembleWire([lineEdge(new r.Vector(at), new r.Vector(add(at, up)))]);
     const helix = helixOf((360 / angle) * length, length, at, unit(up));
     const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
@@ -1862,7 +1873,7 @@ export function createKernel(r, { font } = {}) {
       const [low, high] = ends(from, to);
       const top = high.clone().rotate(twist, at, n);
       const spine = r.assembleWire([lineEdge(new r.Vector(foot), new r.Vector(at))]);
-      const helix = r.makeHelix((360 / twist) * h, h, 1, foot, n);
+      const helix = helixOf((360 / twist) * h, h, foot, unit(n)); // not replicad's makeHelix, which leaves its edge and points
       const pipe = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
       try {
         pipe.SetMode(helix.wrapped, false, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
@@ -4455,7 +4466,7 @@ export function createKernel(r, { font } = {}) {
     } catch {
       return false;
     } finally {
-      for (const temp of [p, du, dv, surface]) temp.delete();
+      for (const temp of [p, du, dv, surface, face]) temp.delete();
     }
     if (!normal) return false;
     // Every edge of the face must run along the border of the curve over the span.
@@ -4689,7 +4700,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const face = oc.TopoDS.Face(entry.local);
     const place = new oc.TopLoc_Location();
-    const temps = [place];
+    const temps = [place, face]; // the face's handle too, which keeps its solid alive
     try {
       const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
       if (mesh) temps.push(mesh); // a handle of its own: kept, it holds the triangles after the face is freed
@@ -4927,7 +4938,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const face = oc.TopoDS.Face(entry.local);
     const place = new oc.TopLoc_Location();
-    const temps = [place];
+    const temps = [place, face]; // the face's handle too, which keeps its solid alive
     try {
       const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
       if (mesh) temps.push(mesh);
@@ -5395,6 +5406,62 @@ export function createKernel(r, { font } = {}) {
   }
 
   // Several shapes at once: their display meshes, in order.
+  // A shape that is another (key) in a new place, kept as place and load make it. It shows the
+  // same faces and edges, so it holds on to what is kept for them, and to its volume, which a pull
+  // with straight sides is checked against (see pulledStraight). Slid along (slid: by how much),
+  // its box slides with it; turned (slid null), the box is measured again. Gives { key, bbox }.
+  function standsMoved(shape, key, slid) {
+    const next = nextKey++;
+    shapes.set(next, shape);
+    const held = shown.get(key);
+    const used = new Set(held ? held.entries : []);
+    let bounds;
+    try {
+      if (!held) bounds = boundsOf(shape);
+      else if (slid) bounds = held.bounds.map((corner) => rounded(add(corner, slid)));
+      else bounds = exactBox(shape, partsOf(shape, used)).map(rounded);
+    } catch (error) {
+      for (const entry of used) if (!entry.refs) forget(entry);
+      drop([next]);
+      throw error;
+    }
+    if (held) {
+      for (const entry of used) entry.refs++;
+      shown.set(next, { entries: [...used], bounds, hint: held.hint, volume: held.volume });
+    }
+    return { key: next, bbox: [...bounds[0], ...bounds[1]] };
+  }
+
+  // The move that takes a shape placed by one matrix (rows of 3 by 4, as placeOf gives) to where
+  // another places it, as rows: b after a undone. Null unless it is a turn and a slide alone (a
+  // mirror or a change of size is no place a copy could stand in).
+  function moveBetween(a, b) {
+    const rigid = (m) => {
+      const cols = [0, 1, 2].map((j) => [m[j], m[4 + j], m[8 + j]]);
+      return cols.every((c, j) => Math.abs(len(c) - 1) < 1e-9 && Math.abs(dot(c, cols[(j + 1) % 3])) < 1e-9) && dot(cross(cols[0], cols[1]), cols[2]) > 0;
+    };
+    if (!rigid(a) || !rigid(b)) return null;
+    // A turn's inverse is it turned over: b's turn after a's undone, then what is left to slide.
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      const row = [0, 1, 2].map((j) => b[4 * i] * a[4 * j] + b[4 * i + 1] * a[4 * j + 1] + b[4 * i + 2] * a[4 * j + 2]);
+      out.push(...row, b[4 * i + 3] - (row[0] * a[3] + row[1] * a[7] + row[2] * a[11]));
+    }
+    return out;
+  }
+
+  // A short name for a long text: two hashes and its length. Texts of a megabyte are compared by
+  // it, not kept.
+  function digest(text) {
+    let [h1, h2] = [0x811c9dc5, 0x1b873593];
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2 + c, 0x85ebca6b) ^ (h2 >>> 13);
+    }
+    return `${text.length}:${h1 >>> 0}:${h2 >>> 0}`;
+  }
+
   function emitAll(list) {
     const out = { result: [], transfer: [] };
     const keys = [];
@@ -5690,8 +5757,22 @@ export function createKernel(r, { font } = {}) {
       if (twist) {
         const target = base.faces[face];
         const outer = target.clone().outerWire();
-        const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at: middleOf(outer), reach: 1 }));
-        return pulledInto(key, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
+        // The middle of the outline's box, put on the face's own plane: it lies off the plane of
+        // a tilted face whose outline is not its own mirror image (a triangle, an L), and the
+        // piece then started part-way along, going less far than asked or nowhere.
+        const mid = middleOf(outer);
+        const at = sub(mid, mul(n, dot(sub(mid, tuple(target.center)), n)));
+        const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at, reach: 1 }));
+        const piece = r.measureVolume(tool);
+        const was = r.measureVolume(base);
+        // The result must be a solid in good order, as a dome's is, and the kernel's own volume
+        // must have changed the right way, by no more than the piece's own: over twisted or round
+        // sides a cut came back unchanged, or as the piece cut away, and was shown.
+        const made = sound(dist > 0 ? base.fuse(tool) : base.cut(tool));
+        const now = r.measureVolume(made);
+        const change = dist > 0 ? now - was : was - now;
+        if (!(now > TIGHT) || !(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');
+        return pulledInto(key, dist, made);
       }
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
       if (dist > 0) {
@@ -6212,31 +6293,9 @@ export function createKernel(r, { font } = {}) {
     // already has, since meshing a curved solid again can take a second or more.
     place({ key, steps }) {
       if (!steps.every((step) => step.t || step.r)) throw new Error('NOT_RIGID');
-      const next = nextKey++;
       const shape = steps.length ? relocated(get(key), steps) : get(key).clone();
-      shapes.set(next, shape);
-      // The moved shape shows the same faces and edges, so it holds on to what is kept for them,
-      // and its volume, which a pull with straight sides is checked against (see pulledStraight).
-      // Slid along, its box slides with it; turned, the box is measured again.
-      const held = shown.get(key);
-      const used = new Set(held ? held.entries : []);
-      let bounds;
-      try {
-        if (!held) bounds = boundsOf(shape);
-        else if (steps.every((step) => step.t)) {
-          const shift = steps.reduce((sum, step) => add(sum, step.t), [0, 0, 0]);
-          bounds = held.bounds.map((corner) => rounded(add(corner, shift)));
-        } else bounds = exactBox(shape, partsOf(shape, used)).map(rounded);
-      } catch (error) {
-        for (const entry of used) if (!entry.refs) forget(entry);
-        drop([next]);
-        throw error;
-      }
-      if (held) {
-        for (const entry of used) entry.refs++;
-        shown.set(next, { entries: [...used], bounds, hint: held.hint, volume: held.volume });
-      }
-      return { result: { key: next, bbox: [...bounds[0], ...bounds[1]] } };
+      const slid = steps.every((step) => step.t) ? steps.reduce((sum, step) => add(sum, step.t), [0, 0, 0]) : null;
+      return { result: standsMoved(shape, key, slid) };
     },
 
     free({ keys }) {
@@ -6256,8 +6315,58 @@ export function createKernel(r, { font } = {}) {
       return { result: keys.map((key) => textOf(get(key))) };
     },
 
-    load({ breps }) {
-      return emitAll(breps.map((text) => r.deserializeShape(text)));
+    // Copies are saved each as its own text, the same solid in another place. With twins, a shape
+    // that is one before it in the list, moved or turned, is not meshed again (a sheet of 1,800
+    // rings took 36 s to open, 20 ms a ring) but stands on that one's geometry in its own place,
+    // as place makes a copy. It comes back as { key, bbox, twin, m }: twin the index of the one it
+    // is a copy of, m the rows of the move from that one to it, by which the caller moves that
+    // one's mesh (loadShapes in js/app-kernel.js).
+    load({ breps, twins = false }) {
+      if (!twins) return emitAll(breps.map((text) => r.deserializeShape(text)));
+      const oc = r.getOC();
+      nowhere ||= new oc.TopLoc_Location();
+      const out = { result: [], transfer: [] };
+      const keys = [];
+      const firsts = new Map(); // what a shape is with no place of its own (digest) -> { index, key, rows }
+      try {
+        breps.forEach((text, index) => {
+          const read = tidy(r.deserializeShape(text));
+          const local = fresh(read.wrapped.Located(nowhere, false));
+          let name;
+          try {
+            name = digest(textOf(local));
+          } finally {
+            local.delete();
+          }
+          const rows = placeOf(read.wrapped) || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+          const first = firsts.get(name);
+          const m = first && moveBetween(first.rows, rows);
+          if (m) {
+            const loc = read.wrapped.Location();
+            let shape;
+            try {
+              shape = fresh(get(first.key).wrapped.Located(loc, false));
+            } finally {
+              loc.delete();
+              read.delete();
+            }
+            const slid = [0, 1, 2, 4, 5, 6, 8, 9, 10].every((k) => Math.abs(m[k] - (k % 5 ? 0 : 1)) < 1e-12) ? [m[3], m[7], m[11]] : null;
+            const one = standsMoved(shape, first.key, slid);
+            keys.push(one.key);
+            out.result.push({ ...one, twin: first.index, m });
+            return;
+          }
+          const one = emit(read);
+          keys.push(one.result.key);
+          out.result.push(one.result);
+          out.transfer.push(...one.transfer);
+          if (!first) firsts.set(name, { index, key: one.result.key, rows });
+        });
+      } catch (error) {
+        drop(keys);
+        throw error;
+      }
+      return out;
     },
 
     // Shapes kept to be asked about, not shown: their keys, without the triangles load makes.

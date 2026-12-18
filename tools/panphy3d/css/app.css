@@ -149,7 +149,8 @@ button, input, select { font: inherit; color: inherit; }
 .draw-back[hidden] { display: none; }
 .draw-back .icon { width: 18px; height: 18px; color: var(--danger); }
 .workspace:has(.draw-on:not([hidden])) .draw-back { top: 66px; }
-.menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; }
+/* A tall panel (Repeat's grid) scrolls in a short window instead of running off its foot. */
+.menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; max-height: calc(100dvh - 128px - var(--standalone-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }
 .menu-panel .seg { margin: 4px 0; }
 .menu-panel .icard-label:not(:first-child) { margin-top: 10px; }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 0.86rem; cursor: pointer; }
@@ -700,6 +701,7 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 :where(:root:not(.pen-pointer)) .confirm-cancel:hover { background: var(--surface-3); }
 .confirm-go { border: 1px solid var(--p3-new); background: var(--p3-new); color: var(--surface); }
 :where(:root:not(.pen-pointer)) .confirm-go:hover { filter: brightness(1.08); }
+.confirm-go:disabled { opacity: 0.45; filter: none; cursor: default; }
 /* Save as: the file name, its extension beside it. */
 .name-row { display: flex; align-items: center; gap: 6px; margin: 10px 0 8px; }
 .name-row .text-input { flex: 1; min-width: 0; }

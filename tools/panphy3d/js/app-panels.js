@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261218k';
-import { AXIS_COLORS } from './handles.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import { fontStore } from './files.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261218k';
-import { icon, alignArt, picArt } from './icons.js?v=20261218k';
+import './app-ruler.js?v=20261218l';
+import { AXIS_COLORS } from './handles.js?v=20261218l';
+import * as G from './geom.js?v=20261218l';
+import { fontStore } from './files.js?v=20261218l';
+import * as U from './units.js?v=20261218l';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261218l';
+import { icon, alignArt, picArt } from './icons.js?v=20261218l';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261218k';
-import { op, run, slowNotice } from './app-kernel.js?v=20261218k';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218k';
-import { updateHandles } from './app-knobs.js?v=20261218k';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218k';
-import { endLive } from './app-live.js?v=20261218k';
+} from './app-state.js?v=20261218l';
+import { op, run, slowNotice } from './app-kernel.js?v=20261218l';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218l';
+import { updateHandles } from './app-knobs.js?v=20261218l';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218l';
+import { endLive } from './app-live.js?v=20261218l';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261218k';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218k';
+} from './app-commands.js?v=20261218l';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218l';
 import {
-  cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261218k';
-import { setTool } from './app-tools.js?v=20261218k';
+  cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
+} from './app-import.js?v=20261218l';
+import { setTool } from './app-tools.js?v=20261218l';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261218k';
-import { updateChrome } from './app-chrome.js?v=20261218k';
-import { scheduleSave } from './app-files.js?v=20261218k';
-import { closeMenus } from './app-wiring.js?v=20261218k';
+} from './app-inspector.js?v=20261218l';
+import { updateChrome } from './app-chrome.js?v=20261218l';
+import { scheduleSave } from './app-files.js?v=20261218l';
+import { closeMenus } from './app-wiring.js?v=20261218l';
 
 // ---------- Inspector ----------
 
@@ -60,8 +60,9 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
     // Either end of the range may be typed as it is shown, rounded.
     const value = G.withinShown(length ? U.typed(number) : number, min, max, length ? U.typed(10 ** -(U.isInch() ? digits + 1 : digits)) : 10 ** -digits);
     if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9) {
-      const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit ? ` ${unit}` : ''}`;
-      toast(Number.isFinite(value) ? `${text} goes from ${range}.` : `${text} needs a number.`);
+      // A degree sign sits against its number; a label may be one thing or several (Columns).
+      const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit === '°' ? unit : unit ? ` ${unit}` : ''}`;
+      toast(Number.isFinite(value) ? `${text} can be from ${range}.` : `${text} needs a number.`);
       // The field shows the value kept again, so it never disagrees with the model.
       input.value = length ? U.len(get(), digits) : G.fmt(get(), digits);
       if (document.activeElement === input) input.select();
@@ -73,6 +74,12 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
     return done;
   });
   input.addEventListener('keydown', (event) => {
+    // Esc gives up what was typed, and goes on to close the panel the field is in.
+    if (event.key === 'Escape') {
+      input.value = length ? U.len(get(), digits) : G.fmt(get(), digits);
+      input.select();
+      return;
+    }
     event.stopPropagation();
     if (event.key === 'Enter') input.blur();
   });
@@ -253,8 +260,11 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
     const { children, sync } = panel(() => {
       const go = h('button', { type: 'button', class: 'btn-primary' }, 'Repeat');
       go.addEventListener('click', () => {
-        closeMenus();
         const ids = selectedIds();
+        // What cannot be made is said with the panel still open, to be put right in it.
+        const problem = ids.length ? repeatPlan(ids.map(body).filter(Boolean)).problem : null;
+        if (problem) return void toast(problem);
+        closeMenus();
         if (ids.length) repeatCopies(ids);
       });
       const count = () => numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } });

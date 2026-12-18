@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261218k';
+import './app-hollow.js?v=20261218l';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { problemsOf } from './beds.js?v=20261218k';
-import { svgShape } from './svg.js?v=20261218k';
-import { tracePicture } from './trace.js?v=20261218k';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261218l';
+import * as G from './geom.js?v=20261218l';
+import * as O from './objects.js?v=20261218l';
+import * as U from './units.js?v=20261218l';
+import { problemsOf } from './beds.js?v=20261218l';
+import { svgShape } from './svg.js?v=20261218l';
+import { tracePicture } from './trace.js?v=20261218l';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
-  historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261218k';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218k';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261218k';
-import { throughDepth, withShown } from './app-values.js?v=20261218k';
-import { endLive } from './app-live.js?v=20261218k';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261218k';
-import { setTool } from './app-tools.js?v=20261218k';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261218k';
-import { liveValue } from './app-inspector.js?v=20261218k';
-import { fitView } from './app-chrome.js?v=20261218k';
-import { scheduleSave } from './app-files.js?v=20261218k';
+  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
+} from './app-state.js?v=20261218l';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218l';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261218l';
+import { throughDepth, withShown } from './app-values.js?v=20261218l';
+import { endLive } from './app-live.js?v=20261218l';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261218l';
+import { setTool } from './app-tools.js?v=20261218l';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261218l';
+import { liveValue } from './app-inspector.js?v=20261218l';
+import { fitView } from './app-chrome.js?v=20261218l';
+import { scheduleSave } from './app-files.js?v=20261218l';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -379,30 +379,39 @@ export async function importPicture(file) {
 export const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0, cols: 3, rows: 3, gapX: 5, gapY: 5, staggered: false };
 export let hollowWall = 2; // millimeters
 export const setHollowWall = (value) => (hollowWall = value); // hollowWall is set from another part of the app
+// Where the copies of these objects go as Repeat is set: { box, matrices }, or { problem }, the
+// words for what stands in the way. The panel asks before it closes, so a grid that cannot be made
+// is put right there.
+export function repeatPlan(list) {
+  const box = G.unionBox(list.map((b) => meshOf(b).bbox));
+  const n = repeat.count;
+  const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
+  let matrices;
+  if (repeat.mode === 'grid') {
+    const [stepX, stepY] = [box[3] - box[0] + repeat.gapX, box[4] - box[1] + repeat.gapY];
+    // A gap of minus the size or less would put copies on top of each other, or behind.
+    if ((repeat.cols > 1 && stepX <= 0) || (repeat.rows > 1 && stepY <= 0)) return { problem: 'The gap overlaps the copies by their whole size or more: they would sit on top of each other.' };
+    matrices = G.gridSteps(repeat.cols, repeat.rows, stepX, stepY, repeat.staggered).map(([dx, dy]) => translation(dx, dy, 0));
+    if (!matrices.length) return { problem: 'A grid of one makes no copies: choose more columns or rows.' };
+  } else if (repeat.mode === 'row') {
+    const i = repeat.along === 'x' ? 0 : 1;
+    const step = box[i + 3] - box[i] + repeat.gap;
+    matrices = steps.map((k) => translation(i === 0 ? k * step : 0, i === 1 ? k * step : 0, 0));
+  } else {
+    const center = new THREE.Vector3(repeat.cx, repeat.cy, 0);
+    matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
+  }
+  if (state.doc.bodies.length + matrices.length * list.length > MOST_OBJECTS) return { problem: MESSAGES.FULL };
+  return { box, matrices };
+}
 export function repeatCopies(ids) {
   return run(async () => {
     endLive();
     const list = ids.map(body).filter(Boolean);
     if (!list.length) return;
     setFailText('The copies could not be made.');
-    const box = G.unionBox(list.map((b) => meshOf(b).bbox));
-    const n = repeat.count;
-    const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
-    let matrices;
-    if (repeat.mode === 'grid') {
-      const [stepX, stepY] = [box[3] - box[0] + repeat.gapX, box[4] - box[1] + repeat.gapY];
-      // A gap of minus the size or less would put copies on top of each other, or behind.
-      if ((repeat.cols > 1 && stepX <= 0) || (repeat.rows > 1 && stepY <= 0)) return void toast('The gap overlaps the copies by their whole size or more: they would sit on top of each other.');
-      matrices = G.gridSteps(repeat.cols, repeat.rows, stepX, stepY, repeat.staggered).map(([dx, dy]) => translation(dx, dy, 0));
-      if (!matrices.length) return void toast('A grid of one makes no copies: choose more columns or rows.');
-    } else if (repeat.mode === 'row') {
-      const i = repeat.along === 'x' ? 0 : 1;
-      const step = box[i + 3] - box[i] + repeat.gap;
-      matrices = steps.map((k) => translation(i === 0 ? k * step : 0, i === 1 ? k * step : 0, 0));
-    } else {
-      const center = new THREE.Vector3(repeat.cx, repeat.cy, 0);
-      matrices = steps.map((k) => turnAbout(center, AXES.z, (360 * k) / n));
-    }
+    const { box, matrices, problem } = repeatPlan(list);
+    if (problem) return void toast(problem);
     setBusyAt(boxMiddle(box));
     const top = Math.max(0, ...state.doc.bodies.map((b) => b.group || 0));
     const made = [];

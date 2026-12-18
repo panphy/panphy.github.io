@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261218k';
+import * as U from './units.js?v=20261218l';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -3547,11 +3547,15 @@ export function previewFolds(preview, eps = 1e-3) {
 // - otherwise a new face takes the color of the painted old face that at least a quarter of its
 //   sampled points lie on, facing the same way: a face the change left alone, cut in pieces,
 //   trimmed or made larger;
-// - a painted old face that no new face lies on was moved (pulled, pushed or domed): the new face
-//   over it, facing its way, takes its color, a flat one before a curved one.
+// - a painted old face that no new face lies on was moved, where the change is one that moves
+//   faces (moved: a pull, push, dome or corner move, not a cut or a merge, which only bury a face
+//   or cut it away): the new face over it, facing its way, takes its color, or with no flat one
+//   there every curved one over it (the faces of a dome). Not a face of a source that went into
+//   this solid (gone: one merged into it or cut out of it): the face over it is another's (a
+//   pocket's floor took the color of the cutter's top).
 // Returns the new colors, or null where none is left.
 const FACE_SAMPLES = 16;
-export function carryFaceColors(sources, mesh) {
+export function carryFaceColors(sources, mesh, moved = true) {
   const live = sources.filter((s) => s.mesh && s.colors && Object.keys(s.colors).length);
   if (!live.length || !mesh) return null;
   if (live.length === 1 && sameFacesMoved(live[0].mesh, mesh)) return { ...live[0].colors };
@@ -3559,12 +3563,12 @@ export function carryFaceColors(sources, mesh) {
   const box = mesh.bbox || [0, 0, 0, 0, 0, 0];
   const tol = 0.12 + 1e-4 * Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]);
   const painted = [];
-  for (const { mesh: old, colors } of live) {
+  for (const { mesh: old, colors, gone = false } of live) {
     for (const [face, color] of Object.entries(colors)) {
       const tris = faceTriangles(old, Number(face));
       if (!tris.length) continue;
       const [lo, hi] = faceBox(old, Number(face));
-      painted.push({ face: Number(face), color, tris, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), planar: Boolean(old.facePlanar?.[Number(face)]), placed: false });
+      painted.push({ face: Number(face), color, tris, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), planar: Boolean(old.facePlanar?.[Number(face)]), placed: false, gone });
     }
   }
   if (!painted.length) return null;
@@ -3587,20 +3591,27 @@ export function carryFaceColors(sources, mesh) {
     for (const p of near) {
       let hits = 0;
       for (const { q, n } of points) if (onFace(q, n, p)) hits++;
-      if (hits) {
-        p.placed = true;
-        votes.set(p.color, (votes.get(p.color) || 0) + hits);
-      }
+      p.hits = hits;
+      if (hits) votes.set(p.color, (votes.get(p.color) || 0) + hits);
     }
     let best = null;
     for (const [color, hits] of votes) if (hits * 4 >= points.length && (!best || hits > best[1])) best = [color, hits];
-    if (best) out[f] = best[0];
+    // A painted face is found only once a face takes its color: a stray point of a neighbor that
+    // runs close to it (a gear's flank beside a painted tooth) is not the face.
+    if (best) {
+      out[f] = best[0];
+      for (const p of near) if (p.hits && p.color === best[0]) p.placed = true;
+    }
   }
-  // Painted flat faces that were moved: the new face over each, facing its way.
-  for (const p of painted) {
-    if (p.placed || !p.planar) continue;
+  // Painted flat faces that were moved: the new face over each, facing its way. A flat one is the
+  // face itself, gone out or in; with none, the curved ones over it are what it became (a dome
+  // over a square is four faces, and a deep one stands upright at its rim: on the whole they face
+  // its way, and none faces back).
+  for (const p of moved ? painted : []) {
+    if (p.placed || !p.planar || p.gone) continue;
     const t0 = p.tris.reduce((a, t) => (t.area > a.area ? t : a));
     let pick = null;
+    const curved = [];
     for (let f = 0; f < faces; f++) {
       if (out[f]) continue;
       const points = sampled(f);
@@ -3608,28 +3619,33 @@ export function carryFaceColors(sources, mesh) {
       let over = 0;
       let away = 0;
       let flat = true;
+      let facing = 0;
       for (const { q, n } of points) {
         const turn = dot(n, t0.n);
-        if (turn < 0.2) { over = -1; break; }
+        if (turn < -0.1) { over = -1; break; }
         if (turn < 0.999) flat = false;
+        facing += turn;
         const off = dot(sub(q, t0.a), t0.n);
         const level = sub(q, mul(t0.n, off));
         if (p.tris.some((t) => distanceToTriangle(level, t) <= tol)) over++;
         away += Math.abs(off);
       }
-      if (over * 4 < points.length * 3) continue;
-      const score = [flat && mesh.facePlanar?.[f] ? 1 : 0, over / points.length, -away / points.length];
-      if (!pick || score[0] > pick.score[0] || (score[0] === pick.score[0] && (score[1] > pick.score[1] + 1e-9 || (Math.abs(score[1] - pick.score[1]) <= 1e-9 && score[2] > pick.score[2])))) pick = { f, score };
+      if (over * 4 < points.length * 3 || facing < 0.2 * points.length) continue;
+      if (!(flat && mesh.facePlanar?.[f])) {
+        curved.push(f);
+        continue;
+      }
+      const score = [over / points.length, -away / points.length];
+      if (!pick || score[0] > pick.score[0] + 1e-9 || (Math.abs(score[0] - pick.score[0]) <= 1e-9 && score[1] > pick.score[1])) pick = { f, score };
     }
-    if (pick) {
-      out[pick.f] = p.color;
-      p.placed = true;
-    }
+    for (const f of pick ? [pick.f] : curved) out[f] = p.color;
+    if (pick || curved.length) p.placed = true;
   }
   // A solid made again with the same faces of other sizes (a cylinder of another diameter, a
   // solid scaled, so its round faces have more triangles): a face found nowhere keeps its place.
+  // Not a piece cut from it, which can have as many faces (half a box is a box) in another order.
   const old = live[0].mesh;
-  const alike = live.length === 1 && old.faceGroups.length === mesh.faceGroups.length
+  const alike = moved && live.length === 1 && !live[0].gone && old.faceGroups.length === mesh.faceGroups.length
     && Array.from({ length: faces }, (_, f) => Boolean(old.facePlanar?.[f]) === Boolean(mesh.facePlanar?.[f])).every(Boolean);
   if (alike) for (const p of painted) if (!p.placed && out[p.face] === undefined) out[p.face] = p.color;
   return Object.keys(out).length ? out : null;
@@ -3707,6 +3723,9 @@ function distanceToTriangle(p, { a, b, c }) {
 // same triangles, each point carried by one matrix.
 function sameFacesMoved(a, b) {
   if (a === b) return true;
+  // A copy's mesh is the other's moved, with the very same triangles and faces (placed in
+  // js/app-kernel.js): no point of a rod's 50,000 need be looked at, for each of 400 copies.
+  if (a.indices === b.indices && a.faceGroups === b.faceGroups && a.positions.length === b.positions.length) return true;
   const [pa, pb] = [a.positions, b.positions];
   if (pa.length !== pb.length || a.indices.length !== b.indices.length || a.faceGroups.length !== b.faceGroups.length) return false;
   for (let i = 0; i < a.faceGroups.length; i++) if (a.faceGroups[i] !== b.faceGroups[i]) return false;

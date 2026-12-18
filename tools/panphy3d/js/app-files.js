@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261218k';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { cleanBed } from './beds.js?v=20261218k';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218k';
-import { cleanSweep } from './sweep-path.js?v=20261218k';
+import './app-chrome.js?v=20261218l';
+import { PRIM_DEFAULTS, TWIST_MOST, cleanSizes } from './kernel-core.js?v=20261218l';
+import * as G from './geom.js?v=20261218l';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218l';
+import * as O from './objects.js?v=20261218l';
+import * as U from './units.js?v=20261218l';
+import { cleanBed } from './beds.js?v=20261218l';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218l';
+import { cleanSweep } from './sweep-path.js?v=20261218l';
 import {
-  $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
+  $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261218k';
-import { keep, run, setFailText } from './app-kernel.js?v=20261218k';
-import { refresh, setDoc } from './app-document.js?v=20261218k';
-import { withShown } from './app-values.js?v=20261218k';
-import { endLive } from './app-live.js?v=20261218k';
-import { setTool } from './app-tools.js?v=20261218k';
-import { clearRulers } from './app-ruler.js?v=20261218k';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218k';
-import { fitView, updateChrome } from './app-chrome.js?v=20261218k';
-import { closeMenus } from './app-wiring.js?v=20261218k';
+} from './app-state.js?v=20261218l';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261218l';
+import { refresh, setDoc } from './app-document.js?v=20261218l';
+import { withShown } from './app-values.js?v=20261218l';
+import { endLive } from './app-live.js?v=20261218l';
+import { setTool } from './app-tools.js?v=20261218l';
+import { clearRulers } from './app-ruler.js?v=20261218l';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218l';
+import { fitView, updateChrome } from './app-chrome.js?v=20261218l';
+import { closeMenus } from './app-wiring.js?v=20261218l';
 
 // ---------- Files ----------
 
@@ -83,7 +83,7 @@ export function restoreHistory() {
     try {
       docs = await restoredSteps(await autosave.loadHistory(), shownDoc, {
         clean: cleanModel,
-        load: async (texts) => (await kernel.call('load', { breps: texts })).map((mesh) => keep(mesh).key),
+        load: async (texts) => (await loadShapes(texts)).map((mesh) => keep(mesh).key),
         shown: (sketch) => withShown(sketch),
         newId
       });
@@ -105,7 +105,6 @@ const isPlane = (plane) => Boolean(plane) && isPoint(plane.o, 3) && isPoint(plan
 const MOST_POINTS = 5000;
 const MOST_PARTS = 400; // in a combined drawing, which can itself be made of combined ones
 const MOST_DEEP = 50;
-const MOST_OBJECTS = 5000;
 const isPoints = (pts, least) => Array.isArray(pts) && pts.length >= least && pts.length <= MOST_POINTS && pts.every((pt) => isPoint(pt, 2));
 // One loop of an imported shape: where it starts, then its sides, straight or curved.
 const isLoop = (loop) => Array.isArray(loop) && loop.length >= 2 && loop.length <= 5001 && isPoint(loop[0], 2) && loop.slice(1).every((side) => isPoint(side, 2) || isPoint(side, 6));
@@ -223,7 +222,8 @@ function cleanModel(data) {
     if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
       && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
-      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
+      const twist = isNumber(t.twist) && Math.abs(t.twist) <= TWIST_MOST ? t.twist : 0;
+      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font, ...(twist ? { twist } : {}) }, m: b.prim.m };
     }
     const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
     if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
@@ -249,7 +249,7 @@ function cleanModel(data) {
 
 export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
-  const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
+  const meshes = await loadShapes(model.bodies.map((b) => b.brep));
   clearRulers(); // only once the file has opened
   const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
@@ -271,7 +271,8 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   state.nozzle = model.nozzle;
   state.sel = NONE;
   setInspectorKey(null);
-  setDoc({ bodies, sketches, bed: model.bed, name: model.name || fallbackName }, record);
+  // A model never named, saved under a name chosen for its file, is called by that name.
+  setDoc({ bodies, sketches, bed: model.bed, name: (model.name !== MODEL_NAME && model.name) || fallbackName }, record);
 }
 
 let saveTimer = 0;
@@ -301,15 +302,21 @@ document.addEventListener('visibilitychange', () => {
 const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
 
 // The name a file is saved or exported under: asked each time, starting from the one chosen last
-// for this model (while it keeps its name) or else the model's name. Null when cancelled.
+// for this model (while it keeps its name) or else the model's name. Null when canceled. A name
+// with nothing left in it cannot be chosen: the button is off, and Enter does nothing.
 let chosen = null; // { name, model }: the last name chosen, and the model's name then
+// Another model, new or opened, starts from its own name, though it may be called the same.
+const forgetFileName = () => (chosen = null);
 function askFileName(ext, title) {
   const dialog = $('name-dialog');
   const input = $('name-input');
   input.value = chosen && chosen.model === state.doc.name ? chosen.name : fileName();
   $('name-ext').textContent = `.${ext}`;
   $('name-dialog-title').textContent = title;
-  $('name-go').textContent = title === 'Save as' ? 'Save' : 'Export';
+  const go = $('name-go');
+  go.textContent = title === 'Save as' ? 'Save' : 'Export';
+  input.oninput = () => { go.disabled = !cleanFileName(input.value); };
+  input.oninput();
   dialog.returnValue = '';
   return new Promise((resolve) => {
     dialog.addEventListener('close', () => {
@@ -318,22 +325,23 @@ function askFileName(ext, title) {
       chosen = { name, model: state.doc.name };
       resolve(`${name}.${ext}`);
     }, { once: true });
-    // Typing is the name's alone: no shortcut of the app's. Enter saves (the form's first
-    // button, which Enter would press, is Cancel).
+    // Typing is the name's alone: no shortcut of the app's. Enter saves, but not the Enter that
+    // chooses a word being composed, as Chinese is typed. Save is the form's one submit button,
+    // so a keyboard that submits the form itself saves too, and not while the button is off.
     input.onkeydown = (event) => {
       event.stopPropagation();
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        dialog.close('save');
-      }
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!go.disabled) dialog.close('save');
     };
+    $('name-cancel').onclick = () => dialog.close('cancel');
     dialog.showModal();
     input.focus();
     input.select();
   });
 }
 // A typed name without the characters file systems refuse, and without the extension typed again.
-const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').trim().replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120);
 
 export async function saveFile() {
   const name = await askFileName('pp3d', 'Save as');
@@ -349,7 +357,11 @@ export function openFile(file) {
   return run(async () => {
     endLive();
     try {
-      await loadModel(JSON.parse(await file.text()), true, file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX) || MODEL_NAME);
+      // The file's name stands in for a model that has none of its own (a browser's "(2)" after
+      // the name every model starts with is no name).
+      const named = file.name.replace(/\.[^.]*$/, '').trim().slice(0, TEXT_MAX);
+      await loadModel(JSON.parse(await file.text()), true, named.startsWith(MODEL_NAME) ? MODEL_NAME : named || MODEL_NAME);
+      forgetFileName();
       // An outline half drawn on the old model goes with it, as does a plane left up after drawing.
       state.drawOn = null;
       setTool('select');
@@ -374,6 +386,7 @@ export function newModel() {
     state.sel = NONE;
     clearRulers();
     forgetNames();
+    forgetFileName();
     setColorCount(0);
     setDoc({ ...emptyDoc(), bed: state.doc.bed });
     view.setView('home');

@@ -2348,3 +2348,105 @@ kernelTest('three corners of a wedge move, twisting two of its sides, and it sta
   const base = (3 * Math.sqrt(3) * 100) / 4;
   close(moved.volume, base * 8, 1e-2);
 });
+
+kernelTest('copies opened from their texts stand on one solid: only the first is meshed', async () => {
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 12, module: 2, h: 8, bore: 5 }, steps: [{ t: [-15, 5, 0] }] });
+  const slid = await run('place', { key: gear.key, steps: [{ t: [40, 0, 0] }] });
+  const turned = await run('place', { key: slid.key, steps: [{ r: { angle: 90, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [0, 30, 6] }] });
+  const tipped = await run('place', { key: gear.key, steps: [{ r: { angle: 37, axis: [1, 1, 0], center: [3, 4, 5] } }] });
+  const flipped = await run('xform', { key: gear.key, steps: [{ m: { normal: [1, 0, 0], origin: [0, 0, 0] } }] });
+  const other = await run('prim', { kind: 'gear', p: { teeth: 13, module: 2, h: 8, bore: 5 }, steps: [{ t: [-15, 5, 0] }] });
+  const keys = [slid.key, gear.key, turned.key, flipped.key, tipped.key, other.key];
+  const texts = await run('brep', { keys });
+  const anew = await run('load', { breps: texts });
+  const faces = async () => { const made = await run('stats', {}); return made.drawn + made.meshed; };
+  const before = await faces();
+  const opened = await run('load', { breps: texts, twins: true });
+  const after = await faces();
+  // The first of the solid in the list is meshed; the mirrored one and the other gear are solids of their own.
+  assert.deepEqual(opened.map((mesh) => mesh.twin ?? null), [null, 0, 0, null, 0, null]);
+  // As many faces were made as for those three alone.
+  await run('load', { breps: [texts[0], texts[3], texts[5]] });
+  assert.equal(after - before, (await faces()) - after);
+  for (const [i, mesh] of opened.entries()) {
+    // Its box is the one it has when meshed anew.
+    for (let k = 0; k < 6; k++) close(mesh.bbox[k] + 1000, anew[i].bbox[k] + 1000, 1e-9);
+    if (mesh.twin == null) continue;
+    // The move given takes the first one's points to this one's.
+    const [from, to, m] = [anew[mesh.twin], anew[i], mesh.m];
+    assert.equal(from.positions.length, to.positions.length);
+    for (let v = 0; v < from.positions.length; v += 3) {
+      const [x, y, z] = from.positions.subarray(v, v + 3);
+      for (let r = 0; r < 3; r++) assert.ok(Math.abs(m[4 * r] * x + m[4 * r + 1] * y + m[4 * r + 2] * z + m[4 * r + 3] - to.positions[v + r]) < 1e-4);
+    }
+  }
+  // Saved again, each is the solid it was: the same text gives the same box and volume.
+  const again = await run('load', { breps: await run('brep', { keys: opened.map((mesh) => mesh.key) }) });
+  for (const [i, mesh] of again.entries()) {
+    close(mesh.volume, anew[i].volume, 1e-9);
+    for (let k = 0; k < 6; k++) close(mesh.bbox[k] + 1000, anew[i].bbox[k] + 1000, 1e-9);
+  }
+  // A copy can be worked on like any solid: its top pulled up.
+  const top = Array.from({ length: anew[0].faceGroups.length / 2 }, (_, f) => f).find((f) => anew[0].facePlanar[f] && anew[0].normals[anew[0].indices[anew[0].faceGroups[f * 2]] * 3 + 2] > 0.9);
+  const pulled = await run('pushPull', { key: opened[1].key, face: top, n: [0, 0, 1], dist: 2 });
+  close(pulled.volume, anew[1].volume * (10 / 8), 1e-6);
+});
+
+kernelTest('a twisted pull of a tilted face goes the distance asked, about the middle in its plane', async () => {
+  // A three-sided block tipped over: the middle of the box round its top's outline is off the top's plane.
+  const block = await run('extrude', { profile: { kind: 'poly', pts: [[0, 0], [30, 0], [0, 18]] }, plane: FLAT, dist: 10 });
+  const tipped = await run('xform', { key: block.key, steps: [{ r: { angle: 35, axis: [1, 0, 0], center: [0, 0, 0] } }, { r: { angle: 20, axis: [0, 1, 0], center: [0, 0, 0] } }] });
+  const faces = Array.from({ length: tipped.faceGroups.length / 2 }, (_, f) => f).filter((f) => tipped.facePlanar[f]);
+  // The top: the flat three-sided face whose normal has the most of +z.
+  const normalOf = (f) => { const i = tipped.indices[tipped.faceGroups[f * 2]] * 3; return [tipped.normals[i], tipped.normals[i + 1], tipped.normals[i + 2]]; };
+  const top = faces.reduce((best, f) => (normalOf(f)[2] > normalOf(best)[2] ? f : best));
+  const up = normalOf(top);
+  assert.ok(up[2] > 0.5);
+  const reach = (mesh) => { let most = -Infinity; for (let i = 0; i < mesh.positions.length; i += 3) most = Math.max(most, mesh.positions[i] * up[0] + mesh.positions[i + 1] * up[1] + mesh.positions[i + 2] * up[2]); return most; };
+  const pulled = await run('pushPull', { key: tipped.key, face: top, n: up, dist: 6, twist: 40 });
+  close(reach(pulled) - reach(tipped), 6, 1e-3);
+  close(pulled.volume - tipped.volume, 270 * 6, 2e-2);
+});
+
+kernelTest('a twisted push that takes nothing away, or a twist too tight for its height, is refused', async () => {
+  const prim = (kind, p) => run('prim', { kind, p, steps: [] });
+  // A plate 2 mm thick twisted twice round is nothing to print, and took minutes to export.
+  await assert.rejects(prim('box', { w: 100, d: 100, h: 2, twist: 720 }), /TWIST_STEEP/);
+  await assert.rejects(prim('text', { text: 'PanPhy3D twisted text', size: 10, h: 10, twist: 720 }), /TWIST_STEEP/);
+  const box = await prim('box', { w: 20, d: 20, h: 20 });
+  const top = Array.from({ length: box.faceGroups.length / 2 }, (_, f) => f).find((f) => box.facePlanar[f] && box.normals[box.indices[box.faceGroups[f * 2]] * 3 + 2] > 0.9);
+  await assert.rejects(run('pushPull', { key: box.key, face: top, n: [0, 0, 1], dist: 0.05, twist: 720 }), /TWIST_STEEP/);
+  // The same twists over a height that carries them are made.
+  close((await prim('box', { w: 20, d: 20, h: 20, twist: 720 })).volume, 8000, 1e-2);
+  // A push right through a twisted box takes all of it: refused, not shown as made.
+  const twisted = await prim('box', { w: 20, d: 20, h: 20, twist: 90 });
+  const high = Array.from({ length: twisted.faceGroups.length / 2 }, (_, f) => f).find((f) => twisted.facePlanar[f] && twisted.normals[twisted.indices[twisted.faceGroups[f * 2]] * 3 + 2] > 0.9);
+  await assert.rejects(run('pushPull', { key: twisted.key, face: high, n: [0, 0, 1], dist: -66, twist: 300 }));
+});
+
+kernelTest('a painted face keeps its color when pulled or domed beside faces that run close to it', async () => {
+  const { carryFaceColors } = await import('../js/geom.js');
+  const RED = '#ff0000';
+  // A flat face on the side of a gear's tooth, pulled out: the flank beside it runs into where it was.
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 12, module: 2, h: 8, bore: 5 }, steps: [] });
+  const info = (mesh, f) => { const i = mesh.indices[mesh.faceGroups[f * 2]] * 3; return { n: [mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]], at: [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]] }; };
+  const count = (mesh) => mesh.faceGroups.length / 2;
+  const land = Array.from({ length: count(gear) }, (_, f) => f).find((f) => gear.facePlanar[f] && Math.abs(info(gear, f).n[2]) < 0.1);
+  const was = info(gear, land);
+  for (const dist of [2, -0.5]) {
+    const next = await run('pushPull', { key: gear.key, face: land, n: was.n, dist });
+    const colors = carryFaceColors([{ mesh: gear, colors: { [land]: RED } }], next) || {};
+    const moved = Object.keys(colors).map(Number).filter((f) => next.facePlanar[f] && G.dot(info(next, f).n, was.n) > 0.999 && Math.abs(G.dot(G.sub(info(next, f).at, was.at), was.n) - dist) < 1e-3);
+    assert.equal(moved.length, 1, `pulled ${dist}: ${JSON.stringify(colors)}`);
+  }
+  // A box's top domed: every face of the dome takes the top's color, and no side does.
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 10 }, steps: [] });
+  const top = Array.from({ length: count(box) }, (_, f) => f).find((f) => box.facePlanar[f] && info(box, f).n[2] > 0.9);
+  for (const height of [3, 10]) {
+    const domed = await run('dome', { key: box.key, face: top, n: [0, 0, 1], height, top: null });
+    const colors = carryFaceColors([{ mesh: box, colors: { [top]: RED } }], domed) || {};
+    const curved = Array.from({ length: count(domed) }, (_, f) => f).filter((f) => !domed.facePlanar[f]);
+    assert.ok(curved.length >= 1);
+    assert.deepEqual(Object.keys(colors).map(Number).sort((a, b) => a - b), curved, `dome ${height}`);
+  }
+});

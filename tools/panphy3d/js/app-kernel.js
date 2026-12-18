@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261218k';
-import { autosave, fontStore } from './files.js?v=20261218k';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261218k';
+import './app-state.js?v=20261218l';
+import { autosave, fontStore } from './files.js?v=20261218l';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261218l';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261218k';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261218k';
-import { placeBusy } from './app-sizes.js?v=20261218k';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261218k';
-import { endPreview } from './app-commands.js?v=20261218k';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261218k';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261218k';
-import { setTool } from './app-tools.js?v=20261218k';
-import { updateChrome } from './app-chrome.js?v=20261218k';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261218k';
+} from './app-state.js?v=20261218l';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261218l';
+import { placeBusy } from './app-sizes.js?v=20261218l';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261218l';
+import { endPreview } from './app-commands.js?v=20261218l';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261218l';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261218l';
+import { setTool } from './app-tools.js?v=20261218l';
+import { updateChrome } from './app-chrome.js?v=20261218l';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261218l';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -49,7 +49,12 @@ export async function placed(key, matrix) {
   if (matrix.determinant() < 0) throw new Error('NOT_RIGID');
   if (!from) return moved(await op('xform', { key, steps }), key, matrix);
   const { key: next, bbox } = await kernel.call('place', { key, steps });
-  const e = matrix.elements;
+  return moved(keep(movedMesh(from, next, bbox, matrix.elements)), key, matrix);
+}
+
+// A display mesh moved by a rigid matrix (e: its sixteen numbers, a column at a time), as that of
+// the shape the kernel made of it (key, bbox).
+function movedMesh(from, next, bbox, e) {
   const shifted = (list, shift) => {
     const out = new Float32Array(list.length);
     for (let i = 0; i < list.length; i += 3) {
@@ -63,7 +68,20 @@ export async function placed(key, matrix) {
   // The corners that can move, where a corner move listed them, go with the solid too, in full
   // precision: the kernel names a corner to within 1e-5 mm.
   const corners = from.corners && from.corners.map(([x, y, z]) => [0, 1, 2].map((i) => e[i] * x + e[i + 4] * y + e[i + 8] * z + e[i + 12]));
-  return moved(keep({ ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true), ...(corners ? { corners } : {}) }), key, matrix);
+  return { ...from, key: next, bbox, positions: shifted(from.positions, true), normals: shifted(from.normals, false), edgeLines: shifted(from.edgeLines, true), ...(corners ? { corners } : {}) };
+}
+
+// The display meshes of shapes read from their saved texts, in order, not yet kept. A shape that
+// is another of them in another place comes from the kernel without a mesh (load with twins):
+// its mesh is the other's, moved, as a copy's is.
+export async function loadShapes(texts) {
+  if (!texts.length) return [];
+  const meshes = await kernel.call('load', { breps: texts, twins: true });
+  return meshes.map((mesh) => {
+    if (mesh.twin == null) return mesh;
+    const m = mesh.m;
+    return movedMesh(meshes[mesh.twin], mesh.key, mesh.bbox, [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1]);
+  });
 }
 
 // Frees every shape that no document in the history still shows.
@@ -200,7 +218,7 @@ async function recoverKernel() {
     const copied = (state.clipboard || []).filter((b) => brepTexts.has(b.key));
     const keys = [...new Set([...steps.flatMap((doc) => doc.bodies.map((b) => b.key)), ...copied.map((b) => b.key)])];
     const texts = keys.map((key) => brepTexts.get(key));
-    const meshes = keys.length ? await kernel.call('load', { breps: texts }) : [];
+    const meshes = await loadShapes(texts);
     const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
     payloads.clear();
     brepTexts.clear();
