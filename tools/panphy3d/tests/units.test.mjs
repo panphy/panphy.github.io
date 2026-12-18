@@ -57,6 +57,11 @@ test('snap steps are round numbers in each unit, and keep their place when the u
 test('a number is taken as typed, and what is not one number is refused', () => {
   for (const [text, want] of [['12.5', 12.5], [' 12,5 ', 12.5], ['-3', -3], ['\u22123', -3], ['+.5', 0.5], ['7.', 7], ['20 mm', 20], ['0.5in', 0.5], ['45°', 45], ['1e9', 1e9], ['2.5E-1', 0.25]]) assert.equal(typedNumber(text), want, text);
   for (const text of ['', '3/8', '1 2', '1.2.3', 'ten', '5 cm', '-']) assert.ok(Number.isNaN(typedNumber(text)), text);
+  // A comma between groups of three marks off thousands for a reader who writes a decimal point;
+  // any other comma, and every comma for a reader who writes a decimal comma, is the decimal one.
+  for (const [text, want] of [['1,000', 1000], ['1,234.5', 1234.5], ['2,125,000', 2125000], ['1,000 mm', 1000], ['-1,500', -1500], ['0,125', 0.125], ['12,5', 12.5], ['1,00', 1], ['1,0000', 1]]) assert.equal(typedNumber(text, false), want, text);
+  for (const [text, want] of [['1,000', 1], ['2,125', 2.125], ['12,5', 12.5]]) assert.equal(typedNumber(text, true), want, text);
+  assert.ok(Number.isNaN(typedNumber('1,234,5', false)));
 });
 
 test('the end of a range may be typed as it is shown', () => {

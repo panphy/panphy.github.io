@@ -14,7 +14,7 @@
    Patches are grids: { p, d }, rows of points as they are and of how far each moves, so a move
    twice as far is d twice. */
 
-import { vec } from './geom.js?v=20261218a';
+import { vec } from './geom.js?v=20261218b';
 
 const { add, sub, mul, cross, len } = vec;
 

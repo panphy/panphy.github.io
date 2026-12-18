@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopOrder, loopTriangles, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218a';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218a';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218a';
-import { readThreeMf } from './files.js?v=20261218a';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218a';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopOrder, loopTriangles, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218b';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218b';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218b';
+import { readThreeMf } from './files.js?v=20261218b';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218b';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -141,17 +141,26 @@ export function stlTriangles(data) {
 // faces (lettering, a gear, an imported mesh), each time a list is asked for. These list the
 // same faces and edges in the same order, finding those met before by their hash. They take the
 // place of replicad's own getters, so its own code is quicker by them too.
+//
+// They also let nothing go to waste. The engine's memory is never given back unless each object
+// taken from it is deleted, and replicad's getters leave some behind at every call: each item its
+// lists look at (a handle of its own, which keeps the face or edge it names alive after its solid
+// is freed, so that no solid was ever really freed), and the points its curves are asked for. So
+// its wires and solids are listed here too, and an edge's or wire's ends and points are read here.
 function quickLists(r) {
   const proto = r.Shape.prototype;
   if (proto.quickLists) return;
+  const KINDS = { Face: 'TopAbs_FACE', Edge: 'TopAbs_EDGE', Wire: 'TopAbs_WIRE', Solid: 'TopAbs_SOLID' };
   const list = (shape, kind, Made) => {
     const oc = r.getOC();
-    const explorer = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum[kind === 'Face' ? 'TopAbs_FACE' : 'TopAbs_EDGE'], oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const explorer = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum[KINDS[kind]], oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
     const seen = new Map();
+    const met = [];
     const out = [];
     try {
       for (; explorer.More(); explorer.Next()) {
         const item = explorer.Current();
+        met.push(item);
         const hash = oc.ReplicadShapeHasher.HashCode(item, 2147483647);
         const alike = seen.get(hash);
         if (alike && alike.some((one) => one.IsSame(item))) continue;
@@ -161,12 +170,113 @@ function quickLists(r) {
       }
     } finally {
       explorer.delete();
+      for (const item of met) item.delete();
     }
     return out;
   };
   Object.defineProperty(proto, 'faces', { configurable: true, get() { return list(this.wrapped, 'Face', r.Face); } });
   Object.defineProperty(proto, 'edges', { configurable: true, get() { return list(this.wrapped, 'Edge', r.Edge); } });
+  Object.defineProperty(proto, 'wires', { configurable: true, get() { return list(this.wrapped, 'Wire', r.Wire); } });
+  Object.defineProperty(proto, 'solids', { configurable: true, get() { return list(this.wrapped, 'Solid', r.Solid); } });
+  // An edge's or a wire's points, read from its curve and nothing kept: position runs from 0 at
+  // its start to 1 at its end, as replicad's own does.
+  const line = Object.getPrototypeOf(r.Edge.prototype);
+  const read = (shape, f) => {
+    const curve = shape._geomAdaptor();
+    try {
+      return f(curve, (position) => curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * position);
+    } finally {
+      curve.delete();
+    }
+  };
+  const pointAt = (shape, position) => read(shape, (curve, at) => {
+    const p = curve.Value(at(position));
+    try {
+      return new r.Vector([p.X(), p.Y(), p.Z()]);
+    } finally {
+      p.delete();
+    }
+  });
+  Object.defineProperty(line, 'startPoint', { configurable: true, get() { return pointAt(this, 0); } });
+  Object.defineProperty(line, 'endPoint', { configurable: true, get() { return pointAt(this, 1); } });
+  line.pointAt = function (position = 0) { return pointAt(this, position); };
+  line.tangentAt = function (position = 0) {
+    const oc = r.getOC();
+    return read(this, (curve, at) => {
+      const [p, d] = [new oc.gp_Pnt(), new oc.gp_Vec()];
+      try {
+        curve.D1(at(position), p, d);
+        return new r.Vector([d.X(), d.Y(), d.Z()]);
+      } finally {
+        p.delete();
+        d.delete();
+      }
+    });
+  };
   Object.defineProperty(proto, 'quickLists', { value: true });
+}
+
+// What an operation makes in the engine and nobody deletes is kept there for good: the engine's
+// memory only grows. replicad leaves a good deal behind: the builder of every edge, arc, prism
+// and transform (each of which keeps what it built alive), the points it hands to them, and the
+// shapes it casts. Those kinds are noted here as they are made (spares) and deleted when the
+// operation that made them ends (drain, from run): none is ever used after that, since what is
+// kept of a builder is its result, a handle of its own. Deleting one twice does nothing, since
+// some are deleted before then by the code that made them, or after by replicad itself.
+// Returns { spare(value), drain() }.
+const BUILDERS = /^(BRepBuilderAPI_(Make|Transform|Sewing)|BRepPrimAPI_Make|BRepOffsetAPI_|BRepFilletAPI_Make|BRepAlgoAPI_|GC_Make|TopoDS_Builder$|gp_Ax[123]$)/;
+function sparePool(r) {
+  const oc = r.getOC();
+  if (oc.spares) return oc.spares;
+  const made = [];
+  const spare = (value) => {
+    if (value && typeof value.isDeleted === 'function') made.push(value);
+    return value;
+  };
+  const drain = () => {
+    for (const value of made.splice(0)) if (!value.isDeleted()) value.delete();
+  };
+  // A method put in another's place takes over what embind keeps on it (its table of overloads).
+  const after = (holder, name, then) => {
+    const own = holder[name];
+    if (typeof own !== 'function') return;
+    const wrapped = function (...args) { return then(own.apply(this, args)); };
+    for (const key of Object.getOwnPropertyNames(own)) if (!['length', 'name', 'prototype', 'arguments', 'caller'].includes(key)) wrapped[key] = own[key];
+    holder[name] = wrapped;
+  };
+  // Every class of the engine deletes through one method: a second delete of an object does nothing.
+  let root = Object.getPrototypeOf(oc.gp_Pnt.prototype);
+  while (root && !Object.prototype.hasOwnProperty.call(root, 'delete')) root = Object.getPrototypeOf(root);
+  const remove = root.delete;
+  root.delete = function () { return this.isDeleted() ? undefined : remove.call(this); };
+  for (const name of Object.keys(oc)) {
+    if (BUILDERS.test(name) && typeof oc[name] === 'function') oc[name] = new Proxy(oc[name], { construct: (target, args, as) => spare(Reflect.construct(target, args, as)) });
+  }
+  // A point's or a vector's coordinates, asked for to make another of them; a vector worked out
+  // from another, which replicad copies into one of its own; and likewise a middle it measures.
+  for (const kind of ['gp_Vec', 'gp_Pnt', 'gp_Dir']) after(oc[kind].prototype, 'XYZ', spare);
+  for (const name of ['Crossed', 'Normalized', 'Multiplied', 'Added', 'Subtracted']) after(oc.gp_Vec.prototype, name, spare);
+  after(oc.GProp_GProps.prototype, 'CentreOfMass', spare);
+  // What an explorer is at, which is cast before it is kept; and what a list answers when it is
+  // given a shape.
+  after(oc.TopExp_Explorer.prototype, 'Current', spare);
+  after(oc.NCollection_List_TopoDS_Shape.prototype, 'Append', spare);
+  // A prism's or a loft's shape, which is cast (the method is every builder's: only theirs is watched).
+  for (const kind of ['BRepPrimAPI_MakePrism', 'BRepOffsetAPI_ThruSections']) {
+    const shapeOf = oc[kind].prototype.Shape;
+    oc[kind].prototype.Shape = function (...args) { return spare(shapeOf.apply(this, args)); };
+  }
+  // The curve of an arc, made into an edge at once; a flat curve set in space, likewise; a shape
+  // read from text or moved, which replicad casts.
+  for (const kind of ['GC_MakeArcOfCircle', 'GC_MakeArcOfEllipse']) after(oc[kind].prototype, 'Value', spare);
+  after(oc.GeomLib, 'To3d', spare);
+  after(oc.BRepToolsWrapper, 'Read', spare);
+  after(r.Transformation.prototype, 'transform', spare);
+  // The points and directions replicad makes of its vectors, to hand to a builder.
+  after(r.Vector.prototype, 'toPnt', spare);
+  after(r.Vector.prototype, 'toDir', spare);
+  oc.spares = { spare, drain };
+  return oc.spares;
 }
 
 // replicad's fuse, cut and intersect make OpenCascade's operation from the two shapes, which runs
@@ -174,6 +284,16 @@ function quickLists(r) {
 // as it needed (two crossing threaded rods merged in 17 s rather than 8.6). These run it once and
 // tidy the result without spoiling it (tidiedResult). Keep them when replicad is updated, or check
 // that its own no longer build twice, nor call SimplifyResult.
+// A shape the engine has just made, as replicad's: its cast is a handle of its own, so the one
+// the engine gave is deleted, or it stays in the engine's memory and keeps the shape alive.
+const castOnce = (r, raw) => {
+  try {
+    return r.cast(raw);
+  } finally {
+    raw.delete();
+  }
+};
+
 const isWhole = (r, shape) => {
   const check = new (r.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
   try {
@@ -188,20 +308,25 @@ const isWhole = (r, shape) => {
 // which broke one merge in ten of those with a ring or two balls (a ball and a ring came to a
 // tenth of their volume), and spoiled the shapes that were merged, so that Undo brought back
 // broken ones. Here the ends of every edge that is not straight are kept, which keeps its pieces.
-function tidiedResult(r, builder) {
+const tidiedResult = (r, builder) => tidied(r, castOnce(r, builder.Shape()));
+// The same of a shape, which is given up: it comes back itself, or is deleted for the tidied one.
+function tidied(r, plain) {
   const oc = r.getOC();
-  const plain = r.cast(builder.Shape());
   const unifier = new oc.ShapeUpgrade_UnifySameDomain(plain.wrapped, true, true, false);
   try {
     unifier.SetAngularTolerance(0.001);
     for (const edge of plain.edges) {
       if (String(edge.geomType) === 'LINE') continue;
       const ends = new oc.TopExp_Explorer(edge.wrapped, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
-      for (; ends.More(); ends.Next()) unifier.KeepShape(ends.Current());
+      for (; ends.More(); ends.Next()) {
+        const end = ends.Current();
+        unifier.KeepShape(end);
+        end.delete();
+      }
       ends.delete();
     }
     unifier.Build();
-    const out = r.cast(unifier.Shape());
+    const out = castOnce(r, unifier.Shape());
     const [kept, spare] = isWhole(r, out) || !isWhole(r, plain) ? [out, plain] : [plain, out];
     spare.delete();
     return kept;
@@ -232,6 +357,10 @@ function onceBooleans(r) {
 export function createKernel(r, { font } = {}) {
   quickLists(r);
   onceBooleans(r);
+  const spares = sparePool(r);
+  // An engine object of this operation's alone, deleted when it ends: for a handle that is used
+  // all through a function with many ways out.
+  const lent = (value) => spares.spare(value);
   const shapes = new Map();
   let nextKey = 1;
 
@@ -250,15 +379,45 @@ export function createKernel(r, { font } = {}) {
   // meshed again), so commands run once still build on the face itself.
   const PULLS_SHARED = 30; // pulls of one solid that build on the face itself (pushPull)
   const pulls = new Map(); // shape key -> how often it has been pulled
-  function facePrism(face, v) {
+  const facePrism = (face, v) => prismOn(face, v, true);
+  // A face swept along v into a prism, built on the face itself as replicad's basicFaceExtrusion
+  // builds it (which leaves the shape it casts in the engine's memory), or on a copy.
+  function prismOn(face, v, copy = false) {
     const oc = r.getOC();
     const vec = new oc.gp_Vec(...(Array.isArray(v) ? v : v.toTuple()));
-    const builder = new oc.BRepPrimAPI_MakePrism(face.wrapped, vec, true, true);
+    const builder = new oc.BRepPrimAPI_MakePrism(face.wrapped, vec, copy, true);
     try {
-      return r.cast(builder.Shape());
+      return fresh(builder.Shape());
     } finally {
       builder.delete();
       vec.delete();
+    }
+  }
+
+  const fresh = (raw) => castOnce(r, raw);
+  // The solid a shell encloses, by a ShapeFix_Solid.
+  const shellSolid = (fixer, shell) => {
+    const own = r.getOC().TopoDS.Shell(shell.wrapped);
+    try {
+      return fresh(fixer.SolidFromShell(own));
+    } finally {
+      own.delete();
+    }
+  };
+
+  // A straight edge from a to b, each [x, y, z], [x, y] or a replicad Vector. replicad's makeLine
+  // leaves its two points and its builder in the engine's memory at every call.
+  function lineEdge(a, b) {
+    const oc = r.getOC();
+    const point = (v) => { const [x, y, z = 0] = Array.isArray(v) ? v : v.toTuple(); return new oc.gp_Pnt(x, y, z); };
+    const [p, q] = [point(a), point(b)];
+    const maker = new oc.BRepBuilderAPI_MakeEdge(p, q);
+    try {
+      return new r.Edge(maker.Edge());
+    } finally {
+      maker.delete();
+      p.delete();
+      q.delete();
     }
   }
 
@@ -268,7 +427,11 @@ export function createKernel(r, { font } = {}) {
     const explorer = new oc.TopExp_Explorer(compound.wrapped, oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
     const out = [];
     try {
-      for (; explorer.More(); explorer.Next()) out.push(new r.Shell(oc.TopoDS.Shell(explorer.Current())));
+      for (; explorer.More(); explorer.Next()) {
+        const item = explorer.Current();
+        out.push(new r.Shell(oc.TopoDS.Shell(item)));
+        item.delete();
+      }
     } finally {
       explorer.delete();
     }
@@ -359,7 +522,7 @@ export function createKernel(r, { font } = {}) {
       // Drawn in the plane through the axis, so the sizes are those across the turns.
       const out = unit([at[0], at[1], 0]);
       const corners = made[1].map(([u, v]) => add(add(at, mul(out, u)), [0, 0, v]));
-      outline = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % corners.length])));
+      outline = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % corners.length])));
       curves = corners.map((corner, i) => straight(corner, corners[(i + 1) % corners.length]));
     } else {
       const along = tuple(helix.tangentAt(0));
@@ -496,14 +659,14 @@ export function createKernel(r, { font } = {}) {
     const edges = [];
     for (let i = 0; i < z; i++) {
       const c = i * step;
-      if (root < low) edges.push(r.makeLine(polar(root, c - halfAt(low)), polar(low, c - halfAt(low))));
+      if (root < low) edges.push(lineEdge(polar(root, c - halfAt(low)), polar(low, c - halfAt(low))));
       edges.push(side(c, -1));
       edges.push(r.makeThreePointArc(polar(tip, c - halfAt(tip)), polar(tip, c), polar(tip, c + halfAt(tip))));
       edges.push(side(c, 1));
-      if (root < low) edges.push(r.makeLine(polar(low, c + halfAt(low)), polar(root, c + halfAt(low))));
+      if (root < low) edges.push(lineEdge(polar(low, c + halfAt(low)), polar(root, c + halfAt(low))));
       edges.push(r.makeThreePointArc(polar(root, c + halfAt(low)), polar(root, c + step / 2), polar(root, c + step - halfAt(low))));
     }
-    const solid = r.basicFaceExtrusion(r.makeFace(r.assembleWire(edges)), new r.Vector([0, 0, h]));
+    const solid = prismOn(r.makeFace(r.assembleWire(edges)), new r.Vector([0, 0, h]));
     return sound(tidy(bored(solid, bore, h)));
   }
 
@@ -525,8 +688,8 @@ export function createKernel(r, { font } = {}) {
     }
     pts.push([-length / 2, foot], [-length / 2, 0]);
     const corners = pts.map(([x, zz]) => [x, -w / 2, zz]);
-    const wire = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % corners.length])));
-    return sound(tidy(r.basicFaceExtrusion(r.makeFace(wire), new r.Vector([0, w, 0]))));
+    const wire = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % corners.length])));
+    return sound(tidy(prismOn(r.makeFace(wire), new r.Vector([0, w, 0]))));
   }
 
   // A worm: the rack's tooth wound round the z axis, `starts` threads at once, so it meshes with a
@@ -685,7 +848,7 @@ export function createKernel(r, { font } = {}) {
     const total = totalOf(steps);
     const where = new oc.TopLoc_Location(total);
     try {
-      return r.cast(shape.wrapped.Moved(where, false));
+      return fresh(shape.wrapped.Moved(where, false));
     } finally {
       where.delete();
       total.delete();
@@ -699,7 +862,7 @@ export function createKernel(r, { font } = {}) {
     const y = cross(plane.n, plane.x);
     return ([u, v]) => add(plane.o, add(mul(plane.x, u), mul(y, v)));
   };
-  const reversed = (wire) => r.cast(wire.wrapped.Reversed());
+  const reversed = (wire) => fresh(wire.wrapped.Reversed());
   const areaIn = (wire) => r.measureArea(r.makeFace(wire.clone()));
 
   // The pen's arcs bulge to the left of the way they are drawn for a positive sagitta; a side's
@@ -712,7 +875,7 @@ export function createKernel(r, { font } = {}) {
   // The same side as an edge in space: a line, or the arc through the point that far to the right
   // of its middle. place puts a point of the drawing in space.
   function sideEdge(a, b, bulge, place) {
-    if (!bulge) return r.makeLine(place(a), place(b));
+    if (!bulge) return lineEdge(place(a), place(b));
     const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const mid = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / chord) * bulge, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / chord) * bulge];
     return r.makeThreePointArc(place(a), place(mid), place(b));
@@ -816,7 +979,7 @@ export function createKernel(r, { font } = {}) {
         if (corners.length < (ring ? 3 : 2)) return [edge];
         changed = true;
         const ends = ring ? corners.length : corners.length - 1;
-        return Array.from({ length: ends }, (_, i) => r.makeLine(new r.Vector(corners[i]), new r.Vector(corners[(i + 1) % corners.length])));
+        return Array.from({ length: ends }, (_, i) => lineEdge(new r.Vector(corners[i]), new r.Vector(corners[(i + 1) % corners.length])));
       } finally {
         curve.delete();
       }
@@ -1001,7 +1164,7 @@ export function createKernel(r, { font } = {}) {
     try {
       maker.Build();
       maker.SimplifyResult(true, true, 1e-3);
-      return r.cast(maker.Shape());
+      return fresh(maker.Shape());
     } finally {
       maker.delete();
     }
@@ -1090,7 +1253,7 @@ export function createKernel(r, { font } = {}) {
       for (const hole of area.holes) solid = solid.cut(swept(hole));
       return solid;
     }
-    if (!taper) return solidFrom(area, (face) => r.basicFaceExtrusion(face, new r.Vector(up)));
+    if (!taper) return solidFrom(area, (face) => prismOn(face, new r.Vector(up)));
     const lean = Math.abs(dist) * Math.tan((taper * Math.PI) / 180);
     const between = (wire, grow) => {
       const top = offsetWire(wire, Math.abs(lean), grow);
@@ -1102,7 +1265,25 @@ export function createKernel(r, { font } = {}) {
     return solid;
   }
 
-  const together = (solids) => (solids.length === 1 ? solids[0] : r.makeCompound(solids));
+  // Shapes as one compound; they are given up, as to replicad's makeCompound, which leaves the
+  // compound it casts in the engine's memory.
+  function compoundOf(list) {
+    const oc = r.getOC();
+    const builder = new oc.TopoDS_Builder();
+    const compound = new oc.TopoDS_Compound();
+    try {
+      builder.MakeCompound(compound);
+      for (const shape of list) {
+        builder.Add(compound, shape.wrapped);
+        shape.delete();
+      }
+      return r.cast(compound);
+    } finally {
+      compound.delete();
+      builder.delete();
+    }
+  }
+  const together = (solids) => (solids.length === 1 ? solids[0] : compoundOf(solids));
 
   // An open outline as edges in space, in order: runs give each curved stretch's [first, last]
   // point; every other side is a line, or an arc where bulges has how far it bows to the right of
@@ -1226,7 +1407,7 @@ export function createKernel(r, { font } = {}) {
   // wrap both (faceted); otherwise each corner of one is joined to a corner of the other, or to a
   // point along one of its sides (paired), so each side face spans one side of each outline.
   const allLines = (wire) => wire.edges.every((e) => String(e.geomType) === 'LINE');
-  const polyWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(new r.Vector(p), new r.Vector(pts[(i + 1) % pts.length]))));
+  const polyWire = (pts) => r.assembleWire(pts.map((p, i) => lineEdge(new r.Vector(p), new r.Vector(pts[(i + 1) % pts.length]))));
   // How far an edge's direction turns along it, in radians, whichever way it turns.
   function turning(edge) {
     const steps = 24;
@@ -1604,7 +1785,7 @@ export function createKernel(r, { font } = {}) {
     return (from, to) => {
       const [low, high] = ends(from, to);
       const top = high.clone().rotate(twist, at, n);
-      const spine = r.assembleWire([r.makeLine(new r.Vector(foot), new r.Vector(at))]);
+      const spine = r.assembleWire([lineEdge(new r.Vector(foot), new r.Vector(at))]);
       const helix = r.makeHelix((360 / twist) * h, h, 1, foot, n);
       const pipe = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
       try {
@@ -1614,7 +1795,7 @@ export function createKernel(r, { font } = {}) {
         pipe.Build();
         if (!pipe.IsDone()) throw new Error('FAILED');
         pipe.MakeSolid();
-        return r.cast(pipe.Shape());
+        return fresh(pipe.Shape());
       } finally {
         pipe.delete();
       }
@@ -1877,9 +2058,9 @@ export function createKernel(r, { font } = {}) {
     const [a, b] = [tuple(spine.startPoint), tuple(spine.endPoint)];
     if (near(a, b)) return spine;
     const parts = [];
-    if (joints.has(pointName(spine.startPoint))) parts.push(r.makeLine(sub(a, mul(unit(tuple(spine.tangentAt(0))), by)), a));
+    if (joints.has(pointName(spine.startPoint))) parts.push(lineEdge(sub(a, mul(unit(tuple(spine.tangentAt(0))), by)), a));
     parts.push(...spine.edges);
-    if (joints.has(pointName(spine.endPoint))) parts.push(r.makeLine(b, add(b, mul(unit(tuple(spine.tangentAt(1))), by))));
+    if (joints.has(pointName(spine.endPoint))) parts.push(lineEdge(b, add(b, mul(unit(tuple(spine.tangentAt(1))), by))));
     return parts.length === spine.edges.length ? spine : r.assembleWire(parts);
   }
 
@@ -1977,7 +2158,7 @@ export function createKernel(r, { font } = {}) {
       builder.Add(wire.wrapped, false, false);
       builder.Build();
       builder.MakeSolid();
-      const solid = r.cast(builder.Shape());
+      const solid = fresh(builder.Shape());
       // One that comes back broken, inside out or flat counts as not made.
       return solid instanceof r.Solid && isValid(solid) && r.measureVolume(solid) > TIGHT ? solid : null;
     } catch {
@@ -2518,7 +2699,7 @@ export function createKernel(r, { font } = {}) {
       const outline = open.clone().outerWire();
       const hole = r.assembleWire([lip]);
       let ring = r.makeFace(outline, [hole]);
-      if (r.measureArea(ring) > r.measureArea(open)) ring = r.makeFace(outline, [r.cast(hole.wrapped.Reversed())]);
+      if (r.measureArea(ring) > r.measureArea(open)) ring = r.makeFace(outline, [fresh(hole.wrapped.Reversed())]);
       const walls = r.makeSolid([side.clone(), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
       const left = r.measureVolume(walls);
       return isValid(walls) && walls.solids.length === 1 && left > 0 && left < r.measureVolume(base) - 1e-6 ? walls : null;
@@ -2637,14 +2818,14 @@ export function createKernel(r, { font } = {}) {
       for (const one of kept()) {
         const made = maker.Generated(one.wrapped);
         const none = made.IsEmpty();
-        for (; !made.IsEmpty(); made.RemoveFirst()) inner.push(r.cast(made.First()));
+        for (; !made.IsEmpty(); made.RemoveFirst()) inner.push(fresh(made.First()));
         made.delete();
         if (none) return null;
       }
       if (!inner.length || inner.some((one) => !(r.measureArea(one) > 1e-9))) return null;
       // makeCompound deletes the faces it is given: these are not the solid's own.
-      const near = r.measureDistanceBetween(r.makeCompound(inner), r.makeCompound(kept()));
-      return near > wall * (1 - 1e-3) - 1e-3 ? r.cast(maker.Shape()) : null;
+      const near = r.measureDistanceBetween(compoundOf(inner), compoundOf(kept()));
+      return near > wall * (1 - 1e-3) - 1e-3 ? fresh(maker.Shape()) : null;
     } catch {
       return null;
     } finally {
@@ -2685,7 +2866,7 @@ export function createKernel(r, { font } = {}) {
       if (!best || score > best.score) best = { face, n, score, dist: ((value - length) * (atEnd ? 1 : -1)) / along };
     }
     if (!best) throw new Error('NO_RESIZE');
-    const tool = r.basicFaceExtrusion(best.face, new r.Vector(mul(best.n, best.dist)));
+    const tool = prismOn(best.face, new r.Vector(mul(best.n, best.dist)));
     return best.dist > 0 ? base.fuse(tool) : base.cut(tool);
   }
 
@@ -2726,10 +2907,10 @@ export function createKernel(r, { font } = {}) {
       const moved = add(at, mul(way, half));
       let m = unit(cross(n, sub(moved, hinge)));
       if (dot(m, way) < 0) m = mul(m, -1);
-      if (half > 0) out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(mul(way, half))));
+      if (half > 0) out = out.fuse(prismOn(face, new r.Vector(mul(way, half))));
       // What lies beyond the tilted face, within the prism of the face it replaces.
-      const prism = r.basicFaceExtrusion(face, new r.Vector(mul(way, Math.max(half, 0) + 1)))
-        .fuse(r.basicFaceExtrusion(face, new r.Vector(mul(way, -(Math.abs(half) + 1)))));
+      const prism = prismOn(face, new r.Vector(mul(way, Math.max(half, 0) + 1)))
+        .fuse(prismOn(face, new r.Vector(mul(way, -(Math.abs(half) + 1)))));
       const beyond = r.drawRectangle(size, size).sketchOnPlane(new r.Plane(hinge, n, m)).extrude(size);
       out = out.cut(prism.intersect(beyond));
     }
@@ -2831,12 +3012,12 @@ export function createKernel(r, { font } = {}) {
         const along = sub(c, center);
         const radial = unit(sub(along, mul(y, dot(along, y))));
         const want = mul(radial, (inner ? -1 : 1) * (raise ? 1 : -1));
-        if (dot(tuple(letter.normalAt(letter.center)), want) < 0) letter = r.cast(letter.wrapped.Reversed());
+        if (dot(tuple(letter.normalAt(letter.center)), want) < 0) letter = fresh(letter.wrapped.Reversed());
         const maker = new oc.BRepOffsetAPI_MakeThickSolid();
         try {
           maker.MakeThickSolidBySimple(letter.wrapped, Math.abs(dist) + WRAP_OVERLAP);
-          let solid = r.cast(maker.Shape());
-          if (r.measureVolume(solid) < 0) solid = r.cast(solid.wrapped.Reversed());
+          let solid = fresh(maker.Shape());
+          if (r.measureVolume(solid) < 0) solid = fresh(solid.wrapped.Reversed());
           out.push(solid);
         } finally {
           maker.delete();
@@ -2967,7 +3148,7 @@ export function createKernel(r, { font } = {}) {
     faces.forEach((face, f) => {
       const explorer = new oc.TopExp_Explorer(face.wrapped, TopAbs_EDGE, TopAbs_SHAPE);
       for (; explorer.More(); explorer.Next()) {
-        const edge = oc.TopoDS.Edge(explorer.Current());
+        const edge = lent(oc.TopoDS.Edge(explorer.Current()));
         if (oc.BRep_Tool.Degenerated(edge)) continue;
         const hash = oc.ReplicadShapeHasher.HashCode(edge, 2147483647);
         if (!edges.has(hash)) edges.set(hash, []);
@@ -3028,7 +3209,7 @@ export function createKernel(r, { font } = {}) {
   const FOLLOW_NEAR = 2e-5; // mm a face made again may be from the one it was
   const END_NEAR = 2e-4; // mm the ends of two edges that meet at a corner may be apart
   // An edge of the kernel's as one of replicad's, which deletes what it is given in its own time.
-  const ownEdge = (edge) => new r.Edge(r.getOC().TopoDS.Edge(edge.Oriented(edge.Orientation())));
+  const ownEdge = (edge) => new r.Edge(r.getOC().TopoDS.Edge(lent(edge.Oriented(edge.Orientation()))));
   // An edge as a side of an outline: { to(s), straight, done() }, s from 0 to 1 the way it runs.
   function edgeLine(edge) {
     const oc = r.getOC();
@@ -3057,7 +3238,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const { TopAbs_EDGE, TopAbs_WIRE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
     // Seen from its surface's own front, so that its outline runs with the face on its left.
-    const front = oc.TopoDS.Face(face.wrapped.Oriented(oc.TopAbs_Orientation.TopAbs_FORWARD));
+    const front = lent(oc.TopoDS.Face(lent(face.wrapped.Oriented(oc.TopAbs_Orientation.TopAbs_FORWARD))));
     const surface = new oc.BRepAdaptor_Surface(front, true);
     const held = [new oc.gp_Pnt(), new oc.gp_Vec(), new oc.gp_Vec()];
     const ends = [surface, ...held];
@@ -3074,7 +3255,7 @@ export function createKernel(r, { font } = {}) {
       const sides = [];
       const explorer = new oc.TopExp_Explorer(wires.Current(), TopAbs_EDGE, TopAbs_SHAPE);
       for (; explorer.More(); explorer.Next()) {
-        const edge = oc.TopoDS.Edge(explorer.Current());
+        const edge = lent(oc.TopoDS.Edge(explorer.Current()));
         const tip = oc.BRep_Tool.Degenerated(edge);
         let line = null;
         if (!tip) {
@@ -3158,6 +3339,7 @@ export function createKernel(r, { font } = {}) {
       }));
       const [[uKnots, uMults], [vKnots, vMults]] = [splineTerms(up.length, temps), splineTerms(rows.length, temps)];
       const surface = new oc.Geom_BSplineSurface(poles, uKnots, vKnots, uMults, vMults, up.length === 2 ? 1 : 3, rows.length === 2 ? 1 : 3, false, false);
+      temps.push(surface);
       const maker = new oc.BRepBuilderAPI_MakeFace(surface, TIGHT);
       temps.push(maker);
       if (!maker.IsDone()) throw new Error('CORNER_FOLD');
@@ -3198,7 +3380,7 @@ export function createKernel(r, { font } = {}) {
     if (read.flat) {
       return flatWithin(rest.map((loop) => loop.filter((one) => !one.side?.point).map(({ side, at, straight }) => {
         if (side) return ownEdge(side.edge);
-        return straight ? r.makeLine(read.point(at(0)), read.point(at(1))) : splineEdge(places.map((s) => read.point(at(s))));
+        return straight ? lineEdge(read.point(at(0)), read.point(at(1))) : splineEdge(places.map((s) => read.point(at(s))));
       })));
     }
     // On the face's own surface, with the edges it has there; a crease is drawn on that surface.
@@ -3209,7 +3391,7 @@ export function createKernel(r, { font } = {}) {
     const home = keep(new oc.TopLoc_Location());
     const own = [];
     const explorer = keep(new oc.TopExp_Explorer(read.front.Located(home), oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
-    for (; explorer.More(); explorer.Next()) own.push(oc.TopoDS.Edge(explorer.Current()));
+    for (; explorer.More(); explorer.Next()) own.push(lent(oc.TopoDS.Edge(explorer.Current())));
     try {
       const wires = rest.map((loop) => {
         const maker = keep(new oc.BRepBuilderAPI_MakeWire());
@@ -3243,6 +3425,10 @@ export function createKernel(r, { font } = {}) {
       for (const side of loops.flat()) {
         if (side.straight || side.point || (!sideMoves(side) && (loops.length > 1 || loops[0].length > 4))) continue;
         const own = spansFor(side);
+        // A side that stays where it is and that no such curve follows does not make the corner
+        // stiff: a face that stays flat keeps that edge as it is (stillFlat), and one that bends
+        // is then creased rather than made one patch (planFace), which keeps it too.
+        if (!own && !sideMoves(side)) continue;
         if (!own) throw new Error('CORNER_STIFF');
         n = Math.max(n, own);
       }
@@ -3274,7 +3460,7 @@ export function createKernel(r, { font } = {}) {
     return flatWithin(read.loops.map((loop) => loop.filter((side) => !side.point).map((side) => {
       if (!sideMoves(side)) return ownEdge(side.edge);
       const pts = sidePoints(side, n).map(({ p, d }) => add(p, d));
-      return side.straight ? r.makeLine(...pts) : splineEdge(pts);
+      return side.straight ? lineEdge(...pts) : splineEdge(pts);
     })));
   }
   // The faces made of one that follows, by its plan.
@@ -3314,7 +3500,7 @@ export function createKernel(r, { font } = {}) {
         reads.push(Object.assign(outerFirst(readFace(face, moveOf)), { number: f }));
       });
       if (!reads.length) return null;
-      const { n, plans } = followPlans(reads, 16);
+      const { n, plans } = followPlans(reads);
       const shared = ({ p, d }) => ({ p, d: d[0] });
       // A flat face's outline is drawn finely, so its curved edges meet the faces beside them,
       // unless it has so many (a gear's end, a plate of holes) that the preview, which tests and
@@ -3322,8 +3508,25 @@ export function createKernel(r, { font } = {}) {
       // the fewest points a plan goes by.
       const fine = (read) => (read.loops.flat().filter((side) => !side.point && !side.straight).length * 64 > FINE_OUTLINE ? Math.min(n, 16) : 64);
       const faces = reads.map((read, i) => {
-        const plan = plans[i];
-        const rest = plan?.rest && restFace(read, plan.rest, n).mesh(DISPLAY);
+        let plan = plans[i];
+        let rest = null;
+        // What stays of a face that bends cannot always be made (a hole that touches the
+        // outline): tried again as a move plans it, and failing that the face has no strips,
+        // so that the preview refuses a move that bends it, as the kernel will, and shows the
+        // moves that keep it flat. Thrown from here, the corner had no preview at all, and a slow
+        // solid was built at every step of its drag.
+        const made = (one, spans) => (one?.rest ? restFace(read, one.rest, spans).mesh(DISPLAY) : null);
+        try {
+          rest = made(plan, n);
+        } catch {
+          try {
+            const own = followPlans([read]);
+            [plan] = own.plans;
+            rest = made(plan, own.n);
+          } catch {
+            plan = null;
+          }
+        }
         // Its triangles seen from the front of the face's surface, as the patches run.
         if (rest && read.flat && rest.triangles.length >= 3) {
           const [a, b, c] = rest.triangles.slice(0, 3).map((k) => rest.vertices.slice(k * 3, k * 3 + 3));
@@ -3343,7 +3546,7 @@ export function createKernel(r, { font } = {}) {
       for (const read of reads) read.done();
     }
   }
-  const loopWire = (pts) => r.assembleWire(pts.map((p, i) => r.makeLine(p, pts[(i + 1) % pts.length])));
+  const loopWire = (pts) => r.assembleWire(pts.map((p, i) => lineEdge(p, pts[(i + 1) % pts.length])));
   // A face made again from its loops of corners, moved: flat, a twisted patch, or triangles.
   function remadeFace(loops, moved) {
     if (flatness(moved.flat()).off < CORNER_FLAT) {
@@ -3363,14 +3566,14 @@ export function createKernel(r, { font } = {}) {
       const [a, b, c, d] = pts;
       const oc = r.getOC();
       const builder = new oc.BRepOffsetAPI_ThruSections(false, true, 1e-6);
-      const [one, two] = [r.assembleWire([r.makeLine(a, b)]), r.assembleWire([r.makeLine(d, c)])];
+      const [one, two] = [r.assembleWire([lineEdge(a, b)]), r.assembleWire([lineEdge(d, c)])];
       try {
         builder.CheckCompatibility(false);
         builder.AddWire(one.wrapped);
         builder.AddWire(two.wrapped);
         builder.Build();
         if (!builder.IsDone()) throw new Error('CORNER_FOLD');
-        return r.cast(builder.Shape()).faces;
+        return fresh(builder.Shape()).faces;
       } finally {
         builder.delete();
         one.delete();
@@ -3393,7 +3596,7 @@ export function createKernel(r, { font } = {}) {
       for (const face of faces) sewer.Add(face.wrapped);
       sewer.Perform();
       if (sewer.NbFreeEdges() > 0) throw new Error('CORNER_FOLD');
-      const sewn = r.cast(sewer.SewedShape());
+      const sewn = fresh(sewer.SewedShape());
       if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
       return sewn;
     } finally {
@@ -3406,18 +3609,21 @@ export function createKernel(r, { font } = {}) {
     const fixer = new oc.ShapeFix_Solid();
     const maker = new oc.BRepBuilderAPI_MakeSolid();
     let many = null;
+    const temps = [];
+    const kept = (value) => { temps.push(value); return value; };
     try {
       let solid;
-      if (shells.length === 1) solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shells[0].wrapped)));
+      if (shells.length === 1) solid = shellSolid(fixer, shells[0]);
       else {
-        for (const shell of shells) maker.Add(oc.TopoDS.Shell(shell.wrapped));
-        many = new oc.ShapeFix_Solid(maker.Solid());
-        many.Perform(new oc.Message_ProgressRange());
-        solid = r.cast(many.Solid());
+        for (const shell of shells) maker.Add(kept(oc.TopoDS.Shell(shell.wrapped)));
+        many = new oc.ShapeFix_Solid(kept(maker.Solid()));
+        many.Perform(kept(new oc.Message_ProgressRange()));
+        solid = fresh(many.Solid());
       }
       if (!(solid instanceof r.Solid) || !isWhole(r, solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('CORNER_FOLD');
       return solid;
     } finally {
+      for (const temp of temps) temp.delete();
       if (many) many.delete();
       maker.delete();
       fixer.delete();
@@ -3505,7 +3711,19 @@ export function createKernel(r, { font } = {}) {
       if (!touched) throw new Error('NO_CORNER');
       if (reads.length) {
         const n = followSpans(reads);
-        for (const { p, d } of reads.flatMap((read) => read.loops.flatMap((loop) => loopPoints(loop, n)))) { grow(p); grow(add(p, d)); }
+        // The box of what changed holds an outline only where it moves, with each moving side's
+        // other end: the rest of a face covers what it covered, so nothing can newly cross it
+        // there, and held to the whole of a large face (a gear's end) the test for folds
+        // (foldsIn) went through every triangle beside it.
+        for (const loop of reads.flatMap((read) => read.loops)) {
+          const pts = loopPoints(loop, n);
+          const moves = pts.map(({ d }) => len(d) > 0);
+          pts.forEach(({ p, d }, i) => {
+            if (!moves[i] && !moves[(i + 1) % pts.length] && !moves[(i + pts.length - 1) % pts.length]) return;
+            grow(p);
+            grow(add(p, d));
+          });
+        }
         const bent = reads.filter((read) => {
           const flat = stillFlat(read, n);
           if (flat) read.into.push(flat);
@@ -3513,6 +3731,13 @@ export function createKernel(r, { font } = {}) {
         });
         if (bent.length) {
           const made = followPlans(bent);
+          // A face that bends changes all over its strips, up to the crease they hinge on.
+          for (const plan of made.plans) {
+            for (const { grid, poly, moves } of plan ? plan.strips : []) {
+              const [was, now] = poly ? [poly, movedPoints(poly, moves)] : [grid.p.flat(), grid.p.flatMap((row, j) => movedPoints(row, grid.d[j]))];
+              [...was, ...now].forEach(grow);
+            }
+          }
           bent.forEach((read, i) => read.into.push(...followedFaces(read, made.plans[i], made.n)));
         }
       }
@@ -3612,7 +3837,11 @@ export function createKernel(r, { font } = {}) {
               across[(axis + 1) % 3] = 1;
               const at = middle.slice();
               at[axis] = box[side][axis] + sign;
-              plane = r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).face();
+              // A square across the axis, from its corners: a drawing put on a plane left some
+              // forty engine objects behind each time, and this is asked at every mesh.
+              const up = cross(n, across);
+              const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => add(at, add(mul(across, (a * size) / 2), mul(up, (b * size) / 2))));
+              plane = r.makeFace(r.assembleWire(corners.map((corner, k) => lineEdge(corner, corners[(k + 1) % 4]))));
               gauge.LoadS2(plane.wrapped);
             }
             gauge.LoadS1(faces[i].wrapped);
@@ -3779,10 +4008,11 @@ export function createKernel(r, { font } = {}) {
   function sampled(edge) {
     const oc = r.getOC();
     const one = oc.TopoDS.Edge(edge);
-    if (oc.BRep_Tool.Degenerated(one)) return [];
-    const curve = new oc.BRepAdaptor_Curve(one);
+    let curve = null;
     let walk = null;
     try {
+      if (oc.BRep_Tool.Degenerated(one)) return [];
+      curve = new oc.BRepAdaptor_Curve(one);
       walk = new oc.GCPnts_TangentialDeflection(curve, FINE.angle, FINE.tolerance);
       const pts = [];
       for (let i = 1; i <= walk.NbPoints(); i++) {
@@ -3795,7 +4025,8 @@ export function createKernel(r, { font } = {}) {
       return [];
     } finally {
       if (walk) walk.delete();
-      curve.delete();
+      if (curve) curve.delete();
+      one.delete();
     }
   }
 
@@ -4065,6 +4296,7 @@ export function createKernel(r, { font } = {}) {
         const [first, last] = [curve.FirstParameter(), curve.LastParameter()];
         const at = [0, 0.25, 0.5, 0.75, 1].map((f) => { const q = curve.Value(first + (last - first) * f); const uv = [q.X(), q.Y()]; q.delete(); return uv; });
         curve.delete();
+        one.delete();
         const along = (i, value, slack) => at.every((uv) => Math.abs(uv[i] - value) < slack);
         if (!along(0, u0, eu) && !along(0, u1, eu) && !along(1, v0, ev) && !along(1, v1, ev)) return false;
       }
@@ -4134,7 +4366,7 @@ export function createKernel(r, { font } = {}) {
     } catch {
       return false;
     } finally {
-      for (const temp of [p, du, dv, surface]) temp.delete();
+      for (const temp of [p, du, dv, surface, face]) temp.delete();
     }
   }
 
@@ -4701,7 +4933,8 @@ export function createKernel(r, { font } = {}) {
   // looking for the face's point nearest a point in space takes a hundred times longer.
   function normalBeside(edge, face) {
     const oc = r.getOC();
-    const curve = new oc.BRepAdaptor_Curve2d(oc.TopoDS.Edge(edge.wrapped), oc.TopoDS.Face(face.wrapped));
+    const [one, on] = [oc.TopoDS.Edge(edge.wrapped), oc.TopoDS.Face(face.wrapped)];
+    const curve = new oc.BRepAdaptor_Curve2d(one, on);
     const props = new oc.BRepGProp_Face(face.wrapped, false);
     const [p, n] = [new oc.gp_Pnt(), new oc.gp_Vec()];
     try {
@@ -4710,7 +4943,7 @@ export function createKernel(r, { font } = {}) {
       uv.delete();
       return [n.X(), n.Y(), n.Z()];
     } finally {
-      for (const temp of [curve, props, p, n]) temp.delete();
+      for (const temp of [curve, props, p, n, one, on]) temp.delete();
     }
   }
 
@@ -4838,7 +5071,7 @@ export function createKernel(r, { font } = {}) {
       if (!straight) return null;
       const { run, area } = straight;
       const cap = base.faces[face];
-      const prism = r.basicFaceExtrusion(cap.clone().translate([-run * n[0], -run * n[1], -run * n[2]]), along(run + dist));
+      const prism = prismOn(cap.clone().translate([-run * n[0], -run * n[1], -run * n[2]]), along(run + dist));
       const rest = base.cut(facePrism(cap, along(-run)));
       made = emit(rest.solids.length ? rest.fuse(prism) : prism);
       // Both volumes are the display triangles', so the new piece is measured on the face's
@@ -4965,7 +5198,7 @@ export function createKernel(r, { font } = {}) {
         const shells = whole instanceof r.Shell ? [whole] : whole instanceof r.Compound ? shellsOf(whole) : [];
         if (!shells.length || shells.length > 200) throw new Error(shells.length ? 'TOO_MANY' : 'OPEN_STL');
         return shells.map((shell) => {
-          const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shell.wrapped)));
+          const solid = shellSolid(fixer, shell);
           if (!(solid instanceof r.Solid) || !isValid(solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('OPEN_STL');
           return solid;
         });
@@ -5000,7 +5233,7 @@ export function createKernel(r, { font } = {}) {
       const maker = new oc.BRepBuilderAPI_MakeSolid(shellsOf(whole[0])[0].wrapped);
       try {
         for (const solid of inside) maker.Add(oc.TopoDS.Shell(shellsOf(solid)[0].wrapped.Reversed()));
-        return [firm(r.cast(maker.Shape()))];
+        return [firm(fresh(maker.Shape()))];
       } finally {
         maker.delete();
       }
@@ -5111,7 +5344,7 @@ export function createKernel(r, { font } = {}) {
         const sink = (head - dia) / 2;
         const rim = (radius, deep) => add(add(from, mul(plane.x, radius)), mul(down, deep));
         const corners = [rim(0, 0), rim(head / 2, 0), rim(dia / 2, sink), rim(0, sink)];
-        const wire = r.assembleWire(corners.map((corner, i) => r.makeLine(corner, corners[(i + 1) % 4])));
+        const wire = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % 4])));
         tool = tool.fuse(r.revolution(r.makeFace(wire), from, down, 360));
       }
       return emit(sound(get(key).cut(tool)));
@@ -5214,7 +5447,7 @@ export function createKernel(r, { font } = {}) {
       // on from one solid builds on copies (facePrism).
       if (pulls.size > 64) pulls.clear();
       pulls.set(key, (pulls.get(key) || 0) + 1);
-      const tool = pulls.get(key) > PULLS_SHARED ? facePrism(base.faces[face], along(dist)) : r.basicFaceExtrusion(base.faces[face], along(dist));
+      const tool = pulls.get(key) > PULLS_SHARED ? facePrism(base.faces[face], along(dist)) : prismOn(base.faces[face], along(dist));
       return pulledInto(key, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
@@ -5250,7 +5483,7 @@ export function createKernel(r, { font } = {}) {
         cap = r.loft([...wires, rim.clone().scale(0.005, c).translate(at(height))], { ruled: false });
       }
       if (height > 0) {
-        for (const hole of target.clone().innerWires()) cap = cap.cut(r.basicFaceExtrusion(r.makeFace(hole), new r.Vector(at(height * 1.01))));
+        for (const hole of target.clone().innerWires()) cap = cap.cut(prismOn(r.makeFace(hole), new r.Vector(at(height * 1.01))));
       }
       return emit(sound(height > 0 ? base.fuse(cap) : base.cut(cap)));
     },
@@ -5296,7 +5529,7 @@ export function createKernel(r, { font } = {}) {
         // The Transformation owns the gp_Trsf it wraps.
         const trsf = new (r.getOC().gp_Trsf)();
         trsf.SetValues(...rows[0], 0, ...rows[1], 0, ...rows[2], 0);
-        return r.cast(new r.Transformation(trsf).transform(shape.wrapped));
+        return fresh(new r.Transformation(trsf).transform(shape.wrapped));
       };
       const back = frame && [0, 1, 2].map((i) => [frame[0][i], frame[1][i], frame[2][i]]);
       const base = turn(get(key), frame);
@@ -5319,7 +5552,7 @@ export function createKernel(r, { font } = {}) {
       if (at !== null) {
         const near = base.intersect(beyond(-BIG, by < 0 ? at + by : at));
         out = near;
-        if (by > 0) for (const face of flatAt(near, 1, at)) out = out.fuse(r.basicFaceExtrusion(face, new r.Vector(along(by))));
+        if (by > 0) for (const face of flatAt(near, 1, at)) out = out.fuse(prismOn(face, new r.Vector(along(by))));
         out = out.fuse(base.intersect(beyond(at, BIG)).translate(along(by)));
       } else {
         const [lo, hi] = boundsOf(base).map((p) => p[axis]);
@@ -5331,7 +5564,7 @@ export function createKernel(r, { font } = {}) {
         if (!faces.length) throw new Error('NO_STRETCH');
         out = base;
         for (const face of faces) {
-          const tool = r.basicFaceExtrusion(face, new r.Vector(along(grew * by)));
+          const tool = prismOn(face, new r.Vector(along(grew * by)));
           out = by > 0 ? out.fuse(tool) : out.cut(tool);
         }
       }
@@ -5412,9 +5645,18 @@ export function createKernel(r, { font } = {}) {
       const pointed = (edge) => tips.some((tip) => [edge.startPoint, edge.endPoint].some((end) => len(sub(tuple(end), tip)) < TIGHT));
       const picked = edges.map((i) => all[i]).filter((edge) => !pointed(edge));
       if (!picked.length) throw new Error('NO_ROUND');
+      // The edges are given in the solid's own order, as replicad's fillet gives them (which
+      // leaves a handle to every edge of the solid in the engine's memory at each call).
       const made = (list, r0 = radius) => {
-        const size = (edge) => (list.some((p) => p.isSame(edge)) ? r0 : null);
-        return sound(chamfer ? base.chamfer(size) : base.fillet(size));
+        const builder = chamfer ? new oc.BRepFilletAPI_MakeChamfer(base.wrapped) : new oc.BRepFilletAPI_MakeFillet(base.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational);
+        try {
+          for (const edge of all) if (list.some((p) => p.isSame(edge))) builder.Add(r0, edge.wrapped);
+          const shape = fresh(builder.Shape());
+          if (!(shape instanceof r.Solid || shape instanceof r.Compound || shape instanceof r.CompSolid)) throw new Error('FAILED');
+          return sound(shape);
+        } finally {
+          builder.delete();
+        }
       };
       if (!most) {
         let shape;
@@ -5510,7 +5752,7 @@ export function createKernel(r, { font } = {}) {
       const { solid, box, followed } = movedCorners(get(key), corners.map((p, i) => ({ p, by: bys ? bys[i] : by })));
       // Pieces of a face that was parted to bend (by a crease, or into triangles) that lie in one
       // plane again are joined, once a drag rests.
-      const out = emit(list ? tidiedResult(r, { Shape: () => solid.wrapped }) : solid);
+      const out = emit(list ? tidied(r, solid) : solid);
       if (foldsIn(out.result, box) && (!followed || foldsIn(sharedMesh(get(out.result.key)), box, DISPLAY.tolerance))) {
         drop([out.result.key]);
         throw new Error('CORNER_FOLD');
@@ -5791,15 +6033,17 @@ export function createKernel(r, { font } = {}) {
     async step({ keys }) {
       // makeCompound deletes the shapes it is given, so it gets clones.
       const list = keys.map(get);
-      const blob = (list.length === 1 ? list[0] : r.makeCompound(list.map((shape) => shape.clone()))).blobSTEP();
+      const blob = (list.length === 1 ? list[0] : compoundOf(list.map((shape) => shape.clone()))).blobSTEP();
       const buffer = await blob.arrayBuffer();
       return { result: buffer, transfer: [buffer] };
     }
   };
 
   // Runs one operation. Kernel failures surface as WebAssembly exceptions, reported as FAILED.
+  let running = 0; // an operation that waits (for a font, a file) lets the next begin
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
+    running++;
     try {
       // Text may come as a sweep's or a loft's section too: a new engine (after Stop) has no font yet.
       const drawings = args ? [args.profile, args.b?.profile, args.section?.profile, args.p?.section?.profile, ...drawnIn(args.p)] : [];
@@ -5809,6 +6053,10 @@ export function createKernel(r, { font } = {}) {
     } catch (error) {
       if (error instanceof Error) throw error;
       throw new Error('FAILED');
+    } finally {
+      // What the operations made and left in the engine goes, once none is still under way.
+      running--;
+      if (!running) spares.drain();
     }
   }
 

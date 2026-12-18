@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261218a';
+import * as U from './units.js?v=20261218b';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -22,8 +22,20 @@ export function fmt(value, digits = 2) {
 
 // The number typed in a field, or NaN for what is not one, such as 3/8, of which only the 3 would
 // count. A decimal comma, a power of ten (1e3) and a unit after the number are taken.
-export function typedNumber(text) {
-  const [, number] = /^\s*([+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:e[+-]?\d+)?)\s*(?:mm|in|°|%|")?\s*$/i.exec(text.replace('\u2212', '-')) || [];
+// A comma between groups of three digits (1,000 or 1,234.5) is one that marks off thousands, for a
+// reader whose language writes a decimal point: taken for a decimal comma, 1,000 was 1. For a
+// reader who writes a decimal comma (decimalComma: by the browser's language), 1,000 stays 1.
+const writesComma = (() => {
+  try {
+    return new Intl.NumberFormat().formatToParts(1.5).some((part) => part.type === 'decimal' && part.value === ',');
+  } catch {
+    return false;
+  }
+})();
+export function typedNumber(text, decimalComma = writesComma) {
+  let typed = text.replace('\u2212', '-');
+  if (!decimalComma && /^\s*[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?(?:\s|[a-z°%"]|$)/i.test(typed)) typed = typed.replace(/,/g, '');
+  const [, number] = /^\s*([+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:e[+-]?\d+)?)\s*(?:mm|in|°|%|")?\s*$/i.exec(typed) || [];
   return number === undefined ? NaN : Number(number.replace(',', '.'));
 }
 
@@ -1731,7 +1743,9 @@ export function edgeCatches(mine, theirs, axis, most = 200000) {
 
 // The catch nearest a turn of raw degrees, within reach degrees either way: { turn, i, j }, its
 // turn as near raw as can be (whole turns kept). Where several catch equally near, near(i, j,
-// turn) (a distance) picks the closest pair. null for none.
+// turn, under) (a distance) picks the closest pair; under is the least found so far, so that
+// near can answer Infinity, without working it out, for a pair that cannot come under it. null
+// for none.
 export function caughtTurn(catches, raw, reach, near = null) {
   const r = raw - 360 * Math.round(raw / 360);
   let best = null;
@@ -1749,7 +1763,7 @@ export function caughtTurn(catches, raw, reach, near = null) {
   if (near && ties.length > 1) {
     let closest = Infinity;
     for (const c of ties) {
-      const apart = near(c.i, c.j, raw + c.d);
+      const apart = near(c.i, c.j, raw + c.d, closest);
       if (apart < closest) [closest, best] = [apart, c];
     }
   }
@@ -3021,11 +3035,16 @@ export function faceTurns(was, now, flatOff = 1e-5, only = null) {
     const [a, b, c, d] = now;
     return [cross(sub(b, a), sub(d, a)), cross(sub(b, a), sub(c, b)), cross(sub(c, d), sub(d, a)), cross(sub(c, d), sub(c, b))].some(turned);
   }
-  // Each triangle against itself as it was, whichever way round the cut lists it.
+  // Each triangle against itself as it was, whichever way round the cut lists it. One that had no
+  // area (a corner part-way along a straight side, which a display mesh's rounding sets a hair
+  // to one side or the other) faced no way to begin with, so it cannot have turned.
   const tris = loopTriangles(was);
   return !tris || tris.some(([i, j, k]) => {
     const area = cross(sub(now[j], now[i]), sub(now[k], now[i]));
-    return len(area) > 1e-9 && !(dot(area, cross(sub(was[j], was[i]), sub(was[k], was[i]))) > 0);
+    const [u, v] = [sub(was[j], was[i]), sub(was[k], was[i])];
+    const before = cross(u, v);
+    if (len(before) < 1e-5 * Math.max(dot(u, u), dot(v, v))) return false;
+    return len(area) > 1e-9 && !(dot(area, before) > 0);
   });
 }
 
@@ -3064,6 +3083,21 @@ export function cornerPreview(mesh, pts, follow = null, near = 1e-3) {
   }
   const faces = new Map(); // face -> its outline, as point numbers in order, or null
   const followed = new Map((follow?.faces || []).map((one) => [one.face, one]));
+  // Where the solid's edges end. A point of an outline at which an edge ends is a corner of it,
+  // though the outline runs straight on there (a side that another face's edge meets part-way):
+  // the kernel has it as one, and without it the face was remade with a side that swept past it,
+  // and a move the kernel makes was refused.
+  let ends = null;
+  const edgeEnd = (p) => {
+    if (!mesh.edgeGroups || !mesh.edgeLines) return false;
+    if (!ends) {
+      ends = [];
+      for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+        for (const i of [mesh.edgeGroups[e * 2], mesh.edgeGroups[e * 2] + mesh.edgeGroups[e * 2 + 1] - 1]) ends.push([mesh.edgeLines[i * 3], mesh.edgeLines[i * 3 + 1], mesh.edgeLines[i * 3 + 2]]);
+      }
+    }
+    return ends.some((q) => Math.abs(q[0] - p[0]) < near && Math.abs(q[1] - p[1]) < near && Math.abs(q[2] - p[2]) < near);
+  };
   let cones = null; // a cone's side whose point moves: face -> { tip, base, height, shares: [[point, share of the move]] }
   for (let f = 0; f < faceGroups.length / 2; f++) {
     const [start, count] = [faceGroups[f * 2], faceGroups[f * 2 + 1]];
@@ -3099,7 +3133,7 @@ export function cornerPreview(mesh, pts, follow = null, near = 1e-3) {
           const [u, w] = [sub(b, a), sub(c, b)];
           return len(cross(u, w)) > 1e-4 * len(u) * len(w);
         };
-        loop = loop.filter((_, k) => turnsAt(k));
+        loop = loop.filter((v, k) => turnsAt(k) || edgeEnd(at(v)));
         // Remade only as the kernel remakes faces: a flat one with straight sides, or a twisted
         // four-sided one. A curved face (a cone's side) just has its points moved.
         const flat = mesh.facePlanar ? mesh.facePlanar[f] === 1 : flatness(loop.map(at)).off < 1e-4;
@@ -3140,11 +3174,15 @@ export function cornerPreview(mesh, pts, follow = null, near = 1e-3) {
   }
   return { mesh, pts, moved: [...moved], faces, cones: cones || new Map(), followed, lines: follow?.lines || [] };
 }
-// A face that follows, as its plan has it for a move by `by`: { positions, indices, fault }, fault
-// 'fold' where it would turn over and 'stiff' where the kernel has no plan for such a move.
+// A face that follows, as its plan has it for a move by `by`: { positions, indices, fault, near },
+// fault 'fold' where it would turn over and 'stiff' where the kernel has no plan for such a move.
+// near: the points round which the face changes, as they were and as they are: the outline where
+// it moves and each side's other end, and the strips that bend. The rest of the face, though it is
+// drawn again, covers what it covered, so nothing can newly cross it there (previewMesh's box).
 function followFace({ loops, strips, rest, reversed }, by) {
   const positions = [];
   const indices = [];
+  const near = [];
   const put = (pts, tris) => {
     const base = positions.length / 3;
     for (const p of pts) positions.push(...p);
@@ -3159,7 +3197,10 @@ function followFace({ loops, strips, rest, reversed }, by) {
       // Only the sides an end of which moves can newly cross another, and a loop none of which
       // moves is as it was.
       const stirred = (loop) => loop.flatMap(({ d }, i) => (d || loop[(i + 1) % loop.length].d ? [i] : []));
-      if (loops.some((loop, i) => { const only = stirred(loop); return only.length > 0 && faceTurns(loop.map(({ p }) => p), now[i], PREVIEW_FLAT, only); })) return { positions, indices, fault: 'fold' };
+      if (loops.some((loop, i) => { const only = stirred(loop); return only.length > 0 && faceTurns(loop.map(({ p }) => p), now[i], PREVIEW_FLAT, only); })) return { positions, indices, fault: 'fold', near };
+      loops.forEach((loop, k) => loop.forEach(({ p, d }, i) => {
+        if (d || loop[(i + 1) % loop.length].d || loop[(i + loop.length - 1) % loop.length].d) near.push(p, now[k][i]);
+      }));
       const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
       const v = cross(n, u);
       const sides = [];
@@ -3171,27 +3212,30 @@ function followFace({ loops, strips, rest, reversed }, by) {
       const tris = fillRegion(now.flat().map((p) => [dot(p, u), dot(p, v)]), sides);
       if (tris) {
         put(now.flat(), Array.from({ length: tris.length / 3 }, (_, t) => tris.slice(t * 3, t * 3 + 3)));
-        return { positions, indices, fault: null };
+        return { positions, indices, fault: null, near };
       }
       // An outline that cannot be filled though it does not cross itself (a hole that touches it
       // at a point) is drawn by its strips, as a face that bends is: called a fold, no move of
       // such a face across its plane could be dragged.
-      if (!strips) return { positions, indices, fault: 'fold' };
+      if (!strips) return { positions, indices, fault: 'fold', near };
     }
   }
-  if (!strips) return { positions, indices, fault: 'stiff' };
+  if (!strips) return { positions, indices, fault: 'stiff', near };
   let fault = null;
   for (const { p, poly, shares } of strips) {
     if (poly) {
       const now = poly.map((q, i) => add(q, mul(by, shares[i])));
       if (faceTurns(poly, now, PREVIEW_FLAT)) fault = 'fold';
       put(now, now.slice(2).map((_, i) => [0, i + 1, i + 2]));
+      near.push(...poly, ...now);
       continue;
     }
     const grid = { p, d: shares.map((row) => row.map((share) => mul(by, share))) };
     if (gridTurns(grid)) fault = 'fold';
     const wide = p[0].length;
-    put(p.flatMap((row, j) => movedPoints(row, grid.d[j])), p.slice(1).flatMap((_, j) => p[0].slice(1).flatMap((__, i) => {
+    const bent = p.flatMap((row, j) => movedPoints(row, grid.d[j]));
+    near.push(...p.flat(), ...bent);
+    put(bent, p.slice(1).flatMap((_, j) => p[0].slice(1).flatMap((__, i) => {
       const a = j * wide + i;
       return [[a, a + 1, a + wide + 1], [a, a + wide + 1, a + wide]];
     })));
@@ -3200,7 +3244,7 @@ function followFace({ loops, strips, rest, reversed }, by) {
     const at = (i) => rest.positions.slice(i * 3, i * 3 + 3);
     put(Array.from({ length: rest.positions.length / 3 }, (_, i) => at(i)), Array.from({ length: rest.indices.length / 3 }, (_, t) => rest.indices.slice(t * 3, t * 3 + 3)));
   }
-  return { positions, indices, fault };
+  return { positions, indices, fault, near };
 }
 // How much of a move of corners each point of a solid's edge lines (x, y, z runs) goes along with:
 // [where it begins in the runs, its share], for those that move. The corners go all the way, and
@@ -3275,8 +3319,9 @@ export function previewMesh(prep, by) {
         const base = pos.length / 3;
         for (const x of made.positions) pos.push(x);
         for (const i of made.indices) out.push(i + base);
-        for (let i = start; i < start + count; i++) grow(at(mesh.indices[i], mesh.positions));
-        for (let i = base; i < pos.length / 3; i++) grow(at(i));
+        // The box of what changed holds only where the face changes (near): held to the whole
+        // of a gear's end, the test for folds went through every triangle of the gear.
+        for (const q of made.near) grow(q);
       }
       groups.push(first, out.length - first);
       continue;
@@ -3313,7 +3358,9 @@ export function previewMesh(prep, by) {
     }
     groups.push(first, out.length - first);
   }
-  return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box, turns, stiff, followed: followed.size > 0 };
+  // The faces the move leaves as they are, which keep their own points, and so their own normals.
+  const kept = Uint8Array.from({ length: mesh.faceGroups.length / 2 }, (_, f) => (!followed.has(f) && !faces.has(f) && !cones.has(f) ? 1 : 0));
+  return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box, turns, stiff, followed: followed.size > 0, kept };
 }
 // Whether a preview (previewMesh) passes through itself where it changed, as the kernel would
 // refuse it (foldsIn in kernel-core.js). Along a curved edge, a face drawn by its plan and the mesh
