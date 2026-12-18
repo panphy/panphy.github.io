@@ -700,6 +700,10 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 :where(:root:not(.pen-pointer)) .confirm-cancel:hover { background: var(--surface-3); }
 .confirm-go { border: 1px solid var(--p3-new); background: var(--p3-new); color: var(--surface); }
 :where(:root:not(.pen-pointer)) .confirm-go:hover { filter: brightness(1.08); }
+/* Save as: the file name, its extension beside it. */
+.name-row { display: flex; align-items: center; gap: 6px; margin: 10px 0 8px; }
+.name-row .text-input { flex: 1; min-width: 0; }
+.name-ext { flex: 0 0 auto; color: var(--ink-2); font-size: 0.9rem; }
 /* Tracing a picture: what would be inside the outline, in black on paper, above its threshold. */
 .trace-dialog { width: min(460px, calc(100vw - 32px)); }
 .trace-preview { display: block; width: 100%; max-height: min(46vh, 380px); object-fit: contain; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

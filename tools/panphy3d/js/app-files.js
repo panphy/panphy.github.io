@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261218e';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218e';
-import * as G from './geom.js?v=20261218e';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218e';
-import * as O from './objects.js?v=20261218e';
-import * as U from './units.js?v=20261218e';
-import { cleanBed } from './beds.js?v=20261218e';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218e';
-import { cleanSweep } from './sweep-path.js?v=20261218e';
+import './app-chrome.js?v=20261218f';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218f';
+import * as G from './geom.js?v=20261218f';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218f';
+import * as O from './objects.js?v=20261218f';
+import * as U from './units.js?v=20261218f';
+import { cleanBed } from './beds.js?v=20261218f';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218f';
+import { cleanSweep } from './sweep-path.js?v=20261218f';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261218e';
-import { keep, run, setFailText } from './app-kernel.js?v=20261218e';
-import { refresh, setDoc } from './app-document.js?v=20261218e';
-import { withShown } from './app-values.js?v=20261218e';
-import { endLive } from './app-live.js?v=20261218e';
-import { setTool } from './app-tools.js?v=20261218e';
-import { clearRulers } from './app-ruler.js?v=20261218e';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218e';
-import { fitView, updateChrome } from './app-chrome.js?v=20261218e';
-import { closeMenus } from './app-wiring.js?v=20261218e';
+} from './app-state.js?v=20261218f';
+import { keep, run, setFailText } from './app-kernel.js?v=20261218f';
+import { refresh, setDoc } from './app-document.js?v=20261218f';
+import { withShown } from './app-values.js?v=20261218f';
+import { endLive } from './app-live.js?v=20261218f';
+import { setTool } from './app-tools.js?v=20261218f';
+import { clearRulers } from './app-ruler.js?v=20261218f';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218f';
+import { fitView, updateChrome } from './app-chrome.js?v=20261218f';
+import { closeMenus } from './app-wiring.js?v=20261218f';
 
 // ---------- Files ----------
 
@@ -300,11 +300,48 @@ document.addEventListener('visibilitychange', () => {
 // The model's name as a file name: without the characters file systems refuse.
 const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
 
-export function saveFile() {
+// The name a file is saved or exported under: asked each time, starting from the one chosen last
+// for this model (while it keeps its name) or else the model's name. Null when cancelled.
+let chosen = null; // { name, model }: the last name chosen, and the model's name then
+function askFileName(ext, title) {
+  const dialog = $('name-dialog');
+  const input = $('name-input');
+  input.value = chosen && chosen.model === state.doc.name ? chosen.name : fileName();
+  $('name-ext').textContent = `.${ext}`;
+  $('name-dialog-title').textContent = title;
+  $('name-go').textContent = title === 'Save as' ? 'Save' : 'Export';
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      const name = cleanFileName(input.value);
+      if (dialog.returnValue !== 'save' || !name) return resolve(null);
+      chosen = { name, model: state.doc.name };
+      resolve(`${name}.${ext}`);
+    }, { once: true });
+    // Typing is the name's alone: no shortcut of the app's. Enter saves (the form's first
+    // button, which Enter would press, is Cancel).
+    input.onkeydown = (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        dialog.close('save');
+      }
+    };
+    dialog.showModal();
+    input.focus();
+    input.select();
+  });
+}
+// A typed name without the characters file systems refuse, and without the extension typed again.
+const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+
+export async function saveFile() {
+  const name = await askFileName('pp3d', 'Save as');
+  if (!name) return undefined;
   return run(async () => {
     endLive();
     refresh();
-    download(`${fileName()}.pp3d`, new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
+    download(name, new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
   });
 }
 
@@ -356,7 +393,10 @@ export function newButton() {
   $('new-dialog').showModal();
 }
 
-export function exportModel(kind) {
+export async function exportModel(kind) {
+  if (!O.shownBodies(state.doc).length) return undefined;
+  const name = await askFileName(kind, `Export ${{ stl: 'STL', '3mf': '3MF', step: 'STEP' }[kind]}`);
+  if (!name) return undefined;
   return run(async () => {
     endLive();
     refresh();
@@ -368,11 +408,11 @@ export function exportModel(kind) {
     setFailText('The file could not be made from this model.');
     const keys = bodies.map((b) => b.key);
     if (kind === 'step') {
-      download(`${fileName()}.step`, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
+      download(name, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
       return;
     }
     const parts = await kernel.call('fine', { keys, faces: kind === '3mf' && bodies.some((b) => b.faceColors) });
-    if (kind === 'stl') download(`${fileName()}.stl`, stlBinary(parts));
-    else download(`${fileName()}.3mf`, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null)));
+    if (kind === 'stl') download(name, stlBinary(parts));
+    else download(name, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null)));
   });
 }
