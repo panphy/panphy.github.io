@@ -1,43 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261218d';
-import { AXIS_COLORS } from './handles.js?v=20261218d';
-import * as G from './geom.js?v=20261218d';
-import { chosenOf } from './sweep-path.js?v=20261218d';
-import * as O from './objects.js?v=20261218d';
-import * as U from './units.js?v=20261218d';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261218d';
-import { icon, picArt } from './icons.js?v=20261218d';
+import './app-panels.js?v=20261218e';
+import { AXIS_COLORS } from './handles.js?v=20261218e';
+import * as G from './geom.js?v=20261218e';
+import { chosenOf } from './sweep-path.js?v=20261218e';
+import * as O from './objects.js?v=20261218e';
+import * as U from './units.js?v=20261218e';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261218e';
+import { icon, picArt } from './icons.js?v=20261218e';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261218d';
-import { run, setFailText } from './app-kernel.js?v=20261218d';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218d';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218d';
+} from './app-state.js?v=20261218e';
+import { run, setFailText } from './app-kernel.js?v=20261218e';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218e';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218e';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261218d';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218d';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218d';
+} from './app-values.js?v=20261218e';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218e';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218e';
 import {
-  addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
+  addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261218d';
+} from './app-commands.js?v=20261218e';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261218d';
-import { closeBoard, setTool } from './app-tools.js?v=20261218d';
-import { useSection } from './app-commands.js?v=20261218d';
-import { planeUV } from './app-draw.js?v=20261218d';
-import { cursor, idleGesture } from './app-gestures.js?v=20261218d';
+} from './app-import.js?v=20261218e';
+import { closeBoard, setTool } from './app-tools.js?v=20261218e';
+import { useSection } from './app-commands.js?v=20261218e';
+import { planeUV } from './app-draw.js?v=20261218e';
+import { cursor, idleGesture } from './app-gestures.js?v=20261218e';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261218d';
-import { updateChrome } from './app-chrome.js?v=20261218d';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218d';
+} from './app-panels.js?v=20261218e';
+import { updateChrome } from './app-chrome.js?v=20261218e';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218e';
 
 // ---------- Offset ----------
 
@@ -363,6 +363,56 @@ function matchButton(id, rod) {
   return h('div', { class: 'match-go' }, button);
 }
 
+// The palette's swatches and a custom color. get() is the color chosen (null for none);
+// set(color, record) chooses one, with record false while the system color picker shows it
+// changing (one undo step when it is chosen). same(), where given, is the object's own color, on a
+// first swatch that chooses null: a face with no color of its own.
+function swatchRow(get, set, same = null) {
+  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
+  if (same) {
+    const button = h('button', { type: 'button', class: 'swatch swatch-same', 'aria-label': "The object's color", title: "The object's color" });
+    button.addEventListener('click', () => set(null));
+    syncs.push(() => {
+      button.style.setProperty('--c', same());
+      button.setAttribute('aria-pressed', String(get() == null));
+    });
+    swatches.append(button);
+  }
+  PALETTE.forEach((color, index) => {
+    const button = h('button', { type: 'button', class: 'swatch', style: `--c:${color}`, 'aria-label': `Color ${index + 1}` });
+    button.addEventListener('click', () => set(color));
+    syncs.push(() => button.setAttribute('aria-pressed', String(get() === color)));
+    swatches.append(button);
+  });
+  const picker = h('input', { type: 'color', 'aria-label': 'Custom color' });
+  const custom = h('label', { class: 'swatch swatch-custom', title: 'Custom color' }, picker);
+  // A palette color chosen here is that swatch's own.
+  const picked = () => PALETTE.find((c) => c.toLowerCase() === picker.value.toLowerCase()) || picker.value.toLowerCase();
+  picker.addEventListener('input', () => set(picked(), false));
+  picker.addEventListener('change', () => set(picked()));
+  syncs.push(() => {
+    const color = get();
+    const shown = color || (same ? same() : PALETTE[0]);
+    custom.classList.toggle('is-set', Boolean(color) && !PALETTE.includes(color));
+    custom.style.setProperty('--c', shown);
+    if (document.activeElement !== picker) picker.value = shown.toLowerCase();
+  });
+  swatches.append(custom);
+  return swatches;
+}
+
+// A selected face's own color: not while a pull or dome of it is under way, which makes the face anew.
+function faceSwatches() {
+  const s = state.sel;
+  const owner = () => body(s.bodyId);
+  const row = swatchRow(() => (owner()?.key === s.key && owner().faceColors?.[s.face]) || null,
+    (color, record) => setFaceColor(s, color, record), () => owner()?.color || PALETTE[0]);
+  syncs.push(() => {
+    for (const control of row.querySelectorAll('button, input')) control.disabled = liveValue() !== 0;
+  });
+  return row;
+}
+
 function bodyCards(id) {
   const get = () => body(id);
   const box = () => meshOf(get()).bbox;
@@ -379,27 +429,7 @@ function bodyCards(id) {
     swatch.style.setProperty('--c', get().color);
     if (document.activeElement !== title) title.value = get().name;
   });
-  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
-  PALETTE.forEach((color, index) => {
-    const button = h('button', { type: 'button', class: 'swatch', style: `--c:${color}`, 'aria-label': `Color ${index + 1}` });
-    button.addEventListener('click', () => setColor(id, color));
-    syncs.push(() => button.setAttribute('aria-pressed', String(get().color === color)));
-    swatches.append(button);
-  });
-  // Any other color, from the system color picker: shown while it changes, one undo step when chosen.
-  const picker = h('input', { type: 'color', 'aria-label': 'Custom color' });
-  const custom = h('label', { class: 'swatch swatch-custom', title: 'Custom color' }, picker);
-  // A palette color chosen here is that swatch's own.
-  const picked = () => PALETTE.find((c) => c.toLowerCase() === picker.value.toLowerCase()) || picker.value.toLowerCase();
-  picker.addEventListener('input', () => setColor(id, picked(), false));
-  picker.addEventListener('change', () => setColor(id, picked()));
-  syncs.push(() => {
-    const color = get().color;
-    custom.classList.toggle('is-set', !PALETTE.includes(color));
-    custom.style.setProperty('--c', color);
-    if (document.activeElement !== picker) picker.value = color;
-  });
-  swatches.append(custom);
+  const swatches = swatchRow(() => get().color, (color, record) => setColor(id, color, record));
 
   let size;
   // A cylinder, a circle pulled straight up included, can be made a threaded rod, and a threaded rod a cylinder again.
@@ -807,12 +837,12 @@ function inspectorCards() {
   if (s.type === 'bodies' && mateShown()) return [mateCard(), ...(s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids))];
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
   if (s.type === 'face') {
-    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'))];
+    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'), faceSwatches())];
     const mode = (s.dome || G.canDome(payloads.get(s.key), s.face)) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
       () => state.sel.dome === true, setFaceMode);
     const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
       : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size)];
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, faceSwatches())];
   }
   if (s.type === 'edges') {
     const setStyle = (chamfer) => {

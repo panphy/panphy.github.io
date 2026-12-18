@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218d';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218d';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218d';
-import { readThreeMf } from './files.js?v=20261218d';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218d';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218e';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218e';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218e';
+import { readThreeMf } from './files.js?v=20261218e';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218e';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -4063,22 +4063,22 @@ export function createKernel(r, { font } = {}) {
   // a cone whose point had moved twice with a triangle through the inside, at every setting, as the
   // shape was made; the same shape read back meshed true. So triangles that enclose a volume far
   // from the one shown are made again from the shape read back, and the nearer kept.
-  function fineMesh(shape, want = null) {
-    const mesh = closedMesh(shape);
+  function fineMesh(shape, want = null, faces = false) {
+    const mesh = closedMesh(shape, faces);
     const off = (one) => Math.abs(Math.abs(meshVolume(one.positions, one.indices)) - Math.abs(want));
     if (!(Math.abs(want) > TIGHT) || off(mesh) <= 0.015 * Math.abs(want)) return mesh;
     const copy = r.deserializeShape(r.cast(shape).serialize());
     try {
-      const again = closedMesh(copy.wrapped);
+      const again = closedMesh(copy.wrapped, faces);
       return again.open <= mesh.open && off(again) < off(mesh) ? again : mesh;
     } finally {
       copy.delete();
     }
   }
-  function closedMesh(shape) {
+  function closedMesh(shape, faces = false) {
     let best = null;
     for (const setting of EXPORT) {
-      const mesh = uncollapsed(meshAt(shape, setting));
+      const mesh = uncollapsed(meshAt(shape, setting, faces));
       const open = openSides(mesh);
       if (!best || open < best.open) best = { ...mesh, open };
       if (!open) break;
@@ -4090,19 +4090,59 @@ export function createKernel(r, { font } = {}) {
     const open = openSides(filled);
     return open < best.open ? { ...filled, open } : best;
   }
-  // A shape's triangles at a setting, read straight from the kernel's memory.
-  function meshAt(shape, { tolerance, angularTolerance }) {
+  // A shape's triangles at a setting, read straight from the kernel's memory. With faces, also
+  // faceOf: for each triangle, the index of its face in the shape's faces (as the display mesh has
+  // them), or -1.
+  function meshAt(shape, { tolerance, angularTolerance }, faces = false) {
     const oc = r.getOC();
     const raw = oc.ReplicadMeshExtractor.extract(shape, tolerance, angularTolerance, false);
+    let mesh;
+    let groups = null;
     try {
       const buffer = oc.wasmMemory.buffer;
-      return {
+      mesh = {
         positions: new Float32Array(buffer, raw.getVerticesPtr() >>> 0, raw.getVerticesSize()).slice(),
         indices: new Uint32Array(buffer, raw.getTrianglesPtr() >>> 0, raw.getTrianglesSize()).slice()
       };
+      if (faces) groups = new Int32Array(buffer, raw.getFaceGroupsPtr() >>> 0, raw.getFaceGroupsSize()).slice();
     } finally {
       raw.delete();
     }
+    if (groups) mesh.faceOf = trianglesFaces(shape, groups, mesh.indices.length / 3);
+    return mesh;
+  }
+  // The extractor's groups ({ start, count, hash } in threes, in the faces' order, none for a face
+  // it could not mesh) as the face of each triangle.
+  function trianglesFaces(shape, groups, triangles) {
+    const oc = r.getOC();
+    const explorer = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const hashes = []; // of shape.faces, in order
+    const seen = new Map();
+    const met = [];
+    try {
+      for (; explorer.More(); explorer.Next()) {
+        const item = explorer.Current();
+        met.push(item);
+        const hash = oc.ReplicadShapeHasher.HashCode(item, HASH_MAX);
+        const alike = seen.get(hash);
+        if (alike && alike.some((one) => one.IsSame(item))) continue;
+        if (alike) alike.push(item);
+        else seen.set(hash, [item]);
+        hashes.push(hash);
+      }
+    } finally {
+      explorer.delete();
+      for (const item of met) item.delete();
+    }
+    const faceOf = new Int32Array(triangles).fill(-1);
+    let f = 0;
+    for (let g = 0; g + 2 < groups.length; g += 3) {
+      while (f < hashes.length && hashes[f] !== groups[g + 2]) f++;
+      if (f >= hashes.length) break;
+      faceOf.fill(f, groups[g] / 3, (groups[g] + groups[g + 1]) / 3);
+      f++;
+    }
+    return faceOf;
   }
   // A mesh made where its shape was made, moved by m (placeOf); a mirror turns its triangles over.
   // Always new arrays, since each is handed over to the page.
@@ -6147,10 +6187,11 @@ export function createKernel(r, { font } = {}) {
       }) };
     },
 
-    // Fine triangles for printing: one { positions, indices } per shape.
+    // Fine triangles for printing: one { positions, indices } per shape, with faces also faceOf
+    // (meshAt) where it is known.
     // Copies, and shapes moved or turned, share their geometry: each is meshed once, where it was
     // made, and its triangles are moved to each place it is shown (a threaded rod takes a second).
-    fine({ keys }) {
+    fine({ keys, faces = false }) {
       const oc = r.getOC();
       nowhere ||= new oc.TopLoc_Location();
       const out = { result: [], transfer: [] };
@@ -6161,10 +6202,11 @@ export function createKernel(r, { font } = {}) {
           const local = placed.Located(nowhere, false);
           let done = meshed.find((one) => one.local.IsSame(local) && one.local.Orientation() === local.Orientation());
           if (done) local.delete();
-          else meshed.push((done = { local, ...fineMesh(local, shown.get(key)?.volume) }));
+          else meshed.push((done = { local, ...fineMesh(local, shown.get(key)?.volume, faces) }));
           const { positions, indices } = movedMesh(done, placeOf(placed));
-          out.result.push({ positions, indices });
-          out.transfer.push(positions.buffer, indices.buffer);
+          const faceOf = done.faceOf ? done.faceOf.slice() : null;
+          out.result.push({ positions, indices, ...(faceOf ? { faceOf } : {}) });
+          out.transfer.push(positions.buffer, indices.buffer, ...(faceOf ? [faceOf.buffer] : []));
         }
       } finally {
         for (const one of meshed) one.local.delete();

@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261218d';
-import * as O from './objects.js?v=20261218d';
-import * as G from './geom.js?v=20261218d';
+import './app-kernel.js?v=20261218e';
+import * as O from './objects.js?v=20261218e';
+import * as G from './geom.js?v=20261218e';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261218d';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261218d';
-import { renderDims } from './app-values.js?v=20261218d';
-import { endLive } from './app-live.js?v=20261218d';
-import { checkMate } from './app-commands.js?v=20261218d';
-import { checkFlatFaces } from './app-hollow.js?v=20261218d';
-import { unsupported } from './app-import.js?v=20261218d';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261218d';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261218d';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261218d';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261218d';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261218d';
-import { updateChrome } from './app-chrome.js?v=20261218d';
-import { scheduleSave } from './app-files.js?v=20261218d';
+} from './app-state.js?v=20261218e';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261218e';
+import { renderDims } from './app-values.js?v=20261218e';
+import { endLive } from './app-live.js?v=20261218e';
+import { checkMate } from './app-commands.js?v=20261218e';
+import { checkFlatFaces } from './app-hollow.js?v=20261218e';
+import { unsupported } from './app-import.js?v=20261218e';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261218e';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261218e';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261218e';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261218e';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261218e';
+import { updateChrome } from './app-chrome.js?v=20261218e';
+import { scheduleSave } from './app-files.js?v=20261218e';
 
 // ---------- Document and history ----------
 
@@ -64,7 +64,7 @@ export function setDoc(next, record = true) {
     if (state.tool === 'section') setTool('select', false); // its tool goes with it
     view.look(board.back);
   }
-  const doc = O.tidied(next); // a group left with one object is no group
+  const doc = withFaceColors(state.doc, O.tidied(next)); // a group left with one object is no group
   if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
   if (record) {
@@ -72,6 +72,48 @@ export function setDoc(next, record = true) {
     scheduleSave();
   }
   refresh();
+}
+
+// Colors of single faces ({ [face]: '#rrggbb' } as faceColors on a body) name faces of the mesh
+// they were given for, which colorsKey holds. A body whose shape has changed since has them carried
+// to the faces of its new mesh (G.carryFaceColors), with those of painted solids that went into it.
+// Colors whose mesh is not known (read from a file, or kept through a new kernel) are the new
+// mesh's: its faces come in the same order.
+let colorsKey = new WeakMap();
+// A new kernel numbers its shapes anew (recoverKernel): every body's colors are its new mesh's.
+export const forgetColorMeshes = () => (colorsKey = new WeakMap());
+export function ownColors(colors, key) {
+  if (colors) colorsKey.set(colors, key);
+  return colors;
+}
+export function withFaceColors(prev, doc) {
+  // Colors not yet known are those of the mesh they were last shown with.
+  for (const b of prev.bodies) if (b.faceColors && !colorsKey.has(b.faceColors)) ownColors(b.faceColors, b.key);
+  const ids = new Set(doc.bodies.map((b) => b.id));
+  const gone = prev.bodies.filter((b) => b.faceColors && !ids.has(b.id));
+  const meet = (a, b) => a && b && [0, 1, 2].every((k) => a[k] <= b[k + 3] + 1e-6 && b[k] <= a[k + 3] + 1e-6);
+  let changed = false;
+  const bodies = doc.bodies.map((b) => {
+    const mesh = meshOf(b);
+    if (!mesh) return b;
+    const own = b.faceColors;
+    let at = own && colorsKey.get(own);
+    if (own && at === undefined) ownColors(own, (at = b.key));
+    const was = bodyIn(prev, b.id);
+    // Merged objects go into the one kept, whose shape changes.
+    const into = was && was.key !== b.key ? gone.filter((g) => meet(meshOf(g)?.bbox, mesh.bbox)) : [];
+    if ((!own || at === b.key) && !into.length) return b;
+    const sources = into.map((g) => ({ mesh: meshOf(g), colors: g.faceColors }));
+    const from = own && at !== b.key && payloads.get(at);
+    if (from) sources.unshift({ mesh: from, colors: own });
+    let colors = G.carryFaceColors(sources, mesh);
+    if (own && at !== b.key && !from) colors = { ...own, ...(colors || {}) };
+    else if (own && at === b.key) colors = { ...(colors || {}), ...own };
+    changed = true;
+    const { faceColors, ...rest } = b;
+    return colors ? { ...rest, faceColors: ownColors(colors, b.key) } : rest;
+  });
+  return changed ? { ...doc, bodies } : doc;
 }
 
 // A new step after the present one: what was undone is dropped, and so is the oldest step once
@@ -186,7 +228,7 @@ export function objectsBox() {
 export function showBodies() {
   const shown = state.live?.steps.preview != null ? state.live.base : state.doc;
   const bodies = state.sweepBoard ? [] : O.shownBodies(shown);
-  view.setBodies(bodies.map((b) => ({ id: b.id, color: b.color, payload: meshOf(b), soft: Boolean(b.mesh) })));
+  view.setBodies(bodies.map((b) => ({ id: b.id, color: b.color, faceColors: b.faceColors, payload: meshOf(b), soft: Boolean(b.mesh) })));
   view.setOverhangs(state.overhangs && !state.sweepBoard ? unsupported(shown).marks : null);
   showSketches();
 }

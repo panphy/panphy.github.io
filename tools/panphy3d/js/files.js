@@ -56,17 +56,19 @@ function weld({ positions, indices }) {
     remap[i] = id;
   }
   const triangles = new Uint32Array(indices.length);
+  const from = new Uint32Array(indices.length / 3); // the triangle each kept one was
   let kept = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const a = remap[indices[i]], b = remap[indices[i + 1]], c = remap[indices[i + 2]];
     if (a !== b && b !== c && a !== c) {
+      from[kept / 3] = i / 3;
       triangles[kept] = a;
       triangles[kept + 1] = b;
       triangles[kept + 2] = c;
       kept += 3;
     }
   }
-  return { vertices, triangles: triangles.subarray(0, kept) };
+  return { vertices, triangles: triangles.subarray(0, kept), from };
 }
 
 const xmlText = (text) => String(text).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -76,13 +78,16 @@ const num = (value) => String(Number(value.toFixed(6)));
 // color with that color alone in it, named by the object's pid. That is the form the slicers that
 // read colors from other programs' files take (Bambu Studio and OrcaSlicer, which gives each color
 // its own filament); the core format's basematerials is read by fewer. A slicer that reads neither
-// ignores it. A group must come before the objects that name it.
+// ignores it. A group must come before the objects that name it. A face with a color of its own
+// (faceColors: { [face]: '#rrggbb' } for each object, found through a part's faceOf) has its
+// triangles name that color's group.
 const MATERIALS = 'http://schemas.microsoft.com/3dmanufacturing/material/2015/02';
 const colorOf = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? `${value.toUpperCase()}FF` : null);
 
-export async function threeMf(parts, names, colors = []) {
+export async function threeMf(parts, names, colors = [], faceColors = []) {
   const groups = new Map(); // color -> the id of its group
-  for (const value of colors) {
+  const painted = parts.map((part, i) => (part.faceOf && faceColors[i] ? faceColors[i] : null));
+  for (const value of [...colors, ...painted.flatMap((own) => Object.values(own || {}))]) {
     const color = colorOf(value);
     if (color && !groups.has(color)) groups.set(color, groups.size + 1);
   }
@@ -94,13 +99,18 @@ export async function threeMf(parts, names, colors = []) {
   const colorGroups = [...groups].map(([color, id]) => `<m:colorgroup id="${id}"><m:color color="${color}"/></m:colorgroup>`);
   model.push(encoder.encode(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"${groups.size ? ` xmlns:m="${MATERIALS}"` : ''}><metadata name="Application">PanPhy3D</metadata><resources>${colorGroups.join('')}`));
   parts.forEach((part, index) => {
-    const { vertices, triangles } = weld(part);
+    const { vertices, triangles, from } = weld(part);
     const id = groups.size + index + 1;
     const group = groups.get(colorOf(colors[index]));
     const text = [`<object id="${id}" type="model" name="${xmlText(names[index] || 'Object')}"${group ? ` pid="${group}" pindex="0"` : ''}><mesh><vertices>`];
     for (const vertex of vertices) text.push(vertex);
     text.push('</vertices><triangles>');
-    for (let i = 0; i < triangles.length; i += 3) text.push(`<triangle v1="${triangles[i]}" v2="${triangles[i + 1]}" v3="${triangles[i + 2]}"/>`);
+    const own = painted[index];
+    for (let i = 0; i < triangles.length; i += 3) {
+      const face = own && own[part.faceOf[from[i / 3]]];
+      const paint = face ? groups.get(colorOf(face)) : null;
+      text.push(`<triangle v1="${triangles[i]}" v2="${triangles[i + 1]}" v3="${triangles[i + 2]}"${paint ? ` pid="${paint}" p1="0"` : ''}/>`);
+    }
     text.push('</triangles></mesh></object>');
     model.push(encoder.encode(text.join('')));
     items.push(`<item objectid="${id}"/>`);

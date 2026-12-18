@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218d';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218d';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218e';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218e';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -531,7 +531,8 @@ export function createView(canvas) {
     return { levels, shared };
   }
 
-  // Splits a body's triangles into runs drawn with its usual material (0) or the stepped-back one (1).
+  // Splits a body's triangles into runs drawn with its usual material (0) or the stepped-back one
+  // (1), or for a face with a color of its own, that color's pair (2 and 3, 4 and 5, ...).
   function setFaceGroups(body, faces) {
     const { faceGroups } = body.payload;
     const geometry = body.mesh.geometry;
@@ -541,7 +542,7 @@ export function createView(canvas) {
       const start = faceGroups[f * 2];
       const count = faceGroups[f * 2 + 1];
       if (!count) continue;
-      const material = faces.has(f) ? 1 : 0;
+      const material = 2 * (body.paints?.get(f) || 0) + (faces.has(f) ? 1 : 0);
       if (run && run.material === material && run.start + run.count === start) run.count += count;
       else {
         if (run) geometry.addGroup(run.start, run.count, run.material);
@@ -554,10 +555,42 @@ export function createView(canvas) {
   function stepBack(body, level, faces) {
     // A body shown as moved corners' preview has its faces' triangles where the preview put them.
     if (cornerPreview && cornerPreview.body === body) return;
-    const back = body.mesh.material[1];
-    back.polygonOffsetFactor = 1 + level;
-    back.polygonOffsetUnits = 1 + 2 * level;
+    body.mesh.material.forEach((back, i) => {
+      if (i % 2 === 0) return;
+      back.polygonOffsetFactor = 1 + level;
+      back.polygonOffsetUnits = 1 + 2 * level;
+    });
     setFaceGroups(body, faces);
+  }
+
+  // A body's colors: its own on materials 0 and 1, and a pair more for each color its faces have of
+  // their own (faceColors: { [face]: '#rrggbb' }), which setFaceGroups gives those faces.
+  function setPaint(body, color, faceColors) {
+    const [base, back] = body.mesh.material;
+    base.color.set(color);
+    back.color.set(color);
+    const slots = new Map(); // color -> its pair
+    const paints = new Map(); // face -> its pair
+    const faces = body.payload ? body.payload.faceGroups.length / 2 : 0;
+    for (const [face, own] of Object.entries(faceColors || {})) {
+      if (!(Number(face) < faces)) continue;
+      if (!slots.has(own)) slots.set(own, slots.size + 1);
+      paints.set(Number(face), slots.get(own));
+    }
+    const list = [base, back];
+    for (const [own, slot] of slots) {
+      for (const from of [base, back]) {
+        const at = list.length;
+        const old = body.mesh.material[at];
+        const material = old || from.clone();
+        material.color.set(own);
+        material.clippingPlanes = from.clippingPlanes;
+        list.push(material);
+      }
+    }
+    for (const material of body.mesh.material.slice(list.length)) material.dispose();
+    body.mesh.material = list;
+    body.paints = paints.size ? paints : null;
   }
 
   function setBodies(list) {
@@ -595,9 +628,9 @@ export function createView(canvas) {
         body.bounds.geometry = new LineSegmentsGeometry().setPositions(boxLines(payload.bbox));
         body.payload = payload;
       }
-      if (body.color !== item.color) {
-        for (const material of body.mesh.material) material.color.set(item.color);
-        body.color = item.color;
+      if (body.color !== item.color || body.faceColors !== item.faceColors || body.painted !== body.payload) {
+        setPaint(body, item.color, item.faceColors);
+        Object.assign(body, { color: item.color, faceColors: item.faceColors, painted: body.payload });
       }
       stepBack(body, levels[index], shared[index]);
       body.order = index;

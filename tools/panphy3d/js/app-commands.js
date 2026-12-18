@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261218d';
+import './app-live.js?v=20261218e';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218d';
-import * as G from './geom.js?v=20261218d';
-import * as O from './objects.js?v=20261218d';
-import * as U from './units.js?v=20261218d';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218d';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218e';
+import * as G from './geom.js?v=20261218e';
+import * as O from './objects.js?v=20261218e';
+import * as U from './units.js?v=20261218e';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218e';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261218d';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218d';
-import { bodyForFeature, objectsBox, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218d';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218d';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218d';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218d';
-import { endLive } from './app-live.js?v=20261218d';
-import { combined } from './app-hollow.js?v=20261218d';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261218d';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218d';
-import { hover, hoverPos } from './app-gestures.js?v=20261218d';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261218d';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261218d';
+} from './app-state.js?v=20261218e';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218e';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218e';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218e';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218e';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218e';
+import { endLive } from './app-live.js?v=20261218e';
+import { combined } from './app-hollow.js?v=20261218e';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261218e';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218e';
+import { hover, hoverPos } from './app-gestures.js?v=20261218e';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261218e';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261218e';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261218d';
+} from './app-panels.js?v=20261218e';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261218d';
+} from './app-inspector.js?v=20261218e';
 
 // ---------- Commands ----------
 
@@ -1190,7 +1190,7 @@ export function duplicate() {
 // originals are changed or deleted.
 export function copySelection() {
   const list = selectedIds().map(body);
-  if (list.length) state.clipboard = list.map(({ key, prim, color, group, mesh }) => ({ key, prim, color, ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
+  if (list.length) state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
 }
 
 export const paste = () => (state.clipboard ? placeCopies(state.clipboard) : undefined);
@@ -1359,6 +1359,22 @@ export function setColor(id, color, record = true) {
   return run(async () => setDoc(withBody(state.doc, id, { color }), record));
 }
 
+// A face's own color, or the object's again (null): s is the face selected. record: as setColor's.
+export function setFaceColor(s, color, record = true) {
+  const colorOf = (b) => (b?.key === s.key && b.faceColors?.[s.face]) || null;
+  if (record && [body(s.bodyId), bodyIn(state.history[state.at], s.bodyId)].every((b) => colorOf(b) === color)) return undefined;
+  return run(async () => {
+    const b = bodyForFeature(s);
+    if (!b) return;
+    const colors = { ...(b.faceColors || {}) };
+    if (color) colors[s.face] = color;
+    else delete colors[s.face];
+    const { faceColors, ...rest } = b;
+    const next = Object.keys(colors).length ? { ...rest, faceColors: ownColors(colors, b.key) } : rest;
+    setDoc({ ...state.doc, bodies: state.doc.bodies.map((one) => (one.id === b.id ? next : one)) }, record);
+  });
+}
+
 export function setModelName(name) {
   if (name === state.doc.name) return undefined;
   return run(async () => {
@@ -1393,7 +1409,7 @@ export async function copiesOf(list, matrixFor, stepsFor) {
   for (const [index, b] of list.entries()) {
     const matrix = matrixFor(b, index);
     const mesh = stepsFor ? await op('xform', { key: b.key, steps: stepsFor(b, matrix) }) : await placed(b.key, matrix);
-    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, key: mesh.key, prim: movedPrim(b, matrix), ...(b.mesh ? { mesh: true } : {}) });
+    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: mesh.key, prim: movedPrim(b, matrix), ...(b.mesh ? { mesh: true } : {}) });
   }
   // Copies of objects that were grouped together are a group of their own.
   return O.copyGroups(state.doc, list, made);

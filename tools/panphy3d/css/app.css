@@ -615,14 +615,18 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .reading dd { min-width: 0; margin: 0; text-align: right; font-size: 0.88rem; }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; }
-.insp-head + .swatches { margin-top: 14px; }
+.icard > * + .swatches { margin-top: 14px; }
 .swatch { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c) 70%, #000); background: var(--c); cursor: pointer; padding: 0; }
 .swatch::before { content: ''; position: absolute; inset: -5px; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
 /* Any other color: a hue wheel until one is chosen, then that color. */
+/* The object's own color, for a face: a ring of it. */
+.swatch-same::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--surface); }
 .swatch-custom { border-color: var(--line); background: conic-gradient(#f44, #fd4, #4d6, #4cf, #46f, #d4f, #f44); }
 .swatch-custom.is-set { border-color: color-mix(in srgb, var(--c) 70%, #000); background: var(--c); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
 .swatch-custom input { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch:disabled, .swatch-custom:has(input:disabled) { opacity: 0.4; cursor: default; }
+.swatch-custom:has(input:disabled) input { cursor: default; }
 .swatch-custom:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .seg { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); }

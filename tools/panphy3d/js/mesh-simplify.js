@@ -15,15 +15,21 @@
 // A mesh without the triangles that have two corners in one place, as a file holds places (single
 // precision). They cover nothing, so leaving them out opens no gap; made a face, one has an edge
 // of no length, which the kernel cannot draw. A slicer can trip on them too.
+// A faceOf beside the triangles (one number each) keeps those of the triangles kept.
 export function uncollapsed(mesh) {
-  const { positions: p, indices } = mesh;
+  const { positions: p, indices, faceOf } = mesh;
   const same = (a, b) => a === b || [0, 1, 2].every((k) => Math.fround(p[a * 3 + k]) === Math.fround(p[b * 3 + k]));
   const kept = [];
+  const faces = [];
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
-    if (!same(a, b) && !same(b, c) && !same(c, a)) kept.push(a, b, c);
+    if (!same(a, b) && !same(b, c) && !same(c, a)) {
+      kept.push(a, b, c);
+      if (faceOf) faces.push(faceOf[i / 3]);
+    }
   }
-  return kept.length === indices.length ? mesh : { ...mesh, indices: indices.constructor.from(kept) };
+  if (kept.length === indices.length) return mesh;
+  return { ...mesh, indices: indices.constructor.from(kept), ...(faceOf ? { faceOf: faceOf.constructor.from(faces) } : {}) };
 }
 
 // How many sides of a mesh's triangles have no triangle against them: none where it is closed.
