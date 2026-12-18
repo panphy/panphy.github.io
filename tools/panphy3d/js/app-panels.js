@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261218g';
-import { AXIS_COLORS } from './handles.js?v=20261218g';
-import * as G from './geom.js?v=20261218g';
-import { fontStore } from './files.js?v=20261218g';
-import * as U from './units.js?v=20261218g';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261218g';
-import { icon, alignArt, picArt } from './icons.js?v=20261218g';
+import './app-ruler.js?v=20261218h';
+import { AXIS_COLORS } from './handles.js?v=20261218h';
+import * as G from './geom.js?v=20261218h';
+import { fontStore } from './files.js?v=20261218h';
+import * as U from './units.js?v=20261218h';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261218h';
+import { icon, alignArt, picArt } from './icons.js?v=20261218h';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261218g';
-import { op, run, slowNotice } from './app-kernel.js?v=20261218g';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218g';
-import { updateHandles } from './app-knobs.js?v=20261218g';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218g';
-import { endLive } from './app-live.js?v=20261218g';
+} from './app-state.js?v=20261218h';
+import { op, run, slowNotice } from './app-kernel.js?v=20261218h';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218h';
+import { updateHandles } from './app-knobs.js?v=20261218h';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218h';
+import { endLive } from './app-live.js?v=20261218h';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261218g';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218g';
+} from './app-commands.js?v=20261218h';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218h';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261218g';
-import { setTool } from './app-tools.js?v=20261218g';
+} from './app-import.js?v=20261218h';
+import { setTool } from './app-tools.js?v=20261218h';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261218g';
-import { updateChrome } from './app-chrome.js?v=20261218g';
-import { scheduleSave } from './app-files.js?v=20261218g';
-import { closeMenus } from './app-wiring.js?v=20261218g';
+} from './app-inspector.js?v=20261218h';
+import { updateChrome } from './app-chrome.js?v=20261218h';
+import { scheduleSave } from './app-files.js?v=20261218h';
+import { closeMenus } from './app-wiring.js?v=20261218h';
 
 // ---------- Inspector ----------
 
@@ -42,7 +42,8 @@ export const setSyncs = (value) => (syncs = value); // syncs is set from another
 export let fieldCount = 0;
 export const setFieldCount = (value) => (fieldCount = value); // fieldCount is set from another part of the app
 
-export function numField({ label: text, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
+// labelHtml, if given, is the label as shown (an axis letter in its color), and label the words for messages.
+export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
   const id = `field-${++fieldCount}`;
   const input = h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const length = unit === 'mm'; // a length: shown and typed in the unit in use (js/units.js)
@@ -79,7 +80,7 @@ export function numField({ label: text, unit = 'mm', get, set, min = -1e5, max =
   input.addEventListener('blur', () => { if (!waiting) sync(); });
   syncs.push(sync);
   sync();
-  return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title }, text),
+  return h('div', { class: 'field' }, h('div', { class: 'field-row' }, h('label', { for: id, title, html: labelHtml }, labelHtml ? null : text),
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, length ? U.unitName() : unit) : null)));
 }
 
@@ -245,27 +246,43 @@ function panel(build) {
   return { children, sync: () => { for (const sync of own) sync(); } };
 }
 
+// Columns and rows of a grid each go up to this many.
+const GRID_MOST = 30;
 export function drawRepeatPanel(root = $('menu-repeat')) {
   const draw = () => {
     const { children, sync } = panel(() => {
-      const ring = repeat.mode === 'ring';
       const go = h('button', { type: 'button', class: 'btn-primary' }, 'Repeat');
       go.addEventListener('click', () => {
         closeMenus();
         const ids = selectedIds();
         if (ids.length) repeatCopies(ids);
       });
-      return [
-        pictureChoice([['row', 'Row', 'Copies in a row', 'row'], ['ring', 'Ring', 'Copies in a ring', 'ring']], () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
-        numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } }),
-        ...(ring ? [
-          numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
-          numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
-        ] : [
+      const count = () => numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } });
+      const fields = {
+        row: () => [
+          count(),
           numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
           pictureChoice([['x', `Along ${axisLabel('x')}`, 'The row runs left to right', 'alongX'], ['y', `Along ${axisLabel('y')}`, 'The row runs front to back', 'alongY']],
             () => repeat.along, (value) => { repeat.along = value; draw(); }, 'is-small')
-        ]),
+        ],
+        grid: () => [
+          numField({ label: 'Columns', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'How many from left to right, this one included', get: () => repeat.cols, set: (value) => { repeat.cols = value; } }),
+          numField({ label: 'Rows', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'How many from front to back, this one included', get: () => repeat.rows, set: (value) => { repeat.rows = value; } }),
+          numField({ label: 'Gap X', labelHtml: `Gap ${axisLabel('x')}`, min: -1000, max: 1000, title: 'Space between neighbors from left to right; below 0 they overlap, as interlocking rings do', get: () => repeat.gapX, set: (value) => { repeat.gapX = value; } }),
+          numField({ label: 'Gap Y', labelHtml: `Gap ${axisLabel('y')}`, min: -1000, max: 1000, title: 'Space between rows; below 0 they overlap, as interlocking rings do', get: () => repeat.gapY, set: (value) => { repeat.gapY = value; } }),
+          pictureChoice([[false, 'Straight', 'The rows line up', 'gridStraight'], [true, 'Staggered', 'Every other row moves half a step along X, as bricks or chainmail do', 'gridStaggered']],
+            () => repeat.staggered, (value) => { repeat.staggered = value; draw(); }, 'is-small')
+        ],
+        ring: () => [
+          count(),
+          numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
+          numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
+        ]
+      };
+      return [
+        pictureChoice([['row', 'Row', 'Copies in a row', 'row'], ['grid', 'Grid', 'Copies in rows and columns', 'grid'], ['ring', 'Ring', 'Copies in a ring', 'ring']],
+          () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
+        ...fields[repeat.mode](),
         h('div', {}, go)
       ];
     });

@@ -229,6 +229,15 @@ function rowOf(along) {
     return cuboid(at[0], at[0] + s, at[1], at[1] + s, 0, s, i ? 'a' : 'g', i ? appear(along === 'x' ? [-step, 0, 0] : [0, -step, 0], (i - 1) * 0.2) : '');
   });
 }
+// A grid of 3 by 2, the first block gray; staggered, the back row moves half a step along X.
+function gridOf(staggered = false) {
+  const s = 0.7, step = 1.05;
+  return [0, 1].flatMap((r) => [0, 1, 2].map((c) => {
+    const at = [c * step + (staggered && r ? step / 2 : 0), r * step * 1.2];
+    const first = !r && !c;
+    return cuboid(at[0], at[0] + s, at[1], at[1] + s, 0, s * 0.8, first ? 'g' : 'a', first ? '' : appear([-at[0], -at[1], 0], (r * 3 + c - 1) * 0.08));
+  }));
+}
 // A block with every edge of its top worked the same way, shown on the two that face the viewer:
 // the outline across x is extruded along y.
 function edged(chamfer) {
@@ -424,6 +433,9 @@ const PIC_ART = {
   row: () => picture(rowOf('x')),
   alongX: () => picture(rowOf('x')),
   alongY: () => picture(rowOf('y')),
+  grid: () => picture(gridOf()),
+  gridStraight: () => picture(gridOf(false)),
+  gridStaggered: () => picture(gridOf(true)),
   ring: () => {
     const r = 1.25, s = 0.55, count = 6, ring = [];
     const at = (i) => [r * Math.cos((i / count) * 2 * Math.PI - Math.PI / 2), r * Math.sin((i / count) * 2 * Math.PI - Math.PI / 2)];

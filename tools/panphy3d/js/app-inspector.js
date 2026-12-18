@@ -1,43 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261218g';
-import { AXIS_COLORS } from './handles.js?v=20261218g';
-import * as G from './geom.js?v=20261218g';
-import { chosenOf } from './sweep-path.js?v=20261218g';
-import * as O from './objects.js?v=20261218g';
-import * as U from './units.js?v=20261218g';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261218g';
-import { icon, picArt } from './icons.js?v=20261218g';
+import './app-panels.js?v=20261218h';
+import { AXIS_COLORS } from './handles.js?v=20261218h';
+import * as G from './geom.js?v=20261218h';
+import { chosenOf } from './sweep-path.js?v=20261218h';
+import * as O from './objects.js?v=20261218h';
+import * as U from './units.js?v=20261218h';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261218h';
+import { icon, picArt } from './icons.js?v=20261218h';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261218g';
-import { run, setFailText } from './app-kernel.js?v=20261218g';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218g';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218g';
+} from './app-state.js?v=20261218h';
+import { run, setFailText } from './app-kernel.js?v=20261218h';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218h';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218h';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261218g';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218g';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218g';
+} from './app-values.js?v=20261218h';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218h';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218h';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261218g';
+} from './app-commands.js?v=20261218h';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261218g';
-import { closeBoard, setTool } from './app-tools.js?v=20261218g';
-import { useSection } from './app-commands.js?v=20261218g';
-import { planeUV } from './app-draw.js?v=20261218g';
-import { cursor, idleGesture } from './app-gestures.js?v=20261218g';
+} from './app-import.js?v=20261218h';
+import { closeBoard, setTool } from './app-tools.js?v=20261218h';
+import { useSection } from './app-commands.js?v=20261218h';
+import { planeUV } from './app-draw.js?v=20261218h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261218h';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261218g';
-import { updateChrome } from './app-chrome.js?v=20261218g';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218g';
+} from './app-panels.js?v=20261218h';
+import { updateChrome } from './app-chrome.js?v=20261218h';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218h';
 
 // ---------- Offset ----------
 
