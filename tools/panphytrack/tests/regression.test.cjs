@@ -462,7 +462,7 @@ test('Delete appears only for a selected mark and stays unavailable during track
     const c = context({frameData: [{playbackTime: 1}], videoReady: true, fpsDetectionPending: false,
         trackRun: null, selectedMarkTime: null, undoHistory: [], redoHistory: [],
         document: {getElementById: control, querySelectorAll: () => []}, isCalibrated: () => false,
-        originSet: false, rulers: [], protractors: [], clearRulersButton: control(), clearProtractorsButton: control(), clearDataPointsButton: control(), clearCalibrationButton: control(),
+        originSet: false, rulers: [], protractors: [], clearMeasurementsButton: control(), clearDataPointsButton: control(), clearCalibrationButton: control(),
         clearOriginButton: control(), clearVideoButton: control(), exportDataButton: control(),
         exportPanPhyPlotButton: control(), undoPointButton: control(), redoPointButton: control(),
         selectMarksButton: control(), deleteSelectedButton: control()});

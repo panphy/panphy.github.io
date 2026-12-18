@@ -506,12 +506,6 @@ a.mt-tool { text-decoration: none; }
   text-align: left;
 }
 
-.mt-menu-item small {
-  font-weight: 500;
-  font-size: 0.76rem;
-  color: var(--ink-2);
-}
-
 .mt-menu-item:hover:not(:disabled),
 .mt-menu-item:focus-visible {
   background: var(--surface-3);
