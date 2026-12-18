@@ -167,8 +167,8 @@ function finishAutoTrack(reason) {
 	showTrackFrame();
 	const marked = `${count} frame${count === 1 ? '' : 's'}`;
 	const messages = {
-		end: `Auto-tracked ${marked}, to the end of the video. Undo removes the whole run.`,
-		left: `Auto-tracked ${marked}; the object then reached the edge of the picture. Undo removes the whole run.`,
+		end: `Tracking done: ${marked}, to the end of the video. Edit to review marks, or Undo the run.`,
+		left: `Tracking done: ${marked}, until the object reached the edge of the picture. Edit to review marks, or Undo the run.`,
 		lost: `Auto-tracked ${marked}, then lost the object in this frame. Click it to carry on from here, or Undo the run.`,
 		stopped: `Auto-tracking stopped after ${marked}. Click the object to carry on from this frame, or Undo the run.`
 	};
