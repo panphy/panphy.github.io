@@ -195,7 +195,7 @@
 <li>Tap empty space so nothing is selected. The Inspector then shows the model and a list of its objects.</li>
 <li>Open <strong>Settings</strong>, the gear on the toolbar, and choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth. If anything would not print as placed (off the bed, below it, floating above it or too tall), the status bar says why, and the <strong>Objects</strong> list says which object.</li>
 <li>Type a <strong>Name</strong> for the model. Saved and exported files start with this name; you can change it as you save.</li>
-<li>Tap <strong>Export</strong> and choose <strong>3MF</strong> or <strong>STL</strong>, then open the file in your printer’s slicer. <strong>File → Save as file</strong> keeps a copy you can open again here.</li>
+<li>Tap <strong>Export</strong> and choose <strong>3MF</strong> or <strong>STL</strong>, then open the file in your printer’s slicer. <strong>File → Save as…</strong> keeps a copy you can open again here.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>The status bar shows no warning in red, and the Objects list shows the tag with nothing written beside it, so it rests on the bed and fits. A file with the name you chose downloads.</p>
@@ -558,10 +558,10 @@
 <div class="reference-body">
 <ul>
 <li>The model is saved in this browser as you work, with its last 5 undo steps, and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
-<li><strong>File → Save as file</strong> downloads a <code>.pp3d</code> file that <strong>Open file…</strong> reads on any device.</li>
+<li><strong>File → Save as…</strong> downloads a <code>.pp3d</code> file that <strong>Open…</strong> reads on any device.</li>
 <li>Saving or exporting asks for the file’s name first, starting from the model’s name or the name you chose last for it. <strong>Cancel</strong> or <kbd>Esc</kbd> saves nothing.</li>
 <li><strong>New model</strong>, the green button left of the File menu, clears every object and drawing, keeping the bed. It asks first (tick <strong>Don’t show again</strong> to skip that), and Undo brings the old model back.</li>
-<li><strong>File → Import file…</strong> brings in the solids of a STEP file, the closed surfaces of an STL, the objects of a 3MF, or the filled shapes and closed paths of an SVG as one drawing on the bed, made smaller if it is larger than the bed; its <strong>Width</strong> sets its size.</li>
+<li><strong>File → Import…</strong> brings in the solids of a STEP file, the closed surfaces of an STL, the objects of a 3MF, or the filled shapes and closed paths of an SVG as one drawing on the bed, made smaller if it is larger than the bed; its <strong>Width</strong> sets its size.</li>
 <li>An STL’s sizes are read as millimeters, and each closed surface becomes an object named <strong>Mesh</strong>. A mesh can be moved, turned, scaled, mirrored, copied, cut, drawn on and combined, but its faces cannot be pulled, domed, hollowed or offset, nor its edges rounded or its corners moved. The app offers to simplify a mesh of more than 10,000 triangles. An STL with a gap wider than 0.01 mm is refused.</li>
 <li>A 3MF keeps its objects separate, as meshes with their names, colors and places. A slicer’s own settings are not read.</li>
 <li><strong>File → Import picture…</strong> traces a PNG or JPEG into a drawing. The dialog shows in black what will be inside the outline: <strong>Threshold</strong> sets how dark counts, and <strong>Light parts</strong> traces the light parts instead. <strong>Trace</strong> makes one drawing on the bed, 100 mm along its longer side; its <strong>Width</strong> sets its size. Plain pictures, such as logos or silhouettes, work best.</li>
