@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261218c';
-import * as G from './geom.js?v=20261218c';
-import * as U from './units.js?v=20261218c';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261218c';
+import './app-sizes.js?v=20261218d';
+import * as G from './geom.js?v=20261218d';
+import * as U from './units.js?v=20261218d';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261218d';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261218c';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218c';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218c';
-import { showCornerHints } from './app-tools.js?v=20261218c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218c';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218c';
-import { renderInspector } from './app-inspector.js?v=20261218c';
-import { updateChrome } from './app-chrome.js?v=20261218c';
-import { scheduleSave } from './app-files.js?v=20261218c';
+} from './app-state.js?v=20261218d';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218d';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218d';
+import { showCornerHints } from './app-tools.js?v=20261218d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218d';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218d';
+import { renderInspector } from './app-inspector.js?v=20261218d';
+import { updateChrome } from './app-chrome.js?v=20261218d';
+import { scheduleSave } from './app-files.js?v=20261218d';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -126,7 +126,7 @@ function failReason(live, error) {
 // For corners the kernel has the last word the other way too. The preview's own test for folds
 // is of triangles, and can take for a fold what the kernel makes (two faces that run close beside
 // a corner where they touch): a move it holds back is asked of the kernel once the drag rests
-// there (holdRefused), and shown after all if the kernel makes it.
+// there (holdRefused), and if the kernel makes it, the solid it made is shown.
 const CHECK_REST_MS = 300;
 const checks = (live) => {
   if (live.checksOf !== live.sel) Object.assign(live, { checksOf: live.sel, checks: new Map() });
@@ -329,12 +329,17 @@ export function liveSet(live, value, dragging = false) {
   live.held = null;
   // A preview of moved corners that would fold the solid through itself stays where it was, as a
   // step the kernel refuses does: it drew faces crossing and flickering through one another. The
-  // label says why, and a release makes the solid where the preview stands. What the kernel has
-  // made of this very move (checks) is shown whatever the preview's own test says, and a move
-  // held back is asked of the kernel if the drag rests on it (holdRefused).
+  // label says why, and a release makes the solid where the preview stands. A move held back is
+  // asked of the kernel if the drag rests on it (holdRefused), and what the kernel has made of
+  // this very move (checks) is shown as the kernel made it: the preview cannot draw it right.
   if (dragging && live.kind === 'corners' && previewable(live, value)) {
     const preview = cornerPreviewAt(live, live.offsets[value] || [0, 0, 0]);
-    if (checks(live).get(value) !== null && G.previewFolds(preview)) {
+    if (G.previewFolds(preview)) {
+      if (checks(live).get(value) === null) {
+        live.asked = value;
+        steps.request(value);
+        return;
+      }
       if (label.text) setLabel(MESSAGES[preview.stiff ? 'CORNER_STIFF' : 'CORNER_FOLD'].replace(/\.$/, ''), label.where, true);
       if (!preview.stiff && !checks(live).has(value)) holdRefused(live, value);
       return;
@@ -482,7 +487,8 @@ function liveHooks(live) {
       if (state.live !== live || live.finishing) return;
       checks(live).set(value, error ? failReason(live, error) : null);
       if (live.knobShow) return void live.knobShow(previewFault(live, value));
-      // A move of corners the preview held back, which the kernel makes: shown after all.
+      // A move of corners the preview held back, which the kernel makes: shown after all, as the
+      // kernel made it (liveSet takes this check's build).
       if (live.held === value) {
         live.held = null;
         if (!error && live.dragging) liveSet(live, value, true);

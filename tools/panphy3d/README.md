@@ -56,7 +56,8 @@ the manual (`manual.html`); this file covers the code.
   `scheduleCheck`, `previewFault`), so one the kernel refuses turns dashed with the reason before
   release, which then uses that build. A preview of moved corners is checked the same way, and
   the kernel has the last word the other way too: a move the preview's own test for folds holds
-  back is asked of the kernel once the drag rests on it (`holdRefused`), and shown if it is made. A released operation still working runs
+  back is asked of the kernel once the drag rests on it (`holdRefused`), and if it is made, the
+  solid the kernel made is shown (the preview cannot draw it right). A released operation still working runs
   inside `run`, so Undo, other edits and exports wait for it. A drag's label shows only the newest
   value asked for (`live.asked` in `liveHooks`), or it flickers. A drag previews on the main thread
   instead of asking the kernel when it is slow (`previewsDrag`, `SLOW_STEP_MS`, `slowShapes`; spline
@@ -295,7 +296,8 @@ tools and fields, so update it when they change.
   kernel's own corner there (`cornerOn`), which the hole shares, not on a new one at the same
   place; a side or crease that crosses a hole is refused from the points themselves
   (`loopsCross`), since the kernel's check of a face lets such a crossing by beside a shared
-  corner; and a result with a face that cannot be drawn is refused (`moveCorners`). The preview
+  corner; and a result with a face that cannot be drawn is refused (`moveCorners`; `allDrawn`
+  does the same after every operation but opening, importing and moving). The preview
   fills such an outline through the shared point (`filledAsOne`). What is left of a face that
   pinches to nothing at a corner cannot be creased, and the corner is stiff. An edge is asked
   whether it is straight at uneven places (`STRAIGHT_AT`): a wave can cross its chord at every

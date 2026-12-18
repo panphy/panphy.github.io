@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218c';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218c';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218c';
-import { readThreeMf } from './files.js?v=20261218c';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218c';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218d';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218d';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218d';
+import { readThreeMf } from './files.js?v=20261218d';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218d';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -3491,14 +3491,27 @@ export function createKernel(r, { font } = {}) {
     try {
       const wires = rest.map((loop) => {
         const maker = keep(new oc.BRepBuilderAPI_MakeWire());
-        for (const { side, at } of loop) {
+        const sides = loop.filter((one) => !one.side?.point);
+        for (const [i, { side, at }] of loop.entries()) {
           if (side) {
             maker.Add(own[side.order]);
             continue;
           }
           const uv = places.map((s) => at(s).map((x, k) => x / read.scale[k]));
           const curve = new oc.Geom2d_BSplineCurve(pointArray('gp_Pnt2d', polesThrough(uv), temps), ...splineTerms(uv.length, temps), 3, false);
-          const edge = keep(new oc.BRepBuilderAPI_MakeEdge(curve, surface)).Edge();
+          // A crease ends on the corners of the sides it runs between, where the kernel takes
+          // them for its ends (cornerOn says why).
+          const k = sides.indexOf(loop[i]);
+          const [before, after] = [sides[(k + sides.length - 1) % sides.length].side, sides[(k + 1) % sides.length].side];
+          const [from, to] = [before && cornerOn(own[before.order], 1), after && cornerOn(own[after.order], 0)];
+          // An end that is on no side (it meets another crease) keeps the corner made for it.
+          const plain = keep(new oc.BRepBuilderAPI_MakeEdge(curve, surface));
+          let made = null;
+          if ((from || to) && plain.IsDone()) {
+            const loose = plain.Edge();
+            made = keep(new oc.BRepBuilderAPI_MakeEdge(curve, surface, from || cornerOn(loose, 0), to || cornerOn(loose, 1)));
+          }
+          const edge = (made?.IsDone() ? made : plain).Edge();
           if (!oc.BRepLib.BuildCurve3d(edge, 1e-6)) throw new Error('CORNER_STIFF');
           maker.Add(edge);
         }
@@ -4522,7 +4535,12 @@ export function createKernel(r, { font } = {}) {
       if (dot(a.n, b.n) < turn) return false;
       const chord = sub(b.p, a.p);
       const l = len(chord) || 1;
-      return [0.25, 0.5, 0.75].every((f) => { const q = line[i + Math.round((k - i) * f)]; return !q || len(cross(sub(q.p, a.p), chord)) / l <= DISPLAY.tolerance; });
+      // At every place between them: a surface that waves can be back on the chord at each quarter.
+      for (let at = i + 1; at < k; at++) {
+        const q = line[at];
+        if (q && len(cross(sub(q.p, a.p), chord)) / l > DISPLAY.tolerance) return false;
+      }
+      return true;
     });
     for (let j = 1; j <= m; j++) {
       if (within(j)) continue;
@@ -6165,6 +6183,22 @@ export function createKernel(r, { font } = {}) {
 
   // Runs one operation. Kernel failures surface as WebAssembly exceptions, reported as FAILED.
   let running = 0; // an operation that waits (for a font, a file) lets the next begin
+  // A face that cannot be drawn is no face, whatever the kernel's check of the solid says: the
+  // solid would show with a hole in its side there, so what an operation made with one is given
+  // up and the operation has failed. Files are opened as they are (a solid saved long ago, or
+  // someone else's, is shown as well as it can be), and a moved or copied solid is what it was.
+  const AS_IT_IS = new Set(['load', 'adopt', 'importStl', 'importMeshes', 'place', 'xform', 'fine']);
+  function allDrawn(out) {
+    const meshes = [out?.result].flat().filter((one) => one && one.faceGroups && one.key);
+    const bare = ({ faceGroups: groups }) => {
+      for (let f = 0; f < groups.length / 2; f++) if (!groups[f * 2 + 1]) return true;
+      return false;
+    };
+    if (!meshes.some(bare)) return;
+    drop(meshes.map((one) => one.key));
+    throw new Error('FAILED');
+  }
+
   async function run(op, args) {
     if (!ops[op]) throw new Error('UNKNOWN_OP');
     running++;
@@ -6173,7 +6207,9 @@ export function createKernel(r, { font } = {}) {
       const drawings = args ? [args.profile, args.b?.profile, args.section?.profile, args.p?.section?.profile, ...drawnIn(args.p)] : [];
       const lettered = args && ((op === 'prim' && args.kind === 'text') || drawings.some(hasText));
       if (lettered) await loadFont();
-      return await ops[op](args || {});
+      const out = await ops[op](args || {});
+      if (!AS_IT_IS.has(op)) allDrawn(out);
+      return out;
     } catch (error) {
       if (error instanceof Error) throw error;
       throw new Error('FAILED');
