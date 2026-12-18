@@ -14,7 +14,7 @@
    Patches are grids: { p, d }, rows of points as they are and of how far each moves, so a move
    twice as far is d twice. */
 
-import { vec } from './geom.js?v=20261218b';
+import { vec } from './geom.js?v=20261218c';
 
 const { add, sub, mul, cross, len } = vec;
 
@@ -154,7 +154,8 @@ function gridOf(face, n, place, move, edge, near, least) {
   const point = (s, t) => edge(s, t) || face.point(place(s, t));
   const row = (t) => steps(n).map((s) => point(s, t));
   const [low, high] = [row(0), row(1)];
-  const ruled = [0.25, 0.5, 0.75].every((t) => row(t).every((q, i) => {
+  // (At uneven heights: a wall that waves across its chords can cross them all at each quarter.)
+  const ruled = [0.23, 0.5, 0.81].every((t) => row(t).every((q, i) => {
     const span = sub(high[i], low[i]);
     const l = len(span);
     return (l < 1e-9 ? len(sub(q, low[i])) : len(cross(sub(q, low[i]), span)) / l) < near / 4;

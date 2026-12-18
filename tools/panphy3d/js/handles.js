@@ -14,8 +14,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 export const AXIS_COLORS = { x: '#E5484D', y: '#2FA36B', z: '#3B82F6' };
 
+// One material for each color, kept for good: handles are made anew whenever the selection
+// changes, and a material thrown away with them took its shader along, which the browser then
+// compiled again for the next ones, in the middle of a drag where a handle came or went.
+const paints = new Map();
 function material(color) {
-  return new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide });
+  if (!paints.has(color)) paints.set(color, new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
+  return paints.get(color);
 }
 
 function arrowObject(color, withDot) {
@@ -127,9 +132,7 @@ export function createHandles(view) {
       for (const item of items) {
         root.remove(item.object);
         item.object.traverse((child) => {
-          if (!child.geometry) return;
-          child.geometry.dispose();
-          child.material.dispose();
+          if (child.geometry) child.geometry.dispose();
         });
       }
     }

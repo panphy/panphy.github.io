@@ -982,23 +982,62 @@ test('a moved outline is tested for crossing by its moved sides alone, with the 
   assert.equal(loopCrosses(comb, [0, 0, 1], [100, 101]), false);
 });
 
-test('a flat face whose hole touches its outline is previewed by its strips, not refused', async () => {
-  const { cornerPreview, previewMesh, previewFolds } = await import('../js/geom.js');
+test('folds are looked for among what moved alone, with the same answer where something moved', async () => {
+  const { meshFolds } = await import('../js/geom.js');
+  // Three triangles: one lying flat, one standing through it, and one standing clear of both.
+  const vertices = [0, 0, 0, 10, 0, 0, 0, 10, 0, 2, 2, -5, 2, 2, 5, 4, 4, 5, 20, 20, -5, 20, 20, 5, 22, 22, 5];
+  const triangles = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const box = [[-100, -100, -100], [100, 100, 100]];
+  assert.equal(meshFolds(vertices, triangles, box), true);
+  // Either of the two that cross having moved, the fold is found; with only the third, or
+  // nothing, moved, it is not looked for (they crossed before the move, or never).
+  for (const [moved, folds] of [[[1, 0, 0], true], [[0, 1, 0], true], [[1, 1, 1], true], [[0, 0, 1], false], [[0, 0, 0], false]]) {
+    assert.equal(meshFolds(vertices, triangles, box, 1e-6, null, 0, Uint8Array.from(moved)), folds, `${moved}`);
+  }
+});
+
+test('a flat face whose hole touches its outline is filled through the point they share, not refused', async () => {
+  const { cornerPreview, previewMesh, previewFolds, loopsCross } = await import('../js/geom.js');
   // The top of a box cut by a round tangent to one side, as the kernel reads it: two loops with
-  // the point (10, 0, 20) in common, which no filling of the outline takes.
+  // the point (10, 0, 20) in common. Two points in one place cannot be filled between, and the
+  // face was drawn only where the kernel had planned strips for it; it is filled as the one
+  // point they are, strips or none.
   const outer = [[-10, -10, 20], [10, -10, 20], [10, 0, 20], [10, 10, 20], [-10, 10, 20]];
   const hole = Array.from({ length: 64 }, (_, k) => { const a = -(k / 64) * 2 * Math.PI; return [6 + 4 * Math.cos(a), 4 * Math.sin(a), 20]; });
   const loops = [outer.map((p, i) => ({ p, d: i === 4 ? 1 : 0 })), hole.map((p) => ({ p, d: 0 }))];
   const mesh = { positions: new Float32Array(outer.flat()), indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 4]), faceGroups: new Uint32Array([0, 9]), facePlanar: Uint8Array.from([1]) };
-  const face = (strips) => ({ faces: [{ face: 0, reversed: false, loops, strips, rest: null }], lines: [] });
+  const face = (strips, of = loops) => ({ faces: [{ face: 0, reversed: false, loops: of, strips, rest: null }], lines: [] });
   const strips = [{ poly: [outer[3], outer[4], outer[0]], shares: [0, 1, 0] }];
+  const area = ({ positions: p, indices: t }) => {
+    let sum = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [p[t[i + k] * 3], p[t[i + k] * 3 + 1]]);
+      sum += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    return sum;
+  };
   for (const by of [[-1, 0.1, 0], [0.2, 0, 0], [0, 0.5, 0]]) {
-    assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(strips)), by)), false, `by ${by}`);
-    // With no strips to draw it by, it cannot be shown: refused, as before.
-    assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(null)), by)), true, `by ${by}, no strips`);
+    for (const plan of [strips, null]) {
+      const preview = previewMesh(cornerPreview(mesh, [outer[4]], face(plan)), by);
+      assert.equal(previewFolds(preview), false, `by ${by}${plan ? '' : ', no strips'}`);
+      // The whole face less the hole (a 64-sided round of radius 4), with the triangle the corner's move adds.
+      const added = (20 * by[1] - 20 * by[0]) / 2;
+      close(area(preview), 400 - 32 * 16 * Math.sin(Math.PI / 32) + added, 1e-3);
+    }
   }
   // A move that crosses the outline is still a fold.
   assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(strips)), [25, -15, 0])), true);
+  // A side that swings in over the hole beside the point where they touch crosses it, though
+  // neither outline crosses itself: the corner at (10, 10) drawn in toward the hole.
+  const swung = [outer.map((p, i) => ({ p, d: i === 3 ? 1 : 0 })), hole.map((p) => ({ p, d: 0 }))];
+  assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[3]], face(null, swung)), [-3, 0, 0])), true);
+  assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[3]], face(null, swung)), [3, 0, 0])), false);
+  // Asked of the outlines themselves: touching is not crossing, and only the sides named are asked.
+  const moved = outer.map((p, i) => (i === 3 ? [7, 10, 20] : p));
+  assert.equal(loopsCross([outer, hole], [0, 0, 1]), false);
+  assert.equal(loopsCross([moved, hole], [0, 0, 1]), true);
+  assert.equal(loopsCross([moved, hole], [0, 0, 1], [[2, 3], []]), true);
+  assert.equal(loopsCross([moved, hole], [0, 0, 1], [[0, 4], []]), false);
 });
 
 test('the drawn points of a wide curved edge all go along with its corner', async () => {
