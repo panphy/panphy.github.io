@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261218g';
+import './app-hollow.js?v=20261218h';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261218g';
-import * as G from './geom.js?v=20261218g';
-import * as O from './objects.js?v=20261218g';
-import * as U from './units.js?v=20261218g';
-import { problemsOf } from './beds.js?v=20261218g';
-import { svgShape } from './svg.js?v=20261218g';
-import { tracePicture } from './trace.js?v=20261218g';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261218h';
+import * as G from './geom.js?v=20261218h';
+import * as O from './objects.js?v=20261218h';
+import * as U from './units.js?v=20261218h';
+import { problemsOf } from './beds.js?v=20261218h';
+import { svgShape } from './svg.js?v=20261218h';
+import { tracePicture } from './trace.js?v=20261218h';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261218g';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218g';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261218g';
-import { throughDepth, withShown } from './app-values.js?v=20261218g';
-import { endLive } from './app-live.js?v=20261218g';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261218g';
-import { setTool } from './app-tools.js?v=20261218g';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261218g';
-import { liveValue } from './app-inspector.js?v=20261218g';
-import { fitView } from './app-chrome.js?v=20261218g';
-import { scheduleSave } from './app-files.js?v=20261218g';
+} from './app-state.js?v=20261218h';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218h';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261218h';
+import { throughDepth, withShown } from './app-values.js?v=20261218h';
+import { endLive } from './app-live.js?v=20261218h';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261218h';
+import { setTool } from './app-tools.js?v=20261218h';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261218h';
+import { liveValue } from './app-inspector.js?v=20261218h';
+import { fitView } from './app-chrome.js?v=20261218h';
+import { scheduleSave } from './app-files.js?v=20261218h';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -372,9 +372,11 @@ export async function importPicture(file) {
 }
 
 // Copies of an object, or of a whole group, in a row (each step its size plus the gap along X or Y)
-// or in a ring about a center on the bed. The count includes the object itself. Each copy of a group
+// or in a ring about a center on the bed, or in a grid of columns along X and rows along Y, each
+// with its own gap (below 0, neighbors overlap, as the rings of chainmail do), every other row
+// staggered by half a step if asked. The count includes the object itself. Each copy of a group
 // is a group of its own.
-export const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0 };
+export const repeat = { mode: 'row', count: 3, gap: 5, along: 'x', cx: 0, cy: 0, cols: 3, rows: 3, gapX: 5, gapY: 5, staggered: false };
 export let hollowWall = 2; // millimeters
 export const setHollowWall = (value) => (hollowWall = value); // hollowWall is set from another part of the app
 export function repeatCopies(ids) {
@@ -387,7 +389,13 @@ export function repeatCopies(ids) {
     const n = repeat.count;
     const steps = Array.from({ length: n - 1 }, (_, k) => k + 1);
     let matrices;
-    if (repeat.mode === 'row') {
+    if (repeat.mode === 'grid') {
+      const [stepX, stepY] = [box[3] - box[0] + repeat.gapX, box[4] - box[1] + repeat.gapY];
+      // A gap of minus the size or less would put copies on top of each other, or behind.
+      if ((repeat.cols > 1 && stepX <= 0) || (repeat.rows > 1 && stepY <= 0)) return void toast('The gap overlaps the copies by their whole size or more: they would sit on top of each other.');
+      matrices = G.gridSteps(repeat.cols, repeat.rows, stepX, stepY, repeat.staggered).map(([dx, dy]) => translation(dx, dy, 0));
+      if (!matrices.length) return void toast('A grid of one makes no copies: choose more columns or rows.');
+    } else if (repeat.mode === 'row') {
       const i = repeat.along === 'x' ? 0 : 1;
       const step = box[i + 3] - box[i] + repeat.gap;
       matrices = steps.map((k) => translation(i === 0 ? k * step : 0, i === 1 ? k * step : 0, 0));

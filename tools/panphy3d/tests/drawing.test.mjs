@@ -1053,3 +1053,15 @@ test('the drawn points of a wide curved edge all go along with its corner', asyn
   // A point of another edge, a few millimeters off the curve, stays.
   assert.equal(lineShares({ pts: [at(0)], lines: [plan] }, [0, 115, 0]).length, 0);
 });
+
+test('a grid Repeat puts the copies row by row, leaving the original in the first place', async () => {
+  const { gridSteps } = await import('../js/geom.js');
+  assert.deepEqual(gridSteps(3, 2, 10, 20), [[10, 0], [20, 0], [0, 20], [10, 20], [20, 20]]);
+  // Staggered, every other row moves half a step along X; a step can be less than the object, so
+  // that neighbors overlap.
+  assert.deepEqual(gridSteps(2, 3, 8, 6, true), [[8, 0], [4, 6], [12, 6], [0, 12], [8, 12]]);
+  // One column or one row is a row of copies; one by one is none.
+  assert.deepEqual(gridSteps(1, 3, 10, 5), [[0, 5], [0, 10]]);
+  assert.deepEqual(gridSteps(1, 1, 10, 5), []);
+  assert.equal(gridSteps(20, 20, 1, 1, true).length, 399);
+});

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261218g';
+import * as U from './units.js?v=20261218h';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -47,6 +47,17 @@ export function withinShown(value, min, max, step) {
 
 export function snapTo(value, step) {
   return step > 0 ? Math.round(value / step) * step : Math.round(value * 100) / 100;
+}
+
+// Where the copies of a grid go (Repeat), as [dx, dy] moves from the original, which stays in the
+// first place: row by row toward +Y, each row toward +X. Staggered, every other row (the second,
+// fourth, ...) is moved half a step along X, as bricks or the rings of a chainmail sheet are.
+export function gridSteps(cols, rows, stepX, stepY, staggered = false) {
+  const moves = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) if (r || c) moves.push([c * stepX + (staggered && r % 2 ? stepX / 2 : 0), r * stepY]);
+  }
+  return moves;
 }
 
 // ---------- Drawing planes ----------
