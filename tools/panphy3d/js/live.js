@@ -188,7 +188,9 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
           steps.value = target;
           hooks.apply(target, result);
         } catch (error) {
-          if (stale(n)) continue;
+          // A refusal of what a newer request has already replaced is not wanted either: told of
+          // it, a corner move went on to look for how far the old one could go.
+          if (stale(n) || want) continue;
           const retry = hooks.fail(error, target, dropPreview());
           if (retry !== undefined) {
             want ??= { value: retry, seq: n };

@@ -310,4 +310,61 @@ test('a 3MF made to be endless or huge is refused before it fills the memory', a
   await refused(bomb, 'BIG_3MF', 1e6);
   await refused(bomb, 'NO_3MF_MESH');
   await refused(only(`<model a="${'x'.repeat(3e6)}`), 'BAD_3MF');
+  // Points no triangle uses are counted too: more than three to each triangle the app takes.
+  const points = `<object id="1"><mesh><vertices>${'<vertex x="0" y="0" z="0"/>'.repeat(1.5e6 + 1)}</vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>`;
+  await refused(only(model(points, '<item objectid="1"/>')), 'BIG_3MF');
+});
+
+// A stand-in for IndexedDB whose store keeps at most `quota` characters: a transaction that would
+// pass it aborts with QuotaExceededError, as a browser's does, and nothing of it is kept.
+function quotaStore(quota) {
+  const kept = new Map();
+  const count = { puts: 0 };
+  const db = {
+    close() {},
+    transaction() {
+      const tx = { error: null, commit() {} };
+      const staged = new Map(kept);
+      tx.objectStore = () => ({
+        put: (value, key) => (count.puts++, staged.set(key, value), {}),
+        delete: (key) => (staged.delete(key), {}),
+        get: (key) => ({ result: kept.get(key) })
+      });
+      setTimeout(() => {
+        const size = [...staged.values()].reduce((sum, value) => sum + JSON.stringify(value).length, 0);
+        if (size > quota) {
+          tx.error = new DOMException('full', 'QuotaExceededError');
+          return tx.onabort?.();
+        }
+        kept.clear();
+        for (const [key, value] of staged) kept.set(key, value);
+        return tx.oncomplete?.();
+      });
+      return tx;
+    }
+  };
+  return { kept, count, indexedDB: { open() { const request = {}; queueMicrotask(() => { request.result = db; request.onsuccess(); }); return request; } } };
+}
+
+test('an autosave too large with its undo steps keeps the model alone, and says when even that is too much', async () => {
+  const { autosave } = await import('../js/files.js');
+  const store = quotaStore(1000);
+  const had = globalThis.indexedDB;
+  globalThis.indexedDB = store.indexedDB;
+  try {
+    assert.equal(await autosave.save({ name: 'first', bodies: 'x'.repeat(300) }, { steps: 'y'.repeat(300) }), true);
+    assert.ok(store.kept.get('history'));
+    // Model and steps together pass the quota; the model alone fits, and the old steps go with the old model.
+    store.count.puts = 0;
+    assert.equal(await autosave.save({ name: 'second', bodies: 'x'.repeat(600) }, { steps: 'y'.repeat(600) }), true);
+    assert.equal((await autosave.load()).name, 'second');
+    assert.equal(await autosave.loadHistory(), null);
+    assert.equal(store.count.puts, 3, 'written once with its steps and once without, not twice each');
+    // A model too large by itself is not kept, and save says so; the last one that fitted stays.
+    assert.equal(await autosave.save({ name: 'third', bodies: 'x'.repeat(2000) }, { steps: 'y' }), 'full');
+    assert.equal(await autosave.save({ name: 'third', bodies: 'x'.repeat(2000) }), 'full');
+    assert.equal((await autosave.load()).name, 'second');
+  } finally {
+    globalThis.indexedDB = had;
+  }
 });

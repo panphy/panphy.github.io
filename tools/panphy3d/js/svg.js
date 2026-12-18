@@ -1,7 +1,8 @@
 /* PanPhy3D: reads the outlines of an SVG drawing as one flat shape to pull up. Lengths become
    millimeters, y points up, and the shape is centered on the origin. Paths, rectangles, circles,
    ellipses, polygons and filled polylines are read, with their transforms; strokes, text, images
-   and <use> copies are not. Where outlines lie inside one another, every second one is a hole. */
+   and <use> copies are not, nor what is hidden. Where outlines lie inside one another, every
+   second one is a hole. */
 
 const PX = 25.4 / 96; // millimeters to a CSS pixel
 const UNITS = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: PX, '': PX };
@@ -148,19 +149,32 @@ function subpaths(d) {
       for (const curve of arcCurves(at, rx, ry, turn, large, sweep, to)) side(curve.to, curve.c1, curve.c2);
     } else break;
     lastKind = kind;
-    if (at.some(Number.isNaN)) throw new Error('BAD_SVG');
+    if (!at.every(Number.isFinite)) throw new Error('BAD_SVG');
   }
   return out;
 }
 
 const ellipsePath = (cx, cy, rx, ry) => `M${cx + rx},${cy}A${rx},${ry} 0 1 1 ${cx - rx},${cy}A${rx},${ry} 0 1 1 ${cx + rx},${cy}Z`;
 
+// A rectangle, with its corners rounded where rx or ry says so: one of them given stands for both,
+// and neither is more than half its side, as SVG has it.
+function rectPath(x, y, w, h, rx, ry) {
+  const given = (text) => { const value = Number.parseFloat(text); return value >= 0 ? value : null; };
+  let [a, b] = [given(rx), given(ry)];
+  a = Math.min(a ?? b ?? 0, w / 2);
+  b = Math.min(b ?? a, h / 2);
+  if (!(a > 0 && b > 0)) return `M${x},${y}h${w}v${h}h${-w}Z`;
+  const arc = (dx, dy) => `a${a},${b} 0 0 1 ${dx},${dy}`;
+  const [along, down] = [w - 2 * a, h - 2 * b];
+  return `M${x + a},${y}${along > 0 ? `h${along}` : ''}${arc(a, b)}${down > 0 ? `v${down}` : ''}${arc(-a, b)}${along > 0 ? `h${-along}` : ''}${arc(-a, -b)}${down > 0 ? `v${-down}` : ''}${arc(a, -b)}Z`;
+}
+
 // An element's outlines, in its own coordinates.
 function outlinesOf(el) {
   const n = (name) => Number.parseFloat(el.getAttribute(name)) || 0;
   switch (el.localName.toLowerCase()) {
     case 'path': return subpaths(el.getAttribute('d'));
-    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(`M${n('x')},${n('y')}h${n('width')}v${n('height')}h${-n('width')}Z`) : [];
+    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(rectPath(n('x'), n('y'), n('width'), n('height'), el.getAttribute('rx'), el.getAttribute('ry'))) : [];
     case 'circle': return n('r') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('r'), n('r'))) : [];
     case 'ellipse': return n('rx') > 0 && n('ry') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('rx'), n('ry'))) : [];
     case 'polygon':
@@ -173,11 +187,39 @@ function outlinesOf(el) {
   }
 }
 
-// Whether an element is filled: by its own fill or the nearest one set above it. Unset, it is.
-function filled(el) {
+// What an element's own style says of a property, or else its attribute of that name: lower case, '' if unset.
+function styled(el, name) {
+  const style = (el.getAttribute('style') || '').match(new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i'));
+  return (style ? style[1] : el.getAttribute(name) || '').trim().toLowerCase();
+}
+
+// Hidden as drawing programs hide a layer or a shape: it is not part of the drawing.
+const hidden = (el) => styled(el, 'display') === 'none' || ['hidden', 'collapse'].includes(styled(el, 'visibility'));
+
+// The fills the drawing's style sheets give to classes, as Illustrator writes them
+// (.a{fill:none;stroke:#000}): class name -> fill, lower case. Only rules for plain classes are read.
+function classFills(root) {
+  const fills = new Map();
+  for (const sheet of root.querySelectorAll('style')) {
+    for (const [, names, body] of (sheet.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const fill = body.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
+      if (!fill) continue;
+      for (const name of names.split(',')) {
+        const plain = name.trim().match(/^\.([\w-]+)$/);
+        if (plain) fills.set(plain[1], fill[1].trim().toLowerCase());
+      }
+    }
+  }
+  return fills;
+}
+
+// Whether an element is filled: by its own fill or the nearest one set above it, each from its
+// style, else its class (fills, from classFills), else its attribute. Unset, it is.
+function filled(el, fills) {
   for (let node = el; node && node.getAttribute; node = node.parentNode) {
-    const style = (node.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
-    const fill = style ? style[1].trim() : node.getAttribute('fill');
+    const own = (node.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
+    const byClass = !own && fills.size ? (node.getAttribute('class') || '').split(/\s+/).map((name) => fills.get(name)).find(Boolean) : null;
+    const fill = own ? own[1].trim() : byClass || node.getAttribute('fill');
     if (fill) return fill.toLowerCase() !== 'none';
   }
   return true;
@@ -237,12 +279,13 @@ export function svgShape(text) {
 
   let loops = [];
   let sideCount = 0;
+  const classes = classFills(root);
   const walk = (node, matrix) => {
     for (const el of node.children) {
       const name = el.localName.toLowerCase();
-      if (SKIPPED.includes(name) || el.getAttribute('display') === 'none') continue;
+      if (SKIPPED.includes(name) || hidden(el)) continue;
       const m = times(matrix, transformOf(el.getAttribute('transform')));
-      const fills = filled(el);
+      const fills = filled(el, classes);
       for (const path of outlinesOf(el)) {
         // An open outline is one only if it is filled, as it is then drawn closed.
         if (!path.sides.length || !(path.closed || fills)) continue;
@@ -290,5 +333,8 @@ export function svgShape(text) {
     if (parent === undefined) parts.set(i, { outer: sides(one, false), holes: [] });
     else parts.get(parent).holes.push(sides(one, true));
   });
-  return { parts: [...parts.values()], w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  const [w, h] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  // Numbers too large to be a drawing's (1e308) cannot be measured or scaled to fit.
+  if (!(Math.max(w, h) < 1e9)) throw new Error('BAD_SVG');
+  return { parts: [...parts.values()], w, h };
 }

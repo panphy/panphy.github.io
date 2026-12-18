@@ -960,3 +960,57 @@ test('a region fills with triangles that keep to its border, holes and all', () 
   assert.equal(fillRegion([[0, 0], [10, 10], [10, 0], [0, 8]], loop(0, 4)), null);
   assert.equal(fillRegion([[0, 0], [10, 0], [10, 10], [10, 10]], loop(0, 4)), null);
 });
+
+test('a moved outline is tested for crossing by its moved sides alone, with the same answer', async () => {
+  const { faceTurns, loopCrosses } = await import('../js/geom.js');
+  const square = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]];
+  const moved = (k, by) => square.map((p, i) => (i === k ? p.map((x, c) => x + by[c]) : p));
+  // Corner 2 moved: sides 1 and 2 end at it.
+  assert.equal(loopCrosses(moved(2, [0, -15, 0]), [0, 0, 1], [1, 2]), true); // a bow-tie
+  assert.equal(faceTurns(square, moved(2, [0, -15, 0]), 1e-5, [1, 2]), true);
+  assert.equal(loopCrosses(moved(2, [-8, -8, 0]), [0, 0, 1], [1, 2]), false); // a dart: whole
+  assert.equal(faceTurns(square, moved(2, [-8, -8, 0]), 1e-5, [1, 2]), false);
+  assert.equal(faceTurns(square, moved(2, [-16, -16, 0]), 1e-5, [1, 2]), true); // turned round, not crossed
+  // A comb of many teeth, one tip pulled across its neighbor: found from that tip's two sides.
+  const comb = [];
+  for (let i = 0; i < 200; i++) comb.push([i, 0, 0], [i + 0.5, 5, 0]);
+  comb.push([200, 0, 0], [200, -5, 0], [0, -5, 0]);
+  const pulled = comb.map((p, i) => (i === 101 ? [p[0] + 1.2, 4, 0] : p));
+  assert.equal(loopCrosses(comb, [0, 0, 1]), false);
+  assert.equal(loopCrosses(pulled, [0, 0, 1]), true);
+  assert.equal(loopCrosses(pulled, [0, 0, 1], [100, 101]), true);
+  assert.equal(loopCrosses(comb, [0, 0, 1], [100, 101]), false);
+});
+
+test('a flat face whose hole touches its outline is previewed by its strips, not refused', async () => {
+  const { cornerPreview, previewMesh, previewFolds } = await import('../js/geom.js');
+  // The top of a box cut by a round tangent to one side, as the kernel reads it: two loops with
+  // the point (10, 0, 20) in common, which no filling of the outline takes.
+  const outer = [[-10, -10, 20], [10, -10, 20], [10, 0, 20], [10, 10, 20], [-10, 10, 20]];
+  const hole = Array.from({ length: 64 }, (_, k) => { const a = -(k / 64) * 2 * Math.PI; return [6 + 4 * Math.cos(a), 4 * Math.sin(a), 20]; });
+  const loops = [outer.map((p, i) => ({ p, d: i === 4 ? 1 : 0 })), hole.map((p) => ({ p, d: 0 }))];
+  const mesh = { positions: new Float32Array(outer.flat()), indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 4]), faceGroups: new Uint32Array([0, 9]), facePlanar: Uint8Array.from([1]) };
+  const face = (strips) => ({ faces: [{ face: 0, reversed: false, loops, strips, rest: null }], lines: [] });
+  const strips = [{ poly: [outer[3], outer[4], outer[0]], shares: [0, 1, 0] }];
+  for (const by of [[-1, 0.1, 0], [0.2, 0, 0], [0, 0.5, 0]]) {
+    assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(strips)), by)), false, `by ${by}`);
+    // With no strips to draw it by, it cannot be shown: refused, as before.
+    assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(null)), by)), true, `by ${by}, no strips`);
+  }
+  // A move that crosses the outline is still a fold.
+  assert.equal(previewFolds(previewMesh(cornerPreview(mesh, [outer[4]], face(strips)), [25, -15, 0])), true);
+});
+
+test('the drawn points of a wide curved edge all go along with its corner', async () => {
+  const { lineShares } = await import('../js/geom.js');
+  // Half a round 240 mm across, which the plan follows at 17 points and the view draws at 161:
+  // a drawn point lies up to 0.6 mm off the straight pieces between the plan's.
+  const at = (t) => [120 * Math.cos(Math.PI * t), 120 * Math.sin(Math.PI * t), 0];
+  const plan = Array.from({ length: 17 }, (_, i) => ({ p: at(i / 16), d: 1 - i / 16 }));
+  const drawn = Array.from({ length: 161 }, (_, i) => at(i / 160));
+  const shares = lineShares({ pts: [at(0)], lines: [plan] }, drawn.flat());
+  assert.equal(shares.length, 160, 'every point but the far end, which stays');
+  for (const [i, share] of shares) assert.ok(Math.abs(share - (1 - i / 3 / 160)) < 0.01, `point ${i / 3}`);
+  // A point of another edge, a few millimeters off the curve, stays.
+  assert.equal(lineShares({ pts: [at(0)], lines: [plan] }, [0, 115, 0]).length, 0);
+});

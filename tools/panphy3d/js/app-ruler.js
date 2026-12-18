@@ -1,18 +1,18 @@
 /* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
    js/app.js lists. */
-import './app-gestures.js?v=20261217l';
+import './app-gestures.js?v=20261218a';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261217l';
-import * as O from './objects.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261217l';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261217l';
-import { refresh } from './app-document.js?v=20261217l';
-import { floatAt } from './app-sizes.js?v=20261217l';
-import { endLive } from './app-live.js?v=20261217l';
-import { setTool } from './app-tools.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { syncRulerCard } from './app-inspector.js?v=20261217l';
+import * as G from './geom.js?v=20261218a';
+import * as O from './objects.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261218a';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261218a';
+import { refresh } from './app-document.js?v=20261218a';
+import { floatAt } from './app-sizes.js?v=20261218a';
+import { endLive } from './app-live.js?v=20261218a';
+import { setTool } from './app-tools.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { syncRulerCard } from './app-inspector.js?v=20261218a';
 
 // ---------- Measurement and Angle ----------
 
@@ -437,7 +437,7 @@ export function setRulerHidden(id, on) {
 const SIZE_NAMES = { diameter: 'Diameter', tube: 'Tube diameter', radius: 'Radius' };
 export function rulerRows() {
   return state.rulers.filter((r) => !r.lost).map((r) => {
-    const base = { id: r.id, hidden: Boolean(r.hidden), withHidden: r.gone };
+    const base = { id: r.id, hidden: Boolean(r.hidden), withHidden: r.gone, stale: Boolean(r.stale) };
     if (isAngle(r)) {
       const angle = angleOf(shownAt(r.v), shownAt(r.a), shownAt(r.b));
       return { ...base, name: 'Angle', value: angle ? `${G.fmt(angle.deg, 1)}°` : '', color: 'var(--p3-ruler-angle)' };

@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261217l';
-import { autosave, fontStore } from './files.js?v=20261217l';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261217l';
+import './app-state.js?v=20261218a';
+import { autosave, fontStore } from './files.js?v=20261218a';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261218a';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261217l';
-import { refresh } from './app-document.js?v=20261217l';
-import { placeBusy } from './app-sizes.js?v=20261217l';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261217l';
-import { endPreview } from './app-commands.js?v=20261217l';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261217l';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261217l';
-import { setTool } from './app-tools.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { refresh } from './app-document.js?v=20261218a';
+import { placeBusy } from './app-sizes.js?v=20261218a';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261218a';
+import { endPreview } from './app-commands.js?v=20261218a';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261218a';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261218a';
+import { setTool } from './app-tools.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261218a';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -184,6 +184,11 @@ async function recoverKernel() {
     state.live = null;
   }
   endPreview();
+  // A face, edges or corners selected, or a face tapped for Face to face, are kept by their
+  // shape's key, which is another shape's now: the object stays selected instead.
+  const s = state.sel;
+  if (s.type === 'face' || s.type === 'edges' || s.type === 'corners') state.sel = { type: 'bodies', ids: [s.bodyId] };
+  if (state.tool === 'pick-mate' && state.mate?.from) state.mate = {};
   try {
     // The last step whose shapes all have their text: a command stopped part-way may have left a
     // later one with a shape that is gone.
@@ -199,6 +204,7 @@ async function recoverKernel() {
     const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
     payloads.clear();
     brepTexts.clear();
+    cornerLists.clear(); // the new kernel numbers its shapes from 1 again: an old list would pass for a new shape's
     meshes.forEach((mesh, i) => {
       keep(mesh);
       brepTexts.set(mesh.key, texts[i]);
@@ -233,6 +239,10 @@ async function recoverKernel() {
     // Without the text of what is shown, the model comes back as it was last saved.
     payloads.clear();
     brepTexts.clear();
+    cornerLists.clear();
+    slowShapes.clear();
+    keyMoves.clear();
+    keyMovedTo.clear();
     state.sweepBoard = null;
     setTool('select', false);
     view.setBoard(null);

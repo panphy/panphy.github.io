@@ -1853,6 +1853,51 @@ kernelTest('moving a corner of a box bends the faces that meet there, and keeps 
   await assert.rejects(run('moveCorners', { key: box.key, corners: [top], by: [-15, -15, -30] }), /CORNER_FOLD/);
 });
 
+kernelTest('pulling a face again and again from one solid gets no slower', async () => {
+  // Each pull once left something behind on the solid's own edges, and the next took longer:
+  // seven times as long after 400.
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const top = Array.from({ length: box.faceGroups.length / 2 }, (_, f) => f).find((f) => box.normals[box.indices[box.faceGroups[f * 2]] * 3 + 2] > 0.9);
+  const times = [];
+  for (let i = 0; i < 400; i++) {
+    const from = performance.now();
+    const pulled = await run('pushPull', { key: box.key, face: top, n: [0, 0, 1], dist: 5 + (i % 7) * 0.1 });
+    times.push(performance.now() - from);
+    await run('free', { keys: [pulled.key] });
+  }
+  const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+  const [early, late] = [middle(times.slice(20, 70)), middle(times.slice(350))];
+  assert.ok(late < early * 3, `a pull took ${early.toFixed(1)} ms at first and ${late.toFixed(1)} ms after 350`);
+});
+
+kernelTest('corners move on an object of several pieces, and on a solid with a cavity', async () => {
+  // Two letters are one object of two solids: a corner of one moves, and the other stays.
+  const text = await run('prim', { kind: 'text', p: { text: 'LI', size: 12, h: 3 }, steps: [] });
+  const corners = await run('corners', { key: text.key });
+  const top = corners.filter((p) => p[2] > 2.9).sort((a, b) => a[0] - b[0])[0];
+  const up = await run('moveCorners', { key: text.key, corners: [top], by: [0, 0, 1] });
+  assert.ok(up.volume > text.volume + 0.1, `${up.volume} from ${text.volume}`);
+  close(up.bbox[5], 4);
+  assert.equal(up.corners.length, corners.length);
+  const side = await run('moveCorners', { key: text.key, corners: [top], by: [-0.5, 0, 0] });
+  assert.ok(side.volume > text.volume, `${side.volume} from ${text.volume}`);
+  // A box with a ball-shaped cavity: the cavity, one round face, stays as it is and is not lost.
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 8 }, steps: [{ t: [0, 0, 6] }] });
+  const hollow = await run('bool', { op: 'cut', keys: [box.key, ball.key] });
+  const lifted = await run('moveCorners', { key: hollow.key, corners: [[10, 10, 20]], by: [0, 0, 3] });
+  close(lifted.volume - hollow.volume, 300, 1);
+  // A box-shaped cavity has corners of its own, which move within the solid.
+  const inner = await run('prim', { kind: 'box', p: { w: 6, d: 6, h: 6 }, steps: [{ t: [0, 0, 7] }] });
+  const boxed = await run('bool', { op: 'cut', keys: [box.key, inner.key] });
+  const all = await run('corners', { key: boxed.key });
+  assert.equal(all.length, 16);
+  const within = all.find((p) => p[0] > 0 && p[0] < 4 && p[1] > 0 && p[1] < 4 && p[2] > 12);
+  const pushed = await run('moveCorners', { key: boxed.key, corners: [within], by: [0.5, 0, 1] });
+  assert.ok(pushed.volume < boxed.volume - 1, `${pushed.volume} from ${boxed.volume}`);
+  close((await run('moveCorners', { key: boxed.key, corners: [[10, 10, 20]], by: [0, 0, 3] })).volume - boxed.volume, 300, 1);
+});
+
 kernelTest('corners move each by its own amount, so mirror images keep a solid symmetric', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
   // The back top corners drawn in toward each other: a symmetric taper.

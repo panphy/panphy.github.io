@@ -17,7 +17,7 @@ export function createKernelClient({ early = null, onProgress = null } = {}) {
 
   // given: the page's early fetch, for a worker that is to wait for the engine from it.
   function started(given = null) {
-    const made = new Worker(new URL('./kernel.worker.js?v=20261217l', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
+    const made = new Worker(new URL('./kernel.worker.js?v=20261218a', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
     if (given) {
       // A compiled engine that cannot be sent leaves the worker to fetch its own.
       const send = (engine) => {
@@ -72,6 +72,7 @@ export function createKernelClient({ early = null, onProgress = null } = {}) {
   // The same, and a new worker takes its place: it has none of the shapes the old one held.
   function restart() {
     stop();
+    dead = null; // an engine that could not be loaded is tried again by the new worker
     worker = started();
   }
 

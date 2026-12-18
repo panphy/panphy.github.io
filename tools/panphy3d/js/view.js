@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261217l';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261217l';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218a';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218a';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -806,6 +806,15 @@ export function createView(canvas) {
   // moved by its share of the vector by (sharesOf(lines), lineShares in geom.js). Null ends it, putting the body's mesh
   // back unless a new one has come meanwhile.
   let cornerPreview = null;
+  // A section's stencil marks and faint cut-away shell draw the body's own geometry, and its
+  // edges (setSection): they go with a preview that stands in for it, or the cut stayed where the
+  // solid was, and the faint edges drew lines already let go.
+  function sectionTakes(body) {
+    for (const cap of body.caps || []) cap.geometry = body.mesh.geometry;
+    if (!body.ghost) return;
+    body.ghost[0].geometry = body.mesh.geometry;
+    body.ghost[1].geometry = body.lines.geometry;
+  }
   function previewCorners(id, preview, sharesOf, by) {
     if (id == null) {
       if (!cornerPreview) return;
@@ -815,6 +824,7 @@ export function createView(canvas) {
         body.mesh.geometry.dispose();
         body.mesh.geometry = geometry;
         setLines(body.lines, lines);
+        sectionTakes(body);
       } else geometry.dispose(); // a new mesh came meanwhile
       invalidate();
       return;
@@ -839,6 +849,9 @@ export function createView(canvas) {
     const moved = Float32Array.from(lines);
     for (const [i, share] of shares) for (let c = 0; c < 3; c++) moved[i + c] += by[c] * share;
     setLines(body.lines, moved);
+    sectionTakes(body);
+    // What a pick finds on the preview is a triangle of the preview, not of the body's mesh.
+    cornerPreview.shown = preview;
     invalidate();
   }
 
@@ -1798,6 +1811,13 @@ export function createView(canvas) {
     const hit = hits.filter((h) => h.distance - hits[0].distance < 1e-4).reduce((a, b) => (order(b) > order(a) ? b : a));
     const id = hit.object.userData.id;
     const payload = bodies.get(id).payload;
+    // While a preview of moved corners stands in for the body, the triangle hit is one of the
+    // preview's, which cuts its faces otherwise: read by the body's own, it was another face.
+    const shown = cornerPreview && cornerPreview.body === bodies.get(id) && cornerPreview.shown;
+    if (shown) {
+      const face = triangleFaces(shown)[hit.faceIndex];
+      return { id, face, point: hit.point.clone(), normal: hit.face.normal.clone(), planar: payload.facePlanar[face] === 1, distance: hit.distance };
+    }
     const face = triangleFaces(payload)[hit.faceIndex];
     const a = payload.indices[hit.faceIndex * 3] * 3;
     const normal = new THREE.Vector3(payload.normals[a], payload.normals[a + 1], payload.normals[a + 2]);

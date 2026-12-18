@@ -1,8 +1,8 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
    model. open() fills it; it answers through the apply(value) it was opened with. The value, its
    range and its unit come as they are to be shown: the app converts (openPad in app-state.js). */
-import { fmt, withinShown } from './geom.js?v=20261217l';
-import { icon } from './icons.js?v=20261217l';
+import { fmt, withinShown } from './geom.js?v=20261218a';
+import { icon } from './icons.js?v=20261218a';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
@@ -124,8 +124,12 @@ export function createNumpad(root, changed) {
     else if (key === 'Backspace' || key === 'Delete') press('back');
     else if (key === '-') press('sign');
     else if (key === 'Enter') {
-      // A focused key or the close button handles Enter itself.
-      if (event.target instanceof HTMLButtonElement && root.contains(event.target)) return false;
+      // A focused key or the close button handles Enter itself. So does a button outside the pad,
+      // reached with Tab: Enter presses it, and the pad goes as it does at a press outside it.
+      if (event.target instanceof HTMLButtonElement) {
+        if (!root.contains(event.target)) close();
+        return false;
+      }
       press('ok');
     } else if (key === 'Escape') close();
     else return false;

@@ -228,3 +228,22 @@ test('a surface that holds next to nothing is left out, unless there is nothing 
   assert.equal(surfacesOf(both, 1e-6).length, 1);
   assert.equal(surfacesOf(speck, 1e-6).length, 1);
 });
+
+test('an STL file with a coordinate that is no number is refused, and never mended', () => {
+  const box = gridBox(10, 1);
+  // A binary file with one corner's x not a number, and one with it infinite.
+  for (const value of [NaN, Infinity]) {
+    const bytes = stlBytes(box).slice(0);
+    new DataView(bytes).setFloat32(96, value, true);
+    assert.throws(() => readStl(bytes), /BAD_STL/);
+  }
+  // A text file written with decimal commas.
+  const lines = ['solid box'];
+  for (let i = 0; i < box.indices.length; i += 3) {
+    lines.push('facet normal 0 0 0', 'outer loop', ...[0, 1, 2].map((k) => `vertex ${box.positions.slice(box.indices[i + k] * 3, box.indices[i + k] * 3 + 3).map((v) => `${v},5`).join(' ')}`), 'endloop', 'endfacet');
+  }
+  assert.throws(() => readStl(new TextEncoder().encode([...lines, 'endsolid box'].join('\n')).buffer), /BAD_STL/);
+  // A gap with such a point in it, however it came to be there, is left open rather than searched for ever.
+  const open = { positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, NaN, 1, 0, 0.5, 0.5, 1], indices: [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] };
+  assert.equal(mended(open).indices.length, 12);
+});

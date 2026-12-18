@@ -357,3 +357,26 @@ test('a release just after a rebuild that takes a check keeps the check for it',
   assert.equal(k.calls.length, 0);
   assert.deepEqual(k.log.filter(([kind]) => kind === 'apply').at(-1), ['apply', 4, 'new top']);
 });
+
+test('a refusal of a request a newer one has replaced is not reported', async () => {
+  const k = fakeKernel();
+  const steps = createLiveSteps(k.hooks);
+  steps.request(9);
+  await k.tick();
+  // The drag has moved on to a value that works before the kernel refuses the old one.
+  steps.request(4);
+  k.calls.shift().fail(new Error('CORNER_FOLD'));
+  await k.tick();
+  assert.deepEqual(k.calls.map((c) => c.value), [4]);
+  await k.answer();
+  await steps.idle();
+  assert.deepEqual(k.log.filter(([kind]) => kind !== 'busy' && kind !== 'idle'), [['apply', 4, 'mesh4']]);
+  assert.equal(steps.failed, false);
+  // With nothing asked after it, a refusal is reported as before.
+  steps.request(9);
+  await k.tick();
+  k.calls.shift().fail(new Error('CORNER_FOLD'));
+  await steps.idle();
+  assert.deepEqual(k.log.at(-2), ['fail', 'CORNER_FOLD', 9, false]);
+  assert.equal(steps.failed, true);
+});

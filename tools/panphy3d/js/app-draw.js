@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
+import './app-tools.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261217l';
-import { setLabel } from './app-knobs.js?v=20261217l';
-import { addSketch, sweepLine } from './app-commands.js?v=20261217l';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261217l';
-import { orbitGesture } from './app-gestures.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { setLabel } from './app-knobs.js?v=20261218a';
+import { addSketch, sweepLine } from './app-commands.js?v=20261218a';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261218a';
+import { orbitGesture } from './app-gestures.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
 
 // ---------- Drawing flat shapes ----------
 
@@ -287,7 +287,7 @@ export const HOLD_MS = 400; // how long a stroke rests at its end before it is t
 // are how many points there were before each section, so that the last can be taken back. Beside
 // the Revolve axis the points are [distance from the axis, height].
 // line: it is drawn with the Line tool, and becomes a line, not the outline of an area.
-const newOutline = ({ plane, host }) => ({ plane, host, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), line: drawTool() === 'line' });
+const newOutline = ({ plane, host }) => ({ plane, host, hostKey: host != null ? body(host)?.key : null, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), line: drawTool() === 'line' });
 const polyBulge = (poly, i) => poly.bulges[i] || 0;
 const polyOutline = (poly) => G.mixedPoints(poly.pts, poly.runs, poly.bulges, false);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -635,6 +635,17 @@ export function polyClose(ring = false, spin = false) {
   view.setDraft(null);
   addSketch(poly.plane, profile, poly.host, poly.revolve ? { axis: true } : {});
   return true;
+}
+
+// An outline half drawn on a face goes when its object does, or changes under it (an Undo or
+// Redo, a Delete from the Objects list): closed, it would be a drawing on an object that is not
+// there, which nothing could select.
+export function syncOutline() {
+  const poly = state.poly;
+  if (!poly || poly.host == null || body(poly.host)?.key === poly.hostKey) return;
+  state.poly = null;
+  forgetRedo();
+  view.setDraft(null);
 }
 
 // The Clear last button, Backspace or a right-click: the last section goes, a corner or a whole

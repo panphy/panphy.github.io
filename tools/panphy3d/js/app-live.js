@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261217l';
+import './app-sizes.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261218a';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261217l';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261217l';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261217l';
-import { showCornerHints } from './app-tools.js?v=20261217l';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261217l';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261217l';
-import { renderInspector } from './app-inspector.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { scheduleSave } from './app-files.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218a';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218a';
+import { showCornerHints } from './app-tools.js?v=20261218a';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218a';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218a';
+import { renderInspector } from './app-inspector.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { scheduleSave } from './app-files.js?v=20261218a';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -146,11 +146,14 @@ const checkedValue = (live) => (live.knobShow ? live.steps.value : live.steps.pr
 function scheduleCheck(live, value) {
   clearTimeout(live.checkTimer);
   if (live.kind !== 'fillet' && live.kind !== 'dome') return;
-  if (checks(live).has(value)) return;
+  // A drag back to nothing shows nothing to check: asked for a round or dome of no size, the
+  // kernel refused, and the refusal was taken for every size after it.
+  if (!value || checks(live).has(value)) return;
   live.checkTimer = setTimeout(() => {
     if (state.live !== live || live.finishing || checkedValue(live) !== value) return;
-    // The kernel still checks what was there before: once it is done.
-    if (live.steps.checking) return scheduleCheck(live, value);
+    // The kernel still checks what was there before, or builds the step that turned the drag to
+    // previews: once it is done.
+    if (live.steps.checking || live.steps.busy) return scheduleCheck(live, value);
     live.steps.check(value);
   }, CHECK_REST_MS);
 }
@@ -275,9 +278,12 @@ function measurePullWall(live) {
 // preview; anything else is built at each step (live.js keeps only the newest request).
 // The preview of a corner move by the offset by: the solid as it was, which a preview shows,
 // with its faces made as the kernel will make them (G.previewMesh).
+// The last one made is kept: a drag's step asks for it twice, to test it for folds (liveSet) and
+// to show it, and each making copies the whole mesh.
 function cornerPreviewAt(live, by) {
   live.prep ??= G.cornerPreview(meshOf(bodyIn(live.base, live.bodyId)), live.sel.pts, live.follow);
-  return G.previewMesh(live.prep, by);
+  if (live.shownBy !== by) Object.assign(live, { shownBy: by, shown: G.previewMesh(live.prep, by) });
+  return live.shown;
 }
 
 // A corner move the kernel refused goes as far as it can instead: halfway back toward the last
@@ -291,7 +297,9 @@ function cornerHalfway(live) {
   const good = parts(live.offsets[live.steps.value] || [0, 0, 0]);
   const bad = parts(live.foldBad);
   const step = state.snap || 0.1;
-  const mid = good.map((x, i) => G.snapTo((x + bad[i]) / 2, step));
+  // Half the way on from the one that worked, so a part of the move that is the same in both
+  // (a typed 2.5 off the Snap grid) is kept as it is.
+  const mid = good.map((x, i) => x + G.snapTo((bad[i] - x) / 2, step));
   const same = (p, q) => p.every((x, i) => Math.abs(x - q[i]) < 1e-9);
   if (same(mid, good) || same(mid, bad)) return null;
   return cornerOffset(live, [0, 1, 2].map((k) => u[k] * mid[0] + v[k] * mid[1] + n[k] * mid[2]));
@@ -387,6 +395,8 @@ function liveHooks(live) {
         payloads.set(mesh.key, mesh);
         if (live.steps.slow) slowShapes.add(mesh.key);
       }
+      // A drag's step of a corner move is built without its corners listed (liveCall): rough.
+      if (live.kind === 'corners') live.rough = Boolean(mesh) && !mesh.corners;
       clearLivePreview();
       state.doc = liveDoc(live, mesh);
       tellReshaped(live.base, state.doc);
@@ -415,6 +425,8 @@ function liveHooks(live) {
         clearLivePreview();
         refresh();
       }
+      // Stop ended it: the command it runs in says so, once the model is back (recoverKernel).
+      if (error.message === 'STOPPED') return undefined;
       // A corner move that would fold the solid tries part of the way (cornerHalfway), saying
       // why once.
       if (live.kind === 'corners' && error.message === 'CORNER_FOLD') {
@@ -501,14 +513,22 @@ export async function liveCommit() {
   if (!live) return;
   if (live.finishing) return live.finishing;
   live.steps.release();
+  // A corner drag's steps are built for speed, without joining the pieces of a parted face that
+  // lie in one plane again, nor listing the corners (liveCall). Where the drag rests on such a
+  // step, it is made once more as a typed move is.
+  const rough = () => live.kind === 'corners' && live.rough && !live.dragging && live.steps.value !== 0 && !live.steps.failed;
   const finish = async () => {
     await live.steps.idle();
+    if (state.live === live && rough()) {
+      live.steps.request(live.steps.value, true);
+      await live.steps.idle();
+    }
     if (state.live !== live && !live.finishing) return;
     settle(live);
     updateChrome();
   };
   // Once released, an operation must finish before Undo, another edit, or export reads the body.
-  if (live.steps.busy) {
+  if (live.steps.busy || rough()) {
     live.finishing = run(finish).finally(() => { live.finishing = null; });
     return live.finishing;
   }

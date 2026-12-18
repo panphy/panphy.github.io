@@ -13,8 +13,10 @@ export const unitName = () => (inch ? 'in' : 'mm');
 export const shown = (mm) => (inch ? mm / MM_PER_INCH : mm);
 export const typed = (value) => (inch ? value * MM_PER_INCH : value);
 
+// Rounded first to twelve figures: 3/16 in, kept as 4.7625 mm, came back a hair under 0.1875 and
+// was shown as 0.187 where 1/16 shows as 0.063.
 const plain = (value, digits) => {
-  const rounded = Number(value.toFixed(digits));
+  const rounded = Number(Number(value.toPrecision(12)).toFixed(digits));
   return String(Object.is(rounded, -0) ? 0 : rounded);
 };
 

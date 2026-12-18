@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261217l';
+import * as U from './units.js?v=20261218a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -2677,10 +2677,18 @@ export function trianglesCross(a, b, eps = 1e-6, slack = 0) {
 export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null, slack = 0) {
   const tris = [];
   for (let i = 0; i < triangles.length; i += 3) {
-    const tri = [0, 1, 2].map((k) => [vertices[triangles[i + k] * 3], vertices[triangles[i + k] * 3 + 1], vertices[triangles[i + k] * 3 + 2]]);
+    // Most triangles of a large solid lie outside the box: told from their numbers as they are,
+    // before anything is made of them (a drag's preview asks this at every step).
+    const [a, b, c] = [triangles[i] * 3, triangles[i + 1] * 3, triangles[i + 2] * 3];
+    let outside = false;
+    for (let k = 0; k < 3 && !outside; k++) {
+      const [x, y, z] = [vertices[a + k], vertices[b + k], vertices[c + k]];
+      outside = Math.max(x, y, z) < box[0][k] - eps || Math.min(x, y, z) > box[1][k] + eps;
+    }
+    if (outside) continue;
+    const tri = [a, b, c].map((at) => [vertices[at], vertices[at + 1], vertices[at + 2]]);
     const low = [0, 1, 2].map((k) => Math.min(tri[0][k], tri[1][k], tri[2][k]));
     const high = [0, 1, 2].map((k) => Math.max(tri[0][k], tri[1][k], tri[2][k]));
-    if ([0, 1, 2].some((k) => high[k] < box[0][k] - eps || low[k] > box[1][k] + eps)) continue;
     tris.push({ tri, low, high, face: faceOf ? faceOf[i / 3] : i });
   }
   tris.sort((p, q) => p.low[0] - q.low[0]);
@@ -2972,13 +2980,24 @@ export function loopTriangles(pts) {
 }
 
 // Whether a loop of points, seen along n, crosses itself: two sides that are not neighbors meet.
-export function loopCrosses(pts, n) {
+// only: the sides to test against all the others (each by where it starts), where the rest are
+// known not to cross one another: of a gear's outline of thousands of points a move stirs a few.
+export function loopCrosses(pts, n, only = null) {
   const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
   const v = cross(n, u);
   const flat = pts.map((p) => [dot(p, u), dot(p, v)]);
   const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const meet = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
   const m = flat.length;
+  if (only) {
+    for (const i of only) {
+      for (let j = 0; j < m; j++) {
+        if (j === i || j === (i + 1) % m || (j + 1) % m === i) continue;
+        if (meet(flat[i], flat[(i + 1) % m], flat[j], flat[(j + 1) % m])) return true;
+      }
+    }
+    return false;
+  }
   for (let i = 0; i < m; i++) {
     for (let j = i + 2; j < m; j++) {
       if (i === 0 && j === m - 1) continue;
@@ -2993,11 +3012,11 @@ export function loopCrosses(pts, n) {
 // whose outline crosses itself or comes to run the other way round, a twisted four-sided one whose
 // patch turns over (its normal, bilinear across the patch, faces back at a corner), or a bent one
 // with more sides a triangle of which faces back (cut as loopTriangles cuts it). The kernel and a
-// drag's preview both ask it, so they agree.
-export function faceTurns(was, now, flatOff = 1e-5) {
+// drag's preview both ask it, so they agree. only: see loopCrosses.
+export function faceTurns(was, now, flatOff = 1e-5, only = null) {
   const n = flatness(was).n;
   const turned = (normal) => !(dot(normal, n) > 1e-9);
-  if (flatness(now).off < flatOff) return loopCrosses(now, n) || turned(flatness(now).n);
+  if (flatness(now).off < flatOff) return loopCrosses(now, n, only) || turned(flatness(now).n);
   if (now.length === 4) {
     const [a, b, c, d] = now;
     return [cross(sub(b, a), sub(d, a)), cross(sub(b, a), sub(c, b)), cross(sub(c, d), sub(d, a)), cross(sub(c, d), sub(c, b))].some(turned);
@@ -3137,7 +3156,10 @@ function followFace({ loops, strips, rest, reversed }, by) {
     const now = loops.map((loop) => loop.map(went));
     const { n, o } = flatness(now[0]);
     if (now.flat().every((p) => Math.abs(dot(sub(p, o), n)) < PREVIEW_FLAT)) {
-      if (loops.some((loop, i) => faceTurns(loop.map(({ p }) => p), now[i], PREVIEW_FLAT))) return { positions, indices, fault: 'fold' };
+      // Only the sides an end of which moves can newly cross another, and a loop none of which
+      // moves is as it was.
+      const stirred = (loop) => loop.flatMap(({ d }, i) => (d || loop[(i + 1) % loop.length].d ? [i] : []));
+      if (loops.some((loop, i) => { const only = stirred(loop); return only.length > 0 && faceTurns(loop.map(({ p }) => p), now[i], PREVIEW_FLAT, only); })) return { positions, indices, fault: 'fold' };
       const u = unit(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
       const v = cross(n, u);
       const sides = [];
@@ -3147,9 +3169,14 @@ function followFace({ loops, strips, rest, reversed }, by) {
         first += loop.length;
       }
       const tris = fillRegion(now.flat().map((p) => [dot(p, u), dot(p, v)]), sides);
-      if (!tris) return { positions, indices, fault: 'fold' };
-      put(now.flat(), Array.from({ length: tris.length / 3 }, (_, t) => tris.slice(t * 3, t * 3 + 3)));
-      return { positions, indices, fault: null };
+      if (tris) {
+        put(now.flat(), Array.from({ length: tris.length / 3 }, (_, t) => tris.slice(t * 3, t * 3 + 3)));
+        return { positions, indices, fault: null };
+      }
+      // An outline that cannot be filled though it does not cross itself (a hole that touches it
+      // at a point) is drawn by its strips, as a face that bends is: called a fold, no move of
+      // such a face across its plane could be dragged.
+      if (!strips) return { positions, indices, fault: 'fold' };
     }
   }
   if (!strips) return { positions, indices, fault: 'stiff' };
@@ -3180,22 +3207,33 @@ function followFace({ loops, strips, rest, reversed }, by) {
 // a point of a curved edge that ends at one (prep.lines) by how far along it is.
 export function lineShares(prep, lines) {
   const out = [];
-  const curves = prep.lines.filter((line) => line.length > 2).map((line) => ({ line, box: [0, 1, 2].map((k) => [Math.min(...line.map(({ p }) => p[k])) - 0.1, Math.max(...line.map(({ p }) => p[k])) + 0.1]) }));
+  // A drawn point lies off the straight pieces between a curve's points by as much as the curve
+  // bows between them: on an arc 140 mm across that is more than the 0.02 mm allowed for
+  // rounding, and its points stayed behind while their neighbors moved.
+  const bowOf = (line) => Math.max(...line.slice(1, -1).map(({ p }, j) => {
+    const [a, b] = [line[j].p, line[j + 2].p];
+    const way = sub(b, a);
+    return len(sub(p, add(a, mul(way, dot(sub(p, a), way) / (dot(way, way) || 1)))));
+  }));
+  const curves = prep.lines.filter((line) => line.length > 2).map((line) => {
+    const bow = bowOf(line);
+    return { line, near: 0.02 + bow, box: [0, 1, 2].map((k) => [Math.min(...line.map(({ p }) => p[k])) - 0.1 - bow, Math.max(...line.map(({ p }) => p[k])) + 0.1 + bow]) };
+  });
   for (let i = 0; i < lines.length; i += 3) {
     const q = [lines[i], lines[i + 1], lines[i + 2]];
     if (prep.pts.some((p) => Math.abs(q[0] - p[0]) < 1e-3 && Math.abs(q[1] - p[1]) < 1e-3 && Math.abs(q[2] - p[2]) < 1e-3)) {
       out.push([i, 1]);
       continue;
     }
-    let best = { off: 0.02, share: 0 };
-    for (const { line, box } of curves) {
+    let best = { off: Infinity, share: 0 };
+    for (const { line, box, near } of curves) {
       if (box.some(([low, high], k) => q[k] < low || q[k] > high)) continue;
       for (let j = 1; j < line.length; j++) {
         const [a, b] = [line[j - 1], line[j]];
         const way = sub(b.p, a.p);
         const t = Math.max(0, Math.min(1, dot(sub(q, a.p), way) / (dot(way, way) || 1)));
         const off = len(sub(q, add(a.p, mul(way, t))));
-        if (off < best.off) best = { off, share: a.d + (b.d - a.d) * t };
+        if (off < near && off < best.off) best = { off, share: a.d + (b.d - a.d) * t };
       }
     }
     if (best.share) out.push([i, best.share]);
