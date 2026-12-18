@@ -54,7 +54,9 @@ the manual (`manual.html`); this file covers the code.
   newer one has replaced and all answers once the operation closes, and lets only the newest
   request wait. A round's or dome's preview that rests is built in the background (`check`,
   `scheduleCheck`, `previewFault`), so one the kernel refuses turns dashed with the reason before
-  release, which then uses that build. A released operation still working runs
+  release, which then uses that build. A preview of moved corners is checked the same way, and
+  the kernel has the last word the other way too: a move the preview's own test for folds holds
+  back is asked of the kernel once the drag rests on it (`holdRefused`), and shown if it is made. A released operation still working runs
   inside `run`, so Undo, other edits and exports wait for it. A drag's label shows only the newest
   value asked for (`live.asked` in `liveHooks`), or it flickers. A drag previews on the main thread
   instead of asking the kernel when it is slow (`previewsDrag`, `SLOW_STEP_MS`, `slowShapes`; spline
@@ -155,8 +157,8 @@ tools and fields, so update it when they change.
   solid is freed, so no solid was ever freed), the builder of every edge and prism, the points
   handed to them, the shape behind each cast. `quickLists` lists faces, edges, wires and solids
   and reads an edge's points without leaving any. `sparePool` notes the kinds replicad leaves
-  (builders by `new`, the answers of a few methods) and `run` deletes them when no operation is
-  under way; a second `delete` does nothing. In `kernel-core.js` itself: `fresh` for a shape the
+  (builders and plane moves by `new`, the answers of a few methods) and `run` deletes them when
+  no operation is under way; a second `delete` does nothing. In `kernel-core.js` itself: `fresh` for a shape the
   engine has just made (never `r.cast` alone), `lent` for a handle used all through a function,
   and `lineEdge`, `prismOn`, `compoundOf` and the fillet in `fillet` in place of replicad's
   `makeLine`, `basicFaceExtrusion`, `makeCompound` and `fillet`. A result that is wrapped as it
@@ -284,7 +286,20 @@ tools and fields, so update it when they change.
   many curved edges (a gear's end) sends its outline at the plan's fewest points (`FINE_OUTLINE`),
   and only the sides that move are tested for crossing, or the preview is slower than the kernel.
   The box in which folds are looked for, in the kernel and in the preview, holds a face only where
-  it changes (`near`): the outline where it moves, and the strips that bend. A preview that would
+  it changes (`near`): the outline where it moves, and the strips that bend. The preview tests
+  only what moved against the rest (`meshFolds` with `moved`): the faces made again, the strips,
+  and for a face filled again in its own plane what its sides passed over (`swept`), not its new
+  fill. An outline is read finely beside the ends of its curved sides (`ENDS`), since a side can
+  cross a neighbor it touches (a hole tangent to an edge) within a hair of the corner. Where a
+  hole touches the outline, three things keep the face a face: an edge made anew ends on the
+  kernel's own corner there (`cornerOn`), which the hole shares, not on a new one at the same
+  place; a side or crease that crosses a hole is refused from the points themselves
+  (`loopsCross`), since the kernel's check of a face lets such a crossing by beside a shared
+  corner; and a result with a face that cannot be drawn is refused (`moveCorners`). The preview
+  fills such an outline through the shared point (`filledAsOne`). What is left of a face that
+  pinches to nothing at a corner cannot be creased, and the corner is stiff. An edge is asked
+  whether it is straight at uneven places (`STRAIGHT_AT`): a wave can cross its chord at every
+  quarter. A preview that would
   fold or turn a face over stays put (`previewFolds`); a move the kernel refuses goes as far as it
   can (`cornerHalfway`).
 

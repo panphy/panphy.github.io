@@ -109,6 +109,10 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a box': async (i) => freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5) }, steps: [] })),
     'a gear': async (i) => freed(await run('prim', { kind: 'gear', p: { teeth: 12, module: 2, h: 8 + (i % 3), bore: 5 }, steps: [] })),
     'a drawing pulled up': async (i) => freed(await run('extrude', { profile: { kind: 'circle', cx: 0, cy: 0, r: 8 }, plane: FLAT, dist: 5 + (i % 4) })),
+    'a drawing pulled up on a plane': async (i) => freed(await run('extrude', { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 10 + (i % 4) }, plane: FLAT, dist: 5 })),
+    letters: async (i) => freed(await run('prim', { kind: 'text', p: { text: 'Ab', size: 10, h: 2 + (i % 3) }, steps: [] })),
+    'a solid cut in two': async (i) => { for (const part of [await run('split', { key: box.key, o: [0, 0, 8 + (i % 4)], n: [0, 0, 1] })].flat()) await freed(part); },
+    'a corner move refused': async (i) => { await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: [-25 - (i % 3), -25, -30], list: false }).then(freed, () => {}); },
     'a face pulled': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5) })),
     'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
     'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
@@ -125,6 +129,6 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     const holding = Object.entries(count).filter(([kind, n]) => n >= 0.5 && /^(TopoDS_|Geom|BRep|GC_|Poly_|ShapeFix|TopExp)/.test(kind));
     assert.deepEqual(holding, [], `${name}: left in the engine at each step`);
     const total = Object.values(count).reduce((sum, n) => sum + n, 0);
-    assert.ok(total <= 6, `${name}: ${total.toFixed(1)} engine objects left at each step: ${JSON.stringify(count)}`);
+    assert.ok(total <= 1, `${name}: ${total.toFixed(1)} engine objects left at each step: ${JSON.stringify(count)}`);
   }
 });

@@ -2219,6 +2219,82 @@ kernelTest("a drag's preview of faces that follow is the solid the kernel makes"
   }
 });
 
+kernelTest('corners of a face whose hole touches its outline move alike on either side of the touch', async () => {
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const drawn = ({ positions: p, indices: t, faceGroups: g }) => {
+    for (let f = 0; f < g.length / 2; f++) assert.ok(g[f * 2 + 1] > 0, `face ${f} is not drawn`);
+    let v = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [p[t[i + k] * 3], p[t[i + k] * 3 + 1], p[t[i + k] * 3 + 2]]);
+      v += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return v;
+  };
+  // A cube with a cone-shaped hole whose top just touches one side of the cube's top, at (10, 0, 20).
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const cone = await run('prim', { kind: 'cone', p: { dia: 20, top: 8, h: 20 }, steps: [{ t: [6, 0, 0] }] });
+  const solid = await run('bool', { op: 'cut', keys: [box.key, cone.key] });
+  for (const y of [10, -10]) {
+    const corner = [10, y, 20];
+    const prep = cornerPreview(solid, [corner], await run('cornerFollow', { key: solid.key, corners: [corner] }));
+    // Along the side that the hole touches, and out from it: a whole solid, every face of it drawn.
+    // An edge made anew was given a corner of its own at the touch, where the hole's edge has
+    // the kernel's: the top was then no face, and on one side of the touch every move was refused.
+    for (const by of [[0, 0.5, 0], [0, -0.5, 0], [0.5, 0, 0], [1, 1, 0]]) {
+      const made = await run('moveCorners', { key: solid.key, corners: [corner], by, list: false });
+      close(made.volume, await exact(made.key), 5e-3);
+      const preview = previewMesh(prep, by);
+      assert.equal(previewFolds(preview), false, `${corner} by ${by}`);
+      close(drawn(preview), drawn(made), 2);
+    }
+    // In toward the hole, the side swings over it beside the touch: by a few thousandths of a
+    // millimeter, which the kernel's own check of the face let by on one side.
+    await assert.rejects(run('moveCorners', { key: solid.key, corners: [corner], by: [-0.5, 0, 0], list: false }), /CORNER_FOLD/, `${corner}`);
+    assert.equal(previewFolds(previewMesh(prep, [-0.5, 0, 0])), true);
+    // Lifted, the top would have to bend along a crease from the touch, which nothing but the
+    // side itself leaves without crossing the hole: stiff. On one side the solid was made with
+    // its top not drawn, a third of its volume gone from the picture.
+    for (const by of [[0, 0, 0.5], [2, 0, 2]]) {
+      await assert.rejects(run('moveCorners', { key: solid.key, corners: [corner], by, list: false }), /CORNER_STIFF/, `${corner} by ${by}`);
+      assert.equal(previewFolds(previewMesh(prep, by)), true, `${corner} by ${by}`);
+    }
+  }
+});
+
+kernelTest('a corner moves beside a side too wavy for a smooth curve to follow, which stays as it is', async () => {
+  const drawn = ({ faceGroups: g }) => { for (let f = 0; f < g.length / 2; f++) assert.ok(g[f * 2 + 1] > 0, `face ${f} is not drawn`); };
+  // A slab 5 high: three straight sides and one that waves, drawn through 241 points.
+  const wavy = (waves) => {
+    const wave = Array.from({ length: 241 }, (_, i) => [20 - i / 6, 8 + 1.5 * Math.sin((i / 240) * Math.PI * 2 * waves)]);
+    return run('extrude', { profile: { kind: 'free', pts: [[-20, -10], [20, -10], ...wave], runs: [[2, 242]] }, plane: FLAT, dist: 5 });
+  };
+  // Twelve and a half waves, which no curve of the spans a moving edge is read in follows. Its
+  // ends are offered as no corners; the two away from it move, the wave staying as it is. Every
+  // such move was refused as stiff, for an edge that did not move.
+  const slab = await wavy(12.5);
+  close(slab.volume, 5 * (720 + (1.5 * 40) / (12.5 * Math.PI)), 0.5);
+  const corners = await run('corners', { key: slab.key });
+  assert.equal(corners.length, 4);
+  for (const corner of [[-20, -10, 5], [20, -10, 5]]) {
+    for (const by of [[1, 1, 0], [0, 0, 2], [-2, -1, 1.5]]) {
+      const made = await run('moveCorners', { key: slab.key, corners: [corner], by });
+      drawn(made);
+      assert.ok(Math.abs(made.volume - slab.volume) > 10 && Math.abs(made.volume - slab.volume) < 300, `${corner} by ${by}: ${made.volume}`);
+      // And back again: the slab it was.
+      const back = await run('moveCorners', { key: made.key, corners: [corner.map((x, k) => x + by[k])], by: by.map((x) => -x) });
+      drawn(back);
+      close(back.volume, slab.volume, 0.05);
+    }
+  }
+  // Twelve whole waves cross the straight line between their ends at each quarter of its length,
+  // where alone an edge was asked whether it is straight: taken for a line, the side was made
+  // one, and the faces no longer closed.
+  const even = await wavy(12);
+  const made = await run('moveCorners', { key: even.key, corners: [[-20, -10, 5]], by: [1, 1, 0], list: false });
+  drawn(made);
+  assert.ok(even.volume - made.volume > 10 && even.volume - made.volume < 300, `${made.volume}`);
+});
+
 kernelTest('three corners of a wedge move, twisting two of its sides, and it stays closed', async () => {
   // The kernel's loft joined one twisted side corner to corner across it, and the solid was open.
   const wedge = await run('prim', { kind: 'prism', p: { sides: 3, dia: 20, h: 8 }, steps: [] });

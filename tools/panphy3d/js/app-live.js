@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261218b';
-import * as G from './geom.js?v=20261218b';
-import * as U from './units.js?v=20261218b';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261218b';
+import './app-sizes.js?v=20261218c';
+import * as G from './geom.js?v=20261218c';
+import * as U from './units.js?v=20261218c';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261218c';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261218b';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218b';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218b';
-import { showCornerHints } from './app-tools.js?v=20261218b';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218b';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218b';
-import { renderInspector } from './app-inspector.js?v=20261218b';
-import { updateChrome } from './app-chrome.js?v=20261218b';
-import { scheduleSave } from './app-files.js?v=20261218b';
+} from './app-state.js?v=20261218c';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218c';
+import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218c';
+import { showCornerHints } from './app-tools.js?v=20261218c';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218c';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218c';
+import { renderInspector } from './app-inspector.js?v=20261218c';
+import { updateChrome } from './app-chrome.js?v=20261218c';
+import { scheduleSave } from './app-files.js?v=20261218c';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -118,10 +118,15 @@ function failReason(live, error) {
   return { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[code] || 'Not possible here';
 }
 
-// A round's or dome's preview is checked: once the drag rests on a value, the kernel builds it in
-// the background (steps.check), and the preview turns red with the reason where it refuses.
-// What the checks found, for the selection they were made on: value → reason, or null where the
-// kernel built it.
+// A round's or dome's preview is checked, and so is a preview of moved corners: once the drag
+// rests on a value, the kernel builds it in the background (steps.check), and the preview turns
+// red with the reason where it refuses. What the checks found, for the selection they were made
+// on: value → reason, or null where the kernel built it.
+//
+// For corners the kernel has the last word the other way too. The preview's own test for folds
+// is of triangles, and can take for a fold what the kernel makes (two faces that run close beside
+// a corner where they touch): a move it holds back is asked of the kernel once the drag rests
+// there (holdRefused), and shown after all if the kernel makes it.
 const CHECK_REST_MS = 300;
 const checks = (live) => {
   if (live.checksOf !== live.sel) Object.assign(live, { checksOf: live.sel, checks: new Map() });
@@ -145,7 +150,7 @@ function previewFault(live, value) {
 const checkedValue = (live) => (live.knobShow ? live.steps.value : live.steps.preview);
 function scheduleCheck(live, value) {
   clearTimeout(live.checkTimer);
-  if (live.kind !== 'fillet' && live.kind !== 'dome') return;
+  if (live.kind !== 'fillet' && live.kind !== 'dome' && live.kind !== 'corners') return;
   // A drag back to nothing shows nothing to check: asked for a round or dome of no size, the
   // kernel refused, and the refusal was taken for every size after it.
   if (!value || checks(live).has(value)) return;
@@ -156,6 +161,18 @@ function scheduleCheck(live, value) {
     if (live.steps.checking || live.steps.busy) return scheduleCheck(live, value);
     live.steps.check(value);
   }, CHECK_REST_MS);
+}
+
+// A move of corners the preview holds back as a fold: the kernel is asked once the drag has
+// rested on it (live.held), unless it has been asked before.
+function holdRefused(live, value) {
+  live.held = value;
+  const ask = () => {
+    if (state.live !== live || live.finishing || !live.dragging || live.held !== value) return;
+    if (live.steps.checking || live.steps.busy) return void (live.heldTimer = setTimeout(ask, CHECK_REST_MS));
+    live.steps.check(value);
+  };
+  live.heldTimer = setTimeout(ask, CHECK_REST_MS);
 }
 
 // A dome's top knob moved to a new top (the selection, live.sel, has it): any check of the old
@@ -174,7 +191,7 @@ export function checkDomeTop(live, show, keep = false) {
 // A rounding's preview is its outline on the solid as it was before the drag.
 function showLivePreview(live, first = false) {
   const { target, thin } = noteStop(live, pullStop(live, live.steps.preview));
-  const fault = live.kind === 'fillet' || live.kind === 'dome' ? previewFault(live, target) : null;
+  const fault = live.kind === 'fillet' || live.kind === 'dome' || live.kind === 'corners' ? previewFault(live, target) : null;
   if (first) refresh();
   else {
     updateHandles();
@@ -308,13 +325,18 @@ function cornerHalfway(live) {
 export function liveSet(live, value, dragging = false) {
   const steps = live.steps;
   live.foldBad = null; // a new value ends a search for how far the last could go
+  clearTimeout(live.heldTimer);
+  live.held = null;
   // A preview of moved corners that would fold the solid through itself stays where it was, as a
   // step the kernel refuses does: it drew faces crossing and flickering through one another. The
-  // label says why, and a release makes the solid where the preview stands.
+  // label says why, and a release makes the solid where the preview stands. What the kernel has
+  // made of this very move (checks) is shown whatever the preview's own test says, and a move
+  // held back is asked of the kernel if the drag rests on it (holdRefused).
   if (dragging && live.kind === 'corners' && previewable(live, value)) {
     const preview = cornerPreviewAt(live, live.offsets[value] || [0, 0, 0]);
-    if (G.previewFolds(preview)) {
+    if (checks(live).get(value) !== null && G.previewFolds(preview)) {
       if (label.text) setLabel(MESSAGES[preview.stiff ? 'CORNER_STIFF' : 'CORNER_FOLD'].replace(/\.$/, ''), label.where, true);
+      if (!preview.stiff && !checks(live).has(value)) holdRefused(live, value);
       return;
     }
   }
@@ -460,6 +482,12 @@ function liveHooks(live) {
       if (state.live !== live || live.finishing) return;
       checks(live).set(value, error ? failReason(live, error) : null);
       if (live.knobShow) return void live.knobShow(previewFault(live, value));
+      // A move of corners the preview held back, which the kernel makes: shown after all.
+      if (live.held === value) {
+        live.held = null;
+        if (!error && live.dragging) liveSet(live, value, true);
+        return;
+      }
       const shown = live.steps.preview;
       if (shown == null) return;
       if (shown === value || live.kind === 'fillet') showLivePreview(live);
