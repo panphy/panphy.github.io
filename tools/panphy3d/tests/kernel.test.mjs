@@ -53,6 +53,10 @@ test('the sizes of a solid from a file keep an ISO thread, and nothing that is n
   assert.equal(cleanSizes('box', { w: 20, d: '20', h: 20 }), null);
   assert.equal(cleanSizes('box', null), null);
   assert.equal(cleanSizes('revolve', { angle: 360 }), null);
+  // A twist is kept on the solids that have one, within a turn either way twice.
+  assert.deepEqual(cleanSizes('box', { w: 20, d: 20, h: 20, twist: -90 }), { w: 20, d: 20, h: 20, twist: -90 });
+  assert.equal('twist' in cleanSizes('box', { w: 20, d: 20, h: 20, twist: 800 }), false);
+  assert.equal('twist' in cleanSizes('torus', { dia: 30, tube: 8, twist: 90 }), false);
 });
 
 kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async () => {
@@ -65,6 +69,46 @@ kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async (
   close(pyramid.bbox[5], 10);
   // A frustum: h/3 (A + a + √(Aa)), with the top's area a quarter of the base's.
   close((await prism({ sides: 4, dia: 20, top: 10, h: 10 })).volume, (10 / 3) * (200 + 50 + 100));
+});
+
+kernelTest('a twisted box, prism, pyramid or text keeps its volume and turns its top', async () => {
+  const prim = (kind, p) => run('prim', { kind, p, steps: [] });
+  const box = await prim('box', { w: 20, d: 10, h: 30, twist: 90 });
+  close(box.volume, 6000, 1e-2); // the twisted sides are fitted surfaces, a little off
+  close(box.bbox[5], 30);
+  // Turned a quarter round, each corner sweeps past the y axis on the way: the box reaches its
+  // half-diagonal out that way, where unturned it reached 5 mm.
+  close(box.bbox[4], Math.hypot(10, 5), 1e-2);
+  close((await prim('prism', { sides: 4, dia: 20, h: 10, twist: -45 })).volume, 2000, 1e-2);
+  close((await prim('prism', { sides: 4, dia: 20, top: 10, h: 10, twist: 60 })).volume, (10 / 3) * (200 + 50 + 100), 1e-2);
+  const pyramid = await prim('prism', { sides: 4, dia: 20, top: 0, h: 10, twist: 120 });
+  close(pyramid.volume, 2000 / 3, 1e-2);
+  close(pyramid.bbox[5], 10);
+  const words = { text: 'Hi', size: 10, h: 4 };
+  close((await prim('text', { ...words, twist: 30 })).volume, (await prim('text', words)).volume, 1e-2);
+  // A round solid twisted is the same solid.
+  close((await prim('cylinder', { dia: 20, h: 10, twist: 90 })).volume, 1000 * Math.PI, 1e-2);
+});
+
+kernelTest('a face pulled or pushed with a twist turns as it goes, adding or taking its area times the distance', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 10 }, steps: [] });
+  // The highest face that faces up.
+  const up = (mesh) => {
+    const z = (f, k) => mesh[k][3 * mesh.indices[mesh.faceGroups[2 * f]] + 2];
+    const tops = Array.from(mesh.facePlanar, (flat, f) => (flat && z(f, 'normals') > 0.5 ? f : -1)).filter((f) => f >= 0);
+    return tops.reduce((best, f) => (z(f, 'positions') > z(best, 'positions') ? f : best));
+  };
+  const pulled = await run('pushPull', { key: box.key, face: up(box), n: [0, 0, 1], dist: 10, twist: 45 });
+  close(pulled.volume, 8000, 1e-2);
+  close(pulled.bbox[5], 20);
+  // Turned an eighth of a turn at the top, its corners stand out past the box's sides.
+  close(pulled.bbox[3], 10 * Math.SQRT2, 1e-2);
+  // Pushed in, the face of a block raised on a wide plate takes out a twisted pocket, all of it
+  // inside the plate: its area times the depth.
+  const plate = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 }, steps: [] });
+  const block = await run('extrude', { profile: rect(0, 0, 20, 20), plane: { ...FLAT, o: [0, 0, 10] }, dist: 5, host: plate.key });
+  const pushed = await run('pushPull', { key: block.key, face: up(block), n: [0, 0, 1], dist: -10, twist: 90 });
+  close(pushed.volume, 36000 + 2000 - 4000, 1e-2);
 });
 
 kernelTest('a cylinder or cone with a top diameter becomes a cone, a frustum or a cylinder', async () => {

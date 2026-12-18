@@ -227,11 +227,13 @@ test('a request made as the last step is applied still runs', async () => {
   assert.equal(steps.value, 9);
 });
 
-test('which drags preview: a slow operation, a rod end pulled out, never a leaning drawing', () => {
+test('which drags preview: a slow operation, a rod end pulled out, never a leaning drawing or twisted face', () => {
   assert.equal(previewsDrag({ kind: 'pull', slow: false }, 3), false);
   assert.equal(previewsDrag({ kind: 'pull', slow: true }, -3), true);
   assert.equal(previewsDrag({ kind: 'pull', slow: false, cap: true }, 3), true);
   assert.equal(previewsDrag({ kind: 'pull', slow: false, cap: true }, -3), false);
+  // A twisted face does not go straight, so a prism cannot show it.
+  assert.equal(previewsDrag({ kind: 'pull', slow: true, twist: 30 }, 3), false);
   assert.equal(previewsDrag({ kind: 'extrude', slow: true }, 5), true);
   assert.equal(previewsDrag({ kind: 'extrude', slow: true, taper: 10 }, 5), false);
   assert.equal(previewsDrag({ kind: 'extrude', slow: true, twist: 90 }, 5), false);

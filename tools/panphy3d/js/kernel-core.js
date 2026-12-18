@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218i';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218i';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218i';
-import { readThreeMf } from './files.js?v=20261218i';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218i';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218j';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218j';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218j';
+import { readThreeMf } from './files.js?v=20261218j';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218j';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -64,6 +64,10 @@ export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
 
 // A primitive's own sizes from a saved file, which can come from anywhere: those its kind has, and
 // the ones it may have besides; null where a size is missing or is no length.
+// The solids whose Twist is built; a sphere, cylinder or cone keeps a twist but looks the same.
+const TWISTED = ['box', 'prism', 'text'];
+export const TWISTS = ['box', 'sphere', 'prism', 'cylinder', 'cone', 'text'];
+export const TWIST_MOST = 720; // degrees either way
 export function cleanSizes(kind, p) {
   const size = (value) => Number.isFinite(value) && value >= 0;
   const names = Object.keys(PRIM_DEFAULTS[kind] || {});
@@ -78,6 +82,7 @@ export function cleanSizes(kind, p) {
   if ((kind === 'tapped' || (kind === 'coil' && out.solid && out.shape === 'triangle')) && p.iso === true) out.iso = true;
   // A cylinder's or prism's top is kept once it is set.
   if ((kind === 'cylinder' || kind === 'prism') && size(p.top)) out.top = p.top;
+  if (TWISTS.includes(kind) && Number.isFinite(p.twist) && p.twist && Math.abs(p.twist) <= TWIST_MOST) out.twist = p.twist;
   return out;
 }
 
@@ -460,6 +465,9 @@ export function createKernel(r, { font } = {}) {
   // A primitive in its home pose: centered on the origin in x and y, standing on z = 0.
   function primitive(kind, p) {
     swept = null;
+    // A twist turns a box, prism or text as it rises; a round solid twisted is the same solid, so
+    // its twist changes nothing (twistExtrude would only give it slower spline sides).
+    if (p.twist && TWISTED.includes(kind)) return twistedPrim(kind, p);
     switch (kind) {
       case 'box': return r.makeBaseBox(p.w, p.d, p.h);
       case 'cylinder': case 'cone': return taperedOf(p);
@@ -488,6 +496,24 @@ export function createKernel(r, { font } = {}) {
     const pen = r.draw([0, 0]).lineTo([p.dia / 2, 0]);
     if (top > 0) pen.lineTo([top / 2, p.h]);
     return pen.lineTo([0, p.h]).close().sketchOnPlane('XZ').revolve([0, 0, 1]);
+  }
+
+  // A box, prism or text turned by p.twist degrees (counterclockwise seen from above) about its
+  // upright middle line as it rises. A prism with a smaller top shrinks toward it as it turns.
+  function twistedPrim(kind, p) {
+    const turn = (reach) => ({ angle: p.twist, at: [0, 0, 0], reach });
+    if (kind === 'box') return firm(raised({ outer: drawing({ kind: 'rect', cx: 0, cy: 0, w: p.w, h: p.d }).sketchOnPlane('XY').wire, holes: [] }, [0, 0, 1], p.h, 0, turn(Math.min(p.w, p.d) / 2)));
+    if (kind === 'text') {
+      hasLetters(p.text, p.font);
+      return pulled({ kind: 'text', text: p.text, size: p.size, font: p.font, cx: 0, cy: 0 }, HOME, p.h, null, 0, p.twist);
+    }
+    const sides = Math.round(p.sides);
+    const top = p.top ?? p.dia;
+    const base = () => r.drawPolysides(p.dia / 2, sides).sketchOnPlane('XY').wire;
+    if (Math.abs(top - p.dia) < 1e-9) return firm(raised({ outer: base(), holes: [] }, [0, 0, 1], p.h, 0, turn(p.dia / 2)));
+    // A pyramid's point is a top a thousandth of the base across, far too small to print: swept to
+    // a true point, the turning sides have no end, and lofted through sections they came in strips.
+    return firm(twistSweep(base(), p.twist, [0, 0, 0], [0, 0, p.h], Math.max(top / p.dia, 1e-3)));
   }
 
   // A regular polygon base, sides across dia's circle, and a top of the same polygon across top
@@ -1239,6 +1265,56 @@ export function createKernel(r, { font } = {}) {
     return solid;
   }
 
+  // A helix round the line through center along dir (a unit vector), of radius 1, rising pitch
+  // each turn (a negative pitch turns it the other way) for height: replicad's makeHelix, less
+  // the edge it leaves in the engine for good.
+  function helixOf(pitch, height, center, dir) {
+    const oc = r.getOC();
+    const [g, gc] = r.localGC();
+    try {
+      const line = g(new oc.Geom2d_Line(g(new oc.gp_Pnt2d(0, 0)), g(new oc.gp_Dir2d(2 * Math.PI, pitch))));
+      const segment = g(new oc.GC_MakeSegment2d(g(line.Value(0)), g(line.Value((height / pitch) * Math.hypot(2 * Math.PI, pitch)))));
+      const surface = g(new oc.Geom_CylindricalSurface(g(r.makeAx3(center, dir)), 1));
+      const edge = g(g(new oc.BRepBuilderAPI_MakeEdge(g(segment.Value()), surface)).Edge());
+      const wire = g(new oc.BRepBuilderAPI_MakeWire(edge)).Wire();
+      oc.BRepLib.BuildCurves3d(wire);
+      return new r.Wire(wire);
+    } finally {
+      gc();
+    }
+  }
+
+  // A closed wire swept along up from it, turned by angle degrees about the line up through at as
+  // it goes, and scaled to endFactor by the far end: replicad's twistExtrude, less what it leaves
+  // in the engine for good (the helix's edge, the shape it casts and the scaling law).
+  function twistSweep(wire, angle, at, up, endFactor = 1) {
+    const oc = r.getOC();
+    const length = len(up);
+    const spine = r.assembleWire([lineEdge(new r.Vector(at), new r.Vector(add(at, up)))]);
+    const helix = helixOf((360 / angle) * length, length, at, unit(up));
+    const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
+    const law = endFactor !== 1 ? new oc.Law_Linear() : null;
+    let trimmed = null;
+    try {
+      builder.SetMode(helix.wrapped, false, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
+      if (law) {
+        law.Set(0, 1, length, endFactor);
+        trimmed = law.Trim(0, length, 1e-6);
+        builder.SetLaw(wire.wrapped, trimmed, false, false);
+      } else builder.Add(wire.wrapped, false, false);
+      builder.Build();
+      if (!builder.IsDone()) throw new Error('FAILED');
+      builder.MakeSolid();
+      return fresh(builder.Shape());
+    } finally {
+      builder.delete();
+      if (trimmed) trimmed.delete();
+      if (law) law.delete();
+      helix.delete();
+      spine.delete();
+    }
+  }
+
   // One area raised to a distance along a direction. A taper leans its sides inward by that many
   // degrees as they rise: the top is the outline moved in, and each hole moved out. A twist turns
   // the outline by that many degrees as it rises, about twist.at, the middle of the whole drawing,
@@ -1250,8 +1326,7 @@ export function createKernel(r, { font } = {}) {
       const lean = Math.abs(dist) * Math.tan(((taper || 0) * Math.PI) / 180);
       const end = 1 - lean / twist.reach;
       if (!(end > 0.01)) throw new Error('NO_TAPER');
-      const law = taper ? { profile: 'linear', endFactor: end } : undefined;
-      const swept = (wire) => firm(r.twistExtrude(wire.clone(), twist.angle, twist.at, up, law));
+      const swept = (wire) => firm(twistSweep(wire, twist.angle, twist.at, up, taper ? end : 1));
       let solid = swept(area.outer);
       for (const hole of area.holes) solid = solid.cut(swept(hole));
       return solid;
@@ -5607,10 +5682,19 @@ export function createKernel(r, { font } = {}) {
       return emitAll(solids.map((solid) => solid.translate(shift)));
     },
 
-    // Push or pull a flat face along its outward normal n.
-    pushPull({ key, face, n: rough, dist }) {
+    // Push or pull a flat face along its outward normal n. A twist turns the face's outline by
+    // that many degrees as it goes, about the middle of the outline, as a drawing pulled with a
+    // twist turns. The twisted piece starts on the face itself, from its own outline: started a
+    // hair inside, its twisted sides ran a hair from the solid's own, and the fuse failed.
+    pushPull({ key, face, n: rough, dist, twist = 0 }) {
       const base = get(key);
       const n = exactNormal(base.faces[face], rough);
+      if (twist) {
+        const target = base.faces[face];
+        const outer = target.clone().outerWire();
+        const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at: middleOf(outer), reach: 1 }));
+        return pulledInto(key, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
+      }
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
       if (dist > 0) {
         const remade = pulledStraight(key, base, face, n, dist, along);

@@ -114,6 +114,11 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a solid cut in two': async (i) => { for (const part of [await run('split', { key: box.key, o: [0, 0, 8 + (i % 4)], n: [0, 0, 1] })].flat()) await freed(part); },
     'a corner move refused': async (i) => { await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: [-25 - (i % 3), -25, -30], list: false }).then(freed, () => {}); },
     'a face pulled': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5) })),
+    'a face pulled with a twist': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5), twist: 30 })),
+    'a twisted box and pyramid': async (i) => {
+      freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5), twist: 45 }, steps: [] }));
+      freed(await run('prim', { kind: 'prism', p: { sides: 4, dia: 20, top: 0, h: 20 + (i % 5), twist: 45 }, steps: [] }));
+    },
     'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
     'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
     'two solids merged or cut': async (i) => freed(await run('bool', { op: i % 2 ? 'cut' : 'fuse', keys: [box.key, post.key] })),
