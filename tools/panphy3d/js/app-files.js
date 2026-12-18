@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261218d';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218d';
-import * as G from './geom.js?v=20261218d';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218d';
-import * as O from './objects.js?v=20261218d';
-import * as U from './units.js?v=20261218d';
-import { cleanBed } from './beds.js?v=20261218d';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218d';
-import { cleanSweep } from './sweep-path.js?v=20261218d';
+import './app-chrome.js?v=20261218e';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218e';
+import * as G from './geom.js?v=20261218e';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218e';
+import * as O from './objects.js?v=20261218e';
+import * as U from './units.js?v=20261218e';
+import { cleanBed } from './beds.js?v=20261218e';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218e';
+import { cleanSweep } from './sweep-path.js?v=20261218e';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261218d';
-import { keep, run, setFailText } from './app-kernel.js?v=20261218d';
-import { refresh, setDoc } from './app-document.js?v=20261218d';
-import { withShown } from './app-values.js?v=20261218d';
-import { endLive } from './app-live.js?v=20261218d';
-import { setTool } from './app-tools.js?v=20261218d';
-import { clearRulers } from './app-ruler.js?v=20261218d';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218d';
-import { fitView, updateChrome } from './app-chrome.js?v=20261218d';
-import { closeMenus } from './app-wiring.js?v=20261218d';
+} from './app-state.js?v=20261218e';
+import { keep, run, setFailText } from './app-kernel.js?v=20261218e';
+import { refresh, setDoc } from './app-document.js?v=20261218e';
+import { withShown } from './app-values.js?v=20261218e';
+import { endLive } from './app-live.js?v=20261218e';
+import { setTool } from './app-tools.js?v=20261218e';
+import { clearRulers } from './app-ruler.js?v=20261218e';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218e';
+import { fitView, updateChrome } from './app-chrome.js?v=20261218e';
+import { closeMenus } from './app-wiring.js?v=20261218e';
 
 // ---------- Files ----------
 
@@ -43,7 +43,7 @@ function docData(doc, brepOf) {
     bed: doc.bed,
     snap: state.snap,
     nozzle: state.nozzle,
-    bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
+    bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
     sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}), ...(k.wrap ? { wrap: k.wrap } : {}) }))
   };
 }
@@ -172,6 +172,16 @@ const cleanWall = (wall) => (wall && isNumber(wall.t) && wall.t > 0 ? { t: wall.
 const isAxisPlane = (plane) => Math.abs(plane.o[2]) < 1e-6 && Math.hypot(plane.x[0] - 1, plane.x[1], plane.x[2]) < 1e-6 && Math.hypot(plane.n[0], plane.n[1] + 1, plane.n[2]) < 1e-6;
 
 // Checks a saved model before any of it is used: files can come from anywhere.
+// A body's colors of single faces as a file gives them: { [face]: '#rrggbb' }, or null.
+function cleanFaceColors(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const [face, color] of Object.entries(value).slice(0, 100000)) {
+    if (/^\d{1,6}$/.test(face) && /^#[0-9a-f]{6}$/i.test(color)) out[Number(face)] = color;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function cleanModel(data) {
   if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > MOST_OBJECTS) throw new Error('BAD_FILE');
   const bodies = data.bodies.map((b) => {
@@ -217,7 +227,8 @@ function cleanModel(data) {
     }
     const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
     if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
-    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], prim, brep: b.brep, ...O.cleanMarks(b) };
+    const faceColors = cleanFaceColors(b.faceColors);
+    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], ...(faceColors ? { faceColors } : {}), prim, brep: b.brep, ...O.cleanMarks(b) };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, MOST_OBJECTS).map((k) => {
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
@@ -240,7 +251,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = model.bodies.length ? await kernel.call('load', { breps: model.bodies.map((b) => b.brep) }) : [];
   clearRulers(); // only once the file has opened
-  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
+  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
   // worked out is left out.
@@ -360,8 +371,8 @@ export function exportModel(kind) {
       download(`${fileName()}.step`, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
       return;
     }
-    const parts = await kernel.call('fine', { keys });
+    const parts = await kernel.call('fine', { keys, faces: kind === '3mf' && bodies.some((b) => b.faceColors) });
     if (kind === 'stl') download(`${fileName()}.stl`, stlBinary(parts));
-    else download(`${fileName()}.3mf`, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color)));
+    else download(`${fileName()}.3mf`, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null)));
   });
 }

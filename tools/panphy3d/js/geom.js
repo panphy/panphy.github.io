@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261218d';
+import * as U from './units.js?v=20261218e';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -3516,4 +3516,208 @@ export function previewFolds(preview, eps = 1e-3) {
     }
   }
   return meshFolds(points, tris, box, eps, faceOf, followed ? SLACK : 0, Uint8Array.from(moved));
+}
+
+// ---------- Face colors ----------
+
+// A solid's faces can each have a color of their own: { [face index]: '#rrggbb' }, for the faces of
+// one display mesh. A change makes a new mesh with its faces in another order, so carryFaceColors
+// works out the colors of a new mesh from those of the old ones it was made from
+// (sources: [{ mesh, colors }]), by where the faces are:
+// - the same mesh moved, turned or mirrored has the same faces in the same order;
+// - otherwise a new face takes the color of the painted old face that at least a quarter of its
+//   sampled points lie on, facing the same way: a face the change left alone, cut in pieces,
+//   trimmed or made larger;
+// - a painted old face that no new face lies on was moved (pulled, pushed or domed): the new face
+//   over it, facing its way, takes its color, a flat one before a curved one.
+// Returns the new colors, or null where none is left.
+const FACE_SAMPLES = 16;
+export function carryFaceColors(sources, mesh) {
+  const live = sources.filter((s) => s.mesh && s.colors && Object.keys(s.colors).length);
+  if (!live.length || !mesh) return null;
+  if (live.length === 1 && sameFacesMoved(live[0].mesh, mesh)) return { ...live[0].colors };
+  const faces = mesh.faceGroups.length / 2;
+  const box = mesh.bbox || [0, 0, 0, 0, 0, 0];
+  const tol = 0.12 + 1e-4 * Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]);
+  const painted = [];
+  for (const { mesh: old, colors } of live) {
+    for (const [face, color] of Object.entries(colors)) {
+      const tris = faceTriangles(old, Number(face));
+      if (!tris.length) continue;
+      const [lo, hi] = faceBox(old, Number(face));
+      painted.push({ face: Number(face), color, tris, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), planar: Boolean(old.facePlanar?.[Number(face)]), placed: false });
+    }
+  }
+  if (!painted.length) return null;
+  const inBox = (q, p) => q[0] >= p.lo[0] && q[1] >= p.lo[1] && q[2] >= p.lo[2] && q[0] <= p.hi[0] && q[1] <= p.hi[1] && q[2] <= p.hi[2];
+  const onFace = (q, n, p) => inBox(q, p) && p.tris.some((t) => dot(t.n, n) > 0.8 && distanceToTriangle(q, t) <= tol);
+  const samples = new Map(); // face -> its sampled points, made when first wanted
+  const sampled = (f) => {
+    if (!samples.has(f)) samples.set(f, faceSamples(mesh, f));
+    return samples.get(f);
+  };
+  const out = {};
+  for (let f = 0; f < faces; f++) {
+    // A face whose box meets no painted face's has no point on one: it is not sampled.
+    const [lo, hi] = faceBox(mesh, f);
+    const near = painted.filter((p) => [0, 1, 2].every((k) => lo[k] <= p.hi[k] && hi[k] >= p.lo[k]));
+    if (!near.length) continue;
+    const points = sampled(f);
+    if (!points.length) continue;
+    const votes = new Map();
+    for (const p of near) {
+      let hits = 0;
+      for (const { q, n } of points) if (onFace(q, n, p)) hits++;
+      if (hits) {
+        p.placed = true;
+        votes.set(p.color, (votes.get(p.color) || 0) + hits);
+      }
+    }
+    let best = null;
+    for (const [color, hits] of votes) if (hits * 4 >= points.length && (!best || hits > best[1])) best = [color, hits];
+    if (best) out[f] = best[0];
+  }
+  // Painted flat faces that were moved: the new face over each, facing its way.
+  for (const p of painted) {
+    if (p.placed || !p.planar) continue;
+    const t0 = p.tris.reduce((a, t) => (t.area > a.area ? t : a));
+    let pick = null;
+    for (let f = 0; f < faces; f++) {
+      if (out[f]) continue;
+      const points = sampled(f);
+      if (!points.length) continue;
+      let over = 0;
+      let away = 0;
+      let flat = true;
+      for (const { q, n } of points) {
+        const turn = dot(n, t0.n);
+        if (turn < 0.2) { over = -1; break; }
+        if (turn < 0.999) flat = false;
+        const off = dot(sub(q, t0.a), t0.n);
+        const level = sub(q, mul(t0.n, off));
+        if (p.tris.some((t) => distanceToTriangle(level, t) <= tol)) over++;
+        away += Math.abs(off);
+      }
+      if (over * 4 < points.length * 3) continue;
+      const score = [flat && mesh.facePlanar?.[f] ? 1 : 0, over / points.length, -away / points.length];
+      if (!pick || score[0] > pick.score[0] || (score[0] === pick.score[0] && (score[1] > pick.score[1] + 1e-9 || (Math.abs(score[1] - pick.score[1]) <= 1e-9 && score[2] > pick.score[2])))) pick = { f, score };
+    }
+    if (pick) {
+      out[pick.f] = p.color;
+      p.placed = true;
+    }
+  }
+  // A solid made again with the same faces of other sizes (a cylinder of another diameter, a
+  // solid scaled, so its round faces have more triangles): a face found nowhere keeps its place.
+  const old = live[0].mesh;
+  const alike = live.length === 1 && old.faceGroups.length === mesh.faceGroups.length
+    && Array.from({ length: faces }, (_, f) => Boolean(old.facePlanar?.[f]) === Boolean(mesh.facePlanar?.[f])).every(Boolean);
+  if (alike) for (const p of painted) if (!p.placed && out[p.face] === undefined) out[p.face] = p.color;
+  return Object.keys(out).length ? out : null;
+}
+
+// The box round a face's triangles: [lo, hi].
+function faceBox({ positions: pos, indices, faceGroups }, face) {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  const start = faceGroups[face * 2];
+  const end = start + faceGroups[face * 2 + 1];
+  for (let i = start; i < end; i++) {
+    const v = indices[i] * 3;
+    for (let k = 0; k < 3; k++) {
+      if (pos[v + k] < lo[k]) lo[k] = pos[v + k];
+      if (pos[v + k] > hi[k]) hi[k] = pos[v + k];
+    }
+  }
+  return [lo, hi];
+}
+
+// A face's triangles: { a, b, c, n (its unit normal), area }, leaving out those of no area. With
+// every, only each every-th (the first of each run).
+function faceTriangles(mesh, face, every = 1) {
+  const { positions: pos, indices, faceGroups } = mesh;
+  const start = faceGroups[face * 2];
+  const count = faceGroups[face * 2 + 1];
+  const tris = [];
+  if (start == null) return tris;
+  const at = (i) => [pos[indices[i] * 3], pos[indices[i] * 3 + 1], pos[indices[i] * 3 + 2]];
+  for (let k = 0; k < count / 3; k += every) {
+    const i = start + Math.floor(k) * 3;
+    const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+    const n = cross(sub(b, a), sub(c, a));
+    const area = len(n) / 2;
+    if (area > 1e-9) tris.push({ a, b, c, n: mul(n, 0.5 / area), area });
+  }
+  return tris;
+}
+
+// Up to FACE_SAMPLES points on a face, the middles of triangles spread through it, with their normals.
+function faceSamples(mesh, face) {
+  const count = mesh.faceGroups[face * 2 + 1] / 3;
+  return faceTriangles(mesh, face, Math.max(1, count / FACE_SAMPLES)).slice(0, FACE_SAMPLES)
+    .map((t) => ({ q: mul(add(add(t.a, t.b), t.c), 1 / 3), n: t.n }));
+}
+
+// The distance from a point to a triangle (Ericson, Real-Time Collision Detection, 5.1.5).
+function distanceToTriangle(p, { a, b, c }) {
+  const ab = sub(b, a);
+  const ac = sub(c, a);
+  const ap = sub(p, a);
+  const d1 = dot(ab, ap);
+  const d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return len(ap);
+  const bp = sub(p, b);
+  const d3 = dot(ab, bp);
+  const d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return len(bp);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return len(sub(p, add(a, mul(ab, d1 / (d1 - d3)))));
+  const cp = sub(p, c);
+  const d5 = dot(ab, cp);
+  const d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return len(cp);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return len(sub(p, add(a, mul(ac, d2 / (d2 - d6)))));
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return len(sub(p, add(b, mul(sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))))));
+  const denom = 1 / (va + vb + vc);
+  return len(sub(p, add(a, add(mul(ab, vb * denom), mul(ac, vc * denom)))));
+}
+
+// Whether a mesh is another moved, turned, scaled or mirrored as a whole: the same faces with the
+// same triangles, each point carried by one matrix.
+function sameFacesMoved(a, b) {
+  if (a === b) return true;
+  const [pa, pb] = [a.positions, b.positions];
+  if (pa.length !== pb.length || a.indices.length !== b.indices.length || a.faceGroups.length !== b.faceGroups.length) return false;
+  for (let i = 0; i < a.faceGroups.length; i++) if (a.faceGroups[i] !== b.faceGroups[i]) return false;
+  const n = pa.length / 3;
+  if (n < 4) return false;
+  const P = (list, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
+  // Four points far apart, which span the space.
+  const i0 = 0;
+  let i1 = 0;
+  for (let i = 1; i < n; i++) if (len(sub(P(pa, i), P(pa, i0))) > len(sub(P(pa, i1), P(pa, i0)))) i1 = i;
+  const e1 = sub(P(pa, i1), P(pa, i0));
+  let i2 = 0;
+  for (let i = 0; i < n; i++) if (len(cross(e1, sub(P(pa, i), P(pa, i0)))) > len(cross(e1, sub(P(pa, i2), P(pa, i0))))) i2 = i;
+  const e2 = sub(P(pa, i2), P(pa, i0));
+  const normal = cross(e1, e2);
+  let i3 = 0;
+  for (let i = 0; i < n; i++) if (Math.abs(dot(normal, sub(P(pa, i), P(pa, i0)))) > Math.abs(dot(normal, sub(P(pa, i3), P(pa, i0))))) i3 = i;
+  const e3 = sub(P(pa, i3), P(pa, i0));
+  const det = dot(e1, cross(e2, e3));
+  const size = len(e1);
+  if (!(size > 0) || Math.abs(det) < 1e-9 * size * size * size) return false;
+  // M = F E⁻¹, with E's columns e1, e2, e3 and F's the same points in b.
+  const [f1, f2, f3] = [i1, i2, i3].map((i) => sub(P(pb, i), P(pb, i0)));
+  const inv = [cross(e2, e3), cross(e3, e1), cross(e1, e2)].map((row) => mul(row, 1 / det)); // rows of E⁻¹
+  const apply = (v) => {
+    const c = inv.map((row) => dot(row, v));
+    return add(add(mul(f1, c[0]), mul(f2, c[1])), mul(f3, c[2]));
+  };
+  const o = P(pb, i0);
+  const tol = 1e-3 * Math.max(size, len(f1)) + 1e-4;
+  for (let i = 0; i < n; i++) if (len(sub(add(o, apply(sub(P(pa, i), P(pa, i0)))), P(pb, i))) > tol) return false;
+  return true;
 }

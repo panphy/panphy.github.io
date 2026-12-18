@@ -73,7 +73,15 @@ the manual (`manual.html`); this file covers the code.
   shape and moved to each copy (`fine`); the kernel can silently leave a face out at some settings,
   so the mesh is checked (`openSides`) and the next of the `EXPORT` settings tried (`fineMesh`). A
   3MF's text is encoded an object at a time, and colors go in a materials-extension color group,
-  the form Bambu Studio and OrcaSlicer read. STEP comes from the kernel.
+  the form Bambu Studio and OrcaSlicer read; a face's own color goes on its triangles, found by
+  the face each export triangle came from (`faceOf`, from `fine` with `faces`; a mesh that had
+  to be mended has none, and is written in its object's color). STEP comes from
+  the kernel and carries no colors.
+- **Face colors.** `faceColors` on a body gives faces of one display mesh colors of their own
+  (`{ [face]: '#rrggbb' }`). A change renumbers the faces, so `withFaceColors` in
+  `js/app-document.js` (called by `setDoc` and live operations) carries them to the new mesh by
+  where the faces are (`carryFaceColors` in `js/geom.js`); `colorsKey` remembers which mesh each
+  set belongs to. The view draws them with a pair of materials per color (`setPaint`).
 - **Units.** Lengths are millimeters everywhere except on screen. Everything shown or typed goes
   through `js/units.js`: build text with `U.length` or `U.len`, never a number plus " mm";
   `numField` and `openPad` convert. A typed comma between groups of three is a thousands mark

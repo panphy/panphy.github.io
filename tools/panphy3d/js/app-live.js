@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261218d';
-import * as G from './geom.js?v=20261218d';
-import * as U from './units.js?v=20261218d';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261218d';
+import './app-sizes.js?v=20261218e';
+import * as G from './geom.js?v=20261218e';
+import * as U from './units.js?v=20261218e';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261218e';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261218d';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218d';
-import { pushHistory, refresh, showCornerMarks, tellReshaped } from './app-document.js?v=20261218d';
-import { showCornerHints } from './app-tools.js?v=20261218d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218d';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218d';
-import { renderInspector } from './app-inspector.js?v=20261218d';
-import { updateChrome } from './app-chrome.js?v=20261218d';
-import { scheduleSave } from './app-files.js?v=20261218d';
+} from './app-state.js?v=20261218e';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218e';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261218e';
+import { showCornerHints } from './app-tools.js?v=20261218e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218e';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218e';
+import { renderInspector } from './app-inspector.js?v=20261218e';
+import { updateChrome } from './app-chrome.js?v=20261218e';
+import { scheduleSave } from './app-files.js?v=20261218e';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -425,7 +425,7 @@ function liveHooks(live) {
       // A drag's step of a corner move is built without its corners listed (liveCall): rough.
       if (live.kind === 'corners') live.rough = Boolean(mesh) && !mesh.corners;
       clearLivePreview();
-      state.doc = liveDoc(live, mesh);
+      state.doc = withFaceColors(live.base, liveDoc(live, mesh)); // a face's color goes with it
       tellReshaped(live.base, state.doc);
       refresh();
       collect();

@@ -325,6 +325,7 @@
 <li>The <strong>Face to face</strong> card at the top of the Inspector then adjusts the fit until you select something else: <strong>Center</strong> lines up the middles or leaves the object <strong>Where it is</strong>, <strong>Gap</strong> holds it that far off (not for a drawing, which lies on the face), and <strong>Spin</strong> turns it up to 90° either way (negative is clockwise); dragged, it catches where an edge lines up with one of the other face’s, shown in lime. A grouped object takes its group with it. Press <kbd>Esc</kbd> to stop before the second face.</li>
 <li>Where faces of two objects lie in one plane, the object added later shows there.</li>
 <li>The top of the Inspector names the object and sets its color; the last swatch picks any color. Colors only tell objects apart on screen.</li>
+<li>A selected face, flat or curved, can have a color of its own: pick a swatch on its card, or the first, a ring in the object’s color, to give it the object’s color again. The color stays with the face as the solid is moved, pulled, merged or cut; where a change makes the face anew, it takes the object’s color.</li>
 </ul>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/mate-light.webp" target="_blank" rel="noopener" aria-label="Enlarge face to face screenshot"><img src="manual/mate-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A bar stood on its end on the middle of a block, turned 30° about the block’s top, with the Face to face card at the top of the Inspector: Center Lined up, Gap 0 mm and Spin 30°."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -547,7 +548,7 @@
 <li>An object prints only if it rests on the bed, or on something that does, and lies within it. The <strong>Objects</strong> list and the Position card flag an object off the bed, below it, floating or too tall, and the status bar sums up the whole model.</li>
 <li>A face leaning more than 45° with nothing under it needs support. <strong>Show overhangs</strong>, at the top right of the view, marks such faces with gray stripes; short overhangs that print as they are go unmarked.</li>
 <li>A hidden object is left out of these checks and of the exported file.</li>
-<li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, each with its color, so a slicer that prints in several colors can give each its own filament. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
+<li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, each with its color and the colors of its faces, so a slicer that prints in several colors can give each its own filament. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
 <li>The app does not check wall thickness: preview the layers in your slicer before printing.</li>
 </ul>
 </div>
