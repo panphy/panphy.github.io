@@ -36,9 +36,8 @@ const plotCompXYButton = document.getElementById('plotCompXY');
 const hideCrossesToggle = document.getElementById('hideCrossesToggle');
 const rulerButton = document.getElementById('rulerToggle');
 const protractorButton = document.getElementById('protractorToggle');
-const clearProtractorsButton = document.getElementById('clearProtractors');
 const stageDeleteButton = document.getElementById('stageDelete');
-const clearRulersButton = document.getElementById('clearRulers');
+const clearMeasurementsButton = document.getElementById('clearMeasurements');
 const autoTrackToggle = document.getElementById('autoTrackToggle');
 const autoStopButton = document.getElementById('autoStop');
 const chartCanvasContainer = document.getElementById('chartCanvasContainer');
@@ -121,9 +120,8 @@ export {
 	hideCrossesToggle,
 	rulerButton,
 	protractorButton,
-	clearProtractorsButton,
 	stageDeleteButton,
-	clearRulersButton,
+	clearMeasurementsButton,
 	autoTrackToggle,
 	autoStopButton,
 	chartCanvasContainer,

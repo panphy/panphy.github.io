@@ -7,8 +7,7 @@ import {
 	clearButton,
 	clearCalibrationButton,
 	clearDataPointsButton,
-	clearRulersButton,
-	clearProtractorsButton,
+	clearMeasurementsButton,
 	clearMenu,
 	clearOriginButton,
 	clearVideoButton,
@@ -61,7 +60,7 @@ import {
 	updateFpsButtonText,
 	updateTimeDisplay
 } from './video.js';
-import { cancelPickMode, clearProtractors, clearRulers, deleteProtractor, deleteRuler, drawFrame, drawOverlay, hidePickMode, toggleCrossesVisibility } from './overlay.js';
+import { cancelPickMode, clearMeasurements, deleteProtractor, deleteRuler, drawFrame, drawOverlay, hidePickMode, toggleCrossesVisibility } from './overlay.js';
 import { closeTouchGraphCopyActions, resetGraphCopyStatus } from './copy.js';
 import { replotCurrentView, updateActivePlotButton } from './plot.js';
 
@@ -114,8 +113,7 @@ function updateStatusBar() {
 		? `origin: (${Math.round(state.originPoint.x)}, ${Math.round(state.originPoint.y)}) px`
 		: 'origin: bottom-left';
 	clearDataPointsButton.disabled = !ready || count === 0;
-	clearRulersButton.disabled = !ready || state.rulers.length === 0;
-	clearProtractorsButton.disabled = !ready || state.protractors.length === 0;
+	clearMeasurementsButton.disabled = !ready || (state.rulers.length === 0 && state.protractors.length === 0);
 	clearCalibrationButton.disabled = !ready || !isCalibrated();
 	clearOriginButton.disabled = !ready || !state.originSet;
 	clearVideoButton.disabled = !ready;
@@ -248,7 +246,7 @@ function resetApp() {
 }
 
 function handleClearVideo() {
-	if (!confirmDataLoss('Clear the video and all analysis data to start over?')) return;
+	if (!confirmDataLoss('Delete the video and all analysis data to start over?')) return;
 	resetApp();
 	pauseVideo();
 	if (state.playbackCallbackId !== null) {
@@ -264,7 +262,7 @@ function handleClearVideo() {
 	videoName.textContent = 'No video open';
 	slider.min = slider.max = slider.value = '0';
 	updateTimeDisplay(0);
-	setMessage('Video cleared.');
+	setMessage('Video deleted.');
 	openVideoButton.focus();
 }
 
@@ -372,12 +370,10 @@ function initializeUi() {
 		replotCurrentView();
 		drawFrame();
 		drawOverlay();
-		setMessage("Marks cleared. Undo to restore.");
+		setMessage("Data cleared. Undo to restore.");
 	});
 
-	clearRulersButton.addEventListener("click", clearRulers);
-
-	clearProtractorsButton.addEventListener("click", clearProtractors);
+	clearMeasurementsButton.addEventListener("click", clearMeasurements);
 
 	clearCalibrationButton.addEventListener("click", () => {
 		state.scaleFactor = 1;

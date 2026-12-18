@@ -161,15 +161,6 @@ function deleteProtractor(index) {
 	setMessage('Protractor deleted.');
 }
 
-function clearProtractors() {
-	state.protractors = [];
-	state.selectedProtractor = null;
-	state.protractorPoints = [];
-	state.protractorHover = null;
-	updateStatusBar();
-	drawOverlay();
-	setMessage('Protractors cleared.');
-}
 
 const PROTRACTOR_PROMPTS = [
 	'Click the end of one arm',
@@ -270,7 +261,12 @@ function deleteRuler(index) {
 	setMessage('Ruler deleted.');
 }
 
-function clearRulers() {
+// Removes every finished ruler and protractor, and any part-drawn one.
+function clearMeasurements() {
+	state.protractors = [];
+	state.selectedProtractor = null;
+	state.protractorPoints = [];
+	state.protractorHover = null;
 	state.rulers = [];
 	state.selectedRuler = null;
 	state.rulerStart = null;
@@ -279,7 +275,7 @@ function clearRulers() {
 	state.lineAnchored = false;
 	updateStatusBar();
 	drawOverlay();
-	setMessage('Rulers cleared.');
+	setMessage('Measurements cleared.');
 }
 
 // Abandons a line that is only part drawn; the tool stays out.
@@ -852,8 +848,7 @@ function initializeOverlay() {
 }
 
 export {
-	clearProtractors,
-	clearRulers,
+	clearMeasurements,
 	deleteProtractor,
 	deleteRuler,
 	findProtractorAt,
