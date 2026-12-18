@@ -170,6 +170,23 @@ test('the selected mark is picked out on the position, velocity and speed graphs
     c.selectedMarkTime = null; // The styles follow the selection without a replot.
     assert.deepEqual([...picked()], [false, false, false]);
 });
+
+test('a point tapped on the graph in Edit mode stands for one mark', () => {
+    const axis=()=>({title:{},grid:{},ticks:{}}), button=()=>({disabled:false,setAttribute(){}});
+    const c=context({currentPlotMode:'pos',frameData:[0,1,2,3,4,5].map(t=>({x:t,y:t,playbackTime:t})),selectedMarkTime:null,getAnalysisTime:t=>t,scaleFactor:1,scaleUnit:'m',originSet:false,videoReady:true,
+        document:{getElementById:()=>({})},dataPointColors:{x:'blue',y:'red',vx:'blue',vy:'red',speed:'green'},positionChart:{data:{datasets:[]},options:{scales:{x:axis(),y:axis()}},update(){}},applyThemeToChart(){},closeTouchGraphCopyActions(){},getChartTheme:()=>({textColor:'white'}),
+        graphEmpty:{},chartCanvasContainer:{classList:{toggle(){}}},plotPositionButton:button(),plotVelocityButton:button(),plotSpeedButton:button(),plotCompXButton:button(),plotCompYButton:button(),plotCompXYButton:button()});
+    load(c, 'analysis'); load(c, 'plot');
+    vm.runInContext("plotPosition('xy')", c);
+    assert.equal(vm.runInContext('markForGraphPoint(3)', c).playbackTime, 3);
+    // A velocity or speed point comes from four marks; the one nearest it in time is picked.
+    vm.runInContext("plotVelocity('x')", c);
+    assert.equal(vm.runInContext('markForGraphPoint(0)', c).playbackTime, 1);
+    assert.equal(vm.runInContext('markForGraphPoint(1)', c).playbackTime, 2);
+    vm.runInContext('plotSpeed()', c);
+    assert.equal(vm.runInContext('markForGraphPoint(2)', c).playbackTime, 3);
+    assert.equal(vm.runInContext('markForGraphPoint(9)', c), null);
+});
 // Auto-tracking: a shaded, anti-aliased disk on a textured background, as an RGBA image.
 function diskImage(width, height, cx, cy, radius) {
     const data = new Uint8ClampedArray(width * height * 4);
