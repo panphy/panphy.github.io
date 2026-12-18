@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261218j';
-import { AXIS_COLORS } from './handles.js?v=20261218j';
-import { autosave, fontStore } from './files.js?v=20261218j';
-import { icon, shapeArt, picArt } from './icons.js?v=20261218j';
-import { createTips } from './tips.js?v=20261218j';
+import './app-files.js?v=20261218k';
+import { AXIS_COLORS } from './handles.js?v=20261218k';
+import { autosave, fontStore } from './files.js?v=20261218k';
+import { icon, shapeArt, picArt } from './icons.js?v=20261218k';
+import { createTips } from './tips.js?v=20261218k';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
-  canvas, h, kernel, penHover, selectedIds, state, store, toast, view
-} from './app-state.js?v=20261218j';
-import { run, stopWork } from './app-kernel.js?v=20261218j';
-import { objectsBox, refresh, select } from './app-document.js?v=20261218j';
-import { updateHandles } from './app-knobs.js?v=20261218j';
-import { numpad } from './app-values.js?v=20261218j';
+  canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
+} from './app-state.js?v=20261218k';
+import { run, stopWork } from './app-kernel.js?v=20261218k';
+import { objectsBox, refresh, select } from './app-document.js?v=20261218k';
+import { updateHandles } from './app-knobs.js?v=20261218k';
+import { numpad } from './app-values.js?v=20261218k';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261218j';
+} from './app-commands.js?v=20261218k';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261218j';
-import { closeBoard, setTool } from './app-tools.js?v=20261218j';
-import { revolveAll, useSection } from './app-commands.js?v=20261218j';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261218j';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261218j';
+} from './app-import.js?v=20261218k';
+import { closeBoard, setTool } from './app-tools.js?v=20261218k';
+import { revolveAll, useSection } from './app-commands.js?v=20261218k';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261218k';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261218k';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261218j';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261218j';
+} from './app-panels.js?v=20261218k';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261218k';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261218j';
+} from './app-chrome.js?v=20261218k';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261218j';
+} from './app-files.js?v=20261218k';
 
 // ---------- Wiring ----------
 
@@ -326,8 +326,8 @@ function wireKeys() {
     else if (command && key === 'y') undoRedo(1);
     else if (command && key === 'd') duplicate();
     else if (command && key === 'g') groupButton(event.shiftKey ? 'ungroup' : 'group');
-    else if (command && key === 'c' && selectedIds().length && !String(window.getSelection())) copySelection();
-    else if (command && key === 'v' && state.clipboard) paste();
+    else if (command && key === 'c' && (selectedIds().length || selectedSketches().length) && !String(window.getSelection())) copySelection();
+    else if (command && key === 'v' && (state.clipboard || state.copiedSketches)) paste();
     else if (command) used = false;
     else if (key === 'Escape') {
       // A drag in progress is called off; the pointer that is still down then does nothing.

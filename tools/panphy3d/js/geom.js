@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261218j';
+import * as U from './units.js?v=20261218k';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -58,6 +58,14 @@ export function gridSteps(cols, rows, stepX, stepY, staggered = false) {
     for (let c = 0; c < cols; c++) if (r || c) moves.push([c * stepX + (staggered && r % 2 ? stepX / 2 : 0), r * stepY]);
   }
   return moves;
+}
+
+// How many steps (a vector) a copy made at a point goes from it: the fewest, at least one, that
+// leave it on none of the points already taken, so that copies pasted again land side by side.
+export function clearSteps(point, step, taken) {
+  let n = 1;
+  while (taken.some((one) => len(sub(one, add(point, mul(step, n)))) < 0.01)) n++;
+  return n;
 }
 
 // ---------- Drawing planes ----------
