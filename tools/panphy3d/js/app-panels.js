@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261217l';
-import { AXIS_COLORS } from './handles.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import { fontStore } from './files.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261217l';
-import { icon, alignArt, picArt } from './icons.js?v=20261217l';
+import './app-ruler.js?v=20261218a';
+import { AXIS_COLORS } from './handles.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import { fontStore } from './files.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261218a';
+import { icon, alignArt, picArt } from './icons.js?v=20261218a';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261217l';
-import { op, run, slowNotice } from './app-kernel.js?v=20261217l';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261217l';
-import { updateHandles } from './app-knobs.js?v=20261217l';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261217l';
-import { endLive } from './app-live.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { op, run, slowNotice } from './app-kernel.js?v=20261218a';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218a';
+import { updateHandles } from './app-knobs.js?v=20261218a';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218a';
+import { endLive } from './app-live.js?v=20261218a';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261217l';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261217l';
+} from './app-commands.js?v=20261218a';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218a';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261217l';
-import { setTool } from './app-tools.js?v=20261217l';
+} from './app-import.js?v=20261218a';
+import { setTool } from './app-tools.js?v=20261218a';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { scheduleSave } from './app-files.js?v=20261217l';
-import { closeMenus } from './app-wiring.js?v=20261217l';
+} from './app-inspector.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { scheduleSave } from './app-files.js?v=20261218a';
+import { closeMenus } from './app-wiring.js?v=20261218a';
 
 // ---------- Inspector ----------
 
@@ -530,12 +530,19 @@ export function setCutPlane(plane) {
 }
 
 // Keeps the cut with what is selected: it ends when no one object is, and starts again, square to
-// the same axis, on another object.
+// the same axis, on another object. Where its object has moved or changed under it (a nudge, a
+// typed position, an Undo), the plane goes with the object's middle and stays within it (key and
+// mid: the shape it was last fitted to, and that shape's middle).
 export function syncCut() {
   const c = state.cut;
   const b = c && state.tool === 'select' ? cutTarget() : null;
   if (c && !b) state.cut = null;
   else if (c && c.bodyId !== b.id) Object.assign(c, { bodyId: b.id, plane: axisPlane(b, cutAxisOf(c.plane) ?? cutAxis) });
+  else if (c && c.mid && c.key !== b.key) {
+    const box = meshOf(b).bbox;
+    c.plane = cutPlaneIn(box, G.vec.add(c.plane.o, G.vec.sub(boxCenter(box), c.mid)), c.plane.n);
+  }
+  if (state.cut) Object.assign(c, { key: b.key, mid: boxCenter(meshOf(b).bbox) });
   showCut();
   if (Boolean(state.cut) !== cutShown) drawCutPanel();
   else cutSync();
@@ -560,7 +567,7 @@ export function showCut() {
 export function applyCut() {
   const c = state.cut;
   const b = c && cutTarget();
-  if (b) cutBody(b.id, c.plane.o.slice(), c.plane.n.slice());
+  if (b) cutBody(b.id, c.plane.o.slice(), c.plane.n.slice(), b.key);
 }
 
 function drawCutPanel() {
@@ -727,6 +734,7 @@ function roundAll(ids) {
       try {
         mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer, most: true });
       } catch (error) {
+        if (error.message === 'STOPPED') throw error; // Stop is no refusal: run says so, with the model back
         toast(error.message === 'ROUND_TIMEOUT'
           ? `${b.name} has too many edges to try them all in time: none were ${done}. Select the edges to ${edgeAll.chamfer ? 'chamfer' : 'round'} instead.`
           : `No edge of ${b.name} can be ${done} that much. Try a smaller size.`);

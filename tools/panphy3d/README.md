@@ -50,8 +50,11 @@ the manual (`manual.html`); this file covers the code.
   shape lives); where it is missing, the model comes back from the autosave. Added fonts are given to
   the new kernel again.
 - **Live operations** (pulling a face or drawing, rounding, moving corners) go through `js/live.js`,
-  which numbers requests, drops answers older than the newest preview and all answers once the
-  operation closes, and lets only the newest request wait. A released operation still working runs
+  which numbers requests, drops answers older than the newest preview, a refusal of a request a
+  newer one has replaced and all answers once the operation closes, and lets only the newest
+  request wait. A round's or dome's preview that rests is built in the background (`check`,
+  `scheduleCheck`, `previewFault`), so one the kernel refuses turns dashed with the reason before
+  release, which then uses that build. A released operation still working runs
   inside `run`, so Undo, other edits and exports wait for it. A drag's label shows only the newest
   value asked for (`live.asked` in `liveHooks`), or it flickers. A drag previews on the main thread
   instead of asking the kernel when it is slow (`previewsDrag`, `SLOW_STEP_MS`, `slowShapes`; spline
@@ -59,7 +62,9 @@ the manual (`manual.html`); this file covers the code.
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)
-  and added fonts (`fontStore`); files carry neither, nor measurements or `shown` outlines. A save
+  and added fonts (`fontStore`); files carry neither, nor measurements or `shown` outlines. Where
+  model and steps pass the browser's quota the model is saved alone, and a toast says so if even
+  that fails. A save
   waits 0.9 s for the next change unless the page is hidden first (`visibilitychange` in
   `js/app-files.js`). STL and 3MF are written in `js/files.js` from a finer mesh made once per kernel
   shape and moved to each copy (`fine`); the kernel can silently leave a face out at some settings,
@@ -138,6 +143,11 @@ tools and fields, so update it when they change.
 
 - **replicad's transforms and `makeCompound` delete their inputs**, so `kernel-core.js` clones
   first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
+- **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
+  solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
+  slower and slower. A pull with straight sides, and any pull once a solid has been pulled
+  `PULLS_SHARED` times, builds on a copy (`facePrism`); the first pulls do not, since a copy costs
+  the faces beside it their place in the solid (a rod's thread would be meshed anew).
 - **`quickLists`** replaces replicad's face and edge getters, which compare each item with all
   before it (seconds on a solid of thousands of faces), with hashed ones in the same order.
   **`onceBooleans`** replaces `fuse`, `cut` and `intersect`, which run OpenCascade's operation twice.
@@ -215,7 +225,9 @@ tools and fields, so update it when they change.
 
 ### Corners
 
-- **Corners move by remaking the faces that meet there** (`movedCorners`), not by booleans. A face
+- **Corners move by remaking the faces that meet there** (`movedCorners`), not by booleans, a
+  shell at a time (`sewnShell`, `solidOfShells`): the letters of a word, or a solid and the cavity
+  in it, sewn all together make no one shell. A face
   with straight edges and no hole is made from its corners: flat where they stay coplanar, a
   bilinear patch for four that do not (a ruled loft with the kernel's compatibility check off, which
   otherwise joined the sides crosswise), flat triangles (`loopTriangles`, cut alike whatever corner
@@ -239,7 +251,8 @@ tools and fields, so update it when they change.
   of different faces). Patches are drawn by rows of their own (`gridFace`), which cross a neighbor
   along a curved edge by what each strays from it, so a solid with faces that follow is refused only
   if the kernel's own mesh (`sharedMesh`) folds too, by more than its tolerance. Pieces left in one
-  plane are joined again when a drag rests (`tidiedResult`).
+  plane are joined again when a drag rests (`tidiedResult`): a drag's steps skip that, so
+  `liveCommit` asks for the last one again (`live.rough`).
 - The app keeps selected corners as points (`sel`, `sel.plane` from `planeWith`), since a remade
   solid renumbers its vertices. A drag is a live operation (`kind: 'corners'`) rebuilt each step from
   the solid as it was; its steps skip the corner list (`list: false`). A slow drag's preview remakes the
@@ -247,9 +260,11 @@ tools and fields, so update it when they change.
   outline, twisted quads as a grid patch, a cone's side stretched from its foot to its point), since
   the old triangles folded over one another and flickered. Faces that follow are drawn from the
   kernel's plan, asked for once when the move begins (`cornerFollow`, `live.follow`, `followFace`):
-  each point with its share of the move, so a step is arithmetic. A preview that would fold or turn
-  a face over stays put (`previewFolds`); a move the kernel refuses goes as far as it can
-  (`cornerHalfway`).
+  each point with its share of the move, so a step is arithmetic. A flat face with very many curved
+  edges (a gear's end) sends its outline at the plan's fewest points (`FINE_OUTLINE`), and only
+  the sides that move are tested for crossing, or the preview is slower than the kernel. A preview
+  that would fold or turn a face over stays put (`previewFolds`); a move the kernel refuses goes as
+  far as it can (`cornerHalfway`).
 
 ### Drawings
 
@@ -294,8 +309,8 @@ tools and fields, so update it when they change.
 - **STL** (`importStl`): OpenCascade reads a face per triangle, which are sewn
   (`BRepBuilderAPI_Sewing`), unified (`ShapeUpgrade_UnifySameDomain`) and made solid
   (`ShapeFix_Solid`). Cost grows with faces, so meshes over `STL_LIMIT` are simplified first if the
-  user agrees (`askSimplify`, `simplified` in `js/mesh-simplify.js`, which never folds or opens the
-  surface). Collapsed triangles and gaps up to 0.01 mm are mended first (`uncollapsed`, `mended`),
+  user agrees (`askSimplify` in `js/app-import.js`, `simplified` in `js/mesh-simplify.js`, which
+  never folds or opens the surface). Collapsed triangles and gaps up to 0.01 mm are mended first (`uncollapsed`, `mended`),
   since zero-area faces break `edgesOf`; wider gaps are refused. Closed surfaces are separated first
   (`surfacesOf`, `solidsOf`) so an inward-facing one becomes a cavity. Anything made from a mesh is
   marked `mesh`: no face or edge selection, Round edges, Dome, Hollow or Offset, and only crease

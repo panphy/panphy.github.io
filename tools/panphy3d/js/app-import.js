@@ -1,37 +1,39 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261217l';
+import './app-hollow.js?v=20261218a';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import * as O from './objects.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { problemsOf } from './beds.js?v=20261217l';
-import { svgShape } from './svg.js?v=20261217l';
-import { tracePicture } from './trace.js?v=20261217l';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import * as O from './objects.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { problemsOf } from './beds.js?v=20261218a';
+import { svgShape } from './svg.js?v=20261218a';
+import { tracePicture } from './trace.js?v=20261218a';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261217l';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261217l';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261217l';
-import { throughDepth, withShown } from './app-values.js?v=20261217l';
-import { endLive } from './app-live.js?v=20261217l';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261217l';
-import { setTool } from './app-tools.js?v=20261217l';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261217l';
-import { liveValue } from './app-inspector.js?v=20261217l';
-import { fitView } from './app-chrome.js?v=20261217l';
-import { scheduleSave } from './app-files.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218a';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261218a';
+import { throughDepth, withShown } from './app-values.js?v=20261218a';
+import { endLive } from './app-live.js?v=20261218a';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261218a';
+import { setTool } from './app-tools.js?v=20261218a';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261218a';
+import { liveValue } from './app-inspector.js?v=20261218a';
+import { fitView } from './app-chrome.js?v=20261218a';
+import { scheduleSave } from './app-files.js?v=20261218a';
 
 // ---------- Cut in two, and screw holes ----------
 
 // Cuts an object in two along the plane through o with normal n. Both parts stay, selected.
-export function cutBody(id, o, n) {
+// key: the shape the cut was set up on. A second press of Cut, before the first has cut it, would
+// cut the part that kept the object's place along its own cut face, and say that it missed.
+export function cutBody(id, o, n, key) {
   return run(async () => {
     endLive();
     const b = body(id);
-    if (!b) return undefined;
+    if (!b || b.key !== key) return undefined;
     setFailText('This object could not be cut there.');
     let parts;
     try {
@@ -104,7 +106,8 @@ export function makeHole(id) {
       part.p.turns = Math.min(COUNTS.turns[1], part.p.turns);
       try {
         rod = await besideBox(mesh.bbox, part);
-      } catch {
+      } catch (error) {
+        if (error.message === 'STOPPED') throw error; // Stop takes back the hole too: run says so
         toast('The hole is cut, but the rod that fits it could not be made.');
       }
     }

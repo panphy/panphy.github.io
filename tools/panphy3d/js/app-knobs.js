@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261217l';
-import { AXIS_COLORS } from './handles.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
+import './app-document.js?v=20261218a';
+import { AXIS_COLORS } from './handles.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261217l';
-import { refresh, shownSketches } from './app-document.js?v=20261217l';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261217l';
-import { cornerKnobs } from './app-sizes.js?v=20261217l';
-import { planeRaw } from './app-draw.js?v=20261217l';
-import { cursor, idleGesture } from './app-gestures.js?v=20261217l';
-import { cutCorners, guideColor } from './app-panels.js?v=20261217l';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261217l';
-import { movedCorners, movedPlane } from './app-live.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { refresh, shownSketches } from './app-document.js?v=20261218a';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261218a';
+import { cornerKnobs } from './app-sizes.js?v=20261218a';
+import { planeRaw } from './app-draw.js?v=20261218a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261218a';
+import { cutCorners, guideColor } from './app-panels.js?v=20261218a';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261218a';
+import { movedCorners, movedPlane } from './app-live.js?v=20261218a';
 
 // ---------- Handles ----------
 
@@ -32,6 +32,11 @@ function opHandle(base, dir) {
   return { id: 'op', kind: 'arrow', base, dir, origin: base.clone().addScaledVector(dir, value), color: HANDLE_COLOR, dot: true, grip: 0.5 };
 }
 
+// The arcs that turn a plane (normal n) about its middle: those an object turns by, but for one
+// about the plane's own normal, which would turn it within itself and change nothing.
+const planeArcs = (prefix, center, n) => TURNS.filter(([axis]) => Math.abs(AXES[axis].dot(V(n))) < 1 - 1e-9)
+  .map(([axis, u, v]) => ({ id: `${prefix}${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] }));
+
 export function updateHandles() {
   const s = state.sel;
   const list = [];
@@ -43,7 +48,7 @@ export function updateHandles() {
     if (cutCorners.length) {
       const center = V(plane.o);
       list.push({ id: 'cut-plane', kind: 'slide', origins: cutCorners.map(V), dir: V(plane.n), color: guideColor() });
-      for (const [axis, u, v] of TURNS) list.push({ id: `cut-r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
+      list.push(...planeArcs('cut-r', center, plane.n));
     }
   } else if (state.ready && state.tool === 'select') {
     if (s.type === 'bodies') {
@@ -69,7 +74,7 @@ export function updateHandles() {
       if (plane) {
         const center = V(plane.o);
         list.push({ id: 'corner-n', kind: 'arrow', origin: center, dir: V(plane.n), color: HANDLE_COLOR, dot: true });
-        if (s.pts.length <= 2) for (const [axis, u, v] of TURNS) list.push({ id: `cplane-r${axis}`, kind: 'turn', origin: center, dir: AXES[axis], u: AXES[u], v: AXES[v], color: AXIS_COLORS[axis] });
+        if (s.pts.length <= 2) list.push(...planeArcs('cplane-r', center, plane.n));
         list.push({ id: 'corner-pivot', kind: 'pivot', origin: center });
       }
     } else if (s.type === 'sketch') {

@@ -1,43 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261217l';
-import { AXIS_COLORS } from './handles.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import { chosenOf } from './sweep-path.js?v=20261217l';
-import * as O from './objects.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261217l';
-import { icon, picArt } from './icons.js?v=20261217l';
+import './app-panels.js?v=20261218a';
+import { AXIS_COLORS } from './handles.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import { chosenOf } from './sweep-path.js?v=20261218a';
+import * as O from './objects.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261218a';
+import { icon, picArt } from './icons.js?v=20261218a';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261217l';
-import { run, setFailText } from './app-kernel.js?v=20261217l';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261217l';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { run, setFailText } from './app-kernel.js?v=20261218a';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218a';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218a';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261217l';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261217l';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261217l';
+} from './app-values.js?v=20261218a';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218a';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218a';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261217l';
+} from './app-commands.js?v=20261218a';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261217l';
-import { closeBoard, setTool } from './app-tools.js?v=20261217l';
-import { useSection } from './app-commands.js?v=20261217l';
-import { planeUV } from './app-draw.js?v=20261217l';
-import { cursor, idleGesture } from './app-gestures.js?v=20261217l';
+} from './app-import.js?v=20261218a';
+import { closeBoard, setTool } from './app-tools.js?v=20261218a';
+import { useSection } from './app-commands.js?v=20261218a';
+import { planeUV } from './app-draw.js?v=20261218a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261218a';
 import {
   fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261217l';
+} from './app-panels.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218a';
 
 // ---------- Offset ----------
 
@@ -1232,7 +1232,7 @@ function measurementsCard() {
   let shown = '';
   const sync = () => {
     const all = rulerRows();
-    const name = `${state.rulerSel} ${all.map((r) => `${r.id}:${r.hidden}:${r.withHidden}:${r.name}:${r.value}`).join()}`;
+    const name = `${state.rulerSel} ${all.map((r) => `${r.id}:${r.hidden}:${r.withHidden}:${r.stale}:${r.name}:${r.value}`).join()}`;
     if (name === shown) return;
     shown = name;
     section.hidden = !all.length;
@@ -1246,6 +1246,8 @@ function measurementsCard() {
       eye.addEventListener('click', () => setRulerHidden(r.id, !r.hidden));
       const row = h('li', { class: `obj-row is-single${away ? ' is-hidden' : ''}` }, button, eye);
       if (r.withHidden && !r.hidden) row.title = 'Hidden with its object';
+      // Its label on the model says so too, but takes no pointer, so its tooltip is never seen.
+      else if (r.stale && !away) button.title = `The object has changed here: with the ${r.name === 'Angle' ? 'Angle' : 'Measurement'} tool, drag the faint end to measure again`;
       return row;
     }));
     fold();

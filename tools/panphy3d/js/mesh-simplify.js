@@ -50,13 +50,16 @@ export function openSides({ positions: p, indices }) {
 
 // The triangles of an STL file, binary or text, with corners that share a place made one point and
 // collapsed triangles left out: { positions: [x, y, z, ...], indices: [a, b, c, ...] }, or null if
-// it holds none.
+// it holds none. Throws BAD_STL where a coordinate is not a number.
 export function readStl(data) {
   const bytes = new Uint8Array(data);
   const places = new Map();
   const positions = [];
   const indices = [];
   const corner = (x, y, z) => {
+    // A coordinate that is no number (a decimal comma in a text file, NaN or infinity in a binary
+    // one) makes the file unreadable: mended and the kernel never finished with one.
+    if (!Number.isFinite(x + y + z)) throw new Error('BAD_STL');
     const name = `${x},${y},${z}`;
     let at = places.get(name);
     if (at === undefined) {
@@ -174,7 +177,7 @@ function patchOf(gap, p) {
     ny += z[i] * x[j] - x[i] * z[j];
     nz += x[i] * y[j] - y[i] * x[j];
   }
-  if (Math.hypot(nx, ny, nz) > REACH * round) return [];
+  if (!(Math.hypot(nx, ny, nz) <= REACH * round)) return []; // nor where a point is no number
   // The least area that fills the points from i to j, for longer and longer runs of them, and
   // the point between that the triangle on side i to j reaches to.
   const least = new Float64Array(n * n);
@@ -190,7 +193,7 @@ function patchOf(gap, p) {
       least[i * n + j] = best;
     }
   }
-  if (2 * least[n - 1] > REACH * round) return [];
+  if (!(2 * least[n - 1] <= REACH * round)) return [];
   const out = [];
   const runs = [[0, n - 1]];
   while (runs.length) {

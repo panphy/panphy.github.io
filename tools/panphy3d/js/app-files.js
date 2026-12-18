@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261217l';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261217l';
-import * as G from './geom.js?v=20261217l';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261217l';
-import * as O from './objects.js?v=20261217l';
-import * as U from './units.js?v=20261217l';
-import { cleanBed } from './beds.js?v=20261217l';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261217l';
-import { cleanSweep } from './sweep-path.js?v=20261217l';
+import './app-chrome.js?v=20261218a';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261218a';
+import * as G from './geom.js?v=20261218a';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218a';
+import * as O from './objects.js?v=20261218a';
+import * as U from './units.js?v=20261218a';
+import { cleanBed } from './beds.js?v=20261218a';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218a';
+import { cleanSweep } from './sweep-path.js?v=20261218a';
 import {
   $, BOOL_OPS, MODEL_NAME, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261217l';
-import { keep, run, setFailText } from './app-kernel.js?v=20261217l';
-import { refresh, setDoc } from './app-document.js?v=20261217l';
-import { withShown } from './app-values.js?v=20261217l';
-import { endLive } from './app-live.js?v=20261217l';
-import { setTool } from './app-tools.js?v=20261217l';
-import { clearRulers } from './app-ruler.js?v=20261217l';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261217l';
-import { fitView, updateChrome } from './app-chrome.js?v=20261217l';
-import { closeMenus } from './app-wiring.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { keep, run, setFailText } from './app-kernel.js?v=20261218a';
+import { refresh, setDoc } from './app-document.js?v=20261218a';
+import { withShown } from './app-values.js?v=20261218a';
+import { endLive } from './app-live.js?v=20261218a';
+import { setTool } from './app-tools.js?v=20261218a';
+import { clearRulers } from './app-ruler.js?v=20261218a';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218a';
+import { fitView, updateChrome } from './app-chrome.js?v=20261218a';
+import { closeMenus } from './app-wiring.js?v=20261218a';
 
 // ---------- Files ----------
 
@@ -269,9 +269,15 @@ export function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 900);
 }
+let saveFull = false; // the last save was more than the browser would keep, and has said so
 async function save() {
   saveTimer = 0;
-  try { await autosave.save(await modelData(), await historyData()); } catch { /* the shapes changed meanwhile: the next save has them */ }
+  try {
+    const kept = await autosave.save(await modelData(), await historyData());
+    // Said once, when it first happens: until then a reload silently opened an older model.
+    if (kept === 'full' && !saveFull) toast('This model is too large for the browser to keep between visits. Use File, Save as file, so it is not lost.');
+    saveFull = kept === 'full';
+  } catch { /* the shapes changed meanwhile: the next save has them */ }
 }
 // Left within that moment (closed, reloaded, or put behind another app), the page saves at once.
 document.addEventListener('visibilitychange', () => {
@@ -300,7 +306,8 @@ export function openFile(file) {
       state.drawOn = null;
       setTool('select');
       fitView();
-    } catch {
+    } catch (error) {
+      if (error.message === 'STOPPED') throw error; // Stop is no fault of the file: run says so
       toast('That file could not be opened as a PanPhy3D model.');
     }
   });

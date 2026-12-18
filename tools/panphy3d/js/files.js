@@ -354,8 +354,8 @@ const pathIn = (attrs) => {
   return key && partName(attrs[key]);
 };
 
-// Reads one model part: { unit, objects, colors, items }. count.triangles is how many have been
-// read from the file so far.
+// Reads one model part: { unit, objects, colors, items }. count.triangles and count.points are
+// how many have been read from the file so far.
 function modelReader(count) {
   const model = { unit: 0, objects: new Map(), colors: new Map(), items: [] };
   let object = null;
@@ -363,7 +363,12 @@ function modelReader(count) {
   let build = false;
   const open = (name, a) => {
     if (object) {
-      if (name === 'vertex') object.points.push(Number(a.x), Number(a.y), Number(a.z));
+      if (name === 'vertex') {
+        // No mesh the app takes has more points than three to a triangle: a small file of
+        // millions of points no triangle uses would otherwise fill the memory.
+        if ((count.points = (count.points || 0) + 1) > 3 * TRIANGLE_LIMIT) throw new Error('BIG_3MF');
+        object.points.push(Number(a.x), Number(a.y), Number(a.z));
+      }
       else if (name === 'triangle') {
         if (++count.triangles > TRIANGLE_LIMIT) throw new Error('BIG_3MF');
         object.corners.push(Number(a.v1), Number(a.v2), Number(a.v3));
@@ -576,6 +581,8 @@ function connected() {
   return opened;
 }
 
+const isFull = (error) => error?.name === 'QuotaExceededError';
+
 async function transact(mode, work) {
   const attempt = async () => {
     const db = await connected();
@@ -590,7 +597,9 @@ async function transact(mode, work) {
   };
   try {
     return await attempt();
-  } catch {
+  } catch (error) {
+    // Too much for the browser's storage: the same again would only fail again.
+    if (isFull(error)) throw error;
     // A tablet can drop the connection of an app that was put away: once more, over a new one.
     const db = await opened?.catch(() => null);
     db?.close();
@@ -611,7 +620,10 @@ export const fontStore = {
 
 // Storage can be unavailable (private windows): the app then simply does not remember the model.
 // The model and its last undo steps (see history-store.js) are saved together, so that the steps
-// read back are always those of the model read back.
+// read back are always those of the model read back. Where the two together are more than the
+// browser will keep, the model is saved alone, without its steps, rather than not at all: a
+// reload then opened an older model. save resolves true once the model is kept, 'full' where
+// even the model alone is too much, and false where storage cannot be used.
 export const autosave = {
   async load() {
     try { return (await transact('readonly', (store) => store.get('model'))) || null; } catch { return null; }
@@ -620,11 +632,22 @@ export const autosave = {
     try { return (await transact('readonly', (store) => store.get('history'))) || null; } catch { return null; }
   },
   async save(model, history = null) {
+    const write = (steps) => transact('readwrite', (store) => {
+      store.put(model, 'model');
+      return steps ? store.put(steps, 'history') : store.delete('history');
+    });
     try {
-      await transact('readwrite', (store) => {
-        store.put(model, 'model');
-        return history ? store.put(history, 'history') : store.delete('history');
-      });
-    } catch { /* not remembered */ }
+      await write(history);
+      return true;
+    } catch (error) {
+      if (!isFull(error)) return false; // not remembered
+    }
+    if (!history) return 'full';
+    try {
+      await write(null);
+      return true;
+    } catch (error) {
+      return isFull(error) ? 'full' : false;
+    }
   }
 };

@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261217l';
+import './app-import.js?v=20261218a';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261217l';
-import * as O from './objects.js?v=20261217l';
+import * as G from './geom.js?v=20261218a';
+import * as O from './objects.js?v=20261218a';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261217l';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261217l';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261217l';
-import { partAt } from './app-values.js?v=20261217l';
-import { endLive } from './app-live.js?v=20261217l';
-import { landingSpot, mateTap } from './app-commands.js?v=20261217l';
-import { MESH_TEXT } from './app-import.js?v=20261217l';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261217l';
-import { setHoverKey } from './app-gestures.js?v=20261217l';
+} from './app-state.js?v=20261218a';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261218a';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261218a';
+import { partAt, renderDims } from './app-values.js?v=20261218a';
+import { endLive } from './app-live.js?v=20261218a';
+import { landingSpot, mateTap } from './app-commands.js?v=20261218a';
+import { MESH_TEXT } from './app-import.js?v=20261218a';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261218a';
+import { setHoverKey } from './app-gestures.js?v=20261218a';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261217l';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261217l';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261217l';
-import { updateChrome } from './app-chrome.js?v=20261217l';
-import { closeMenus } from './app-wiring.js?v=20261217l';
+} from './app-ruler.js?v=20261218a';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261218a';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261218a';
+import { updateChrome } from './app-chrome.js?v=20261218a';
+import { closeMenus } from './app-wiring.js?v=20261218a';
 
 // ---------- Tools ----------
 
@@ -46,6 +46,8 @@ export function setTool(tool, redraw = true, resume = null) {
   setHoverKey('');
   if (redraw) {
     updateHandles();
+    // The sizes beside what is selected are the Select tool's, as its handles are.
+    renderDims();
     updateChrome();
   }
 }
@@ -303,7 +305,8 @@ export function cornerSel(b, pts, plane, half = plane?.half) {
 // The selected corner under (x, y), or null.
 export function selectedCornerAt(x, y, touch) {
   const s = state.sel;
-  if (s.type !== 'corners') return null;
+  // While a cut is set up its plane alone is dragged, though the corners stay selected.
+  if (s.type !== 'corners' || state.cut) return null;
   // Where they are shown: moved, while a move of them is open.
   const p = cornerAt(x, y, s.bodyId, touch);
   return p && shownCorners().find((q) => samePoint(p, q)) ? p : null;

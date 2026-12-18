@@ -27,6 +27,8 @@ test('in inches a length is shown and typed in inches, to one more place', () =>
     assert.equal(U.length(1, 1), '0.04 in');
     assert.equal(U.typed(0.5), 12.7);
     assert.ok(Math.abs(U.shown(U.typed(0.375)) - 0.375) < 1e-12);
+    // Sixteenths typed in inches come back rounded alike, whatever was lost on the way to millimeters.
+    assert.deepEqual([0.0625, 0.1875, 0.3125, 0.4375].map((value) => U.len(U.typed(value))), ['0.063', '0.188', '0.313', '0.438']);
     assert.equal(U.volume(25.4 ** 3 * 2), '2 in³');
   } finally {
     U.setInch(false);

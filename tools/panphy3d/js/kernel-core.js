@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopOrder, loopTriangles, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261217l';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261217l';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261217l';
-import { readThreeMf } from './files.js?v=20261217l';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261217l';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopOrder, loopTriangles, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218a';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218a';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218a';
+import { readThreeMf } from './files.js?v=20261218a';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218a';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -239,6 +239,27 @@ export function createKernel(r, { font } = {}) {
     const shape = shapes.get(key);
     if (!shape) throw new Error('UNKNOWN_SHAPE');
     return shape;
+  }
+
+  // A face of a solid that is kept, swept along v (an array, or a replicad Vector) into a prism: on
+  // a copy of the face. replicad's basicFaceExtrusion builds on the face itself (MakePrism with
+  // Copy false), and a boolean of that prism with the solid leaves something behind on the solid's
+  // own edges each time: every step of a drag, made again from that solid, was slower than the
+  // last (seven times after 400 pulls of a box's face), and in the end the engine's memory ran
+  // out. A copy costs the faces beside it their place in the solid (they are made anew, and
+  // meshed again), so commands run once still build on the face itself.
+  const PULLS_SHARED = 30; // pulls of one solid that build on the face itself (pushPull)
+  const pulls = new Map(); // shape key -> how often it has been pulled
+  function facePrism(face, v) {
+    const oc = r.getOC();
+    const vec = new oc.gp_Vec(...(Array.isArray(v) ? v : v.toTuple()));
+    const builder = new oc.BRepPrimAPI_MakePrism(face.wrapped, vec, true, true);
+    try {
+      return r.cast(builder.Shape());
+    } finally {
+      builder.delete();
+      vec.delete();
+    }
   }
 
   // The shells of a compound, in order.
@@ -2050,11 +2071,13 @@ export function createKernel(r, { font } = {}) {
   const isValid = (shape) => isWhole(r, shape);
 
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
-  // Whether the edges picked of a solid take a size much smaller than one refused: asked once for
-  // each solid, edges and kind, since a drag asks for one size after another.
+  // Whether the edges picked of a solid (edges: their numbers, as the operation was asked) take a
+  // size much smaller than one refused: asked once for each solid, edges and kind, since a drag
+  // asks for one size after another. A size of nothing tells nothing, and is not remembered.
   const roundables = new Map();
-  function roundable(key, base, picked, radius, chamfer, made) {
-    const id = `${key}|${chamfer ? 'c' : 'r'}|${picked.map((edge) => base.edges.findIndex((e) => e.isSame(edge))).join(',')}`;
+  function roundable(key, edges, picked, radius, chamfer, made) {
+    if (!(radius > 0)) return false;
+    const id = `${key}|${chamfer ? 'c' : 'r'}|${edges.join(',')}`;
     if (!roundables.has(id)) {
       if (roundables.size > 64) roundables.clear();
       let ok = false;
@@ -3281,6 +3304,7 @@ export function createKernel(r, { font } = {}) {
   // front, its outlines where it is flat ([{ p, d }]), the
   // patches and flat pieces it becomes where it bends (null where it cannot), and the mesh of what
   // stays; and lines, the curved edges that move, as points ([{ p, d }]). A d is a corner's share of the move.
+  const FINE_OUTLINE = 1024; // points
   function followPreview(base, corners) {
     const moveOf = (p) => (corners.some((q) => len(sub(p, q)) < END_NEAR) ? [1, 0, 0] : null);
     const reads = [];
@@ -3292,18 +3316,23 @@ export function createKernel(r, { font } = {}) {
       if (!reads.length) return null;
       const { n, plans } = followPlans(reads, 16);
       const shared = ({ p, d }) => ({ p, d: d[0] });
+      // A flat face's outline is drawn finely, so its curved edges meet the faces beside them,
+      // unless it has so many (a gear's end, a plate of holes) that the preview, which tests and
+      // fills the outline at every step of the drag, would be slower than the kernel: then by
+      // the fewest points a plan goes by.
+      const fine = (read) => (read.loops.flat().filter((side) => !side.point && !side.straight).length * 64 > FINE_OUTLINE ? Math.min(n, 16) : 64);
       const faces = reads.map((read, i) => {
         const plan = plans[i];
         const rest = plan?.rest && restFace(read, plan.rest, n).mesh(DISPLAY);
         // Its triangles seen from the front of the face's surface, as the patches run.
-        if (rest && read.flat) {
+        if (rest && read.flat && rest.triangles.length >= 3) {
           const [a, b, c] = rest.triangles.slice(0, 3).map((k) => rest.vertices.slice(k * 3, k * 3 + 3));
           if (dot(cross(sub(b, a), sub(c, a)), cross(sub(read.point([1, 0]), read.point([0, 0])), sub(read.point([0, 1]), read.point([0, 0])))) < 0) rest.triangles.reverse();
         }
         return {
           face: read.number,
           reversed: reversedIn(read.face.wrapped),
-          loops: read.flat ? read.loops.map((loop) => loopPoints(loop, 64).map(shared)) : null,
+          loops: read.flat ? read.loops.map((loop) => loopPoints(loop, fine(read)).map(shared)) : null,
           strips: plan && plan.strips.map(({ grid, poly, moves }) => (poly ? { poly, shares: moves.map((d) => d[0]) } : { p: grid.p, shares: grid.d.map((row) => row.map((d) => d[0])) })),
           rest: rest ? { positions: Array.from(rest.vertices), indices: Array.from(rest.triangles) } : null
         };
@@ -3330,7 +3359,7 @@ export function createKernel(r, { font } = {}) {
     if (pts.length === 4) {
       // Two opposite sides run the same way, so the patch between them does not twist through itself.
       // The kernel's loft turns one round where it thinks that twists less, which joined a wedge's
-      // side corner to corner across it, leaving it open (sewnSolid): not asked to here.
+      // side corner to corner across it, leaving it open (sewnShell): not asked to here.
       const [a, b, c, d] = pts;
       const oc = r.getOC();
       const builder = new oc.BRepOffsetAPI_ThruSections(false, true, 1e-6);
@@ -3355,24 +3384,43 @@ export function createKernel(r, { font } = {}) {
       .filter((tri) => len(cross(sub(pts[tri[1]], pts[tri[0]]), sub(pts[tri[2]], pts[tri[0]]))) > TIGHT)
       .map((tri) => r.makeFace(loopWire(tri.map((i) => pts[i]))));
   }
-  // Faces sewn into one solid, refused where they leave a gap. Whether they fold through one
-  // another is asked of its display mesh, once it is made (foldsIn).
-  function sewnSolid(faces) {
+  // The faces of one shell sewn into a shell again, refused where they leave a gap. Whether they
+  // fold through one another is asked of the solid's display mesh, once it is made (foldsIn).
+  function sewnShell(faces) {
     const oc = r.getOC();
     const sewer = new oc.BRepBuilderAPI_Sewing(CORNER_NEAR * 10, true, true, true, false);
-    const fixer = new oc.ShapeFix_Solid();
     try {
       for (const face of faces) sewer.Add(face.wrapped);
       sewer.Perform();
       if (sewer.NbFreeEdges() > 0) throw new Error('CORNER_FOLD');
       const sewn = r.cast(sewer.SewedShape());
       if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
-      const solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(sewn.wrapped)));
+      return sewn;
+    } finally {
+      sewer.delete();
+    }
+  }
+  // A solid of its shells: the outer one and any cavities in it, each turned the right way round.
+  function solidOfShells(shells) {
+    const oc = r.getOC();
+    const fixer = new oc.ShapeFix_Solid();
+    const maker = new oc.BRepBuilderAPI_MakeSolid();
+    let many = null;
+    try {
+      let solid;
+      if (shells.length === 1) solid = r.cast(fixer.SolidFromShell(oc.TopoDS.Shell(shells[0].wrapped)));
+      else {
+        for (const shell of shells) maker.Add(oc.TopoDS.Shell(shell.wrapped));
+        many = new oc.ShapeFix_Solid(maker.Solid());
+        many.Perform(new oc.Message_ProgressRange());
+        solid = r.cast(many.Solid());
+      }
       if (!(solid instanceof r.Solid) || !isWhole(r, solid) || !(r.measureVolume(solid) > TIGHT)) throw new Error('CORNER_FOLD');
       return solid;
     } finally {
+      if (many) many.delete();
+      maker.delete();
       fixer.delete();
-      sewer.delete();
     }
   }
   // Whether a display mesh (see meshWith) passes through itself within box: its triangles of
@@ -3414,16 +3462,22 @@ export function createKernel(r, { font } = {}) {
       box[0][k] = Math.min(box[0][k], x);
       box[1][k] = Math.max(box[1][k], x);
     });
-    const faces = [];
+    // Each shell is made again by itself: the faces of an object of several pieces (the letters of
+    // a word), or of a solid with a cavity, sewn all together make no one shell, and every move of
+    // their corners was refused. A shell none of whose corners moves stays as it is.
+    const pieces = base.solids.length > 1 ? base.solids : [base];
+    const groups = pieces.flatMap((piece, at) => shellsOf(piece).map((shell) => ({ at, shell, faces: [], touched: false })));
     const reads = [];
     let touched = 0;
     try {
-      for (const face of base.faces) {
+      for (const group of groups) for (const face of group.shell.faces) {
+        const { faces } = group;
         if (!facePoints(face).some(picked)) {
           faces.push(face);
           continue;
         }
         touched++;
+        group.touched = true;
         const outlines = faceOutlines(face);
         if (plainFace(outlines)) {
           const { loops } = outlines;
@@ -3446,7 +3500,7 @@ export function createKernel(r, { font } = {}) {
           faces.push(...side.faces);
           continue;
         }
-        reads.push(outerFirst(readFace(face, (p) => moveOf(p, END_NEAR)?.by)));
+        reads.push(Object.assign(outerFirst(readFace(face, (p) => moveOf(p, END_NEAR)?.by)), { into: faces }));
       }
       if (!touched) throw new Error('NO_CORNER');
       if (reads.length) {
@@ -3454,15 +3508,19 @@ export function createKernel(r, { font } = {}) {
         for (const { p, d } of reads.flatMap((read) => read.loops.flatMap((loop) => loopPoints(loop, n)))) { grow(p); grow(add(p, d)); }
         const bent = reads.filter((read) => {
           const flat = stillFlat(read, n);
-          if (flat) faces.push(flat);
+          if (flat) read.into.push(flat);
           return !flat;
         });
         if (bent.length) {
           const made = followPlans(bent);
-          bent.forEach((read, i) => faces.push(...followedFaces(read, made.plans[i], made.n)));
+          bent.forEach((read, i) => read.into.push(...followedFaces(read, made.plans[i], made.n)));
         }
       }
-      return { solid: sewnSolid(faces), box, followed: reads.length > 0 };
+      const solids = pieces.map((piece, at) => {
+        const own = groups.filter((group) => group.at === at);
+        return own.some((group) => group.touched) ? solidOfShells(own.map((group) => (group.touched ? sewnShell(group.faces) : group.shell))) : piece.clone();
+      });
+      return { solid: together(solids), box, followed: reads.length > 0 };
     } finally {
       for (const read of reads) read.done();
     }
@@ -4155,6 +4213,7 @@ export function createKernel(r, { font } = {}) {
     const temps = [place];
     try {
       const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
+      if (mesh) temps.push(mesh); // a handle of its own: kept, it holds the triangles after the face is freed
       if (!mesh || !mesh.HasUVNodes() || mesh.NbNodes() * 3 !== entry.positions.length) return false;
       // The border: the sides only one triangle has, the way that triangle runs.
       const open = new Map();
@@ -4392,6 +4451,7 @@ export function createKernel(r, { font } = {}) {
     const temps = [place];
     try {
       const mesh = oc.BRep_Tool.Triangulation(face, place, 0);
+      if (mesh) temps.push(mesh);
       const count = entry.positions.length / 3;
       if (!mesh || !mesh.HasUVNodes() || mesh.NbNodes() !== count) return false;
       const read = (list, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]];
@@ -4473,13 +4533,14 @@ export function createKernel(r, { font } = {}) {
       used.add(entry);
       return { face, entry, at: placeOf(face.wrapped), reversed: reversedIn(face.wrapped) };
     });
-    const rest = [];
+    // A set, not a list looked through for each face: an imported solid has thousands of them.
+    const rest = new Set();
     for (const part of parts) {
-      if (part.entry.positions || rest.includes(part.entry)) continue;
+      if (part.entry.positions || rest.has(part.entry)) continue;
       if (drawn && drawFace(part, drawn, used)) continue;
-      if (!gridFace(part)) rest.push(part.entry);
+      if (!gridFace(part)) rest.add(part.entry);
     }
-    triangulate(rest, used);
+    triangulate([...rest], used);
     return parts;
   }
 
@@ -4778,7 +4839,7 @@ export function createKernel(r, { font } = {}) {
       const { run, area } = straight;
       const cap = base.faces[face];
       const prism = r.basicFaceExtrusion(cap.clone().translate([-run * n[0], -run * n[1], -run * n[2]]), along(run + dist));
-      const rest = base.cut(r.basicFaceExtrusion(cap, along(-run)));
+      const rest = base.cut(facePrism(cap, along(-run)));
       made = emit(rest.solids.length ? rest.fuse(prism) : prism);
       // Both volumes are the display triangles', so the new piece is measured on the face's
       // triangles too. A curved outline's sides are cut into triangles a little differently from
@@ -5148,7 +5209,12 @@ export function createKernel(r, { font } = {}) {
         const remade = pulledStraight(key, base, face, n, dist, along);
         if (remade) return remade;
       }
-      const tool = r.basicFaceExtrusion(base.faces[face], along(dist));
+      // The first pulls of a solid build on the face itself, so the faces beside it stay the
+      // solid's own (the thread at a rod's end stays as it is drawn): only a drag that goes on and
+      // on from one solid builds on copies (facePrism).
+      if (pulls.size > 64) pulls.clear();
+      pulls.set(key, (pulls.get(key) || 0) + 1);
+      const tool = pulls.get(key) > PULLS_SHARED ? facePrism(base.faces[face], along(dist)) : r.basicFaceExtrusion(base.faces[face], along(dist));
       return pulledInto(key, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
     },
 
@@ -5355,7 +5421,7 @@ export function createKernel(r, { font } = {}) {
         try {
           shape = made(picked);
         } catch {
-          throw new Error(roundable(key, base, picked, radius, chamfer, made) ? 'ROUND_TOO_LARGE' : 'NO_ROUND_HERE');
+          throw new Error(roundable(key, edges, picked, radius, chamfer, made) ? 'ROUND_TOO_LARGE' : 'NO_ROUND_HERE');
         }
         return emit(shape);
       }
