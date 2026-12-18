@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261218a';
-import { AXIS_COLORS } from './handles.js?v=20261218a';
-import * as G from './geom.js?v=20261218a';
-import { fontStore } from './files.js?v=20261218a';
-import * as U from './units.js?v=20261218a';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261218a';
-import { icon, alignArt, picArt } from './icons.js?v=20261218a';
+import './app-ruler.js?v=20261218b';
+import { AXIS_COLORS } from './handles.js?v=20261218b';
+import * as G from './geom.js?v=20261218b';
+import { fontStore } from './files.js?v=20261218b';
+import * as U from './units.js?v=20261218b';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261218b';
+import { icon, alignArt, picArt } from './icons.js?v=20261218b';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261218a';
-import { op, run, slowNotice } from './app-kernel.js?v=20261218a';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218a';
-import { updateHandles } from './app-knobs.js?v=20261218a';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218a';
-import { endLive } from './app-live.js?v=20261218a';
+} from './app-state.js?v=20261218b';
+import { op, run, slowNotice } from './app-kernel.js?v=20261218b';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218b';
+import { updateHandles } from './app-knobs.js?v=20261218b';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218b';
+import { endLive } from './app-live.js?v=20261218b';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261218a';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218a';
+} from './app-commands.js?v=20261218b';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218b';
 import {
   cutBody, hollowWall, repeat, repeatCopies, setBedSide, setHollowWall
-} from './app-import.js?v=20261218a';
-import { setTool } from './app-tools.js?v=20261218a';
+} from './app-import.js?v=20261218b';
+import { setTool } from './app-tools.js?v=20261218b';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261218a';
-import { updateChrome } from './app-chrome.js?v=20261218a';
-import { scheduleSave } from './app-files.js?v=20261218a';
-import { closeMenus } from './app-wiring.js?v=20261218a';
+} from './app-inspector.js?v=20261218b';
+import { updateChrome } from './app-chrome.js?v=20261218b';
+import { scheduleSave } from './app-files.js?v=20261218b';
+import { closeMenus } from './app-wiring.js?v=20261218b';
 
 // ---------- Inspector ----------
 
@@ -222,6 +222,20 @@ export async function fontChosen(file) {
 
 // The Repeat and Align panels under their toolbar buttons, built each time one opens. Their fields
 // keep their own syncs, apart from the inspector's.
+// New children for a panel or a list, with the keyboard's focus put back on the control at the
+// same place among them. Made anew, the tile or row just pressed took the focus with it to the
+// page: the next key went nowhere, and Esc closed the panel without going back to its button.
+export function refill(root, children) {
+  const controls = () => [...root.querySelectorAll('button, input, select')];
+  const at = controls().indexOf(document.activeElement);
+  root.replaceChildren(...children);
+  if (at < 0) return;
+  const now = controls();
+  // The control now there, or the nearest after or before it that can take the focus.
+  const order = [...now.slice(Math.min(at, now.length - 1)), ...now.slice(0, at).reverse()];
+  order.find((one) => !one.disabled)?.focus({ preventScroll: true });
+}
+
 function panel(build) {
   const saved = syncs;
   syncs = [];
@@ -255,7 +269,7 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
         h('div', {}, go)
       ];
     });
-    root.replaceChildren(...children);
+    refill(root, children);
     sync();
   };
   draw();
@@ -414,7 +428,7 @@ export function drawLoftPanel(root = $('menu-loft')) {
         h('div', {}, go)
       ].filter(Boolean);
     });
-    root.replaceChildren(...children);
+    refill(root, children);
     sync();
   };
   draw();
@@ -650,7 +664,7 @@ export function drawRoundPanel(root = $('menu-round')) {
         h('div', {}, go)
       ];
     });
-    root.replaceChildren(...children);
+    refill(root, children);
     sync();
   };
   draw();
@@ -724,6 +738,8 @@ function roundAll(ids) {
     let doc = state.doc;
     const done = edgeAll.chamfer ? 'chamfered' : 'rounded';
     const left = [];
+    const none = []; // objects no edge of which took the size
+    const late = []; // and those with too many edges to try in time
     let unfinished = false;
     for (const id of ids) {
       const b = bodyIn(doc, id);
@@ -735,9 +751,7 @@ function roundAll(ids) {
         mesh = await op('fillet', { key: b.key, edges, radius: edgeAll.size, chamfer: edgeAll.chamfer, most: true });
       } catch (error) {
         if (error.message === 'STOPPED') throw error; // Stop is no refusal: run says so, with the model back
-        toast(error.message === 'ROUND_TIMEOUT'
-          ? `${b.name} has too many edges to try them all in time: none were ${done}. Select the edges to ${edgeAll.chamfer ? 'chamfer' : 'round'} instead.`
-          : `No edge of ${b.name} can be ${done} that much. Try a smaller size.`);
+        (error.message === 'ROUND_TIMEOUT' ? late : none).push(b.name);
         continue;
       }
       if (mesh.rounded < edges.length) left.push(`${mesh.rounded} of ${edges.length} edges of ${b.name}`);
@@ -747,7 +761,14 @@ function roundAll(ids) {
     if (doc !== state.doc) setDoc(doc);
     // Edges that could not take the size are left as they were.
     // On a shape with very many edges the search for them stops after a while (fillet in kernel-core.js).
-    if (left.length) toast(`${left.join('; ')} were ${done}: the others are too short or tight for that size${unfinished ? ', or too many to try them all' : ''}.`);
+    // All of it in one message: said object by object, each replaced the one before, and only the
+    // last was seen.
+    const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
+    const notes = [];
+    if (left.length) notes.push(`${left.join('; ')} were ${done}: the others are too short or tight for that size${unfinished ? ', or too many to try them all' : ''}.`);
+    if (none.length) notes.push(`No edge of ${listed(none)} can be ${done} that much. Try a smaller size.`);
+    if (late.length) notes.push(`${listed(late)} ${late.length > 1 ? 'have' : 'has'} too many edges to try them all in time: none were ${done}. Select the edges to ${edgeAll.chamfer ? 'chamfer' : 'round'} instead.`);
+    if (notes.length) toast(notes.join(' '));
   });
 }
 

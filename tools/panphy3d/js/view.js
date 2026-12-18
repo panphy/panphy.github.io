@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218a';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218a';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261218b';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261218b';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -842,6 +842,17 @@ export function createView(canvas) {
     geometry.setAttribute('position', new THREE.BufferAttribute(preview.positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(preview.indices, 1));
     geometry.computeVertexNormals();
+    // A face the move leaves alone keeps the kernel's own normals: by those worked out from its
+    // triangles, a round face beside the corner showed its facets for as long as the drag lasted.
+    const normal = geometry.getAttribute('normal');
+    const { normals, indices: points, faceGroups } = body.payload;
+    for (let f = 0; preview.kept && f < preview.kept.length; f++) {
+      if (!preview.kept[f]) continue;
+      for (let i = faceGroups[f * 2]; i < faceGroups[f * 2] + faceGroups[f * 2 + 1]; i++) {
+        const v = points[i];
+        normal.setXYZ(v, normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+      }
+    }
     geometry.computeBoundingSphere();
     geometry.addGroup(0, preview.indices.length, 0);
     if (body.mesh.geometry !== own) body.mesh.geometry.dispose();

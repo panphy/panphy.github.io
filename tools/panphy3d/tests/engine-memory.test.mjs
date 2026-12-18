@@ -1,0 +1,130 @@
+// What a kernel operation leaves in the engine's memory, which only grows: every engine object
+// made is counted, and forgotten when deleted, so an operation run again and again must leave
+// none of the kinds that hold a shape, and next to nothing else. Needs the packages
+// kernel.test.mjs needs, in CDN_DIR, and is skipped without them.
+//   CDN_DIR=/path/to/node_modules node --test tools/panphy3d/tests/engine-memory.test.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import v8 from 'node:v8';
+import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
+
+const dir = process.env.CDN_DIR ? path.resolve(process.env.CDN_DIR) : '';
+const have = Boolean(dir);
+
+// replicad lets go of what its own objects hold only once they are collected.
+v8.setFlagsFromString('--expose-gc');
+const collect = vm.runInNewContext('gc');
+async function settle() {
+  for (let k = 0; k < 6; k++) {
+    collect();
+    await new Promise((done) => setTimeout(done, 5));
+  }
+}
+
+const live = new Map(); // engine object -> its class
+let watching = false;
+// Notes every object the engine hands out, however it is made: by new, or as a method's answer.
+function watch(oc) {
+  const note = (value, kind) => {
+    if (watching && value && typeof value === 'object' && typeof value.isDeleted === 'function' && !live.has(value)) live.set(value, value.constructor?.name || kind);
+    return value;
+  };
+  const carried = (to, from) => {
+    for (const key of Object.getOwnPropertyNames(from)) {
+      if (['length', 'name', 'prototype', 'arguments', 'caller'].includes(key)) continue;
+      try { to[key] = from[key]; } catch { /* fixed */ }
+    }
+    return to;
+  };
+  const roots = new Set();
+  for (const name of Object.keys(oc)) {
+    const made = oc[name];
+    if (typeof made !== 'function' || !made.prototype) continue;
+    let root = null;
+    for (let q = made.prototype; q && q !== Object.prototype; q = Object.getPrototypeOf(q)) if (Object.prototype.hasOwnProperty.call(q, 'delete')) root = q;
+    if (!root) continue;
+    if (!roots.has(root)) {
+      roots.add(root);
+      const { delete: remove, clone } = root;
+      root.delete = function () { live.delete(this); return remove.apply(this, arguments); };
+      root.clone = function () { return note(clone.apply(this, arguments), 'clone'); };
+    }
+    for (const holder of [made.prototype, made]) {
+      for (const key of Object.getOwnPropertyNames(holder)) {
+        if (['constructor', 'delete', 'clone', 'prototype', 'length', 'name', 'caller', 'arguments'].includes(key)) continue;
+        const d = Object.getOwnPropertyDescriptor(holder, key);
+        if (!d || typeof d.value !== 'function' || !d.writable) continue;
+        const own = d.value;
+        holder[key] = carried(function () { return note(own.apply(this, arguments), key); }, own);
+      }
+    }
+    try { oc[name] = new Proxy(made, { construct: (target, args, as) => note(Reflect.construct(target, args, as), name) }); } catch { /* fixed */ }
+  }
+}
+
+let kernel = null;
+async function run(op, args) {
+  if (!kernel) {
+    const { default: opencascade } = await import(pathToFileURL(path.join(dir, 'replicad-opencascadejs/dist/replicad_single.js')).href);
+    const replicad = await import(pathToFileURL(path.join(dir, 'replicad/dist/replicad.js')).href);
+    const oc = await opencascade({ wasmBinary: fs.readFileSync(path.join(dir, 'replicad-opencascadejs/dist/replicad_single.wasm')), print() {}, printErr() {} });
+    watch(oc);
+    replicad.setOC(oc);
+    const { createKernel } = await import('../js/kernel-core.js');
+    const font = fs.readFileSync(new URL('../fonts/figtree-800-latin.ttf', import.meta.url));
+    kernel = createKernel(replicad, { font: font.buffer.slice(font.byteOffset, font.byteOffset + font.length) });
+  }
+  return (await kernel.run(op, args)).result;
+}
+
+// What `steps` runs of step leave behind, counted by class, for each step.
+async function left(step, steps = 12) {
+  for (let i = 0; i < 3; i++) await step(i);
+  await settle();
+  live.clear();
+  watching = true;
+  for (let i = 0; i < steps; i++) await step(i + 3);
+  watching = false;
+  await settle();
+  const count = {};
+  for (const kind of live.values()) count[kind] = (count[kind] || 0) + 1 / steps;
+  live.clear();
+  return count;
+}
+
+const FLAT = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
+const topOf = (m) => Array.from({ length: m.faceGroups.length / 2 }, (_, f) => f).find((f) => m.facePlanar[f] && m.normals[m.indices[m.faceGroups[f * 2]] * 3 + 2] > 0.9);
+const freed = async (mesh) => { await run('free', { keys: [mesh.key] }); };
+
+test('an operation run over and over leaves nothing of a shape in the engine, and next to nothing else', { skip: !have && 'set CDN_DIR to run it' }, async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
+  const block = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [{ t: [0, 20, -10] }] });
+  const half = await run('bool', { op: 'cut', keys: [post.key, block.key] });
+  const by = (i) => [0.2 + (i % 7) * 0.1, 0.2, 0.5 + (i % 5) * 0.2];
+  const ops = {
+    'a box': async (i) => freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5) }, steps: [] })),
+    'a gear': async (i) => freed(await run('prim', { kind: 'gear', p: { teeth: 12, module: 2, h: 8 + (i % 3), bore: 5 }, steps: [] })),
+    'a drawing pulled up': async (i) => freed(await run('extrude', { profile: { kind: 'circle', cx: 0, cy: 0, r: 8 }, plane: FLAT, dist: 5 + (i % 4) })),
+    'a face pulled': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5) })),
+    'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
+    'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
+    'two solids merged or cut': async (i) => freed(await run('bool', { op: i % 2 ? 'cut' : 'fuse', keys: [box.key, post.key] })),
+    'a solid turned': async (i) => freed(await run('xform', { key: half.key, steps: [{ r: { angle: 10 + i, axis: [0, 0, 1], center: [0, 0, 0] } }] })),
+    'a corner moved, a face twisting': async (i) => freed(await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: by(i), list: false })),
+    'a corner moved, a curved face following': async (i) => freed(await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: by(i) })),
+    'the plan of faces that follow': async () => { await run('cornerFollow', { key: half.key, corners: [[10, 0, 20]] }); },
+    'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); }
+  };
+  for (const [name, step] of Object.entries(ops)) {
+    const count = await left(step);
+    // A handle to a shape, a curve or a surface keeps it alive for good; a builder keeps what it built.
+    const holding = Object.entries(count).filter(([kind, n]) => n >= 0.5 && /^(TopoDS_|Geom|BRep|GC_|Poly_|ShapeFix|TopExp)/.test(kind));
+    assert.deepEqual(holding, [], `${name}: left in the engine at each step`);
+    const total = Object.values(count).reduce((sum, n) => sum + n, 0);
+    assert.ok(total <= 6, `${name}: ${total.toFixed(1)} engine objects left at each step: ${JSON.stringify(count)}`);
+  }
+});

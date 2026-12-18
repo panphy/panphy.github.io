@@ -1,8 +1,8 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
    model. open() fills it; it answers through the apply(value) it was opened with. The value, its
    range and its unit come as they are to be shown: the app converts (openPad in app-state.js). */
-import { fmt, withinShown } from './geom.js?v=20261218a';
-import { icon } from './icons.js?v=20261218a';
+import { fmt, withinShown } from './geom.js?v=20261218b';
+import { icon } from './icons.js?v=20261218b';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
@@ -98,7 +98,10 @@ export function createNumpad(root, changed) {
   }
 
   function open({ name: title, value: now, min, max, apply, unit: unitName = 'mm' }) {
-    entry = { name: title, value: now, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply };
+    // The chip it was opened from with the keyboard takes the focus back when the pad goes.
+    const from = document.activeElement;
+    const opener = from instanceof HTMLElement && from !== document.body && !root.contains(from) && from.matches(':focus-visible') ? from : null;
+    entry = { name: title, value: now, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply, opener };
     buttons.sign.disabled = min >= 0;
     unit.textContent = unitName;
     root.setAttribute('aria-label', `${title} in ${unitName}`);
@@ -110,9 +113,21 @@ export function createNumpad(root, changed) {
 
   function close() {
     if (!entry) return;
+    const { opener } = entry;
+    // Hidden with the focus in it, the pad left the focus on the page.
+    const within = root.contains(document.activeElement);
     entry = null;
     root.hidden = true;
     changed();
+    if (!within || !opener) return;
+    // A solid's size chips are out of sight while the pad is up, and come back with the next
+    // frame or two: the focus is theirs once they can take it, unless it has gone elsewhere.
+    const back = (tries) => {
+      if (!opener.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+      opener.focus({ preventScroll: true });
+      if (document.activeElement !== opener && tries > 0) requestAnimationFrame(() => back(tries - 1));
+    };
+    back(4);
   }
 
   // Keys typed on a real keyboard while the pad is open. Returns whether the key was the pad's.

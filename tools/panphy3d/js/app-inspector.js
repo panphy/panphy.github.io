@@ -1,43 +1,43 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261218a';
-import { AXIS_COLORS } from './handles.js?v=20261218a';
-import * as G from './geom.js?v=20261218a';
-import { chosenOf } from './sweep-path.js?v=20261218a';
-import * as O from './objects.js?v=20261218a';
-import * as U from './units.js?v=20261218a';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261218a';
-import { icon, picArt } from './icons.js?v=20261218a';
+import './app-panels.js?v=20261218b';
+import { AXIS_COLORS } from './handles.js?v=20261218b';
+import * as G from './geom.js?v=20261218b';
+import { chosenOf } from './sweep-path.js?v=20261218b';
+import * as O from './objects.js?v=20261218b';
+import * as U from './units.js?v=20261218b';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261218b';
+import { icon, picArt } from './icons.js?v=20261218b';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261218a';
-import { run, setFailText } from './app-kernel.js?v=20261218a';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218a';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218a';
+} from './app-state.js?v=20261218b';
+import { run, setFailText } from './app-kernel.js?v=20261218b';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218b';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218b';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261218a';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218a';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218a';
+} from './app-values.js?v=20261218b';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218b';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218b';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261218a';
+} from './app-commands.js?v=20261218b';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261218a';
-import { closeBoard, setTool } from './app-tools.js?v=20261218a';
-import { useSection } from './app-commands.js?v=20261218a';
-import { planeUV } from './app-draw.js?v=20261218a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261218a';
+} from './app-import.js?v=20261218b';
+import { closeBoard, setTool } from './app-tools.js?v=20261218b';
+import { useSection } from './app-commands.js?v=20261218b';
+import { planeUV } from './app-draw.js?v=20261218b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261218b';
 import {
-  fieldCount, fontPicker, inspectorKey, numField, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
+  fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261218a';
-import { updateChrome } from './app-chrome.js?v=20261218a';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218a';
+} from './app-panels.js?v=20261218b';
+import { updateChrome } from './app-chrome.js?v=20261218b';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218b';
 
 // ---------- Offset ----------
 
@@ -1202,7 +1202,7 @@ function objectsCard() {
       button.addEventListener('click', (event) => pick([b.id], event));
       return button;
     };
-    list.replaceChildren(...O.listRows(state.doc).map(({ group, bodies }) => {
+    refill(list, O.listRows(state.doc).map(({ group, bodies }) => {
       const [first] = bodies;
       const markClass = `${first.hidden ? ' is-hidden' : ''}${first.locked ? ' is-locked' : ''}`;
       if (!group) return h('li', { class: `obj-row${markClass}` }, row(first), ...marks(first, first.name));
@@ -1229,6 +1229,7 @@ function measurementsCard() {
   const list = h('ul', { class: 'issue-list' });
   const rows = () => [...list.children];
   const { section, fold } = foldedCard('Measurements', list, rows, rulersOpen, () => rows().length, 'measurements');
+  section.classList.add('is-measurements');
   let shown = '';
   const sync = () => {
     const all = rulerRows();
@@ -1236,7 +1237,7 @@ function measurementsCard() {
     if (name === shown) return;
     shown = name;
     section.hidden = !all.length;
-    list.replaceChildren(...all.map((r) => {
+    refill(list, all.map((r) => {
       const away = r.hidden || r.withHidden;
       const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(state.rulerSel === r.id), disabled: away },
         h('span', { class: 'multi-dot', style: `--c:${r.color}` }), h('span', { class: 'issue-name' }, r.name, ' ', h('span', { class: 'meas-value' }, r.value)));
@@ -1342,6 +1343,15 @@ export function renderInspector() {
   setSyncs([]);
   // The model is out of sight while a sweep's section is drawn, and so is the list of its objects.
   rulerCardSync = null;
+  // A row of the Objects or Measurements list that was pressed with the keyboard keeps the focus,
+  // though the lists are made anew with the cards above them (see refill).
+  const at = document.activeElement;
+  const list = at?.closest?.('.is-objects, .is-measurements');
+  const place = list && { card: list.classList.contains('is-objects') ? '.is-objects' : '.is-measurements', at: [...list.querySelectorAll('button')].indexOf(at) };
   $('inspector-body').replaceChildren(...inspectorCards(), ...(state.sweepBoard ? [] : [objectsCard(), measurementsCard()]));
   for (const sync of syncs) sync();
+  if (place) {
+    const now = [...document.querySelectorAll(`#inspector-body ${place.card} button`)];
+    [...now.slice(Math.min(place.at, now.length - 1)), ...now.slice(0, place.at).reverse()].find((one) => !one.disabled && !one.hidden)?.focus({ preventScroll: true });
+  }
 }

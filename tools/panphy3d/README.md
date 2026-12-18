@@ -73,7 +73,9 @@ the manual (`manual.html`); this file covers the code.
   the form Bambu Studio and OrcaSlicer read. STEP comes from the kernel.
 - **Units.** Lengths are millimeters everywhere except on screen. Everything shown or typed goes
   through `js/units.js`: build text with `U.length` or `U.len`, never a number plus " mm";
-  `numField` and `openPad` convert. Snap steps are round numbers in each unit (`U.snaps`,
+  `numField` and `openPad` convert. A typed comma between groups of three is a thousands mark
+  where the browser's language writes a decimal point, and a decimal comma otherwise
+  (`typedNumber`). Snap steps are round numbers in each unit (`U.snaps`,
   `U.snapNow`). The nozzle stays in millimeters.
 
 | File | Holds |
@@ -123,13 +125,17 @@ the manual (`manual.html`); this file covers the code.
 ## Tests
 
 Everything in `tests/` runs with `node --test tools/panphy3d/tests/*.test.mjs`. All but
-`kernel.test.mjs` need no packages. The kernel tests need the npm packages `replicad` and
-`replicad-opencascadejs` at the versions `js/kernel.worker.js` loads, in a `node_modules` folder
-named by `CDN_DIR`, and are skipped without it:
+`kernel.test.mjs` and `engine-memory.test.mjs` need no packages. Those two need the npm packages
+`replicad` and `replicad-opencascadejs` at the versions `js/kernel.worker.js` loads, in a
+`node_modules` folder named by `CDN_DIR`, and are skipped without it:
 
 ```sh
-CDN_DIR=/path/to/node_modules node --test tools/panphy3d/tests/kernel.test.mjs
+CDN_DIR=/path/to/node_modules node --test tools/panphy3d/tests/kernel.test.mjs tools/panphy3d/tests/engine-memory.test.mjs
 ```
+
+`engine-memory.test.mjs` counts the engine objects each kind of operation leaves behind (see
+"Nothing in the engine is freed" below); add an operation to its list when one is added to the
+kernel.
 
 The pull request checks install the packages and run them when PanPhy3D changes.
 
@@ -143,11 +149,23 @@ tools and fields, so update it when they change.
 
 - **replicad's transforms and `makeCompound` delete their inputs**, so `kernel-core.js` clones
   first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
+- **Nothing in the engine is freed unless it is deleted**, and its memory only grows. replicad
+  frees its own wrappers when they are collected, but leaves the raw engine objects it makes on
+  the way: every item its lists look at (a handle that keeps the face or edge alive after its
+  solid is freed, so no solid was ever freed), the builder of every edge and prism, the points
+  handed to them, the shape behind each cast. `quickLists` lists faces, edges, wires and solids
+  and reads an edge's points without leaving any. `sparePool` notes the kinds replicad leaves
+  (builders by `new`, the answers of a few methods) and `run` deletes them when no operation is
+  under way; a second `delete` does nothing. In `kernel-core.js` itself: `fresh` for a shape the
+  engine has just made (never `r.cast` alone), `lent` for a handle used all through a function,
+  and `lineEdge`, `prismOn`, `compoundOf` and the fillet in `fillet` in place of replicad's
+  `makeLine`, `basicFaceExtrusion`, `makeCompound` and `fillet`. A result that is wrapped as it
+  is (`new r.Edge(maker.Edge())`) must not be noted as a spare.
 - **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
   solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
   slower and slower. A pull with straight sides, and any pull once a solid has been pulled
-  `PULLS_SHARED` times, builds on a copy (`facePrism`); the first pulls do not, since a copy costs
-  the faces beside it their place in the solid (a rod's thread would be meshed anew).
+  `PULLS_SHARED` times, builds on a copy (`facePrism`, `prismOn`); the first pulls do not, since a
+  copy costs the faces beside it their place in the solid (a rod's thread would be meshed anew).
 - **`quickLists`** replaces replicad's face and edge getters, which compare each item with all
   before it (seconds on a solid of thousands of faces), with hashed ones in the same order.
   **`onceBooleans`** replaces `fuse`, `cut` and `intersect`, which run OpenCascade's operation twice.
@@ -260,11 +278,15 @@ tools and fields, so update it when they change.
   outline, twisted quads as a grid patch, a cone's side stretched from its foot to its point), since
   the old triangles folded over one another and flickered. Faces that follow are drawn from the
   kernel's plan, asked for once when the move begins (`cornerFollow`, `live.follow`, `followFace`):
-  each point with its share of the move, so a step is arithmetic. A flat face with very many curved
-  edges (a gear's end) sends its outline at the plan's fewest points (`FINE_OUTLINE`), and only
-  the sides that move are tested for crossing, or the preview is slower than the kernel. A preview
-  that would fold or turn a face over stays put (`previewFolds`); a move the kernel refuses goes as
-  far as it can (`cornerHalfway`).
+  each point with its share of the move, so a step is arithmetic. The plan is made as a move makes
+  it (`followPlans` with the same least spans), or the preview refused moves the kernel makes; a
+  face whose plan cannot be made has no strips, so the corner still previews. A flat face with very
+  many curved edges (a gear's end) sends its outline at the plan's fewest points (`FINE_OUTLINE`),
+  and only the sides that move are tested for crossing, or the preview is slower than the kernel.
+  The box in which folds are looked for, in the kernel and in the preview, holds a face only where
+  it changes (`near`): the outline where it moves, and the strips that bend. A preview that would
+  fold or turn a face over stays put (`previewFolds`); a move the kernel refuses goes as far as it
+  can (`cornerHalfway`).
 
 ### Drawings
 

@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261218a';
-import { autosave, fontStore } from './files.js?v=20261218a';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261218a';
+import './app-state.js?v=20261218b';
+import { autosave, fontStore } from './files.js?v=20261218b';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261218b';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261218a';
-import { refresh } from './app-document.js?v=20261218a';
-import { placeBusy } from './app-sizes.js?v=20261218a';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261218a';
-import { endPreview } from './app-commands.js?v=20261218a';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261218a';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261218a';
-import { setTool } from './app-tools.js?v=20261218a';
-import { updateChrome } from './app-chrome.js?v=20261218a';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261218a';
+} from './app-state.js?v=20261218b';
+import { refresh } from './app-document.js?v=20261218b';
+import { placeBusy } from './app-sizes.js?v=20261218b';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261218b';
+import { endPreview } from './app-commands.js?v=20261218b';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261218b';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261218b';
+import { setTool } from './app-tools.js?v=20261218b';
+import { updateChrome } from './app-chrome.js?v=20261218b';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261218b';
 
 // ---------- Kernel calls and shape lifetime ----------
 
