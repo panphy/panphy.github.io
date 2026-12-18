@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261218i';
+import './app-live.js?v=20261218j';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218i';
-import * as G from './geom.js?v=20261218i';
-import * as O from './objects.js?v=20261218i';
-import * as U from './units.js?v=20261218i';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218i';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218j';
+import * as G from './geom.js?v=20261218j';
+import * as O from './objects.js?v=20261218j';
+import * as U from './units.js?v=20261218j';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218j';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261218i';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218i';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218i';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218i';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218i';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218i';
-import { endLive } from './app-live.js?v=20261218i';
-import { combined } from './app-hollow.js?v=20261218i';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261218i';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218i';
-import { hover, hoverPos } from './app-gestures.js?v=20261218i';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261218i';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261218i';
+} from './app-state.js?v=20261218j';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218j';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218j';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218j';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218j';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218j';
+import { endLive } from './app-live.js?v=20261218j';
+import { combined } from './app-hollow.js?v=20261218j';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261218j';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218j';
+import { hover, hoverPos } from './app-gestures.js?v=20261218j';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261218j';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261218j';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261218i';
+} from './app-panels.js?v=20261218j';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261218i';
+} from './app-inspector.js?v=20261218j';
 
 // ---------- Commands ----------
 
@@ -1398,6 +1398,8 @@ function movedPrim(b, matrix) {
     const symmetric = MIRROR_KEEPS.includes(b.prim.kind) || (b.prim.kind === 'revolve' && b.prim.p.angle >= 360);
     if (!symmetric) return null;
     m = m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+    // A mirror turns a twist the other way.
+    if (b.prim.p.twist) return { ...b.prim, p: { ...b.prim.p, twist: -b.prim.p.twist }, m: m.toArray() };
   }
   return { ...b.prim, m: m.toArray() };
 }
