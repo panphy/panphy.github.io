@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219c';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219c';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219c';
-import { readThreeMf } from './files.js?v=20261219c';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219c';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219d';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219d';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219d';
+import { readThreeMf } from './files.js?v=20261219d';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219d';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -5383,6 +5383,241 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // What a twisted push should leave, to hold what the kernel made of it against: its cut can come
+  // back as the solid it was, or short of some of the pieces a gear's teeth are cut into, in good
+  // order as far as the kernel can tell. The solid is sliced at PUSH_SLICES depths, on its display
+  // triangles, and the face's outline turned as far as the push has turned it there: what is in the
+  // slice and not in the outline is left. at: a point of the line turned about.
+  // Returns { pinches, right(key, shape, from, to) }. pinches: the depths on the way down where the
+  // outline comes round onto the solid's own (a gear turned by a tooth) and nothing is left, so that
+  // what is left above and below are loose pieces. right: whether a shape is what should be left
+  // between two depths.
+  const PUSH_SLICES = 48; // at least: a degree and a half of twist is the most between two
+  const PUSH_ROWS = 160;
+  function pushLeaves(key, base, face, n, at, twist, depth) {
+    const [u, v] = acrossOf(n);
+    const hand = dot(cross(u, v), n) > 0 ? 1 : -1;
+    const local = (p) => { const d = sub(p, at); return [dot(d, u), dot(d, v), -dot(d, n)]; };
+    // The triangles of a shape kept under a key, face by face, in those coordinates.
+    const trianglesOf = (of, shape) => {
+      const used = new Set();
+      try {
+        return partsOf(shape, used, shown.get(of)?.hint).map(({ entry, at: to }) => {
+          const p = entry.positions;
+          const points = [];
+          for (let i = 0; i < p.length; i += 3) points.push(local(to ? movedPoint(to, [p[i], p[i + 1], p[i + 2]]) : [p[i], p[i + 1], p[i + 2]]));
+          return { points, indices: entry.indices };
+        });
+      } finally {
+        for (const entry of used) if (!entry.refs) forget(entry);
+      }
+    };
+    const slices = Math.max(PUSH_SLICES, Math.ceil(Math.abs(twist) / 1.5));
+    const depths = Array.from({ length: slices }, (_, k) => ((k + 0.5) / slices) * depth);
+    const sliced = (faces, depths) => {
+      const slices = depths.map(() => []);
+      for (const { points, indices } of faces) {
+        for (let i = 0; i < indices.length; i += 3) {
+          const tri = [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]];
+          const [low, high] = [Math.min(tri[0][2], tri[1][2], tri[2][2]), Math.max(tri[0][2], tri[1][2], tri[2][2])];
+          for (let k = 0; k < depths.length && depths[k] < high; k++) {
+            const z = depths[k];
+            if (z < low) continue;
+            const ends = [];
+            for (let j = 0; j < 3; j++) {
+              const [a, b] = [tri[j], tri[(j + 1) % 3]];
+              if ((a[2] > z) === (b[2] > z)) continue;
+              const t = (z - a[2]) / (b[2] - a[2]);
+              ends.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+            if (ends.length === 2) slices[k].push(ends);
+          }
+        }
+      }
+      return slices;
+    };
+    const faces = trianglesOf(key, base);
+    // The face's outline: the sides of its triangles that only one has.
+    const rim = new Map();
+    const { points, indices } = faces[face];
+    const name = (i) => points[i].map((c) => Math.round(c * 1e5)).join();
+    for (let i = 0; i < indices.length; i++) {
+      const [a, b] = [indices[i], indices[i - (i % 3) + ((i + 1) % 3)]];
+      const [there, back] = [`${name(a)} ${name(b)}`, `${name(b)} ${name(a)}`];
+      if (!rim.delete(back)) rim.set(there, [points[a], points[b]]);
+    }
+    const outline = [...rim.values()];
+    const solid = sliced(faces, depths);
+    const all = faces.flatMap((one) => one.points);
+    const [low, high] = [Math.min(...outline.map(([a]) => a[1])), Math.max(...outline.map(([a]) => a[1]))];
+    const reach = Math.max(...outline.map(([a]) => Math.hypot(a[0], a[1])));
+    const [from, to] = [Math.max(-reach, all.reduce((m, p) => Math.min(m, p[1]), low)), Math.min(reach, all.reduce((m, p) => Math.max(m, p[1]), high))];
+    const step = (to - from) / PUSH_ROWS;
+    // How near an edge is left out of account: more than the cutter may be grown by, and than the
+    // triangles lie off a side that winds.
+    const near = Math.min(0.5, Math.max(0.06, reach * 0.012));
+    // Where each row (a line along u) crosses a slice, in order: it is inside between the first
+    // two, the next two and so on.
+    const crossings = (segments, off) => {
+      const rows = Array.from({ length: PUSH_ROWS }, () => []);
+      for (const [a, b] of segments) {
+        const [y0, y1] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]];
+        for (let k = Math.max(0, Math.ceil((y0 - from - off) / step - 0.5)); k < PUSH_ROWS; k++) {
+          const y = from + (k + 0.5) * step + off;
+          if (y >= y1) break;
+          if (y >= y0) rows[k].push(a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]));
+        }
+      }
+      for (const row of rows) row.sort((a, b) => a - b);
+      return rows;
+    };
+    // The stretches of a row where holds(in the first, in the second, ...) does.
+    const stretches = (rows, holds) => {
+      const events = rows.flatMap((row, i) => row.map((x) => [x, i])).sort((a, b) => a[0] - b[0]);
+      const inside = rows.map(() => false);
+      const out = [];
+      for (let i = 0; i < events.length; i++) {
+        inside[events[i][1]] = !inside[events[i][1]];
+        const end = events[i + 1]?.[0];
+        if (!(end > events[i][0]) || !holds(inside)) continue;
+        if (out.length && out[out.length - 1][1] === events[i][0]) out[out.length - 1][1] = end;
+        else out.push([events[i][0], end]);
+      }
+      return out;
+    };
+    const inward = (list) => list.flatMap(([a, b]) => (b - a > 2 * near ? [a + near, b - near] : []));
+    const turnedAt = (z) => {
+      const angle = (-hand * twist * (z / depth) * Math.PI) / 180;
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      return outline.map((side) => side.map(([x, y]) => [x * c - y * s, x * s + y * c]));
+    };
+    const sure = depths.map((z, k) => {
+      const turned = turnedAt(z);
+      const rows = [0, -near, near].flatMap((off) => [crossings(solid[k], off), crossings(turned, off)]);
+      return Array.from({ length: PUSH_ROWS }, (_, i) => {
+        const six = rows.map((row) => row[i]);
+        return {
+          left: inward(stretches(six, (is) => is[0] && !is[1] && is[2] && !is[3] && is[4] && !is[5])),
+          gone: inward(stretches(six, (is) => is[0] && is[1] && is[2] && is[3] && is[4] && is[5]))
+        };
+      });
+    });
+    const size = (list) => { let sum = 0; for (let i = 0; i < list.length; i += 2) sum += list[i + 1] - list[i]; return sum; };
+    // What is left at a depth, all of it, as an area.
+    const leftAt = (z) => {
+      const [own, turned] = [crossings(sliced(faces, [z])[0], 0), crossings(turnedAt(z), 0)];
+      return own.reduce((sum, row, i) => sum + size(stretches([row, turned[i]], (is) => is[0] && !is[1]).flat()), 0) * step;
+    };
+    // Where that comes down to nothing, found closely: cut a hair off it, a layer would end in slips.
+    const pinches = [];
+    // A solid that reaches out past the outline holds its layers together.
+    const within = solid.every((slice) => slice.every(([a]) => Math.hypot(a[0], a[1]) < reach * 1.001));
+    // Nothing thick enough to count is left (a round outline turns in its own place): pushed right
+    // through, that is nothing at all.
+    const bare = sure.every((rows) => rows.every(({ left }) => !left.length));
+    if (bare && within && all.every((p) => p[2] < depth)) throw new Error('EMPTY');
+    if (within && !bare) {
+      const areas = depths.map(leftAt);
+      const most = Math.max(...areas);
+      for (let k = 1; k < slices - 1; k++) {
+        if (!(areas[k] < areas[k - 1] && areas[k] <= areas[k + 1])) continue;
+        let [a, b] = [depths[k - 1], depths[k + 1]];
+        for (let i = 0; i < 40 && b - a > 1e-6 * depth; i++) {
+          const [c, d] = [a + (b - a) * 0.382, a + (b - a) * 0.618];
+          if (leftAt(c) < leftAt(d)) b = d;
+          else a = c;
+        }
+        if (leftAt((a + b) / 2) < 5e-3 * most && (a + b) / 2 < depth * 0.999) pinches.push((a + b) / 2);
+      }
+    }
+    return {
+      pinches,
+      right(made, shape, from, to) {
+        let wrong = 0;
+        sliced(trianglesOf(made, shape), depths).forEach((slice, k) => {
+          if (depths[k] < from || depths[k] > to) return;
+          const rows = crossings(slice, 0);
+          let last = [];
+          sure[k].forEach(({ left, gone }, i) => {
+            const bad = [...stretches([left, rows[i]], ([must, is]) => must && !is), ...stretches([gone, rows[i]], ([not, is]) => not && is)];
+            if (bad.some(([a, b]) => last.some(([c, d]) => a < d && c < b))) wrong++;
+            last = bad;
+          });
+        });
+        // A row that meets a hairline gap between two triangles is wrong alone: what is missing or
+        // left over is wrong in the rows beside it as well.
+        return wrong < 4;
+      }
+    };
+  }
+
+  // A face pushed in with a twist (see pushPull): the piece cut out as it is, and where the kernel
+  // gets that wrong, the piece a hair larger all round. Its sides start on the solid's own, and
+  // round ones (a gear's tips) turn on along them, where the kernel cannot tell which is inside;
+  // grown, it meets them nowhere but where it cuts across. Which of PUSH_GROWN (mm) works is down
+  // to chance, so each result is held against what should be left.
+  const PUSH_GROWN = [0.01, 0.02, 0.04, 0.005];
+  function pushedIn(key, base, face, n, at, twist, dist, { outer, holes }, piece) {
+    const depth = -dist;
+    const { pinches, right } = pushLeaves(key, base, face, n, at, twist, depth);
+    const down = mul(n, -1);
+    const was = r.measureVolume(base);
+    const [low, high] = boundsOf(base);
+    const wide = len(sub(high, low)) + 1;
+    // The solid between two depths.
+    const slab = (from, to) => {
+      const [u, v] = acrossOf(n);
+      const corner = ([a, b]) => add(add(at, mul(down, from)), add(mul(u, a * wide), mul(v, b * wide)));
+      const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(corner);
+      return base.intersect(prismOn(r.makeFace(r.assembleWire(square.map((one, i) => lineEdge(one, square[(i + 1) % 4])))), mul(down, to - from)));
+    };
+    // The piece between two depths, grown all round by so much.
+    const cutter = (by, from, to) => {
+      const set = (wire) => wire.rotate((twist * from) / depth, at, down).translate(mul(down, from));
+      const grown = offsetWire(outer, by, true);
+      if (!grown) throw new Error('FAILED');
+      return firm(raised({ outer: set(grown), holes: holes.map((hole) => offsetWire(hole, by, false)).filter(Boolean).map(set) }, n, from - to, 0, { angle: (twist * (to - from)) / depth, at: add(at, mul(down, from)), reach: 1 }));
+    };
+    // What is left is made a layer at a time, each between two pinches; the last is the rest of the
+    // solid. Of many layers at once the kernel lost pieces, and took far longer.
+    const ends = [0, ...pinches, depth];
+    const keys = [];
+    let grown = PUSH_GROWN;
+    try {
+      for (let i = 0; i + 1 < ends.length; i++) {
+        const [from, to] = [ends[i], ends[i + 1]];
+        const own = pinches.length ? slab(from, i + 2 < ends.length ? to : wide) : base;
+        const volume = pinches.length ? r.measureVolume(own) : was;
+        const tries = grown.map((by) => () => {
+          const left = own.cut(cutter(by, from, to));
+          grown = [by, ...PUSH_GROWN.filter((one) => one !== by)]; // the next layer starts with it
+          return left;
+        });
+        if (!pinches.length) tries.unshift(() => base.cut(piece));
+        // A gear's layers are all alike: one is the last one, further down.
+        else if (i && i + 2 < ends.length && Math.abs((to - from) - (from - ends[i - 1])) < 1e-4) tries.unshift(() => get(keys[i - 1]).clone().translate(mul(down, from - ends[i - 1])));
+        const made = tries.some((attempt) => {
+          let out = null;
+          try {
+            const left = attempt();
+            // A skin left standing on a round side is a solid of next to nothing.
+            if (!(r.measureVolume(left) < volume - 1e-6 * was) || !isValid(left) || left.solids.some((solid) => !(r.measureVolume(solid) > 1e-6 * was))) return false;
+            out = emit(left).result.key;
+            if (right(out, get(out), from, to)) return keys.push(out);
+          } catch {
+            // Tried again with the next.
+          }
+          if (out) drop([out]);
+          return false;
+        });
+        if (!made) throw new Error('FAILED');
+      }
+      return pulledInto(key, dist, together(keys.flatMap((one) => get(one).solids)));
+    } finally {
+      drop(keys);
+    }
+  }
+
   // The exact outward normal of a flat face, for n read from its display mesh. That is single
   // precision, a few 1e-7 off: a face pushed in along it is cut by a prism whose sides run a
   // hair off the solid's own (a turned cylinder's end), which leaves a mess of slivers.
@@ -5800,16 +6035,16 @@ export function createKernel(r, { font } = {}) {
         // piece then started part-way along, going less far than asked or nowhere.
         const mid = middleOf(outer);
         const at = sub(mid, mul(n, dot(sub(mid, tuple(target.center)), n)));
-        const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at, reach: 1 }));
+        const area = { outer, holes: target.clone().innerWires() };
+        const tool = firm(raised(area, n, dist, 0, { angle: twist, at, reach: 1 }));
+        if (dist < 0) return pushedIn(key, base, face, n, at, twist, dist, area, tool);
         const piece = r.measureVolume(tool);
         const was = r.measureVolume(base);
         // The result must be a solid in good order, as a dome's is, and the kernel's own volume
-        // must have changed the right way, by no more than the piece's own: over twisted or round
-        // sides a cut came back unchanged, or as the piece cut away, and was shown.
-        const made = (dist > 0 && sewnOn(key, base, face, n, tool)) || sound(dist > 0 ? base.fuse(tool) : base.cut(tool));
-        const now = r.measureVolume(made);
-        const change = dist > 0 ? now - was : was - now;
-        if (!(now > TIGHT) || !(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');
+        // must have grown by no more than the piece's own.
+        const made = sewnOn(key, base, face, n, tool) || sound(base.fuse(tool));
+        const change = r.measureVolume(made) - was;
+        if (!(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');
         return pulledInto(key, dist, made);
       }
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
