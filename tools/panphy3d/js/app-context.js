@@ -1,26 +1,26 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261219p';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219p';
-import * as G from './geom.js?v=20261219p';
-import { DETAIL } from './low-poly.js?v=20261219p';
-import * as O from './objects.js?v=20261219p';
-import { icon } from './icons.js?v=20261219p';
-import { contextRows } from './context-rows.js?v=20261219p';
+import './app-files.js?v=20261219q';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219q';
+import * as G from './geom.js?v=20261219q';
+import { DETAIL } from './low-poly.js?v=20261219q';
+import * as O from './objects.js?v=20261219q';
+import { icon } from './icons.js?v=20261219q';
+import { contextRows } from './context-rows.js?v=20261219q';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, bodyIn, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, withBody
-} from './app-state.js?v=20261219p';
-import { run } from './app-kernel.js?v=20261219p';
-import { select, setDoc } from './app-document.js?v=20261219p';
-import * as U from './units.js?v=20261219p';
-import { activeSketch } from './app-knobs.js?v=20261219p';
-import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219p';
-import { endLive, setLive, twistless } from './app-live.js?v=20261219p';
-import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261219p';
-import { canDome, canOffset } from './app-hollow.js?v=20261219p';
-import { hollowButton } from './app-panels.js?v=20261219p';
-import { tap, targetAt } from './app-tools.js?v=20261219p';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219p';
+} from './app-state.js?v=20261219q';
+import { run } from './app-kernel.js?v=20261219q';
+import { select, setDoc } from './app-document.js?v=20261219q';
+import * as U from './units.js?v=20261219q';
+import { activeSketch } from './app-knobs.js?v=20261219q';
+import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219q';
+import { endLive, setLive, twistless } from './app-live.js?v=20261219q';
+import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261219q';
+import { canDome, canOffset } from './app-hollow.js?v=20261219q';
+import { hollowButton } from './app-panels.js?v=20261219q';
+import { tap, targetAt } from './app-tools.js?v=20261219q';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219q';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
