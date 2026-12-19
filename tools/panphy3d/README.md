@@ -150,6 +150,21 @@ the manual (`manual.html`); this file covers the code.
 | `fonts/` | The built-in text fonts (OFL), prepared as described below |
 | `manual.html`, `manual/` | The user manual, its screenshots and the script that retakes them (see [`manual/README.md`](manual/README.md)) |
 
+## Third-party licenses
+
+PanPhy3D uses [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) (OpenCascade), which
+is licensed under the GNU Lesser General Public License, version 2.1, with the Open CASCADE exception.
+These libraries load unmodified from jsDelivr and keep their own licenses, which the
+[site license](../../LICENSE) does not change:
+
+| Library | License | Source |
+| --- | --- | --- |
+| `replicad-opencascadejs` (OpenCascade compiled to WebAssembly) | [LGPL 2.1](https://cdn.jsdelivr.net/npm/replicad-opencascadejs/LICENSE) | [replicad](https://github.com/sgenoud/replicad), built with [opencascade.js](https://github.com/taucad/opencascade.js) |
+| `replicad` | [MIT](https://cdn.jsdelivr.net/npm/replicad/LICENSE) | [replicad](https://github.com/sgenoud/replicad) |
+| `three` (Three.js) | [MIT](https://cdn.jsdelivr.net/npm/three/LICENSE) | [three.js](https://github.com/mrdoob/three.js) |
+
+The fonts in `fonts/` are under the SIL Open Font License; see the `*-OFL.txt` files there.
+
 ## Tests
 
 Everything in `tests/` runs with `node --test tools/panphy3d/tests/*.test.mjs`. All but
