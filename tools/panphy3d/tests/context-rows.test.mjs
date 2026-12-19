@@ -6,6 +6,7 @@ import { contextRows } from '../js/context-rows.js';
 test('the menu of objects has their colors, a Twist where there is one, and Delete last', () => {
   assert.deepEqual(contextRows({ kind: 'bodies', twist: true, group: null }), { colors: true, values: ['Twist'], actions: ['Duplicate', 'Copy', 'Hide', 'Lock', 'Delete'] });
   assert.deepEqual(contextRows({ kind: 'bodies', twist: false, group: 'group' }), { colors: true, values: [], actions: ['Duplicate', 'Copy', 'Group', 'Hide', 'Lock', 'Delete'] });
+  assert.deepEqual(contextRows({ kind: 'bodies', lowPoly: true, detail: true }), { colors: true, values: ['Detail'], actions: ['Duplicate', 'Copy', 'Low poly', 'Hide', 'Lock', 'Delete'] });
   assert.ok(contextRows({ kind: 'bodies', twist: false, group: 'ungroup' }).actions.includes('Ungroup'));
 });
 

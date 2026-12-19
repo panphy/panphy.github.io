@@ -5,11 +5,12 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219m';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219m';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219m';
-import { readThreeMf } from './files.js?v=20261219m';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219m';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219n';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219n';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219n';
+import { readThreeMf } from './files.js?v=20261219n';
+import { DETAIL, lowPoly } from './low-poly.js?v=20261219n';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219n';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -19,6 +20,14 @@ const EXPORT = [
   { tolerance: 0.02, angularTolerance: 0.2 },
   { tolerance: 0.03, angularTolerance: 0.2 },
   { tolerance: 0.05, angularTolerance: 0.2 }
+];
+// The settings a solid's mesh is made at for its low-poly version, until one is closed: coarser than
+// an export's, as its facets are far larger. tolerance: for an object 100 mm across.
+const FACETED = [
+  { tolerance: 0.25, angularTolerance: 0.15 },
+  { tolerance: 0.25, angularTolerance: 0.12 },
+  { tolerance: 0.1, angularTolerance: 0.15 },
+  { tolerance: 0.1, angularTolerance: 0.1 }
 ];
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
@@ -484,8 +493,37 @@ export function createKernel(r, { font } = {}) {
       case 'gear': return spurGear(p);
       case 'rack': return rack(p);
       case 'worm': return worm(p);
+      case 'lowpoly': return lowPolyOf(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
+  }
+
+  // The low-poly version of the solid whose BREP text is p.brep, where that solid stood, grown by
+  // p.k about the origin. p.detail: about how many faces; 0 gives the smooth solid itself.
+  function lowPolyOf({ brep, detail, k = 1 }) {
+    const smooth = r.deserializeShape(brep);
+    let made = smooth;
+    if (detail) {
+      try {
+        const [low, high] = boundsOf(smooth);
+        const size = Math.max(...sub(high, low)) / 100;
+        let mesh = null;
+        for (const { tolerance, angularTolerance } of FACETED) {
+          const one = uncollapsed(meshAt(smooth.wrapped, { tolerance: tolerance * size, angularTolerance }, true));
+          if (!openSides(one)) { mesh = one; break; }
+        }
+        // Edges whose two sides are a rounding error apart count as open above, but are joined.
+        mesh ||= uncollapsed(meshAt(smooth.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true));
+        const { positions, indices } = lowPoly(mesh, Math.max(DETAIL.least, Math.min(DETAIL.most, detail)));
+        made = solidOf({ positions, indices });
+      } catch (error) {
+        const known = error instanceof Error && ['NO_CURVES', 'LOW_POLY_FINE', 'LOW_POLY_THIN'].includes(error.message);
+        throw known ? error : new Error('NO_LOW_POLY');
+      } finally {
+        smooth.delete();
+      }
+    }
+    return k === 1 ? made : made.scale(k, [0, 0, 0]);
   }
 
   // A round base across dia and a top across top (dia when it is unset): a cylinder, a cone with

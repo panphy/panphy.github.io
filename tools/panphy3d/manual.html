@@ -607,6 +607,32 @@
 </details>
 </div>
 </details>
+<details class="reference-item" id="lowpoly">
+<summary>Low poly</summary>
+<div class="reference-body">
+<p>Turn the curved faces of a solid into flat facets.</p>
+<ul>
+<li>Select the solid, then tap <strong>Low poly</strong> on the toolbar or in its right-click menu.</li>
+<li>Tap <strong>Detail</strong> beside the solid to type about how many faces it has, from 20 to 400.</li>
+<li>Tap <strong>Low poly</strong> again, or <strong>Make smooth</strong> in the Inspector, to get the smooth solid back.</li>
+<li>Use <strong>Shell</strong> and <strong>Round edges</strong> first: they do not work on facets.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Flat faces stay whole, and a rounded edge becomes flat strips. A simple shape may come out with fewer faces than you typed, and a complicated one with more.</li>
+<li>Facets cut in from the curve, so the solid comes out a little smaller, and a round hole a little tighter. More detail is closer to the curve.</li>
+<li>Moving, turning or scaling keeps Detail. Once you cut, merge, mirror or stretch the solid, its facets stay as they are.</li>
+<li>Springs, threads, gears and imported meshes cannot be made low poly.</li>
+</ul>
+</details>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/lowpoly-light.webp" target="_blank" rel="noopener" aria-label="Enlarge low poly screenshot"><img src="manual/lowpoly-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A ball 40 mm across made of about 150 flat triangles, with Low poly pressed on the toolbar and a Detail of 150 beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/lowpoly-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge low poly screenshot"><img src="manual/lowpoly-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A ball 40 mm across made of about 150 flat triangles, with Low poly pressed on the toolbar and a Detail of 150 beside it."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A low-poly ball.</strong> It is still a solid: you can cut it, merge it or pull its faces.</figcaption>
+</figure>
+</div>
+</details>
 <details class="reference-item" id="cut">
 <summary>Cut in two</summary>
 <div class="reference-body">
@@ -909,6 +935,7 @@
 <ul>
 <li><a href="#shape">Push, pull, shell, offset and dome a face</a></li>
 <li><a href="#edges">Edges and corners</a></li>
+<li><a href="#lowpoly">Low poly</a></li>
 <li><a href="#cut">Cut in two</a></li>
 <li><a href="#combine">Combine and copy</a></li>
 </ul>

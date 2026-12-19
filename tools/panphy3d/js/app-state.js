@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261219m';
-import { createHandles } from './handles.js?v=20261219m';
-import { createKernelClient } from './kernel.js?v=20261219m';
-import { STL_LIMIT } from './kernel-core.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219m';
-import { failText } from './app-kernel.js?v=20261219m';
-import { numpad } from './app-values.js?v=20261219m';
+import { createView } from './view.js?v=20261219n';
+import { createHandles } from './handles.js?v=20261219n';
+import { createKernelClient } from './kernel.js?v=20261219n';
+import { STL_LIMIT } from './kernel-core.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219n';
+import { failText } from './app-kernel.js?v=20261219n';
+import { numpad } from './app-values.js?v=20261219n';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -85,7 +85,7 @@ export const DRAW_TOOLS = [...DRAWS.map(([kind]) => kind), 'line']; // tools tha
 export const TOOL_TILES = [...DRAW_TOOLS, 'revolve']; // tiles that choose a drawing tool
 export const MEASURE_TOOLS = ['ruler', 'angle']; // Measurement (lengths and sizes) and Angle
 export const DRAW_NAMES = { line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon', free: 'Freehand', text: 'Text', shape: 'Imported shape', combo: 'Combined drawing' };
-export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep' }; // solids that keep the drawings they were made from
+export const MADE_NAMES = { revolve: 'Revolve', loft: 'Loft', sweep: 'Sweep', lowpoly: 'Low poly' }; // solids that keep the drawings they were made from
 // Screws: [name, clearance hole, countersunk head], in millimeters (ISO 273 medium fit; heads at 90°).
 // ISO metric coarse threads, as bolts and nuts come: [name, diameter, pitch]. An ISO thread is made
 // smaller (a rod) or bigger (a hole) by its clearance, ISO_CLEAR to begin with, so a printed part
@@ -198,6 +198,10 @@ export const MESSAGES = {
   BAD_3MF: 'That file could not be read as a 3MF file.',
   NO_3MF_MESH: 'That 3MF has no mesh in it.',
   BIG_3MF: 'That 3MF has too many triangles to bring in. Reduce them in your slicer or a mesh editor first.',
+  NO_CURVES: 'This solid has no curved faces to turn into facets.',
+  NO_LOW_POLY: 'This solid could not be made low poly.',
+  LOW_POLY_FINE: 'This solid has too much fine detail to be made low poly.',
+  LOW_POLY_THIN: 'Facets that large would cut through the walls of this solid.',
   ENGINE_UNAVAILABLE: 'The 3D engine is not available. Reload the page.',
   ...SWEEP_MESSAGES
 };
@@ -238,7 +242,7 @@ export const state = {
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
-  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh? }
+  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh?, facets? }
   copiedSketches: null, // or the drawings copied with it, as they were: one or the other
   ready: false
 };

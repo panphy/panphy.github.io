@@ -1,27 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261219m';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { cleanBed } from './beds.js?v=20261219m';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261219m';
-import { cleanSweep } from './sweep-path.js?v=20261219m';
+import './app-chrome.js?v=20261219n';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261219n';
+import { DETAIL } from './low-poly.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { cleanBed } from './beds.js?v=20261219n';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261219n';
+import { cleanSweep } from './sweep-path.js?v=20261219n';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261219m';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261219m';
-import { refresh, setDoc } from './app-document.js?v=20261219m';
-import { withShown } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
-import { setTool } from './app-tools.js?v=20261219m';
-import { clearRulers } from './app-ruler.js?v=20261219m';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261219m';
-import { fitView, updateChrome } from './app-chrome.js?v=20261219m';
-import { closeMenus } from './app-wiring.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261219n';
+import { refresh, setDoc } from './app-document.js?v=20261219n';
+import { withShown } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
+import { setTool } from './app-tools.js?v=20261219n';
+import { clearRulers } from './app-ruler.js?v=20261219n';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261219n';
+import { fitView, updateChrome } from './app-chrome.js?v=20261219n';
+import { closeMenus } from './app-wiring.js?v=20261219n';
 
 // ---------- Files ----------
 
@@ -181,51 +182,65 @@ function cleanFaceColors(value) {
   return Object.keys(out).length ? out : null;
 }
 
+// What a solid from a file was made of, or null: its own sizes, or the drawings or the solid behind it.
+function cleanPrim(b) {
+  let prim = null;
+  const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
+  // A revolved drawing; before drawings were kept beside the axis, a revolved outline.
+  const spun = r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && cleanProfile(r.profile);
+  if (spun) {
+    const wall = WALLED.includes(spun.kind) ? cleanWall(r.wall) : null;
+    prim = { kind: 'revolve', p: { profile: spun, ...(wall ? { wall } : {}), angle: r.angle }, m: b.prim.m };
+  } else if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
+    && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
+    prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
+    const runs = Array.isArray(r.runs) ? r.runs : [];
+    // Curves in order, each over at least two points, apart from one another.
+    const good = runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
+      && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] < r.pts.length);
+    if (!good) prim = null;
+    else {
+      if (runs.length) prim.p.runs = runs.map((run) => [run[0], run[1]]);
+      if (Array.isArray(r.bulges) && r.bulges.length === r.pts.length && r.bulges.every(isNumber) && r.bulges.some(Boolean)) prim.p.bulges = r.bulges;
+    }
+  }
+  // A loft, with the drawings it was made from.
+  const drawn = (part) => {
+    const profile = part && cleanProfile(part.profile);
+    const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
+    return profile && { profile, ...(wall ? { wall } : {}) };
+  };
+  const made = b.prim && b.prim.kind === 'loft' && isPoint(b.prim.m, 16) && b.prim.p;
+  if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
+    const twist = isNumber(made.twist) && Math.abs(made.twist) <= 720 ? made.twist : 0;
+    prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h, ...(twist ? { twist } : {}), ...(made.smooth === true ? { smooth: true } : {}) }, m: b.prim.m };
+  }
+  const swept = b.prim && b.prim.kind === 'sweep' && isPoint(b.prim.m, 16) && cleanSweep(b.prim.p, { cleanProfile, cleanWall, walled: WALLED });
+  if (swept) prim = { kind: 'sweep', p: swept, m: b.prim.m };
+  const t = b.prim && b.prim.kind === 'text' && b.prim.p;
+  if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
+    && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
+    const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
+    prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
+  }
+  const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
+  if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
+  // A low-poly solid, with the smooth one it was made from.
+  const low = b.prim && b.prim.kind === 'lowpoly' && isPoint(b.prim.m, 16) && b.prim.p;
+  if (low && typeof low.brep === 'string' && low.brep && isNumber(low.detail)) {
+    const was = low.was && low.was.kind !== 'lowpoly' ? cleanPrim({ prim: low.was }) : null;
+    const frame = Array.isArray(low.frame) && low.frame.length === 3 && low.frame.every((row) => isPoint(row, 3) && Math.abs(Math.hypot(...row) - 1) < 1e-6) ? low.frame : null;
+    const detail = Math.round(Math.max(DETAIL.least, Math.min(DETAIL.most, low.detail)));
+    prim = { kind: 'lowpoly', p: { brep: low.brep, detail, k: isNumber(low.k) && low.k > 0 ? low.k : 1, was, frame }, m: b.prim.m };
+  }
+  return prim;
+}
+
 function cleanModel(data) {
   if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > MOST_OBJECTS) throw new Error('BAD_FILE');
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
-    let prim = null;
-    const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
-    // A revolved drawing; before drawings were kept beside the axis, a revolved outline.
-    const spun = r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && cleanProfile(r.profile);
-    if (spun) {
-      const wall = WALLED.includes(spun.kind) ? cleanWall(r.wall) : null;
-      prim = { kind: 'revolve', p: { profile: spun, ...(wall ? { wall } : {}), angle: r.angle }, m: b.prim.m };
-    } else if (r && isPoint(b.prim.m, 16) && isNumber(r.angle) && r.angle > 0 && r.angle <= 360 && Array.isArray(r.pts)
-      && r.pts.length >= 2 && r.pts.length <= 500 && r.pts.every((pt) => isPoint(pt, 2))) {
-      prim = { kind: 'revolve', p: { pts: r.pts, closed: r.closed === true, smooth: r.smooth === true, angle: r.angle }, m: b.prim.m };
-      const runs = Array.isArray(r.runs) ? r.runs : [];
-      // Curves in order, each over at least two points, apart from one another.
-      const good = runs.every((run, i) => Array.isArray(run) && run.length === 2 && run.every(Number.isInteger)
-        && run[0] >= (i ? runs[i - 1][1] : 0) && run[1] > run[0] + 1 && run[1] < r.pts.length);
-      if (!good) prim = null;
-      else {
-        if (runs.length) prim.p.runs = runs.map((run) => [run[0], run[1]]);
-        if (Array.isArray(r.bulges) && r.bulges.length === r.pts.length && r.bulges.every(isNumber) && r.bulges.some(Boolean)) prim.p.bulges = r.bulges;
-      }
-    }
-    // A loft, with the drawings it was made from.
-    const drawn = (part) => {
-      const profile = part && cleanProfile(part.profile);
-      const wall = profile && WALLED.includes(profile.kind) ? cleanWall(part.wall) : null;
-      return profile && { profile, ...(wall ? { wall } : {}) };
-    };
-    const made = b.prim && b.prim.kind === 'loft' && isPoint(b.prim.m, 16) && b.prim.p;
-    if (made && isNumber(made.h) && made.h > 0 && drawn(made.a) && drawn(made.b)) {
-      const twist = isNumber(made.twist) && Math.abs(made.twist) <= 720 ? made.twist : 0;
-      prim = { kind: 'loft', p: { a: drawn(made.a), b: drawn(made.b), h: made.h, ...(twist ? { twist } : {}), ...(made.smooth === true ? { smooth: true } : {}) }, m: b.prim.m };
-    }
-    const swept = b.prim && b.prim.kind === 'sweep' && isPoint(b.prim.m, 16) && cleanSweep(b.prim.p, { cleanProfile, cleanWall, walled: WALLED });
-    if (swept) prim = { kind: 'sweep', p: swept, m: b.prim.m };
-    const t = b.prim && b.prim.kind === 'text' && b.prim.p;
-    if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
-      && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
-      const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
-      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
-    }
-    const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
-    if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
+    const prim = cleanPrim(b);
     const faceColors = cleanFaceColors(b.faceColors);
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], ...(faceColors ? { faceColors } : {}), prim, brep: b.brep, ...O.cleanMarks(b) };
   });

@@ -1,44 +1,45 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261219m';
-import { AXIS_COLORS } from './handles.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import { chosenOf } from './sweep-path.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261219m';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219m';
-import { icon, picArt } from './icons.js?v=20261219m';
+import './app-panels.js?v=20261219n';
+import { AXIS_COLORS } from './handles.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import { chosenOf } from './sweep-path.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261219n';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219n';
+import { DETAIL } from './low-poly.js?v=20261219n';
+import { icon, picArt } from './icons.js?v=20261219n';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup
-} from './app-state.js?v=20261219m';
-import { run, setFailText } from './app-kernel.js?v=20261219m';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219m';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { run, setFailText } from './app-kernel.js?v=20261219n';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219n';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219n';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261219m';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219m';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261219m';
+} from './app-values.js?v=20261219n';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219n';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261219n';
 import {
-  addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
-  setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261219m';
+  addMatching, cylinderOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
+  setDetail, setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
+} from './app-commands.js?v=20261219n';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261219m';
-import { closeBoard, setTool } from './app-tools.js?v=20261219m';
-import { useSection } from './app-commands.js?v=20261219m';
-import { planeUV } from './app-draw.js?v=20261219m';
-import { cursor, idleGesture } from './app-gestures.js?v=20261219m';
+} from './app-import.js?v=20261219n';
+import { closeBoard, setTool } from './app-tools.js?v=20261219n';
+import { useSection } from './app-commands.js?v=20261219n';
+import { planeUV } from './app-draw.js?v=20261219n';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219n';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261219m';
-import { updateChrome } from './app-chrome.js?v=20261219m';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219m';
+} from './app-panels.js?v=20261219n';
+import { updateChrome } from './app-chrome.js?v=20261219n';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219n';
 
 // ---------- Offset ----------
 
@@ -435,6 +436,7 @@ function bodyCards(id) {
   const swatches = swatchRow(() => get().color, (color, record) => setColor(id, color, record));
 
   let size;
+  let low = null; // the card of a low-poly solid
   // A cylinder, a circle pulled straight up included, can be made a threaded rod, and a threaded rod a cylinder again.
   const isRod = () => Boolean(get().prim && get().prim.kind === 'coil' && threaded(get().prim.p));
   const threadChoice = (isRod() || cylinderOf(b)) && segmented([[false, 'Plain', 'A smooth cylinder'],
@@ -461,6 +463,12 @@ function bodyCards(id) {
     numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise',
       get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }),
     pictureChoice(LOFT_SIDES, () => Boolean(get().prim.p.smooth), (smooth) => setPrim(id, { smooth: smooth || undefined })), ...scaleFields()]);
+  } else if (isLowPoly(b)) {
+    const back = h('button', { type: 'button', class: 'btn-secondary' }, 'Make smooth');
+    back.addEventListener('click', lowPolyButton);
+    low = card('Low poly', numField({ label: 'Detail', unit: '', whole: true, digits: 0, min: DETAIL.least, max: DETAIL.most, title: 'About how many faces it has',
+      get: () => get().prim.p.detail, set: (value) => setDetail(id, value) }), back);
+    size = linkedCard(scaleFields());
   } else if (b.prim && b.prim.kind === 'sweep') {
     size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
   } else if (b.prim) {
@@ -612,6 +620,7 @@ function bodyCards(id) {
 
   return [
     head,
+    ...(low ? [low] : []),
     size,
     position,
     // A mesh's edges are its triangles'.

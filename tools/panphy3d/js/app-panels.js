@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261219m';
-import { AXIS_COLORS } from './handles.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import { fontStore } from './files.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261219m';
-import { icon, alignArt, picArt } from './icons.js?v=20261219m';
+import './app-ruler.js?v=20261219n';
+import { AXIS_COLORS } from './handles.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import { fontStore } from './files.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261219n';
+import { icon, alignArt, picArt } from './icons.js?v=20261219n';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261219m';
-import { op, run, slowNotice } from './app-kernel.js?v=20261219m';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219m';
-import { updateHandles } from './app-knobs.js?v=20261219m';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { op, run, slowNotice } from './app-kernel.js?v=20261219n';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219n';
+import { updateHandles } from './app-knobs.js?v=20261219n';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
 import {
-  addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261219m';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219m';
+  addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
+} from './app-commands.js?v=20261219n';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219n';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261219m';
-import { setTool } from './app-tools.js?v=20261219m';
+} from './app-import.js?v=20261219n';
+import { setTool } from './app-tools.js?v=20261219n';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261219m';
-import { updateChrome } from './app-chrome.js?v=20261219m';
-import { scheduleSave } from './app-files.js?v=20261219m';
-import { closeMenus } from './app-wiring.js?v=20261219m';
+} from './app-inspector.js?v=20261219n';
+import { updateChrome } from './app-chrome.js?v=20261219n';
+import { scheduleSave } from './app-files.js?v=20261219n';
+import { closeMenus } from './app-wiring.js?v=20261219n';
 
 // ---------- Inspector ----------
 
@@ -386,6 +386,7 @@ export function drawMoreMenu() {
     'btn-round': () => drawRoundPanel(root),
     'btn-dome': act(domeButton),
     'btn-hollow': act(hollowButton),
+    'btn-lowpoly': act(lowPolyButton),
     'btn-offset': act(offsetButton),
     'btn-cut': act(toggleCut),
     'btn-match': act(() => addMatching()),
@@ -416,7 +417,7 @@ export function syncMoreTool(button) {
 // What the More menu's icons are called: panels end in an ellipsis.
 const MORE_TEXT = {
   'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…',
-  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Shell', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
+  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Shell', 'btn-lowpoly': 'Low poly', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
 };
 
 // The toolbar buttons folded into More, in toolbar order.
@@ -676,8 +677,13 @@ export function drawSectionPanel() {
 
 // Rounds or chamfers every edge of each selected object.
 const edgeAll = { chamfer: false, size: 1 };
+// Shell and Round edges mostly fail on facets, so they come before Low poly.
+const facetsFirst = (b) => (isLowPoly(b) ? 'Turn Low poly off to shell or round this solid, then turn it on again.' : 'Shell or round a solid before making it low poly.');
+
 export function drawRoundPanel(root = $('menu-round')) {
   root.classList.add('menu-panel');
+  const low = selectedIds().map(body).find((b) => b?.facets);
+  if (low) return void refill(root, [h('p', { class: 'panel-why' }, facetsFirst(low))]);
   const draw = () => {
     const { children, sync } = panel(() => {
       const go = h('button', { type: 'button', class: 'btn-primary' }, 'Apply');
@@ -804,6 +810,8 @@ function roundAll(ids) {
 // face has been found that can be left open (canHollow).
 export function hollowButton() {
   const s = state.sel;
+  const on = body(s.type === 'face' ? s.bodyId : selectedIds()[0]);
+  if (on?.facets) return void toast(facetsFirst(on));
   if (s.type === 'face') return openHollowPad();
   if (selectedIds().length !== 1) return undefined;
   setTool(state.tool === 'pick-hollow' ? 'select' : 'pick-hollow');

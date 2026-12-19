@@ -1,32 +1,32 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
+import './app-kernel.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
-} from './app-state.js?v=20261219m';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261219m';
-import { renderDims } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
-import { checkMate } from './app-commands.js?v=20261219m';
-import { checkFlatFaces } from './app-hollow.js?v=20261219m';
-import { unsupported } from './app-import.js?v=20261219m';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261219m';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261219m';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261219m';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261219m';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261219m';
-import { updateChrome } from './app-chrome.js?v=20261219m';
-import { scheduleSave } from './app-files.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261219n';
+import { renderDims } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
+import { checkMate } from './app-commands.js?v=20261219n';
+import { checkFlatFaces } from './app-hollow.js?v=20261219n';
+import { unsupported } from './app-import.js?v=20261219n';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261219n';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261219n';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261219n';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261219n';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261219n';
+import { updateChrome } from './app-chrome.js?v=20261219n';
+import { scheduleSave } from './app-files.js?v=20261219n';
 
 // ---------- Document and history ----------
 
 // Said once, ever, when a solid first loses its own sizes: its Size fields change their meaning.
 const RESHAPED_KEY = 'panphy3d-reshaped-told';
 export function tellReshaped(before, after) {
-  if (!after.bodies.some((b) => !b.prim && (bodyIn(before, b.id) || {}).prim)) return;
+  if (!after.bodies.some((b) => !b.prim && (bodyIn(before, b.id)?.prim || { kind: 'lowpoly' }).kind !== 'lowpoly')) return;
   try {
     if (localStorage.getItem(RESHAPED_KEY) === '1') return;
     localStorage.setItem(RESHAPED_KEY, '1');

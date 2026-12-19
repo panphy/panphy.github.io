@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261219m">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261219n">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -105,26 +105,26 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261219m">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261219m">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261219n">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261219n">
 </head>
 
 <body>
@@ -217,6 +217,7 @@
             </div>
             <button type="button" id="btn-dome" data-fold="6.5" class="tool" data-icon="dome" aria-pressed="false" aria-label="Dome" title="Dome: raise a flat face into a dome, or sink it into a dish"></button>
             <button type="button" id="btn-hollow" data-fold="7" class="tool" data-icon="hollow" aria-pressed="false" aria-label="Shell" title="Shell: hollow it out. Tap the face to leave open"></button>
+            <button type="button" id="btn-lowpoly" data-fold="6.2" class="tool" data-icon="lowPoly" aria-pressed="false" aria-label="Low poly" title="Low poly: turn curved faces into flat facets, or make them smooth again"></button>
             <button type="button" id="btn-offset" data-fold="8" class="tool" data-icon="offset" aria-pressed="false" aria-label="Offset" title="Offset: draw the outline of a flat face, smaller or bigger, on the face"></button>
             <button type="button" id="btn-cut" data-fold="2" class="tool" data-icon="cut" aria-pressed="false" aria-controls="cut-panel" aria-label="Cut in two" title="Cut in two: split the object along a plane, which slides and turns"></button>
           </div>
@@ -373,7 +374,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261219m"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261219n"></script>
 </body>
 
 </html>

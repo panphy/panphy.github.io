@@ -579,6 +579,7 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .print-issue p { margin: 0; }
+.panel-why { max-width: 230px; margin: 0; font-size: 0.85rem; line-height: 1.4; }
 /* Rows that are selected one after the other stay apart. */
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 /* An object's name stays whole on one line; what is wrong with it goes underneath. */

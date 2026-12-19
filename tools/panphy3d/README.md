@@ -130,6 +130,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
 | `js/corners.js` | How faces with curved edges or holes follow a moved corner |
+| `js/low-poly.js` | Remeshes a solid's curved faces as even facets, without the kernel |
 | `js/mesh-simplify.js` | Reads, mends, simplifies and separates STL meshes |
 | `js/view.js` | Three.js scene, camera, picking, section view, previews |
 | `js/handles.js` | Move arrows, turning arcs, knobs and the ball at their middle |
@@ -398,6 +399,14 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   solids open as plain ones. **Measurements** (`state.rulers`) are outside the document: no undo,
   not in files. So is hiding one from the Inspector's Measurements list (`hidden`, apart from
   `gone`, which `placeEnds` sets for one on a deleted or hidden object).
+
+- **Low poly** (`lowPolyButton`, `setDetail` in `js/app-commands.js`) makes a solid whose prim is
+  `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
+  solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in
+  `js/low-poly.js` remeshes it, and the facets are sewn as an STL's are. Reshaped, it keeps only the
+  `facets` mark, which keeps Shell's checks and Round edges off it: on facets they mostly fail, after
+  seconds at it. Facets that would pass through a thin wall are refused (`crossesItself`,
+  `LOW_POLY_THIN`), and the button then tries more detail.
 
 ### Import
 
