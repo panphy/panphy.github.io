@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219q';
-import * as G from './geom.js?v=20261219q';
-import * as U from './units.js?v=20261219q';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219q';
+import './app-sizes.js?v=20261219r';
+import * as G from './geom.js?v=20261219r';
+import * as U from './units.js?v=20261219r';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219r';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219q';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219q';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219q';
-import { showCornerHints } from './app-tools.js?v=20261219q';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219q';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219q';
-import { renderInspector } from './app-inspector.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
-import { scheduleSave } from './app-files.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219r';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219r';
+import { showCornerHints } from './app-tools.js?v=20261219r';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219r';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219r';
+import { renderInspector } from './app-inspector.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
+import { scheduleSave } from './app-files.js?v=20261219r';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 

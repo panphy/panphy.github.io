@@ -1997,6 +1997,42 @@ kernelTest('a frame of many pieces is merged whole, every bar in it', async () =
   }
 });
 
+kernelTest('a round frame of straight edges is made at once, every bar in it, and says how many there are', async () => {
+  // A steep pyramid, whose edges are held as curves, and a low-poly ball, whose corners are many.
+  const pyramid = await run('prim', { kind: 'prism', p: { sides: 12, dia: 40, top: 10, h: 25 }, steps: [] });
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 40 }, steps: [] });
+  const [brep] = await run('brep', { keys: [ball.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 100 }, steps: [] });
+  for (const [solid, size] of [[pyramid, 1.5], [low, 1.5]]) {
+    const lengths = edgeEnds(solid).map(([p, q]) => Math.hypot(...p.map((v, i) => v - q[i])));
+    assert.equal(await run('sweepable', { key: solid.key }), lengths.length);
+    const began = performance.now();
+    const frame = await run('sweepAll', { key: solid.key, section: 'round', size });
+    assert.ok(performance.now() - began < 20000); // merged, the ball took about 12 s on a fast computer, and it is made in 2
+    assert.deepEqual([frame.swept, frame.edges], [lengths.length, lengths.length]);
+    const whole = lengths.reduce((sum, length) => sum + length, 0) * Math.PI * (size / 2) ** 2;
+    assert.ok(frame.volume > whole * 0.85 && frame.volume < whole, `${frame.volume} of ${whole}`);
+    const [mesh] = await run('fine', { keys: [frame.key] });
+    assert.equal(openSides(mesh), 0);
+    // The same from the second kernel, as text.
+    const text = await run('sweepAllBrep', { key: solid.key, section: 'round', size });
+    assert.equal(text.swept, lengths.length);
+    const [loaded] = await run('load', { breps: [text.brep] });
+    close(loaded.volume, frame.volume);
+  }
+});
+
+kernelTest('bars far too thick for a frame of many are refused at once, with the width that fits', async () => {
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  const [brep] = await run('brep', { keys: [ball.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 150 }, steps: [] });
+  let most = 0;
+  await assert.rejects(run('sweepAll', { key: low.key, section: 'round', size: 6 }), ({ message }) => { most = Number(message.replace('THICK_FRAME ', '')); return message.startsWith('THICK_FRAME'); });
+  assert.ok(most > 0.5 && most < 3, `${most}`);
+  const frame = await run('sweepAll', { key: low.key, section: 'round', size: Math.floor(most * 10) / 10 });
+  assert.equal(frame.swept, frame.edges);
+});
+
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
   const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
   await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');

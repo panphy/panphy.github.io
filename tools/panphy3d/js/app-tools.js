@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261219q';
+import './app-import.js?v=20261219r';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261219q';
-import * as O from './objects.js?v=20261219q';
+import * as G from './geom.js?v=20261219r';
+import * as O from './objects.js?v=20261219r';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261219q';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261219q';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261219q';
-import { partAt, renderDims } from './app-values.js?v=20261219q';
-import { endLive } from './app-live.js?v=20261219q';
-import { landingSpot, mateTap } from './app-commands.js?v=20261219q';
-import { MESH_TEXT } from './app-import.js?v=20261219q';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261219q';
-import { setHoverKey } from './app-gestures.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261219r';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261219r';
+import { partAt, renderDims } from './app-values.js?v=20261219r';
+import { endLive } from './app-live.js?v=20261219r';
+import { landingSpot, mateTap } from './app-commands.js?v=20261219r';
+import { MESH_TEXT } from './app-import.js?v=20261219r';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261219r';
+import { setHoverKey } from './app-gestures.js?v=20261219r';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261219q';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261219q';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
-import { closeMenus } from './app-wiring.js?v=20261219q';
+} from './app-ruler.js?v=20261219r';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261219r';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
+import { closeMenus } from './app-wiring.js?v=20261219r';
 
 // ---------- Tools ----------
 

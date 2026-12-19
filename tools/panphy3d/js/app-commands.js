@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261219q';
+import './app-live.js?v=20261219r';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219q';
-import { DETAIL } from './low-poly.js?v=20261219q';
-import * as G from './geom.js?v=20261219q';
-import * as O from './objects.js?v=20261219q';
-import * as U from './units.js?v=20261219q';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219q';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219r';
+import { DETAIL } from './low-poly.js?v=20261219r';
+import * as G from './geom.js?v=20261219r';
+import * as O from './objects.js?v=20261219r';
+import * as U from './units.js?v=20261219r';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219r';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261219q';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219q';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219q';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219q';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219q';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219q';
-import { endLive } from './app-live.js?v=20261219q';
-import { combined } from './app-hollow.js?v=20261219q';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261219q';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219q';
-import { hover, hoverPos } from './app-gestures.js?v=20261219q';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261219q';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { moved, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261219r';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219r';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219r';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219r';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219r';
+import { endLive } from './app-live.js?v=20261219r';
+import { combined, framedAlong } from './app-hollow.js?v=20261219r';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261219r';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219r';
+import { hover, hoverPos } from './app-gestures.js?v=20261219r';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261219r';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261219r';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261219q';
+} from './app-panels.js?v=20261219r';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261219q';
+} from './app-inspector.js?v=20261219r';
 
 // ---------- Commands ----------
 
@@ -992,7 +992,20 @@ async function allSwept(bodyId, { section, size }) {
   const b = body(bodyId);
   if (!b) return;
   setFailText(`A sweep could not be made along the edges of ${b.name}.`);
-  const mesh = await op('sweepAll', { key: b.key, section, size });
+  const count = await kernel.call('sweepable', { key: b.key });
+  if (count) setWork(`Sweeping ${count} ${count === 1 ? 'edge' : 'edges'}`);
+  let mesh;
+  try {
+    mesh = await framedAlong({ key: b.key, section, size });
+  } catch (error) {
+    if (error.message === 'STOPPED') return void toast('Stopped. Nothing changed.');
+    if (error.message.startsWith('THICK_FRAME')) {
+      const most = Math.floor(Number(error.message.split(' ')[1]) * 10) / 10;
+      return void toast(most >= 0.2 ? `A section that wide runs into itself between the edges of ${b.name}. Up to ${U.length(most)} fits.` : `The edges of ${b.name} are too close together for a section along all of them.`);
+    }
+    if (error.message !== 'TOO_SLOW') throw error;
+    return void toast(`Sweeping along all ${count} edges of ${b.name} took too long, so it was stopped. Nothing changed. Select fewer edges and sweep along those.`);
+  }
   addSwept(mesh);
   if (mesh.swept < mesh.edges) toast(`Swept along ${mesh.swept} of ${mesh.edges} edges: the others bend too tightly for the section.`);
 }

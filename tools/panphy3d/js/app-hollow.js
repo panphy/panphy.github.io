@@ -1,15 +1,15 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261219q';
-import { createKernelClient } from './kernel.js?v=20261219q';
-import * as G from './geom.js?v=20261219q';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219q';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261219q';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261219q';
-import { renderDims } from './app-values.js?v=20261219q';
-import { endLive } from './app-live.js?v=20261219q';
-import { hollowWall } from './app-import.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
+import './app-commands.js?v=20261219r';
+import { createKernelClient } from './kernel.js?v=20261219r';
+import * as G from './geom.js?v=20261219r';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219r';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261219r';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261219r';
+import { renderDims } from './app-values.js?v=20261219r';
+import { endLive } from './app-live.js?v=20261219r';
+import { hollowWall } from './app-import.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
 
 // ---------- Shell checks ----------
 
@@ -339,11 +339,28 @@ const COPY_LIMIT = 30000; // milliseconds the copies may take, with the checker'
 const BOOL_LIMIT = 30000; // milliseconds the result may take
 const REDO_LIMIT = 2000; // milliseconds within which a result is made again on the main kernel
 export async function combined(boolOp, keys) {
+  const { out, quick } = await triedFirst(keys, (copies) => ['boolBrep', { op: boolOp, keys: copies }], BOOL_LIMIT);
+  if (quick) return op('bool', { op: boolOp, keys });
+  const [mesh] = (await kernel.call('load', { breps: [out] })).map(keep);
+  return mesh;
+}
+
+// A section along every edge of an object, in the same way: a gear's frame can take minutes. The
+// limit leaves room for a tablet: a round frame on a gear of 20 teeth takes a fast computer a minute.
+const FRAME_LIMIT = 180000; // milliseconds
+export async function framedAlong({ key, section, size }) {
+  const { out, quick } = await triedFirst([key], ([copy]) => ['sweepAllBrep', { key: copy, section, size }], FRAME_LIMIT);
+  if (quick) return op('sweepAll', { key, section, size });
+  const [mesh] = (await kernel.call('load', { breps: [out.brep] })).map(keep);
+  return { ...mesh, swept: out.swept, edges: out.edges };
+}
+
+// Runs call (an operation and its arguments, given the keys of the checker's copies) on the checker:
+// what it answers, and whether it was so quick that the main kernel can do it again.
+async function triedFirst(keys, call, limit) {
   checkerTaken = true;
   dropWanted();
   checkSoon.faces = [];
-  let brep;
-  let quick;
   try {
     if (checker?.since) stopChecker(checker);
     await checking;
@@ -351,20 +368,17 @@ export async function combined(boolOp, keys) {
     const copies = await askChecker(own, 'adopt', { breps: await kernel.call('brep', { keys }) }, COPY_LIMIT);
     try {
       const start = Date.now();
-      brep = await askChecker(own, 'boolBrep', { op: boolOp, keys: copies }, BOOL_LIMIT);
-      quick = Date.now() - start < REDO_LIMIT;
+      const out = await askChecker(own, ...call(copies), limit);
+      return { out, quick: Date.now() - start < REDO_LIMIT };
     } finally {
       if (checker === own) own.kernel.call('free', { keys: copies }).catch(() => {});
     }
   } catch (error) {
     if (error.message !== 'ENGINE_UNAVAILABLE') throw error;
-    quick = true;
+    return { out: null, quick: true };
   } finally {
     checkerTaken = false;
     checkWanted = null;
     idleChecker();
   }
-  if (quick) return op('bool', { op: boolOp, keys });
-  const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
-  return mesh;
 }

@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261219q';
-import { autosave, fontStore } from './files.js?v=20261219q';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219q';
+import './app-state.js?v=20261219r';
+import { autosave, fontStore } from './files.js?v=20261219r';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219r';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261219q';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261219q';
-import { placeBusy } from './app-sizes.js?v=20261219q';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261219q';
-import { endPreview } from './app-commands.js?v=20261219q';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219q';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219q';
-import { setTool } from './app-tools.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261219r';
+import { placeBusy } from './app-sizes.js?v=20261219r';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261219r';
+import { endPreview } from './app-commands.js?v=20261219r';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219r';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219r';
+import { setTool } from './app-tools.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219r';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -102,13 +102,34 @@ export function collect() {
 }
 
 // "Working…" in the status bar and beside what is being worked on, once a step has taken a
-// moment, so it is not taken for a hang. slowNotice starts the wait and returns what ends it;
-// a command and a drag can overlap, so the label stays while either is still slow.
+// moment, so it is not taken for a hang; what it is doing instead, where the command says
+// (setWork), and after STILL_AFTER how long it has been at it. slowNotice starts the wait and
+// returns what ends it; a command and a drag can overlap, so the label stays while either is still slow.
 let slowWaits = 0;
+let work = null; // what the command in progress is doing, if it says so: "Sweeping 222 edges"
+export const setWork = (value) => {
+  work = value;
+  if (state.busy) showWork();
+};
+export const workText = () => `${work || 'Working'}…`;
+const STILL_AFTER = 5000; // milliseconds
+let busySince = 0;
+let ticking = 0;
+// The time is beside the words, not in them, so that a screen reader does not read out every second.
+function showWork() {
+  const gone = Date.now() - busySince;
+  const still = gone >= STILL_AFTER;
+  const text = work || !still ? workText() : 'Still working…';
+  if ($('busy-text').textContent !== text) $('busy-text').textContent = text;
+  $('busy-time').textContent = still ? `${Math.floor(gone / 1000)} s` : '';
+  placeBusy();
+}
 export function slowNotice() {
   let shown = false;
+  const began = Date.now();
   const timer = setTimeout(() => {
     shown = true;
+    if (!slowWaits) busySince = began;
     slowWaits++;
     showBusy();
   }, 350);
@@ -125,14 +146,16 @@ function showBusy() {
   // Stop is offered once the work has gone on for STOP_AFTER, while there is kernel work to stop.
   clearTimeout(stopTimer);
   $('btn-stop').hidden = true;
+  clearInterval(ticking);
   if (state.busy) {
+    ticking = setInterval(showWork, 1000);
     stopTimer = setTimeout(() => {
       $('btn-stop').hidden = !(state.ready && state.busy && !lost && (kernel.busy() || checker));
       placeBusy();
     }, STOP_AFTER);
   }
   updateChrome();
-  placeBusy();
+  showWork();
 }
 const STOP_AFTER = 2000; // milliseconds
 let stopTimer = 0;
@@ -149,6 +172,7 @@ export function run(task) {
   chain = chain.then(async () => {
     busyAt = null;
     failText = null;
+    work = null;
     // Say so when the kernel takes a moment, as the first operation after loading does: in the
     // status bar, and beside what is being worked on, so the app is not taken to have hung.
     const done = slowNotice();
