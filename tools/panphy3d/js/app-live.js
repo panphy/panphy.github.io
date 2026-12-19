@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219d';
-import * as G from './geom.js?v=20261219d';
-import * as U from './units.js?v=20261219d';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219d';
+import './app-sizes.js?v=20261219e';
+import * as G from './geom.js?v=20261219e';
+import * as U from './units.js?v=20261219e';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219e';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219d';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219d';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219d';
-import { showCornerHints } from './app-tools.js?v=20261219d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219d';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219d';
-import { renderInspector } from './app-inspector.js?v=20261219d';
-import { updateChrome } from './app-chrome.js?v=20261219d';
-import { scheduleSave } from './app-files.js?v=20261219d';
+} from './app-state.js?v=20261219e';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219e';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219e';
+import { showCornerHints } from './app-tools.js?v=20261219e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219e';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219e';
+import { renderInspector } from './app-inspector.js?v=20261219e';
+import { updateChrome } from './app-chrome.js?v=20261219e';
+import { scheduleSave } from './app-files.js?v=20261219e';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -40,6 +40,10 @@ export function twistSlow(s) {
   for (let e = 0; e < edgeFaces.length / 2; e++) if (edgeFaces[e * 2] === s.face || edgeFaces[e * 2 + 1] === s.face) sides++;
   return sides > TWIST_SIDES;
 }
+
+// The twist a pull of the face s goes with at a distance: pushed in, a face goes straight (a twisted
+// push left thin fins round the edge, loose ones where a gear turned by a tooth).
+const twistAt = (s, value) => (value > 0 && s.twist) || 0;
 
 export function beginLive() {
   if (state.live?.finishing) return null;
@@ -78,7 +82,7 @@ export function beginLive() {
 
 function liveCall(live, value) {
   const s = live.sel; // not what is selected now: another tap may have come while this was waiting
-  if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value, twist: s.twist || 0 }];
+  if (live.kind === 'pull') return ['pushPull', { key: s.key, face: s.face, n: s.n, dist: value, twist: twistAt(s, value) }];
   if (live.kind === 'dome') return ['dome', { key: s.key, face: s.face, n: s.n, height: value, top: s.top || null }];
   if (live.kind === 'fillet') return ['fillet', { key: s.key, edges: s.edges, radius: value, chamfer: s.chamfer }];
   // A drag's steps leave out the corners the solid can move next: the last is listed once it rests.
@@ -106,15 +110,16 @@ function liveDoc(live, mesh) {
   return { ...base, sketches, bodies: [...base.bodies, { id: live.bodyId, name: live.name, color: live.color, key: mesh.key, prim: null }] };
 }
 
-// A drawing on the face a pull moves, gone with it: slid out or in, and turned with a twisted face
-// about the face's middle (the kernel turns the face about the middle of its outline's box) the
-// way it turns, counterclockwise seen from outside for a positive twist pulled out.
+// A drawing on the face a pull moves, gone with it: slid out or in, and turned with a face pulled out twisted
+// about the face's middle (the kernel turns the face about the middle of its outline's box),
+// counterclockwise seen from outside for a positive twist.
 function ridden(live, k) {
-  const { n, twist, key, face } = live.sel;
+  const { n, key, face } = live.sel;
   const value = live.steps.value;
+  const twist = twistAt(live.sel, value);
   const moved = slid(k, n, value);
   if (!twist) return moved;
-  return G.turnedSketch(moved, value > 0 ? twist : -twist, G.toPlane(moved.plane, G.vec.add(faceMiddle(key, face), G.vec.mul(n, value))));
+  return G.turnedSketch(moved, twist, G.toPlane(moved.plane, G.vec.add(faceMiddle(key, face), G.vec.mul(n, value))));
 }
 
 // The middle of the box round a face, about which a twisted pull turns it.
@@ -240,7 +245,8 @@ function showLivePreview(live, first = false) {
     renderInspector();
   }
   if (live.kind === 'pull') {
-    const { key, face, n, twist = 0 } = live.sel;
+    const { key, face, n } = live.sel;
+    const twist = twistAt(live.sel, target);
     view.previewPull(live.bodyId, face, n, target, live.cap && target > 0, twist, twist ? faceMiddle(key, face) : null);
   }
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.

@@ -192,12 +192,8 @@ tools and fields, so update it when they change.
   (`sewnOn`): its other faces take the pulled face's place, in seconds where the fuse took up to
   half a minute. It is fused as before where anything of the solid stands before the face, the
   solid is in several pieces or has a cavity, or the sewn solid fails its checks.
-  Pushed in (`pushedIn`), the piece is cut out, and the result is sliced and held against what
-  should be left (`pushLeaves`): the kernel can hand back the solid uncut, or lose some of the loose
-  pieces a gear's teeth are cut into, and call it valid. Where it is wrong, the piece is cut out a
-  few hundredths of a millimeter larger (`PUSH_GROWN`), so that no side runs along the solid's own.
-  A push that turns an outline round onto itself (a gear by a tooth) is cut in layers between the
-  depths where that happens, each a copy of the last where they are alike.
+  A push ignores the twist (`twistAt` in `app-live.js`): it left fins round the edge, loose ones on a
+  gear, and the kernel lost some of them.
 - **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
   solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
   slower and slower. A pull with straight sides, and any pull once a solid has been pulled

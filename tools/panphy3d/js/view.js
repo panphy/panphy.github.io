@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219d';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219d';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219e';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219e';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -832,11 +832,11 @@ export function createView(canvas) {
     pullPreview = null;
   }
 
-  // twist: the face's twist in degrees, about middle; pushed in, it turns the other way.
+  // twist: the face's twist in degrees, about middle, as it is pulled out.
   function previewPull(id, face, normal, distance, filled, twist = 0, middle = null) {
     if (id == null) endPullPreview();
     else {
-      const turn = twist && middle ? (distance > 0 ? twist : -twist) : 0;
+      const turn = middle ? twist : 0;
       if (pullPreview && pullPreview.userData.turn !== turn) endPullPreview();
       if (!pullPreview) {
         pullPreview = makePullPreview(bodies.get(id), face, normal, turn, middle);
