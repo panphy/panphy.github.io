@@ -1,27 +1,27 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261218l';
-import { PRIM_DEFAULTS, TWIST_MOST, cleanSizes } from './kernel-core.js?v=20261218l';
-import * as G from './geom.js?v=20261218l';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261218l';
-import * as O from './objects.js?v=20261218l';
-import * as U from './units.js?v=20261218l';
-import { cleanBed } from './beds.js?v=20261218l';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261218l';
-import { cleanSweep } from './sweep-path.js?v=20261218l';
+import './app-chrome.js?v=20261219a';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { cleanBed } from './beds.js?v=20261219a';
+import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261219a';
+import { cleanSweep } from './sweep-path.js?v=20261219a';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts, colorCount,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261218l';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261218l';
-import { refresh, setDoc } from './app-document.js?v=20261218l';
-import { withShown } from './app-values.js?v=20261218l';
-import { endLive } from './app-live.js?v=20261218l';
-import { setTool } from './app-tools.js?v=20261218l';
-import { clearRulers } from './app-ruler.js?v=20261218l';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261218l';
-import { fitView, updateChrome } from './app-chrome.js?v=20261218l';
-import { closeMenus } from './app-wiring.js?v=20261218l';
+} from './app-state.js?v=20261219a';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261219a';
+import { refresh, setDoc } from './app-document.js?v=20261219a';
+import { withShown } from './app-values.js?v=20261219a';
+import { endLive } from './app-live.js?v=20261219a';
+import { setTool } from './app-tools.js?v=20261219a';
+import { clearRulers } from './app-ruler.js?v=20261219a';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261219a';
+import { fitView, updateChrome } from './app-chrome.js?v=20261219a';
+import { closeMenus } from './app-wiring.js?v=20261219a';
 
 // ---------- Files ----------
 
@@ -222,8 +222,7 @@ function cleanModel(data) {
     if (t && isPoint(b.prim.m, 16) && typeof t.text === 'string' && t.text.trim() && t.text.length <= TEXT_MAX
       && isNumber(t.size) && t.size > 0 && isNumber(t.h) && t.h > 0) {
       const font = typeof t.font === 'string' ? t.font.slice(0, 40) : '';
-      const twist = isNumber(t.twist) && Math.abs(t.twist) <= TWIST_MOST ? t.twist : 0;
-      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font, ...(twist ? { twist } : {}) }, m: b.prim.m };
+      prim = { kind: 'text', p: { text: t.text, size: t.size, h: t.h, font }, m: b.prim.m };
     }
     const p = b.prim && Object.hasOwn(PRIM_DEFAULTS, b.prim.kind) && isPoint(b.prim.m, 16) && cleanSizes(b.prim.kind, b.prim.p);
     if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };

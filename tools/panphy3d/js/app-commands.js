@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261218l';
+import './app-live.js?v=20261219a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218l';
-import * as G from './geom.js?v=20261218l';
-import * as O from './objects.js?v=20261218l';
-import * as U from './units.js?v=20261218l';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218l';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261218l';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218l';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218l';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218l';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218l';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218l';
-import { endLive } from './app-live.js?v=20261218l';
-import { combined } from './app-hollow.js?v=20261218l';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261218l';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218l';
-import { hover, hoverPos } from './app-gestures.js?v=20261218l';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261218l';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261218l';
+} from './app-state.js?v=20261219a';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219a';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219a';
+import { endLive } from './app-live.js?v=20261219a';
+import { combined } from './app-hollow.js?v=20261219a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261219a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219a';
+import { hover, hoverPos } from './app-gestures.js?v=20261219a';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261219a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261219a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261218l';
+} from './app-panels.js?v=20261219a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261218l';
+} from './app-inspector.js?v=20261219a';
 
 // ---------- Commands ----------
 
@@ -618,7 +618,7 @@ export function setPrim(id, name, value, edge = null, after = (doc) => doc) {
       if (b.prim.kind !== 'revolve' && b.prim.kind !== 'text') throw error;
       const missing = b.prim.kind === 'text' && !fontKnown(p.font);
       toast(missing ? `Add the font ${p.font} to change this text.`
-        : ['NO_GLYPH', 'TWIST_STEEP'].includes(error.message) ? MESSAGES[error.message]
+        : error.message === 'NO_GLYPH' ? MESSAGES.NO_GLYPH
         : b.prim.kind === 'text' ? 'Some letters in this font overlap themselves, so they cannot be made into a solid. Try another font.'
           : 'That angle cannot be made from this outline.');
       return renderInspector();

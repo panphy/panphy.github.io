@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261218l';
-import { AXIS_COLORS } from './handles.js?v=20261218l';
-import * as G from './geom.js?v=20261218l';
-import { fontStore } from './files.js?v=20261218l';
-import * as U from './units.js?v=20261218l';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261218l';
-import { icon, alignArt, picArt } from './icons.js?v=20261218l';
+import './app-ruler.js?v=20261219a';
+import { AXIS_COLORS } from './handles.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import { fontStore } from './files.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261219a';
+import { icon, alignArt, picArt } from './icons.js?v=20261219a';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261218l';
-import { op, run, slowNotice } from './app-kernel.js?v=20261218l';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261218l';
-import { updateHandles } from './app-knobs.js?v=20261218l';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261218l';
-import { endLive } from './app-live.js?v=20261218l';
+} from './app-state.js?v=20261219a';
+import { op, run, slowNotice } from './app-kernel.js?v=20261219a';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219a';
+import { updateHandles } from './app-knobs.js?v=20261219a';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219a';
+import { endLive } from './app-live.js?v=20261219a';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261218l';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261218l';
+} from './app-commands.js?v=20261219a';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219a';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261218l';
-import { setTool } from './app-tools.js?v=20261218l';
+} from './app-import.js?v=20261219a';
+import { setTool } from './app-tools.js?v=20261219a';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261218l';
-import { updateChrome } from './app-chrome.js?v=20261218l';
-import { scheduleSave } from './app-files.js?v=20261218l';
-import { closeMenus } from './app-wiring.js?v=20261218l';
+} from './app-inspector.js?v=20261219a';
+import { updateChrome } from './app-chrome.js?v=20261219a';
+import { scheduleSave } from './app-files.js?v=20261219a';
+import { closeMenus } from './app-wiring.js?v=20261219a';
 
 // ---------- Inspector ----------
 

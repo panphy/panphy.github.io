@@ -72,7 +72,7 @@ kernelTest('a prism with a top diameter becomes a pyramid or a frustum', async (
   close((await prism({ sides: 4, dia: 20, top: 10, h: 10 })).volume, (10 / 3) * (200 + 50 + 100));
 });
 
-kernelTest('a twisted box, prism, pyramid or text keeps its volume and turns its top', async () => {
+kernelTest('a twisted box, prism or pyramid keeps its volume and turns its top; text has no twist', async () => {
   const prim = (kind, p) => run('prim', { kind, p, steps: [] });
   const box = await prim('box', { w: 20, d: 10, h: 30, twist: 90 });
   close(box.volume, 6000, 1e-2); // the twisted sides are fitted surfaces, a little off
@@ -85,8 +85,12 @@ kernelTest('a twisted box, prism, pyramid or text keeps its volume and turns its
   const pyramid = await prim('prism', { sides: 4, dia: 20, top: 0, h: 10, twist: 120 });
   close(pyramid.volume, 2000 / 3, 1e-2);
   close(pyramid.bbox[5], 10);
+  // Text stands straight, whatever an older file says of a twist.
   const words = { text: 'Hi', size: 10, h: 4 };
-  close((await prim('text', { ...words, twist: 30 })).volume, (await prim('text', words)).volume, 1e-2);
+  const [twisted, plain] = [await prim('text', { ...words, twist: 30 }), await prim('text', words)];
+  close(twisted.volume, plain.volume, 1e-9);
+  for (let k = 0; k < 6; k++) close(twisted.bbox[k] + 100, plain.bbox[k] + 100, 1e-9);
+  assert.equal('twist' in cleanSizes('box', { w: 20, d: 20, h: 20, twist: 30 }), true);
 });
 
 kernelTest('a face pulled or pushed with a twist turns as it goes, adding or taking its area times the distance', async () => {
@@ -2412,7 +2416,6 @@ kernelTest('a twisted push that takes nothing away, or a twist too tight for its
   const prim = (kind, p) => run('prim', { kind, p, steps: [] });
   // A plate 2 mm thick twisted twice round is nothing to print, and took minutes to export.
   await assert.rejects(prim('box', { w: 100, d: 100, h: 2, twist: 720 }), /TWIST_STEEP/);
-  await assert.rejects(prim('text', { text: 'PanPhy3D twisted text', size: 10, h: 10, twist: 720 }), /TWIST_STEEP/);
   const box = await prim('box', { w: 20, d: 20, h: 20 });
   const top = Array.from({ length: box.faceGroups.length / 2 }, (_, f) => f).find((f) => box.facePlanar[f] && box.normals[box.indices[box.faceGroups[f * 2]] * 3 + 2] > 0.9);
   await assert.rejects(run('pushPull', { key: box.key, face: top, n: [0, 0, 1], dist: 0.05, twist: 720 }), /TWIST_STEEP/);

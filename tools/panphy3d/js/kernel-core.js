@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261218l';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261218l';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261218l';
-import { readThreeMf } from './files.js?v=20261218l';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261218l';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219a';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219a';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219a';
+import { readThreeMf } from './files.js?v=20261219a';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219a';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -63,7 +63,7 @@ const COIL_WIRES = {
 export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
 
 // The solids that have a Twist (a pyramid is a prism). A round one would look the same twisted.
-export const TWISTS = ['box', 'prism', 'text'];
+export const TWISTS = ['box', 'prism'];
 export const TWIST_MOST = 720; // degrees either way
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -497,15 +497,11 @@ export function createKernel(r, { font } = {}) {
     return pen.lineTo([0, p.h]).close().sketchOnPlane('XZ').revolve([0, 0, 1]);
   }
 
-  // A box, prism or text turned by p.twist degrees (counterclockwise seen from above) about its
+  // A box or prism turned by p.twist degrees (counterclockwise seen from above) about its
   // upright middle line as it rises. A prism with a smaller top shrinks toward it as it turns.
   function twistedPrim(kind, p) {
     const turn = (reach) => ({ angle: p.twist, at: [0, 0, 0], reach });
     if (kind === 'box') return firm(raised({ outer: drawing({ kind: 'rect', cx: 0, cy: 0, w: p.w, h: p.d }).sketchOnPlane('XY').wire, holes: [] }, [0, 0, 1], p.h, 0, turn(Math.min(p.w, p.d) / 2)));
-    if (kind === 'text') {
-      hasLetters(p.text, p.font);
-      return pulled({ kind: 'text', text: p.text, size: p.size, font: p.font, cx: 0, cy: 0 }, HOME, p.h, null, 0, p.twist);
-    }
     const sides = Math.round(p.sides);
     const top = p.top ?? p.dia;
     const base = () => r.drawPolysides(p.dia / 2, sides).sketchOnPlane('XY').wire;
