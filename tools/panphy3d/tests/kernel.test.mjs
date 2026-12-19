@@ -811,6 +811,79 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
   assert.ok(shell.volume > 0 && shell.volume < cut.volume * 0.7, `${shell.volume} of ${cut.volume}`);
 });
 
+// Shells a solid through its flat face that lies at h along an axis (z unless given), and checks
+// that it is open there and that its export mesh closes. Returns the walls' display mesh.
+async function shelledAt(solid, h, wall, axis = 2) {
+  const at = (m, f) => m.indices[m.faceGroups[2 * f]] * 3 + axis;
+  const flatAt = (m, level) => Array.from(m.facePlanar).flatMap((flat, f) => (flat && Math.abs(Math.abs(m.normals[at(m, f)]) - 1) < 1e-4 && Math.abs(m.positions[at(m, f)] - level) < 1e-3 ? [f] : []));
+  const [face] = flatAt(solid, h);
+  assert.notEqual(face, undefined);
+  assert.equal(await run('canHollow', { key: solid.key, face, wall }), true);
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall })] });
+  const [fine] = await run('fine', { keys: [walls.key] });
+  assert.equal(openSides(fine), 0);
+  close(walls.volume, meshVolumeOf(fine), 2e-3);
+  return walls;
+}
+const meshVolumeOf = ({ positions: p, indices }) => {
+  let six = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((j) => Array.from(p.slice(indices[i + j] * 3, indices[i + j] * 3 + 3)));
+    six += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return six / 6;
+};
+// Every edge rounded, or those whose box in space [low, high] passes the test.
+async function roundEdges(m, radius, which = () => true) {
+  const edges = Array.from({ length: m.edgeGroups.length / 2 }, (_, e) => e).filter((e) => {
+    const from = m.edgeGroups[e * 2];
+    const pts = Array.from({ length: m.edgeGroups[e * 2 + 1] }, (_, i) => Array.from(m.edgeLines.slice((from + i) * 3, (from + i) * 3 + 3)));
+    return which(...[Math.min, Math.max].map((pick) => [0, 1, 2].map((k) => pick(...pts.map((q) => q[k])))));
+  });
+  return run('fillet', { key: m.key, edges, radius });
+}
+// The volume of a box with every edge rounded (none for a radius of 0 or less).
+const roundedBox = (w, d, h, radius) => {
+  const q = Math.max(0, radius);
+  const [a, b, c] = [w - 2 * q, d - 2 * q, h - 2 * q];
+  return a * b * c + 2 * q * (a * b + b * c + c * a) + Math.PI * q * q * (a + b + c) + (4 / 3) * Math.PI * q ** 3;
+};
+
+kernelTest('a box with every edge rounded opens at its flat top', async () => {
+  // Its top's neighbors run level where they meet it, so the kernel's walls kept the top and had no
+  // ceiling under it. Rounds as large as the wall or smaller leave sharp corners inside.
+  for (const [w, d, h, radius, wall] of [[40, 40, 30, 6, 2], [40, 40, 30, 6, 1], [40, 40, 30, 3, 2], [60, 40, 30, 5, 2], [20, 20, 20, 2, 1], [40, 40, 30, 2, 2], [40, 40, 30, 1, 2]]) {
+    const solid = await roundEdges(await run('prim', { kind: 'box', p: { w, d, h } }), radius);
+    const walls = await shelledAt(solid, h, wall);
+    // Inside is a box a wall smaller all round, its edges rounded by what is left of the radius,
+    // and the opening straight up from its flat ceiling.
+    const gap = Math.max(radius, wall);
+    const inside = roundedBox(w - 2 * wall, d - 2 * wall, h - 2 * wall, radius - wall) + (w - 2 * gap) * (d - 2 * gap) * wall;
+    close(walls.volume, roundedBox(w, d, h, radius) - inside, 1e-3);
+  }
+  // A wall with no room left inside is refused.
+  const solid = await roundEdges(await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } }), 6);
+  for (let face = 0; face < solid.facePlanar.length; face++) assert.equal(await run('canHollow', { key: solid.key, face, wall: 20 }), false);
+});
+
+kernelTest('other solids open at a flat face whose edges are rounded', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } });
+  // Its rim rounded on every side, on one side alone, and opened at the side below the round.
+  const onTop = (low) => low[2] > 29.9;
+  await shelledAt(await roundEdges(box, 4, onTop), 30, 2);
+  await shelledAt(await roundEdges(box, 4, (low) => onTop(low) && low[0] > 19.9), 30, 2);
+  await shelledAt(await roundEdges(box, 4, onTop), 20, 2, 0);
+  // A cylinder, with rounds larger than the wall, as large and smaller.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 } });
+  for (const radius of [3, 2, 1]) await shelledAt(await roundEdges(post, radius, (low, high) => high[2] - low[2] < 1), 30, 2);
+  // One with a corner cut out of it, rounded inward there, and one with a hole down through it.
+  const corner = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 40 }, steps: [{ t: [15, 15, -5] }] });
+  await shelledAt(await roundEdges(await run('bool', { op: 'cut', keys: [box.key, corner.key] }), 3), 30, 2);
+  const drill = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 50 }, steps: [{ t: [0, 0, -5] }] });
+  const drilled = await run('bool', { op: 'cut', keys: [(await roundEdges(box, 6)).key, drill.key] });
+  await shelledAt(drilled, 30, 2);
+});
+
 kernelTest('merges, subtracts and intersects made on copies load back the same', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 } });
   const post = await run('prim', { kind: 'cylinder', p: { dia: 10, h: 30 }, steps: [{ t: [10, 0, 0] }] });
