@@ -93,7 +93,9 @@
 
   // Check the server again on click. An already waiting worker can be several
   // releases behind. Only finish when the newest worker controls this document.
-  const applyLatest = (registration) => new Promise((resolve, reject) => {
+  // onStage hears 'downloading' (with a percentage once the installing worker
+  // reports one; workers from before it did never do) and then 'finishing'.
+  const applyLatest = (registration, onStage) => new Promise((resolve, reject) => {
     const previousActive = registration.active;
     let poll;
     let target;
@@ -101,14 +103,31 @@
     let requestedAt = 0;
     let cancelled;
     let finished = false;
+    let percent = null;
+    let deadline;
+    const progress = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('panphy-update-progress');
     const finish = (error) => {
       finished = true;
+      progress?.close();
       clearTimeout(deadline);
       clearInterval(poll);
       if (error) reject(error);
       else resolve();
     };
-    const deadline = setTimeout(() => finish(new Error('Update timed out')), 120000);
+    // Give up after two minutes without progress, not while a slow download still advances.
+    const restartDeadline = () => {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => finish(new Error('Update timed out')), 120000);
+    };
+    restartDeadline();
+    if (progress) {
+      progress.onmessage = ({ data }) => {
+        if (finished || typeof data?.percent !== 'number') return;
+        percent = data.percent;
+        restartDeadline();
+        if (registration.installing) onStage('downloading', percent);
+      };
+    }
     const advance = () => {
       // A failed install with nothing else to apply leaves the tab open for Retry.
       // An install also fails when the check fetched an older sw.js than one
@@ -119,6 +138,8 @@
         return;
       }
       target = registration.installing || registration.waiting || registration.active;
+      if (registration.installing) onStage('downloading', percent);
+      else onStage('finishing');
       if (target && target === registration.waiting && target !== requested) {
         try {
           target.postMessage({ type: 'SKIP_WAITING' });
@@ -175,7 +196,14 @@
         padding: 10px 10px 10px 18px; border: 1px solid #CDD2DE; border-radius: 16px; background: #FFFFFF; color: #0B0D14;
         box-shadow: 0 24px 60px -18px rgba(28, 40, 90, .35); font: 600 15px/1.35 'Figtree', system-ui, -apple-system, "Segoe UI", sans-serif;
         animation: panphy-update-in .28s ease-out; }
-      .panphy-update p { margin: 0; flex: 1; }
+      .panphy-update-text { flex: 1; }
+      .panphy-update p { margin: 0; }
+      .panphy-update-percent { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+      .panphy-update-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #DDE2EC; overflow: hidden; }
+      .panphy-update-bar[hidden] { display: none; }
+      .panphy-update-bar i { display: block; width: 0; height: 100%; border-radius: 2px; background: #1C64D8; transition: width .2s linear; }
+      /* No percentage to show: a moving segment says the update is still working. */
+      .panphy-update-bar:not([aria-valuenow]) i { width: 35%; transition: none; animation: panphy-update-busy 1.3s ease-in-out infinite alternate; }
       .panphy-update button { box-sizing: border-box; flex: none; width: auto; min-height: 48px; margin: 0; border-radius: 12px; box-shadow: none;
         font: inherit; letter-spacing: normal; text-transform: none; transform: none; cursor: pointer; }
       /* Outrank page-wide button:hover:not(:disabled) rules so the label stays readable. */
@@ -188,8 +216,13 @@
       :root[data-theme="dark"] .panphy-update button.panphy-update-action { border-color: #54A6FF; background: #54A6FF; color: #04101F; }
       :root[data-theme="dark"] .panphy-update button.panphy-update-action:hover:not(:disabled) { border-color: #82BEFF; background: #82BEFF; color: #04101F; }
       :root[data-theme="dark"] .panphy-update button:focus-visible { outline-color: rgba(84, 166, 255, .42); }
+      :root[data-theme="dark"] .panphy-update-bar { background: #333A4C; }
+      :root[data-theme="dark"] .panphy-update-bar i { background: #54A6FF; }
+      @keyframes panphy-update-busy { from { transform: translateX(0); } to { transform: translateX(186%); } }
       @keyframes panphy-update-in { from { opacity: 0; transform: translate(-50%, 12px); } }
-      @media (prefers-reduced-motion: reduce) { .panphy-update { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .panphy-update { animation: none; }
+        .panphy-update-bar:not([aria-valuenow]) i { width: 100%; animation: panphy-update-pulse 1.6s ease-in-out infinite alternate; } }
+      @keyframes panphy-update-pulse { from { opacity: .35; } }
       @media print { .panphy-update { display: none !important; } }`;
     document.head.appendChild(updateBannerStyle);
 
@@ -200,6 +233,42 @@
 
     const message = document.createElement('p');
     message.textContent = 'A new version is ready.';
+
+    const bar = document.createElement('div');
+    bar.className = 'panphy-update-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Update progress');
+    bar.hidden = true;
+    const fill = document.createElement('i');
+    bar.append(fill);
+
+    const text = document.createElement('div');
+    text.className = 'panphy-update-text';
+    text.append(message, bar);
+
+    // The banner is a live region, so its words change only with the stage; the
+    // percentage is hidden from screen readers, which can read the bar's value.
+    const percentLabel = document.createElement('span');
+    percentLabel.className = 'panphy-update-percent';
+    percentLabel.setAttribute('aria-hidden', 'true');
+    const STAGE_TEXT = { checking: 'Checking... ', downloading: 'Loading... ', finishing: 'Finishing... ' };
+    let shownStage = '';
+    const showStage = (stage, percent = null) => {
+      if (stage !== shownStage) {
+        shownStage = stage;
+        message.replaceChildren(STAGE_TEXT[stage], percentLabel);
+        bar.hidden = false;
+      }
+      const label = percent === null ? '' : `${percent}%`;
+      if (percentLabel.textContent !== label) percentLabel.textContent = label;
+      if (percent === null) {
+        bar.removeAttribute('aria-valuenow');
+        fill.style.width = '';
+      } else {
+        bar.setAttribute('aria-valuenow', percent);
+        fill.style.width = `${percent}%`;
+      }
+    };
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -223,20 +292,23 @@
       if (applying) return;
       applying = true;
       button.disabled = true;
-      button.textContent = 'Updating...';
+      text.style.minWidth = `${text.offsetWidth}px`; // Keep the banner's size as the words change.
+      showStage('checking');
       try {
-        await applyLatest(currentRegistration);
+        await applyLatest(currentRegistration, showStage);
         if (!closed) window.location.reload();
         else applying = false;
       } catch {
         applying = false;
+        shownStage = '';
+        bar.hidden = true;
         message.textContent = 'Could not finish the update.';
         button.textContent = 'Retry';
         button.disabled = false;
       }
     });
 
-    updateBanner.append(message, button, closeButton);
+    updateBanner.append(text, button, closeButton);
     document.body.appendChild(updateBanner);
   };
 
