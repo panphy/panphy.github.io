@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261219i';
-import { AXIS_COLORS } from './handles.js?v=20261219i';
-import * as G from './geom.js?v=20261219i';
-import { chosenOf } from './sweep-path.js?v=20261219i';
-import * as O from './objects.js?v=20261219i';
-import * as U from './units.js?v=20261219i';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261219i';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219i';
-import { icon, picArt } from './icons.js?v=20261219i';
+import './app-panels.js?v=20261219j';
+import { AXIS_COLORS } from './handles.js?v=20261219j';
+import * as G from './geom.js?v=20261219j';
+import { chosenOf } from './sweep-path.js?v=20261219j';
+import * as O from './objects.js?v=20261219j';
+import * as U from './units.js?v=20261219j';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261219j';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219j';
+import { icon, picArt } from './icons.js?v=20261219j';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup
-} from './app-state.js?v=20261219i';
-import { run, setFailText } from './app-kernel.js?v=20261219i';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219i';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219i';
+} from './app-state.js?v=20261219j';
+import { run, setFailText } from './app-kernel.js?v=20261219j';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219j';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219j';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261219i';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219i';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219i';
+} from './app-values.js?v=20261219j';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219j';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261219j';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261219i';
+} from './app-commands.js?v=20261219j';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261219i';
-import { closeBoard, setTool } from './app-tools.js?v=20261219i';
-import { useSection } from './app-commands.js?v=20261219i';
-import { planeUV } from './app-draw.js?v=20261219i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261219i';
+} from './app-import.js?v=20261219j';
+import { closeBoard, setTool } from './app-tools.js?v=20261219j';
+import { useSection } from './app-commands.js?v=20261219j';
+import { planeUV } from './app-draw.js?v=20261219j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219j';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261219i';
-import { updateChrome } from './app-chrome.js?v=20261219i';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219i';
+} from './app-panels.js?v=20261219j';
+import { updateChrome } from './app-chrome.js?v=20261219j';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219j';
 
 // ---------- Offset ----------
 
@@ -900,7 +900,7 @@ function inspectorCards() {
     const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
       : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
     // A threaded rod's or worm's end is pulled straight.
-    const twist = !s.dome && !isCapFace(s) && numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST,
+    const twist = !s.dome && !twistless(s) && numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST,
       title: 'Turns the face about its middle as it is pulled out; negative turns it clockwise. A push goes straight in',
       get: () => (liveValue() < 0 ? 0 : state.sel.twist || 0), set: setFaceTwist, disabled: () => liveValue() < 0 });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, twist || null, faceSwatches())];

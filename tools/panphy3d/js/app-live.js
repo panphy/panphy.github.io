@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219i';
-import * as G from './geom.js?v=20261219i';
-import * as U from './units.js?v=20261219i';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219i';
+import './app-sizes.js?v=20261219j';
+import * as G from './geom.js?v=20261219j';
+import * as U from './units.js?v=20261219j';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219j';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219i';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219i';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219i';
-import { showCornerHints } from './app-tools.js?v=20261219i';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219i';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219i';
-import { renderInspector } from './app-inspector.js?v=20261219i';
-import { updateChrome } from './app-chrome.js?v=20261219i';
-import { scheduleSave } from './app-files.js?v=20261219i';
+} from './app-state.js?v=20261219j';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219j';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219j';
+import { showCornerHints } from './app-tools.js?v=20261219j';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219j';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219j';
+import { renderInspector } from './app-inspector.js?v=20261219j';
+import { updateChrome } from './app-chrome.js?v=20261219j';
+import { scheduleSave } from './app-files.js?v=20261219j';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -24,10 +24,18 @@ import { scheduleSave } from './app-files.js?v=20261219i';
 export const slowShapes = new Set();
 
 // A threaded rod's end, or a worm's: the two caps are the only flat faces of a solid-middle,
-// point-out coil, or of a worm. It is pulled straight, never twisted.
+// point-out coil, or of a worm. It is pulled straight. A solid that no longer says what it was made
+// as is taken for a rod by its shape (G.isRodEnd), which a twisted box has as well.
+const madeRod = (prim) => (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm';
 export function isCapFace(s) {
   const prim = body(s.bodyId).prim;
-  return prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(payloads.get(s.key), s.face);
+  return prim ? madeRod(prim) : G.isRodEnd(payloads.get(s.key), s.face);
+}
+// Whether a face has no Twist: the end of what is known to be a rod or a worm. A guess by shape
+// does not take the Twist away, since a twisted box or prism has the shape too.
+export function twistless(s) {
+  const prim = body(s.bodyId)?.prim;
+  return Boolean(prim) && madeRod(prim);
 }
 
 // A twisted pull makes a winding face of every side of the face's outline: with many sides (a
@@ -247,7 +255,7 @@ function showLivePreview(live, first = false) {
   if (live.kind === 'pull') {
     const { key, face, n } = live.sel;
     const twist = twistAt(live.sel, target);
-    view.previewPull(live.bodyId, face, n, target, live.cap && target > 0, twist, twist ? faceMiddle(key, face) : null);
+    view.previewPull(live.bodyId, face, n, target, live.cap && target > 0 && !twist, twist, twist ? faceMiddle(key, face) : null);
   }
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
   else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null, Boolean(fault));
