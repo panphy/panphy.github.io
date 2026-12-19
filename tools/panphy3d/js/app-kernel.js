@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261219r';
-import { autosave, fontStore } from './files.js?v=20261219r';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219r';
+import './app-state.js?v=20261219s';
+import { autosave, fontStore } from './files.js?v=20261219s';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219s';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261219r';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261219r';
-import { placeBusy } from './app-sizes.js?v=20261219r';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261219r';
-import { endPreview } from './app-commands.js?v=20261219r';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219r';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219r';
-import { setTool } from './app-tools.js?v=20261219r';
-import { updateChrome } from './app-chrome.js?v=20261219r';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219r';
+} from './app-state.js?v=20261219s';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261219s';
+import { placeBusy } from './app-sizes.js?v=20261219s';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261219s';
+import { endPreview } from './app-commands.js?v=20261219s';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219s';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219s';
+import { setTool } from './app-tools.js?v=20261219s';
+import { updateChrome } from './app-chrome.js?v=20261219s';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219s';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -172,7 +172,6 @@ export function run(task) {
   chain = chain.then(async () => {
     busyAt = null;
     failText = null;
-    work = null;
     // Say so when the kernel takes a moment, as the first operation after loading does: in the
     // status bar, and beside what is being worked on, so the app is not taken to have hung.
     const done = slowNotice();
@@ -186,6 +185,7 @@ export function run(task) {
       // Should this fail too, the commands after it must still run.
       try { refresh(); } catch (again) { console.error(again); }
     } finally {
+      work = null; // a drag or a wall being looked for can be slow next, and is no command
       done();
       fresh.clear();
       collect();

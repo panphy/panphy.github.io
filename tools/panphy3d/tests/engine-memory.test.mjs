@@ -105,6 +105,10 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
   const block = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [{ t: [0, 20, -10] }] });
   const cog = await run('prim', { kind: 'gear', p: { teeth: 6, module: 2, h: 8, bore: 3 }, steps: [] });
   const half = await run('bool', { op: 'cut', keys: [post.key, block.key] });
+  const round = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  const [ball] = await run('brep', { keys: [round.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 }, steps: [] });
+  const soft = await run('fillet', { key: box.key, edges: Array.from({ length: 12 }, (_, e) => e), radius: 3, chamfer: false });
   const by = (i) => [0.2 + (i % 7) * 0.1, 0.2, 0.5 + (i % 5) * 0.2];
   const ops = {
     'a box': async (i) => freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5) }, steps: [] })),
@@ -142,6 +146,10 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a corner moved, a face twisting': async (i) => freed(await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: by(i), list: false })),
     'a corner moved, a curved face following': async (i) => freed(await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: by(i) })),
     'the plan of faces that follow': async () => { await run('cornerFollow', { key: half.key, corners: [[10, 0, 20]] }); },
+    'a solid made low poly': async (i) => freed(await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 + (i % 3) * 10 }, steps: [] })),
+    'a low-poly solid shelled': async (i) => { await run('hollowBrep', { key: low.key, face: 0, wall: 0.5 + (i % 4) * 0.1, facets: true }); },
+    'a solid with rounded edges shelled': async (i) => { await run('hollowBrep', { key: soft.key, face: topOf(soft), wall: 1 + (i % 4) * 0.1 }); },
+    'a round frame along every edge': async (i) => { await run('sweepAllBrep', { key: box.key, section: 'round', size: 1 + (i % 4) * 0.2 }); },
     'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); },
     'copies saved and opened': async (i) => {
       const copy = await run('place', { key: half.key, steps: [{ r: { angle: 30 + i, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [30 + i, 0, 0] }] });
