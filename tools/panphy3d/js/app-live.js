@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219e';
-import * as G from './geom.js?v=20261219e';
-import * as U from './units.js?v=20261219e';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219e';
+import './app-sizes.js?v=20261219f';
+import * as G from './geom.js?v=20261219f';
+import * as U from './units.js?v=20261219f';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219f';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219e';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219e';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219e';
-import { showCornerHints } from './app-tools.js?v=20261219e';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219e';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219e';
-import { renderInspector } from './app-inspector.js?v=20261219e';
-import { updateChrome } from './app-chrome.js?v=20261219e';
-import { scheduleSave } from './app-files.js?v=20261219e';
+} from './app-state.js?v=20261219f';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219f';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219f';
+import { showCornerHints } from './app-tools.js?v=20261219f';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219f';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219f';
+import { renderInspector } from './app-inspector.js?v=20261219f';
+import { updateChrome } from './app-chrome.js?v=20261219f';
+import { scheduleSave } from './app-files.js?v=20261219f';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -449,7 +449,14 @@ const TOO_THIN = 'Too thin to print';
 const THROUGH = 'Through';
 const NO_THROUGH = 'Cannot go through here';
 export const stopText = (stop, live, value) => (stop.blocked ? NO_THROUGH : stop.thin ? TOO_THIN : stop.through ? THROUGH : liveLabel(live, value));
-const pullText = (live, value) => stopText(live, live, value);
+// A face with a twist pushed in goes straight (twistAt): its label says so beside the distance, and
+// a message once for each push, when it comes to rest (liveCommit).
+const untwisted = (live, value) => live.kind === 'pull' && value < 0 && Boolean(live.sel.twist);
+const STRAIGHT = 'A push goes straight in. Twist turns a face only as it is pulled out.';
+const pullText = (live, value) => {
+  const text = stopText(live, live, value);
+  return untwisted(live, value) && !live.thin && !live.through && !live.blocked ? `${text}, no twist` : text;
+};
 
 // What live.js asks of the app while a live operation's steps run.
 function liveHooks(live) {
@@ -611,6 +618,9 @@ export async function liveCommit() {
     if (state.live !== live && !live.finishing) return;
     settle(live);
     updateChrome();
+    const straight = untwisted(live, live.steps.value) && !live.steps.failed;
+    if (straight && !live.toldStraight) toast(STRAIGHT);
+    live.toldStraight = straight; // pulled out and pushed in again, it is said again
   };
   // Once released, an operation must finish before Undo, another edit, or export reads the body.
   if (live.steps.busy || rough()) {
