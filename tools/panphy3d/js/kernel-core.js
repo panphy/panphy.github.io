@@ -5,12 +5,12 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219p';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219p';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219p';
-import { readThreeMf } from './files.js?v=20261219p';
-import { DETAIL, lowPoly } from './low-poly.js?v=20261219p';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219p';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219q';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219q';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219q';
+import { readThreeMf } from './files.js?v=20261219q';
+import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261219q';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219q';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -2430,9 +2430,11 @@ export function createKernel(r, { font } = {}) {
   // where they cannot be made. The kernel first joins each inner face to its neighbors alone. That
   // fails where more than three faces meet at a corner, as on a solid with every edge chamfered,
   // so it then tries joining every inner face to every other. Any of these ways can give back walls
-  // that are no closed solid, which are passed over like a failure.
-  function shelled(base, face, wall) {
-    const ways = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true),
+  // that are no closed solid, which are passed over like a failure. facets: the solid was made low
+  // poly. The kernel's ways mostly fail there, after seconds at it, so one of flat faces alone has
+  // only facetShell's walls.
+  function shelled(base, face, wall, facets = false) {
+    const ways = facets && base.faces.every((one) => String(one.geomType) === 'PLANE') ? [() => facetShell(base, face, wall)] : [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true),
       () => flatShell(base, face, wall), () => sideShell(base, face, wall),
       () => cappedShell(base, face, wall, false), () => cappedShell(base, face, wall, true),
       () => cappedShell(base, face, wall, false, { join: 'GeomAbs_Intersection' })];
@@ -2447,6 +2449,16 @@ export function createKernel(r, { font } = {}) {
       out.delete();
     }
     return null;
+  }
+
+  // The walls of a low-poly solid, whose corners are moved in rather than its faces (facetWalls).
+  function facetShell(base, face, wall) {
+    try {
+      const walls = facetWalls(uncollapsed(meshAt(base.wrapped, EXPORT[0], true)), face, wall);
+      return walls && solidOf(walls);
+    } catch {
+      return null;
+    }
   }
 
   // Whether walls made of a solid are sound: less than the solid, and with a mesh that closes. A side
@@ -2564,11 +2576,11 @@ export function createKernel(r, { font } = {}) {
 
   // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
   // open. Only faces found to open (canHollow) are asked for, so a failure is walls too thick.
-  function hollowed(key, face, wall) {
+  function hollowed(key, face, wall, facets) {
     const base = get(key).clone();
     try {
       if (!base.faces[face]) throw new Error('NO_FACE');
-      const out = shelled(base, face, wall);
+      const out = shelled(base, face, wall, facets);
       if (out) return out;
       throw new Error('FAILED');
     } finally {
@@ -2577,8 +2589,8 @@ export function createKernel(r, { font } = {}) {
   }
 
   // Whether shelled makes walls of this thickness; the walls themselves are let go.
-  function hollowable(base, face, wall) {
-    const out = shelled(base, face, wall);
+  function hollowable(base, face, wall, facets) {
+    const out = shelled(base, face, wall, facets);
     if (!out) return false;
     out.delete();
     return true;
@@ -6481,9 +6493,9 @@ export function createKernel(r, { font } = {}) {
 
     // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.
     // The page hollows on its second kernel, which it can stop if the walls take too long, and
-    // loads the result into the main one.
-    hollowBrep({ key, face, wall }) {
-      const out = hollowed(key, face, wall);
+    // loads the result into the main one. facets: the solid was made low poly (shelled).
+    hollowBrep({ key, face, wall, facets }) {
+      const out = hollowed(key, face, wall, facets);
       try {
         return { result: textOf(out) };
       } finally {
@@ -6496,9 +6508,9 @@ export function createKernel(r, { font } = {}) {
     // work and the number pad knows the thickest wall that fits; walls inside spline faces (a
     // coil, a thread, a loft) take seconds, which would hold up this kernel. A solid of one
     // face, a ball, has nothing left to keep.
-    canHollow({ key, face, wall }) {
+    canHollow({ key, face, wall, facets }) {
       const base = get(key);
-      return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall) };
+      return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall, facets) };
     },
 
     // The outline of a flat face grown (dist > 0), shrunk (dist < 0) or as it is (0) in the plane of a

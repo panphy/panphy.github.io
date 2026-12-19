@@ -273,6 +273,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   moved in by `insetSection`), then `cappedShell`, for an opening whose edges are rounded (the whole
   solid moved in, and the opening cut down to it). Whatever the way, walls that are not a valid solid with a
   closed export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
+  A low-poly solid (`facets`) has a way of its own, `facetWalls` in `js/low-poly.js`: facets moved in
+  by a wall no longer meet where more than three share a corner, so the corners are moved instead,
+  each to a wall or more behind every facet round it. Walls that turn an inner facet over are refused.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has
@@ -407,8 +410,8 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
   solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in
   `js/low-poly.js` remeshes it, and the facets are sewn as an STL's are. Reshaped, it keeps only the
-  `facets` mark, which keeps Shell's checks and Round edges off it: on facets they mostly fail, after
-  seconds at it. Facets that would pass through a thin wall are refused (`crossesItself`,
+  `facets` mark, which picks Shell's way for facets and keeps Round edges off it: on facets that mostly
+  fails, after seconds at it. Facets that would pass through a thin wall are refused (`crossesItself`,
   `LOW_POLY_THIN`), and the button then tries more detail.
 
 ### Import

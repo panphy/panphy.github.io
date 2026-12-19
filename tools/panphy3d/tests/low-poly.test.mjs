@@ -1,7 +1,7 @@
 // The low-poly version of a mesh (js/low-poly.js), from meshes made here, without the kernel.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crossesItself, DETAIL, flatFaces, lowPoly } from '../js/low-poly.js';
+import { crossesItself, DETAIL, facetWalls, flatFaces, lowPoly } from '../js/low-poly.js';
 import { openSides } from '../js/mesh-simplify.js';
 
 // A mesh of patches: each is a grid of points at(u, v) over 0 to 1, one face of the solid.
@@ -106,4 +106,87 @@ test('a surface that passes through itself is told from one that only meets itse
   assert.equal(crossesItself(spike(-1)), true);
   assert.equal(crossesItself(spike(1)), false);
   assert.equal(flatFaces({ P: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1]], F: [[0, 1, 2], [0, 2, 3], [1, 0, 4]] }), 2);
+});
+
+// A low-poly mesh with the face of each triangle: triangles side by side in one plane are one.
+function facesOf({ positions: p, indices: t }) {
+  const planes = [];
+  const faceOf = [];
+  for (let i = 0; i < t.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => p.slice(t[i + k] * 3, t[i + k] * 3 + 3));
+    const [u, v] = [b, c].map((q) => q.map((x, k) => x - a[k]));
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map((x, _, all) => x / Math.hypot(...all));
+    const h = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
+    let at = planes.findIndex((one) => Math.abs(one.h - h) < 1e-6 && one.n.every((x, k) => Math.abs(x - n[k]) < 1e-6));
+    if (at < 0) at = planes.push({ n, h }) - 1;
+    faceOf.push(at);
+  }
+  return { mesh: { positions: p, indices: t, faceOf }, planes };
+}
+
+test('walls inside facets are closed, as thick as asked or more, and open at the one face', () => {
+  for (const [solid, detail] of [[post(20, 50), 60], [post(20, 50), 150], [meshOf(ball(20)), 150], [meshOf(tube(20, 30), tube(6, 30, 48, true), ring(6, 20, 0, false), ring(6, 20, 30, true)), 80]]) {
+    const { mesh, planes } = facesOf(lowPoly(solid, detail));
+    const top = planes.reduce((best, { n }, i) => (n[2] > planes[best].n[2] ? i : best), 0);
+    const corners = new Set();
+    for (let i = 0; i < mesh.positions.length; i += 3) corners.add(mesh.positions.slice(i, i + 3).join());
+    for (const wall of [0.4, 2]) {
+      const walls = facetWalls(mesh, top, wall);
+      assert.ok(walls);
+      assert.equal(openSides(walls), 0);
+      assert.ok(volume(walls) > 0 && volume(walls) < volume(mesh) * 0.75);
+      // Every inner corner lies a wall or more behind each facet it is under, those of the opening aside.
+      let inside = 0;
+      for (let i = 0; i < walls.positions.length; i += 3) {
+        const q = walls.positions.slice(i, i + 3);
+        const down = planes[top].h - planes[top].n.reduce((sum, x, k) => sum + x * q[k], 0);
+        if (corners.has(q.join()) || down < 1e-6) continue;
+        inside++;
+        for (let t = 0; t < mesh.indices.length; t += 3) {
+          if (mesh.faceOf[t / 3] === top) continue;
+          const abc = [0, 1, 2].map((k) => mesh.positions.slice(mesh.indices[t + k] * 3, mesh.indices[t + k] * 3 + 3));
+          for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1 / 3, 1 / 3], [0.5, 0.5], [0.5, 0], [0, 0.5]]) {
+            const on = [0, 1, 2].map((k) => abc[0][k] * (1 - u - v) + abc[1][k] * u + abc[2][k] * v);
+            assert.ok(Math.hypot(...on.map((x, k) => x - q[k])) > wall * 0.979);
+          }
+        }
+      }
+      assert.ok(inside > 10);
+    }
+  }
+});
+
+test('any facet can be the open one, in a hole and beside a hollow edge too', () => {
+  // A square tower turned by a quarter, whose sides are hollow along one way.
+  const corner = (i, z) => { const a = (TAU / 4) * (i + z); return [20 * Math.cos(a), 20 * Math.sin(a), 50 * z]; };
+  const mix = (p, q, u) => p.map((x, k) => x + (q[k] - x) * u);
+  const tower = meshOf(...[0, 1, 2, 3].map((i) => ({ nu: 8, nv: 16, at: (u, v) => mix(corner(i, v), corner(i + 1, v), u) })),
+    ...[0, 1].flatMap((z) => [0, 1, 2, 3].map((i) => ({ nu: 8, nv: 1, at: (u, v) => mix(mix(corner(i, z), corner(i + 1, z), z ? u : 1 - u), [0, 0, 50 * z], v) }))));
+  for (const solid of [tower, meshOf(tube(20, 30), tube(6, 30, 48, true), ring(6, 20, 0, false), ring(6, 20, 30, true))]) {
+    const { mesh, planes } = facesOf(lowPoly(solid, 60));
+    for (let face = 0; face < planes.length; face++) {
+      const walls = facetWalls(mesh, face, 1);
+      assert.ok(walls, `face ${face}`);
+      assert.equal(openSides(walls), 0);
+      assert.ok(volume(walls) > 0 && volume(walls) < volume(mesh) / 2);
+    }
+  }
+});
+
+test('the walls of a box are just those of a box, and walls that do not fit are refused', () => {
+  const side = (at) => ({ nu: 1, nv: 1, at });
+  const box = meshOf(side((u, v) => [20 * v, 20 * u, 0]), side((u, v) => [20 * u, 20 * v, 20]), side((u, v) => [20 * u, 0, 20 * v]), side((u, v) => [20 - 20 * u, 20, 20 * v]), side((u, v) => [0, 20 - 20 * u, 20 * v]), side((u, v) => [20, 20 * u, 20 * v]));
+  near(volume(facetWalls(box, 1, 2)), 8000 - 16 * 16 * 18, 1e-9);
+  assert.equal(facetWalls(box, 1, 10), null);
+  assert.equal(facetWalls(box, 9, 2), null); // no such face
+  assert.equal(facetWalls(post(20, 50), 2, 2), null); // its side is round
+  // A lid with shallow sides: the opening is as large as the hollow under it, not cut back to a point.
+  const at = (w, z) => [[-w, -w, z], [w, -w, z], [w, w, z], [-w, w, z]];
+  const [low, mid, high] = [at(20, 0), at(20, 20), at(8, 22)];
+  const quad = (a, b, c, d) => side((u, v) => [0, 1, 2].map((k) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v));
+  const round = (p, q) => [0, 1, 2, 3].map((i) => quad(p[i], p[(i + 1) % 4], q[(i + 1) % 4], q[i]));
+  const lid = facetWalls(meshOf(quad(low[3], low[2], low[1], low[0]), quad(...high), ...round(low, mid), ...round(mid, high)), 1, 2);
+  assert.equal(openSides(lid), 0);
+  const opening = Math.max(...Array.from({ length: lid.positions.length / 3 }, (_, i) => lid.positions.slice(i * 3, i * 3 + 3)).filter(([x, , z]) => Math.abs(z - 22) < 1e-6 && x < 8 - 1e-6).map(([x]) => x));
+  assert.ok(opening > 7.5, `${opening}`);
 });
