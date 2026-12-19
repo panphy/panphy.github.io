@@ -19,6 +19,7 @@ let textureRevision = 1;
 let moduleRevision = 1;
 let fontCssRevision = 1;
 let failCheck = false;
+let fileDelay = 0; // Hold each precached file back a little longer than the one before.
 
 function fixture(path) {
   if (path === '/sw.js') return rootWorker
@@ -40,9 +41,10 @@ function fixture(path) {
   if (path === '/gcsephy/font.css') return `:root { --font-revision: ${fontCssRevision}; }`;
 }
 
-function serve(req, res) {
+async function serve(req, res) {
   const path = new URL(req.url, 'http://localhost').pathname;
   if (path === '/sw.js' && failCheck) return res.writeHead(503).end();
+  if (fileDelay && cached.includes(path) && req.url.includes('?v=')) await sleep(fileDelay * (cached.indexOf(path) + 1));
   const body = fixture(path);
   if (body === undefined) return res.writeHead(404).end();
   const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
@@ -106,7 +108,14 @@ async function checkPublished(tab) {
   failCheck = false;
   build += 2;
   appRevision = build;
+  fileDelay = 500;
   await clickUpdate(tab);
+  // The banner follows the files being cached.
+  for (const percent of ['25', '50', '75']) {
+    await waitFor(tab, (value) => document.querySelector('.panphy-update-bar')?.getAttribute('aria-valuenow') === value
+      && document.querySelector('.panphy-update p').textContent === `Loading... ${value}%`, percent);
+  }
+  fileDelay = 0;
   await waitFor(tab, (id) => document.querySelector('#revision')?.textContent === '4' && window.__BUILD_ID__ === id, buildId(4));
   assert.equal(await tab.evaluate(() => window.textureRevision), 2);
   await tab.send('Runtime.evaluate', { expression: "window.otherApp = window.open('', 'otherApp')", userGesture: true });

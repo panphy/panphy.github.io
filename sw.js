@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-19T17:50:50Z';
+const BUILD_ID = '2026-12-19T19:16:56Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -549,17 +549,42 @@ async function cachePrecacheAsset(cache, url, onlyMissing, version = BUILD_ID, c
   return false;
 }
 
-async function cachePrecacheAssets(onlyMissing = false, cancel) {
+// Tell open pages how far an install has got, for the update banner (see sw-register.js):
+// one message per whole percent. Files count equally, as their sizes are not known in advance.
+function createProgressReporter(total) {
+  if (typeof BroadcastChannel === 'undefined') return () => {};
+  const channel = new BroadcastChannel('panphy-update-progress');
+  let done = 0;
+  let sent = -1;
+  return () => {
+    done += 1;
+    const percent = Math.floor((done / total) * 100);
+    if (percent === sent) return;
+    sent = percent;
+    channel.postMessage({ buildId: BUILD_ID, percent });
+    if (done === total) channel.close();
+  };
+}
+
+async function cachePrecacheAssets(onlyMissing = false, cancel, onFileDone = () => {}) {
   const [precache, stableCache] = await Promise.all([caches.open(PRECACHE_NAME), caches.open(STABLE_CACHE)]);
   // Stable files are fetched only when they are missing, whatever the build.
   const cacheOne = (url, missingOnly) => (STABLE_ASSET_SET.has(url)
     ? cachePrecacheAsset(stableCache, url, true, STABLE_CACHE_VERSION, cancel)
     : cachePrecacheAsset(precache, url, missingOnly, BUILD_ID, cancel));
-  const results = await Promise.all(ASSETS_TO_CACHE.map(async (url) => ({ url, cached: await cacheOne(url, onlyMissing) })));
+  const results = await Promise.all(ASSETS_TO_CACHE.map(async (url) => {
+    const cached = await cacheOne(url, onlyMissing);
+    if (cached) onFileDone(); // A failed file counts once it has been retried.
+    return { url, cached };
+  }));
   let failed = results.filter((result) => !result.cached).map((result) => result.url);
   if (failed.length && !cancel?.aborted) {
     // One more try for the files a flaky connection dropped, before the old cache is cleared.
-    const retried = await Promise.all(failed.map(async (url) => ({ url, cached: await cacheOne(url, true) })));
+    const retried = await Promise.all(failed.map(async (url) => {
+      const cached = await cacheOne(url, true);
+      onFileDone();
+      return { url, cached };
+    }));
     failed = retried.filter((result) => !result.cached).map((result) => result.url);
   }
   return {
@@ -804,7 +829,7 @@ self.addEventListener('install', (event) => {
     if (await newerBuildInstalled()) {
       throw new Error(`Build ${BUILD_ID} is older than an installed build; not installing it.`);
     }
-    await cachePrecacheAssets();
+    await cachePrecacheAssets(false, undefined, createProgressReporter(ASSETS_TO_CACHE.length));
     await storeAppVersions();
     await writePrecacheMeta(await caches.open(PRECACHE_NAME), { installedAt: Date.now(), verified: {} });
   })());
