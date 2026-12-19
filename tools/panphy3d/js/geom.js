@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261219j';
+import * as U from './units.js?v=20261219k';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -324,19 +324,9 @@ export function sectionPlane(f, plane) {
 }
 
 // How big a profile is, as a sweep's section is sized: the longer side of the box round it.
-export function profileSide(f) {
+function profileSide(f) {
   const box = box2d(rimOf({ profile: f }));
   return Math.max(box[2] - box[0], box[3] - box[1]);
-}
-
-// A profile as a shape alone: moved so that the middle of the box round it is at (0, 0), and
-// scaled so that the box's longer side is `side`. What is drawn for a sweep's section says what
-// shape it is, not how big.
-export function fittedProfile(f, side) {
-  const box = box2d(rimOf({ profile: f }));
-  const longer = Math.max(box[2] - box[0], box[3] - box[1]);
-  const centered = movedProfile(f, [-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2]);
-  return longer > 1e-9 ? scaledProfile(centered, side / longer, [0, 0]) : centered;
 }
 
 // A sweep's section ({ profile, wall?, side? }) scaled by k about (0, 0): the walls scale with it,
@@ -347,9 +337,10 @@ export function scaledSection(section, k) {
   return { ...section, profile: walls(scaledProfile(section.profile, k, [0, 0])), ...(section.wall ? { wall: thick(section.wall) } : {}), ...(section.side ? { side: section.side * k } : {}) };
 }
 
-// What is drawn for a sweep's section, as a shape alone (see fittedProfile). box is the box round
-// all of it, which a drawing with a wall or one combined from others does not say for itself; the
-// section keeps its size as `side`.
+// What is drawn for a sweep's section, as a shape alone, since it says what shape the section is and
+// not how big: moved so that the middle of the box round it is at (0, 0), and scaled so that the
+// box's longer side is `side`, which the section keeps. box is the box round all of it, which a
+// drawing with a wall or one combined from others does not say for itself.
 export function fittedSection({ profile, wall }, box, side) {
   const longer = Math.max(box[2] - box[0], box[3] - box[1]);
   const centered = { profile: movedProfile(profile, [-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2]), ...(wall ? { wall } : {}) };
@@ -939,11 +930,10 @@ export function joinedToAxis({ pts, runs = [], bulges = [] }) {
 }
 
 // How far a drawing beside the Revolve axis is from it: a circle or an ellipse from its center, as
-// the ring it makes is measured, and any other shape from its nearest point. rim: its outline,
-// where the profile alone does not give it.
-export function fromAxis(profile, rim = null) {
+// the ring it makes is measured, and any other shape from its nearest point.
+export function fromAxis(profile) {
   if (profile.kind === 'circle') return profile.cx;
-  const pts = rim && rim.length ? rim : outline2d(profile);
+  const pts = outline2d(profile);
   return pts.length ? Math.min(...pts.map((p) => p[0])) : 0;
 }
 
@@ -1176,7 +1166,7 @@ export function threadProfile({ dia, pitch, wire = 0, iso = false, grow = 0 }) {
 // MATCH_REACH longer than the hole is deep, so it can be turned by hand. Each takes clear, the
 // clearance a new hole or ISO rod has. Null for anything else.
 export const MATCH_WALL = 2.5;
-export const MATCH_REACH = 10;
+const MATCH_REACH = 10;
 export function matchingPart({ kind, p }, clear = 0.2) {
   const iso = Boolean(p.iso);
   if (kind === 'coil' && p.shape === 'triangle' && p.solid) {
@@ -2765,7 +2755,7 @@ export function meshFolds(vertices, triangles, box, eps = 1e-6, faceOf = null, s
 // the material (toward the axis on a hole's wall), x the way it reads, y along the axis (see
 // wrappedLetters in kernel-core.js). Its points (u, v) are measured over the surface: u round it
 // along x, v along y, both from plane.o.
-export function wrapFrame({ plane, wrap }) {
+function wrapFrame({ plane, wrap }) {
   const n = unit(plane.n);
   const x = unit(plane.x);
   return { n, x, y: cross(n, x), r: wrap.r, inner: Boolean(wrap.inner), center: add(plane.o, mul(n, wrap.inner ? wrap.r : -wrap.r)) };
@@ -3121,9 +3111,9 @@ export function faceTurns(was, now, flatOff = 1e-5, only = null) {
   });
 }
 
-// Points each moved by its own move, k times as far; and whether a patch of rows of points ({ p, d },
-// see corners.js) so moved turns over: a cell of it that faces back from the way it faced.
-export const movedPoints = (p, d, k = 1) => p.map((q, i) => add(q, mul(d[i], k)));
+// Points each moved by its own move; and whether a patch of rows of points ({ p, d }, see
+// corners.js) so moved turns over: a cell of it that faces back from the way it faced.
+export const movedPoints = (p, d) => p.map((q, i) => add(q, d[i]));
 export function gridTurns({ p, d }) {
   const now = p.map((row, j) => movedPoints(row, d[j]));
   const facing = (g, j, i) => cross(sub(g[j + 1][i + 1], g[j][i]), sub(g[j + 1][i], g[j][i + 1]));

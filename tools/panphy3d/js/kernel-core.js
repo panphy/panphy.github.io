@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219j';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219j';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219j';
-import { readThreeMf } from './files.js?v=20261219j';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219j';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219k';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219k';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219k';
+import { readThreeMf } from './files.js?v=20261219k';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219k';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -60,7 +60,7 @@ const COIL_WIRES = {
   triangle: (w) => [w / 2, [[0, -w / 2], [w / 2, 0], [0, w / 2]]],
   'triangle-in': (w) => [w / 2, [[0, -w / 2], [0, w / 2], [-w / 2, 0]]]
 };
-export const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
+const COIL_SHAPES = ['round', ...Object.keys(COIL_WIRES)];
 
 // The solids that have a Twist (a pyramid is a prism). A round one would look the same twisted.
 export const TWISTS = ['box', 'prism'];
@@ -118,7 +118,7 @@ export function meshShares(counts) {
 
 // Whether a file of length bytes holds a binary STL of count triangles: some programs add a few
 // bytes after the last one.
-export const binarySize = (length, count) => count > 0 && length >= 84 + count * 50 && length <= 84 + count * 50 + 512;
+const binarySize = (length, count) => count > 0 && length >= 84 + count * 50 && length <= 84 + count * 50 + 512;
 
 // How many triangles an STL file holds: a binary one says, and a text one has a line for each.
 // 0 for a file that is neither.
@@ -3626,12 +3626,11 @@ export function createKernel(r, { font } = {}) {
     return n;
   }
   // The plans of the faces that follow: { n, plans }, a plan null where a face cannot.
-  // least: the fewest spans to take, where the points themselves are shown.
-  function followPlans(reads, least = SPANS[0]) {
+  function followPlans(reads) {
     let best = null;
-    const from = Math.max(least, followSpans(reads));
+    const from = followSpans(reads);
     for (const n of SPANS.filter((count) => count >= from)) {
-      const plans = reads.map((read) => planFace(read, n, FOLLOW_NEAR, least));
+      const plans = reads.map((read) => planFace(read, n, FOLLOW_NEAR));
       if (plans.every(Boolean)) return { n, plans };
       best ??= { n, plans };
       if (n >= 64) break;

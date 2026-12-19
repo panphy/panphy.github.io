@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219j';
-import * as G from './geom.js?v=20261219j';
-import * as U from './units.js?v=20261219j';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219j';
+import './app-sizes.js?v=20261219k';
+import * as G from './geom.js?v=20261219k';
+import * as U from './units.js?v=20261219k';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219k';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219j';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219j';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219j';
-import { showCornerHints } from './app-tools.js?v=20261219j';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219j';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219j';
-import { renderInspector } from './app-inspector.js?v=20261219j';
-import { updateChrome } from './app-chrome.js?v=20261219j';
-import { scheduleSave } from './app-files.js?v=20261219j';
+} from './app-state.js?v=20261219k';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219k';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219k';
+import { showCornerHints } from './app-tools.js?v=20261219k';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219k';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219k';
+import { renderInspector } from './app-inspector.js?v=20261219k';
+import { updateChrome } from './app-chrome.js?v=20261219k';
+import { scheduleSave } from './app-files.js?v=20261219k';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -27,7 +27,7 @@ export const slowShapes = new Set();
 // point-out coil, or of a worm. It is pulled straight. A solid that no longer says what it was made
 // as is taken for a rod by its shape (G.isRodEnd), which a twisted box has as well.
 const madeRod = (prim) => (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm';
-export function isCapFace(s) {
+function isCapFace(s) {
   const prim = body(s.bodyId).prim;
   return prim ? madeRod(prim) : G.isRodEnd(payloads.get(s.key), s.face);
 }

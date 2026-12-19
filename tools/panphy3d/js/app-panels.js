@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261219j';
-import { AXIS_COLORS } from './handles.js?v=20261219j';
-import * as G from './geom.js?v=20261219j';
-import { fontStore } from './files.js?v=20261219j';
-import * as U from './units.js?v=20261219j';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261219j';
-import { icon, alignArt, picArt } from './icons.js?v=20261219j';
+import './app-ruler.js?v=20261219k';
+import { AXIS_COLORS } from './handles.js?v=20261219k';
+import * as G from './geom.js?v=20261219k';
+import { fontStore } from './files.js?v=20261219k';
+import * as U from './units.js?v=20261219k';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261219k';
+import { icon, alignArt, picArt } from './icons.js?v=20261219k';
 import {
-  $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, V, body, bodyIn, h,
+  $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261219j';
-import { op, run, slowNotice } from './app-kernel.js?v=20261219j';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219j';
-import { updateHandles } from './app-knobs.js?v=20261219j';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219j';
-import { endLive } from './app-live.js?v=20261219j';
+} from './app-state.js?v=20261219k';
+import { op, run, slowNotice } from './app-kernel.js?v=20261219k';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219k';
+import { updateHandles } from './app-knobs.js?v=20261219k';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219k';
+import { endLive } from './app-live.js?v=20261219k';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261219j';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219j';
+} from './app-commands.js?v=20261219k';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219k';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261219j';
-import { setTool } from './app-tools.js?v=20261219j';
+} from './app-import.js?v=20261219k';
+import { setTool } from './app-tools.js?v=20261219k';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261219j';
-import { updateChrome } from './app-chrome.js?v=20261219j';
-import { scheduleSave } from './app-files.js?v=20261219j';
-import { closeMenus } from './app-wiring.js?v=20261219j';
+} from './app-inspector.js?v=20261219k';
+import { updateChrome } from './app-chrome.js?v=20261219k';
+import { scheduleSave } from './app-files.js?v=20261219k';
+import { closeMenus } from './app-wiring.js?v=20261219k';
 
 // ---------- Inspector ----------
 
@@ -510,7 +510,7 @@ const boxCenter = (box) => [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2);
 // The plane through o square to n, kept within the object (box): its point o is where the line
 // from the middle of the box square to it meets it, and it goes no further from that middle than
 // the box reaches along n, so it always passes through the box.
-export function cutPlaneIn(box, o, n) {
+function cutPlaneIn(box, o, n) {
   const c = boxCenter(box);
   const { n: way } = G.planeAxes(c, n);
   const reach = boxCorners(box).map((p) => G.vec.dot(G.vec.sub(p, c), way));

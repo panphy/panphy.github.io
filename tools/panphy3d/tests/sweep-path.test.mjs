@@ -104,28 +104,14 @@ test('the board for a section stands across the start of the line, its x to the 
   near(G.vec.cross(plane.n, plane.x), [0, 0, 1]);
 });
 
-test('what is drawn for a section is a shape: it is centered and made the size asked for', () => {
-  const near = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9, `${got} is not ${want}`));
-  // A rectangle 30 by 10, drawn off to one side: 6 by 2 about the middle.
-  assert.deepEqual(G.fittedProfile({ kind: 'rect', cx: 20, cy: 15, w: 30, h: 10 }, 6), { kind: 'rect', cx: 0, cy: 0, w: 6, h: 2 });
-  // The longer side is the one that is sized, whichever it is.
-  assert.deepEqual(G.fittedProfile({ kind: 'rect', cx: 0, cy: 0, w: 10, h: 40 }, 8), { kind: 'rect', cx: 0, cy: 0, w: 2, h: 8 });
-  assert.deepEqual(G.fittedProfile({ kind: 'circle', cx: 7, cy: 7, r: 12 }, 6), { kind: 'circle', cx: 0, cy: 0, r: 3 });
-  // A polygon with an arc keeps its bow in proportion.
-  const fitted = G.fittedProfile({ kind: 'poly', pts: [[10, 10], [50, 10], [50, 30], [10, 30]], bulges: [4, 0, 0, 0] }, 10);
-  assert.equal(G.profileSide(fitted), 10);
-  near(fitted.bulges, [1, 0, 0, 0]);
-  const box = G.box2d(G.outline2d(fitted));
-  near([box[0] + box[2], box[1] + box[3]], [0, 0]);
-  // Sized again, it scales about its middle.
-  assert.deepEqual(G.fittedProfile(G.fittedProfile({ kind: 'rect', cx: 3, cy: 3, w: 4, h: 2 }, 6), 12), { kind: 'rect', cx: 0, cy: 0, w: 12, h: 6 });
-});
-
 test('a section drawn on the board is fitted by the box round all of it, walls and combined drawings too', () => {
   // A rectangle 20 by 10 at (30, 5) with a 2 mm wall, fitted to 5: a quarter the size, wall and all.
   const walled = G.fittedSection({ profile: { kind: 'rect', cx: 30, cy: 5, w: 20, h: 10 }, wall: { t: 2, out: false } }, [20, 0, 40, 10], 5);
   assert.deepEqual(walled, { profile: { kind: 'rect', cx: 0, cy: 0, w: 5, h: 2.5 }, wall: { t: 0.5, out: false }, side: 5 });
   assert.equal(G.sectionSide(walled), 5);
+  // A polygon with an arc keeps its bow in proportion.
+  const bowed = G.fittedSection({ profile: { kind: 'poly', pts: [[10, 10], [50, 10], [50, 30], [10, 30]], bulges: [4, 0, 0, 0] } }, [10, 6, 50, 30], 10);
+  bowed.profile.bulges.forEach((bulge, i) => assert.ok(Math.abs(bulge - [1, 0, 0, 0][i]) < 1e-9));
   // Drawings combined into one: the box is of what they come to, which the profile does not say.
   const combo = { kind: 'combo', op: 'subtract', parts: [{ profile: { kind: 'rect', cx: 10, cy: 10, w: 20, h: 20 } }, { profile: { kind: 'circle', cx: 20, cy: 20, r: 5 }, wall: { t: 1, out: true } }] };
   const fitted = G.fittedSection({ profile: combo }, [0, 0, 20, 20], 10);

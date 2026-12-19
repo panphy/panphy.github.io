@@ -9,7 +9,7 @@
 
 export const STEPS_KEPT = 5; // undo steps saved, beside the document shown: each adds to the wait on opening
 export const STOP_STEPS = 20; // undo steps that survive Stop, where the work is still going on
-export const BYTES_KEPT = 6e6; // characters of BREP text the kept steps may add
+const BYTES_KEPT = 6e6; // characters of BREP text the kept steps may add
 
 // The steps to keep, oldest first: the document shown (history[at]) and the steps before it,
 // newest first, until there are STEPS_KEPT, or the text of the shapes they add would pass

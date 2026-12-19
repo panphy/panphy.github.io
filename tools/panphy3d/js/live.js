@@ -36,7 +36,7 @@ export function previewsDrag({ kind, slow, cap = false, taper = 0, twist = 0 }, 
    checked(value, error) → a check's answer for the value: error null where the kernel built it
    busy()               → called when work starts; returns a function called when it stops
    now()                → milliseconds, for timing kernel steps */
-export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
+export function createLiveSteps(hooks, { slow = false } = {}) {
   const now = hooks.now || (() => performance.now());
   let seq = 0;
   let previewSeq = 0;
@@ -49,7 +49,7 @@ export function createLiveSteps(hooks, { value = 0, slow = false } = {}) {
   let asking = null; // the value the loop is building, from want
 
   const steps = {
-    value,
+    value: 0,
     preview: null, // the distance a preview shows, until a kernel result replaces it
     slow,
     failed: false,
