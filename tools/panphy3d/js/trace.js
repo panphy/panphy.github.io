@@ -6,7 +6,7 @@
    (simplified) and, away from their corners, rounded into curves. y points up in what comes
    back, and the shape is centered on the origin, a pixel to a unit. */
 
-export const TRACE_SIDE = 360;
+const TRACE_SIDE = 360;
 const MAX_LOOPS = 400;
 const MAX_SIDES = 5000;
 const SPECK = 6; // square pixels: smaller outlines are noise

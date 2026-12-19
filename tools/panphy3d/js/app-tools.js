@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261219j';
+import './app-import.js?v=20261219k';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261219j';
-import * as O from './objects.js?v=20261219j';
+import * as G from './geom.js?v=20261219k';
+import * as O from './objects.js?v=20261219k';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261219j';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261219j';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261219j';
-import { partAt, renderDims } from './app-values.js?v=20261219j';
-import { endLive } from './app-live.js?v=20261219j';
-import { landingSpot, mateTap } from './app-commands.js?v=20261219j';
-import { MESH_TEXT } from './app-import.js?v=20261219j';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261219j';
-import { setHoverKey } from './app-gestures.js?v=20261219j';
+} from './app-state.js?v=20261219k';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261219k';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261219k';
+import { partAt, renderDims } from './app-values.js?v=20261219k';
+import { endLive } from './app-live.js?v=20261219k';
+import { landingSpot, mateTap } from './app-commands.js?v=20261219k';
+import { MESH_TEXT } from './app-import.js?v=20261219k';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261219k';
+import { setHoverKey } from './app-gestures.js?v=20261219k';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261219j';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261219j';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261219j';
-import { updateChrome } from './app-chrome.js?v=20261219j';
-import { closeMenus } from './app-wiring.js?v=20261219j';
+} from './app-ruler.js?v=20261219k';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261219k';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261219k';
+import { updateChrome } from './app-chrome.js?v=20261219k';
+import { closeMenus } from './app-wiring.js?v=20261219k';
 
 // ---------- Tools ----------
 
@@ -128,7 +128,7 @@ export function boardTile(kind) {
   setTool(on ? 'select' : 'section', false);
 }
 // The board whose own tool is on, if one is.
-export const toolBoard = () => (state.tool === 'revolve' ? state.revolve : state.tool === 'section' ? state.sweepBoard : null);
+const toolBoard = () => (state.tool === 'revolve' ? state.revolve : state.tool === 'section' ? state.sweepBoard : null);
 // Sweep draws its line by hand, or as the outline of a Draw tile's shape (LINE_SHAPES): see lineTile.
 export const drawTool = () => (toolBoard() && toolBoard().shape) || (state.tool === 'line' && state.lineShape) || state.tool;
 
@@ -218,7 +218,7 @@ export function closeBoard() {
 // until then, and the list is asked for. A shape made by moving corners comes with its list. An
 // imported mesh offers none. Where the kernel could not say, it is asked again a little later.
 const CORNERS_RETRY = 2000; // ms
-export function cornersOf(b) {
+function cornersOf(b) {
   if (!b || b.mesh) return null;
   const key = b.key;
   if (cornerLists.has(key)) return cornerLists.get(key);
@@ -238,7 +238,7 @@ export function cornersOf(b) {
 // The corner of object id nearest (x, y) on the screen, within reach and in sight, or null.
 const CORNER_REACH = { touch: 30, mouse: 16 }; // CSS pixels: wider than an edge's, since a corner wins over the edges that meet there
 const CORNER_SHARE = 0.4; // of the way to the nearest other corner on the screen, at most
-export function cornerAt(x, y, id, touch) {
+function cornerAt(x, y, id, touch) {
   const b = body(id);
   const list = cornersOf(b);
   if (!list || !list.length) return null;
@@ -293,11 +293,11 @@ const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 
 // selected, grown to hold every corner selected (G.planeCover), and kept while those corners stay
 // selected, however they move. Worked out from the object as it was at each step, it grew and
 // shrank as a corner was dragged out and back; the corners move together, so they stay on it.
-export const planeHalf = (b) => {
+const planeHalf = (b) => {
   const box = meshOf(b).bbox;
   return Math.max(10, 0.65 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
 };
-export function cornerSel(b, pts, plane, half = plane?.half) {
+function cornerSel(b, pts, plane, half = plane?.half) {
   if (!pts.length || !plane) return { type: 'bodies', ids: [b.id] };
   return { type: 'corners', bodyId: b.id, key: b.key, pts, plane: { ...plane, half: Math.max(half ?? planeHalf(b), G.planeCover(plane, pts)) } };
 }

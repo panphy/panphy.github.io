@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219j';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219j';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219k';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219k';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -580,7 +580,7 @@ export function createView(canvas) {
       paints.set(Number(face), slots.get(own));
     }
     const list = [base, back];
-    for (const [own, slot] of slots) {
+    for (const own of slots.keys()) {
       for (const from of [base, back]) {
         const at = list.length;
         const old = body.mesh.material[at];

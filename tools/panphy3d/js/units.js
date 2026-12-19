@@ -2,7 +2,7 @@
    This is only how lengths are shown and typed: in millimeters, or in inches. Everything that
    shows or reads a length goes through here, so the choice is made in one place (setInch). */
 
-export const MM_PER_INCH = 25.4;
+const MM_PER_INCH = 25.4;
 let inch = false;
 
 export const isInch = () => inch;

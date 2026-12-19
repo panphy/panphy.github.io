@@ -14,7 +14,7 @@
    Patches are grids: { p, d }, rows of points as they are and of how far each moves, so a move
    twice as far is d twice. */
 
-import { vec } from './geom.js?v=20261219j';
+import { vec } from './geom.js?v=20261219k';
 
 const { add, sub, mul, cross, len } = vec;
 
@@ -149,8 +149,8 @@ const blended = (bottom, right, top, left, [c00, c10, c01, c11], s, t) => bottom
 // A grid of a patch: place(s, t) on the face, moved by move(s, t), with edge(s, t) the point in
 // space where that is on a side, read from the edge itself (or null). Two rows where it runs
 // straight from bottom to top, and else as many as follow the surface.
-// Null where the surface cannot be followed. least: see planFace.
-function gridOf(face, n, place, move, edge, near, least) {
+// Null where the surface cannot be followed.
+function gridOf(face, n, place, move, edge, near) {
   const point = (s, t) => edge(s, t) || face.point(place(s, t));
   const row = (t) => steps(n).map((s) => point(s, t));
   const [low, high] = [row(0), row(1)];
@@ -162,17 +162,14 @@ function gridOf(face, n, place, move, edge, near, least) {
   }));
   const made = (list) => ({ p: list.map((t, j) => (j === 0 ? low : j === list.length - 1 ? high : row(t))), d: list.map((t) => steps(n).map((s) => move(s, t))) });
   const across = (grid) => {
-    const m = grid.p.length - 1;
     return Math.max(...steps(8).map((s) => Math.round(s * n)).map((i) => splineMiss(grid.p.map((r) => r[i]), (t) => point(i / n, t))));
   };
   const along = (grid) => Math.max(...grid.p.map((r, j) => splineMiss(r, (s) => point(s, j / (grid.p.length - 1)))));
   if (ruled) {
     const grid = made([0, 1]);
-    if (!(along(grid) < near)) return null;
-    // Shown as it is, a twisted patch needs rows between.
-    return least > SPANS[0] ? made(steps(8)) : grid;
+    return along(grid) < near ? grid : null;
   }
-  for (const m of SPANS.filter((count) => count >= least)) {
+  for (const m of SPANS) {
     const grid = made(steps(m));
     if (across(grid) < near) return along(grid) < near ? grid : null;
   }
@@ -180,7 +177,7 @@ function gridOf(face, n, place, move, edge, near, least) {
 }
 
 // A face of two to four sides and no hole, as one patch; or null where none lies well over it.
-function wholePatch(face, n, near, least) {
+function wholePatch(face, n, near) {
   const [sides] = face.loops;
   if (face.loops.length > 1 || sides.length < 2 || sides.length > 4) return null;
   for (const [bottom, right, top, left] of laidOut(sides)) {
@@ -194,7 +191,7 @@ function wholePatch(face, n, near, least) {
     if (!whole) continue;
     const move = (s, t) => blended(mix(bottom.da, bottom.db, s), mix(right.da, right.db, t), mix(top.da, top.db, s), mix(left.da, left.db, t), moves, s, t);
     const edge = (s, t) => (t === 0 ? bottom.to(s) : t === 1 ? top.to(s) : s === 0 ? left.to(t) : s === 1 ? right.to(t) : null);
-    const grid = gridOf(face, n, place, move, edge, near, least);
+    const grid = gridOf(face, n, place, move, edge, near);
     if (grid) return grid;
   }
   return null;
@@ -220,7 +217,7 @@ function inward(before, after) {
 // The face parted by a crease: strips, each { grid } or, flat with straight sides, { poly, moves } (its
 // corners, and how far each moves); and rest, the loops of what stays, each a list of { side } and
 // { at }, the crease, both running round it. Null where no crease fits.
-function creased(face, n, near, least) {
+function creased(face, n, near) {
   const { loops, flat } = face;
   const spans = loops.map((loop) => loop.map((side) => steps(SEEN).map(side.at)));
   const length = (pts) => pts.reduce((sum, p, i) => (i ? sum + apart(p, pts[i - 1]) : 0), 0);
@@ -343,7 +340,7 @@ function creased(face, n, near, least) {
       }
       const place = (s, t) => plus(side.at(s), off(s).map((x) => x * t));
       const edge = (s, t) => (t === 0 ? side.to(s) : null);
-      const grid = gridOf(face, n, place, (s, t) => mul(moveAt(s), 1 - t), edge, near, least);
+      const grid = gridOf(face, n, place, (s, t) => mul(moveAt(s), 1 - t), edge, near);
       if (!grid) { followed = false; break; }
       strips.push({ grid });
     }
@@ -357,11 +354,9 @@ function creased(face, n, near, least) {
 // and what stays, if anything; or null where it cannot follow. face: { loops, flat, point }, its
 // outlines' sides (the outer loop and the holes), whether it is flat, and the point in space at a
 // place on it. n: the spans a side is read in, the same for every face, so they meet; near: how
-// far, in millimeters, a patch may be from the face as it was; least: the fewest rows of points a
-// patch that does not run straight across has, more than the least there is where its points are to
-// be shown as they are.
-export function planFace(face, n, near, least = SPANS[0]) {
-  const grid = wholePatch(face, n, near, least);
+// far, in millimeters, a patch may be from the face as it was.
+export function planFace(face, n, near) {
+  const grid = wholePatch(face, n, near);
   if (grid) return { strips: [{ grid }], rest: null };
-  return creased(face, n, near, least);
+  return creased(face, n, near);
 }

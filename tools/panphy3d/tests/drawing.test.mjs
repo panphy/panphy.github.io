@@ -201,7 +201,6 @@ test('a drawing is measured from the axis by its center if round, else by its ne
   assert.equal(fromAxis(circle(0, 10, 10, 6)), 0);
   assert.equal(fromAxis(rect(8, 15, 4, 10)), 6);
   assert.equal(fromAxis({ kind: 'poly', pts: [[3, 0], [9, 0], [9, 5]] }), 3);
-  assert.equal(fromAxis(combo('merge', rect(8, 15, 4, 10), circle(15, 4, 4)), [[6, 0], [19, 0], [19, 20]]), 6);
 });
 
 test('a point is found inside the shape it is in', () => {

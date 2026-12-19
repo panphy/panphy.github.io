@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261219j';
-import { createHandles } from './handles.js?v=20261219j';
-import { createKernelClient } from './kernel.js?v=20261219j';
-import { STL_LIMIT } from './kernel-core.js?v=20261219j';
-import * as G from './geom.js?v=20261219j';
-import * as O from './objects.js?v=20261219j';
-import * as U from './units.js?v=20261219j';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219j';
-import { failText } from './app-kernel.js?v=20261219j';
-import { numpad } from './app-values.js?v=20261219j';
+import { createView } from './view.js?v=20261219k';
+import { createHandles } from './handles.js?v=20261219k';
+import { createKernelClient } from './kernel.js?v=20261219k';
+import { STL_LIMIT } from './kernel-core.js?v=20261219k';
+import * as G from './geom.js?v=20261219k';
+import * as O from './objects.js?v=20261219k';
+import * as U from './units.js?v=20261219k';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219k';
+import { failText } from './app-kernel.js?v=20261219k';
+import { numpad } from './app-values.js?v=20261219k';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -281,7 +281,7 @@ export const fresh = new Set(); // keys made by the command in progress
 
 let nextId = 1;
 export const newId = () => nextId++;
-export const nameCount = {};
+const nameCount = {};
 // Numbered on from the highest of the model's own objects, and from any named since the model
 // began (forgetNames), so a name is never used twice, even after an undo.
 export function nextName(base) {
@@ -309,7 +309,7 @@ export function countNames(bodies) {
     if (base) nameCount[base] = Math.max(nameCount[base] || 0, Number(n));
   }
 }
-export let colorCount = 0;
+let colorCount = 0;
 export const setColorCount = (value) => (colorCount = value); // colorCount is set from another part of the app
 export const nextColor = () => PALETTE[colorCount++ % PALETTE.length];
 

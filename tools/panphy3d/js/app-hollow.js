@@ -1,15 +1,15 @@
 /* PanPhy3D app: the second kernel, which tries Hollow and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261219j';
-import { createKernelClient } from './kernel.js?v=20261219j';
-import * as G from './geom.js?v=20261219j';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219j';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261219j';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261219j';
-import { renderDims } from './app-values.js?v=20261219j';
-import { endLive } from './app-live.js?v=20261219j';
-import { hollowWall } from './app-import.js?v=20261219j';
-import { updateChrome } from './app-chrome.js?v=20261219j';
+import './app-commands.js?v=20261219k';
+import { createKernelClient } from './kernel.js?v=20261219k';
+import * as G from './geom.js?v=20261219k';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219k';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261219k';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261219k';
+import { renderDims } from './app-values.js?v=20261219k';
+import { endLive } from './app-live.js?v=20261219k';
+import { hollowWall } from './app-import.js?v=20261219k';
+import { updateChrome } from './app-chrome.js?v=20261219k';
 
 // ---------- Hollow checks ----------
 
@@ -29,7 +29,7 @@ const CHECK_IDLE = 120000; // milliseconds the checker is kept, with its engine,
 export const hollowChecks = new Map();
 export let checker = null; // { kernel, copies: Map(key -> promise of the copy's key), since: when its running try started }
 let checkWanted = null; // the face selection waiting to be asked about
-export let checkSoon = { key: null, faces: [] }; // flat faces of the selected object, asked about only whether they can be left open
+let checkSoon = { key: null, faces: [] }; // flat faces of the selected object, asked about only whether they can be left open
 export const setCheckSoon = (value) => (checkSoon = value); // checkSoon is set from another part of the app
 let checking = null; // the run of tries under way, which settles when it ends
 export let checkerTaken = false; // a hollow, or a merge, subtract or intersect, is being worked out on the checker
