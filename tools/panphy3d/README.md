@@ -64,6 +64,11 @@ the manual (`manual.html`); this file covers the code.
   solids, threaded-rod ends and twisted pulls of a many-sided face, `twistSlow`, from the start);
   release runs the exact operation. A twisted pull's preview is its outline wound round
   (`makePullPreview` in `js/view.js`).
+- **The menu of a right-click** (`js/app-context.js`), or of a finger or pen that rests `MENU_HOLD_MS` on
+  the model, selects what it is on as a tap would unless that is selected already, then shows what
+  `js/context-rows.js` lists for the selection. Its commands are the app's own; a value opens the
+  number pad, which otherwise stays up only beside a chip of its name (`padHeld` in `app-values.js`
+  holds it where the menu was). A right drag still looks around.
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)
@@ -120,6 +125,8 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
 | `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
+| `js/app-context.js` | The menu of a right-click, or of a finger or pen that rests on the model |
+| `js/context-rows.js` | Which rows that menu shows, for what it is opened on |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
 | `js/corners.js` | How faces with curved edges or holes follow a moved corner |

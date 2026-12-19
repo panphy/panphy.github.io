@@ -117,6 +117,27 @@ button, input, select { font: inherit; color: inherit; }
 .menu > button strong { display: block; font-weight: 650; }
 .menu > button span { display: block; margin-top: 1px; font-size: 0.78rem; color: var(--ink-2); }
 .menu-line { height: 1px; margin: 6px 12px; background: var(--line); }
+/* The menu of what is under a right-click or a resting finger, where the press was: a small card
+   of the palette, the values that can be typed (pills, as on the model) and the commands (icons). */
+.ctx-menu { position: fixed; right: auto; top: 0; left: 0; min-width: 0; width: max-content; display: grid; gap: 6px; padding: 8px; border-radius: 16px; z-index: 60; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ctx-menu[hidden] { display: none; }
+.ctx-swatches { flex-wrap: nowrap; justify-content: space-between; gap: 6px; padding: 6px 6px 4px; }
+.ctx-swatches .swatch { width: 24px; height: 24px; flex: none; }
+.ctx-swatches .swatch::before { inset: -8px -3px; }
+.ctx-values { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 0; }
+.ctx-menu .ctx-pill { position: static; min-height: 40px; box-shadow: none; background: var(--surface-2); }
+.ctx-acts { display: flex; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ctx-acts:first-child { padding-top: 0; border-top: 0; }
+.ctx-act { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; flex: none; }
+:where(:root:not(.pen-pointer)) .ctx-act:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+.ctx-act:disabled { opacity: 0.35; cursor: default; }
+.ctx-act[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.ctx-swatches .swatch-same::after { inset: 6px; }
+/* Delete stands apart at the end. */
+.ctx-act.is-danger { margin-left: auto; color: var(--danger); }
+.ctx-act.is-danger:not(:first-child) { margin-left: 8px; position: relative; }
+.ctx-act.is-danger:not(:first-child)::before { content: ''; position: absolute; left: -5px; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+:where(:root:not(.pen-pointer)) .ctx-act.is-danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .menu[hidden] { display: none; }
 /* Narrower than the bar with its labels (about 690px), its buttons show their icons alone, their
    names kept for screen readers and in their tooltips. On a phone the app does not start (see

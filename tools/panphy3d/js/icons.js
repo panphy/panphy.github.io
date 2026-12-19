@@ -8,6 +8,8 @@ const ICONS = {
   subtract: '<path d="M3.5 3.5h13v6h-7v7h-6z"/><rect x="10" y="10" width="10.5" height="10.5" rx="1" stroke-dasharray="2.2 2.2"/>',
   intersect: '<rect x="3.5" y="3.5" width="12" height="12" rx="1" stroke-dasharray="2.2 2.2"/><rect x="8.5" y="8.5" width="12" height="12" rx="1" stroke-dasharray="2.2 2.2"/><rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" fill-opacity=".3"/>',
   duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  copy: '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V4.5A1.5 1.5 0 0110.5 3h3A1.5 1.5 0 0115 4.5V5M9 11h6M9 15h4"/>',
+  paste: '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V4.5A1.5 1.5 0 0110.5 3h3A1.5 1.5 0 0115 4.5V5M12 9.5v7M9 13.5l3 3 3-3"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   group: '<path d="M6.5 5H3.5v14h3M17.5 5h3v14h-3"/><rect x="6.5" y="8.5" width="5" height="5" rx=".75" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="2.6" fill="currentColor" stroke="none"/>',
   ungroup: '<rect x="2.5" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M14 5L10 19"/><circle cx="18.5" cy="12" r="3.1" fill="currentColor" stroke="none"/>',

@@ -1,0 +1,33 @@
+/* PanPhy3D: what the menu of a right-click shows (app-context.js draws it and does the work). No
+   DOM here, so the lists can be tested. */
+
+// what, by its kind:
+//   bodies    { twist, group }: the objects selected. twist: the one object is a solid with a
+//             Twist; group: 'group', 'ungroup' or null, what the Group button would do.
+//   locked    a locked object, which nothing else can be done to.
+//   face      { planar, twist }: the face selected. twist: it can be pulled out with one.
+//   edges     the edges selected, to be rounded.
+//   sketch    { wall, shape, live }: one drawing. wall: it can be a wall along its outline;
+//             shape: it can be pulled up with a taper and a twist; live: it is being pulled.
+//   sketches  several drawings.
+//   empty     { hidden }: the bed. hidden: whether any object is.
+// Returns { colors, values, actions }: whether the palette shows; the values asked for on the
+// number pad, each shown as a pill with what it is now; and the commands, each an icon. Delete
+// comes last, apart from the rest.
+export function contextRows(what) {
+  const none = { colors: false, values: [], actions: [] };
+  switch (what.kind) {
+    case 'bodies':
+      return { colors: true, values: what.twist ? ['Twist'] : [], actions: ['Duplicate', 'Copy', ...(what.group ? [what.group === 'group' ? 'Group' : 'Ungroup'] : []), 'Hide', 'Lock', 'Delete'] };
+    case 'locked': return { ...none, actions: ['Unlock'] };
+    case 'face':
+      return { colors: true, values: what.planar && what.twist ? ['Twist'] : [], actions: what.planar ? ['Dome', 'Offset', 'Hollow'] : ['Hollow'] };
+    case 'edges': return { ...none, values: ['Size'], actions: ['Round', 'Chamfer'] };
+    case 'sketch':
+      // Its sizes are settled once it is being pulled: only how it rises can still change.
+      return { ...none, values: [...(what.wall && !what.live ? ['Wall'] : []), ...(what.shape ? ['Taper', 'Twist'] : [])], actions: ['Duplicate', 'Copy', 'Delete'] };
+    case 'sketches': return { ...none, actions: ['Duplicate', 'Copy', 'Delete'] };
+    case 'empty': return { ...none, actions: ['Paste', ...(what.hidden ? ['Show hidden'] : [])] };
+    default: return none;
+  }
+}
