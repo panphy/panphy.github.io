@@ -53,7 +53,7 @@
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
 	<script src="/assets/theme-toggle.js"></script>
-	<link rel="stylesheet" href="/tools/panphy3d/manual/manual.css">
+	<link rel="stylesheet" href="/tools/panphy3d/manual/manual.css?v=20261219">
 	<link rel="stylesheet" href="/assets/manual-search.css">
 	<script src="/tools/panphy3d/manual/manual.js" defer></script>
 	<script src="/assets/manual-search.js" defer></script>
@@ -167,7 +167,8 @@
 <div class="step-layout">
 <div class="step-instructions">
 <ol class="actions">
-<li>Tap the top of the tag, clear of the hole, so that face alone is selected. Then tap <strong>Text</strong> under Solids, type the name in the box beside it and tap ✓ (or press Enter). The name lands in the middle of the face as a drawing, with its distances from the nearest edges.</li>
+<li>Tap the top of the tag, clear of the hole, so that face alone is selected.</li>
+<li>Tap <strong>Text</strong> under Solids, type the name and tap <strong>✓</strong>. It lands in the middle of the face as a drawing, with its distances from the nearest edges.</li>
 <li>In the Inspector, pick a <strong>Font</strong> if you like and set <strong>Letter size</strong> to 9. A long name needs a smaller letter size.</li>
 <li>Tap the distance on the hole’s side and type 13 to move the name clear of the hole.</li>
 <li>Tap <strong>Height</strong> beside the name and type 1. The letters rise out of the tag, already part of it.</li>
@@ -193,7 +194,8 @@
 <div class="step-instructions">
 <ol class="actions">
 <li>Tap empty space so nothing is selected. The Inspector then shows the model and a list of its objects.</li>
-<li>Open <strong>Settings</strong>, the gear on the toolbar, and choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth. If anything would not print as placed (off the bed, below it, floating above it or too tall), the status bar says why, and the <strong>Objects</strong> list says which object.</li>
+<li>Open <strong>Settings</strong>, the gear on the toolbar, and choose your printer under <strong>Print bed</strong>, or type the bed’s width and depth.</li>
+<li>If the tag is off the bed, below it, floating or too tall, the status bar says so.</li>
 <li>Type a <strong>Name</strong> for the model. Saved and exported files start with this name; you can change it as you save.</li>
 <li>Tap <strong>Export</strong>, choose <strong>3MF</strong> or <strong>STL</strong> and confirm the file’s name with <strong>Export</strong>, then open the file in your printer’s slicer. <strong>File → Save as…</strong> keeps a copy you can open again here.</li>
 </ol>
@@ -228,8 +230,8 @@
 <li>Start with <strong>New model</strong>, beside the File menu, or keep the tag: the new solid goes beside it.</li>
 <li>In <strong>Settings</strong>, set <strong>Snap</strong> to 5 mm, so each corner you tap lands on a whole 5 mm.</li>
 <li>Tap <strong>Revolve</strong>, a gold tile under <strong>Make</strong>. An upright board appears with a tall line through it, the axis, and <strong>Freehand</strong> is lit, ready to draw.</li>
-<li>Tap the corners of half the pot’s outline, right of the axis: on the axis at the bed, 25 mm out along the bed, up and out to 35 mm at a height of 50 mm, then back on the axis, and tap that last corner again (or double-click). The axis closes the outline into a drawing, which stays on the board, selected. The fine grid lines are 10 mm apart. <strong>Clear last</strong>, above the board, <kbd>Backspace</kbd> or a right-click takes back the last corner, and so does <strong>Undo</strong>; <strong>Redo</strong> puts it back.</li>
-<li>Strokes work too, and mix with taps: hold still at the end of one to make it a straight line or an arc.</li>
+<li>On the right of the axis, tap these corners of half the pot: on the axis at the bed; 25 mm out along the bed; 35 mm out and 50 mm up; back on the axis, 50 mm up. (Fine grid lines: 10 mm.)</li>
+<li>Tap the last corner again to finish. If one lands in the wrong place, <strong>Undo</strong> takes it back.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>The drawing with its mirror image on the other side of the axis, and the Revolve button at the top of the view.</p>
@@ -252,7 +254,7 @@
 <ol class="actions">
 <li>Tap <strong>Revolve</strong> at the top of the view. The drawing is swept all the way round the axis into a solid standing on the bed.</li>
 <li>The Inspector’s <strong>Angle</strong> sets how far round it goes: 360 is all the way, 180 makes half a pot.</li>
-<li>Before you revolve, you can draw more on the board: an outline closed away from the axis makes a ring, and each drawing becomes its own solid. See <a href="#draw">Draw a shape and pull it up</a>.</li>
+<li>For rings, balls and tubes, see <a href="#revolve">Revolve</a>.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>A solid cone-shaped block about 70 mm across and 50 mm tall, selected.</p>
@@ -294,16 +296,17 @@
 <section class="reference" aria-labelledby="reference">
 <h2 id="reference" tabindex="-1">Reference</h2>
 <p class="section-intro">Every tool, by what you want to do.</p>
+<h3 class="reference-group">Basics</h3>
 <details class="reference-item" id="look" open>
 <summary>Look around</summary>
 <div class="reference-body">
+<p>Turn, slide and zoom the view, or cut it open to see inside.</p>
 <ul>
-<li>Drag empty space to turn the view. Scroll or pinch to zoom; drag with two fingers, right-drag or Shift-drag to slide the view. With a drawing tool chosen, a drag off the bed, a flat face or the board still turns the view.</li>
-<li>Tap a face of the view cube, in the bottom right corner, to look from the top, front or a side. Its red, green and blue edges run along X, Y and Z, the colors of the arrows that move an object; when a tool names an axis, small X, Y and Z arrows on the bed show the same directions. At the top right, <strong>Home view</strong> returns to the starting view and <strong>Fit</strong> frames everything.</li>
-<li><strong>Section view</strong>, under Fit, cuts the view open across X, Y or Z so you can look inside. Drag the dashed frame or the double arrow on its corner, or type <strong>At</strong>, to move the cut; <strong>Show the other side</strong> swaps the half you see. Only the view is cut, not the model.</li>
-<li>The button at the far right of the toolbar hides or shows the Inspector; on a tablet it starts closed and slides over the model, and its <strong>×</strong> closes it. The app remembers your choice. The full-screen button in the top bar gives the app the whole screen.</li>
-<li><strong>Undo</strong> and <strong>Redo</strong> are the two round buttons in the top left corner of the view, and <strong>Delete</strong> the red one in the bottom left corner. While you draw a Sweep’s line or a Revolve outline, they take back the last section, as <strong>Clear last</strong> does, and put it back; once it is swept or made into a drawing, they work on the model again.</li>
-<li>When the toolbar runs out of room, <strong>More tools</strong> (•••) holds the rest. Dimmed icons are unavailable for the current selection.</li>
+<li>Drag empty space to turn the view; scroll or pinch to zoom. Drag with two fingers, right-drag or Shift-drag to slide it.</li>
+<li>Tap a face of the view cube, at the bottom right, to look from the top, front or a side.</li>
+<li>At the top right, <strong>Home view</strong> returns to the starting view and <strong>Fit</strong> frames everything.</li>
+<li><strong>Section view</strong>, under Fit, cuts the view open, not the model. Drag the dashed frame to move the cut, or type <strong>At</strong>; <strong>Show the other side</strong> swaps the half you see.</li>
+<li>The button at the far right of the toolbar shows or hides the Inspector. On a narrow screen, <strong>More tools</strong> (•••) holds the tools that do not fit.</li>
 </ul>
 <figure class="screenshot tablet-toolbar">
 <a class="screenshot-link screenshot-light" href="manual/more-light.webp" target="_blank" rel="noopener" aria-label="Enlarge tablet toolbar screenshot"><img src="manual/more-light.webp" width="768" height="1024" loading="lazy" decoding="async" alt="The More tools menu on a portrait tablet with a cylinder selected and the Inspector closed."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -315,19 +318,37 @@
 <details class="reference-item" id="select">
 <summary>Select, move and turn</summary>
 <div class="reference-body">
+<p>Tap an object, then drag it or its arrows, or type where it goes.</p>
 <ul>
-<li>Tap an object to select it; tap empty space or press <kbd>Esc</kbd> to select nothing. The Inspector’s <strong>Objects</strong> list also selects by name, which reaches an object hidden inside another. A long list shows five rows: tap the arrow below them for the rest, and <strong>Show fewer</strong> in the list’s heading to fold it again.</li>
-<li>Right-click an object, a face, an edge or a drawing, or rest a finger or the Pencil on it, for a small menu of what can be done to it: its color, values such as <strong>Twist</strong> or a drawing’s <strong>Wall</strong> to type on the number pad, and commands such as Copy, Hide, Lock and Delete. Several selected objects share one menu. On the empty bed the menu pastes what was copied and shows hidden objects again; on a locked object it unlocks it.</li>
-<li>To select several, turn on <strong>Select several</strong> and tap each object or drawing, in the view or the Objects list, or Shift-click.</li>
-<li>Drag a selected object, or the ball where its arrows meet, to slide it over the bed; drag a straight arrow to move it one way, or a curved arrow to turn it. Moves follow the <strong>Snap</strong> step in <strong>Settings</strong> (off, 0.1, 0.5, 1 or 5 mm), and turns go in whole degrees (5° with Shift), catching on every 45°. Both also catch where a straight edge lines up with a parallel edge of another object or drawing, shown in lime, as when setting two boxes flush, or with one of the bed’s axes, shown in that axis’s color; a turn holds there a moment so you can let go. Hold Shift to turn past.</li>
-<li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside above the bed. <strong>Place on the bed</strong> lowers it (a group as one) until it rests there; with a flat face selected, the toolbar’s Place on the bed turns the object to lay that face on the bed, as for printing it face down.</li>
-<li><strong>Align</strong> lines up several selected objects, or drawings, by their left, center, right, front, back, bottom, middle or top; if one alone reaches past all the others that way, they center on it. <strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> stack each object, in the order selected, against the one before; the first, pinned in the Inspector, stays put. Drawings slide only across their own surface, so directions they cannot take are grayed out.</li>
-<li><strong>Face to face</strong>, at the foot of the Align panel, sets one object against another by flat faces, at any angle: tap it, then the face to move, then the face to meet (with a flat face already selected, only the second tap is needed). The object turns so the faces touch, middles together and edges square. Tap a drawing first instead, or have one selected, and it moves onto the face you tap next, which then carries it, as if drawn there.</li>
-<li>The <strong>Face to face</strong> card at the top of the Inspector then adjusts the fit until you select something else: <strong>Center</strong> lines up the middles or leaves the object <strong>Where it is</strong>, <strong>Gap</strong> holds it that far off (not for a drawing, which lies on the face), and <strong>Spin</strong> turns it up to 90° either way (negative is clockwise); dragged, it catches where an edge lines up with one of the other face’s, shown in lime. A grouped object takes its group with it. Press <kbd>Esc</kbd> to stop before the second face.</li>
-<li>Where faces of two objects lie in one plane, the object added later shows there.</li>
-<li>The top of the Inspector names the object and sets its color; the last swatch picks any color. Colors tell objects apart on screen, and a 3MF file carries them to the slicer.</li>
-<li>A selected face, flat or curved, can have a color of its own: pick a swatch on its card in the Inspector, or the first, a ring in the object’s color, to give it the object’s color again. The color stays with the face as the solid is moved, pulled, merged or cut; where a change makes the face anew, it takes the object’s color. While a painted face is selected it is marked by its outline, so its color shows.</li>
+<li>Tap an object to select it; tap empty space or press <kbd>Esc</kbd> to select nothing. The Inspector’s <strong>Objects</strong> list also reaches an object hidden inside another.</li>
+<li>For several, turn on <strong>Select several</strong> and tap each one, or Shift-click.</li>
+<li>Drag the object to slide it over the bed, a straight arrow to move it one way, or a curved arrow to turn it.</li>
+<li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside.</li>
+<li><strong>Place on the bed</strong> lowers the object until it rests there. With a flat face selected, it turns the object to lay that face on the bed.</li>
+<li>Right-click an object, face, edge or drawing, or rest a finger or the Pencil on it, for a menu of what can be done to it. On the empty bed, the menu pastes and shows hidden objects.</li>
 </ul>
+</div>
+</details>
+<details class="reference-item" id="align">
+<summary>Align and Face to face</summary>
+<div class="reference-body">
+<p>Line objects up, stack them, or set one against another.</p>
+<ul>
+<li><strong>Align</strong> lines up the selected objects or drawings by a side, the center, or the top, middle or bottom.</li>
+<li><strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> stack them in the order you selected them. The first stays put.</li>
+<li><strong>Face to face</strong>, at the foot of the Align panel, turns and moves one object so that two flat faces touch. Tap it, then the face to move, then the face to meet.</li>
+<li>The Face to face card in the Inspector then adjusts the fit, until you select something else: <strong>Center</strong>, <strong>Gap</strong> and <strong>Spin</strong>.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>If one object alone reaches past all the others on the side you align, the others center on it.</li>
+<li>Drawings slide only across their own surface.</li>
+<li>Face to face also moves a drawing: tap the drawing first, then the face that will carry it.</li>
+<li>A grouped object takes its group with it.</li>
+<li>Where faces of two objects lie in one plane, the object added later shows there.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/mate-light.webp" target="_blank" rel="noopener" aria-label="Enlarge face to face screenshot"><img src="manual/mate-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A bar stood on its end on the middle of a block, turned 30° about the block’s top, with the Face to face card at the top of the Inspector: Center Lined up, Gap 0 mm and Spin 30°."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/mate-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge face to face screenshot"><img src="manual/mate-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A bar stood on its end on the middle of a block, turned 30° about the block’s top, with the Face to face card at the top of the Inspector: Center Lined up, Gap 0 mm and Spin 30°."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -336,16 +357,23 @@
 </div>
 </details>
 <details class="reference-item" id="objects">
-<summary>Hide, lock and group</summary>
+<summary>Names, colors and groups</summary>
 <div class="reference-body">
+<p>Keep a model with many parts in order.</p>
 <ul>
-<li>In the Inspector’s <strong>Objects</strong> list, each object has an eye and a padlock. The eye hides the object: it is not drawn, checked for printing or exported, nor are drawings on it. While anything is hidden, the status bar shows a count, such as <strong>1 hidden</strong>; tap it to see hidden objects as ghosts for a moment.</li>
-<li>The padlock locks the object: it stays in view and can be measured, but a tap does not select it, so it cannot be changed or deleted by mistake.</li>
-<li><strong>Group</strong>, beside Select several on the toolbar (or under <strong>More tools</strong>), groups the selected objects. They keep their own colors and sizes, but a tap on one selects them all, so they move, turn, scale and copy together. Tap an object of a selected group to select it alone.</li>
-<li>While a group, or an object of one, is selected, the button reads <strong>Ungroup</strong> and takes the group apart.</li>
-<li>The list shows each group by its number (Group 1, Group 2 and so on) with its objects under it; the group’s row, eye and padlock act on them all.</li>
-<li>Saved files keep what is hidden, locked and grouped.</li>
+<li>With an object selected, the top of the Inspector sets its name and color. A selected face can have a color of its own, on its card.</li>
+<li>In the <strong>Objects</strong> list, the eye hides an object. Hidden objects are not checked or exported.</li>
+<li>The padlock keeps an object in view but stops taps selecting it, so it cannot be changed by mistake.</li>
+<li><strong>Group</strong>, beside Select several, makes the selected objects select, move, turn, scale and copy together. Tap one again to select it alone. <strong>Ungroup</strong> takes the group apart.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Saved files keep what is hidden, locked and grouped.</li>
+<li>The status bar counts hidden objects; tap the count to see them as ghosts for a moment.</li>
+<li>The first swatch on a face’s card gives it the object’s color again. A face made anew by a change takes the object’s color.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/objects-light.webp" target="_blank" rel="noopener" aria-label="Enlarge objects list screenshot"><img src="manual/objects-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder and a cone selected together as a group on a locked plate, with the Objects list showing the group, a hidden sphere and the locked plate."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/objects-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge objects list screenshot"><img src="manual/objects-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder and a cone selected together as a group on a locked plate, with the Objects list showing the group, a hidden sphere and the locked plate."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -353,23 +381,26 @@
 </figure>
 </div>
 </details>
-<details class="reference-item" id="sizes">
-<summary>Sizes and the number pad</summary>
+<details class="reference-item" id="everywhere">
+<summary>Works everywhere</summary>
 <div class="reference-body">
+<p>What every tool shares: typing values, snapping, twisting and undoing.</p>
 <ul>
-<li>A solid from the Solids list keeps its own sizes in the Inspector: a box its width, depth and height, a prism its number of sides, and so on.</li>
-<li>The link button beside <strong>Size</strong> on each solid’s card sets how a typed length acts. Linked, as it starts, it scales the whole object evenly, while counts, angles and clearances change alone; unlinked, each size changes alone. The choice holds for every solid. An ISO thread’s sizes always change alone.</li>
-<li>A selected object also shows its main sizes beside it (<strong>W</strong>, <strong>D</strong>, <strong>H</strong>, <strong>Ø</strong> and so on): tap one to type it on the number pad.</li>
-<li>To resize by eye, drag a small orange knob on a top corner of the object’s outline: it scales evenly from the opposite bottom corner, in Snap steps (a gear’s <strong>Module</strong> in 0.1 mm steps, a thread’s <strong>Pitch</strong> in 0.05 mm). Gears that mesh with a gear, and a threaded rod and the holes it runs into, scale and move with it so they still fit, as they do when you type a new module or thread size. To change one part alone, turn off the gear or rod button beside its <strong>Size</strong>.</li>
-<li><strong>Prism</strong>, <strong>Cylinder</strong>, <strong>Pyramid</strong> and <strong>Cone</strong> have a <strong>Top diameter</strong> as well as a base one (across the corners for a prism or pyramid). A cylinder’s or prism’s top follows the base until you change it; a cone’s and pyramid’s start at 0. Any other top makes a frustum, and the card’s name says so.</li>
-<li><strong>Twist</strong>, on a box, prism or pyramid, turns the solid about its middle as it rises by that many degrees, up to 720 either way; negative turns it clockwise. A twist too tight for the height, such as two full turns of a thin plate, is refused: twist it less, or make it taller.</li>
-<li><strong>Spring</strong>, in the <strong>Parts</strong> menu at the end of the Solids list, makes a spring with flat ends. Set its <strong>Outer diameter</strong>, <strong>Wire diameter</strong>, <strong>Pitch</strong> (rise per turn) and <strong>Turns</strong>; typing a <strong>Length</strong> changes the turns. A diamond wire, picked from the pictures, has 45° sides, so it prints without support. The wire must be thinner than the pitch and must not reach past the middle of the coil.</li>
-<li><strong>Threaded rod</strong> makes a rod threaded like a bolt: set its <strong>Outer diameter</strong>, <strong>Thread width</strong> (along the rod), <strong>Pitch</strong> and <strong>Turns</strong> or <strong>Length</strong>. <strong>Threaded hole</strong> makes a round block with a matching thread inside, for a nut, with a wall at least 1 mm thick; its sizes start as a new rod’s, so the two fit, and its <strong>Clearance</strong> (0.2 mm suits most printers) is the gap round the rod. The nut-and-bolt tool on the toolbar, after <strong>Cut in two</strong>, makes the part that fits the selected rod or hole, beside it. A <strong>Cylinder</strong> becomes a threaded rod with <strong>Threaded</strong> on its <strong>Size</strong> card; <strong>Plain</strong> makes it smooth again.</li>
-<li><strong>About the threads.</strong> <strong>PanPhy3D</strong> threads, the default, are made for printing: 45° sides print without support, and a printed rod fits a printed hole of the same diameter, <strong>Pitch</strong> and <strong>Thread width</strong>. For metal screws, bolts or nuts, choose <strong>ISO metric</strong> on the card: its <strong>Size</strong> picks M2 to M24 with the coarse pitch (type <strong>Pitch</strong> for a fine one), and its <strong>Clearance</strong> loosens the fit (0.2 mm to start; print a test piece and adjust). Threads under about M5 are too fine for most printers; a <strong>Screw</strong> hole and a nut may serve better.</li>
-<li>Once a solid is reshaped (a face pulled, an edge rounded, something merged or cut), its card has just Width, Depth and Height. Unlinked, typing one stretches the object that way only, keeping holes and rounds their shape.</li>
-<li><strong>Units</strong>, in <strong>Settings</strong>, shows and takes every size, Snap steps included, in millimeters or inches. Files are saved and exported in millimeters either way.</li>
-<li>Sizes shown beside the model are buttons: tap one to type it on the number pad, which opens beside the model so a tablet’s keyboard never covers it. The blue button confirms; a value out of range shows the range allowed.</li>
+<li><strong>Typing:</strong> tap a size shown beside the model to type it on the number pad, or type in the Inspector.</li>
+<li><strong>Snapping:</strong> moves and drawing follow the <strong>Snap</strong> step in Settings (off, 0.1, 0.5, 1 or 5 mm). Turns go in whole degrees, or 5° with Shift.</li>
+<li><strong>Lining up:</strong> a dragged edge catches where it lines up with a parallel edge, shown in lime, or with an axis of the bed, shown in that axis’s color.</li>
+<li><strong>Twist</strong> turns the top of a shape about its middle as it rises. Positive angles turn counterclockwise, negative ones clockwise.</li>
+<li><strong>Undo</strong> and <strong>Redo</strong> are at the top left of the view, <strong>Delete</strong> at the bottom left. While you draw an outline or a line, <kbd>Backspace</kbd> or a right-click takes back its last section.</li>
+<li><strong>Units</strong> in Settings switches between millimeters and inches. Files are always in millimeters.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A twist too tight for the height is refused: twist it less, or make it taller.</li>
+<li>On a complex solid, a drag shows a preview and the solid changes when you let go.</li>
+<li><strong>Stop</strong> calls off a slow change. After a slow change, Undo goes back through only the last 20 steps.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/pot-pad-light.webp" target="_blank" rel="noopener" aria-label="Enlarge number pad screenshot"><img src="manual/pot-pad-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The number pad open beside the model, asking for a Hollow value in millimeters."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/pot-pad-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge number pad screenshot"><img src="manual/pot-pad-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The number pad open beside the model, asking for a Hollow value in millimeters."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -377,106 +408,95 @@
 </figure>
 </div>
 </details>
-<details class="reference-item" id="gears">
-<summary>Gears</summary>
+<h3 class="reference-group">Make</h3>
+<details class="reference-item" id="sizes">
+<summary>Solids and their sizes</summary>
 <div class="reference-body">
+<p>Start from a ready-made solid and type its sizes.</p>
 <ul>
-<li>Tap <strong>Parts</strong> at the end of the Solids list, then <strong>Spur gear</strong>, <strong>Rack</strong> or <strong>Worm</strong> in the menu beside it.</li>
-<li>Every gear has a <strong>Module</strong>, its tooth size: pitch diameter divided by teeth. Gears, racks and worms of the same module mesh, and their teeth are 0.1 mm thin so printed gears turn freely.</li>
-<li>A <strong>Spur gear</strong> has <strong>Teeth</strong>, <strong>Thickness</strong> and a <strong>Bore</strong> (0 for none), and its card shows its <strong>Pitch diameter</strong>. Two gears mesh with their centers half the sum of their pitch diameters apart: 20 and 12 teeth of module 2 (40 and 24 mm) sit 32 mm apart. If teeth clash, turn one gear by half a tooth: 180° divided by its teeth.</li>
-<li>A <strong>Rack</strong> is a straight bar of teeth, set by <strong>Teeth</strong>, <strong>Width</strong> and <strong>Height</strong> (bottom to tooth tips); its card shows its <strong>Length</strong>. Its pitch line is one module below the tips. To mesh it with a gear lying on the bed, turn it 90° about X and put its pitch line on the gear’s pitch circle.</li>
-<li>A <strong>Worm</strong> turns a gear one tooth per turn for each of its <strong>Starts</strong>. Set its <strong>Outer diameter</strong>, <strong>Length</strong> and <strong>Bore</strong>; its card shows its <strong>Pitch diameter</strong> and <strong>Lead angle</strong>. It meshes with its center half the sum of the pitch diameters from the gear’s, turned by the lead angle from square to the gear. Stood upright, its thread overhangs: print it on its side or with supports.</li>
-<li>Sizes that cannot be made say why: a bore that reaches the teeth, a rack too low for its teeth, or a worm too thin for its thread.</li>
+<li>Tap a solid in the Solids list, then type its sizes in the Inspector. <a href="#gears">Gears</a>, <a href="#springs">springs</a> and <a href="#threads">threads</a> are under <strong>Parts</strong>, at the end of the list.</li>
+<li>The link beside <strong>Size</strong> sets how a typed length acts: linked, the whole object scales evenly; unlinked, that size changes alone.</li>
+<li>To resize by eye, drag an orange knob on a top corner.</li>
+<li>Prism, Cylinder, Pyramid and Cone have a <strong>Top diameter</strong>, so their sides can lean in or out.</li>
+<li><strong>Twist</strong>, up to 720° either way, works on a box, prism or pyramid.</li>
 </ul>
-<figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/gears-light.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/gears-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Gears in mesh.</strong> Two spur gears and a rack of module 2, with the Parts menu open.</figcaption>
-</figure>
-</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Counts, angles, clearances and the sizes of an ISO thread always change alone, even when linked.</li>
+<li>Diameters of a prism or pyramid are measured across its corners.</li>
+<li>Once a solid is reshaped (pulled, rounded, merged or cut), its card has just Width, Depth and Height. Unlinked, each stretches the object one way, and holes and rounds keep their shape.</li>
+</ul>
 </details>
-<details class="reference-item" id="measure">
-<summary>Measure</summary>
-<div class="reference-body">
-<ul>
-<li><strong>Measurement</strong>, on the right of the toolbar, measures without changing anything. Tap two points, or drag between them, for the straight-line distance. A length that nearly runs along a straight edge or an axis catches on it and glows.</li>
-<li><strong>Angle</strong>, beside it, measures an angle: tap a point, then the corner, then a third point.</li>
-<li>Points snap to corners, the middles of straight edges and the centers of round edges and holes, otherwise to the nearest edge, face or the bed; a ring shows where. Tap the end of an existing measurement to share that point.</li>
-<li>Tap a round edge or curved face first with Measurement to see its <strong>Diameter</strong>, <strong>Tube diameter</strong> or <strong>Radius</strong>. Tap it again to keep it on the model as <strong>Ø</strong> or <strong>R</strong>, or tap its label, or off the bed, to keep it and put the tool away; tap a second point to measure from there instead.</li>
-<li>With a tool on, a tap after a finished measurement starts the next. Tap a finished measurement’s label to put the tool away, or tap off the bed or the tool’s button; an unfinished measurement is dropped, as it is by a right-click.</li>
-<li>Measurements stay on the model, following the objects they touch, until you delete them. With the tool on, drag an end, or an angle’s corner, to move it; with the tool off, tap a measurement’s label to turn its tool back on. Select its line or label and tap <strong>Delete</strong> (or <kbd>Del</kbd>) to remove it. Measurements are not saved: New model and opening a file clear them.</li>
-<li>The Inspector’s <strong>Measurements</strong> list, under Objects, shows every measurement with its value. Tap one to select it; its eye hides it, or shows it again. A measurement on a hidden object is hidden with it. A long list shows five rows: tap the arrow below them for the rest, and <strong>Show fewer</strong> in the list’s heading to fold it again.</li>
-</ul>
-<figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/measure-light.webp" target="_blank" rel="noopener" aria-label="Enlarge measurement screenshot"><img src="manual/measure-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Measurement tool measuring 18.03 mm from a top corner of a box to the center of the top of a cylinder beside it, and 20 mm down the box’s front edge, glowing as it runs along the edge, with both lengths in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/measure-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge measurement screenshot"><img src="manual/measure-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Measurement tool measuring 18.03 mm from a top corner of a box to the center of the top of a cylinder beside it, and 20 mm down the box’s front edge, glowing as it runs along the edge, with both lengths in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Measurement.</strong> From a corner of the box to the center of the post’s top, and down the box’s edge, glowing as it runs along it.</figcaption>
-</figure>
-<figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/angle-light.webp" target="_blank" rel="noopener" aria-label="Enlarge angle screenshot"><img src="manual/angle-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Angle tool showing 71.6° at a base corner of a pyramid, between a base edge and a sloping edge, and the angle in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/angle-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge angle screenshot"><img src="manual/angle-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Angle tool showing 71.6° at a base corner of a pyramid, between a base edge and a sloping edge, and the angle in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Angle.</strong> A point on the pyramid’s base, the base corner, then its top.</figcaption>
-</figure>
 </div>
 </details>
 <details class="reference-item" id="draw">
 <summary>Draw a shape and pull it up</summary>
 <div class="reference-body">
+<p>Draw an outline on the bed or on a flat face, then give it a height.</p>
 <ul>
-<li><strong>Rectangle</strong>, <strong>Circle</strong> and <strong>Ellipse</strong> are dragged out, a circle or ellipse from its center; hold Shift, or rest your finger a moment first, for a square or a circle. <strong>Polygon</strong> takes a tap per corner and closes when you tap the first or last corner again, or double-click. <strong>Freehand</strong> draws a section per stroke; hold still at its end to make a straight line or an arc, and a tap places a corner. End on the first point, or press <kbd>Enter</kbd>, to close it. <strong>Clear last</strong>, <kbd>Backspace</kbd> or a right-click takes back the last corner or section.</li>
-<li>While placing a polygon’s corners, drag a side to bend it into an arc; once it is closed, the Inspector lists each <strong>Arc</strong> with its radius to type.</li>
-<li>A selected rectangle, circle or ellipse shows its sizes beside it and in the Inspector, to type until it is pulled. <strong>Wall</strong> keeps only a wall of that thickness, <strong>Inside</strong> or <strong>Outside</strong> the outline.</li>
-<li>A selected drawing has knobs to reshape it: on its sides, corners or rim, and a pale knob mid-side that bends a side into an arc. Hold Shift, or rest on a knob first, to keep a rectangle square, make an ellipse a circle or make a polygon regular. Text, freehand, imported and combined drawings have corner knobs that scale them.</li>
-<li>Drag a selected drawing’s curved arrow to turn it; a rectangle, ellipse or text also has an <strong>Angle</strong> in the Inspector.</li>
-<li>A drawing goes on the bed or on the flat face you start it on. A circle started near the middle of a face, or the center of a round edge or another drawing, starts exactly there.</li>
-<li><strong>Bed / Front / Side</strong> at the top of the view turns the view square to one plane: Bed looks straight down, and Front and Side put up an upright board through the model, for shapes that stand up. Tap the choice again, or press <kbd>Esc</kbd> with nothing selected, to go back.</li>
-<li>Drag the drawing’s orange arrow by its upper half or tip, or tap <strong>Height</strong>, to pull it into a solid. On a face, a positive height adds to the object and a negative one cuts in; <strong>Through</strong> cuts all the way.</li>
-<li><strong>Taper</strong> leans the sides in by that many degrees as they rise, and <strong>Twist</strong> turns the shape about its middle as it rises, for twisted vases and columns; negative values lean out or turn clockwise.</li>
-<li>Drag inside a selected drawing to slide it over its surface; it snaps to center lines, and to parallel edges, shown in lime; a center line wins over an edge, so a drawing can be centered on a face crowded with letters. On a face, it shows its distances from the two nearest straight edges: tap one to type it.</li>
-<li>A drawing on a face belongs to its object: it moves, turns, scales and is deleted with it. Once pulled or cut in, it becomes part of the object.</li>
-<li><strong>Revolve</strong>, a gold tile under <strong>Make</strong>, sweeps drawings round an upright axis, as in the <a href="#tip">pot tip</a>. It puts up an upright board with <strong>Freehand</strong> lit, for half an outline that the axis closes. Choose another Draw tool to add shapes: a rectangle from the axis makes a cylinder, and one clear of it a tube; a circle or ellipse centered on the axis makes a ball or an egg, and one beside it a ring.</li>
-<li>Shapes on the Revolve board show their mirror image across the axis. Type their sizes and <strong>From axis</strong>, drag them or their knobs, give them a <strong>Wall</strong> for a hollow shell, or <a href="#combine">combine them</a>. Any part across the axis is left out.</li>
-<li>Nothing is revolved until you tap <strong>Revolve</strong> at the top of the view or in the Inspector. Every drawing on the board then becomes a solid of its own, standing as drawn, all selected.</li>
-<li><kbd>Esc</kbd> puts down the Draw tool, then lets go of the drawing; pressed again, it puts the board away unrevolved.</li>
+<li>Drag out a <strong>Rectangle</strong>, <strong>Circle</strong> or <strong>Ellipse</strong>. Hold Shift, or rest your finger first, for a square or a circle.</li>
+<li>Tap the corners of a <strong>Polygon</strong>, or draw strokes with <strong>Freehand</strong>, holding still at a stroke’s end for a straight line or an arc. Finish on the first point.</li>
+<li>Drag a drawing’s knobs to reshape it; a pale knob bends a side into an arc. Drag inside it to slide it.</li>
+<li>On a face, a drawing shows its distances from the two nearest straight edges: tap one to type it.</li>
+<li>Drag the orange arrow, or tap <strong>Height</strong>, to make it solid. On a face, a positive height adds to the object, a negative one cuts in, and <strong>Through</strong> cuts all the way.</li>
+<li><strong>Wall</strong> keeps only a wall inside or outside the outline, <strong>Taper</strong> leans the sides in as they rise, and <strong>Twist</strong> turns the shape.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li><strong>Bed / Front / Side</strong>, at the top of the view, looks square at one plane. Front and Side put up an upright board, for shapes that stand up. Tap the choice again to go back.</li>
+<li>A circle started near the middle of a face, or the center of a round edge or another drawing, starts exactly there.</li>
+<li>While placing a polygon’s corners, drag a side to bend it. Once it is closed, type each <strong>Arc</strong>’s radius in the Inspector.</li>
+<li>With Shift, or a finger rested first, knobs keep a rectangle square, make an ellipse a circle or make a polygon regular.</li>
+<li>A drawing on a face belongs to its object: it moves, turns, scales and is deleted with it.</li>
+</ul>
+</details>
 </div>
 </details>
-<details class="reference-item" id="loft">
-<summary>Loft</summary>
+<details class="reference-item" id="revolve">
+<summary>Revolve</summary>
 <div class="reference-body">
+<p>Sweep a drawing round an upright axis, for pots, wheels, balls and rings. The <a href="#tip">pot tip</a> shows one step by step.</p>
 <ul>
-<li><strong>Loft</strong> joins two drawings on the same surface into one solid whose sides run straight from one outline to the other, such as a circle that narrows to a square. Select the top one alone, and the drawing it overlaps most becomes the bottom, or select both: the first selected is the bottom and stays put.</li>
-<li>Tap <strong>Loft</strong> on the toolbar, beside Merge, Subtract and Intersect (or under <strong>More tools</strong>). Its panel shows the <strong>Bottom</strong> and <strong>Top</strong>, with a button to swap them, and the <strong>Height</strong>; tap its <strong>Loft</strong> button to make the solid. With two drawings selected, the Loft button beside them uses the last height.</li>
-<li>The solid keeps its <strong>Loft height</strong>, <strong>Twist</strong> and sides in the Inspector until it is reshaped. <strong>Twist</strong> turns the top about its middle as the sides rise; negative is clockwise.</li>
-<li><strong>Flat</strong> gives each side its own flat face; <strong>Smooth</strong> makes the sides one curved face.</li>
-<li>Each drawing must be a single outline. Give both a <strong>Wall</strong> for a hollow loft, such as a funnel.</li>
-<li>A loft can also start from a flat face: draw one shape on it, overlapping no other drawing, select it and tap <strong>Loft</strong>. The face’s whole outline runs up to the drawing, lifted by the <strong>Height</strong>, such as a square block narrowing to a round peg. The loft becomes part of the object, so its height is fixed. A drawing with a <strong>Wall</strong> lofts only from a face with as many holes, such as a tube’s end.</li>
+<li>Tap <strong>Revolve</strong> under Make. An upright board appears, with the axis through it and <strong>Freehand</strong> lit.</li>
+<li>Draw half the outline, to the right of the axis: tap corners, draw strokes, or mix the two. The axis closes the outline.</li>
+<li>Other Draw tools work too. A rectangle from the axis makes a cylinder and one clear of it a tube; a circle on the axis makes a ball and one beside it a ring.</li>
+<li>Tap <strong>Revolve</strong> at the top of the view to make the solid. Its <strong>Angle</strong> sets how far round it goes.</li>
 </ul>
-<figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/loft-light.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm, a Twist of 0°, pictures of Flat and Smooth sides with Flat chosen, and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/loft-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm, a Twist of 0°, pictures of Flat and Smooth sides with Flat chosen, and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<figcaption><strong>Ready to loft.</strong> The circle, selected first, is the bottom; the rectangle is lifted to be the top.</figcaption>
-</figure>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Any part of a drawing across the axis is left out.</li>
+<li>Type <strong>From axis</strong> for an exact distance, or a <strong>Wall</strong> for a hollow shell.</li>
+<li>Each drawing on the board becomes a solid of its own, unless you <a href="#combine">combine them</a> first.</li>
+<li>To leave without revolving, press <kbd>Esc</kbd> until the board goes.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="sweep">
 <summary>Sweep</summary>
 <div class="reference-body">
+<p>Carry a section along a line, for handles, hooks, pipes and frames.</p>
 <ul>
-<li><strong>Sweep</strong>, a gold tile under <strong>Make</strong>, carries a section along a line you draw, for handles, hooks, pipes and frames. Tap corners or draw strokes as with Freehand; tap the last point again, double-click or press <kbd>Enter</kbd> to finish, or end on the first point for a loop. <strong>Undo</strong> or <strong>Clear last</strong> takes back the last section, and <strong>Redo</strong> puts it back.</li>
-<li>For a line round a shape, tap <strong>Rectangle</strong>, <strong>Circle</strong> or <strong>Ellipse</strong> while Sweep is on and drag it out; tap the lit tile to go back to drawing by hand. To follow a drawing already made, select it and tap <strong>Sweep</strong>.</li>
-<li><strong>Sweep</strong> beside the last point while drawing, beside a finished line or on its <strong>Sweep</strong> card in the Inspector makes the solid, centered on the line and set down on the bed.</li>
-<li>The card’s pictures choose the section, <strong>Round</strong>, <strong>Tube</strong>, <strong>Square</strong> or <strong>Custom</strong>, with its <strong>Section</strong> width and a tube’s <strong>Wall</strong>.</li>
-<li>A selected line has knobs to reshape it, as a drawing does. A line can only be swept.</li>
-<li>For a section of your own, choose <strong>Custom</strong>. A plain board comes up in place of the model: draw the section on it by tapping corners, with strokes or with a shape tool. The right of the board is the outside of the line, and up is up.</li>
-<li>Shapes on the board work like any drawing, and can be combined into one. Tap the tick above the board, or <strong>Use this shape</strong>, to sweep; shapes left apart cannot be one section. <strong>Cancel</strong> or <kbd>Esc</kbd> leaves things as they were.</li>
-<li>The drawing sets only the section’s shape: it is centered on the line, its longer side the <strong>Section</strong> size.</li>
-<li>A drawing already on the model can be the section too: select the line and the drawing together and tap <strong>Sweep</strong>. A drawing with a <strong>Wall</strong> makes a pipe.</li>
-<li>To sweep along an object’s edges, such as a cup’s rim, select edges that join end to end, choose the section in the <strong>Sweep</strong> card below the Edge card and tap <strong>Sweep</strong>. The result is a new object; <strong>Merge</strong> it with the first to make one. Edges that branch or lie apart cannot be swept.</li>
-<li>The <strong>Sweep edges</strong> card of a selected solid sweeps a <strong>Round</strong> or <strong>Square</strong> section, <strong>Section</strong> wide, along every edge at once, for a frame: tap <strong>Sweep all edges</strong>. Edges too tight for it are left out, and a message says how many were swept. A solid with many small edges, such as a gear, may take only a square frame.</li>
-<li>Corners are mitered, but those sharper than about 55° are rounded. A line that bends or turns more tightly than the section is wide cannot be swept, and the app says so.</li>
-<li>Until the solid is reshaped, its Size card can still change the section and its size.</li>
+<li>Tap <strong>Sweep</strong> under Make, then tap corners or draw strokes. Tap the last point again to finish, or end on the first for a loop.</li>
+<li>For a line round a shape, tap <strong>Rectangle</strong>, <strong>Circle</strong> or <strong>Ellipse</strong> while Sweep is on. To follow a drawing already made, select it and tap Sweep.</li>
+<li>On the Sweep card, choose a <strong>Round</strong>, <strong>Tube</strong>, <strong>Square</strong> or <strong>Custom</strong> section and type its width, then tap <strong>Sweep</strong>.</li>
+<li>For <strong>Custom</strong>, draw the section on the board that appears, then tap the tick. The right of the board is the outside of the line.</li>
+<li>To sweep along an object’s edges, such as a cup’s rim, select edges that join end to end and use the Sweep card below the Edge card.</li>
+<li>To make a frame, use a selected solid’s <strong>Sweep edges</strong> card, which sweeps along every edge at once.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A line cannot bend more tightly than the section is wide. Corners sharper than about 55° are rounded.</li>
+<li>A drawing already on the model can be the section: select it and the line together, then tap Sweep. With a Wall, it makes a pipe.</li>
+<li>A custom section must be one shape, centered on the line; <a href="#combine">combine</a> separate shapes first.</li>
+<li>Sweeping along edges makes a new object; <strong>Merge</strong> it with the first to make one.</li>
+<li><strong>Sweep all edges</strong> leaves out edges too tight for the section.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/sweep-light.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A round bar swept along a four-cornered line, selected, with the sections to choose from and Section in its Size card."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/sweep-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge sweep screenshot"><img src="manual/sweep-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A round bar swept along a four-cornered line, selected, with the sections to choose from and Section in its Size card."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -489,37 +509,74 @@
 </figure>
 </div>
 </details>
-<details class="reference-item" id="shape">
-<summary>Push, pull, round, hollow, offset and cut</summary>
+<details class="reference-item" id="loft">
+<summary>Loft</summary>
 <div class="reference-body">
+<p>Join two outlines with straight-running sides, such as a circle that narrows to a square.</p>
 <ul>
-<li>Tap a selected object’s flat face, then drag the orange arrow to push or pull it, or tap <strong>Pull</strong> to type the distance. <strong>Twist</strong>, on the face’s card in the Inspector, turns the face about its middle as it is pulled out, for a twisted column or a helical gear; negative turns it clockwise. A push always goes straight in, and says so; a face whose sides are twisted cannot be pushed in at all, since only fins would be left round it: for a twisted pocket, draw its shape on the face, give the drawing a <strong>Twist</strong> and a negative <strong>Height</strong>. A push stops at a wall twice the nozzle width thick; push on past the far side to go right through, as when opening the floor of a hollowed object, where the solid behind the face is the same depth all over; elsewhere the label says <strong>Cannot go through here</strong>.</li>
-<li>A threaded rod’s end can be pushed back only to where the thread starts, never through.</li>
-<li>On a complex solid, pulls, rounds and moved corners show a preview while you drag and change the solid when you let go; text pulled out of or pushed into a face always does. Hold a round, a chamfer, a dome, a dome’s top knob or a moved corner still for a moment and the app tries it: a round or dome that cannot be made turns into a dashed rose outline, and the label says why. A corner’s preview that had stopped short of a move the app can make goes on to it.</li>
-<li>Tap an edge, then drag the arrow to round it, or choose <strong>Round</strong> or <strong>Chamfer</strong> (a flat cut) and type a <strong>Size</strong> in the Inspector. Tap more edges to add them, or one again to take it out. The <strong>Sweep</strong> card below carries a section along the selected edges instead (see <a href="#sweep">Sweep</a>).</li>
-<li>An edge’s <strong>Length</strong> can be typed where a flat face ends it squarely at each end, and so can the <strong>Radius</strong> of a plain round post or hole. With the link beside <strong>Edge</strong> on, as it starts, a new length stretches the object; turned off, only the edge changes, by half at each end, for a tapered block.</li>
-<li>Tap a <strong>corner</strong> of a selected object (faint dots mark the ones that can move, where there are no more than 80), then drag it, or the ball by it, across its plane, shown as a faint grid, or drag its arrow to pull it off the plane. Its fields say how far it has moved; type one for an exact move. One or two corners start on a level plane, parallel to the bed; drag the colored arcs round it, as you turn an object, to tilt or turn the plane first (in 1° steps, 5° with Shift); it catches where it lies along a flat face of the object or level again, and where one of its sides lines up with a parallel edge, shown in lime, or with one of the bed’s axes, shown in that axis’s color. A drag then moves them only the way you want. Tap more corners to move them together on one plane, or one again to take it out; from the third on, the plane runs through them all and cannot be turned, and a corner off it is not added. Any point where sharp edges meet is a corner, curved edges too: the corners of half a post, of a gear’s teeth or of a letter; not the ends of a rounded edge, where one face runs smoothly into the next. The faces that meet there tilt, twist, bend or split into triangles to follow, and a curved edge bends with its corner. A face with a hole or letters in it folds along a crease near the corner, and the hole or letters stay as they are. A move that would make the solid pass through itself goes only as far as it can, and a corner stays where a face cannot bend to follow it, as one that narrows to nothing at a point where a round hole just touches an edge.</li>
-<li><strong>Round edges</strong> on the toolbar rounds or chamfers every edge of the selection that can take the size; edges too short or tight are left as they are, and a message says how many were done. On an object with a great many edges the search stops after about 20 seconds, and the message says so: select the edges to round instead.</li>
-<li><strong>Dome</strong>, <strong>Hollow</strong> and <strong>Offset</strong>, beside <strong>Round edges</strong> (or under <strong>More tools</strong>), work on the selected face; with an object selected, tap the button, then the face. The value beside the arrow is what the arrow drags.</li>
-<li><strong>Hollow</strong> empties an object, leaving walls of the thickness you type and the face you tap open. It is offered only for a face that can be left open, and takes only walls thin enough to fit.</li>
-<li>With a flat face selected, <strong>Text</strong> under Solids puts the words on that face as a drawing: pull it out for raised letters, or push it in to engrave them.</li>
-<li>On a round face, such as a post’s side, the words wrap round it; drag them to slide them round or along it. Text on a round face stays on it: it cannot be duplicated, mirrored or combined, and if the face changes size, put the text on again.</li>
-<li><strong>Offset</strong> draws a flat face’s outline on it, moved in by the distance you type (out for a positive one), with holes moving the other way. Push it in for a recess, such as a seat for a lid, or pull it out for a rim.</li>
-<li>A circle drawn on a face offers a <strong>Hole</strong> right through the object. For a <strong>Screw</strong>, choose M2 to M8 and tap <strong>Make the hole</strong> for its clearance hole; <strong>Countersunk</strong> widens it for a flat head. <strong>Threaded</strong> cuts a thread: <strong>PanPhy3D</strong> fits the <strong>Threaded rod</strong> of the circle’s diameter, and <strong>ISO metric</strong> takes a metal bolt of the <strong>Size</strong> chosen (M2 to M24). Then <strong>Make</strong> offers <strong>Hole only</strong>, or <strong>Hole and rod</strong>, which adds the rod that fits beside the object, 10 mm longer than the hole is deep.</li>
-<li><strong>Cut in two</strong> on the toolbar splits the selected object along the shaded plane, which starts square to X, Y or Z through its middle. Slide the plane by the double arrow on its outline, or type <strong>At</strong>; turn it by its arcs (in 1° steps, 5° with Shift), which catch where it lies along a flat face or level with the bed, and where a side of its outline lines up with a parallel edge, shown in lime, or with one of the bed’s axes, shown in that axis’s color; <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> set it square to that axis again. <strong>Cut</strong> keeps both parts; <kbd>Esc</kbd>, or Cut in two again, puts the plane away.</li>
-<li>A slow change shows <strong>Working…</strong> beside the model, and after a couple of seconds a <strong>Stop</strong> button, which leaves the model as it was. Undo then goes back through only the last 20 steps, and Redo is cleared.</li>
+<li>Draw two shapes on the same surface and select both, the bottom one first.</li>
+<li>Tap <strong>Loft</strong> on the toolbar, type the <strong>Height</strong> and tap the panel’s Loft button.</li>
+<li><strong>Flat</strong> gives each side its own flat face; <strong>Smooth</strong> makes one curved face. Both, with <strong>Twist</strong>, can be changed in the Inspector afterward.</li>
+<li>To loft from a flat face, draw one shape on it, select it and tap Loft. The face’s whole outline runs up to the drawing.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Each drawing must be a single outline. Give both a <strong>Wall</strong> for a hollow loft, such as a funnel.</li>
+<li>On a face, the shape must overlap no other drawing, and the height is fixed once made.</li>
+<li>A drawing with a Wall lofts only from a face with as many holes, such as a tube’s end.</li>
+</ul>
+</details>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/loft-light.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm, a Twist of 0°, pictures of Flat and Smooth sides with Flat chosen, and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/loft-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge loft screenshot"><img src="manual/loft-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A circle with a rectangle inside it, both selected on the bed, and the toolbar’s Loft panel open, with an animated picture, Bottom Circle, Top Rectangle, a Height of 20 mm, a Twist of 0°, pictures of Flat and Smooth sides with Flat chosen, and a Loft button."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Ready to loft.</strong> The circle, selected first, is the bottom; the rectangle is lifted to be the top.</figcaption>
+</figure>
 </div>
 </details>
-<details class="reference-item" id="dome">
-<summary>Dome</summary>
+<details class="reference-item" id="text">
+<summary>Text</summary>
 <div class="reference-body">
+<p>Raised or engraved words, flat or wrapped round a post.</p>
 <ul>
-<li>Tap a flat face of a selected object, then <strong>Dome</strong> on the toolbar (or Dome first, then the face). The orange arrow now raises the face into a dome, or sinks it into a dish; tap <strong>Dome</strong> beside the arrow to type the height (negative for a dish). Tap Dome again, or <strong>Pull</strong> in the Inspector, to pull the face instead, at the same size.</li>
-<li>A round face becomes part of a sphere (half an egg shape if taller than half its width); other outlines rise evenly to the top, keeping their corners as creases. A hole in the face stays open.</li>
-<li>The top starts over the middle of the face. To move it, drag the ring at the foot of the arrow; it snaps back near the middle, and goes only where the whole outline can be seen. An outline with no such point, such as a U, cannot be domed. Once you select something else, the dome is settled.</li>
-<li>On a complex solid, the dome shows as an orange outline while you drag.</li>
+<li>Tap <strong>Text</strong> under Solids, type the words and tap ✓. Choose the <strong>Font</strong> and <strong>Letter size</strong> in the Inspector.</li>
+<li>To put words on an object, select a face first. Pull them out for raised letters, or push them in to engrave.</li>
+<li>On a round face, the words wrap round it. Drag them to slide them round or along it.</li>
+<li><strong>Add a font…</strong>, in the Font list, adds your own TTF, OTF or WOFF file.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>For Chinese, choose Noto Sans HK (中文). It covers Traditional Chinese and Cantonese characters.</li>
+<li>Added fonts stay in this browser and are not saved in model files.</li>
+<li>If a font cannot be made solid, try a static version, such as its Bold file: many variable fonts have overlapping outlines.</li>
+<li>Text on a round face cannot be duplicated, mirrored or combined. If the face changes size, put the text on again.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Change</h3>
+<details class="reference-item" id="shape">
+<summary>Push, pull, hollow, offset and dome a face</summary>
+<div class="reference-body">
+<p>Select an object, then tap one of its faces.</p>
+<ul>
+<li><strong>Push or pull:</strong> drag the face’s orange arrow, or tap <strong>Pull</strong> to type the distance. Push on past the far side to go right through.</li>
+<li><strong>Twist</strong>, on the face’s card, turns a face as it is pulled out.</li>
+<li><strong>Hollow</strong> empties the object and leaves the tapped face open. Type the wall’s thickness.</li>
+<li><strong>Offset</strong> draws the face’s outline on it, moved in (or out for a positive distance). Push it in for a recess, or pull it out for a rim.</li>
+<li id="dome"><strong>Dome</strong> raises a flat face into a dome, or sinks it into a dish with a negative height. Drag the ring at the foot of the arrow to move its top.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A push goes straight in and stops at a wall twice the nozzle width thick. It can go through only where the solid behind the face is the same depth all over.</li>
+<li>A face whose sides are twisted cannot be pushed in. For a twisted pocket, draw its shape on the face and give it a <strong>Twist</strong> and a negative <strong>Height</strong>.</li>
+<li>A threaded rod’s end can be pushed back only to where the thread starts.</li>
+<li>A round face domes into part of a sphere. Other outlines keep their corners as creases, and holes stay open.</li>
+<li>A dome needs a point from which its whole outline can be seen, so a U shape cannot be domed.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/dome-light.webp" target="_blank" rel="noopener" aria-label="Enlarge dome screenshot"><img src="manual/dome-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder 40 mm across seen from the front, its top raised into a dome 8 mm high, with Dome pressed on the toolbar and a Dome value of 8 mm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/dome-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge dome screenshot"><img src="manual/dome-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A cylinder 40 mm across seen from the front, its top raised into a dome 8 mm high, with Dome pressed on the toolbar and a Dome value of 8 mm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
@@ -527,64 +584,256 @@
 </figure>
 </div>
 </details>
+<details class="reference-item" id="edges">
+<summary>Edges and corners</summary>
+<div class="reference-body">
+<p>Round or flatten edges, or drag a corner to reshape the solid.</p>
+<ul>
+<li>Tap an edge, and more to add them. Drag the arrow to round them, or choose <strong>Round</strong> or <strong>Chamfer</strong> (a flat cut) and type a <strong>Size</strong>.</li>
+<li><strong>Round edges</strong>, on the toolbar, rounds or chamfers every edge that can take the size.</li>
+<li>Where it can be changed, type an edge’s <strong>Length</strong>, or the <strong>Radius</strong> of a round post or hole, in the Inspector.</li>
+<li>Tap a corner, marked by a faint dot, then drag it across the faint grid, or drag its arrow to pull it off the grid. Type in its fields for an exact move.</li>
+<li>Tap more corners to move them together. With one or two, drag the colored arcs first to tilt the grid.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>With the link beside <strong>Edge</strong> on, a new length stretches the whole object. Off, only that edge changes, for a tapered block.</li>
+<li>If Round edges stops early on an object with a great many edges, select the edges to round instead.</li>
+<li>Faces that meet at a moved corner tilt, bend or split to follow. Holes and letters stay as they are.</li>
+<li>A corner stops before the solid would pass through itself.</li>
+<li>From three corners on, the grid runs through them all and cannot be tilted; a corner off it cannot be added.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="cut">
+<summary>Cut in two</summary>
+<div class="reference-body">
+<p>Split an object along a flat plane and keep both parts.</p>
+<ul>
+<li>Select the object and tap <strong>Cut in two</strong> on the toolbar. A shaded plane appears through its middle.</li>
+<li>Slide the plane by its double arrow, or type <strong>At</strong>. Turn it by its arcs, or tap <strong>X</strong>, <strong>Y</strong> or <strong>Z</strong> to set it square to that axis.</li>
+<li>Tap <strong>Cut</strong>, or press <kbd>Esc</kbd> to put the plane away.</li>
+</ul>
+</div>
+</details>
 <details class="reference-item" id="combine">
 <summary>Combine and copy</summary>
 <div class="reference-body">
+<p>Join or cut objects with each other, and make more of them.</p>
 <ul>
-<li><strong>Merge</strong> joins objects into one. <strong>Subtract</strong> cuts the others out of the one they all overlap, or else out of the one selected first, so a ring of cutters made with Repeat cuts the object they surround. <strong>Intersect</strong> keeps only the overlap. Objects that do not touch or overlap, or take over half a minute to combine, stay as they were, with a message.</li>
-<li>Select with <strong>Select several</strong> or Shift-click, then tap the tool. The object selected first is kept, apart from Subtract’s rule.</li>
-<li>The same tools combine drawings on one flat surface before they are made solid; Subtract cuts from the first selected. Subtract two circles from a rectangle and pull it up for a plate with two holes.</li>
-<li>A combined drawing keeps its shapes: tap one (where it was, if it was cut away) to bring it into focus, then type its sizes and place, reshape, move or delete it alone; tap it again to let go. <strong>Separate</strong>, in the Inspector, splits the drawing back into its shapes.</li>
-<li><strong>Duplicate</strong> makes a copy nearby, and <strong>Mirror</strong> a flipped copy left to right, front to back or top to bottom. Both work on drawings too, keeping the copy on the same plane.</li>
-<li><strong>Repeat</strong> makes a row of copies with a gap between neighbors, a grid of columns and rows with a gap each way, or a ring of copies about a center, of one object or of a whole group; each copy of a group is a group of its own. A grid can stagger every other row by half a step, as bricks are laid, and its gaps can go below 0 so that neighbors overlap: Repeat a group of two linked rings that way for a sheet of chainmail, whose copies stay separate objects. A grid has up to 30 columns and 30 rows, and a model holds up to 5,000 objects.</li>
-<li><strong>Delete</strong>, the red button in the bottom left corner of the view (or <kbd>Del</kbd>), removes the selection. Undo brings it back.</li>
+<li>Select two or more, then tap <strong>Merge</strong> to join them, <strong>Subtract</strong> to cut the others out of one, or <strong>Intersect</strong> to keep only the overlap.</li>
+<li>These tools also combine drawings on one flat surface. Subtract two circles from a rectangle and pull it up for a plate with two holes.</li>
+<li><strong>Duplicate</strong> makes a copy nearby, and <strong>Mirror</strong> a flipped one.</li>
+<li><strong>Repeat</strong> makes a row, a grid or a ring of copies of an object or a group.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Subtract cuts from the object that all the others overlap, or else from the first selected. For drawings, it is always the first.</li>
+<li>To edit one shape of a combined drawing, tap it; tap again to let go. <strong>Separate</strong> splits the drawing into its shapes.</li>
+<li>A Repeat grid has up to 30 columns and 30 rows, and can stagger every other row. Gaps below 0 make neighbors overlap, as for linked rings in chainmail.</li>
+<li>A model holds up to 5,000 objects.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Parts</h3>
+<details class="reference-item" id="gears">
+<summary>Gears</summary>
+<div class="reference-body">
+<p>Spur gears, racks and worms that mesh, from <strong>Parts</strong> at the end of the Solids list.</p>
+<ul>
+<li>Give parts that mesh the same <strong>Module</strong>, the tooth size: pitch diameter divided by the number of teeth.</li>
+<li>Place two gears with their centers half the sum of their pitch diameters apart. With module 2, gears of 20 and 12 teeth (40 and 24 mm) sit 32&nbsp;mm apart.</li>
+<li>If teeth clash, turn one gear by half a tooth: 180° divided by its number of teeth.</li>
+<li>Scaling or moving one gear takes the gears it meshes with along. To change one alone, turn off the gear button beside its <strong>Size</strong>.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Gears: parts">
+<table>
+<thead>
+<tr><th>Part</th><th>Sizes to set</th><th>To mesh it with a gear</th></tr>
+</thead>
+<tbody>
+<tr><td>Spur gear</td><td>Teeth, Thickness, Bore (0 for none)</td><td>Put the centers half the sum of the pitch diameters apart</td></tr>
+<tr><td>Rack</td><td>Teeth, Width, Height to the tooth tips</td><td>With the gear lying on the bed, turn the rack 90° about X. Put its pitch line, one module below the tips, on the gear’s pitch circle</td></tr>
+<tr><td>Worm</td><td>Starts, Outer diameter, Length, Bore</td><td>Put the centers half the sum of the pitch diameters apart, and turn the worm by its lead angle from square to the gear</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Teeth are 0.1 mm thin, so printed gears turn freely.</li>
+<li>A worm turns a gear one tooth per turn for each of its <strong>Starts</strong>.</li>
+<li>Print a worm on its side or with supports: upright, its thread overhangs.</li>
+</ul>
+</details>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/gears-light.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/gears-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Gears in mesh.</strong> Two spur gears and a rack of module 2, with the Parts menu open.</figcaption>
+</figure>
+</div>
+</details>
+<details class="reference-item" id="springs">
+<summary>Springs</summary>
+<div class="reference-body">
+<p>A coil with flat ends, from <strong>Parts</strong> at the end of the Solids list.</p>
+<ul>
+<li>Set the <strong>Outer diameter</strong>, <strong>Wire diameter</strong>, <strong>Pitch</strong> (rise per turn) and <strong>Turns</strong>. Typing a <strong>Length</strong> changes the turns.</li>
+<li>Choose the diamond wire to print without support.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>The wire must be thinner than the pitch and must not reach past the middle of the coil.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="threads">
+<summary>Threads and screw holes</summary>
+<div class="reference-body">
+<p>Matching rods, nuts and holes, for printed parts or metal screws.</p>
+<ul>
+<li><strong>Threaded rod</strong>, under <strong>Parts</strong>, makes a bolt’s thread, and <strong>Threaded hole</strong> a block with a matching thread inside, for a nut.</li>
+<li>With a rod or hole selected, the nut-and-bolt tool on the toolbar makes the part that fits it.</li>
+<li>To turn a Cylinder into a threaded rod, choose <strong>Threaded</strong> on its Size card.</li>
+<li>For a hole in an object, draw a circle on its face. On the Hole card, choose <strong>Screw</strong> (<strong>Countersunk</strong> for a flat head) or <strong>Threaded</strong>, then make it.</li>
+<li><strong>Clearance</strong> is the gap round the rod. Start with 0.2 mm, print a test piece and adjust.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Threads and screw holes: threads">
+<table>
+<thead>
+<tr><th>Thread</th><th>Use it for</th><th>Sizes</th></tr>
+</thead>
+<tbody>
+<tr><td>PanPhy3D</td><td>Printed rods in printed holes; its 45° sides need no support</td><td>Any diameter, with its own Pitch and Thread width</td></tr>
+<tr><td>ISO metric</td><td>Metal screws, bolts and nuts</td><td>M2 to M24, coarse pitch unless you type another</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Threads under about M5 are too fine for most printers. Use a screw hole and a metal nut instead.</li>
+<li>A printed rod fits a printed hole of the same diameter, Pitch and Thread width.</li>
+<li><strong>Hole and rod</strong> also adds the rod that fits, 10 mm longer than the hole is deep.</li>
+<li>Scaling or moving a rod takes the holes it runs into along. To change one alone, turn off the rod button beside its <strong>Size</strong>.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Finish</h3>
+<details class="reference-item" id="measure">
+<summary>Measure</summary>
+<div class="reference-body">
+<p>Check lengths, diameters and angles without changing the model.</p>
+<ul>
+<li><strong>Measurement</strong>, on the right of the toolbar: tap two points, or drag between them, for the distance.</li>
+<li>For a <strong>diameter or radius</strong>, tap a round edge or curved face, then tap it again to keep the measurement.</li>
+<li><strong>Angle</strong>, beside it: tap a point, then the corner, then a third point.</li>
+<li>Points snap to corners, the middles of straight edges and the centers of round ones. Drag an end to move it while the tool is on.</li>
+<li>Tap a finished measurement’s label to put the tool away. To remove a measurement, select it and tap <strong>Delete</strong>.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Measurements follow the objects they touch, but are not saved with the model.</li>
+<li>The Inspector’s <strong>Measurements</strong> list selects, hides and shows them.</li>
+</ul>
+</details>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/measure-light.webp" target="_blank" rel="noopener" aria-label="Enlarge measurement screenshot"><img src="manual/measure-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Measurement tool measuring 18.03 mm from a top corner of a box to the center of the top of a cylinder beside it, and 20 mm down the box’s front edge, glowing as it runs along the edge, with both lengths in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/measure-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge measurement screenshot"><img src="manual/measure-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Measurement tool measuring 18.03 mm from a top corner of a box to the center of the top of a cylinder beside it, and 20 mm down the box’s front edge, glowing as it runs along the edge, with both lengths in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Measurement.</strong> From a corner of the box to the center of the post’s top, and down the box’s edge, glowing as it runs along it.</figcaption>
+</figure>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/angle-light.webp" target="_blank" rel="noopener" aria-label="Enlarge angle screenshot"><img src="manual/angle-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Angle tool showing 71.6° at a base corner of a pyramid, between a base edge and a sloping edge, and the angle in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/angle-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge angle screenshot"><img src="manual/angle-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Angle tool showing 71.6° at a base corner of a pyramid, between a base edge and a sloping edge, and the angle in the Measurements list of the Inspector."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>Angle.</strong> A point on the pyramid’s base, the base corner, then its top.</figcaption>
+</figure>
 </div>
 </details>
 <details class="reference-item" id="print">
 <summary>Printing</summary>
 <div class="reference-body">
+<p>Set up the bed, check the model and export it.</p>
 <ul>
-<li>Choose your printer under <strong>Print bed</strong> in <strong>Settings</strong>, the gear on the toolbar; the grid is the bed. A printer also sets the height limit. A <strong>Custom</strong> bed, or a typed width or depth (20 to 1000 mm), has none.</li>
-<li>Set your nozzle there too (0.4 mm unless you have changed it); a pushed face leaves a wall at least twice that thick.</li>
-<li>An object prints only if it rests on the bed, or on something that does, and lies within it. The <strong>Objects</strong> list and the Position card flag an object off the bed, below it, floating or too tall, and the status bar sums up the whole model.</li>
-<li>A face leaning more than 45° with nothing under it needs support. <strong>Show overhangs</strong>, at the top right of the view, marks such faces with gray stripes; short overhangs that print as they are go unmarked.</li>
-<li>A hidden object is left out of these checks and of the exported file.</li>
-<li><strong>STL</strong> works with every slicer. <strong>3MF</strong> keeps the objects separate, each with its color and the colors of its faces, so a slicer that prints in several colors can give each its own filament. <strong>STEP</strong> keeps exact curves and also opens in CAD programs.</li>
-<li>The app does not check wall thickness: preview the layers in your slicer before printing.</li>
+<li>In <strong>Settings</strong>, choose your printer under <strong>Print bed</strong>, or type the bed’s size, and set your nozzle.</li>
+<li>The status bar and the Objects list warn when an object is off the bed, below it, floating or too tall.</li>
+<li><strong>Show overhangs</strong>, at the top right of the view, marks with gray stripes the faces that need support: those leaning more than 45° with nothing under them.</li>
+<li>Tap <strong>Export</strong> and choose a format. Preview the layers in your slicer first, because the app does not check wall thickness.</li>
 </ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Printing: formats">
+<table>
+<thead>
+<tr><th>Format</th><th>Best for</th></tr>
+</thead>
+<tbody>
+<tr><td>3MF</td><td>Slicers that read it: keeps objects separate, with their colors</td></tr>
+<tr><td>STL</td><td>Any slicer: shape only</td></tr>
+<tr><td>STEP</td><td>CAD programs: keeps exact curves</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A <strong>Custom</strong> bed has no height limit.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="storage">
-<summary>Files and browser storage</summary>
+<summary>Save, open and import</summary>
 <div class="reference-body">
+<p>Keep a copy of your work, or bring in something made elsewhere.</p>
 <ul>
-<li>The model is saved in this browser as you work, with its last 5 undo steps, and comes back when you return. Browser storage is not a backup: private windows and cleared site data lose it.</li>
-<li><strong>File → Save as…</strong> downloads a <code>.pp3d</code> file that <strong>Open…</strong> reads on any device.</li>
-<li>Saving or exporting asks for the file’s name first, starting from the model’s name or the name you chose last for it; a file needs a name. <strong>Cancel</strong> or <kbd>Esc</kbd> saves nothing.</li>
-<li><strong>New model</strong>, the green button left of the File menu, clears every object and drawing, keeping the bed. It asks first (tick <strong>Don’t show again</strong> to skip that), and Undo brings the old model back.</li>
-<li><strong>File → Import…</strong> brings in the solids of a STEP file, the closed surfaces of an STL, the objects of a 3MF, or the filled shapes and closed paths of an SVG as one drawing on the bed, made smaller if it is larger than the bed; its <strong>Width</strong> sets its size.</li>
-<li>An STL’s sizes are read as millimeters, and each closed surface becomes an object named <strong>Mesh</strong>. A mesh can be moved, turned, scaled, mirrored, copied, cut, drawn on and combined, but its faces cannot be pulled, domed, hollowed or offset, nor its edges rounded or its corners moved. The app offers to simplify a mesh of more than 10,000 triangles. An STL with a gap wider than 0.01 mm is refused.</li>
-<li>A 3MF keeps its objects separate, as meshes with their names, colors and places. A slicer’s own settings are not read.</li>
-<li><strong>File → Import picture…</strong> traces a PNG or JPEG into a drawing. The dialog shows in black what will be inside the outline: <strong>Threshold</strong> sets how dark counts, and <strong>Light parts</strong> traces the light parts instead. <strong>Trace</strong> makes one drawing on the bed, 100 mm along its longer side; its <strong>Width</strong> sets its size. Plain pictures, such as logos or silhouettes, work best.</li>
+<li>The model is saved in this browser as you work, but private windows and cleared site data lose it. Use <strong>File → Save as…</strong> to keep a copy.</li>
+<li><strong>File → Open…</strong> reads a saved .pp3d file on any device.</li>
+<li><strong>New model</strong>, beside the File menu, clears everything but the bed. Undo brings the old model back.</li>
+<li><strong>File → Import…</strong> brings in a 3D file or an SVG, and <strong>Import picture…</strong> traces a PNG or JPEG.</li>
 </ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Save, open and import: files">
+<table>
+<thead>
+<tr><th>File</th><th>What you get</th></tr>
+</thead>
+<tbody>
+<tr><td>STEP</td><td>Solids you can edit fully</td></tr>
+<tr><td>STL</td><td>A mesh for each closed surface, read in millimeters</td></tr>
+<tr><td>3MF</td><td>A mesh for each object, with its name, color and place</td></tr>
+<tr><td>SVG</td><td>One drawing on the bed; its Width sets its size</td></tr>
+<tr><td>PNG or JPEG</td><td>One drawing of the outline; plain logos and silhouettes work best</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A mesh can be moved, scaled, cut, drawn on and combined, but its faces, edges and corners cannot be reshaped.</li>
+<li>For a picture, <strong>Threshold</strong> sets how dark counts as inside, and <strong>Light parts</strong> traces the light parts instead.</li>
+<li>After the first visit, the app also works offline.</li>
+</ul>
+</details>
 <figure class="screenshot">
 <a class="screenshot-link screenshot-light" href="manual/trace-light.webp" target="_blank" rel="noopener" aria-label="Enlarge trace a picture screenshot"><img src="manual/trace-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Trace a picture dialog showing a ring and the word Pan in black, with the Threshold slider and the Dark parts and Light parts choice."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <a class="screenshot-link screenshot-dark" href="manual/trace-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge trace a picture screenshot"><img src="manual/trace-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: The Trace a picture dialog showing a ring and the word Pan in black, with the Threshold slider and the Dark parts and Light parts choice."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <figcaption><strong>Tracing a picture.</strong> What is black here becomes the drawing.</figcaption>
 </figure>
-<ul>
-<li>Text has five built-in fonts: Figtree, IBM Plex Mono, Manrope, Unbounded and <strong>Noto Sans HK (中文)</strong>, a bold Traditional Chinese font that includes Cantonese characters. Text with a character its font lacks is refused. <strong>Add a font…</strong> in the Font list adds your own (TTF, OTF or WOFF); added fonts stay in this browser and are not saved in model files.</li>
-<li>A font with overlapping outlines, as many variable fonts have, cannot be made into a solid; a static version, such as its Bold file, usually works.</li>
-<li>The 3D engine, about 6 MB, downloads on the first visit, which needs an internet connection; after that the app also works offline.</li>
-</ul>
 </div>
 </details>
 <details class="reference-item" id="keyboard">
-<summary>Touch and keyboard</summary>
+<summary>Touch, Pencil and keyboard</summary>
 <div class="reference-body">
-<p>On a touch screen, press and hold any button to see what it does.</p>
-<p>Once you have used an Apple Pencil or another stylus on the model, <strong>Settings</strong> offers <strong>Draw with</strong>. With <strong>Pencil only</strong>, only the pencil draws and drags; a finger still taps to select, turns the view and pinches to zoom. Buttons and tiles do not light up under a Pencil held over the screen unless <strong>Pencil hover</strong>, beside it, is on. Both choices are kept on this device.</p>
+<ul>
+<li>On a touch screen, press and hold any button to see what it does.</li>
+<li>Once you have used a stylus on the model, <strong>Settings</strong> offers <strong>Draw with</strong>. With <strong>Pencil only</strong>, a finger still taps to select, turns the view and zooms.</li>
+<li><strong>Pencil hover</strong>, beside it, lights up buttons under a Pencil held over the screen.</li>
+</ul>
 <div class="reference-table" tabindex="0" role="region" aria-label="Keyboard shortcuts">
 <table>
 <thead>
@@ -639,23 +888,42 @@
 <li><a href="#tip-revolve">Revolve it</a></li>
 <li><a href="#tip-hollow">Hollow it</a></li>
 </ol>
-<h3>Reference</h3>
+<h3>Reference: Basics</h3>
 <ul>
 <li><a href="#look">Look around</a></li>
 <li><a href="#select">Select, move and turn</a></li>
-<li><a href="#objects">Hide, lock and group</a></li>
-<li><a href="#sizes">Sizes and the number pad</a></li>
-<li><a href="#gears">Gears</a></li>
-<li><a href="#measure">Measure</a></li>
+<li><a href="#align">Align and Face to face</a></li>
+<li><a href="#objects">Names, colors and groups</a></li>
+<li><a href="#everywhere">Works everywhere</a></li>
+</ul>
+<h3>Reference: Make</h3>
+<ul>
+<li><a href="#sizes">Solids and their sizes</a></li>
 <li><a href="#draw">Draw a shape and pull it up</a></li>
-<li><a href="#loft">Loft</a></li>
+<li><a href="#revolve">Revolve</a></li>
 <li><a href="#sweep">Sweep</a></li>
-<li><a href="#shape">Push, pull, round, hollow, offset and cut</a></li>
-<li><a href="#dome">Dome</a></li>
+<li><a href="#loft">Loft</a></li>
+<li><a href="#text">Text</a></li>
+</ul>
+<h3>Reference: Change</h3>
+<ul>
+<li><a href="#shape">Push, pull, hollow, offset and dome a face</a></li>
+<li><a href="#edges">Edges and corners</a></li>
+<li><a href="#cut">Cut in two</a></li>
 <li><a href="#combine">Combine and copy</a></li>
+</ul>
+<h3>Reference: Parts</h3>
+<ul>
+<li><a href="#gears">Gears</a></li>
+<li><a href="#springs">Springs</a></li>
+<li><a href="#threads">Threads and screw holes</a></li>
+</ul>
+<h3>Reference: Finish</h3>
+<ul>
+<li><a href="#measure">Measure</a></li>
 <li><a href="#print">Printing</a></li>
-<li><a href="#storage">Files and browser storage</a></li>
-<li><a href="#keyboard">Touch and keyboard</a></li>
+<li><a href="#storage">Save, open and import</a></li>
+<li><a href="#keyboard">Touch, Pencil and keyboard</a></li>
 </ul>
 </nav></dialog>
 	<dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">

@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-19T12:05:06Z';
+const BUILD_ID = '2026-12-19T12:23:57Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -263,7 +263,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphy3d/fonts/manrope-800-latin.ttf',
   '/tools/panphy3d/fonts/unbounded-700-latin.ttf',
   '/tools/panphy3d/manual.html',
-  '/tools/panphy3d/manual/manual.css',
+  '/tools/panphy3d/manual/manual.css?v=20261219',
   '/tools/panphy3d/manual/manual.js',
   '/tools/panphy3d/manual/box-dark.webp',
   '/tools/panphy3d/manual/box-light.webp',
