@@ -33,3 +33,9 @@ mark.manual-search-hit.is-current { outline: 2px solid var(--accent); outline-of
 .manual-search-position { margin-right: 4px; font-family: var(--font-mono); font-size: 0.78rem; white-space: nowrap; }
 .manual-search-bar button { min-width: 44px; min-height: 44px; padding: 4px 10px; border-color: transparent; border-radius: 999px; background: transparent; color: var(--ink); }
 .manual-search-bar button:hover { background: var(--surface-3); }
+
+/* On a phone the header has room only for the icon. */
+@media (max-width: 520px) {
+  .top .manual-search-button span, .top .manual-search-button kbd { display: none; }
+  .top .manual-search-button { justify-content: center; width: 48px; padding: 0; }
+}

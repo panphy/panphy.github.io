@@ -55,7 +55,7 @@
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
 	<script src="/assets/theme-toggle.js"></script>
-	<link rel="stylesheet" href="/sandboxes/panphymech/manual/manual.css">
+	<link rel="stylesheet" href="/sandboxes/panphymech/manual/manual.css?v=20261219">
 	<link rel="stylesheet" href="/assets/manual-search.css">
 	<script src="/sandboxes/panphymech/manual/manual.js" defer></script>
 	<script src="/assets/manual-search.js" defer></script>
@@ -98,7 +98,8 @@
 <div class="step-instructions">
 <ol class="actions">
 <li><a href="/sandboxes/panphymech.html" target="_blank" rel="noopener">Open PanPhyMech in a new tab</a>. Choose <strong>Examples → Simple pendulum</strong>. Opening an example replaces your scene; Undo can restore it.</li>
-<li>Find Parts on the left, the Scene in the middle and the Inspector on the right. The graph starts closed: press <strong>Graph</strong> in the Scene toolbar to open it below the Scene. The panel buttons at the left and right of the Scene heading hide or show Parts and the Inspector to give the Scene more room. On a narrow screen, use the panel buttons in the Scene heading to open Parts or Inspector. The full-screen button, just left of the Inspector button, fills the whole window with the Scene; press it again, or <kbd>Esc</kbd> when nothing is selected, to put it back.</li>
+<li>Find Parts on the left, the Scene in the middle and the Inspector on the right. The buttons at either end of the Scene heading hide or show the side panels.</li>
+<li>Press <strong>Graph</strong> in the Scene toolbar to open the graph. The full-screen button fills the window with the Scene; press it again to go back.</li>
 <li>The example starts with a 1 kg bob on a 2.5 m rod. Leave its settings unchanged for this walkthrough.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
@@ -145,7 +146,7 @@
 <ol class="actions">
 <li>With the scene paused, click the bob. The Inspector shows its properties and current readings. Right-click it, or touch and hold, for quick settings.</li>
 <li>Use the numeric fields for precise mass, friction, bounciness and air resistance. Reset before testing a different starting position or velocity.</li>
-<li>Click empty space to show the <strong>World</strong> card, whose settings apply to the whole scene. It has four sections: <strong>Gravity</strong> (strength, planet presets and the reference height for gravitational energy), <strong>Drag</strong> (the default drag for every object), <strong>Floor</strong> (on or off, its friction and its restitution) and <strong>Accuracy</strong> (how finely time is stepped).</li>
+<li>Click empty space to show the <strong>World</strong> card, which sets the <strong>Gravity</strong>, <strong>Drag</strong>, <strong>Floor</strong> and <strong>Accuracy</strong> for the whole scene.</li>
 </ol>
 <div class="checkpoint"><strong>What you should see</strong>
 <p>The bob is highlighted and its settings appear in the Inspector. The example’s gravitational-energy reference is 2 m, the height of the bob at its lowest point.</p>
@@ -461,91 +462,343 @@
 <section class="reference" aria-labelledby="reference">
 <h2 id="reference" tabindex="-1">Reference</h2>
 <p class="section-intro">Build your own experiments, understand the readings and keep your work.</p>
+<h3 class="reference-group">Build</h3>
 <details class="reference-item" id="build" open>
-<summary>Build and edit</summary>
+<summary>Add and shape objects</summary>
 <div class="reference-body">
+<p>Place objects from Parts, then size them by hand or exactly.</p>
 <ul>
-<li>Click a part in Parts, then click the scene, or drag it straight in. Hold Shift to place several. The library includes balls, boxes, planks, polygons, ramps and walls.</li>
-<li>Drag an object to move it. The round handle rotates it; the square handle resizes it. <strong>Mirror</strong> (M) flips it left to right, with anything hinged or glued to it. Use the Inspector for precise size, position and starting velocity. Fixed objects are hatched and do not move.</li>
-<li>Shift-click or use Select several to select multiple objects. To select a whole build, Shift-drag a box round it from empty space (or drag with Select several on, which suits touch screens); the box adds every object wholly inside it, and Ctrl+A (Command on Mac) selects everything. Drag any selected object, or any connector attached to them, to move them all, with Select several on or off; click a connector without dragging to select it on its own. Connector ends fixed to the background and pulley wheels inside the box are ringed and move with the group, so a pendulum’s pivot or a pulley comes along; ends outside it stay put and ropes refit. Drag empty space without Shift to pan, or use two fingers. Use Ctrl+C then Ctrl+V (Command on Mac) to copy and paste objects or a connector. Copied objects keep connectors between them; a connector copied alone keeps its attachments to the original objects. Duplicate also copies the selection. Merge combines selected objects into one rigid shape; Subtract cuts the last selected object out of the others. These edits can be undone.</li>
-<li>Hinged and glued objects move together while editing. Drag empty space to pan; scroll, pinch or use the zoom buttons to zoom. Fit frames current positions, so leave room for motion. With Snap on, moving or placing objects near another surface snaps them into contact, including rotated shapes and the floor. Bring an object’s center near another object’s edge and the center snaps onto that edge. Connected and selected groups move together. Away from surfaces, placement aligns to the grid; rotation aligns to 15° angles. Turn Snap off with G for free placement, or hold Ctrl (Command on Mac) to turn it off only while the key is down.</li>
+<li>Click a part, then the scene, or drag it straight in. Hold Shift to place several.</li>
+<li>Drag an object to move it, its round handle to rotate it and its square handle to resize it. Type exact values in the Inspector.</li>
+<li><strong>Mirror</strong> (<kbd>M</kbd>) flips an object left to right, with anything hinged or glued to it.</li>
+<li><strong>Merge</strong> joins the selected objects into one rigid shape. <strong>Subtract</strong> cuts the last selected object out of the others.</li>
+<li><strong>Snap</strong> brings surfaces into contact as you move or place objects; elsewhere it follows the grid and turns in 15° steps. Press <kbd>G</kbd> to turn it off, or hold Ctrl (Command on Mac) to pause it.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>With Snap on, an object’s center also snaps to a nearby edge of another object.</li>
+<li>Fixed objects are hatched and do not move.</li>
+<li>Merged or cut shapes can catch at seams.</li>
+</ul>
+</details>
 </div>
 </details>
+<details class="reference-item" id="select">
+<summary>Select, move and copy</summary>
+<div class="reference-body">
+<p>Work on one object, or on a whole build at once.</p>
+<ul>
+<li>Shift-click or turn on <strong>Select several</strong> to add objects to the selection.</li>
+<li>To select a whole build, Shift-drag a box round it, or drag with Select several on. The box takes every object wholly inside it.</li>
+<li>Drag any selected object, or a connector attached to them, to move them all. Hinged and glued objects move together too.</li>
+<li>Copy and paste with Ctrl+C and Ctrl+V (Command on Mac), or use <strong>Duplicate</strong>. Connectors between the copied objects come along.</li>
+<li>Drag empty space, or use two fingers, to pan. Scroll or pinch to zoom. <strong>Fit</strong> frames everything where it is now.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Background ends of connectors and pulley wheels inside the box are ringed and move with the group. Ends outside it stay put, and ropes refit.</li>
+<li>A connector copied alone stays attached to the original objects.</li>
+<li>To select a connector on its own, click it without dragging.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Connect</h3>
 <details class="reference-item" id="connect">
-<summary>Connect objects</summary>
+<summary>Springs, rods and ropes</summary>
 <div class="reference-body">
+<p>A spring pulls or pushes, a rod holds a fixed distance, and a rope limits the maximum distance.</p>
 <ul>
-<li><strong>Spring, rod, rope:</strong> click the first endpoint, then the second. Dragged from Parts, it comes whole, 1&nbsp;m long, hanging from the pointer; each end attaches to the object under it or to the background. An endpoint on empty space is fixed to the background; endpoints snap to nearby object centers and, with Snap on, nearby edges.</li>
-<li><strong>Pulley:</strong> click where the wheel goes, then the first end of the rope, then the second. When dragging from Parts, the drop places the wheel. One rope runs from the first end, over the wheel, to the second. At least one end must be on an object, and both ends must be outside the wheel. Drag the wheel or the rope to move the wheel; the ends stay attached. The Inspector sets the rope length, the wheel radius and the wheel position, and shows the tension, the length of each side and any slack. The rope cannot be shorter than its path over the wheel; a longer rope starts slack. Try <strong>Examples → Atwood machine</strong> and <strong>Cart pulled by a hanging mass</strong>.</li>
-<li><strong>Join a spring to another connector:</strong> put a spring end on the free end of another spring, an ideal rope or rod, or a pulley’s rope, where that end is fixed to the background. A dot marks the join. You can also start a rope, rod or pulley rope on a spring’s free end. The two act as one connector with a massless knot between them, so one pull runs through both. At least one outer end must be on an object. Drag a joined end’s handle away to separate the pair. Deleting one part leaves the other fixed to the background where the join was, or removes it if it would then have no end on an object. Only a spring joins: two ropes joined end to end would just be one longer rope.</li>
-<li><strong>Hinge, motor, glue:</strong> place at the overlap between two objects. With one object, a hinge or glue attaches it to the background. A motor on one object is free, like a motorized wheel: it sits at the object’s center, the object starts spinning at the motor speed and the motor keeps it spinning, so a ball dropped from a height spins as it falls and rolls away when it lands. To turn an object about a fixed axle instead, place a hinge first, then a motor on the hinge. A motor joining two objects turns its first attached object relative to the second; set its speed, direction and maximum torque in the Inspector. Hinges and motors are separate parts: to drive a hinge, choose Motor and click the hinge, which swaps it for a motor on the same spot and objects (choose Hinge and click a motor to swap back).</li>
-<li data-math-static><strong>Gear:</strong> click a ball, then a second ball. Both become toothed gear wheels and mesh, so they turn in opposite directions with \(\omega_1 N_1 = \omega_2 N_2\), where \(N\) is the number of teeth. Each wheel turns on a hinge or motor at its center, added if it has no joint yet, and the second wheel slides along to touch the first. Every gear has teeth 10 cm apart along its rim, so the teeth set the radius: set the teeth on either wheel in the gear’s Inspector, and the other wheel slides to stay meshed. The driven wheel turns \(\dfrac{N_2}{N_1}\) times slower with \(\dfrac{N_2}{N_1}\) times the torque, and the readings show both wheels’ angular velocities, the torques the teeth exert and the force between them. In a ball’s Inspector, <strong>Add a smaller ring</strong> fixes a second, smaller gear to the same axle (a compound gear); choose which ring a gear meshes in the gear’s Inspector. Gear wheels never collide with each other, as if each pair turned in its own layer. A gear works only while both wheels are free to turn on one hinge each at their centers, fixed to the same thing (the background or one object), with their rings touching; otherwise a dashed line joins the wheels and the notes pill says what to change. Try <strong>Examples → Gear train</strong>.</li>
-<li>A spring’s initial natural length matches its placement; change its natural length, stiffness or damping in the Inspector. A rod holds a fixed distance; a rope limits the maximum distance.</li>
-<li>Rods and ropes are ideal and massless until Solid is enabled. Solid rods are thin bars; solid ropes are chains that can drape around objects. Their mass contributes to system energy. Extreme mass ratios can make a solid rope unstable.</li>
-<li>Drag a connector by its line, or select it and drag an endpoint handle (dragging a pulley moves its wheel). Each end attaches to the object under it when released. Drag hinges, motors and glue to reposition them; a gear moves with its wheels. Right-click or touch and hold for quick settings. Esc or right-click cancels placement.</li>
+<li>Click the first end, then the second. An end on empty space is fixed to the background.</li>
+<li>Drag a connector by its line, or select it and drag an end. Each end attaches to the object under it when you let go.</li>
+<li>Set a spring’s <strong>natural length</strong>, <strong>stiffness</strong> and <strong>damping</strong> in the Inspector. The natural length starts as the length you placed.</li>
+<li>Turn on <strong>Solid</strong> for a rod or rope with mass: a thin bar, or a chain that drapes over objects.</li>
+<li>To join a spring to another spring, a rope, a rod or a pulley’s rope, put its end on their free end. A dot marks the join.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Ends snap to the centers of nearby objects and, with Snap on, to nearby edges.</li>
+<li>A join works only at an end fixed to the background, and at least one outer end must be on an object. Drag a joined end’s handle away to separate the pair.</li>
+<li>Two ropes cannot be joined: use one longer rope.</li>
+<li>A solid rope can become unstable when one mass is far larger than another.</li>
+</ul>
+</details>
 </div>
 </details>
-<details class="reference-item" id="timing">
-<summary>Editing after a run</summary>
+<details class="reference-item" id="pulley">
+<summary>Pulleys</summary>
 <div class="reference-body">
+<p>One rope over one fixed wheel. Try Examples → Atwood machine, or Cart pulled by a hanging mass.</p>
 <ul>
-<li>Pause keeps the current motion and recording. Play resumes. While running, drag an object to pull it with a force.</li>
-<li>Moving, resizing, adding or deleting after time has run makes the current state the new starting setup and starts a fresh recording. Objects keep the speed and spin they had then, so a gear whose motor you delete keeps turning; set its Angular velocity to 0 to stop it. A message says so each time, and Undo returns to the previous setup.</li>
-<li>Parameter changes such as mass, friction, restitution, drag, gravity, World accuracy, spring or motor settings and rope lengths apply immediately. Reset first when you want to compare runs from the same initial conditions.</li>
-<li>Reset rebuilds the starting setup at time zero and clears the graph. A saved scene is an editable setup, not a replay or a graph recording.</li>
+<li>Click where the wheel goes, then the first end of the rope, then the second.</li>
+<li>Drag the wheel or the rope to move the wheel; the ends stay attached.</li>
+<li>Set the rope length, wheel radius and wheel position in the Inspector, which also shows the tension, the length of each side and any slack.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>At least one end must be on an object, and both must be outside the wheel.</li>
+<li>The rope cannot be shorter than its path over the wheel. A longer rope starts slack.</li>
+<li>Objects collide with the wheel, but not with the rope.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="hinge">
+<summary>Hinges, motors and glue</summary>
+<div class="reference-body">
+<p>Join two overlapping objects, or one object and the background.</p>
+<ul>
+<li>Choose the part, then click where two objects overlap. On one object, a hinge or glue attaches it to the background.</li>
+<li>To drive a hinge, choose Motor and click the hinge. To swap back, choose Hinge and click the motor.</li>
+<li>Set a motor’s speed, direction and maximum torque in the Inspector.</li>
+<li>Drag a hinge, motor or glue to reposition it.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A motor between two objects turns the first one attached relative to the second.</li>
+<li>A motor on one object is free, like a motorized wheel: a ball dropped from a height spins as it falls and rolls away when it lands. For a fixed axle, place a hinge first, then a motor on it.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="gear">
+<summary>Gears</summary>
+<div class="reference-body">
+<p>Two balls become toothed wheels that turn in opposite directions. The <a href="#gear-tip">gear train tip</a> builds one step by step.</p>
+<ul>
+<li>Choose Gear, click a ball, then a second one. The second slides over to mesh with the first.</li>
+<li>Set the teeth on either wheel in the gear’s Inspector. Teeth are 10&nbsp;cm apart, so they set the radius.</li>
+<li data-math-static>The speeds follow \(\omega_1 N_1 = \omega_2 N_2\), where \(N\) is the number of teeth. The driven wheel turns \(\dfrac{N_2}{N_1}\) times slower, with \(\dfrac{N_2}{N_1}\) times the torque.</li>
+<li>For a compound gear, choose <strong>Add a smaller ring</strong> in a ball’s Inspector. Choose which ring meshes in the gear’s Inspector.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Each wheel turns on a hinge or motor at its center, added if there is none.</li>
+<li>Gear wheels never collide with each other, as if each pair turned in its own layer.</li>
+<li>Both wheels must be fixed to the same thing, be free to turn and have touching rings. Otherwise a dashed line joins them and the notes pill says what to change.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Run and measure</h3>
+<details class="reference-item" id="timing">
+<summary>Run, edit and reset</summary>
+<div class="reference-body">
+<p>What happens to a run when you change something.</p>
+<ul>
+<li><strong>Pause</strong> keeps the motion and the recording, and <strong>Play</strong> resumes. While it runs, drag an object to pull it with a force.</li>
+<li><strong>Reset</strong> returns to the starting setup at time zero and clears the graph.</li>
+<li>Moving, resizing, adding or deleting an object part-way makes that moment the new starting setup, with a fresh recording. Undo returns to the previous one.</li>
+<li>Settings such as mass, friction, gravity or a motor’s speed change at once, without a new start. To compare runs from the same start, reset first.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Objects keep their speed and spin after an edit. To stop one, set its velocity and <strong>Angular velocity</strong> to 0.</li>
+<li>A saved scene is a setup to run again, not a recording.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="measure">
-<summary>Graphs, display and energy</summary>
+<summary>Graphs and energy</summary>
 <div class="reference-body">
+<p>Plot any moving object, a spring or the whole system.</p>
 <ul>
-<li>The recorder samples moving objects and springs throughout a run, so you can change the tracked object afterward. Whole system offers energy; springs offer extension, force and elastic energy. Fixed objects are not graph targets.</li>
-<li>Click a legend entry to hide or show that curve. Drag the separator above the graph to resize it. The graph toolbar button shows it again after closing it.</li>
-<li>With the graph focused, +/− zoom, arrow keys pan and Esc restores Full Graph. The scene canvas has its own shortcuts.</li>
-<li>Display settings control velocity arrows, force arrows, trails, labels and the grid. Scene exports preserve the current view, theme and visible display options, without editing handles.</li>
-<li data-math-static>Force arrows show the forces on every moving object. Select an object to see only the forces acting on it, as a free-body diagram. Each force is drawn from where it acts, in its own color: weight \(W\) at the center of mass, normal reaction \(N\) and friction \(f\) at each contact, tension \(T\) and spring force \(F_\mathrm{s}\) where a connector meets the object’s surface (even when it is tied to the center), the reaction \(R\) of a hinge or glue joint and of gear teeth where they touch, and drag \(D\). The forces show before time starts too, and Fit makes room for them.</li>
-<li>Force arrows are drawn to one scale, so an arrow twice as long shows a force twice as large. The heaviest object shown has its weight drawn a little longer than that object, and arrows grow as you zoom in. A force more than three times that weight is drawn three times as long, with a break mark (two slashes) across its shaft to show it is not to scale.</li>
-<li>During an impact, contact forces are very large and get the break mark. A collision between rigid objects lasts only one time step, shorter than a frame, so its arrows stay on screen for 0.15 s of simulated time. Both objects show their force, equal and opposite. The size of an impact force depends on the time step, so compare impacts through the change in momentum instead.</li>
-<li data-math-static>When two or three objects show arrows, each arrow’s subscript names its object, as in \(v_\mathrm{A}\) and \(T_\mathrm{B}\). An object with a short name (up to three characters, such as A or m1) uses its name; the others get a letter, shown above the object. When one object has several forces of the same kind, they are numbered, as in \(N_1\) and \(N_2\). With more than three objects the labels stay plain; select an object to see its free-body diagram.</li>
-<li>Whole-system energy includes moving objects and solid connectors. The bob’s energy is not the whole system in a more complex scene. For objects attached to springs, the object energy graph includes the attached spring energy.</li>
+<li>Open <strong>Graph</strong> in the Scene toolbar. Every moving object and spring is recorded, so you can change what is plotted after a run.</li>
+<li>Click a legend entry to hide or show its curve. Drag the bar above the graph to resize it.</li>
+<li>With the graph focused, <kbd>+</kbd> and <kbd>−</kbd> zoom, the arrow keys pan and <kbd>Esc</kbd> shows the full graph again.</li>
+<li><strong>Whole system</strong> shows the energy of all moving objects and solid connectors together.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Gravitational energy is measured from the height set in World, the floor unless you change it, so it can be negative.</li>
+<li>An object’s elastic energy counts the whole of every spring attached to it. The whole-system graph counts each spring once.</li>
+</ul>
+</details>
 </div>
 </details>
+<details class="reference-item" id="arrows">
+<summary>Force and velocity arrows</summary>
+<div class="reference-body">
+<p>Turn arrows, trails, labels and the grid on or off in Display.</p>
+<ul>
+<li>Select an object to see only the forces on it, as a free-body diagram. The forces show before time starts too.</li>
+<li>All forces share one scale, so an arrow twice as long is a force twice as large. A break mark (two slashes) means the arrow is cut short.</li>
+<li data-math-static>With two or three objects, subscripts say which object an arrow belongs to, as in \(T_\mathrm{B}\). With more, select one to see its forces labeled.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Force and velocity arrows">
+<table>
+<thead>
+<tr><th>Arrow</th><th>Force</th><th>Drawn from</th></tr>
+</thead>
+<tbody>
+<tr><td data-math-static>\(W\)</td><td>Weight</td><td>The center of mass</td></tr>
+<tr><td data-math-static>\(N\), \(f\)</td><td>Normal reaction and friction</td><td>Each contact</td></tr>
+<tr><td data-math-static>\(T\), \(F_\mathrm{s}\)</td><td>Tension and spring force</td><td>Where the connector meets the object’s surface</td></tr>
+<tr><td data-math-static>\(R\)</td><td>Reaction of a hinge, glue or gear teeth</td><td>The joint, or where the teeth touch</td></tr>
+<tr><td data-math-static>\(D\)</td><td>Drag</td><td>The center of mass</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>An arrow is cut short when its force is more than three times the heaviest object’s weight.</li>
+<li data-math-static>Subscripts use the object’s name if it has up to three characters, or a letter shown above it. Several forces of one kind are numbered, as in \(N_1\) and \(N_2\).</li>
+<li>Impact arrows stay on screen for 0.15&nbsp;s of simulated time. The size of an impact force depends on the time step, so compare impacts by the change in momentum instead.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Physics</h3>
 <details class="reference-item" id="physics">
-<summary>Physics model and limits</summary>
+<summary>Model and accuracy</summary>
 <div class="reference-body">
+<p>Objects are rigid, the scene is two-dimensional and all quantities use SI units.</p>
 <ul>
-<li>All quantities use SI units. The simulation uses Planck.js (Box2D) rigid-body mechanics and advances time in steps. <strong>Accuracy</strong> in World sets the longest step: <strong>Standard</strong> (1/240 s, the default), <strong>Fine</strong> (1/480 s) or <strong>Very fine</strong> (1/1000 s). The same rules then shorten it for any scene that needs it: solid rods and ropes halve it, and stiff springs shorten it further, down to 1/5000 s, so they stay stable. One step applies to the whole scene. It is worked out again when time starts and whenever a mass, connector or World setting changes, and it is saved with the scene.</li>
-<li>Try <strong>Examples → Terminal velocity</strong> to compare two identical balls dropped from the same height. The coral ball has no drag; the blue ball follows World quadratic drag and reaches within 1% of its 3 m/s terminal velocity after about one-third of the 6 m drop. Its vertical-velocity graph levels near −3 m/s before landing. Use <strong>Graph of</strong> to compare the coral ball, and try 0.25× speed to watch the fall more slowly.</li>
-<li data-math-static>Springs follow Hooke’s law with optional linear damping. Quadratic drag follows \(F = kv^2\). </li>
-<li data-math-static>The <strong>Drag</strong> section of World has a row of buttons: None, Linear or Quadratic; Linear also chooses whether it is set by a coefficient \(b\) or by fluid viscosity \(\eta\). Each object defaults to <strong>World</strong>. Choosing None, Linear or Quadratic in the object’s Drag card replaces World drag for that object only; it does not change World or add the two forces together. None disables drag.</li>
-<li data-math-static>Linear drag uses \(F = bv\), with coefficient \(b\) in kg/s. Alternatively choose <strong>Stokes viscosity η</strong> to calculate \(b = 6\pi r\eta\), with viscosity from 0–1 Pa·s. Balls use their radius; other shapes use an equal-area radius as an approximation. Quadratic drag uses \(F = kv^2\), with coefficient \(k\) in kg/m. Drag opposes motion. With Stokes viscosity, a spinning object also feels the torque \(8\pi\eta r^3\omega\), so its spin dies away. These models do not account for streamlining or buoyancy, and a drag coefficient or quadratic drag does not slow spin. Solid rods and ropes follow World drag.</li>
-<li>An object with its own drag choice glows amber and appears in the <strong>notes</strong> pill at the top right of the scene, even when it chooses the same model as World. Click its note to open the object’s Drag card. Choose World to follow the shared settings and remove the glow and note. Fixed objects have no active drag or glow. Changing drag settings during playback applies immediately without resetting time.</li>
-<li data-math-static>Each surface has a static friction coefficient \(\mu_\mathrm{s}\) and a dynamic one \(\mu_\mathrm{d}\). While two surfaces do not slip over each other (a block at rest, or a ball rolling), friction can reach \(\mu_\mathrm{s}N\); once they slide, it is \(\mu_\mathrm{d}N\). Two surfaces combine each coefficient using their geometric mean, so if either is zero, the contact is frictionless. Static friction is never taken below dynamic. Older files, with one coefficient, use it for both. Try <strong>Examples → Static and dynamic friction</strong>. There is no rolling resistance: a ball rolling on a level floor keeps rolling.</li>
-<li data-math-static>The scene is two-dimensional, so a ball is drawn as a disk, but its <strong>Moment of inertia</strong> can be a disk's \(\tfrac{1}{2}mr^2\) (the default), a solid sphere's \(\tfrac{2}{5}mr^2\) or a hollow sphere's \(\tfrac{2}{3}mr^2\). Rolling without slipping down a slope of angle \(\theta\), they accelerate at \(\tfrac{2}{3}g\sin\theta\), \(\tfrac{5}{7}g\sin\theta\) and \(\tfrac{3}{5}g\sin\theta\): race them in <strong>Examples → Rolling race</strong>. A small ball rolls very slightly slower still, because its contact sits a fraction of a millimeter inside it: about 2% slow at 2 cm radius, under 1% from 5 cm.</li>
-<li>Two surfaces bounce with the product of their restitutions, so a surface with restitution 0 never bounces. The floor has a restitution too (1 by default), as do fixed walls and ramps placed from Parts, so the moving object’s own restitution sets its bounce on them. A ball with restitution 1 bounces back to the height it fell from, and slow collisions bounce too; only contacts closing slower than 1 cm/s are inelastic, which keeps resting objects quiet. Tiny contact overlaps (about 1 mm) and small energy changes at impacts are normal numerical effects.</li>
-<li data-math-static>A pulley is ideal: a fixed wheel with no mass or friction, and one massless rope that cannot stretch. The rope length \(L\) is the whole rope: straight from the first end to the wheel, round the wheel, and straight to the second end. Both sides share it, so one side lengthens only as the other shortens. The rope pulls each end along its own side with the same tension \(T\), where it is attached, so an attachment away from the center also turns the object. It never pushes: it goes slack when the ends come closer, and going taut again is a sudden jerk that shares momentum between the ends, like an inelastic collision. The rope wraps round the far side of the wheel from its ends (over the top when both hang below) and keeps that side while time runs. If an end swings over the top of the wheel, the rope comes off and runs straight between its ends; it does not wrap onto the other side. Objects collide with the wheel but not with the rope. For two hanging masses the acceleration is \(\dfrac{(m_2 - m_1)g}{m_1 + m_2}\) and the tension \(\dfrac{2m_1 m_2 g}{m_1 + m_2}\); the simulation matches both.</li>
-<li>A pulley has one fixed wheel and one rope. Movable pulleys, several wheels on one rope, a wheel with mass or friction, and ropes that wrap round objects are not modeled; a solid rope can drape over a fixed object instead. A mass swinging on a pulley rope loses a little energy over a long run, unlike a pendulum on an ideal rope, less at finer accuracy.</li>
-<li data-math-static>In a joined pair the knot has no mass, so both parts pull equally and lie in one straight line. Two springs in series act as one spring with \(k = \dfrac{k_1 k_2}{k_1 + k_2}\), and each stretches in inverse proportion to its own \(k\). A spring and a rope act as a bungee: no pull while the rope is slack, then the spring stretches. A spring and a rod act as a spring whose natural length includes the rod, and can push as well as pull. A spring on a pulley rope reads the rope’s tension, like a spring balance; the rope’s length can then be shortened to stretch the spring, as long as the knot stays off the wheel. Springs joined to springs have no damping, and joined rods and ropes stay ideal (not solid). Three or more connectors meeting at one knot are not modeled.</li>
-<li>A pendulum on an ideal rod or rope keeps its energy to within about 1% however long it swings. Hinged rigid bodies, such as a solid rod pivoted at one end, still lose a little energy over long runs, less at finer accuracy.</li>
-<li>An undamped spring's total energy wobbles by about 1% as it oscillates, because each step updates speed and position in turn; it does not drift. An object's elastic energy on the graph counts the whole of every spring attached to it, so a spring between two moving objects appears in both objects' totals; the System graph counts each spring once.</li>
-<li>Gravitational energy is measured from the height set in World, which defaults to the floor at 0 m. Some examples choose another reference; negative gravitational energy below that height is valid.</li>
-<li>Finer steps are more accurate but need more computing time, so a large scene may run slower than real time; the scene shows a note when it does. Standard keeps large scenes real-time on classroom tablets, but it limits how precisely nearly simultaneous collisions are resolved. A ball moving at 2.3 m/s travels about 1 cm per 1/240 s step, so collisions that fall inside one step, such as along a row of touching balls, are solved together instead of one after another, and each time a little momentum goes to the wrong ball. To see it, open <strong>Examples → Newton’s cradle</strong>, set World accuracy to Standard, every ball’s restitution to 1 and World drag to None: after about eight clean swings, the middle balls start to move. The example opens at Very fine, where they stay still for longer. Any accuracy other than Standard appears in the <strong>notes</strong> pill at the top right of the scene.</li>
-<li>When two wheels are both driven at the same speed and joined rigidly, as on a four-wheel-drive car, the simulation fixes their total friction but not how it is shared: they can push against each other with equal and opposite forces that never die away. The Motor car example drives only its back wheel for this reason.</li>
-<li>Merged or cut shapes can catch at seams, and very thin walls can miss fast objects. This is an educational model; reduce extreme speeds, stiffnesses or mass ratios if a setup becomes unstable.</li>
+<li>Time advances in steps. <strong>Accuracy</strong> in World sets the longest one: Standard, Fine or Very fine.</li>
+<li>Finer steps are more accurate but need more computing, so a large scene may run slower than real time. A note says when it does.</li>
+<li>This is an educational model. If a scene becomes unstable, reduce extreme speeds, stiffnesses or mass ratios.</li>
 </ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Model and accuracy">
+<table>
+<thead>
+<tr><th>Accuracy</th><th>Longest time step</th></tr>
+</thead>
+<tbody>
+<tr><td>Standard (default)</td><td>1/240&nbsp;s</td></tr>
+<tr><td>Fine</td><td>1/480&nbsp;s</td></tr>
+<tr><td>Very fine</td><td>1/1000&nbsp;s</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Solid rods and ropes halve the step, and stiff springs shorten it further, down to 1/5000&nbsp;s.</li>
+<li>A pendulum on an ideal rod or rope keeps its energy within about 1%. Hinged rigid bodies, and masses swinging on a pulley rope, slowly lose a little.</li>
+<li>An undamped spring’s total energy wobbles by about 1% but does not drift.</li>
+<li>Collisions within one step are solved together, so a row of touching balls can pass momentum to the wrong ball. Examples → Newton’s cradle opens at Very fine for this reason.</li>
+<li>Two driven wheels joined rigidly can push against each other with forces that never die away, so Examples → Motor car drives only its back wheel.</li>
+<li>Very thin walls can miss fast objects.</li>
+</ul>
+</details>
 </div>
 </details>
-<details class="reference-item" id="storage">
-<summary>Files and browser storage</summary>
+<details class="reference-item" id="drag">
+<summary>Drag</summary>
 <div class="reference-body">
+<p>Set it for the whole scene in World, or for one object on its <strong>Drag</strong> card.</p>
 <ul>
-<li>Autosave belongs to this browser and device. Clearing site data can remove it. Keep .ppmech backups for work you want to keep or share.</li>
-<li>Save uses a filename/location picker where supported and a download elsewhere. Scene SVG/PNG exports are images; open the .ppmech file to continue editing.</li>
-<li>PanPhyMech and this manual work offline after the homepage shows the app as Offline ready. Visit online first to download the required files.</li>
+<li>Try Examples → Terminal velocity: one ball has no drag, and the other levels off near 3&nbsp;m/s. Watch it at 0.25× speed.</li>
+<li>An object’s own choice replaces World drag; the two never add. The object then glows amber. Choose <strong>World</strong> to go back.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Drag">
+<table>
+<thead>
+<tr><th>Model</th><th>Force</th><th>You set</th></tr>
+</thead>
+<tbody>
+<tr><td>Linear</td><td data-math-static>\(F = bv\)</td><td data-math-static>\(b\), in kg/s</td></tr>
+<tr><td>Linear, by viscosity</td><td data-math-static>\(F = bv\) with \(b = 6\pi r\eta\) (Stokes)</td><td data-math-static>\(\eta\), from 0 to 1&nbsp;Pa·s</td></tr>
+<tr><td>Quadratic</td><td data-math-static>\(F = kv^2\)</td><td data-math-static>\(k\), in kg/m</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>For Stokes drag, shapes other than balls use the radius of a circle of equal area.</li>
+<li data-math-static>Only Stokes drag slows spin, with a torque of \(8\pi\eta r^3\omega\).</li>
+<li>Solid rods and ropes follow World drag. Streamlining and buoyancy are not modeled.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="friction">
+<summary>Friction, rolling and bouncing</summary>
+<div class="reference-body">
+<p>How two surfaces behave when they touch.</p>
+<ul>
+<li data-math-static>Each surface has a static coefficient \(\mu_\mathrm{s}\) and a dynamic one \(\mu_\mathrm{d}\). Friction can reach \(\mu_\mathrm{s}N\) before slipping and is \(\mu_\mathrm{d}N\) while sliding. Try Examples → Static and dynamic friction.</li>
+<li>Two surfaces bounce with the product of their restitutions, so a surface with restitution 0 never bounces.</li>
+<li>Choose a ball’s <strong>Moment of inertia</strong> to see how it changes rolling. Race the three in Examples → Rolling race.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Friction, rolling and bouncing">
+<table>
+<thead>
+<tr><th>Ball</th><th>Moment of inertia</th><th data-math-static>Rolling down a slope at angle \(\theta\)</th></tr>
+</thead>
+<tbody>
+<tr><td>Disk (default)</td><td data-math-static>\(\tfrac{1}{2}mr^2\)</td><td data-math-static>\(a = \tfrac{2}{3}g\sin\theta\)</td></tr>
+<tr><td>Solid sphere</td><td data-math-static>\(\tfrac{2}{5}mr^2\)</td><td data-math-static>\(a = \tfrac{5}{7}g\sin\theta\)</td></tr>
+<tr><td>Hollow sphere</td><td data-math-static>\(\tfrac{2}{3}mr^2\)</td><td data-math-static>\(a = \tfrac{3}{5}g\sin\theta\)</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Two surfaces combine each friction coefficient by the geometric mean, so if either is zero, the contact is frictionless.</li>
+<li>There is no rolling resistance: a ball rolling on a level floor keeps rolling.</li>
+<li>The floor, and fixed walls and ramps from Parts, start with restitution 1, so the moving object’s own value sets the bounce.</li>
+<li>Contacts closing slower than 1&nbsp;cm/s do not bounce. Overlaps of about 1&nbsp;mm are normal.</li>
+<li>Small balls roll very slightly slow: about 2% at 2&nbsp;cm radius, under 1% from 5&nbsp;cm.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="ropes">
+<summary>Ideal ropes, pulleys and joined springs</summary>
+<div class="reference-body">
+<p>The assumptions behind tension in connectors.</p>
+<ul>
+<li>Rods and ropes are massless unless Solid is on. A rope never pushes: it goes slack when its ends come closer.</li>
+<li data-math-static>A pulley has no mass or friction, so the tension \(T\) is the same on both sides.</li>
+<li>Joined connectors share one massless knot, so both pull equally and lie in one line.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Ideal ropes, pulleys and joined springs">
+<table>
+<thead>
+<tr><th>Setup</th><th>What to expect</th></tr>
+</thead>
+<tbody>
+<tr><td>Two hanging masses on a pulley</td><td data-math-static>\(a = \dfrac{(m_2 - m_1)g}{m_1 + m_2}\), \(T = \dfrac{2m_1 m_2 g}{m_1 + m_2}\)</td></tr>
+<tr><td>Two springs in series</td><td data-math-static>\(k = \dfrac{k_1 k_2}{k_1 + k_2}\)</td></tr>
+<tr><td>Spring and rope</td><td>A bungee: no pull until the rope is taut</td></tr>
+<tr><td>Spring and rod</td><td>One spring that can also push, its natural length including the rod</td></tr>
+<tr><td>Spring on a pulley’s rope</td><td>Reads the rope’s tension, like a spring balance</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A rope going taut is a sudden jerk that shares momentum between its ends, like an inelastic collision.</li>
+<li>The rope keeps to its side of the wheel. If an end swings over the top, the rope comes off and runs straight.</li>
+<li>Springs joined to springs have no damping, and joined rods and ropes cannot be solid.</li>
+<li>Not modeled: movable pulleys, several wheels on one rope, wheels with mass or friction, and three or more connectors at one knot.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Finish</h3>
+<details class="reference-item" id="storage">
+<summary>Save and share</summary>
+<div class="reference-body">
+<p>Keep a file of any work you want to keep.</p>
+<ul>
+<li>Your scene is saved in this browser as you work, but clearing site data can remove it. Save a .ppmech file to keep or move it.</li>
+<li>SVG and PNG exports are pictures, with the current view, theme and arrows. To edit later, open the .ppmech file.</li>
+<li>PanPhyMech and this manual work offline once the homepage shows the app as Offline ready.</li>
 </ul>
 </div>
 </details>
@@ -645,22 +898,35 @@
 <li><a href="#gear-run">Run it</a>
 </li>
 </ol>
-<h3>Reference</h3>
+<h3>Reference: Build</h3>
 <ul>
-<li><a href="#build">Build and edit</a>
-</li>
-<li><a href="#connect">Connect objects</a>
-</li>
-<li><a href="#timing">Editing after a run</a>
-</li>
-<li><a href="#measure">Graphs, display and energy</a>
-</li>
-<li><a href="#physics">Physics model and limits</a>
-</li>
-<li><a href="#storage">Files and browser storage</a>
-</li>
-<li><a href="#keyboard">Keyboard</a>
-</li>
+<li><a href="#build">Add and shape objects</a></li>
+<li><a href="#select">Select, move and copy</a></li>
+</ul>
+<h3>Reference: Connect</h3>
+<ul>
+<li><a href="#connect">Springs, rods and ropes</a></li>
+<li><a href="#pulley">Pulleys</a></li>
+<li><a href="#hinge">Hinges, motors and glue</a></li>
+<li><a href="#gear">Gears</a></li>
+</ul>
+<h3>Reference: Run and measure</h3>
+<ul>
+<li><a href="#timing">Run, edit and reset</a></li>
+<li><a href="#measure">Graphs and energy</a></li>
+<li><a href="#arrows">Force and velocity arrows</a></li>
+</ul>
+<h3>Reference: Physics</h3>
+<ul>
+<li><a href="#physics">Model and accuracy</a></li>
+<li><a href="#drag">Drag</a></li>
+<li><a href="#friction">Friction, rolling and bouncing</a></li>
+<li><a href="#ropes">Ideal ropes, pulleys and joined springs</a></li>
+</ul>
+<h3>Reference: Finish</h3>
+<ul>
+<li><a href="#storage">Save and share</a></li>
+<li><a href="#keyboard">Keyboard</a></li>
 </ul>
 </nav></dialog>
 	<dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">

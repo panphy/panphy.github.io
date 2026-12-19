@@ -53,7 +53,7 @@
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
 	<script src="/assets/theme-toggle.js"></script>
-	<link rel="stylesheet" href="/tools/panphytrack/manual/manual.css">
+	<link rel="stylesheet" href="/tools/panphytrack/manual/manual.css?v=20261219">
 	<link rel="stylesheet" href="/assets/manual-search.css">
 	<script src="/tools/panphytrack/manual/manual.js" defer></script>
 	<script src="/assets/manual-search.js" defer></script>
@@ -235,55 +235,87 @@
 <details class="reference-item" id="filming" open>
 <summary>Filming tips</summary>
 <div class="reference-body">
+<p>A good clip makes tracking easy.</p>
 <ul>
-	<li>Film side-on with the camera held still. A phone on a stand is enough.</li>
-	<li>Include something of known length in the same plane as the motion, such as a meter rule.</li>
-	<li>A plain background helps Auto tracking. High contrast between the object and the background matters more than resolution.</li>
-	<li>For slow motion, record the filming frame rate and enter it under Setup → Frame rate so analysis times match real time.</li>
+<li>Film side-on with the camera held still. A phone on a stand is enough.</li>
+<li>Include something of known length, such as a meter rule, in the same plane as the motion.</li>
+<li>Use a plain background. Contrast between it and the object matters more than resolution.</li>
+<li>For slow motion, note the filming frame rate and enter it under <strong>Setup → Frame rate</strong>, so that times match real time.</li>
 </ul>
 </div>
 </details>
 <details class="reference-item" id="modes">
 <summary>Auto, Manual and Edit</summary>
 <div class="reference-body">
+<p>Three ways to place and correct marks.</p>
 <ul>
-	<li><strong>Auto</strong> (default): click the object once; marks continue frame by frame until the match is lost. Stop, or any key, ends the run early; Undo removes the whole run.</li>
-	<li><strong>Manual</strong>: mark one frame at a time; each click advances by the step. Clicking a frame that already has a mark replaces it.</li>
-	<li><strong>Edit</strong>: click a cross, then the small cross beside it (or Delete) to remove just that mark. The graph rings the points that belong to the selected mark, so you can judge an outlier before removing it. You can also select a mark by its point on the graph, which then shows the same cross beside it; selecting a point never copies the graph. For overlapping crosses, select the time in the Table or use the row’s delete button.</li>
-	<li>Undo and Redo step through changes. Esc exits selection, cancels setting the scale or origin, or puts the ruler or protractor away.</li>
-	<li><strong>Ruler</strong> measures a length on the video: drag along it, or click each end; right-click abandons a part-drawn line. It reads in the scale's units, or in pixels before a scale is set, and changes nothing in the data. Rulers stay on the video: click one, with the Ruler out or in Edit, then the small cross beside it (or Delete) to remove it. Clear → Clear measurements removes every ruler and protractor.</li>
-	<li><strong>Protractor</strong> measures an angle on the video from three clicks: the end of one arm, the vertex, then the end of the other arm. Right-click abandons a part-drawn angle. Protractors stay, and are selected and deleted like rulers.</li>
+<li><strong>Auto</strong> (default): click the object once. Marks continue frame by frame until it is lost. Stop, or any key, ends the run early.</li>
+<li><strong>Manual:</strong> each click marks one frame, then moves on by the step. Clicking a frame that has a mark replaces it.</li>
+<li><strong>Edit:</strong> click a cross, or its point on the graph, then the small cross beside it (or <kbd>Delete</kbd>) to remove that mark.</li>
+<li><strong>Undo</strong> takes back a whole Auto run, or one change. <kbd>Esc</kbd> clears the selection.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>The graph rings the points of the selected mark, so you can judge an outlier before removing it.</li>
+<li>For overlapping crosses, choose the time in the Table, or use the row’s delete button.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="measuring">
+<summary>Ruler and protractor</summary>
+<div class="reference-body">
+<p>Measure on the video without changing the data.</p>
+<ul>
+<li><strong>Ruler:</strong> drag along a length, or click each end. It reads in the scale’s units, or in pixels before a scale is set.</li>
+<li><strong>Protractor:</strong> click the end of one arm, the vertex, then the end of the other arm.</li>
+<li>To remove one, click it, then the small cross beside it (or <kbd>Delete</kbd>). <strong>Clear → Clear measurements</strong> removes them all.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Right-click abandons a part-drawn line or angle.</li>
+<li>To select a ruler or protractor, have its tool out or choose Edit.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="results-ref">
 <summary>Graphs, table and export</summary>
 <div class="reference-body">
+<p>Read the motion, then take it further.</p>
 <ul>
-	<li>Results shows position, velocity or speed against analysis time. Marks keep video playback times, so changing the filming rate recalculates analysis times.</li>
-	<li>Speed is the size of the velocity, worked out from both smoothed components: use it for kinetic energy. Marking errors only ever add to it, so it reads slightly above zero where the object is momentarily at rest.</li>
-	<li>The Table lists each mark for precise edits.</li>
-	<li>CSV downloads default to <code>panphytrack_data.csv</code>.</li>
-	<li>Transfer to PanPhyPlot opens a sheet named PanPhyTrack through the URL hash, ready for fitting.</li>
+<li><strong>Results</strong> shows position, velocity or speed against time.</li>
+<li><strong>Speed</strong> is the size of the velocity. Use it for kinetic energy.</li>
+<li>The <strong>Table</strong> lists each mark, for exact edits.</li>
+<li>Export a CSV, or choose <strong>Export to PanPhyPlot</strong> to open the data there in a new sheet, ready for fitting.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Marking errors only ever add to speed, so it reads slightly above zero where the object is momentarily at rest.</li>
+<li>Changing the filming frame rate recalculates the times; the marks stay in place.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="keyboard">
 <summary>Keyboard</summary>
 <div class="reference-body">
 <div class="reference-table" tabindex="0" role="region" aria-label="Keyboard shortcuts"><table>
-	<thead><tr><th>Keys</th><th>Action</th></tr></thead>
-	<tbody>
-		<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Step back or forward</td></tr>
-		<tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
-		<tr><td><kbd>H</kbd></td><td>Hide or show the marks</td></tr>
-		<tr><td><kbd>R</kbd></td><td>Take out or put away the ruler</td></tr>
-		<tr><td><kbd>P</kbd></td><td>Take out or put away the protractor</td></tr>
-		<tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Undo (Cmd+Z on Mac)</td></tr>
-		<tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Y</kbd></td><td>Redo</td></tr>
-		<tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selected mark, ruler or protractor</td></tr>
-		<tr><td><kbd>Esc</kbd></td><td>Exit selection, cancel scale/origin or put the ruler or protractor away</td></tr>
-	</tbody>
+<thead><tr><th>Keys</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Step back or forward</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+<tr><td><kbd>H</kbd></td><td>Hide or show the marks</td></tr>
+<tr><td><kbd>R</kbd></td><td>Take out or put away the ruler</td></tr>
+<tr><td><kbd>P</kbd></td><td>Take out or put away the protractor</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Undo (Cmd+Z on Mac)</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Y</kbd></td><td>Redo</td></tr>
+<tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selected mark, ruler or protractor</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Exit selection, cancel scale/origin or put the ruler or protractor away</td></tr>
+</tbody>
 </table></div>
 </div>
 </details>
@@ -308,12 +340,13 @@
 				<li><a href="#step-export">Read and export</a></li>
 			</ol>
 			<h3>Reference</h3>
-			<ul>
-				<li><a href="#filming">Filming tips</a></li>
-				<li><a href="#modes">Auto, Manual and Edit</a></li>
-				<li><a href="#results-ref">Graphs, table and export</a></li>
-				<li><a href="#keyboard">Keyboard</a></li>
-			</ul>
+<ul>
+<li><a href="#filming">Filming tips</a></li>
+<li><a href="#modes">Auto, Manual and Edit</a></li>
+<li><a href="#measuring">Ruler and protractor</a></li>
+<li><a href="#results-ref">Graphs, table and export</a></li>
+<li><a href="#keyboard">Keyboard</a></li>
+</ul>
 		</nav>
 	</dialog>
 	<dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">
