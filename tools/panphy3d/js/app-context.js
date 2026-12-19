@@ -1,33 +1,34 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261219m';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import { icon } from './icons.js?v=20261219m';
-import { contextRows } from './context-rows.js?v=20261219m';
+import './app-files.js?v=20261219n';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import { DETAIL } from './low-poly.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import { icon } from './icons.js?v=20261219n';
+import { contextRows } from './context-rows.js?v=20261219n';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, bodyIn, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, withBody
-} from './app-state.js?v=20261219m';
-import { run } from './app-kernel.js?v=20261219m';
-import { select, setDoc } from './app-document.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { activeSketch } from './app-knobs.js?v=20261219m';
-import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219m';
-import { endLive, setLive, twistless } from './app-live.js?v=20261219m';
-import { copySelection, duplicate, paste, remove, setFaceColor, setPrim } from './app-commands.js?v=20261219m';
-import { canDome, canOffset } from './app-hollow.js?v=20261219m';
-import { hollowButton } from './app-panels.js?v=20261219m';
-import { tap, targetAt } from './app-tools.js?v=20261219m';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { run } from './app-kernel.js?v=20261219n';
+import { select, setDoc } from './app-document.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { activeSketch } from './app-knobs.js?v=20261219n';
+import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219n';
+import { endLive, setLive, twistless } from './app-live.js?v=20261219n';
+import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261219n';
+import { canDome, canOffset } from './app-hollow.js?v=20261219n';
+import { hollowButton } from './app-panels.js?v=20261219n';
+import { tap, targetAt } from './app-tools.js?v=20261219n';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219n';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
 
-// The number pad for a value of the menu, by where the menu was. degrees: an angle, not a length.
-function ask({ name, value, min, max, apply, degrees = false }) {
+// The number pad for a value of the menu, by where the menu was. unit: what it is in, if it is no length.
+function ask({ name, value, min, max, apply, unit = null }) {
   Object.assign(padHeld, { name, x: at.x, y: at.y });
-  if (degrees) numpad.open({ name, unit: '°', value, min, max, apply });
+  if (unit) numpad.open({ name, unit, value, min, max, apply });
   else openPad({ name, value, min, max, apply });
 }
 let back = null; // what had the focus when the menu opened by the keys
@@ -101,7 +102,7 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
   const sketch = s.type === 'sketch' ? activeSketch() : null;
   const mark = (flag, on) => () => { state.sel = NONE; change(ids, (doc, id) => O.flagged(doc, id, flag, on)); };
   const hidden = () => state.doc.bodies.filter((b) => b.hidden).map((b) => b.id);
-  const turn = (name, value, most, apply) => pill(name, ...degrees(value), () => ask({ name, degrees: true, value, min: -most, max: most, apply }));
+  const turn = (name, value, most, apply) => pill(name, ...degrees(value), () => ask({ name, unit: '°', value, min: -most, max: most, apply }));
   const pills = {
     Twist: () => (s.type === 'face' ? turn('Twist', s.twist || 0, TWIST_MOST, setFaceTwist)
       : sketch ? turn('Twist', sketch.twist || 0, 720, (value) => setPullShape(sketch.id, 'twist', value))
@@ -109,6 +110,7 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Taper: () => turn('Taper', sketch.taper || 0, 60, (value) => setPullShape(sketch.id, 'taper', value)),
     Wall: () => pill('Wall', ...length(sketch.wall ? sketch.wall.t : 0), () => ask({ name: 'Wall', value: sketch.wall ? sketch.wall.t : 0, min: 0, max: 500,
       apply: (t) => changeSketch(sketch.id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) })),
+    Detail: () => pill('Detail', String(body(first).prim.p.detail), 'faces', () => ask({ name: 'Detail', unit: 'faces', value: body(first).prim.p.detail, min: DETAIL.least, max: DETAIL.most, apply: (value) => setDetail(first, Math.round(value)) })),
     Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive }))
   };
   const acts = {
@@ -117,6 +119,7 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Paste: () => act('Paste', 'paste', paste, { disabled: !(state.clipboard || state.copiedSketches) }),
     Group: () => act('Group', 'group', () => groupButton('group')),
     Ungroup: () => act('Ungroup', 'ungroup', () => groupButton('ungroup')),
+    'Low poly': () => act(allLowPoly() ? 'Make smooth' : 'Low poly', 'lowPoly', lowPolyButton, { pressed: allLowPoly() }),
     Hide: () => act('Hide', 'eyeOff', mark('hidden', true)),
     Lock: () => act('Lock', 'lock', mark('locked', true)),
     Unlock: () => act(`Unlock ${body(first).name}`, 'unlock', mark('locked', false)),
@@ -144,7 +147,7 @@ function rowsFor(target) {
     if (!list.length) return [];
     const [first] = list;
     const twist = list.length === 1 && Boolean(first.prim) && TWISTS.includes(first.prim.kind);
-    return drawn(contextRows({ kind: 'bodies', twist, group: O.groupAction(state.doc, s.ids) }), s.ids,
+    return drawn(contextRows({ kind: 'bodies', twist, group: O.groupAction(state.doc, s.ids), lowPoly: lowPolyTargets().length > 0, detail: list.length === 1 && isLowPoly(first) }), s.ids,
       { now: list.every((b) => b.color === first.color) ? first.color : undefined, set: (color) => change(s.ids, (doc, id) => withBody(doc, id, { color })) });
   }
   if (s.type === 'face') {

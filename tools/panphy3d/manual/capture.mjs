@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|gears|objects|mate|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|gears|objects|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -421,6 +421,19 @@ async function dome() {
   await capture('dome');
 }
 
+// The reference: a ball 40 mm across, made low poly.
+async function lowpoly() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Sphere');
+  await field('Diameter', 40);
+  await press('#btn-lowpoly');
+  await idle();
+  await fit();
+  await zoom(-100);
+  await capture('lowpoly');
+}
+
 // Two spur gears and a rack in mesh, with the Parts menu open. A gear has a tooth along +x, so the
 // gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
 // gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
@@ -681,6 +694,7 @@ try {
   if (!only || only === 'measure') await measure();
   if (!only || only === 'angle') await angle();
   if (!only || only === 'dome') await dome();
+  if (!only || only === 'lowpoly') await lowpoly();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
   if (!only || only === 'mate') await mate();

@@ -53,6 +53,7 @@ const ICONS = {
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
   offset: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><rect x="8" y="8" width="8" height="8" rx="0.5" stroke-dasharray="2 2"/>',
   dome: '<path d="M5.5 15.5v5h13v-5"/><path d="M5.5 15.5a6.5 6.5 0 0113 0"/><path d="M5.5 15.5h13" stroke-dasharray="2 2.2"/>',
+  lowPoly: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M4.2 7.5h15.6L12 21z"/>',
   hollow: '<path d="M7.8 5.5H4.5l1.6 13.2a2 2 0 002 1.8h7.8a2 2 0 002-1.8l1.6-13.2h-3.3l-1.2 11h-5.6z"/><path d="M10.9 5.5h2.2"/>'
 };
 

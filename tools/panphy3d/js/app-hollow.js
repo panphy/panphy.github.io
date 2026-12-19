@@ -1,15 +1,15 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261219m';
-import { createKernelClient } from './kernel.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219m';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261219m';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261219m';
-import { renderDims } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
-import { hollowWall } from './app-import.js?v=20261219m';
-import { updateChrome } from './app-chrome.js?v=20261219m';
+import './app-commands.js?v=20261219n';
+import { createKernelClient } from './kernel.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219n';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261219n';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261219n';
+import { renderDims } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
+import { hollowWall } from './app-import.js?v=20261219n';
+import { updateChrome } from './app-chrome.js?v=20261219n';
 
 // ---------- Shell checks ----------
 
@@ -49,6 +49,11 @@ export function hollowCheck(s) {
   if (!check) {
     check = newCheck();
     hollowChecks.set(id, check);
+  }
+  // Walls inside facets mostly fail, after seconds at it: a low-poly solid is not asked about.
+  if (body(s.bodyId)?.facets) {
+    Object.assign(check, { open: false, done: true });
+    return check;
   }
   // Back on the face being asked about, a face selected meanwhile need not be. One asked about
   // ahead of being selected is asked about again, for its thickest wall.
@@ -155,8 +160,9 @@ function idleChecker() {
 export function checkFlatFaces() {
   const s = state.sel;
   const b = s.type === 'face' ? body(s.bodyId) : s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
-  // A mesh is never hollowed, and has a flat face for every triangle: none is asked about.
-  const payload = b && !b.mesh && payloads.get(b.key);
+  // A mesh is never hollowed, nor a low-poly solid, and has a flat face for every triangle: none is
+  // asked about.
+  const payload = b && !b.mesh && !b.facets && payloads.get(b.key);
   if (!payload) {
     checkSoon = { key: null, faces: [] };
     if (s.type === 'bodies' && s.ids.length > 1) warmChecker();
@@ -270,9 +276,10 @@ export function canOffset() {
 }
 
 // Whether Shell can be offered: the selected face, or with one object selected any of its faces,
-// has been found to be one that can be left open.
+// has been found to be one that can be left open. On a low-poly solid it says why it cannot (hollowButton).
 export function canHollow() {
   const s = state.sel;
+  if (body(s.type === 'face' ? s.bodyId : selectedIds().length === 1 ? selectedIds()[0] : null)?.facets) return true;
   const ok = (key, face) => hollowChecks.get(`${key}:${face}`)?.open === true;
   if (s.type === 'face') return ok(s.key, s.face);
   const ids = selectedIds();

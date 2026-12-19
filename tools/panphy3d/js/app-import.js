@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261219m';
+import './app-hollow.js?v=20261219n';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261219m';
-import * as G from './geom.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
-import { problemsOf } from './beds.js?v=20261219m';
-import { svgShape } from './svg.js?v=20261219m';
-import { tracePicture } from './trace.js?v=20261219m';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261219n';
+import * as G from './geom.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
+import { problemsOf } from './beds.js?v=20261219n';
+import { svgShape } from './svg.js?v=20261219n';
+import { tracePicture } from './trace.js?v=20261219n';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody, lastGroup
-} from './app-state.js?v=20261219m';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219m';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261219m';
-import { throughDepth, withShown } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261219m';
-import { setTool } from './app-tools.js?v=20261219m';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261219m';
-import { liveValue } from './app-inspector.js?v=20261219m';
-import { fitView } from './app-chrome.js?v=20261219m';
-import { scheduleSave } from './app-files.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219n';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261219n';
+import { throughDepth, withShown } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261219n';
+import { setTool } from './app-tools.js?v=20261219n';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261219n';
+import { liveValue } from './app-inspector.js?v=20261219n';
+import { fitView } from './app-chrome.js?v=20261219n';
+import { scheduleSave } from './app-files.js?v=20261219n';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -43,7 +43,7 @@ export function cutBody(id, o, n, key) {
       return toast('The cut misses the object.');
     }
     parts.forEach(keep);
-    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}) }; // the piece stays in its object's group
+    const other = { id: newId(), name: nextName(kindName(b)), color: nextColor(), ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: parts[1].key, prim: null, ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}), ...(b.facets ? { facets: true } : {}) }; // the piece stays in its object's group
     pieces.set(id, [...(pieces.get(id) || []), other.id]);
     state.sel = { type: 'bodies', ids: [id, other.id] };
     const doc = withBody(state.doc, id, { key: parts[0].key, prim: null });

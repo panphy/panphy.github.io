@@ -2,8 +2,9 @@
    DOM here, so the lists can be tested. */
 
 // what, by its kind:
-//   bodies    { twist, group }: the objects selected. twist: the one object is a solid with a
-//             Twist; group: 'group', 'ungroup' or null, what the Group button would do.
+//   bodies    { twist, group, lowPoly, detail }: the objects selected. twist: the one object is a
+//             solid with a Twist; group: 'group', 'ungroup' or null, what the Group button would do;
+//             lowPoly: Low poly can be turned on or off; detail: the one object is low poly.
 //   locked    a locked object, which nothing else can be done to.
 //   face      { planar, twist }: the face selected. twist: it can be pulled out with one.
 //   edges     the edges selected, to be rounded.
@@ -18,7 +19,8 @@ export function contextRows(what) {
   const none = { colors: false, values: [], actions: [] };
   switch (what.kind) {
     case 'bodies':
-      return { colors: true, values: what.twist ? ['Twist'] : [], actions: ['Duplicate', 'Copy', ...(what.group ? [what.group === 'group' ? 'Group' : 'Ungroup'] : []), 'Hide', 'Lock', 'Delete'] };
+      return { colors: true, values: [...(what.twist ? ['Twist'] : []), ...(what.detail ? ['Detail'] : [])],
+        actions: ['Duplicate', 'Copy', ...(what.group ? [what.group === 'group' ? 'Group' : 'Ungroup'] : []), ...(what.lowPoly ? ['Low poly'] : []), 'Hide', 'Lock', 'Delete'] };
     case 'locked': return { ...none, actions: ['Unlock'] };
     case 'face':
       return { colors: true, values: what.planar && what.twist ? ['Twist'] : [], actions: what.planar ? ['Dome', 'Offset', 'Shell'] : ['Shell'] };

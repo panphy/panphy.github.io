@@ -1288,6 +1288,32 @@ kernelTest('a curved STL keeps a face for every triangle, and still cuts', async
   close((await run('bool', { op: 'cut', keys: [solid.key, half.key] })).volume, solid.volume / 2, 1e-2);
 });
 
+kernelTest('a low-poly solid is one of flat faces, goes where it is moved and grown, and can be smooth again', async () => {
+  const ball = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 }, steps: [] });
+  const rounded = await run('fillet', { key: box.key, edges: [...Array(box.edgeGroups.length / 2).keys()], radius: 6 });
+  const loft = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 28, 28)), b: drawn(circle(0, 0, 19)), h: 45, twist: 45, smooth: true }, steps: [] });
+  for (const solid of [ball, rounded, loft]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    const low = (p, steps = []) => run('prim', { kind: 'lowpoly', p: { brep, ...p }, steps });
+    const made = await low({ detail: 150 });
+    assert.ok(made.facePlanar.every(Boolean));
+    close(made.faceGroups.length / 2, 150, 0.15);
+    assert.ok(made.volume < solid.volume && made.volume > 0.9 * solid.volume);
+    const [fine] = await run('fine', { keys: [made.key] });
+    assert.equal(openSides(fine), 0);
+    const grown = await low({ detail: 150, k: 2 }, [{ t: [100, 0, 0] }]);
+    close(grown.volume, made.volume * 8);
+    close(grown.bbox[0], made.bbox[0] * 2 + 100, 1e-2);
+    close((await low({ detail: 0 })).volume, solid.volume);
+    // It is a solid like any other: it can be cut.
+    const tool = await run('prim', { kind: 'cylinder', p: { dia: 6, h: 200 }, steps: [{ t: [0, 0, -50] }] });
+    assert.ok((await run('bool', { op: 'cut', keys: [made.key, tool.key] })).volume < made.volume);
+  }
+  const [flat] = await run('brep', { keys: [box.key] });
+  await assert.rejects(run('prim', { kind: 'lowpoly', p: { brep: flat, detail: 150 }, steps: [] }), /NO_CURVES/);
+});
+
 kernelTest('merging, cutting and intersecting run the kernel once, with the results replicad gave', async () => {
   await run('stats');
   assert.ok(engine._3DShape.prototype.onceBooleans);

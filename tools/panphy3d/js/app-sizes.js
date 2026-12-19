@@ -1,34 +1,35 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261219m';
+import './app-values.js?v=20261219n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261219m';
-import * as O from './objects.js?v=20261219m';
-import * as U from './units.js?v=20261219m';
+import * as G from './geom.js?v=20261219n';
+import { DETAIL } from './low-poly.js?v=20261219n';
+import * as O from './objects.js?v=20261219n';
+import * as U from './units.js?v=20261219n';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261219m';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261219m';
-import { setDoc } from './app-document.js?v=20261219m';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219m';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261219m';
-import { endLive } from './app-live.js?v=20261219m';
+} from './app-state.js?v=20261219n';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261219n';
+import { setDoc } from './app-document.js?v=20261219n';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219n';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261219n';
+import { endLive } from './app-live.js?v=20261219n';
 import {
-  endPreview, ownSizes, scaleBody, scaledHosted, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261219m';
-import { cursor, idleGesture } from './app-gestures.js?v=20261219m';
-import { placeRuler } from './app-ruler.js?v=20261219m';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261219m';
-import { sizesLinked } from './app-inspector.js?v=20261219m';
+  endPreview, grownLowPoly, isLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
+} from './app-commands.js?v=20261219n';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219n';
+import { placeRuler } from './app-ruler.js?v=20261219n';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261219n';
+import { sizesLinked } from './app-inspector.js?v=20261219n';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
 // A single selected solid shows its sizes beside it, each tied by a short line to the edge of its
 // box that it measures; tapping one opens the number pad. Each changes the object as its field in
 // the Inspector does.
-export let sizes = []; // [{ name, short, slot, value, min, max, apply }]
+export let sizes = []; // [{ name, short, slot, value, min, max, count?, apply }]: count, a number of things and no length
 let sizeAt = null; // where the chip whose number pad is open was, on the screen
 
 function soleBody() {
@@ -92,10 +93,12 @@ function sizeList() {
     });
   }
   // Any other solid: its own width, depth and height, linked or not as in the Inspector.
-  return [['Width', 'W', 'x'], ['Depth', 'D', 'y'], ['Height', 'H', 'z']].map(([name, short, slot], axis) => ({
+  const own = [['Width', 'W', 'x'], ['Depth', 'D', 'y'], ['Height', 'H', 'z']].map(([name, short, slot], axis) => ({
     name, short, slot, value: ownSizes(b)[axis], min: 0.1, max: 2000,
     apply: (value) => (sizesLinked || b.mesh ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
   }));
+  // A low-poly one has its Detail too, a count over its top.
+  return isLowPoly(b) ? [...own, { name: 'Detail', short: 'Detail', slot: 'top', value: b.prim.p.detail, min: DETAIL.least, max: DETAIL.most, count: true, apply: (value) => setDetail(id, Math.round(value)) }] : own;
 }
 
 const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === numpad.name());
@@ -106,7 +109,7 @@ export function renderSizes() {
   if (root.children.length !== sizes.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.name !== sizes[i].name)) {
     root.replaceChildren(...sizes.map((size, i) => {
       const chip = h('button', { type: 'button', class: 'dim', 'data-name': size.name, 'aria-label': size.name },
-        h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+        h('span', { class: 'dim-name' }, size.short), ' ', h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, size.count ? '' : U.unitName()));
       chip.addEventListener('click', () => {
         const now = sizes[i];
         if (!now) return;
@@ -114,12 +117,14 @@ export function renderSizes() {
         const origin = canvas.getBoundingClientRect();
         sizeAt = { x: r.right - origin.left, y: r.top - origin.top };
         // The size it has already is no change, and no undo step.
-        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: (value) => (Math.abs(value - now.value) > 1e-9 ? now.apply(value) : undefined) });
+        const pad = { name: now.name, value: now.value, min: now.min, max: now.max, apply: (value) => (Math.abs(value - now.value) > 1e-9 ? now.apply(value) : undefined) };
+        if (now.count) numpad.open({ ...pad, unit: 'faces' });
+        else openPad(pad);
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = U.len(sizes[i].value); });
+  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = sizes[i].count ? String(sizes[i].value) : U.len(sizes[i].value); });
 }
 
 // Each chip sits out from the middle of its edge: a width or diameter on the bottom edge nearest the
@@ -285,7 +290,7 @@ export function scaleFromCorner(ids, k, anchor) {
       if (!(one.prim && SCALED[one.prim.kind])) {
         const mesh = await op('xform', { key: one.key, steps: [{ s: { k, center: anchor } }] });
         moved(mesh, one.key, translation(...anchor).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(translation(-anchor[0], -anchor[1], -anchor[2])));
-        doc = await scaledHosted(withBody(doc, one.id, { key: mesh.key, prim: null }), one.id, k, anchor);
+        doc = await scaledHosted(withBody(doc, one.id, { key: mesh.key, prim: grownLowPoly(one, k, anchor) }), one.id, k, anchor);
         continue;
       }
       const p = { ...one.prim.p };
