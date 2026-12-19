@@ -194,6 +194,7 @@ tools and fields, so update it when they change.
   solid is in several pieces or has a cavity, or the sewn solid fails its checks.
   A push ignores the twist (`twistAt` in `app-live.js`): it left fins round the edge, loose ones on a
   gear, and the kernel lost some of them.
+  A face whose sides are twisted (`twistedBeside`, asked with `wallBehind`) is not pushed in at all.
 - **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
   solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
   slower and slower. A pull with straight sides, and any pull once a solid has been pulled

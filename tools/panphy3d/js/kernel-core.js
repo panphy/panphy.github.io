@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219f';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219f';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219f';
-import { readThreeMf } from './files.js?v=20261219f';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219f';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219g';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219g';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219g';
+import { readThreeMf } from './files.js?v=20261219g';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219g';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -5228,6 +5228,33 @@ export function createKernel(r, { font } = {}) {
 
   // The display mesh can make a straight side look tilted where curved rims were sampled
   // independently. The exact extrusion direction tells us a ray along it cannot leave there.
+  // Whether the sides that meet a flat face are twisted: where they meet it, they lean out over the
+  // way in at some places and back from it at others, as the sides of a solid do that turns as it
+  // rises (a twisted box, a face pulled out with a twist, a twisted loft). A push straight in from
+  // such a face leaves a fin wherever a side leans out, and nothing of use. Only sides that are
+  // neither flat nor round count: a cylinder cut on the slant leans both ways too, and its end is
+  // pushed in cleanly enough. Read from the display mesh (positions, normals, indices, faceGroups).
+  const TWIST_LEAN = 0.03; // of a unit normal, along the push: under two degrees is no lean
+  function twistedBeside(shape, mesh, face, n) {
+    // A spring's wire meets its cut end on the slant, as a round bar does: no twist of this kind.
+    if (!mesh.normals || shown.get(mesh.key)?.hint?.sweep) return false;
+    const { positions: p, normals: q, indices, faceGroups } = mesh;
+    const along = (a, i) => a[3 * i] * n[0] + a[3 * i + 1] * n[1] + a[3 * i + 2] * n[2];
+    const level = along(p, indices[faceGroups[face * 2]]);
+    let [low, high] = [0, 0];
+    shape.faces.forEach((side, f) => {
+      if (f === face || !/^(BSPLINE|BEZIER|OTHER|OFFSET)_SURFACE$/.test(String(side.geomType))) return;
+      const [start, count] = [faceGroups[f * 2], faceGroups[f * 2 + 1]];
+      for (let i = start; i < start + count; i++) {
+        if (Math.abs(along(p, indices[i]) - level) > 1e-3) continue;
+        const lean = along(q, indices[i]);
+        low = Math.min(low, lean);
+        high = Math.max(high, lean);
+      }
+    });
+    return low < -TWIST_LEAN && high > TWIST_LEAN;
+  }
+
   function sidesParallelTo(shape, n) {
     const parallel = new Set();
     const oc = r.getOC();
@@ -5624,7 +5651,7 @@ export function createKernel(r, { font } = {}) {
       const parallel = sidesParallelTo(get(key), n);
       const { wall, deepest } = wallDepths(mesh, face, n, parallel);
       const straight = straightCap && parallel.size ? straightBehind(mesh, face, n, parallel) : 0;
-      return { result: { wall, deepest, straight } };
+      return { result: { wall, deepest, straight, twisted: twistedBeside(get(key), { ...mesh, key }, face, n) } };
     },
 
     // A primitive in its home pose, then placed by the steps.
