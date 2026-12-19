@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261219l';
-import * as O from './objects.js?v=20261219l';
-import * as G from './geom.js?v=20261219l';
+import './app-kernel.js?v=20261219m';
+import * as O from './objects.js?v=20261219m';
+import * as G from './geom.js?v=20261219m';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
-} from './app-state.js?v=20261219l';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261219l';
-import { renderDims } from './app-values.js?v=20261219l';
-import { endLive } from './app-live.js?v=20261219l';
-import { checkMate } from './app-commands.js?v=20261219l';
-import { checkFlatFaces } from './app-hollow.js?v=20261219l';
-import { unsupported } from './app-import.js?v=20261219l';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261219l';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261219l';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261219l';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261219l';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261219l';
-import { updateChrome } from './app-chrome.js?v=20261219l';
-import { scheduleSave } from './app-files.js?v=20261219l';
+} from './app-state.js?v=20261219m';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261219m';
+import { renderDims } from './app-values.js?v=20261219m';
+import { endLive } from './app-live.js?v=20261219m';
+import { checkMate } from './app-commands.js?v=20261219m';
+import { checkFlatFaces } from './app-hollow.js?v=20261219m';
+import { unsupported } from './app-import.js?v=20261219m';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261219m';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261219m';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261219m';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261219m';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261219m';
+import { updateChrome } from './app-chrome.js?v=20261219m';
+import { scheduleSave } from './app-files.js?v=20261219m';
 
 // ---------- Document and history ----------
 
