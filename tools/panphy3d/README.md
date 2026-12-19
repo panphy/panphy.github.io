@@ -38,11 +38,14 @@ the manual (`manual.html`); this file covers the code.
   the cache. `tests/versions.test.mjs` checks the page against the worker. Keep `quickLists` and
   `onceBooleans` (below) working, or drop them if replicad has fixed what they replace.
 - **Two kernels.** The main worker holds the model. A second one, the checker (`js/app-hollow.js`),
-  tries Shell and booleans on copies (`brep`, `adopt`), because a call cannot be cancelled except by
-  stopping its worker: each try is stopped after `CHECK_LIMIT`, `HOLLOW_LIMIT` or `BOOL_LIMIT`, and
-  the checker stops after two idle minutes to free its 50 to 70 MB. A boolean that took under
+  tries Shell, booleans and Sweep all edges on copies (`brep`, `adopt`), because a call cannot be cancelled except by
+  stopping its worker: each try is stopped after `CHECK_LIMIT`, `HOLLOW_LIMIT`, `BOOL_LIMIT` or `FRAME_LIMIT`, and
+  the checker stops after two idle minutes to free its 50 to 70 MB. A boolean or frame that took under
   `REDO_LIMIT` is made again on the main kernel, which keeps unchanged faces' triangles; a slower
   one is loaded from the checker's BREP.
+- **Slow work** shows "Working…" after 0.35 s, Stop after 2 s and how long it has taken after 5 s
+  (`slowNotice`, `showWork` in `js/app-kernel.js`). A command whose size says something says what it
+  is doing instead (`setWork`: "Sweeping 222 edges").
 - **Stop** (`stopWork`, `recoverKernel` in `js/app-kernel.js`) stops the worker and starts a new
   one (`restart` in `js/kernel.js`), which holds no shapes: they are reloaded from BREP text and every
   key the app holds (documents, clipboard, `slowShapes`, measurements) is remapped. That is why `run`
@@ -130,6 +133,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
 | `js/corners.js` | How faces with curved edges or holes follow a moved corner |
+| `js/frame.js` | The surface of a frame of straight round bars, for Sweep along all edges, without the kernel |
 | `js/low-poly.js` | Remeshes a solid's curved faces as even facets, without the kernel |
 | `js/mesh-simplify.js` | Reads, mends, simplifies and separates STL meshes |
 | `js/view.js` | Three.js scene, camera, picking, section view, previews |

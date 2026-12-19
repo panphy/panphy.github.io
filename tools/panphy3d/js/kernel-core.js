@@ -5,12 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219o';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219o';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219o';
-import { readThreeMf } from './files.js?v=20261219o';
-import { DETAIL, lowPoly } from './low-poly.js?v=20261219o';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219o';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219p';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219p';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219p';
+import { readThreeMf } from './files.js?v=20261219p';
+import { DETAIL, lowPoly } from './low-poly.js?v=20261219p';
+import { barFrame, sidePoint } from './frame.js?v=20261219p';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219p';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -1983,6 +1984,137 @@ export function createKernel(r, { font } = {}) {
       } catch { /* the next way */ }
     }
     throw new Error('FAILED');
+  }
+
+  // The frame of straight round bars along edges (see frame.js), each face made as it is and all of
+  // them sewn; null where it cannot be, and the bars are then merged (framed).
+  function sewnFrame(edges, radius) {
+    const frame = barFrame(edges.map((edge) => ({ a: tuple(edge.startPoint), b: tuple(edge.endPoint) })), radius);
+    if (!frame) return null;
+    const oc = r.getOC();
+    const temps = [];
+    const kept = (value) => { temps.push(value); return value; };
+    const made = new Map(); // edges by their ends and middle: the two faces beside one share it
+    const pnt = (p) => kept(new oc.gp_Pnt(...p));
+    const dir = (d) => kept(new oc.gp_Dir(...d));
+    const name = (p) => p.map((v) => Math.round(v * 1e4)).join(',');
+    const once = (at, make) => {
+      const [a, m, b] = at.map(name);
+      const key = `${a < b ? `${a};${b}` : `${b};${a}`};${m}`;
+      if (!made.has(key)) made.set(key, kept(make()));
+      return made.get(key);
+    };
+    // Where the plane half way to another bar cuts a side: an ellipse about the corner o, k radii
+    // along the bar at angle `at`; a circle where k is 0. way: 1 from the bar's start, -1 from its end.
+    const arcEdge = (side, o, way, { from, to, k, at }) => {
+      const on = (angle) => add(o, sub(sidePoint(side, radius, angle, way * k * radius * Math.cos(angle - at)), side.o));
+      return once([on(from), on((from + to) / 2), on(to)], () => {
+        const major = sub(on(at), o);
+        const minor = sub(on(at + Math.PI / 2), o);
+        const place = kept(new oc.gp_Ax2(pnt(o), dir(unit(cross(major, minor))), dir(unit(major))));
+        const curve = k ? kept(new oc.gp_Elips(place, len(major), radius)) : kept(new oc.gp_Circ(place, radius));
+        return kept(new oc.BRepBuilderAPI_MakeEdge(curve, from - at, to - at)).Edge();
+      });
+    };
+    const faceOf = (surface, edgesRound) => {
+      const wirer = kept(new oc.BRepBuilderAPI_MakeWire());
+      for (const edge of edgesRound) wirer.Add(edge);
+      if (!wirer.IsDone()) throw new Error('FAILED');
+      // The edges are curves in space yet: the fixer gives them their place on the surface. An outline
+      // that runs the wrong way round it (it follows its first edge) holds less than nothing.
+      const wire = kept(wirer.Wire());
+      for (const round of [wire, kept(oc.TopoDS.Wire(kept(wire.Reversed())))]) {
+        const maker = kept(new oc.BRepBuilderAPI_MakeFace(surface, round, false));
+        if (!maker.IsDone()) break;
+        const fixer = kept(new oc.ShapeFix_Face(kept(maker.Face())));
+        fixer.Perform(kept(new oc.Message_ProgressRange()));
+        const face = fresh(fixer.Face());
+        if (r.measureArea(face) > 0) return face;
+      }
+      throw new Error('FAILED');
+    };
+    try {
+      const faces = [];
+      for (const side of frame.sides) {
+        const end = add(side.o, mul(side.axis, side.length));
+        const edge = (angle) => {
+          const at = (arcs, from) => { const arc = from ? arcs[0] : arcs[arcs.length - 1]; return arc.k * radius * Math.cos(angle - arc.at); };
+          const first = angle === side.from;
+          const [p, q] = [sidePoint(side, radius, angle, at(side.low, first)), sidePoint(side, radius, angle, side.length - at(side.high, first))];
+          return once([p, mul(add(p, q), 0.5), q], () => lineEdge(p, q).wrapped);
+        };
+        // Its own angles run from the far side of it, so that none is where the surface closes.
+        const middle = side.from + Math.PI / 2;
+        const x = mul(sub(sidePoint(side, 1, middle, 0), side.o), -1);
+        const surface = kept(new oc.gp_Cylinder(kept(new oc.gp_Ax3(pnt(side.o), dir(side.axis), dir(x))), radius));
+        faces.push(faceOf(surface, [...side.low.map((arc) => arcEdge(side, side.o, 1, arc)), edge(side.from + Math.PI), ...side.high.map((arc) => arcEdge(side, end, -1, arc)).reverse(), edge(side.from)]));
+      }
+      for (const { o, arcs } of frame.balls) {
+        const out = unit(arcs.reduce((sum, { side, arc }) => add(sum, sub(sidePoint(side, 1, (arc.from + arc.to) / 2, 0), side.o)), [0, 0, 0]));
+        // The poles of the surface are beside the part that shows, which is in the middle of it.
+        const beside = unit(cross(out, Math.abs(out[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+        const surface = kept(new oc.gp_Sphere(kept(new oc.gp_Ax3(pnt(o), dir(beside), dir(mul(out, -1)))), radius));
+        // In order round the ball.
+        const parts = arcs.map(({ side, arc, way }) => ({ side, arc, way, ends: [arc.from, arc.to].map((angle) => name(sidePoint({ ...side, o }, radius, angle, 0))) }));
+        const inOrder = [parts.shift()];
+        for (let end = inOrder[0].ends[1]; parts.length;) {
+          const i = parts.findIndex(({ ends }) => ends.includes(end));
+          if (i < 0) throw new Error('FAILED');
+          const [next] = parts.splice(i, 1);
+          end = next.ends[0] === end ? next.ends[1] : next.ends[0];
+          inOrder.push(next);
+        }
+        faces.push(faceOf(surface, inOrder.map((part) => arcEdge(part.side, o, part.way, part.arc))));
+      }
+      const solid = solidOfShells([sewnShell(faces)]);
+      return tidied(r, solid);
+    } finally {
+      for (const temp of temps) temp.delete();
+    }
+  }
+
+  // A section along every edge of an object, as a frame of its own: each chain of edges that
+  // run end to end is swept, and where three edges or more meet, a round section has a ball
+  // and any other runs on past the corner by half its width, so the corner is filled. A chain
+  // the section cannot follow (too tight a bend) is left out; the result says how many edges
+  // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES. section: 'round'
+  // or 'square' of the size given, or a drawing { profile, wall }.
+  function frameOf({ key, section, size }) {
+    const shape = sectionShape(section, size);
+    const { chains, joints } = chainsOf(sweepableEdges(get(key)));
+    const flat = areasOf(shape.profile, HOME, shape.wall);
+    if (flat.length !== 1) throw new Error('NO_SWEEP');
+    const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
+    const half = Math.max(x1 - x0, y1 - y0) / 2;
+    const round = shape.profile.kind === 'circle' && !shape.profile.ry;
+    // Straight bars of a round section need no merging where their frame can be made as it is.
+    const bars = chains.flat();
+    if (round && !shape.wall && chains.every((chain) => chain.length === 1) && bars.every(straightEdge)) {
+      let frame = null;
+      try {
+        frame = sewnFrame(bars, half);
+      } catch { /* merged instead */ }
+      if (frame) return { shape: frame, swept: bars.length, edges: bars.length };
+    }
+    const pieces = [];
+    let swept = 0;
+    const reached = new Set();
+    for (const chain of chains) {
+      const spine = r.assembleWire(chain);
+      const up = spineUp(spine);
+      let piece = null;
+      try {
+        piece = pipedAlong(round ? spine : runOn(spine, joints, half), up, shape);
+      } catch { /* left out */ }
+      if (!piece) continue;
+      pieces.push(piece);
+      swept += chain.length;
+      for (const point of [spine.startPoint, spine.endPoint]) reached.add(pointName(point));
+    }
+    if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
+    // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
+    if (round) for (const [name, point] of joints) if (reached.has(name)) pieces.push(r.makeSphere(half * 1.01).translate(point));
+    return { shape: framed(pieces), swept, edges: bars.length };
   }
 
   // Where a spine begins, the way it sets off (t), and the way a section's x points there (out):
@@ -6136,41 +6268,27 @@ export function createKernel(r, { font } = {}) {
       return { result: { o: start, x: out, n: cross(out, up) } };
     },
 
-    // A section along every edge of an object, as a frame of its own: each chain of edges that
-    // run end to end is swept, and where three edges or more meet, a round section has a ball
-    // and any other runs on past the corner by half its width, so the corner is filled. A chain
-    // the section cannot follow (too tight a bend) is left out; the result says how many edges
-    // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES. section: 'round'
-    // or 'square' of the size given, or a drawing { profile, wall }.
-    sweepAll({ key, section, size }) {
-      const shape = sectionShape(section, size);
-      const { chains, joints } = chainsOf(sweepableEdges(get(key)));
-      const flat = areasOf(shape.profile, HOME, shape.wall);
-      if (flat.length !== 1) throw new Error('NO_SWEEP');
-      const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
-      const half = Math.max(x1 - x0, y1 - y0) / 2;
-      const round = shape.profile.kind === 'circle' && !shape.profile.ry;
-      const pieces = [];
-      let swept = 0;
-      const reached = new Set();
-      for (const chain of chains) {
-        const spine = r.assembleWire(chain);
-        const up = spineUp(spine);
-        let piece = null;
-        try {
-          piece = pipedAlong(round ? spine : runOn(spine, joints, half), up, shape);
-        } catch { /* left out */ }
-        if (!piece) continue;
-        pieces.push(piece);
-        swept += chain.length;
-        for (const point of [spine.startPoint, spine.endPoint]) reached.add(pointName(point));
-      }
-      if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
-      // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
-      if (round) for (const [name, point] of joints) if (reached.has(name)) pieces.push(r.makeSphere(half * 1.01).translate(point));
-      const out = emit(framed(pieces));
-      Object.assign(out.result, { swept, edges: chains.reduce((sum, chain) => sum + chain.length, 0) });
+    // A frame along every edge (frameOf), and as a BREP string: the page tries it on its second
+    // kernel, which it can stop, as it does a boolean (boolBrep).
+    sweepAll(args) {
+      const { shape, swept, edges } = frameOf(args);
+      const out = emit(shape);
+      Object.assign(out.result, { swept, edges });
       return out;
+    },
+    sweepAllBrep(args) {
+      const { shape, swept, edges } = frameOf(args);
+      const out = tidy(shape);
+      try {
+        return { result: { brep: textOf(out), swept, edges } };
+      } finally {
+        out.delete();
+      }
+    },
+
+    // How many edges that sweeps along at most.
+    sweepable({ key }) {
+      return { result: sweepableEdges(get(key)).length };
     },
 
     // Round (or chamfer) the chosen edges. Edges that run into a point where a surface closes up,
