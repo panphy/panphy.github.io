@@ -866,6 +866,30 @@ kernelTest('a box with every edge rounded opens at its flat top', async () => {
   for (let face = 0; face < solid.facePlanar.length; face++) assert.equal(await run('canHollow', { key: solid.key, face, wall: 20 }), false);
 });
 
+kernelTest('a box opens when the rounds on some of its edges are as large as the wall', async () => {
+  // Such a round leaves a sharp corner inside, which the kernel failed on: every one of these was
+  // refused, though thicker and thinner walls were not.
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } });
+  const upright = (low, high) => high[2] - low[2] > 5;
+  const picks = { upright, 'one upright': (low, high) => upright(low, high) && low[0] > 15 && low[1] > 15, bottom: (low, high) => high[2] < 1, top: (low) => low[2] > 29 };
+  for (const [name, which] of Object.entries(picks)) {
+    for (const wall of [2, 1]) {
+      const solid = await roundEdges(box, wall, which);
+      const walls = await shelledAt(solid, 30, wall);
+      // Inside is a plain box, carried up to the open top.
+      const side = 40 - 2 * wall;
+      assert.ok(Math.abs(solid.volume - walls.volume - side * side * (30 - wall)) < 3, `${name} ${wall}: ${walls.volume} of ${solid.volume}`);
+    }
+  }
+  // With a hole down through it, and with a step round its foot.
+  const drill = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 50 }, steps: [{ t: [0, 0, -5] }] });
+  const foot = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 } });
+  for (const [op, other] of [['cut', drill], ['fuse', foot]]) {
+    const solid = await run('bool', { op, keys: [box.key, other.key] });
+    await shelledAt(await roundEdges(solid, 2, upright), 30, 2);
+  }
+});
+
 kernelTest('other solids open at a flat face whose edges are rounded', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } });
   // Its rim rounded on every side, on one side alone, and opened at the side below the round.
@@ -875,7 +899,7 @@ kernelTest('other solids open at a flat face whose edges are rounded', async () 
   await shelledAt(await roundEdges(box, 4, onTop), 20, 2, 0);
   // A cylinder, with rounds larger than the wall, as large and smaller.
   const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 30 } });
-  for (const radius of [3, 2, 1]) await shelledAt(await roundEdges(post, radius, (low, high) => high[2] - low[2] < 1), 30, 2);
+  for (const [radius, wall] of [[3, 2], [2, 2], [1, 2], [1, 1]]) await shelledAt(await roundEdges(post, radius, (low, high) => high[2] - low[2] < 1), 30, wall);
   // One with a corner cut out of it, rounded inward there, and one with a hole down through it.
   const corner = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 40 }, steps: [{ t: [15, 15, -5] }] });
   await shelledAt(await roundEdges(await run('bool', { op: 'cut', keys: [box.key, corner.key] }), 3), 30, 2);
