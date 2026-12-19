@@ -2482,3 +2482,31 @@ kernelTest('a twisted pull of a gear sews the piece on, unless something stands 
   const round = await run('pushPull', { key: both.key, face: topOf(both), n: [0, 0, 1], dist: 8, twist: 40 });
   assert.ok(round.volume < both.volume + gear.volume - 30, `${round.volume}`);
 });
+
+kernelTest('a gear face pushed in with a twist leaves what it should: never the whole gear, nor too few pieces', async () => {
+  const pushed = async (teeth, twist, dist) => {
+    const gear = await run('prim', { kind: 'gear', p: { teeth, module: 2, h: 8, bore: 5 }, steps: [] });
+    const top = Array.from({ length: gear.faceGroups.length / 2 }, (_, f) => f).find((f) => gear.facePlanar[f] && gear.normals[gear.indices[gear.faceGroups[f * 2]] * 3 + 2] > 0.9);
+    return { gear, made: await run('pushPull', { key: gear.key, face: top, n: [0, 0, 1], dist, twist }) };
+  };
+  // By less than a tooth (18 degrees here): the kernel cut nothing away.
+  const { gear, made } = await pushed(20, 10, -4);
+  // Half the gear, and what stands of each tooth beside the turned one: measured on a fine grid.
+  close(made.volume, 5328, 1e-2);
+  assert.equal(made.bbox[5].toFixed(1), '8.0');
+  assert.ok(gear.volume > 9500);
+  // By more than a tooth (60 degrees for six): a loose piece of each tooth, and the rest.
+  const loose = await pushed(6, 70, -4);
+  const [text] = await run('brep', { keys: [loose.made.key] });
+  assert.equal(engine.deserializeShape(text).solids.length, 7);
+  const [opened] = await run('load', { breps: [text] });
+  close(opened.volume, loose.made.volume, 1e-3);
+});
+
+kernelTest('a cylinder pushed in with a twist leaves no skin of its old side', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 8 }, steps: [] });
+  const top = Array.from({ length: post.faceGroups.length / 2 }, (_, f) => f).find((f) => post.facePlanar[f] && post.normals[post.indices[post.faceGroups[f * 2]] * 3 + 2] > 0.9);
+  const made = await run('pushPull', { key: post.key, face: top, n: [0, 0, 1], dist: -4, twist: 30 });
+  close(made.bbox[5], 4);
+  close(made.volume, post.volume / 2, 5e-3);
+});
