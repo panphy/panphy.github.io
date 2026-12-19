@@ -1813,7 +1813,7 @@ export function createKernel(r, { font } = {}) {
   // edges so they need no matching.
   function closed(side) {
     const oc = r.getOC();
-    const face = oc.TopoDS.Face(side.wrapped);
+    const face = lent(oc.TopoDS.Face(side.wrapped));
     const ends = side.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, face)).map((edge) => r.makeFace(r.assembleWire([edge])));
     return r.makeSolid([side, ...ends]);
   }
@@ -2994,7 +2994,7 @@ export function createKernel(r, { font } = {}) {
     }
     try {
       const innerSide = sideSurface(rows, knotsAlong(rows), 1);
-      const seam = oc.TopoDS.Face(innerSide.wrapped);
+      const seam = lent(oc.TopoDS.Face(innerSide.wrapped));
       const [cap, lip] = innerSide.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, seam))
         .sort((p, q) => level(tuple(p.startPoint)) - level(tuple(q.startPoint)));
       // The open end is left as a rim round the inner side, its hole wound against its outline.
