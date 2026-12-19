@@ -27,6 +27,7 @@
      app-inspector.js   Offset and Dome, Settings, and the Inspector's cards
      app-chrome.js      the status line, the toolbar's state, the shapes rail, the view cube
      app-files.js       saving, opening, exporting and the autosave
+     app-context.js     the menu of a right-click, or of a finger that rests on the model
      app-wiring.js      menus, the toolbar, keys, and starting the app
 
    A part exports what another uses. A `let` that another part sets has a setter beside it
@@ -41,5 +42,5 @@ if (PHONE.matches) {
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261219g').then(({ start }) => start());
+  import('./app-wiring.js?v=20261219h').then(({ start }) => start());
 }

@@ -1,34 +1,35 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261219g';
+import './app-draw.js?v=20261219h';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261219g';
-import * as G from './geom.js?v=20261219g';
-import * as U from './units.js?v=20261219g';
+import { axisParam } from './handles.js?v=20261219h';
+import * as G from './geom.js?v=20261219h';
+import * as U from './units.js?v=20261219h';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261219g';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261219g';
+} from './app-state.js?v=20261219h';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261219h';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261219g';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261219g';
-import { cornerGesture } from './app-sizes.js?v=20261219g';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261219g';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261219g';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261219g';
+} from './app-knobs.js?v=20261219h';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261219h';
+import { cornerGesture } from './app-sizes.js?v=20261219h';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261219h';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261219h';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261219h';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261219g';
+} from './app-draw.js?v=20261219h';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261219g';
+} from './app-ruler.js?v=20261219h';
+import { openContextAt } from './app-context.js?v=20261219h';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261219g';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261219g';
+} from './app-panels.js?v=20261219h';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261219h';
 
 // ---------- Pointer gestures ----------
 
@@ -41,6 +42,7 @@ const local = (event) => {
   const rect = canvas.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 };
+const MENU_HOLD_MS = 500; // how long a finger or a pen rests on the model before its menu opens
 export const idleGesture = () => ({ type: 'idle', move() {}, end() {}, cancel() {} });
 export const cursor = (name) => { canvas.dataset.cursor = name; };
 
@@ -853,6 +855,16 @@ function startGesture(pos, event) {
   // before drawing one does, and on a corner of a polygon it makes the polygon regular; a
   // label says so once it has rested long enough.
   const even = touch && handle ? knobEven(handle) : null;
+  // A finger or a pen that rests on the model opens the menu of what it is on: the press is over
+  // then, and lifting it does nothing more. Also on a handle, which stands over much of a small
+  // object, but for a knob that a rest makes even.
+  if (touch && selecting && !even && !rulerEnd && !sectionFrame) {
+    pending.menu = setTimeout(() => {
+      if (gesture !== pending) return;
+      gesture = idleGesture();
+      openContextAt(pos, true);
+    }, MENU_HOLD_MS);
+  }
   if (even) {
     pending.hold = setTimeout(() => {
       if (gesture !== pending) return;
@@ -867,6 +879,7 @@ function startGesture(pos, event) {
 // label that said the rest was long enough.
 function settled(pending) {
   clearTimeout(pending.hold);
+  clearTimeout(pending.menu);
   if (pending.even) setLabel(null);
 }
 
@@ -1027,7 +1040,9 @@ canvas.addEventListener('pointerdown', (event) => {
     // A right-click takes back the last section of the outline being drawn, or lets go of a
     // measurement not yet finished and puts the Measurement tool down; a right drag pans, as always.
     const back = event.button !== 2 ? null : state.poly ? polyBack : MEASURE_TOOLS.includes(state.tool) && state.ruler ? () => setTool('select') : null;
-    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back) : startGesture(pos, event);
+    // Any other right-click opens the menu of what it is on.
+    const menu = event.button === 2 ? () => openContextAt(pos, false) : null;
+    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back || menu) : startGesture(pos, event);
   }
 });
 

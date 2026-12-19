@@ -1,0 +1,17 @@
+// What the menu of a right-click shows (js/context-rows.js).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { contextRows } from '../js/context-rows.js';
+
+test('the menu of objects has their colors, a Twist where there is one, and Delete last', () => {
+  assert.deepEqual(contextRows({ kind: 'bodies', twist: true, group: null }), { colors: true, values: ['Twist'], actions: ['Duplicate', 'Copy', 'Hide', 'Lock', 'Delete'] });
+  assert.deepEqual(contextRows({ kind: 'bodies', twist: false, group: 'group' }), { colors: true, values: [], actions: ['Duplicate', 'Copy', 'Group', 'Hide', 'Lock', 'Delete'] });
+  assert.ok(contextRows({ kind: 'bodies', twist: false, group: 'ungroup' }).actions.includes('Ungroup'));
+});
+
+test('a locked object can only be unlocked, and the empty bed pastes and shows what is hidden', () => {
+  assert.deepEqual(contextRows({ kind: 'locked' }).actions, ['Unlock']);
+  assert.deepEqual(contextRows({ kind: 'empty', hidden: false }).actions, ['Paste']);
+  assert.deepEqual(contextRows({ kind: 'empty', hidden: true }).actions, ['Paste', 'Show hidden']);
+  assert.deepEqual(contextRows({ kind: 'other' }), { colors: false, values: [], actions: [] });
+});

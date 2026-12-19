@@ -120,6 +120,8 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
 | `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |
 | `js/app-files.js` | Saving, opening, exporting and the autosave |
+| `js/app-context.js` | The menu of a right-click, or of a finger or pen that rests on the model |
+| `js/context-rows.js` | Which rows that menu shows, for what it is opened on |
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
 | `js/corners.js` | How faces with curved edges or holes follow a moved corner |
