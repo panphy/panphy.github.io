@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261219r';
+import './app-live.js?v=20261219s';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219r';
-import { DETAIL } from './low-poly.js?v=20261219r';
-import * as G from './geom.js?v=20261219r';
-import * as O from './objects.js?v=20261219r';
-import * as U from './units.js?v=20261219r';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219r';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219s';
+import { DETAIL } from './low-poly.js?v=20261219s';
+import * as G from './geom.js?v=20261219s';
+import * as O from './objects.js?v=20261219s';
+import * as U from './units.js?v=20261219s';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219s';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261219r';
-import { moved, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261219r';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219r';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219r';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219r';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219r';
-import { endLive } from './app-live.js?v=20261219r';
-import { combined, framedAlong } from './app-hollow.js?v=20261219r';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261219r';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219r';
-import { hover, hoverPos } from './app-gestures.js?v=20261219r';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261219r';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261219r';
+} from './app-state.js?v=20261219s';
+import { moved, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261219s';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219s';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219s';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219s';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219s';
+import { endLive } from './app-live.js?v=20261219s';
+import { combined, framedAlong } from './app-hollow.js?v=20261219s';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261219s';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219s';
+import { hover, hoverPos } from './app-gestures.js?v=20261219s';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261219s';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261219s';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261219r';
+} from './app-panels.js?v=20261219s';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261219r';
+} from './app-inspector.js?v=20261219s';
 
 // ---------- Commands ----------
 
@@ -1143,7 +1143,7 @@ export function scaleBody(id, by, about = null) {
 // smooth again. Reshaped, it is a solid of flat faces like any other, but its `facets` mark stays.
 export const isLowPoly = (b) => Boolean(b && b.prim && b.prim.kind === 'lowpoly');
 const NO_FACETS = ['coil', 'tapped', 'gear', 'rack', 'worm']; // threads and teeth would no longer fit
-export const canLowPoly = (b) => Boolean(b) && !b.mesh && !(b.prim && NO_FACETS.includes(b.prim.kind)) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
+const canLowPoly = (b) => Boolean(b) && !b.mesh && !(b.prim && NO_FACETS.includes(b.prim.kind)) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
 
 // The objects Low poly is for: those selected, or the one whose face is.
 export const lowPolyTargets = () => (state.sel.type === 'face' ? [state.sel.bodyId] : selectedIds()).filter((id) => canLowPoly(body(id)));
@@ -1441,8 +1441,10 @@ function combine(kind, ids) {
     state.multi = false;
     state.sel = { type: 'bodies', ids: [first.id] };
     // The result stays in a group only when every object it was made from was in that group.
-    // What is made with a mesh has the mesh's triangles for faces, so it is a mesh too.
-    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null, ...(list.some((b) => b.mesh) ? { mesh: true } : {}), ...(list.some((b) => b.facets) ? { facets: true } : {}) });
+    // What is made with a mesh has the mesh's triangles for faces, so it is a mesh too, and no
+    // low-poly solid (facets), which Shell is offered for.
+    const isMesh = list.some((b) => b.mesh);
+    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null, mesh: isMesh || undefined, facets: (!isMesh && list.some((b) => b.facets)) || undefined });
     const doc = list.every((b) => b.group === first.group) ? kept : O.alone(kept, first.id);
     // Drawings on the objects that were taken in now belong to the one that is kept.
     setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)), sketches: doc.sketches.map((k) => (gone.has(k.host) ? { ...k, host: first.id } : k)) });

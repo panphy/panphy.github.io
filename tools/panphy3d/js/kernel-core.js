@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219r';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219r';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219r';
-import { readThreeMf } from './files.js?v=20261219r';
-import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261219r';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261219r';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219r';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219s';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219s';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219s';
+import { readThreeMf } from './files.js?v=20261219s';
+import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261219s';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261219s';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219s';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -1813,7 +1813,7 @@ export function createKernel(r, { font } = {}) {
   // edges so they need no matching.
   function closed(side) {
     const oc = r.getOC();
-    const face = oc.TopoDS.Face(side.wrapped);
+    const face = lent(oc.TopoDS.Face(side.wrapped));
     const ends = side.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, face)).map((edge) => r.makeFace(r.assembleWire([edge])));
     return r.makeSolid([side, ...ends]);
   }
@@ -2276,7 +2276,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const seams = new Set();
     for (const face of shape.faces) {
-      const own = oc.TopoDS.Face(face.wrapped);
+      const own = lent(oc.TopoDS.Face(face.wrapped));
       for (const edge of face.edges) if (oc.BRep_Tool.IsClosed(edge.wrapped, own)) seams.add(edge.hashCode);
     }
     return shape.edges.filter((edge) => !oc.BRep_Tool.Degenerated(edge.wrapped) && !seams.has(edge.hashCode));
@@ -2994,7 +2994,7 @@ export function createKernel(r, { font } = {}) {
     }
     try {
       const innerSide = sideSurface(rows, knotsAlong(rows), 1);
-      const seam = oc.TopoDS.Face(innerSide.wrapped);
+      const seam = lent(oc.TopoDS.Face(innerSide.wrapped));
       const [cap, lip] = innerSide.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, seam))
         .sort((p, q) => level(tuple(p.startPoint)) - level(tuple(q.startPoint)));
       // The open end is left as a rim round the inner side, its hole wound against its outline.
@@ -3853,7 +3853,7 @@ export function createKernel(r, { font } = {}) {
       const maker = new oc.BRepBuilderAPI_MakeFace(outer.wrapped, true);
       try {
         if (!maker.IsDone()) throw new Error('CORNER_FOLD');
-        for (const hole of holes) maker.Add(oc.TopoDS.Wire(turned ? hole.wrapped.Reversed() : hole.wrapped));
+        for (const hole of holes) maker.Add(lent(oc.TopoDS.Wire(turned ? lent(hole.wrapped.Reversed()) : hole.wrapped)));
         made = new r.Face(maker.Face());
       } finally {
         maker.delete();
@@ -5936,7 +5936,7 @@ export function createKernel(r, { font } = {}) {
       const unifier = kept(new oc.ShapeUpgrade_UnifySameDomain(sewn, true, true, false));
       unifier.Build();
       try {
-        return solidsFrom(unifier.Shape());
+        return solidsFrom(kept(unifier.Shape()));
       } catch (error) {
         if (error instanceof Error && error.message === 'TOO_MANY') throw error;
         // Joining flat neighbors can break a surface that is sound without it, as slivers do.
@@ -5962,7 +5962,7 @@ export function createKernel(r, { font } = {}) {
       if (whole.length > 1) return atOnce('BRepAlgoAPI_Cut', together(whole), inside).solids;
       const maker = new oc.BRepBuilderAPI_MakeSolid(shellsOf(whole[0])[0].wrapped);
       try {
-        for (const solid of inside) maker.Add(oc.TopoDS.Shell(shellsOf(solid)[0].wrapped.Reversed()));
+        for (const solid of inside) maker.Add(lent(oc.TopoDS.Shell(lent(shellsOf(solid)[0].wrapped.Reversed()))));
         return [firm(fresh(maker.Shape()))];
       } finally {
         maker.delete();
