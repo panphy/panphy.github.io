@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219l';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219l';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261219m';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261219m';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1647,6 +1647,19 @@ export function createView(canvas) {
 
   // ---------- Camera ----------
 
+  // Solids are drawn a little behind where they are, so that their edges show on them: by what one
+  // pixel covers along the face (polygonOffset). Far out and at a slant, that is more than a thin
+  // floor's thickness, and the bed showed through it. So, seen from above, the bed is set back
+  // further still: scaled away from the eye, which leaves it where it is on the screen.
+  function setBedBack() {
+    const { x, y, z } = camera.position;
+    const reach = Math.hypot(Math.abs(x) + bed.w / 2, Math.abs(y) + bed.d / 2); // to the bed's farthest corner
+    const pixel = (2 * Math.tan((FOV * RAD) / 2)) / size.h;
+    const back = z > 0 ? Math.min(0.5, 2 * pixel * (1 + reach / z)) : 0;
+    bedRoot.scale.setScalar(1 + back);
+    bedRoot.position.copy(camera.position).multiplyScalar(-back);
+  }
+
   const UP = new THREE.Vector3(0, 0, 1);
   function applyCamera() {
     const cp = Math.cos(cam.pitch);
@@ -1658,6 +1671,7 @@ export function createView(canvas) {
     camera.lookAt(cam.target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
+    setBedBack();
     // The hidden part of a ruler keeps dashes about 7 pixels long at the center of the view.
     const dash = wpp(cam.target) * 7;
     for (const set of Object.values(rulerSets)) {
