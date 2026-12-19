@@ -873,7 +873,7 @@ kernelTest('a smooth loft and a loft between circles offset and hollow at their 
   // Nothing is left only past the largest circle inside (5 mm for this triangle).
   assert.ok((await offsetOf(topFace, top, -4.9)).parts.length === 1);
   await assert.rejects(offsetOf(topFace, top, -5.1), /NO_OFFSET/);
-  // Hollow, through either end, with walls a wall thick, quickly.
+  // Shell, through either end, with walls a wall thick, quickly.
   const can = (key, face, wall) => run('canHollow', { key, face, wall });
   for (const face of ends) {
     const from = performance.now();

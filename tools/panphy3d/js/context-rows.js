@@ -21,7 +21,7 @@ export function contextRows(what) {
       return { colors: true, values: what.twist ? ['Twist'] : [], actions: ['Duplicate', 'Copy', ...(what.group ? [what.group === 'group' ? 'Group' : 'Ungroup'] : []), 'Hide', 'Lock', 'Delete'] };
     case 'locked': return { ...none, actions: ['Unlock'] };
     case 'face':
-      return { colors: true, values: what.planar && what.twist ? ['Twist'] : [], actions: what.planar ? ['Dome', 'Offset', 'Hollow'] : ['Hollow'] };
+      return { colors: true, values: what.planar && what.twist ? ['Twist'] : [], actions: what.planar ? ['Dome', 'Offset', 'Shell'] : ['Shell'] };
     case 'edges': return { ...none, values: ['Size'], actions: ['Round', 'Chamfer'] };
     case 'sketch':
       // Its sizes are settled once it is being pulled: only how it rises can still change.

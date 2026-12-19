@@ -1,22 +1,22 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261219k';
-import * as G from './geom.js?v=20261219k';
-import * as U from './units.js?v=20261219k';
-import { createNumpad } from './numpad.js?v=20261219k';
+import './app-knobs.js?v=20261219l';
+import * as G from './geom.js?v=20261219l';
+import * as U from './units.js?v=20261219l';
+import { createNumpad } from './numpad.js?v=20261219l';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261219k';
-import { run, setFailText } from './app-kernel.js?v=20261219k';
-import { setDoc } from './app-document.js?v=20261219k';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261219k';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261219k';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261219k';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261219k';
-import { hollowCheck } from './app-hollow.js?v=20261219k';
-import { cutGuide, fontReady } from './app-panels.js?v=20261219k';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261219k';
+} from './app-state.js?v=20261219l';
+import { run, setFailText } from './app-kernel.js?v=20261219l';
+import { setDoc } from './app-document.js?v=20261219l';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261219l';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261219l';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261219l';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261219l';
+import { hollowCheck } from './app-hollow.js?v=20261219l';
+import { cutGuide, fontReady } from './app-panels.js?v=20261219l';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261219l';
 
 // ---------- Values on the canvas ----------
 
@@ -53,7 +53,7 @@ function dimList() {
     return cornerPartNames().map(([name], k) => ({ name, value: parts[k], min: -2000, max: 2000, apply: (v) => setCornerPart(k, v) }));
   }
   if (s.type === 'face') {
-    // Beside the arrow, only what it drags. The face is asked about for Hollow on the toolbar.
+    // Beside the arrow, only what it drags. The face is asked about for Shell on the toolbar.
     hollowCheck(s);
     return s.planar ? [{ name: s.dome ? 'Dome' : 'Pull', value, min: -2000, max: 2000, apply: setLive }] : [];
   }
@@ -308,7 +308,7 @@ export function renderDims() {
   [...root.children].forEach((chip, i) => { if (!dims[i].action) chip.querySelector('.dim-value').textContent = U.len(dims[i].value); });
   renderDists();
   // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
-  const facePad = ['Offset', 'Hollow'].includes(numpad.name()) && state.sel.type === 'face';
+  const facePad = ['Offset', 'Shell'].includes(numpad.name()) && state.sel.type === 'face';
   renderSizes();
   if (!numpad.isOpen()) padHeld.name = null;
   if (numpad.isOpen() && !facePad && !heldPad() && ![...dims, ...dists, ...sizes].some((dim) => dim.name === numpad.name())) numpad.close();
