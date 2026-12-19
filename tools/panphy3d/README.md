@@ -64,6 +64,11 @@ the manual (`manual.html`); this file covers the code.
   solids, threaded-rod ends and twisted pulls of a many-sided face, `twistSlow`, from the start);
   release runs the exact operation. A twisted pull's preview is its outline wound round
   (`makePullPreview` in `js/view.js`).
+- **The menu of a right-click** (`js/app-context.js`), or of a finger or pen that rests `MENU_HOLD_MS` on
+  the model, selects what it is on as a tap would unless that is selected already, then shows what
+  `js/context-rows.js` lists for the selection. Its commands are the app's own; a value opens the
+  number pad, which otherwise stays up only beside a chip of its name (`padHeld` in `app-values.js`
+  holds it where the menu was). A right drag still looks around.
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)

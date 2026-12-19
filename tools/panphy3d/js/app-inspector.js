@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261219h';
-import { AXIS_COLORS } from './handles.js?v=20261219h';
-import * as G from './geom.js?v=20261219h';
-import { chosenOf } from './sweep-path.js?v=20261219h';
-import * as O from './objects.js?v=20261219h';
-import * as U from './units.js?v=20261219h';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261219h';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219h';
-import { icon, picArt } from './icons.js?v=20261219h';
+import './app-panels.js?v=20261219i';
+import { AXIS_COLORS } from './handles.js?v=20261219i';
+import * as G from './geom.js?v=20261219i';
+import { chosenOf } from './sweep-path.js?v=20261219i';
+import * as O from './objects.js?v=20261219i';
+import * as U from './units.js?v=20261219i';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261219i';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219i';
+import { icon, picArt } from './icons.js?v=20261219i';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup
-} from './app-state.js?v=20261219h';
-import { run, setFailText } from './app-kernel.js?v=20261219h';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219h';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219h';
+} from './app-state.js?v=20261219i';
+import { run, setFailText } from './app-kernel.js?v=20261219i';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219i';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219i';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261219h';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219h';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219h';
+} from './app-values.js?v=20261219i';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219i';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219i';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261219h';
+} from './app-commands.js?v=20261219i';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261219h';
-import { closeBoard, setTool } from './app-tools.js?v=20261219h';
-import { useSection } from './app-commands.js?v=20261219h';
-import { planeUV } from './app-draw.js?v=20261219h';
-import { cursor, idleGesture } from './app-gestures.js?v=20261219h';
+} from './app-import.js?v=20261219i';
+import { closeBoard, setTool } from './app-tools.js?v=20261219i';
+import { useSection } from './app-commands.js?v=20261219i';
+import { planeUV } from './app-draw.js?v=20261219i';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219i';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261219h';
-import { updateChrome } from './app-chrome.js?v=20261219h';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219h';
+} from './app-panels.js?v=20261219i';
+import { updateChrome } from './app-chrome.js?v=20261219i';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219i';
 
 // ---------- Offset ----------
 
@@ -674,7 +674,7 @@ function setFaceMode(dome) {
 
 // The twist of the face being pulled: how far it turns as it goes. A face already pulled is
 // pulled again with it, and keeps the twist it had if that cannot be done.
-function setFaceTwist(value) {
+export function setFaceTwist(value) {
   const before = state.sel;
   if (before.type !== 'face' || (before.twist || 0) === value) return;
   const live = state.live;
@@ -867,6 +867,28 @@ function mateCard() {
     spin);
 }
 
+// Round or Chamfer for the edges selected; rounded already, they are made again the other way,
+// and keep the way they had if that cannot be done.
+export function setEdgeStyle(chamfer) {
+  const before = state.sel;
+  if (Boolean(before.chamfer) === chamfer) return;
+  const live = state.live;
+  if (live?.finishing) {
+    live.finishing.then(() => { if (state.sel === before) setEdgeStyle(chamfer); });
+    return;
+  }
+  state.sel = { ...before, chamfer };
+  if (live) live.sel = state.sel;
+  for (const sync of syncs) sync();
+  renderDims();
+  if (live && live.steps.value) {
+    live.steps.request(live.steps.value, true);
+    liveCommit().then(() => {
+      if (state.live === live && live.steps.failed) { live.sel = state.sel = before; showSelection(); }
+    });
+  }
+}
+
 function inspectorCards() {
   const s = state.sel;
   if (s.type === 'bodies' && mateShown()) return [mateCard(), ...(s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids))];
@@ -884,25 +906,6 @@ function inspectorCards() {
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, twist || null, faceSwatches())];
   }
   if (s.type === 'edges') {
-    const setStyle = (chamfer) => {
-      const before = state.sel;
-      if (Boolean(before.chamfer) === chamfer) return;
-      const live = state.live;
-      if (live?.finishing) {
-        live.finishing.then(() => { if (state.sel === before) setStyle(chamfer); });
-        return;
-      }
-      state.sel = { ...before, chamfer };
-      if (live) live.sel = state.sel;
-      for (const sync of syncs) sync();
-      renderDims();
-      if (live && live.steps.value) {
-        live.steps.request(live.steps.value, true);
-        liveCommit().then(() => {
-          if (state.live === live && live.steps.failed) { live.sel = state.sel = before; showSelection(); }
-        });
-      }
-    };
     const size = edgeSize();
     const length = size && numField({
       label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
@@ -931,7 +934,7 @@ function inspectorCards() {
     }
     return [h('section', { class: 'icard icard-top' }, head,
       length,
-      segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setStyle),
+      segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setEdgeStyle),
       liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one')),
     sweepTool.edgeCard(s.bodyId, s.edges)];
   }
@@ -965,7 +968,7 @@ function inspectorCards() {
 // The taper or twist of the drawing being pulled (name): how far its sides lean in, or how far it
 // turns, as it rises. A solid already pulled up is made again with it, and keeps the one it had if
 // that cannot be done.
-function setPullShape(id, name, value) {
+export function setPullShape(id, name, value) {
   const change = { [name]: value || undefined };
   const live = state.live;
   if (live?.finishing && live.kind === 'extrude') {

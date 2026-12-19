@@ -131,6 +131,8 @@ button, input, select { font: inherit; color: inherit; }
 .ctx-act { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; flex: none; }
 :where(:root:not(.pen-pointer)) .ctx-act:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
 .ctx-act:disabled { opacity: 0.35; cursor: default; }
+.ctx-act[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.ctx-swatches .swatch-same::after { inset: 6px; }
 /* Delete stands apart at the end. */
 .ctx-act.is-danger { margin-left: auto; color: var(--danger); }
 .ctx-act.is-danger:not(:first-child) { margin-left: 8px; position: relative; }

@@ -1,21 +1,25 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261219h';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219h';
-import * as G from './geom.js?v=20261219h';
-import * as O from './objects.js?v=20261219h';
-import { icon } from './icons.js?v=20261219h';
-import { contextRows } from './context-rows.js?v=20261219h';
+import './app-files.js?v=20261219i';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219i';
+import * as G from './geom.js?v=20261219i';
+import * as O from './objects.js?v=20261219i';
+import { icon } from './icons.js?v=20261219i';
+import { contextRows } from './context-rows.js?v=20261219i';
 import {
-  $, NONE, PALETTE, body, bodyIn, canvas, centerOf, h, openPad, selectedIds, state, view, withBody
-} from './app-state.js?v=20261219h';
-import { run } from './app-kernel.js?v=20261219h';
-import { select, setDoc } from './app-document.js?v=20261219h';
-import { numpad, padHeld } from './app-values.js?v=20261219h';
-import { endLive } from './app-live.js?v=20261219h';
-import { copySelection, duplicate, paste, remove, setPrim } from './app-commands.js?v=20261219h';
-import { tap, targetAt } from './app-tools.js?v=20261219h';
-import { groupButton } from './app-inspector.js?v=20261219h';
+  $, MESSAGES, NONE, PALETTE, WALLED, body, bodyIn, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, withBody
+} from './app-state.js?v=20261219i';
+import { run } from './app-kernel.js?v=20261219i';
+import { select, setDoc } from './app-document.js?v=20261219i';
+import * as U from './units.js?v=20261219i';
+import { activeSketch } from './app-knobs.js?v=20261219i';
+import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219i';
+import { endLive, isCapFace, setLive } from './app-live.js?v=20261219i';
+import { copySelection, duplicate, paste, remove, setFaceColor, setPrim } from './app-commands.js?v=20261219i';
+import { canDome, canOffset } from './app-hollow.js?v=20261219i';
+import { hollowButton } from './app-panels.js?v=20261219i';
+import { tap, targetAt } from './app-tools.js?v=20261219i';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219i';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -41,8 +45,9 @@ export function closeContext() {
 
 // A command of the menu, as its icon: it closes the menu, then does its work. Its name is its tip,
 // which a finger that rests on it reads (tips.js).
-function act(name, art, work, { disabled = false, danger = false } = {}) {
+function act(name, art, work, { disabled = false, danger = false, pressed = null } = {}) {
   const button = h('button', { type: 'button', role: 'menuitem', class: `ctx-act${danger ? ' is-danger' : ''}`, 'aria-label': name, title: name, disabled, html: icon(art) });
+  if (pressed !== null) button.setAttribute('aria-pressed', String(pressed));
   button.addEventListener('click', () => {
     closeContext();
     work();
@@ -53,7 +58,7 @@ function act(name, art, work, { disabled = false, danger = false } = {}) {
 // A value of the menu, as the pill of a size on the model is: its name and what it is now. A press
 // brings up the number pad for it.
 function pill(name, text, unit, work) {
-  const button = h('button', { type: 'button', role: 'menuitem', class: 'dim ctx-pill', 'aria-label': `${name}: ${text}${unit}` },
+  const button = h('button', { type: 'button', role: 'menuitem', class: 'dim ctx-pill', 'aria-label': `${name}: ${text}${unit === '°' ? '' : ' '}${unit}` },
     h('span', { class: 'dim-name' }, name), h('span', { class: 'dim-value' }, text), h('span', { class: 'dim-unit' }, unit));
   button.addEventListener('click', () => {
     closeContext();
@@ -62,17 +67,20 @@ function pill(name, text, unit, work) {
   return button;
 }
 
-// The palette, for the objects the menu is of. now: the color they have, if they have one.
-function swatches(now, set) {
+// The palette, for the objects or the face the menu is of. now: the color they have, if they have
+// one of the palette's. own: for a face, the object's color, which the first dot gives back to it.
+function swatches(now, set, own = null) {
   const group = h('div', { class: 'swatches ctx-swatches', role: 'group', 'aria-label': 'Color' });
-  PALETTE.forEach((color, index) => {
-    const button = h('button', { type: 'button', role: 'menuitem', class: 'swatch', style: `--c:${color}`, 'aria-label': `Color ${index + 1}`, 'aria-pressed': String(now === color) });
+  const dot = (color, name, pressed, more = '') => {
+    const button = h('button', { type: 'button', role: 'menuitem', class: `swatch${more}`, style: `--c:${color}`, 'aria-label': name, title: more ? name : undefined, 'aria-pressed': String(pressed) });
     button.addEventListener('click', () => {
       closeContext();
-      set(color);
+      set(more ? null : color);
     });
     group.append(button);
-  });
+  };
+  if (own) dot(own, "The object's color", now === null, ' swatch-same');
+  PALETTE.forEach((color, index) => dot(color, `Color ${index + 1}`, now === color));
   return group;
 }
 
@@ -82,14 +90,26 @@ const change = (ids, each) => run(async () => {
   setDoc(ids.reduce((doc, id) => (bodyIn(doc, id) ? each(doc, id) : doc), state.doc));
 });
 
-// The menu's parts for the objects ids (or the one locked, or none), from what context-rows.js lists.
-function drawn({ colors, values, actions }, ids, colorNow) {
+const degrees = (value) => [G.fmt(value, 1), '°'];
+const length = (value) => [U.len(value), U.unitName()];
+
+// The menu's parts, from what context-rows.js lists. ids: the objects it is of (or the one locked);
+// color: { now, set, own } for its palette.
+function drawn({ colors, values, actions }, ids = [], color = null) {
   const [first] = ids;
+  const s = state.sel;
+  const sketch = s.type === 'sketch' ? activeSketch() : null;
   const mark = (flag, on) => () => { state.sel = NONE; change(ids, (doc, id) => O.flagged(doc, id, flag, on)); };
   const hidden = () => state.doc.bodies.filter((b) => b.hidden).map((b) => b.id);
+  const turn = (name, value, most, apply) => pill(name, ...degrees(value), () => ask({ name, degrees: true, value, min: -most, max: most, apply }));
   const pills = {
-    Twist: () => pill('Twist', G.fmt(body(first).prim.p.twist || 0, 1), '°', () => ask({ name: 'Twist', degrees: true, value: body(first).prim.p.twist || 0, min: -TWIST_MOST, max: TWIST_MOST,
-      apply: (value) => setPrim(first, { twist: value || undefined }) }))
+    Twist: () => (s.type === 'face' ? turn('Twist', s.twist || 0, TWIST_MOST, setFaceTwist)
+      : sketch ? turn('Twist', sketch.twist || 0, 720, (value) => setPullShape(sketch.id, 'twist', value))
+        : turn('Twist', body(first).prim.p.twist || 0, TWIST_MOST, (value) => setPrim(first, { twist: value || undefined }))),
+    Taper: () => turn('Taper', sketch.taper || 0, 60, (value) => setPullShape(sketch.id, 'taper', value)),
+    Wall: () => pill('Wall', ...length(sketch.wall ? sketch.wall.t : 0), () => ask({ name: 'Wall', value: sketch.wall ? sketch.wall.t : 0, min: 0, max: 500,
+      apply: (t) => changeSketch(sketch.id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) })),
+    Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive }))
   };
   const acts = {
     Duplicate: () => act('Duplicate', 'duplicate', duplicate),
@@ -101,13 +121,17 @@ function drawn({ colors, values, actions }, ids, colorNow) {
     Lock: () => act('Lock', 'lock', mark('locked', true)),
     Unlock: () => act(`Unlock ${body(first).name}`, 'unlock', mark('locked', false)),
     'Show hidden': () => act(hidden().length === 1 ? 'Show the hidden object' : `Show the ${hidden().length} hidden objects`, 'eye', () => change(hidden(), (doc, id) => O.flagged(doc, id, 'hidden', false))),
+    Dome: () => act('Dome', 'dome', domeButton, { disabled: !canDome(), pressed: Boolean(s.dome) }),
+    Offset: () => act('Offset', 'offset', offsetButton, { disabled: !canOffset() }),
+    Hollow: () => act('Hollow', 'hollow', hollowButton),
+    Round: () => act('Round', 'round', () => setEdgeStyle(false), { pressed: !s.chamfer }),
+    Chamfer: () => act('Chamfer', 'chamfer', () => setEdgeStyle(true), { pressed: Boolean(s.chamfer) }),
     Delete: () => act('Delete', 'trash', remove, { danger: true })
   };
-  const bar = h('div', { class: 'ctx-acts' }, ...actions.map((name) => acts[name]()));
   return [
-    ...(colors ? [swatches(colorNow, (color) => change(ids, (doc, id) => withBody(doc, id, { color })))] : []),
+    ...(colors ? [swatches(color.now, color.set, color.own)] : []),
     ...(values.length ? [h('div', { class: 'ctx-values' }, ...values.map((name) => pills[name]()))] : []),
-    ...(actions.length ? [bar] : [])
+    ...(actions.length ? [h('div', { class: 'ctx-acts' }, ...actions.map((name) => acts[name]()))] : [])
   ];
 }
 
@@ -120,9 +144,24 @@ function rowsFor(target) {
     if (!list.length) return [];
     const [first] = list;
     const twist = list.length === 1 && Boolean(first.prim) && TWISTS.includes(first.prim.kind);
-    return drawn(contextRows({ kind: 'bodies', twist, group: O.groupAction(state.doc, s.ids) }), s.ids, list.every((b) => b.color === first.color) ? first.color : null);
+    return drawn(contextRows({ kind: 'bodies', twist, group: O.groupAction(state.doc, s.ids) }), s.ids,
+      { now: list.every((b) => b.color === first.color) ? first.color : undefined, set: (color) => change(s.ids, (doc, id) => withBody(doc, id, { color })) });
   }
-  if (s.type === 'none') return drawn(contextRows({ kind: 'empty', hidden: state.doc.bodies.some((b) => b.hidden) }), []);
+  if (s.type === 'face') {
+    const owner = body(s.bodyId);
+    if (!owner) return [];
+    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !isCapFace(s) }), [s.bodyId],
+      { now: (owner.key === s.key && owner.faceColors?.[s.face]) || null, set: (color) => setFaceColor(s, color), own: owner.color });
+  }
+  if (s.type === 'edges') return drawn(contextRows({ kind: 'edges' }));
+  if (s.type === 'sketch') {
+    const k = activeSketch();
+    if (!k) return [];
+    const plain = !k.axis && !onBoard(k);
+    return drawn(contextRows({ kind: 'sketch', wall: plain && WALLED.includes(k.profile.kind), shape: plain && !k.wrap && !isLine(k), live: liveValue() !== 0 }));
+  }
+  if (s.type === 'sketches') return drawn(contextRows({ kind: 'sketches' }));
+  if (s.type === 'none') return drawn(contextRows({ kind: 'empty', hidden: state.doc.bodies.some((b) => b.hidden) }));
   return [];
 }
 
@@ -151,13 +190,18 @@ export function openContextAt(pos, touch) {
   if (!free()) return;
   const hit = view.pick(pos.x, pos.y);
   const ids = selectedIds();
-  const target = state.sel.type === 'bodies' && hit && ids.includes(hit.id) ? { type: 'body', id: hit.id } : targetAt(pos.x, pos.y, touch, false);
+  const s = state.sel;
+  const target = s.type === 'bodies' && hit && ids.includes(hit.id) ? { type: 'body', id: hit.id } : targetAt(pos.x, pos.y, touch, false);
+  // A corner has no menu, and a tap on one would add it to those selected, or take it out.
+  if (target.type === 'corner') return;
+  const kept = (target.type === 'body' && s.type === 'bodies' && ids.includes(target.id))
+    || (target.type === 'face' && s.type === 'face' && s.bodyId === target.id && s.face === target.hit.face)
+    || (target.type === 'edge' && s.type === 'edges' && s.bodyId === target.id && s.edges.includes(target.edge))
+    || (target.type === 'sketch' && (s.type === 'sketch' ? s.id === target.id : s.type === 'sketches' && s.ids.includes(target.id)));
   if (target.type === 'locked') endLive();
-  else if (!(state.sel.type === 'bodies' && target.type === 'body' && ids.includes(target.id))) {
-    if (target === NONE || target.type === 'none') {
-      if (state.sel.type !== 'none') select(NONE);
-    } else tap(pos, touch, false);
-  }
+  else if (target.type === 'none') {
+    if (s.type !== 'none') select(NONE);
+  } else if (!kept) tap(pos, touch, false);
   const room = canvas.getBoundingClientRect();
   at = pos;
   show(rowsFor(target), room.left + pos.x + 2, room.top + pos.y + 2, false);

@@ -15,3 +15,17 @@ test('a locked object can only be unlocked, and the empty bed pastes and shows w
   assert.deepEqual(contextRows({ kind: 'empty', hidden: true }).actions, ['Paste', 'Show hidden']);
   assert.deepEqual(contextRows({ kind: 'other' }), { colors: false, values: [], actions: [] });
 });
+
+test('a face has its color, Twist where it can be pulled with one, and the tools for a face', () => {
+  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true }), { colors: true, values: ['Twist'], actions: ['Dome', 'Offset', 'Hollow'] });
+  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: false }).values, []);
+  assert.deepEqual(contextRows({ kind: 'face', planar: false, twist: true }), { colors: true, values: [], actions: ['Hollow'] });
+});
+
+test('edges are rounded or chamfered to a size, and a drawing has its wall and how it rises', () => {
+  assert.deepEqual(contextRows({ kind: 'edges' }), { colors: false, values: ['Size'], actions: ['Round', 'Chamfer'] });
+  assert.deepEqual(contextRows({ kind: 'sketch', wall: true, shape: true, live: false }), { colors: false, values: ['Wall', 'Taper', 'Twist'], actions: ['Duplicate', 'Copy', 'Delete'] });
+  assert.deepEqual(contextRows({ kind: 'sketch', wall: true, shape: true, live: true }).values, ['Taper', 'Twist']);
+  assert.deepEqual(contextRows({ kind: 'sketch', wall: false, shape: false, live: false }).values, []);
+  assert.deepEqual(contextRows({ kind: 'sketches' }).actions, ['Duplicate', 'Copy', 'Delete']);
+});
