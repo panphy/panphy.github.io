@@ -103,6 +103,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
   const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 20 }, steps: [] });
   const block = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [{ t: [0, 20, -10] }] });
+  const cog = await run('prim', { kind: 'gear', p: { teeth: 6, module: 2, h: 8, bore: 3 }, steps: [] });
   const half = await run('bool', { op: 'cut', keys: [post.key, block.key] });
   const by = (i) => [0.2 + (i % 7) * 0.1, 0.2, 0.5 + (i % 5) * 0.2];
   const ops = {
@@ -115,6 +116,8 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a corner move refused': async (i) => { await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: [-25 - (i % 3), -25, -30], list: false }).then(freed, () => {}); },
     'a face pulled': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5) })),
     'a face pulled with a twist': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5), twist: 30 })),
+    // Sewn on, as a piece of many faces is.
+    'a gear face pulled with a twist': async (i) => freed(await run('pushPull', { key: cog.key, face: topOf(cog), n: [0, 0, 1], dist: 3 + (i % 4), twist: 30 })),
     // Its twisted sides are trimmed by the solid's own: faces the kernel's triangles are evened on.
     'a face pushed in with a twist': async (i) => freed(await run('pushPull', { key: box.key, face: topOf(box), n: [0, 0, 1], dist: -(2 + (i % 4)), twist: 40 })),
     'a twisted loft': async (i) => freed(await run('prim', { kind: 'loft', p: { a: { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 12 } }, b: { profile: { kind: 'rect', cx: 0, cy: 0, w: 12, h: 8 } }, h: 10 + (i % 4), twist: 40 }, steps: [] })),

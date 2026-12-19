@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219b';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219b';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219b';
-import { readThreeMf } from './files.js?v=20261219b';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219b';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219c';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219c';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219c';
+import { readThreeMf } from './files.js?v=20261219c';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219c';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -5342,6 +5342,47 @@ export function createKernel(r, { font } = {}) {
     return null;
   }
 
+  // A twisted piece pulled out of a face put on by sewing its other faces to the solid's, in place
+  // of the face: the kernel's fuse works out how every pair of winding sides meets, which took 34 s
+  // for a gear of 40 teeth, though the piece meets the solid nowhere but in the outline they share.
+  // Null where it may (something of the solid stands in front of the face, within the piece's
+  // box), for a solid of several pieces or with a cavity (which do not sew into one shell), and
+  // where the result is not in good order:
+  // the piece is then fused on.
+  const SEWN_FACES = 15; // a piece with fewer is fused on as quickly
+  function sewnOn(key, base, face, n, tool) {
+    const [solid, more] = base.solids;
+    if (more || !solid || tool.faces.length < SEWN_FACES) return null;
+    const level = dot(tuple(base.faces[face].center), n);
+    const [low, high] = boundsOf(tool);
+    const mesh = shown.get(key);
+    if (!mesh) return null;
+    const used = new Set();
+    try {
+      for (const { entry, at } of partsOf(base, used, mesh.hint)) {
+        const p = entry.positions;
+        const t = entry.indices;
+        for (let i = 0; i < t.length; i += 3) {
+          const tri = [0, 1, 2].map((k) => {
+            const q = [p[3 * t[i + k]], p[3 * t[i + k] + 1], p[3 * t[i + k] + 2]];
+            return at ? movedPoint(at, q) : q;
+          });
+          if (tri.every((q) => dot(q, n) < level + 1e-4)) continue;
+          if ([0, 1, 2].every((k) => Math.min(...tri.map((q) => q[k])) <= high[k] + 1e-4 && Math.max(...tri.map((q) => q[k])) >= low[k] - 1e-4)) return null;
+        }
+      }
+      const far = tool.faces.filter((f) => String(f.geomType) !== 'PLANE' || Math.abs(dot(tuple(f.center), n) - level) > 1e-5);
+      if (far.length !== tool.faces.length - 1) return null;
+      const made = tidied(r, solidOfShells([sewnShell([...base.faces.filter((_, i) => i !== face), ...far])]));
+      const want = r.measureVolume(base) + r.measureVolume(tool);
+      return isValid(made) && Math.abs(r.measureVolume(made) - want) < 1e-5 * want ? made : null;
+    } catch {
+      return null;
+    } finally {
+      for (const entry of used) if (!entry.refs) forget(entry);
+    }
+  }
+
   // The exact outward normal of a flat face, for n read from its display mesh. That is single
   // precision, a few 1e-7 off: a face pushed in along it is cut by a prism whose sides run a
   // hair off the solid's own (a turned cylinder's end), which leaves a mess of slivers.
@@ -5765,7 +5806,7 @@ export function createKernel(r, { font } = {}) {
         // The result must be a solid in good order, as a dome's is, and the kernel's own volume
         // must have changed the right way, by no more than the piece's own: over twisted or round
         // sides a cut came back unchanged, or as the piece cut away, and was shown.
-        const made = sound(dist > 0 ? base.fuse(tool) : base.cut(tool));
+        const made = (dist > 0 && sewnOn(key, base, face, n, tool)) || sound(dist > 0 ? base.fuse(tool) : base.cut(tool));
         const now = r.measureVolume(made);
         const change = dist > 0 ? now - was : was - now;
         if (!(now > TIGHT) || !(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');

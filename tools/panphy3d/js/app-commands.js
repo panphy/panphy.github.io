@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261219b';
+import './app-live.js?v=20261219c';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219b';
-import * as G from './geom.js?v=20261219b';
-import * as O from './objects.js?v=20261219b';
-import * as U from './units.js?v=20261219b';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219b';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219c';
+import * as G from './geom.js?v=20261219c';
+import * as O from './objects.js?v=20261219c';
+import * as U from './units.js?v=20261219c';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219c';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
-  revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261219b';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219b';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219b';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219b';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219b';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219b';
-import { endLive } from './app-live.js?v=20261219b';
-import { combined } from './app-hollow.js?v=20261219b';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261219b';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219b';
-import { hover, hoverPos } from './app-gestures.js?v=20261219b';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261219b';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261219b';
+  revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
+} from './app-state.js?v=20261219c';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219c';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219c';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219c';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219c';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219c';
+import { endLive } from './app-live.js?v=20261219c';
+import { combined } from './app-hollow.js?v=20261219c';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261219c';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219c';
+import { hover, hoverPos } from './app-gestures.js?v=20261219c';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261219c';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261219c';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261219b';
+} from './app-panels.js?v=20261219c';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261219b';
+} from './app-inspector.js?v=20261219c';
 
 // ---------- Commands ----------
 
@@ -1470,7 +1470,7 @@ export async function copiesOf(list, matrixFor, stepsFor) {
     made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: mesh.key, prim: movedPrim(b, matrix), ...(b.mesh ? { mesh: true } : {}) });
   }
   // Copies of objects that were grouped together are a group of their own.
-  return O.copyGroups(state.doc, list, made);
+  return O.copyGroups(state.doc, list, made, lastGroup());
 }
 
 // Mirrored copies of the selection, beside it across its right, back or top side, so a half can be
