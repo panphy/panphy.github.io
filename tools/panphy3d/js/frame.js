@@ -79,18 +79,11 @@ export function rim(d, x, others) {
   return arcs;
 }
 
-// The faces of a frame of bars, each { a, b } from one point to another with radius r, whose ends
-// meet three or more at a corner; or null where this does not describe it: an end that meets fewer,
-// bars so short or so close in angle that what is cut off their two ends meets, or bars that touch
-// away from the corners they share.
-//   sides   half of a bar's side each: { o, axis, x, low, high, from, length }. o is the bar's
-//           start, and x the direction angles are measured from; low and high are the arcs of its
-//           two edges, as rim gives them, cut to the half turn that begins at `from`.
-//   balls   the part of the ball at each corner that shows: { o, arcs }, each { side, arc, way }, a
-//           side that ends on it, its arc there, and which end: 1 its start, -1 the other.
-// Two sides that meet, or a side and a ball, have the same arcs where they do.
-export function barFrame(bars, r) {
-  const name = (p) => p.map((v) => Math.round(v * 1e4)).join(',');
+const name = (p) => p.map((v) => Math.round(v * 1e4)).join(',');
+
+// The corners of a frame of bars by name, each { o, rays }, a ray for each bar that sets off from it:
+// { index, d }. Null where a bar has no length or an end meets fewer than three.
+function cornersOf(bars) {
   const corners = new Map();
   for (const [index, { a, b }] of bars.entries()) {
     if (!(len(sub(b, a)) > 1e-6)) return null;
@@ -99,28 +92,59 @@ export function barFrame(bars, r) {
       corners.get(name(p)).rays.push({ index, d: unit(sub(q, p)) });
     }
   }
-  for (const { rays } of corners.values()) if (rays.length < 3) return null;
+  return [...corners.values()].some(({ rays }) => rays.length < 3) ? null : corners;
+}
+
+// The edges of a bar's side at its two ends, as rim gives them, seen along one way round from x; each
+// arc's other is the index of the bar it is beside.
+function rimsOf(bars, corners, index) {
+  const { a, b } = bars[index];
+  const d = unit(sub(b, a));
+  const x = unit(cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+  const at = (p, way) => {
+    const others = corners.get(name(p)).rays.filter((ray) => ray.index !== index);
+    return rim(mul(d, way), x, others.map((ray) => ray.d)).map((arc) => ({ ...arc, other: arc.other < 0 ? -1 : others[arc.other].index }));
+  };
+  const low = at(a, 1);
+  const high = at(b, -1).map((arc) => ({ ...arc, from: turned(-arc.to), to: turned(-arc.to) + arc.to - arc.from, at: -arc.at })).sort((p, q) => p.from - q.from);
+  return { d, x, low, high, length: len(sub(b, a)) };
+}
+
+// How wide the bars of a frame can be before they touch away from the corners they share, or what is
+// cut off a bar's two ends meets; null where their ends do not meet three or more at a corner.
+export function widest(bars) {
+  const corners = cornersOf(bars);
+  if (!corners) return null;
+  const names = bars.map(({ a, b }) => [name(a), name(b)]);
+  let most = Infinity;
   for (let i = 0; i < bars.length; i++) {
-    const ends = [name(bars[i].a), name(bars[i].b)];
     for (let j = i + 1; j < bars.length; j++) {
-      if (ends.includes(name(bars[j].a)) || ends.includes(name(bars[j].b))) continue;
-      if (apart(bars[i].a, bars[i].b, bars[j].a, bars[j].b) < 2 * r * 1.001) return null;
+      if (!names[i].some((one) => names[j].includes(one))) most = Math.min(most, apart(bars[i].a, bars[i].b, bars[j].a, bars[j].b) * 0.999);
     }
+    const { low, high, length } = rimsOf(bars, corners, i);
+    const cut = (arcs) => Math.max(...arcs.map(({ k }) => k));
+    most = Math.min(most, (2 * length * 0.999) / (cut(low) + cut(high) || 1e-9));
   }
+  return most;
+}
+
+// The faces of a frame of bars, each { a, b } from one point to another with radius r, whose ends
+// meet three or more at a corner; or null where this does not describe it: an end that meets fewer,
+// or bars too wide (widest).
+//   sides   half of a bar's side each: { o, axis, x, low, high, from, length }. o is the bar's
+//           start, and x the direction angles are measured from; low and high are the arcs of its
+//           two edges, as rim gives them, cut to the half turn that begins at `from`.
+//   balls   the part of the ball at each corner that shows: { o, arcs }, each { side, arc, way }, a
+//           side that ends on it, its arc there, and which end: 1 its start, -1 the other.
+// Two sides that meet, or a side and a ball, have the same arcs where they do.
+export function barFrame(bars, r) {
+  const most = widest(bars);
+  if (most === null || 2 * r > most) return null;
+  const corners = cornersOf(bars);
   const balls = new Map([...corners].map(([key, { o }]) => [key, { o, arcs: [] }]));
   const made = [];
   for (const [index, { a, b }] of bars.entries()) {
-    const d = unit(sub(b, a));
-    const length = len(sub(b, a));
-    const others = (p) => corners.get(name(p)).rays.filter((ray) => ray.index !== index);
-    const start = unit(cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
-    // Each arc's other is the index of the bar it is beside.
-    const beside = (p, arcs) => arcs.map((arc) => ({ ...arc, other: arc.other < 0 ? -1 : others(p)[arc.other].index }));
-    // The edges at the two ends, the far one seen along the same way round.
-    const low = beside(a, rim(d, start, others(a).map((ray) => ray.d)));
-    const high = beside(b, rim(mul(d, -1), start, others(b).map((ray) => ray.d))).map((arc) => ({ ...arc, from: turned(-arc.to), to: turned(-arc.to) + arc.to - arc.from, at: -arc.at })).sort((p, q) => p.from - q.from);
-    const most = (arcs) => Math.max(...arcs.map(({ k }) => k)) * r;
-    if (most(low) + most(high) > length * 0.999) return null;
+    const { d, x: start, low, high, length } = rimsOf(bars, corners, index);
     // Two halves, parted as far as can be from where its arcs end.
     const ends = [...low, ...high].flatMap(({ from, to }) => [from, to]);
     let [from, room] = [0, -1];

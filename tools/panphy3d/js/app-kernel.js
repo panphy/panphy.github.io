@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261219p';
-import { autosave, fontStore } from './files.js?v=20261219p';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219p';
+import './app-state.js?v=20261219q';
+import { autosave, fontStore } from './files.js?v=20261219q';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219q';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261219p';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261219p';
-import { placeBusy } from './app-sizes.js?v=20261219p';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261219p';
-import { endPreview } from './app-commands.js?v=20261219p';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219p';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219p';
-import { setTool } from './app-tools.js?v=20261219p';
-import { updateChrome } from './app-chrome.js?v=20261219p';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219p';
+} from './app-state.js?v=20261219q';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261219q';
+import { placeBusy } from './app-sizes.js?v=20261219q';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261219q';
+import { endPreview } from './app-commands.js?v=20261219q';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219q';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219q';
+import { setTool } from './app-tools.js?v=20261219q';
+import { updateChrome } from './app-chrome.js?v=20261219q';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219q';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -103,8 +103,8 @@ export function collect() {
 
 // "Working…" in the status bar and beside what is being worked on, once a step has taken a
 // moment, so it is not taken for a hang; what it is doing instead, where the command says
-// (setWork), and after STILL_AFTER how long it has been at it. slowNotice starts the wait and returns what ends it;
-// a command and a drag can overlap, so the label stays while either is still slow.
+// (setWork), and after STILL_AFTER how long it has been at it. slowNotice starts the wait and
+// returns what ends it; a command and a drag can overlap, so the label stays while either is still slow.
 let slowWaits = 0;
 let work = null; // what the command in progress is doing, if it says so: "Sweeping 222 edges"
 export const setWork = (value) => {

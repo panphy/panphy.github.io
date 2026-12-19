@@ -133,7 +133,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-wiring.js` | Menus, the toolbar, keys, and starting the app |
 | `js/live.js` | The order of a live operation's kernel steps |
 | `js/corners.js` | How faces with curved edges or holes follow a moved corner |
-| `js/frame.js` | The surface of a frame of straight round bars, for Sweep along all edges, without the kernel |
+| `js/frame.js` | The surface of a frame of straight round bars, for Sweep all edges, without the kernel |
 | `js/low-poly.js` | Remeshes a solid's curved faces as even facets, without the kernel |
 | `js/mesh-simplify.js` | Reads, mends, simplifies and separates STL meshes |
 | `js/view.js` | Three.js scene, camera, picking, section view, previews |
@@ -300,7 +300,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   tightly than the section is refused first (`bendOf`), since the kernel calls a self-folding sweep
   valid. A closed line's wire starts mid-side (`closedEdges`), as a start at a corner fails.
   `piped` raises the segment limit (`SetMaxSegments`), or long freehand paths are fitted badly.
-- **Sweep all edges** (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result
+- **Sweep all edges** (`frameOf`) makes a round frame of straight edges as it is, without merging
+  (`sewnFrame`, from `js/frame.js`): bars of one radius cross in planes half way between them. Bars too
+  wide for that (`widest`) are merged, or refused where they are many (`THICK_FRAME`). Any other frame
+  (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result
   only if it spans its pieces and holds half their volume, since both can drop pieces silently.
 - **The section board** (`sectionBoard`, `state.sweepBoard`) puts its drawings in the document
   for undo, but Undo stops at `historyFloor`, nothing is saved while it is up, and `leaveBoard`

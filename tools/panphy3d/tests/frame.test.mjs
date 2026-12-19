@@ -1,7 +1,7 @@
 // The surface of a frame of round bars (js/frame.js), without the kernel.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apart, barFrame, rim, sidePoint } from '../js/frame.js';
+import { apart, barFrame, rim, sidePoint, widest } from '../js/frame.js';
 
 const sub = (a, b) => a.map((v, i) => v - b[i]);
 const dist = (a, b) => Math.hypot(...sub(a, b));
@@ -84,4 +84,7 @@ test('bars it does not describe are left to be merged', () => {
   assert.equal(barFrame(bars, 10.5), null); // bars across a face that touch
   assert.equal(barFrame(boxBars(20, 20, 3), 1.6), null);
   assert.ok(barFrame(boxBars(20, 20, 3), 1.4));
+  // Square corners cut each end of a bar back by its radius, and bars across a face are its side apart.
+  near(widest(boxBars(20, 20, 3)), 3 * 0.999, 1e-6);
+  assert.equal(widest(bars.slice(1)), null);
 });
