@@ -125,6 +125,10 @@ summary::marker { color: var(--accent); }
 .reference { margin-top: 36px; }
 .reference-body { max-width: 850px; }
 .reference-body h3 { margin-top: 20px; }
+.reference-group { margin: 32px 0 0; font-size: 1.05rem; }
+.reference-group + .reference-item, .reference-item + .reference-item { margin-top: 12px; }
+.reference-more { margin: 14px 0; border-top: 1px solid var(--line); }
+.reference-item .reference-more > summary { padding-left: 0; color: var(--ink-2); font-size: 0.88rem; }
 code, kbd { font-family: var(--font-mono); font-size: 0.85em; background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
 table { width: 100%; border-collapse: collapse; margin: 12px 0; background: var(--surface); }
 th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -170,7 +174,7 @@ dialog { inset: var(--standalone-top, 0px) 0 0; }
   .manual-badge { display: none; }
   .back-link { gap: 7px; }
   .back-link img { width: 26px; height: 26px; }
-  .back-link span { font-size: 1.12rem; }
+  .back-link span { font-size: 0.8rem; }
   main { padding: 16px 12px 28px; }
   .manual-intro { padding: 20px; }
   .walkthrough-step { padding: 18px 14px; }

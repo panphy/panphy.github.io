@@ -53,7 +53,7 @@
 	<link rel="icon" type="image/png" href="/assets/favicon.png">
 	<link rel="stylesheet" href="/assets/theme-toggle.css">
 	<script src="/assets/theme-toggle.js"></script>
-	<link rel="stylesheet" href="/sandboxes/panphycircuits/manual/manual.css">
+	<link rel="stylesheet" href="/sandboxes/panphycircuits/manual/manual.css?v=20261219">
 	<link rel="stylesheet" href="/assets/manual-search.css">
 	<script src="/sandboxes/panphycircuits/manual/manual.js" defer></script>
 	<script src="/assets/manual-search.js" defer></script>
@@ -232,68 +232,239 @@
 			<h2 id="reference" tabindex="-1">Reference</h2>
 			<p class="section-intro">Building your own circuits, wiring rules, graphs, physics models and classroom notes.</p>
 
+<h3 class="reference-group">Build</h3>
 <details class="reference-item" id="build" open>
-<summary>Build your own</summary>
+<summary>Place and wire parts</summary>
 <div class="reference-body">
+<p>Build a circuit from the Components library.</p>
 <ul>
-	<li>Drag a card from Components, or click a card and then the canvas. Shift-click to place several. Enter on a focused card places it in the middle.</li>
-	<li>Click one terminal, then another to wire. Click empty space along the way to add a bend; Backspace removes the last one. Right-click or Esc cancels.</li>
-	<li>Click an existing wire to join it with a junction. Double-click to end a wire at a free point. Drag a round wire end onto another terminal to reconnect.</li>
-	<li><strong>Mirror</strong> (M) flips a part left to right and keeps its wires where they were: each wire moves to the terminal now at its end. A cell, diode, LED or meter is then reversed in the circuit, in both views.</li>
-	<li>The library filters are All, Core and Logic. Parts outside Core (capacitors, inductors, transistors, gates, ohmmeter and more) are still available from All or search.</li>
+<li>Drag a card from Components, or click it and then the canvas. Shift-click to place several.</li>
+<li>Click one terminal, then another, to wire them. Click empty space on the way to add a bend; <kbd>Backspace</kbd> removes the last one.</li>
+<li>Click an existing wire to join it with a junction, or double-click to end a wire at a free point.</li>
+<li>Drag a wire’s round end to another terminal to reconnect it.</li>
+<li>The library shows <strong>All</strong>, <strong>Core</strong> or <strong>Logic</strong> parts, and search finds any of them.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li><strong>Mirror</strong> (<kbd>M</kbd>) flips a part but keeps its wires where they were. A cell, diode, LED or meter is then reversed in the circuit, in both views.</li>
+<li><kbd>Enter</kbd> on a focused card places the part in the middle of the canvas.</li>
+<li>Right-click or <kbd>Esc</kbd> cancels a wire.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="views">
-<summary>Two views, one circuit</summary>
+<summary>Realistic and Circuit diagram</summary>
 <div class="reference-body">
+<p>Two drawings of one circuit: the connections are shared, the layouts are separate.</p>
 <ul>
-	<li>Realistic and Circuit diagram share connections but keep their own positions, rotations and wire bends.</li>
-	<li>Connectivity is explicit: wire ends name a component terminal; geometry never invents a join.</li>
-	<li>Tidy up rearranges only the current view. Clear removes every part and wire from both views (undoable). It asks first; tick <strong>Don&rsquo;t show again</strong> to skip the question from then on.</li>
-	<li>Tidy up leaves a neat circuit diagram as you drew it. Otherwise it draws each loop as a rectangle with parts on its sides, meters beside the part they measure, outside the loop. In Realistic view it follows the circuit diagram's arrangement wherever the parts allow; meters and power supplies always stay upright.</li>
-	<li>Tidy up draws parallel branches as a ladder between two rails, the same way however you joined them. In the circuit diagram, wires joined at one point may then share a line: it has a dot where they part, and the current animation shows the current that line carries.</li>
+<li>Switch views in the Circuit heading, or press <kbd>1</kbd> or <kbd>2</kbd>. Positions, rotations and wire bends belong to each view.</li>
+<li><strong>Tidy up</strong> rearranges only the current view, with loops as rectangles and parallel branches as a ladder.</li>
+<li><strong>Clear</strong> removes every part and wire from both views. Undo brings them back.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Wires that cross or touch are not joined: only a terminal or a junction connects them.</li>
+<li>Tidy up leaves a neat circuit diagram as you drew it. In Realistic view it follows the circuit diagram’s arrangement where the parts allow.</li>
+<li>After Tidy up, wires joined at one point may share a line, with a dot where they part. The current shown is what that line carries.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group">Measure</h3>
 <details class="reference-item" id="measure">
-<summary>Meters, graph and oscilloscope</summary>
+<summary>Meters and oscilloscope</summary>
 <div class="reference-body">
+<p>Read currents, potential differences, resistances and waveforms.</p>
 <ul>
-	<li>Opening Graph enables “Plot on graph” for selected meters or scopes, or for all of them if none is selected and none is plotted yet.</li>
-	<li>The menu beside the Graph title lists every graph the plotted readings allow: <strong>Readings against time</strong>, then each reading against each other one, such as <strong>A1 current against V1 p.d.</strong> For an I–V characteristic, plot an ammeter and a voltmeter, choose current against p.d., then change the supply or a variable resistor while the simulation runs: each recorded sample adds a point. Use a DC supply: on AC, meters show averages over each cycle, not instantaneous values. The choice is saved with the circuit, and Export to PanPhyPlot uses the same X and Y columns.</li>
-	<li>Hover over the graph to mark the nearest sample and read its time and values. Drag across the graph to select a time range for viewing and export. Full Graph restores the entire recording. Pause while the graph is open to show Export CSV and Export to PanPhyPlot for the displayed range.</li>
-	<li>New oscilloscopes start with Auto scale and Auto time base on. Turn either off for manual volts/div or time/div.</li>
-	<li>The ohmmeter (outside Core) drives at most 1 mA. Use it with no live supply between its leads; OL means open circuit.</li>
+<li>Select a meter to see its display enlarged in the Inspector. <strong>Pin</strong> keeps it there while you select other parts.</li>
+<li>With an AC supply, <strong>DC (average)</strong> shows the mean and <strong>AC (r.m.s.)</strong> the root mean square, including any DC offset.</li>
+<li>A new oscilloscope chooses its own scales. Turn off <strong>Auto scale</strong> or <strong>Auto time base</strong> to set volts/div or time/div.</li>
+<li>Use the ohmmeter with no live supply between its leads. OL means an open circuit.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>On AC, averaging needs a full cycle of the lowest supply frequency; until then, readings are instantaneous.</li>
+<li>With supply frequencies that are not whole-number multiples of the lowest, averages ripple slightly.</li>
+<li>Without AC, DC mode shows the value with its sign and AC mode its size.</li>
+<li>The ohmmeter drives at most 1&nbsp;mA.</li>
+</ul>
+</details>
 </div>
 </details>
+<details class="reference-item" id="graph">
+<summary>Graph</summary>
+<div class="reference-body">
+<p>Plot readings against time, or one reading against another.</p>
+<ul>
+<li>Open <strong>Graph</strong>, and turn on <strong>Plot on graph</strong> for each meter or oscilloscope you want.</li>
+<li>Choose what to plot in the menu beside the Graph title, such as Readings against time, or A1 current against V1 p.d.</li>
+<li>For an I–V characteristic, plot current against p.d. on a DC supply. Change the supply or a variable resistor while it runs: each sample adds a point.</li>
+<li>Hover to read a sample. Drag across the graph to choose a time range; <strong>Full Graph</strong> shows it all again.</li>
+<li>Pause to export the range shown as a CSV or to PanPhyPlot.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>If nothing is plotted when you open the graph, it turns on the selected meters, or all of them.</li>
+<li>On AC, meters plot averages over each cycle, not instantaneous values. Use an oscilloscope for the waveform.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Physics</h3>
 <details class="reference-item" id="physics">
-<summary>Physics model and limits</summary>
+<summary>Model and limits</summary>
 <div class="reference-body">
+<p>The solver applies Kirchhoff’s laws to ideal wires and educational models of each part. Select a component to read its own notes.</p>
 <ul>
-	<li>The solver uses Kirchhoff’s current and voltage laws to find currents and potential differences. Values use SI units, and displayed readings use three significant figures; this display precision does not guarantee the same accuracy for every circuit. Select a component to read its model notes in the inspector.</li>
-	<li>Wires and closed switches have zero resistance. Cells and supplies are ideal unless you add internal resistance; the DC supply has no current limit. A cell is always 1.5 V; use a battery (1.5 V steps up to 9 V) or a DC power supply for other EMFs. Ammeters default to zero resistance and voltmeters to infinite resistance, but their <strong>Resistance</strong> setting lets you explore how real meters change the circuit.</li>
-	<li>A short circuit across an ideal source, or conflicting ideal sources in a zero-resistance loop, produces an error. If the EMFs around such a loop add up to zero, the current around it is undefined and shows “?”. Separate electrical networks have their own voltage references: the p.d. between them is undefined.</li>
-	<li>Resistors are ohmic. A filament lamp’s resistance rises with temperature, producing a curved I–V characteristic, and the filament warms up in about 0.1 s, like a small torch bulb: switching on a cold lamp draws a brief surge, over ten times its rated current, which shows on the graph or with a slow speed. Switched off, it cools by radiation and through its supports and looks dark within about a third of a second. Its glow follows a tungsten filament’s light, which rises about as V<sup>3.4</sup>, so a lamp at half its rated voltage gives about a tenth of its light. A thermistor uses the temperature you set and ignores self-heating; an LDR uses the illumination you set.</li>
-	<li>Diodes and LEDs use nonlinear junction models with series resistance; reverse breakdown is omitted. Transistors model cut-off, amplification and saturation, but omit the Early effect and internal capacitance. These are educational models, so extreme values can fail to converge; check <strong>Problems and notes</strong> if the solver cannot find a result.</li>
-	<li>A motor is its coil resistance in series with the back EMF its spinning induces. Its rotor spins up over about 0.3 s against a steady load you set (0–100% of its stall torque at the rated voltage): starting, or stalled by a heavy load, it draws V/R; at full speed with no load it draws a tenth of that. Its rated voltage sets its full speed (about 2900 rpm with no load). A loudspeaker is also a resistance; its sound is a sine tone at the connected AC supply’s frequency, with volume following changing current. A fuse melts from heating, so its rating is an r.m.s. current: while time runs, it blows when its current squared, averaged over about 1 s, exceeds the rating squared. An AC current blows it by its r.m.s. value, a brief surge is survived, a large overload blows it at once and a small one takes a moment (about 0.3 s at twice the rating).</li>
-	<li>Capacitors store charge and inductors store magnetic energy. Inductors can include winding resistance, but have no saturation or coupling to separate inductors. The transformer does model coupled windings, with leakage, winding loss and magnetizing current; it omits core loss and saturation. Its turns ratio is approximate under load, and DC produces a switching transient rather than a sustained secondary voltage.</li>
-	<li>Time-dependent circuits advance in fixed steps, independently of the screen’s frame rate. Capacitors and inductors use a first-order backward step after edits or a time-step change, then second-order backward differentiation. In the <strong>Simulation</strong> inspector, <strong>Time step → Auto</strong> shortens the step for AC periods and RC, RL and LC behavior, down to a minimum of 1 µs. For RC behavior it counts resistance reached through ideal meters, closed switches and wires, and a filament lamp at its rated resistance, but not the small resistances inside diodes, LEDs and transistors; for RL behavior it uses the resistance between the inductor’s ends; transformer windings are not counted, so set a shorter manual step for a transformer that resonates with a capacitor. Smaller steps need more computing time; demanding circuits can run slower than the chosen speed. <strong>Speed</strong> changes playback speed, not the time step.</li>
-	<li>Very small capacitances and inductances can make an LC circuit oscillate faster than the shortest automatic time step (1 µs) can follow; a long manual time step can do the same. The oscillations then die away too quickly, and <strong>Problems and notes</strong> names the parts responsible. Use larger values or a lower frequency.</li>
-	<li>Even at a suitable step, the second-order method removes a little energy from each oscillation: an LC circuit stepped about 200 times per period loses roughly 0.6% of its energy over 50 periods. Breaking a circuit that carries inductor current, or connecting a capacitor straight across a supply, gives a current or p.d. that would be infinite in an ideal circuit; the simulation shows it as one very large step-long spike whose size depends on the time step, not as a physical value.</li>
-	<li>With an active AC supply in a meter’s network, <strong>DC (average)</strong> shows the mean and <strong>AC (r.m.s.)</strong> shows the root mean square, including any DC offset. Averaging needs a full cycle of the lowest supply frequency; before that, readings are instantaneous. With several supply frequencies that are not whole-number multiples of the lowest, one cycle of it does not repeat the whole waveform, so averages ripple slightly. Without AC, DC mode shows the instantaneous signed value and AC mode its magnitude. Use the oscilloscope for the waveform. Fast AC current animation may replay at one visual cycle per second; the dashes are a guide to conventional current, not the speed of charge carriers.</li>
-	<li>Logic modules share a hidden 5 V supply. Inputs read HIGH above 3 V and LOW below 2 V, retain their last state between those thresholds, and default LOW when unconnected. Gates switch without propagation delay, so gate-delay timing and real high-frequency switching behavior are not modeled.</li>
-	<li>Try <strong>Examples → Capacitor charging and discharging</strong> to explore a transient. Pause holds stored capacitor p.d. and inductor current, even while you edit the rest of the circuit. Capacitors joined in parallel share a current in proportion to their capacitance, and capacitors with different p.d.s joined directly share their charge at once. If an edit leaves a stored inductor current with nowhere to flow, such as opening its switch, the inductor keeps showing that current and <strong>Problems and notes</strong> explains that it will change at once when time runs. <strong>Reset time and stored energy</strong> returns them to their initial settings. Saved circuit files keep those initial settings, rather than the live stored energy.</li>
+<li>Values use SI units, and readings show three significant figures. That is how they are displayed, not how accurate they are.</li>
+<li>Wires and closed switches have zero resistance.</li>
+<li>When something cannot be solved, such as a short circuit across an ideal source, <strong>Problems and notes</strong> says why.</li>
 </ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A current shown as “?” is undefined, as in a zero-resistance loop whose EMFs cancel.</li>
+<li>The p.d. between two separate circuits is undefined, because each has its own reference.</li>
+<li>The moving dashes show the direction of conventional current, not the speed of the charge carriers. On fast AC they may replay at one cycle per second.</li>
+<li>Extreme values, especially with diodes and transistors, can leave no solution.</li>
+</ul>
+</details>
 </div>
 </details>
-<details class="reference-item" id="classroom">
-<summary>Classroom notes</summary>
+<details class="reference-item" id="sources">
+<summary>Sources, meters and resistors</summary>
 <div class="reference-body">
+<p>What is ideal, and what you can make real.</p>
+<div class="reference-table" tabindex="0" role="region" aria-label="Sources, meters and resistors">
+<table>
+<thead>
+<tr><th>Part</th><th>How it behaves</th></tr>
+</thead>
+<tbody>
+<tr><td>Cell</td><td>Always 1.5&nbsp;V</td></tr>
+<tr><td>Battery</td><td>1.5&nbsp;V to 9&nbsp;V, in 1.5&nbsp;V steps</td></tr>
+<tr><td>DC power supply</td><td>Any EMF, with no current limit</td></tr>
+<tr><td>Ammeter, voltmeter</td><td>Zero and infinite resistance, unless you set <strong>Resistance</strong></td></tr>
+<tr><td>Resistor</td><td>Ohmic</td></tr>
+<tr><td>Thermistor</td><td>Follows the temperature you set; no self-heating</td></tr>
+<tr><td>LDR</td><td>Follows the illumination you set</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
 <ul>
-	<li>Free, browser-based, no install — works on school Chromebooks. Offline after the first visit when the homepage shows Offline ready.</li>
-	<li>Use <a href="#physics">Physics model and limits</a> to discuss the assumptions behind the readings and how they differ from a real circuit. Each component’s inspector also explains its model.</li>
+<li>Cells and supplies have no internal resistance unless you add some.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="lamps">
+<summary>Lamps, motors, loudspeakers and fuses</summary>
+<div class="reference-body">
+<p>Parts that heat up, spin or make a sound.</p>
+<div class="reference-table" tabindex="0" role="region" aria-label="Lamps, motors, loudspeakers and fuses">
+<table>
+<thead>
+<tr><th>Part</th><th>How it behaves</th></tr>
+</thead>
+<tbody>
+<tr><td>Filament lamp</td><td>Resistance rises with temperature, giving a curved I–V characteristic</td></tr>
+<tr><td>Motor</td><td>Coil resistance in series with a back EMF; draws most when starting or stalled</td></tr>
+<tr><td>Loudspeaker</td><td>A resistance that sounds at the AC supply’s frequency, louder with more current</td></tr>
+<tr><td>Fuse</td><td>Melts from heating, so its rating is an r.m.s. current</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A cold lamp warms up in about 0.1&nbsp;s and first draws over ten times its rated current, which shows on the graph or at a slow speed.</li>
+<li>At half its rated voltage, a lamp gives about a tenth of its light.</li>
+<li>A motor spins up in about 0.3&nbsp;s. Its load is a percentage of its stall torque, and its rated voltage sets its full speed, about 2900&nbsp;rpm.</li>
+<li>A stalled motor draws V/R; at full speed with no load, a tenth of that.</li>
+<li>A fuse blows when its current squared, averaged over about 1&nbsp;s, exceeds its rating squared. It survives a brief surge, and takes about 0.3&nbsp;s at twice its rating.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="energy">
+<summary>Capacitors, inductors and transformers</summary>
+<div class="reference-body">
+<p>Parts that store energy, so the circuit changes with time. Try Examples → Capacitor charging and discharging.</p>
+<ul>
+<li><strong>Pause</strong> holds the stored p.d. and current while you edit the circuit.</li>
+<li><strong>Reset time and stored energy</strong> goes back to the initial settings. Saved files keep those settings, not the live energy.</li>
+<li>In the Simulation inspector, <strong>Time step → Auto</strong> suits most circuits. Speed changes only the playback.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Inductors can have winding resistance, but do not saturate or affect separate inductors.</li>
+<li>A transformer has leakage, winding loss and magnetizing current, but no core loss or saturation. Its turns ratio is approximate under load, and DC gives only a brief secondary voltage.</li>
+<li>Capacitors with different p.d.s joined directly share their charge at once.</li>
+<li>Opening the switch on an inductor’s current, or putting a capacitor straight across a supply, gives one very large spike. Its size depends on the time step, so it is not a physical value.</li>
+<li>If an edit leaves an inductor’s current with nowhere to flow, the inductor keeps showing it until time runs.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="steps">
+<summary>Time steps and accuracy</summary>
+<div class="reference-body">
+<p>For circuits that oscillate or change very fast.</p>
+<ul>
+<li><strong>Auto</strong> shortens the step to suit AC periods and RC, RL and LC behavior, down to 1&nbsp;µs. Smaller steps need more computing, so demanding circuits can run slow.</li>
+<li>If an LC circuit’s oscillations die away too quickly, use larger values or a lower frequency. Problems and notes names the parts responsible.</li>
+<li>Set a shorter manual step for a transformer that resonates with a capacitor, which Auto does not count.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Even at a suitable step, oscillations lose a little energy: about 0.6% over 50 periods at 200 steps per period.</li>
+<li>The first step after an edit uses a first-order backward method, and later steps second-order backward differentiation.</li>
+<li>For RC behavior, Auto ignores the small resistances inside diodes, LEDs and transistors, and counts a lamp at its rated resistance.</li>
+</ul>
+</details>
+</div>
+</details>
+<details class="reference-item" id="logic">
+<summary>Diodes, transistors and logic</summary>
+<div class="reference-body">
+<p>Semiconductor parts, simplified.</p>
+<div class="reference-table" tabindex="0" role="region" aria-label="Diodes, transistors and logic">
+<table>
+<thead>
+<tr><th>Part</th><th>Modeled</th><th>Not modeled</th></tr>
+</thead>
+<tbody>
+<tr><td>Diode, LED</td><td>A curved I–V characteristic with series resistance</td><td>Reverse breakdown</td></tr>
+<tr><td>Transistor</td><td>Cut-off, amplification and saturation</td><td>Early effect, internal capacitance</td></tr>
+<tr><td>Logic gate</td><td>HIGH above 3&nbsp;V, LOW below 2&nbsp;V, from a hidden 5&nbsp;V supply</td><td>Propagation delay</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Between 2&nbsp;V and 3&nbsp;V, a logic input keeps its last state. Unconnected, it is LOW.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group">Finish</h3>
+<details class="reference-item" id="storage">
+<summary>Save and work offline</summary>
+<div class="reference-body">
+<p>Your circuit is saved in this browser as you work.</p>
+<ul>
+<li>Use <strong>File → Save as file</strong> for a .ppcir file to keep or move to another device.</li>
+<li>PanPhyCircuits needs no installation, and works offline once the homepage shows it as Offline ready.</li>
 </ul>
 </div>
 </details>
@@ -301,22 +472,22 @@
 <summary>Keyboard</summary>
 <div class="reference-body">
 <div class="reference-table" tabindex="0" role="region" aria-label="Keyboard shortcuts"><table>
-	<thead><tr><th>Keys</th><th>Action</th></tr></thead>
-	<tbody>
-		<tr><td><kbd>V</kbd> / <kbd>W</kbd> / <kbd>H</kbd></td><td>Select, wire, pan tools</td></tr>
-		<tr><td><kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Rotate 45° clockwise / counterclockwise</td></tr>
-		<tr><td><kbd>M</kbd></td><td>Mirror selection</td></tr>
-		<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy / paste selected components and their connecting wires (Command also works on Mac)</td></tr>
-		<tr><td><kbd>Del</kbd></td><td>Delete selection</td></tr>
-		<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
-		<tr><td><kbd>Space</kbd></td><td>Pause / resume simulation</td></tr>
-		<tr><td><kbd>1</kbd> / <kbd>2</kbd></td><td>Realistic / circuit diagram</td></tr>
-		<tr><td><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td>Zoom in / out / fit</td></tr>
-		<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Select the next / previous component; past the last or first, move on to the rest of the page</td></tr>
-		<tr><td>Arrow keys</td><td>Move the selection (with <kbd>Shift</kbd>, five grid squares)</td></tr>
-		<tr><td><kbd>Enter</kbd></td><td>Operate the selected switch or push switch</td></tr>
-		<tr><td><kbd>Esc</kbd></td><td>Cancel a wire or placement, or clear the selection; <kbd>Tab</kbd> straight after leaves the workspace</td></tr>
-	</tbody>
+<thead><tr><th>Keys</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td><kbd>V</kbd> / <kbd>W</kbd> / <kbd>H</kbd></td><td>Select, wire, pan tools</td></tr>
+<tr><td><kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Rotate 45° clockwise / counterclockwise</td></tr>
+<tr><td><kbd>M</kbd></td><td>Mirror selection</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy / paste selected components and their connecting wires (Command also works on Mac)</td></tr>
+<tr><td><kbd>Del</kbd></td><td>Delete selection</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Pause / resume simulation</td></tr>
+<tr><td><kbd>1</kbd> / <kbd>2</kbd></td><td>Realistic / circuit diagram</td></tr>
+<tr><td><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td><td>Zoom in / out / fit</td></tr>
+<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Select the next / previous component; past the last or first, move on to the rest of the page</td></tr>
+<tr><td>Arrow keys</td><td>Move the selection (with <kbd>Shift</kbd>, five grid squares)</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Operate the selected switch or push switch</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Cancel a wire or placement, or clear the selection; <kbd>Tab</kbd> straight after leaves the workspace</td></tr>
+</tbody>
 </table></div>
 </div>
 </details>
@@ -340,15 +511,30 @@
 				<li><a href="#step-diagram">Switch to the diagram</a></li>
 				<li><a href="#step-save">Save or export</a></li>
 			</ol>
-			<h3>Reference</h3>
-			<ul>
-				<li><a href="#build">Build your own</a></li>
-				<li><a href="#views">Two views, one circuit</a></li>
-				<li><a href="#measure">Meters, graph and oscilloscope</a></li>
-				<li><a href="#physics">Physics model and limits</a></li>
-				<li><a href="#classroom">Classroom notes</a></li>
-				<li><a href="#keyboard">Keyboard</a></li>
-			</ul>
+			<h3>Reference: Build</h3>
+<ul>
+<li><a href="#build">Place and wire parts</a></li>
+<li><a href="#views">Realistic and Circuit diagram</a></li>
+</ul>
+<h3>Reference: Measure</h3>
+<ul>
+<li><a href="#measure">Meters and oscilloscope</a></li>
+<li><a href="#graph">Graph</a></li>
+</ul>
+<h3>Reference: Physics</h3>
+<ul>
+<li><a href="#physics">Model and limits</a></li>
+<li><a href="#sources">Sources, meters and resistors</a></li>
+<li><a href="#lamps">Lamps, motors, loudspeakers and fuses</a></li>
+<li><a href="#energy">Capacitors, inductors and transformers</a></li>
+<li><a href="#steps">Time steps and accuracy</a></li>
+<li><a href="#logic">Diodes, transistors and logic</a></li>
+</ul>
+<h3>Reference: Finish</h3>
+<ul>
+<li><a href="#storage">Save and work offline</a></li>
+<li><a href="#keyboard">Keyboard</a></li>
+</ul>
 		</nav>
 	</dialog>
 	<dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">

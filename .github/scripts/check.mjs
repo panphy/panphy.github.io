@@ -15,7 +15,7 @@
    no root worker in network-only sections; getAssetGroup matching getAppGroup;
    no CanvasTexture beside createRadialGradient in simulation and shared modules; compound units
    joined by &nbsp; in decks; bracketed scientific notation in deck calculations and an Equation row
-   before any Rearrange row in GCSE worked examples; PanPhy3D manual bullets of at most 45 words; and settled wording in gcsephy/ and ibdpphy/ (terminal velocity,
+   before any Rearrange row in GCSE worked examples; app manual bullets of at most 45 words; and settled wording in gcsephy/ and ibdpphy/ (terminal velocity,
    v² − u² = 2as, ΔU = Q − W, no · separators, no ÷ in ibdpphy/). End a line with a `check-ok`
    comment to exempt a deliberate exception.
 
@@ -432,13 +432,13 @@ check("Deck working");
   }
 }
 
-check("PanPhy3D manual");
+check("App manuals");
 {
-  // The manual grew by a clause with every app change until bullets ran to 300 words.
+  // Manuals grew by a clause with every app change until bullets ran to 300 words.
   const MAX_WORDS = 45;
-  for (const [, item] of read("tools/panphy3d/manual.html").matchAll(/<li>([\s\S]*?)<\/li>/g)) {
+  for (const file of git("ls-files", "-z", "tools/*/manual.html", "sandboxes/*/manual.html").split("\0").filter(Boolean)) for (const [, item] of read(file).matchAll(/<(?:li|p|td)\b[^>]*>([\s\S]*?)<\/(?:li|p|td)>/g)) {
     const words = item.replace(/<[^>]+>/g, "").trim().split(/\s+/);
-    if (words.length > MAX_WORDS) fail(`a bullet has ${words.length} words (at most ${MAX_WORDS}): "${words.slice(0, 8).join(" ")}…"`);
+    if (words.length > MAX_WORDS) fail(`${file}: a bullet has ${words.length} words (at most ${MAX_WORDS}): "${words.slice(0, 8).join(" ")}…"`);
   }
 }
 

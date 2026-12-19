@@ -61,7 +61,7 @@
 	<link rel="stylesheet" href="/assets/fonts/fonts.css">
 	<link rel="stylesheet" href="/assets/design.css">
 	<script>if (new URLSearchParams(location.search).get('mode') === 'bar') document.documentElement.dataset.manualMode = 'bar';</script>
-	<link rel="stylesheet" href="/tools/panphyplot/manual/manual.css">
+	<link rel="stylesheet" href="/tools/panphyplot/manual/manual.css?v=20261219">
 	<link rel="stylesheet" href="/assets/manual-search.css">
 	<script src="/tools/panphyplot/manual/manual.js" defer></script>
 	<script src="/assets/manual-search.js" defer></script>
@@ -298,7 +298,7 @@
 <details class="extra">
 <summary>Check the graph and residuals</summary>
 <div class="extra-body">
-<p>Expand <strong>Residuals</strong> below the graph. These are the differences between the measurements and the fitted line. Look for scatter around zero; a curved pattern suggests trying another model. Drag the divider above the residuals to adjust the split height, or focus it and use Up/Down. Double-click or press Enter to reset the height.</p>
+<p>Expand <strong>Residuals</strong> below the graph to see the differences between the measurements and the fitted line. Look for scatter around zero; a curved pattern suggests trying another model.</p>
 <figure class="screenshot">
 			<a class="screenshot-link screenshot-light" href="/tools/panphyplot/manual/graph-light.webp" target="_blank" rel="noopener" aria-label="Enlarge graph screenshot">
 				<img src="/tools/panphyplot/manual/graph-light.webp" width="1760" height="1234" loading="lazy" decoding="async" alt="Graph of T squared against L with a fitted straight line, error bars, and an expanded residual plot below.">
@@ -440,18 +440,27 @@
 <section class="reference" aria-labelledby="reference">
 <h2 id="reference" tabindex="-1">Reference</h2>
 <p>Open a topic when you need more detail. These sections cover other workflows, shortcuts and the physics behind the results.</p>
+<h3 class="reference-group" data-mode="scatter">Data</h3>
 <details class="reference-item" id="sheets" data-mode="scatter">
 <summary>Sheets and columns</summary>
 <div class="reference-body">
-<p>Each tab in the top bar is a <strong>sheet</strong>: use one sheet for each experiment. A sheet with data stays a scatter graph: choosing <strong>Bar</strong> in the toolbar offers a new sheet for the bar chart and leaves this one as it is. Tap <kbd>+</kbd> to add a sheet, tap the open sheet's name to rename it, and tap <kbd>×</kbd> to remove it. An empty sheet offers <strong>Try sample data</strong>: a pendulum experiment to explore.</p>
-
-
-		<p>A sheet is a table with as many columns as you need. Every column has a letter (A, B, C…), a <strong>name</strong> and a <strong>unit</strong>. Axis titles are built from them in the form <em>name / unit</em>, for example <code>L / m</code>. To word an axis title differently, tap it on the graph and type; your label stays until you change that axis's column names or units, or clear the field.</p>
-		<p>On a computer or a landscape tablet, drag the thin handle between two panes to make one wider; near its starting position it snaps back onto it. With the handle selected, the arrow keys also resize it, and a double-click or <kbd>Enter</kbd> resets it. To widen a column of the table, drag the right edge of its heading; double-click the edge for the default width.</p>
-		<p>The <svg class="manual-inline-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> button at the top right of the Data section maximizes it, covering the other columns. In the graph section, it fills the whole window with the graph, hiding the toolbar too. The same button, now pointing inwards, or <kbd>Esc</kbd> puts it back.</p>
-		<p>The <kbd>⋯</kbd> button on a column heading moves, inserts, fills, clears or deletes the column, or gives it a formula. The row number on the left inserts or deletes a row. The headings start folded to each column&rsquo;s role and label, leaving more room for data. Tap a label, or the arrow in the top-left corner of the table, to show the name and unit boxes; tapping a label also puts the cursor in that column&rsquo;s name. When you press <kbd>Enter</kbd> or move on to anything else, the headings fold again. To keep them open, tap the pin that replaces the arrow; tap the arrow again to unpin them. The pin is remembered in this browser.</p>
-
-		<p><strong>Clear</strong>, at the right of the toolbar, offers two choices. <strong>Clear data, keep columns</strong> empties every cell and removes the sheet's fits, but keeps the names, units, roles and formulas, ready for a repeat of the experiment. <strong>Reset to a blank sheet</strong> goes back to a new sheet: two columns, x and y, and no name, so its tab shows its default name, such as Sheet 2. Both choices reset the zoom and axis ranges to automatic scaling, including zero.</p>
+<p>Use one sheet for each experiment. Each sheet is a table, with a graph drawn from it.</p>
+<ul>
+<li>Tap <kbd>+</kbd> to add a sheet, the open sheet’s name to rename it and <kbd>×</kbd> to remove it. <strong>Try sample data</strong>, on an empty sheet, loads a pendulum experiment.</li>
+<li>Give each column a <strong>name</strong> and a <strong>unit</strong>: axis titles are built from them, such as <code>L / m</code>. To word a title differently, tap it on the graph.</li>
+<li>Tap a column’s label to edit its name and unit. To keep the headings open, tap the arrow at the top left of the table, then the pin that replaces it.</li>
+<li>The <kbd>⋯</kbd> menu on a heading moves, inserts, fills, clears or deletes the column. The row number does the same for rows.</li>
+<li><strong>Clear</strong> offers two choices: <strong>Clear data, keep columns</strong>, ready to repeat the experiment, or <strong>Reset to a blank sheet</strong>.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A sheet with data stays a scatter graph. Choosing <strong>Bar</strong> offers a new sheet and leaves this one as it is.</li>
+<li>To make more room, drag the handle between two panes, or the right edge of a column heading; double-click either to reset it.</li>
+<li>The <svg class="manual-inline-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> button fills the space with the table or the graph. Tap it again, or press <kbd>Esc</kbd>, to go back.</li>
+<li>Clearing also removes the sheet’s fits and returns the axes to automatic scaling.</li>
+</ul>
+</details>
 <figure class="screenshot">
 			<a class="screenshot-link screenshot-light" href="/tools/panphyplot/manual/clear-light.webp" target="_blank" rel="noopener" aria-label="Enlarge clear screenshot">
 				<img src="/tools/panphyplot/manual/clear-light.webp" width="1120" height="696" loading="lazy" decoding="async" alt="Clear dialog offering Clear data, keep columns and Reset to a blank sheet, with a Cancel button.">
@@ -468,262 +477,376 @@
 <details class="reference-item" id="roles" data-mode="scatter">
 <summary>Column roles</summary>
 <div class="reference-body">
-<p>The colored chip at the top of each column sets its role:</p>
-		<div class="reference-table" tabindex="0" role="region" aria-label="Reference table"><table>
-			<thead>
-				<tr>
-<th>Role</th>
-<th>Meaning</th>
-</tr>
-			</thead>
-			<tbody>
-				<tr>
-<td><strong>X</strong></td>
-<td>Values for the horizontal axis.</td>
-</tr>
-				<tr>
-<td><strong>Y</strong></td>
-<td>Values for the vertical axis. Each Y column is one series on the graph.</td>
-</tr>
-				<tr>
-<td><strong>±ΔX</strong>, <strong>±ΔX %</strong></td>
-<td>The uncertainty in an X column, absolute or as a percentage.</td>
-</tr>
-				<tr>
-<td><strong>±ΔY</strong>, <strong>±ΔY %</strong></td>
-<td>The uncertainty in a Y column, absolute or as a percentage.</td>
-</tr>
-				<tr>
-<td><strong>Ignore</strong></td>
-<td>Kept in the table, but not plotted.</td>
-</tr>
-			</tbody>
-		</table></div>
-		<p>Columns are paired by position, as in OriginPro:</p>
-		<ul>
-			<li>A <strong>Y</strong> column plots against the <strong>nearest X column to its left</strong>.</li>
-			<li>A <strong>±ΔY</strong> column belongs to the nearest Y column to its left.</li>
-			<li>A <strong>±ΔX</strong> column belongs to the nearest X column to its left.</li>
-		</ul>
-		<p>So this sheet gives two series, T1 and T2 against L, with error bars on T2 only:</p>
-		<div class="example" aria-label="Example layout: L is X, T1 is Y, T2 is Y, ΔT2 is ±ΔY">
-			<span class="role">X</span><span class="role">Y</span><span class="role">Y</span><span class="role">±ΔY</span><span class="role">—</span>
-			<span>L / m</span><span>T1 / s</span><span>T2 / s</span><span>ΔT2 / s</span><span></span>
-		</div>
-		<p>A second X column further right starts a new group: the Y columns after it plot against it. To change the pairing, drag a column by its letter (<kbd>⠿ B</kbd>) and drop it where the line shows; the table scrolls if you drag to its edge. <strong>Move left</strong> and <strong>Move right</strong> in a column's <kbd>⋯</kbd> menu do the same one step at a time. Formulas that use column letters follow the columns they refer to.</p>
+<p>The colored chip at the top of each column says how it is plotted.</p>
+<div class="reference-table" tabindex="0" role="region" aria-label="Column roles">
+<table>
+<thead>
+<tr><th>Role</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>X</strong></td><td>Values for the horizontal axis</td></tr>
+<tr><td><strong>Y</strong></td><td>Values for the vertical axis; each Y column is one series</td></tr>
+<tr><td><strong>±ΔX</strong>, <strong>±ΔX %</strong></td><td>The uncertainty in an X column, absolute or as a percentage</td></tr>
+<tr><td><strong>±ΔY</strong>, <strong>±ΔY %</strong></td><td>The uncertainty in a Y column, absolute or as a percentage</td></tr>
+<tr><td><strong>Ignore</strong></td><td>Kept in the table, but not plotted</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>A <strong>Y</strong> or <strong>±ΔX</strong> column belongs to the nearest X column to its left, and a <strong>±ΔY</strong> column to the nearest Y column to its left.</li>
+<li>To change the pairing, drag a column by its letter (<kbd>⠿ B</kbd>), or use <strong>Move left</strong> and <strong>Move right</strong> in its <kbd>⋯</kbd> menu.</li>
+</ul>
+<p>This sheet gives two series, T1 and T2 against L, with error bars on T2 only:</p>
+<div class="example" aria-label="Example layout: L is X, T1 is Y, T2 is Y, ΔT2 is ±ΔY">
+<span class="role">X</span><span class="role">Y</span><span class="role">Y</span><span class="role">±ΔY</span><span class="role">—</span>
+<span>L / m</span><span>T1 / s</span><span>T2 / s</span><span>ΔT2 / s</span><span></span>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A second X column further right starts a new group: the Y columns after it plot against it.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="entering" data-mode="scatter">
 <summary>Entering data</summary>
 <div class="reference-body">
-<h3>Typing</h3>
-		<p>Tap a cell and type a number such as <code>1.25</code>, <code>-0.4</code> or <code>3e-5</code>. Arrow keys and <kbd>Enter</kbd> move between cells. The <kbd>+</kbd> under the last row adds a row, as does <strong>Row</strong> in the toolbar or <kbd>Enter</kbd> on the last row. Commas and units in a cell are not numbers: the cell turns red, is kept, and is left out of the graph.</p>
-		<p>To give every reading the same uncertainty, such as ±0.05 s, add a ±ΔY column and use <strong>Fill with one value…</strong> from its <kbd>⋯</kbd> menu. It fills only the rows that have a reading in the column the uncertainty belongs to, and says how many before it does; rows without a reading stay empty. If you add readings later, fill the column again. For a column that is not an uncertainty, it fills the rows that have any data.</p>
-		<h3>Pasting from a spreadsheet</h3>
-		<p>Copy a block of cells in a spreadsheet, tap the cell where it should start and paste. Rows and columns are added as needed. If you paste into the top row and the first row of the block is text, such as <code>L / m</code> or <code>T (s)</code>, it becomes the column names and units.</p>
-		<h3>Selecting, copying and clearing cells</h3>
-		<p>Drag across cells with a mouse or pen to select a block, or hold <kbd>Shift</kbd> and click, or use <kbd>Shift</kbd> with the arrow keys. The status bar shows how many cells are selected. Copy (<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>C</kbd>) puts the block on the clipboard as rows and columns that paste straight into a spreadsheet; cut (<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>X</kbd>) also empties it. Pasting a block starts at the top-left cell of the selection; pasting one value fills every selected cell. <kbd>Delete</kbd> or <kbd>Backspace</kbd> empties the selection and <kbd>Esc</kbd> cancels it. Formula columns are copied but never overwritten. On a touchscreen, dragging scrolls the table, so select with <kbd>Shift</kbd> on a keyboard or paste into one cell.</p>
-		<h3>Importing a CSV file</h3>
-		<p><strong>File → Open project or CSV</strong> with a <code>.csv</code> file opens a preview of it. Check the role chosen for each column and whether the first row holds names, then choose a new sheet or the current one. Roles are only suggested from clear headings: a column called <code>Δx</code> is suggested as the uncertainty of the column named <code>x</code>. Nothing is decided without the preview.</p>
-		<p><strong>From PanPhyTrack</strong>, Export to PanPhyPlot opens PanPhyPlot in a new tab with the data in a new sheet: <code>t</code>, <code>x</code> and <code>y</code>, then a second <code>t</code> column with the smoothed velocities <code>vx</code> and <code>vy</code>, which belong to the times midway between marks. The velocities start hidden; show them in the Series list.</p>
+<p>Type readings, paste them from a spreadsheet or import a CSV file.</p>
+<ul>
+<li><strong>Typing:</strong> numbers can look like <code>1.25</code>, <code>-0.4</code> or <code>3e-5</code>. <kbd>Enter</kbd> on the last row adds another, as does the <kbd>+</kbd> below it.</li>
+<li><strong>Pasting:</strong> copy cells in a spreadsheet, tap the cell to start at and paste. Text in the first row becomes the column names and units if you paste into the top row.</li>
+<li><strong>Same uncertainty for every reading:</strong> add a ±ΔY column and choose <strong>Fill with one value…</strong> from its <kbd>⋯</kbd> menu.</li>
+<li><strong>CSV:</strong> choose <strong>File → Open project or CSV</strong>, then check each column’s role in the preview.</li>
+<li><strong>Selecting:</strong> drag across cells, or use <kbd>Shift</kbd> with a click or the arrow keys. Copy, cut, paste and <kbd>Delete</kbd> then work on the block.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A cell that is not a number, such as one with a comma or a unit, turns red and is left out of the graph.</li>
+<li><strong>Fill with one value…</strong> fills only rows that have a reading, so fill again after adding more.</li>
+<li>One copied value pasted over a block fills every cell. Formula columns are never overwritten.</li>
+<li>On a touchscreen, dragging scrolls the table, so select with a keyboard or paste into one cell.</li>
+<li>Data from PanPhyTrack arrives as a new sheet, with the velocities hidden. Show them in the Series card.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group" data-mode="scatter">Calculate</h3>
 <details class="reference-item" id="repeats" data-mode="scatter">
 <summary>Repeat readings</summary>
 <div class="reference-body">
-<p>Put each set of repeats in its own Y column, such as T1, T2 and T3. <strong>Mean</strong> opens Mean of Repeats and then adds a formula column holding their mean, named after them (T). It can also:</p>
-		<ul>
-			<li>add a ±Δ column of <strong>half the spread between the largest and smallest readings</strong>, a common estimate of the uncertainty in a mean;</li>
-			<li>hide the repeat series, so the graph shows the mean.</li>
-		</ul>
-		<p>A row with a missing reading takes the mean of the readings it has, and its half spread needs at least two. The formulas are <code>mean(B, C, D)</code> and <code>halfspread(B, C, D)</code>; in any formula, <code>mean</code>, <code>median</code>, <code>min</code>, <code>max</code> and <code>halfspread</code> leave out a blank reading among their inputs.</p>
+<p>Average repeats and estimate their uncertainty in one step.</p>
+<ul>
+<li>Put each set of repeats in its own Y column, such as T1, T2 and T3, then choose <strong>Mean</strong> in the toolbar.</li>
+<li>It adds a column of means. It can also add a ±Δ column of half the spread between the largest and smallest readings, and hide the repeats on the graph.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A missing reading is left out. Half the spread needs at least two readings.</li>
+<li>In any formula, <code>mean</code>, <code>median</code>, <code>min</code>, <code>max</code> and <code>halfspread</code> leave out blank readings.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="formulas" data-mode="scatter">
 <summary>Formula columns</summary>
 <div class="reference-body">
-<p><strong>Data → Formula</strong> adds a column calculated from others, row by row; <strong>Set formula…</strong> in a column's <kbd>⋯</kbd> menu turns an existing column into one. Its cells are shaded, cannot be typed into, and follow any change to the data.</p>
-		<ul>
-			<li>Refer to a column by its letter (<code>B</code>) or by its name, if the name is a single word such as <code>T</code> or <code>T1</code>.</li>
-			<li>The Formula dialog shows a chip for each column, with its letter and name; choose one to add it to the formula. A line under the formula shows which column each name reads, so <code>T2</code> is one column, not T × 2.</li>
-			<li>Use <code>*</code> to multiply and <code>^</code> for powers: <code>T^2</code>, <code>4*pi^2*L/T^2</code>, <code>1/sqrt(d)</code>. The <code>=</code> is already shown before the box, after the column name, so there is no need to type one; a typed <code>=</code> is ignored.</li>
-			<li>Functions include <code>sqrt</code>, <code>exp</code>, <code>log</code> (natural log), <code>log10</code>, <code>sin</code>, <code>cos</code>, <code>tan</code> (in radians), <code>abs</code>, <code>mean</code>, <code>min</code> and <code>max</code>. Constants are <code>pi</code> and <code>e</code>.</li>
-			<li>A row where any input is blank or invalid stays blank.</li>
-		</ul>
-		<p>The dialog checks the formula as you type and shows the first row's result. Formulas that use column letters keep working when columns are moved or inserted. Renaming a column rewrites the formulas that use its name; if the new name is not a single word, they use the column's letter instead.</p>
-
-
-		<div class="note">Column letters take priority. In a sheet with five or more columns, <code>E</code> means column E, not Euler's number: use <code>e</code> for that.</div>
+<p>Calculate a column from others, row by row.</p>
+<ul>
+<li>Choose <strong>Data → Formula</strong> for a new column, or <strong>Set formula…</strong> in a column’s <kbd>⋯</kbd> menu.</li>
+<li>Refer to a column by its letter, such as <code>B</code>, or by its name if that is one word, such as <code>T1</code>. The chips in the dialog add either for you.</li>
+<li>Use <code>*</code> to multiply and <code>^</code> for powers: <code>T^2</code>, <code>4*pi^2*L/T^2</code>, <code>1/sqrt(d)</code>.</li>
+<li>The dialog checks the formula as you type and shows the first row’s result.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Functions: <code>sqrt</code>, <code>exp</code>, <code>log</code> (natural log), <code>log10</code>, <code>sin</code>, <code>cos</code>, <code>tan</code> (in radians), <code>abs</code>, <code>mean</code>, <code>median</code>, <code>min</code>, <code>max</code> and <code>halfspread</code>. Constants: <code>pi</code> and <code>e</code>.</li>
+<li>Column letters come first: in a sheet with five or more columns, <code>E</code> means column E. Use <code>e</code> for Euler’s number.</li>
+<li>A row with a blank or invalid input stays blank.</li>
+<li>Formulas follow their columns when you move or rename them.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="uncertainties" data-mode="scatter">
 <summary>Uncertainties</summary>
 <div class="reference-body">
-<p>Uncertainties live in ±ΔX and ±ΔY columns, absolute or as a percentage of each value, and appear as error bars.</p>
-		<h3>Carrying uncertainties through a formula</h3>
-		<p>Tick <strong>Add a ±Δ column</strong> in the formula dialog to add a column with the uncertainty of the formula's result. It uses each input's own ±Δ column, by the pairing rule above, and combines them:</p>
-		<div class="math-scroll" tabindex="0" role="region" aria-label="Uncertainty propagation equation">\[ \Delta f = \sqrt{\left(\frac{\partial f}{\partial a}\,\Delta a\right)^2 + \left(\frac{\partial f}{\partial b}\,\Delta b\right)^2 + \cdots} \]</div>
-		<p>For \(f = T^2\), \(\dfrac{\partial f}{\partial T} = 2T\), so \(\Delta(T^2) = 2T\,\Delta T\). The dialog writes out each derivative for your formula. This assumes the uncertainties are small and independent; inputs without a ±Δ column add nothing. Percentage uncertainties are turned into absolute ones first.</p>
+<p>Values in ±ΔX and ±ΔY columns appear as error bars.</p>
+<ul>
+<li>To carry them through a formula, tick <strong>Add a ±Δ column</strong> in the formula dialog. It combines each input’s own uncertainty:</li>
+</ul>
+<div class="math-scroll" tabindex="0" role="region" aria-label="Uncertainty propagation equation">\[ \Delta f = \sqrt{\left(\frac{\partial f}{\partial a}\,\Delta a\right)^2 + \left(\frac{\partial f}{\partial b}\,\Delta b\right)^2 + \cdots} \]</div>
+<ul>
+<li>For \(f = T^2\), \(\dfrac{\partial f}{\partial T} = 2T\), so \(\Delta(T^2) = 2T\,\Delta T\). The dialog writes out each derivative for your formula.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>This assumes the uncertainties are small and independent. An input without a ±Δ column adds nothing.</li>
+<li>Percentage uncertainties are turned into absolute ones first.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group" data-mode="scatter">Graph and fit</h3>
 <details class="reference-item" id="graph" data-mode="scatter">
 <summary>The graph</summary>
 <div class="reference-body">
+<p>Every Y series on the sheet is plotted, with its error bars.</p>
 <ul>
-			<li>Every Y series of the sheet is plotted, with error bars from its ±Δ columns.</li>
-			<li>The <strong>Series</strong> card on the right is the graph's color key: tap a series there, or its legend entry, to hide or show it with its fit. Each Y column's heading carries the same color.</li>
-			<li>To change how a series looks, tap its colored marker in the <strong>Series</strong> card, or choose <strong>Color and shape…</strong> from the Y column's <strong>⋯</strong> menu. Pick a color and a shape for the points and, once the series has a fit, a color for its fit line; <strong>Auto</strong> gives the line a color that contrasts with the points. <strong>Reset</strong> returns to the automatic colors. Each color has a light, a dark and a print version, so a choice stays clear in both themes; downloads and All sheets use your choices too.</li>
-			<li>The title follows the columns until you type your own; clear it to return to the automatic title.</li>
-			<li>The toolbar above the graph zooms, pans and rescales it. Auto-scale fits the axes closely to the data; Reset axes, the last button, returns to the automatic view that includes zero.</li>
-			<li><strong>LaTeX mode</strong> typesets names, units and titles: a unit of <code>m s^{-1}</code> reads as m s⁻¹. The title above the graph shows typeset; tap it to edit the LaTeX, and press <kbd>Enter</kbd> to see it typeset again.</li>
-			<li><strong>View → All sheets</strong> draws every series of every sheet together, with labels you can edit. Its <strong>Download</strong> button saves the combined graph with the same choices as the main graph&rsquo;s.</li>
-		</ul>
+<li>Tap a series in the <strong>Series</strong> card, or its legend entry, to hide or show it with its fit.</li>
+<li>To change its color or shape, tap its marker in the Series card. <strong>Reset</strong> returns to the automatic colors.</li>
+<li>The buttons above the graph zoom, pan and rescale it. <strong>Auto-scale</strong> fits the data closely; <strong>Reset axes</strong> includes zero again.</li>
+<li>Tap the title to type your own, and clear it to return to the automatic one.</li>
+<li><strong>LaTeX mode</strong> typesets names, units and titles: <code>m s^{-1}</code> reads as m s⁻¹.</li>
+<li><strong>View → All sheets</strong> draws every series of every sheet together.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Colors adapt to light, dark and print, and downloads use your choices.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="fitting" data-mode="scatter">
 <summary>Fitting</summary>
 <div class="reference-body">
-<p>In the <strong>Fit</strong> card, choose the <strong>Series to fit</strong>: the Y column to fit. It lists only the series shown on the graph; hiding the one being fitted moves the choice to a visible one, and a series with no data yet cannot be chosen. Each series keeps its own fit, so a hidden series's fit returns when it is shown again.</p>
-		<div class="reference-table" tabindex="0" role="region" aria-label="Reference table"><table>
-			<thead>
-				<tr>
-<th>Tab</th>
-<th>Models</th>
-</tr>
-			</thead>
-			<tbody>
-				<tr>
-<td>Basic</td>
-<td>Linear \(y = mx + c\), quadratic, cubic, exponential \(y = A e^{b(x-x_{\rm ref})} + c\), where \(x_{\rm ref}\) is fixed at the middle of the measured x-range and the general power law \(y = A(x - x_0)^{b} + c\). Its four parameters are found by an automatic search; with few points they can trade off against each other, so their ± values may be large; if theory says \(x_0 = 0\) and \(c = 0\), a Custom fit <code>A*x^b</code> pins them.</td>
-</tr>
-				<tr>
-<td>Advanced</td>
-<td>Sinusoidal and Gaussian, with automatic starting values you can adjust under <strong>Initial parameters</strong>, which starts folded. Gaussian fits support peaks and dips above a baseline. Sinusoidal fits need at least five points; automatic frequency searches stay within the sampling limit for evenly spaced data. A larger manual frequency extends the search, but sampled data may not distinguish aliases.</td>
-</tr>
-				<tr>
-<td>Custom</td>
-<td>Your own formula in \(x\), such as <code>A*exp(-k*x)+c</code> or <code>k*x</code>. Supports up to <strong>5 fit parameters</strong>. Other symbols are parameters to fit. Use <strong>Auto guesses</strong> to recalculate starting values. Expand <strong>Parameter bounds (optional)</strong> to set <strong>Min</strong> and <strong>Max</strong> for each parameter; leave them blank for no bound. Formulas linear in their parameters are solved directly. See the <a href="/tools/panphyplot/math_ref.html#custom-fits">Math reference</a> for custom fit syntax, supported functions and examples.</td>
-</tr>
-			</tbody>
-		</table></div>
-
-
-		<h3>Extending the line</h3>
-		<p>A fitted line is drawn across the data. To draw it further, type x values under <strong>Extend line</strong>: <strong>Back to x =</strong> before the first point, such as 0 to read an intercept, and <strong>Forward to x =</strong> beyond the last. Leave a box blank to stop at the data. Each series keeps its own extension through a new fit; <strong>Clear Fit</strong> removes it. Fit models are saved with the project and restored on reopening or reloading. Older saved fits without a recoverable model need fitting again before changing an extension.</p>
-		<h3>Weighted fits</h3>
-		<p>Turn on <strong>Weight by uncertainties</strong> to let the more certain points count for more. Each point has weight \(1/\sigma^2\), with \(\sigma^2 = \Delta y^2 + \left(f'(x)\,\Delta x\right)^2\): its ±ΔY, and its ±ΔX turned into a vertical uncertainty through the slope of the curve (the effective variance). The fit is re-weighted as the slope settles. Weighting works for every fit type and needs a ±ΔY or ±ΔX above zero for every point.</p>
-		<p>A fit becomes <em>Outdated</em>, drawn dashed, as soon as its data or ±ΔY change. Click <strong>Fit Curve</strong> again to update it.</p>
+<p>Draw the line or curve that best matches a series.</p>
+<ul>
+<li>In the <strong>Fit</strong> card, choose the <strong>Series to fit</strong> and a model, then <strong>Fit Curve</strong>.</li>
+<li><strong>Extend line</strong> draws the fit beyond the data: type 0 under <strong>Back to x =</strong> to read an intercept, or a value under <strong>Forward to x =</strong>.</li>
+<li><strong>Weight by uncertainties</strong> lets the more certain points count for more. Every point needs a ±ΔY or ±ΔX above zero.</li>
+<li>A dashed line marked <em>Outdated</em> means the data changed. Choose Fit Curve again.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Fitting">
+<table>
+<thead>
+<tr><th>Tab</th><th>Models</th></tr>
+</thead>
+<tbody>
+<tr><td>Basic</td><td>Linear \(y = mx + c\), quadratic, cubic, exponential \(y = A e^{b(x-x_{\rm ref})} + c\) and power law \(y = A(x - x_0)^{b} + c\)</td></tr>
+<tr><td>Advanced</td><td>Sinusoidal, and Gaussian for peaks and dips</td></tr>
+<tr><td>Custom</td><td>Your own formula in \(x\), such as <code>A*exp(-k*x)+c</code>, with up to 5 parameters; see the <a href="/tools/panphyplot/math_ref.html#custom-fits">Math reference</a></td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>In the exponential, \(x_{\rm ref}\) is fixed at the middle of the measured x-range.</li>
+<li>With few points, the power law’s four parameters can trade off, giving large ± values. If theory says \(x_0 = 0\) and \(c = 0\), use the Custom fit <code>A*x^b</code>.</li>
+<li>A sinusoidal fit needs at least five points. If it finds the wrong curve, adjust <strong>Initial parameters</strong>.</li>
+<li>The automatic search keeps to frequencies your readings are close enough together to show. Typing a higher one extends it, but the same readings may suit a lower one too.</li>
+<li>For a Custom fit, <strong>Auto guesses</strong> recalculates the starting values, and <strong>Parameter bounds</strong> sets a Min and Max.</li>
+<li>Each point’s weight is \(1/\sigma^2\), with \(\sigma^2 = \Delta y^2 + \left(f'(x)\,\Delta x\right)^2\): the slope turns ±ΔX into a vertical uncertainty.</li>
+<li>Only series shown on the graph can be fitted. Each keeps its own fit and extension; <strong>Clear Fit</strong> removes them.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="results" data-mode="scatter">
 <summary>Reading a fit</summary>
 <div class="reference-body">
+<p>The equation, its parameters and their uncertainties.</p>
 <ul>
-			<li><strong>The equation</strong> of the fitted curve, to 2 decimal places at first. The two buttons under it, like a spreadsheet's increase and decrease decimal buttons, show from 0 to 8 places; a value that would round to zero switches to scientific form, such as \(2.30 \times 10^{-3}\). The fit itself keeps every digit. Tap the equation to copy it, as shown, as an image or as LaTeX.</li>
-			<li><strong>Equation symbols</strong>: expand this control in the Result card to choose Vertical and Horizontal symbols without changing column headings or axis labels. Enter simple LaTeX such as <code>t_1</code>, <code>R_{out}</code>, <code>\theta</code> or <code>\Delta T</code>; each field has a live preview. Leave a field blank to use a single-letter column name, or fall back to x and y. Symbols are saved with their columns and included when copying the equation. Invalid or identical symbols keep the last valid notation. Custom fit formulas still use <code>x</code>.</li>
-			<li><strong>Parameters with uncertainties</strong> for every fit type, such as \(m = 3.97 \pm 0.05\), using the same decimal-place setting as the equation. Small nonzero values and uncertainties use scientific notation when they would otherwise round to zero. A weighted fit treats each σ as a standard uncertainty. An unweighted fit estimates the uncertainty from how far the points scatter about the curve. A quadratic or cubic is fitted internally in a shifted, scaled variable to keep it accurate, then reported in \(x\), with its ± values carried across.</li>
-			<li>Under <strong>Fit quality</strong>, hover, focus or tap each <strong>?</strong> for a short explanation and guidance on interpreting the value. Apart from the parameters: <strong>\(R^2\)</strong>, near 1 when the points lie close to the curve, and the RMSE, the typical vertical distance of a point from it.</li>
-			<li><strong>\(\chi^2/\nu\)</strong>, shown when every point has a ±ΔY or ±ΔX. Here \(\chi^2 = \sum \left(\frac{y - f(x)}{\sigma}\right)^2\), and \(\nu\) is the number of points minus the number of fitted parameters. Near 1, the points scatter about as much as their uncertainties suggest. Much more than 1, the uncertainties are too small or the model does not fit. Much less than 1, the uncertainties are generous.</li>
-			<li><strong>Residuals</strong>: tap <strong>Residuals</strong> under the graph to show them, and tap again to fold them away. Each is the vertical distance of a point from the fit; a pattern in them, such as a curve, suggests the model is wrong.</li>
-		</ul>
-
-
-		<p>Example: for a pendulum, \(T^2 = \dfrac{4\pi^2}{g}L\), so a straight-line fit of \(T^2\) against \(L\) gives \(g = \dfrac{4\pi^2}{m}\), with \(\dfrac{\Delta g}{g} = \dfrac{\Delta m}{m}\).</p>
+<li>The two buttons under the equation show fewer or more decimal places, from 0 to 8. Tap the equation to copy it as text, an image or LaTeX.</li>
+<li>Each parameter has an uncertainty, such as \(m = 3.97 \pm 0.05\).</li>
+<li><strong>Equation symbols</strong> changes the letters in the equation, such as <code>t_1</code> or <code>\theta</code>, without renaming your columns.</li>
+</ul>
+<p>For a pendulum, \(T^2 = \dfrac{4\pi^2}{g}L\), so a straight-line fit of \(T^2\) against \(L\) gives \(g = \dfrac{4\pi^2}{m}\), with \(\dfrac{\Delta g}{g} = \dfrac{\Delta m}{m}\).</p>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>The fit keeps every digit, whatever the display shows.</li>
+<li>A weighted fit takes each ± as a standard uncertainty. An unweighted one estimates the uncertainty from the scatter of the points.</li>
+<li>Custom fit formulas always use <code>x</code>, whatever symbols you choose.</li>
+</ul>
+</details>
 </div>
 </details>
-<details class="reference-item" id="sharing" data-mode="scatter">
-<summary>Sharing your work</summary>
+<details class="reference-item" id="quality" data-mode="scatter">
+<summary>Is it a good fit?</summary>
 <div class="reference-body">
+<p>Look at the residuals first, then at the numbers under <strong>Fit quality</strong>.</p>
 <ul>
-			<li><strong>View → Table</strong> shows the sheet with each value beside its own ± uncertainty, ready to copy for a spreadsheet, as an image, as Markdown or as LaTeX. Calculated values are rounded to the decimal place of their uncertainty; typed values appear as entered.</li>
-			<li><strong>File → Export this sheet as CSV</strong> saves every column, including calculated ones, with headings such as <code>L / m</code> that File → Open reads back. Formulas themselves are not saved in the file.</li>
-			<li>The Download button above the graph saves the graph as a PNG image or an SVG drawing. <strong>Publication</strong> style gives a report-ready figure: a black frame with inward ticks, no grid and black text on white, at 4:3, in either theme. <strong>Screen</strong> style saves the graph as it looks on screen.</li>
-		</ul>
+<li>Tap <strong>Residuals</strong> under the graph to see each point’s vertical distance from the fit. A pattern in them, such as a curve, suggests the wrong model. Drag the divider to resize them.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Is it a good fit?">
+<table>
+<thead>
+<tr><th>Value</th><th>What it tells you</th></tr>
+</thead>
+<tbody>
+<tr><td>\(R^2\)</td><td>Near 1 when the points lie close to the curve</td></tr>
+<tr><td>RMSE</td><td>The typical vertical distance of a point from the curve</td></tr>
+<tr><td>\(\chi^2/\nu\) near 1</td><td>The scatter matches your uncertainties</td></tr>
+<tr><td>\(\chi^2/\nu\) much above 1</td><td>The uncertainties are too small, or the model does not fit</td></tr>
+<tr><td>\(\chi^2/\nu\) much below 1</td><td>The uncertainties are generous</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>\(\chi^2 = \sum \left(\frac{y - f(x)}{\sigma}\right)^2\), and \(\nu\) is the number of points minus the number of fitted parameters. It appears when every point has an uncertainty.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group" data-mode="scatter">Share</h3>
+<details class="reference-item" id="sharing" data-mode="scatter">
+<summary>Share a graph or table</summary>
+<div class="reference-body">
+<p>Take your results into a report or a spreadsheet.</p>
+<ul>
+<li>The <strong>Download</strong> button above the graph saves a PNG or SVG. <strong>Publication</strong> style is black on white for a report; <strong>Screen</strong> style saves what you see.</li>
+<li><strong>View → Table</strong> shows each value with its ± uncertainty, to copy for a spreadsheet, as an image, as Markdown or as LaTeX.</li>
+<li><strong>File → Export this sheet as CSV</strong> saves every column, with calculated values but not their formulas.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>In the table, calculated values are rounded to the decimal place of their uncertainty. Typed values stay as entered.</li>
+</ul>
+</details>
+</div>
+</details>
+<h3 class="reference-group" data-mode="bar">Data</h3>
 <details class="reference-item" id="bar-sheets" data-mode="bar">
 <summary>Sheets and bars</summary>
 <div class="reference-body">
-<p>Each tab in the top bar is a <strong>sheet</strong>. Tap <kbd>+</kbd> to add a sheet, tap the open sheet&rsquo;s name to rename it, and tap <kbd>×</kbd> to remove it. <strong>Scatter</strong> and <strong>Bar</strong> in the toolbar choose what the open sheet draws. An empty sheet switches at once. A sheet with data keeps its kind of graph, because the same table means something different in the other kind: choosing the other kind offers a new blank sheet, or a copy of the data on a new sheet, and leaves the open sheet as it is. To change an existing sheet, use <strong>Clear</strong> and <strong>Reset to a blank sheet</strong> first.</p>
-<p>On a bar sheet <strong>each column is a bar</strong>. Its name is the bar&rsquo;s label, and the bars follow the order of the columns. To move a bar, drag its column by the letter at the top left of the heading, or use <strong>Move left</strong> and <strong>Move right</strong> in the column&rsquo;s <kbd>⋯</kbd> menu. The same menu inserts, fills, clears or deletes the column.</p>
-<p>The headings start folded to each bar&rsquo;s name. Tap a name, or the arrow in the top-left corner of the table, to edit it; press <kbd>Enter</kbd> or move on and the headings fold again. To keep them open, tap the pin that replaces the arrow.</p>
-<p>On a computer or a landscape tablet, drag the thin handle between the Data section and the graph to make one wider. The <svg class="manual-inline-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> button at the top right of the Data section maximizes it. In the graph section, it fills the whole window with the graph, hiding the toolbar too. The same button, now pointing inwards, or <kbd>Esc</kbd> puts it back.</p>
-<p><strong>Clear</strong>, at the right of the toolbar, offers two choices. <strong>Clear data, keep columns</strong> empties every cell but keeps the bar names and axis titles, ready for new readings. <strong>Reset to a blank sheet</strong> goes back to a new bar sheet: two unnamed bars and three rows.</p>
+<p>Each column is one bar, with its repeat readings below it.</p>
+<ul>
+<li>Tap <kbd>+</kbd> to add a sheet, the open sheet’s name to rename it and <kbd>×</kbd> to remove it.</li>
+<li>Tap a column’s name to change the bar’s label. To keep the headings open, tap the arrow at the top left of the table, then the pin that replaces it.</li>
+<li>To reorder the bars, drag a column by its letter. Its <kbd>⋯</kbd> menu moves, inserts, fills, clears or deletes it.</li>
+<li><strong>Clear</strong> offers two choices: <strong>Clear data, keep columns</strong>, which keeps the bar names and axis titles, or <strong>Reset to a blank sheet</strong>.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A sheet with data stays a bar chart. Choosing <strong>Scatter</strong> offers a new blank sheet, or a copy of the data on one.</li>
+<li>To make more room, drag the handle between the data and the graph.</li>
+<li>The <svg class="manual-inline-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> button fills the space with the table or the graph. Tap it again, or press <kbd>Esc</kbd>, to go back.</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="bar-entering" data-mode="bar">
 <summary>Entering data</summary>
 <div class="reference-body">
-<h3>Typing</h3>
-		<p>Tap a cell and type a number such as <code>1.25</code>, <code>-0.4</code> or <code>3e-5</code>. Arrow keys and <kbd>Enter</kbd> move between cells. A new bar sheet has three rows: the <kbd>+</kbd> under the last reading adds a row, as does <strong>Row</strong> in the toolbar or <kbd>Enter</kbd> on the last row. The row number on the left inserts or deletes a row.</p>
-		<p>Commas and units in a cell are not numbers: the cell turns red, is kept, and is left out of the mean.</p>
-		<h3>Pasting from a spreadsheet</h3>
-		<p>Copy a block of cells in a spreadsheet, tap the cell where it should start and paste. Rows and columns are added as needed. If you paste into the top row and the first row of the block is text, it becomes the bar names. Each bar needs its readings in a column, so a table with the bars listed down the side must be turned round in the spreadsheet first (Paste Special → Transpose).</p>
-		<h3>Selecting, copying and clearing cells</h3>
-		<p>Drag across cells with a mouse or pen to select a block, or hold <kbd>Shift</kbd> and click, or use <kbd>Shift</kbd> with the arrow keys. Copy and cut work on the block, <kbd>Delete</kbd> or <kbd>Backspace</kbd> empties it and <kbd>Esc</kbd> cancels the selection.</p>
-		<h3>Importing a CSV file</h3>
-		<p>With a bar sheet open, <strong>File → Open project or CSV</strong> with a <code>.csv</code> file imports it as bars: each column of the file is a bar and its rows are repeat readings. Check whether the first row holds the bar names, then choose a new sheet or the current one.</p>
+<p>Type readings, paste them from a spreadsheet or import a CSV file.</p>
+<ul>
+<li><strong>Typing:</strong> numbers can look like <code>1.25</code>, <code>-0.4</code> or <code>3e-5</code>. <kbd>Enter</kbd> on the last row adds another, as does the <kbd>+</kbd> below it.</li>
+<li><strong>Pasting:</strong> copy cells in a spreadsheet, tap the cell to start at and paste. Text in the first row becomes the bar names if you paste into the top row.</li>
+<li><strong>CSV:</strong> choose <strong>File → Open project or CSV</strong>. Each column of the file becomes a bar.</li>
+<li><strong>Selecting:</strong> drag across cells, or use <kbd>Shift</kbd> with a click or the arrow keys. Copy, cut and <kbd>Delete</kbd> then work on the block.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A cell that is not a number, such as one with a comma or a unit, turns red and is left out of the mean.</li>
+<li>If your spreadsheet lists the bars down the side, turn it round there first (Paste Special → Transpose).</li>
+</ul>
+</details>
 </div>
 </details>
 <details class="reference-item" id="bar-mean" data-mode="bar">
 <summary>The Mean and Uncertainty rows</summary>
 <div class="reference-body">
+<p>Worked out from the readings, at the bottom of the table.</p>
 <ul>
-			<li>The <strong>Mean</strong> row is the mean of the numbers in each column. Blank and invalid cells are left out, so a column with one reading shows that reading, and a column with no number shows nothing and draws no bar.</li>
-			<li>With <strong>Error bars</strong> on, the <strong>Uncertainty</strong> row is half the spread: half the difference between the largest and the smallest reading in the column. It needs at least two readings.</li>
-			<li>Both rows stay in view at the bottom of the table while the readings scroll. They are worked out from the readings and cannot be typed in.</li>
-			<li>They show up to six significant figures; the bar and its error bar use every digit.</li>
-			<li><strong>Formula</strong> adds a column calculated from other columns, row by row. On a bar sheet it is a bar like any other.</li>
-		</ul>
+<li><strong>Mean</strong> is the mean of the numbers in each column, and the height of its bar.</li>
+<li><strong>Uncertainty</strong>, with <strong>Error bars</strong> on, is half the difference between the largest and smallest readings. It needs at least two.</li>
+<li><strong>Formula</strong> adds a bar calculated from other columns, row by row.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Blank and invalid cells are left out. A column with no number draws no bar.</li>
+<li>The rows show up to six significant figures; the bars use every digit.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group" data-mode="bar">Chart</h3>
 <details class="reference-item" id="bar-chart" data-mode="bar">
 <summary>The chart</summary>
 <div class="reference-body">
+<p>One bar for each column, as tall as its mean.</p>
 <ul>
-			<li>One bar is drawn for each column, as tall as its mean, in the order of the columns.</li>
-			<li>Bars share one color. To change a bar's color, choose <strong>Bar color…</strong> from its column's <strong>⋯</strong> menu and pick a color; <strong>Color every bar differently</strong> gives each bar of the sheet its own. <strong>Reset this bar</strong> returns the bar to its automatic color. Downloads keep these colors; All sheets colors bars by sheet or by name instead.</li>
-			<li>The value axis is titled <em>name / unit</em> from <strong>Value axis</strong> and <strong>Unit</strong>, and the bars axis from <strong>Bars axis</strong>.</li>
-			<li>The title follows those names until you type your own; clear it to return to the automatic title.</li>
-			<li>The value axis starts from zero and scales itself to the tallest bar. <strong>Auto-scale</strong>, the one button above the graph, fits the axis closely to the bars instead, which separates bars of similar height; press it again to start from zero. A bar chart does not zoom or pan.</li>
-			<li>Hover over or tap a bar to read its mean, its uncertainty and how many readings it comes from.</li>
-			<li><strong>LaTeX mode</strong> typesets bar names, axis titles and the graph title: a unit of <code>m s^{-1}</code> reads as m s⁻¹.</li>
-		</ul>
+<li>Type the axis titles under <strong>Value axis</strong>, <strong>Unit</strong> and <strong>Bars axis</strong>. Tap the title to type your own, and clear it to return to the automatic one.</li>
+<li><strong>Bar color…</strong>, in a column’s <kbd>⋯</kbd> menu, changes one bar. <strong>Color every bar differently</strong> changes them all.</li>
+<li><strong>Auto-scale</strong> fits the axis closely to the bars, to separate similar heights. Press it again to start from zero.</li>
+<li>Hover over or tap a bar to read its mean, its uncertainty and its number of readings.</li>
+<li><strong>LaTeX mode</strong> typesets names and titles: <code>m s^{-1}</code> reads as m s⁻¹.</li>
+</ul>
 </div>
 </details>
 <details class="reference-item" id="bar-compare" data-mode="bar">
-<summary>Several sheets together</summary>
+<summary>Compare several sheets</summary>
 <div class="reference-body">
-<p><strong>View → All sheets</strong> draws every bar sheet as groups of bars. Bars are matched across sheets by name; capital letters and outer spaces do not matter. <strong>Group bars by</strong> chooses the direction:</p>
+<p><strong>View → All sheets</strong> draws every bar sheet as groups of bars, matched by name.</p>
 <ul>
-			<li><strong>Columns</strong>: one group for each bar name, with a bar for each sheet. With a sheet for each year and a bar for each month, this gives twelve groups, each comparing the years.</li>
-			<li><strong>Sheets</strong>: one group for each sheet, with a bar for each bar name. With a sheet for each class and a bar for each sport, this gives a group for each class.</li>
-		</ul>
-<p>The first sheet sets the order of the bar names; names found only in later sheets follow. Where a sheet has no bar of some name, that place is left empty. The legend names the sheets, or the bars, by color, and a tap on a legend entry hides or shows it. Each sheet&rsquo;s error bars are drawn if that sheet has them on.</p>
-<p>The title and both axis labels can be edited under the graph, and <strong>Download</strong> saves the combined chart.</p>
-<p>All sheets needs every sheet with data to be the same kind of graph. With scatter and bar sheets mixed it is switched off; blank sheets do not count.</p>
+<li>Edit the title and axis labels under the graph. <strong>Download</strong> saves the combined chart.</li>
+<li>Tap a legend entry to hide or show it.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Compare several sheets">
+<table>
+<thead>
+<tr><th>Group bars by</th><th>You get</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td>Columns</td><td>A group for each bar name, with a bar for each sheet</td><td>Sheets are years and bars are months: compare the years, month by month</td></tr>
+<tr><td>Sheets</td><td>A group for each sheet, with a bar for each bar name</td><td>Sheets are classes and bars are sports: compare the sports, class by class</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Capital letters and spaces around a name do not matter. A bar missing from a sheet leaves a gap.</li>
+<li>The first sheet sets the order of the names.</li>
+<li>Every sheet with data must be a bar sheet. With scatter sheets mixed in, All sheets is switched off.</li>
+</ul>
+</details>
 </div>
 </details>
+<h3 class="reference-group" data-mode="bar">Share</h3>
 <details class="reference-item" id="bar-sharing" data-mode="bar">
-<summary>Sharing your work</summary>
+<summary>Share a chart or table</summary>
 <div class="reference-body">
+<p>Take your results into a report or a spreadsheet.</p>
 <ul>
-			<li><strong>View → Table</strong> shows the readings of each bar with a Mean row, which carries each ± uncertainty when error bars are on, ready to copy for a spreadsheet, as an image, as Markdown or as LaTeX.</li>
-			<li><strong>File → Export this sheet as CSV</strong> saves the readings under the bar names. The Mean and Uncertainty rows are left out, so the file can be imported again without counting them as readings.</li>
-			<li>The Download button above the graph saves the chart as a PNG image or an SVG drawing. <strong>Publication</strong> style gives a report-ready figure: a black frame, no grid and black text on white, at 4:3, in either theme. <strong>Screen</strong> style saves the chart as it looks on screen.</li>
-		</ul>
+<li>The <strong>Download</strong> button above the graph saves a PNG or SVG. <strong>Publication</strong> style is black on white for a report; <strong>Screen</strong> style saves what you see.</li>
+<li><strong>View → Table</strong> shows the readings with a Mean row, to copy for a spreadsheet, as an image, as Markdown or as LaTeX.</li>
+<li><strong>File → Export this sheet as CSV</strong> saves the readings under the bar names, without the Mean and Uncertainty rows.</li>
+</ul>
 </div>
 </details>
+<h3 class="reference-group">Save</h3>
 <details class="reference-item" id="saving">
-<summary>Saving and devices</summary>
+<summary>Save and open projects</summary>
 <div class="reference-body">
-<p>Your sheets are saved automatically in this browser on this device. They are not uploaded anywhere, and clearing the browser's site data removes them: use <strong>File → Save project</strong> to keep a complete project file or move your work to another device.</p>
-		<p><strong>Save project</strong> downloads a <code>.ppplot</code> project containing every sheet, data and formulas, graph titles, edited axis labels and zoom ranges, hidden series, fit results and uncertainties, custom fit formulas and bounds, equation symbols, decimal places, line extensions and current fit controls. The graphs are rebuilt from these settings when you reopen the file.</p>
-		<p><strong>Open project or CSV</strong> with a <code>.ppplot</code> file checks it before asking to replace all current sheets. Cancel to keep your current work, or save it first. A malformed or unsupported file leaves the current project intact. You can open files on another device and continue editing; new fits can be extended immediately. Browser theme and pane widths stay with the device.</p>
-		<p>A CSV file opened from the same menu is imported into a sheet instead, and <strong>Export this sheet as CSV</strong> saves one sheet's values; CSV does not preserve formulas or fitted results.</p>
-		<p>Every tab or window you open this page in shares the same sheets, so use a new <strong>sheet</strong>, not a new tab, for another experiment. If the work changes in another tab, this tab stops saving and asks whether to reload and see the other tab's version, or keep its own; nothing is overwritten without asking.</p>
-		<p>If data from an earlier version is found in this browser, a one-time offer can add it as new sheets with names, units and uncertainties. Fits are not imported. Accepting or declining leaves the earlier save untouched.</p>
-		<p>PanPhyPlot works best on a laptop or tablet. On a small screen, choose <strong>Continue</strong> to use the workspace or <strong>Not now</strong> to return to the homepage.</p>
+<p>Keep a project file of any work you want to keep.</p>
+<ul>
+<li>Your sheets are saved in this browser as you work, and are not uploaded. Clearing the browser’s site data removes them.</li>
+<li><strong>File → Save project</strong> downloads a .ppplot file with every sheet, graph and fit, to keep or move to another device.</li>
+<li><strong>File → Open project or CSV</strong> opens a .ppplot file, which replaces all the current sheets, or imports a CSV file into a sheet.</li>
+<li>Every tab shares the same sheets, so use a new sheet, not a new tab, for another experiment.</li>
+</ul>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>If the work changes in another tab, this one asks which version to keep.</li>
+<li>A CSV file keeps one sheet’s values, without formulas or fits.</li>
+<li>If PanPhyPlot offers to add data from an earlier version, its fits are not included.</li>
+</ul>
+</details>
 </div>
 </details>
 </section>
@@ -747,19 +870,32 @@
 <li><a href="#step-result">Read the result</a></li>
 <li><a href="#step-save">Save or copy your work</a></li>
 </ol>
-<h3>Reference</h3>
+<h3>Reference: Data</h3>
 <ul>
 <li><a href="#sheets">Sheets and columns</a></li>
 <li><a href="#roles">Column roles</a></li>
 <li><a href="#entering">Entering data</a></li>
+</ul>
+<h3>Reference: Calculate</h3>
+<ul>
 <li><a href="#repeats">Repeat readings</a></li>
 <li><a href="#formulas">Formula columns</a></li>
 <li><a href="#uncertainties">Uncertainties</a></li>
+</ul>
+<h3>Reference: Graph and fit</h3>
+<ul>
 <li><a href="#graph">The graph</a></li>
 <li><a href="#fitting">Fitting</a></li>
 <li><a href="#results">Reading a fit</a></li>
-<li><a href="#sharing">Sharing your work</a></li>
-<li><a href="#saving">Saving and devices</a></li>
+<li><a href="#quality">Is it a good fit?</a></li>
+</ul>
+<h3>Reference: Share</h3>
+<ul>
+<li><a href="#sharing">Share a graph or table</a></li>
+</ul>
+<h3>Reference: Save</h3>
+<ul>
+<li><a href="#saving">Save and open projects</a></li>
 </ul>
 </div>
 <div data-mode="bar">
@@ -772,15 +908,24 @@
 <li><a href="#bar-step-compare">Compare sheets</a></li>
 <li><a href="#bar-step-save">Save or copy your work</a></li>
 </ol>
-<h3>Reference</h3>
+<h3>Reference: Data</h3>
 <ul>
 <li><a href="#bar-sheets">Sheets and bars</a></li>
 <li><a href="#bar-entering">Entering data</a></li>
 <li><a href="#bar-mean">The Mean and Uncertainty rows</a></li>
+</ul>
+<h3>Reference: Chart</h3>
+<ul>
 <li><a href="#bar-chart">The chart</a></li>
-<li><a href="#bar-compare">Several sheets together</a></li>
-<li><a href="#bar-sharing">Sharing your work</a></li>
-<li><a href="#saving">Saving and devices</a></li>
+<li><a href="#bar-compare">Compare several sheets</a></li>
+</ul>
+<h3>Reference: Share</h3>
+<ul>
+<li><a href="#bar-sharing">Share a chart or table</a></li>
+</ul>
+<h3>Reference: Save</h3>
+<ul>
+<li><a href="#saving">Save and open projects</a></li>
 </ul>
 </div>
 </nav>

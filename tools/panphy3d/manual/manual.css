@@ -169,8 +169,6 @@ dialog { inset: var(--standalone-top, 0px) 0 0; }
   .back-link { gap: 7px; }
   .back-link img { width: 26px; height: 26px; }
   .back-link span { font-size: 1.12rem; }
-  .top .manual-search-button span, .top .manual-search-button kbd { display: none; }
-  .top .manual-search-button { justify-content: center; width: 48px; padding: 0; }
   main { padding: 16px 12px 28px; }
   .manual-intro { padding: 20px; }
   .walkthrough-step { padding: 18px 14px; }

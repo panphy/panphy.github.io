@@ -174,7 +174,7 @@ The pull request checks install the packages and run them when PanPhy3D changes.
 tools and fields, so update it when they change. Keep it short: change the sentence that covers the
 feature instead of adding one, explain anything several tools share once, under Works everywhere, and
 leave out what the app says itself (refusals, previews, hints). Each Reference topic is one line on
-what it is for, up to six bullets, then Details and limits; `check.mjs` refuses a bullet over 45 words.
+what it is for, up to six bullets, then Details and limits; `check.mjs` refuses a bullet over 45 words, here and in the other app manuals.
 
 ### Workarounds in the kernel
 

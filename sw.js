@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-19T12:33:56Z';
+const BUILD_ID = '2026-12-19T12:40:51Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -145,7 +145,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphyplot/js/ui.js',
   '/tools/panphyplot/js/vendor/math.min.js',
   '/tools/panphyplot/manual.html',
-  '/tools/panphyplot/manual/manual.css',
+  '/tools/panphyplot/manual/manual.css?v=20261219',
   '/tools/panphyplot/manual/manual.js',
   '/tools/panphyplot/manual/bar-compare-dark.webp',
   '/tools/panphyplot/manual/bar-compare-light.webp',
@@ -200,7 +200,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphytrack/js/video.js',
   '/tools/panphytrack/sample-bouncing-ball.mp4',
   '/tools/panphytrack/manual.html',
-  '/tools/panphytrack/manual/manual.css',
+  '/tools/panphytrack/manual/manual.css?v=20261219',
   '/tools/panphytrack/manual/manual.js',
   '/tools/panphytrack/manual/workspace-light.webp',
   '/tools/panphytrack/manual/workspace-dark.webp',
@@ -367,7 +367,7 @@ const ASSETS_TO_CACHE = [
   '/sandboxes/panphymech/manual/graph-light.webp',
   '/sandboxes/panphymech/manual/inspect-dark.webp',
   '/sandboxes/panphymech/manual/inspect-light.webp',
-  '/sandboxes/panphymech/manual/manual.css',
+  '/sandboxes/panphymech/manual/manual.css?v=20261219',
   '/sandboxes/panphymech/manual/manual.js',
   '/sandboxes/panphymech/manual/run-dark.webp',
   '/sandboxes/panphymech/manual/run-light.webp',
@@ -401,7 +401,7 @@ const ASSETS_TO_CACHE = [
   '/sandboxes/panphycircuits/js/ui.js',
   '/sandboxes/panphycircuits/js/units.js',
   '/sandboxes/panphycircuits/manual.html',
-  '/sandboxes/panphycircuits/manual/manual.css',
+  '/sandboxes/panphycircuits/manual/manual.css?v=20261219',
   '/sandboxes/panphycircuits/manual/manual.js',
   '/sandboxes/panphycircuits/manual/realistic-light.webp',
   '/sandboxes/panphycircuits/manual/realistic-dark.webp',
