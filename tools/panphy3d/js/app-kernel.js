@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261219q';
-import { autosave, fontStore } from './files.js?v=20261219q';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219q';
+import './app-state.js?v=20261219r';
+import { autosave, fontStore } from './files.js?v=20261219r';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219r';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261219q';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261219q';
-import { placeBusy } from './app-sizes.js?v=20261219q';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261219q';
-import { endPreview } from './app-commands.js?v=20261219q';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219q';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219q';
-import { setTool } from './app-tools.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261219r';
+import { placeBusy } from './app-sizes.js?v=20261219r';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261219r';
+import { endPreview } from './app-commands.js?v=20261219r';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219r';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219r';
+import { setTool } from './app-tools.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219r';
 
 // ---------- Kernel calls and shape lifetime ----------
 

@@ -4,7 +4,8 @@
    long edges are split, short ones collapsed, edges flipped towards even triangles, and points
    slid along the surface), with every corner on the surface. What is flat stays whole, and the
    creases and the outlines of flat faces stay where they are. The round of an edge, and any other
-   face that is a line swept straight along, becomes flat strips from end to end instead.
+   face that is a line swept straight along, becomes flat strips from end to end instead. facetWalls
+   hollows such a solid (Shell).
 
    No DOM and no kernel: it runs in the kernel's worker, and alone in Node for its tests. */
 
@@ -664,4 +665,155 @@ export function lowPoly(mesh, detail) {
   if (best.faces > FACES_MOST) throw new Error('LOW_POLY_FINE');
   if (crossesItself(best)) throw new Error('LOW_POLY_THIN');
   return { positions: best.P.flat(), indices: best.F.flat(), faces: best.faces };
+}
+
+// ---------- Walls inside facets ----------
+
+const SHALLOW = Math.cos((45 * Math.PI) / 180); // faces beside the open one at less than this slope to it are nearly level with it
+const LIP = 0.2; // of the wall: the least left of the open face along an edge with one of those
+
+// The shortest move d of a corner with dot(n, d) = h for every plane { n, h } of on, and no more
+// than h for every one of under: past a wall's thickness behind each facet. null where none is.
+function moveBehind(on, under) {
+  const meeting = (planes) => {
+    const ways = [];
+    let d = [0, 0, 0];
+    for (const { n, h } of planes) {
+      const left = ways.reduce((u, way) => sub(u, mul(way, dot(u, way))), n);
+      if (len(left) < 1e-4) continue; // the planes before it settle this one, or it cannot be met
+      const way = unit(left);
+      d = add(d, mul(way, (h - dot(n, d)) / dot(n, way)));
+      ways.push(way);
+    }
+    return planes.every(({ n, h }) => Math.abs(dot(n, d) - h) < 1e-4) ? d : null;
+  };
+  let best = null;
+  const look = (planes, from) => {
+    const d = meeting(planes);
+    if (d && (!best || len(d) < len(best)) && under.every(({ n, h }) => dot(n, d) <= h + 1e-5)) best = d;
+    if (planes.length === on.length + 3) return;
+    for (let i = from; i < under.length; i++) look([...planes, under[i]], i + 1);
+  };
+  look(on, 0);
+  return best;
+}
+
+// A closed mesh of flat faces (as lowPoly's) as walls inside its surface, open at one face: the
+// mesh of the walls, or null where walls that thick do not fit. Facets moved in by a wall do not
+// meet again at corners that more than three share, so the corners are moved instead, each to a
+// wall or more behind every face round it, and the same triangles drawn between them.
+export function facetWalls(mesh, open, wall) {
+  const surface = surfaceOf(mesh);
+  if (![...surface.flat.values()].every(Boolean)) return null;
+  return wallsIn(surface, open, wall, false) || wallsIn(surface, open, wall, true);
+}
+
+// lipped: the open face keeps a lip along every edge another face rises from, as it does along one
+// with a face nearly level with it. The opening otherwise reaches in behind such an edge, which can
+// take it through a wall.
+function wallsIn({ P, F, group }, open, wall, lipped) {
+  const faces = new Map(); // n: the way out; count: its triangles
+  F.forEach((t, i) => {
+    const face = faces.get(group[i]) || { n: [0, 0, 0], count: 0 };
+    faces.set(group[i], { n: add(face.n, areaOf(...t.map((v) => P[v]))), count: face.count + 1 });
+  });
+  for (const face of faces.values()) face.n = unit(face.n);
+  const out = faces.get(open)?.n;
+  if (!out || faces.size < 2) return null;
+  const round = P.map(() => new Set());
+  F.forEach((t, i) => t.forEach((v) => round[v].add(group[i])));
+
+  // How far in from each edge of the open face the opening starts, by the corners at its ends: where
+  // the inner face of the one beside it comes up to the open face (behind the edge, if it rises from
+  // there), or, where that one is nearly level with it, as far as the inner corners move.
+  const borders = P.map(() => []); // { n: the way out across the edge, h: how far the opening moves that way }
+  const beyond = new Map();
+  F.forEach((t, i) => { if (group[i] !== open) t.forEach((v, k) => beyond.set(v * P.length + t[(k + 1) % 3], group[i])); });
+  F.forEach((t, i) => {
+    if (group[i] !== open) return;
+    t.forEach((a, k) => {
+      const b = t[(k + 1) % 3];
+      const other = beyond.get(b * P.length + a);
+      if (other === undefined) return;
+      const n = unit(cross(sub(P[b], P[a]), out));
+      const to = faces.get(other).n;
+      const [level, side] = [dot(to, out), dot(to, n)];
+      const straight = level < SHALLOW && !(lipped && side < 0);
+      const h = straight ? -wall / side : -wall * Math.max(LIP, Math.abs(side) / (1 + level));
+      borders[a].push({ n, h, straight });
+      borders[b].push({ n, h, straight });
+    });
+  });
+
+  // Where each corner goes: inner, and for one of the open face, rim, where the opening has it.
+  const inner = [];
+  const rim = new Map();
+  for (let v = 0; v < P.length; v++) {
+    const behind = (g) => ({ n: faces.get(g).n, h: -wall, whole: faces.get(g).count > 1 });
+    const beside = [...round[v]].filter((g) => g !== open).map(behind);
+    const moved = (on, beside) => {
+      const free = moveBehind(on, beside);
+      // A face of several triangles stays flat where its corners can all keep to one plane.
+      const level = moveBehind([...on, ...beside.filter(({ whole }) => whole)], beside.filter(({ whole }) => !whole));
+      return level && len(level) <= 3 * len(free || level) ? level : free;
+    };
+    let d = null;
+    if (!round[v].has(open)) d = moved([], beside);
+    else {
+      // The inner faces run on until they reach the open face. One nearly level with it would take
+      // far to, so there they stop a wall or more below, and the opening is cut down to them.
+      if (borders[v].every(({ straight }) => straight) && beside.every(({ n }) => dot(n, out) < SHALLOW)) d = moved([{ n: out, h: 0 }], beside);
+      if (d) rim.set(v, add(P[v], d));
+      else if ((d = moved([], [...beside, behind(open)]))) {
+        const level = { n: out, h: 0 };
+        const on = moveBehind([level, ...borders[v]], []) || moveBehind([level], borders[v]);
+        if (!on) return null;
+        rim.set(v, add(P[v], on));
+      }
+    }
+    if (!d) return null;
+    inner.push(add(P[v], d));
+  }
+
+  // Walls too thick for a facet turn its inner one over, or the opening.
+  const turned = F.some((t, i) => dot(areaOf(...t.map((v) => inner[v])), faces.get(group[i]).n) <= 0
+    || (group[i] === open && dot(areaOf(...t.map((v) => rim.get(v))), out) <= 0));
+  if (turned) return null;
+
+  const points = [...P, ...inner];
+  const rimAt = new Map();
+  for (const [v, p] of rim) rimAt.set(v, dist(p, inner[v]) < SAME ? P.length + v : points.push(p) - 1);
+  const walls = [];
+  const outline = new Set();
+  F.forEach(([a, b, c], i) => {
+    if (group[i] !== open) return void walls.push([a, b, c], [a + P.length, c + P.length, b + P.length]);
+    for (const [s, t] of [[a, b], [b, c], [c, a]]) if (!outline.delete(edge(s, t) * 2 + (s < t))) outline.add(edge(s, t) * 2 + (s > t));
+    return undefined;
+  });
+  for (const side of outline) {
+    const [low, high] = endsOf(Math.floor(side / 2));
+    const [a, b] = side % 2 ? [high, low] : [low, high];
+    const [ra, rb, ia, ib] = [rimAt.get(a), rimAt.get(b), a + P.length, b + P.length];
+    walls.push([a, b, rb], [a, rb, ra]);
+    if (rb !== ib) walls.push([ra, rb, ib]);
+    if (ra !== ia) walls.push([ra, ib, ia]);
+  }
+
+  // No part of the hollow is nearer the outside than the wall, nor runs through itself.
+  const apart = (from, to) => {
+    const sides = F.flatMap((t, i) => {
+      if (group[i] === open) return [];
+      const corners = t.map((v) => to[v]);
+      return [{ corners, box: [0, 1, 2].map((k) => [Math.min(...corners.map((p) => p[k])) - wall, Math.max(...corners.map((p) => p[k])) + wall]) }];
+    });
+    return from.every((p) => sides.every(({ corners, box }) => box.some(([low, high], k) => p[k] < low || p[k] > high) || dist(p, onTriangle(p, ...corners)) > wall * 0.98));
+  };
+  if (!apart(inner, P) || !apart(P, inner)) return null;
+  const at = new Map();
+  const used = [];
+  const indices = walls.map((t) => t.map((v) => {
+    if (!at.has(v)) at.set(v, used.push(points[v]) - 1);
+    return at.get(v);
+  }));
+  return crossesItself({ P: used, F: indices }) ? null : { positions: used.flat(), indices: indices.flat() };
 }

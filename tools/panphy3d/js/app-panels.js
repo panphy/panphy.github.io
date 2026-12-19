@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261219q';
-import { AXIS_COLORS } from './handles.js?v=20261219q';
-import * as G from './geom.js?v=20261219q';
-import { fontStore } from './files.js?v=20261219q';
-import * as U from './units.js?v=20261219q';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261219q';
-import { icon, alignArt, picArt } from './icons.js?v=20261219q';
+import './app-ruler.js?v=20261219r';
+import { AXIS_COLORS } from './handles.js?v=20261219r';
+import * as G from './geom.js?v=20261219r';
+import { fontStore } from './files.js?v=20261219r';
+import * as U from './units.js?v=20261219r';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261219r';
+import { icon, alignArt, picArt } from './icons.js?v=20261219r';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261219q';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261219q';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219q';
-import { updateHandles } from './app-knobs.js?v=20261219q';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219q';
-import { endLive } from './app-live.js?v=20261219q';
+} from './app-state.js?v=20261219r';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261219r';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219r';
+import { updateHandles } from './app-knobs.js?v=20261219r';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219r';
+import { endLive } from './app-live.js?v=20261219r';
 import {
   addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261219q';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219q';
+} from './app-commands.js?v=20261219r';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219r';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261219q';
-import { setTool } from './app-tools.js?v=20261219q';
+} from './app-import.js?v=20261219r';
+import { setTool } from './app-tools.js?v=20261219r';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261219q';
-import { updateChrome } from './app-chrome.js?v=20261219q';
-import { scheduleSave } from './app-files.js?v=20261219q';
-import { closeMenus } from './app-wiring.js?v=20261219q';
+} from './app-inspector.js?v=20261219r';
+import { updateChrome } from './app-chrome.js?v=20261219r';
+import { scheduleSave } from './app-files.js?v=20261219r';
+import { closeMenus } from './app-wiring.js?v=20261219r';
 
 // ---------- Inspector ----------
 
@@ -677,8 +677,8 @@ export function drawSectionPanel() {
 
 // Rounds or chamfers every edge of each selected object.
 const edgeAll = { chamfer: false, size: 1 };
-// Shell and Round edges mostly fail on facets, so they come before Low poly.
-const facetsFirst = (b) => (isLowPoly(b) ? 'Turn Low poly off to shell or round this solid, then turn it on again.' : 'Shell or round a solid before making it low poly.');
+// Round edges mostly fails on facets, so it comes before Low poly.
+const facetsFirst = (b) => (isLowPoly(b) ? 'Turn Low poly off to round this solid, then turn it on again.' : 'Round a solid before making it low poly.');
 
 export function drawRoundPanel(root = $('menu-round')) {
   root.classList.add('menu-panel');
@@ -811,8 +811,6 @@ function roundAll(ids) {
 // face has been found that can be left open (canHollow).
 export function hollowButton() {
   const s = state.sel;
-  const on = body(s.type === 'face' ? s.bodyId : selectedIds()[0]);
-  if (on?.facets) return void toast(facetsFirst(on));
   if (s.type === 'face') return openHollowPad();
   if (selectedIds().length !== 1) return undefined;
   setTool(state.tool === 'pick-hollow' ? 'select' : 'pick-hollow');
