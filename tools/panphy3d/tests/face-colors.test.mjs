@@ -1,8 +1,8 @@
-// Face colors (carryFaceColors in geom.js): which faces of a changed solid keep a face's color.
+// Face colors (carryFaceColors and nearestColors in geom.js): which faces of a changed solid keep a face's color.
 //   node --test tools/panphy3d/tests/face-colors.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { carryFaceColors } from '../js/geom.js';
+import { carryFaceColors, hasEdges, nearestColors } from '../js/geom.js';
 
 // A display mesh of boxes, one face for each quad given as four corners counterclockwise seen from
 // outside, in the order given.
@@ -149,4 +149,36 @@ test('a piece cut from a solid takes no color for a face that went with the othe
   assert.equal(carryFaceColors([{ mesh: old, colors: { 1: RED } }], lower, false), null);
   // Its front, left where it was though cut shorter, keeps its color.
   assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 1: RED, 2: BLUE } }], lower, false), { 2: BLUE });
+});
+
+// A post: a round side of `sides` flat quads, all one face or a face each, then its two ends.
+function post(sides, each) {
+  const r = 10;
+  const at = (i, z) => [r * Math.cos((2 * Math.PI * i) / sides), r * Math.sin((2 * Math.PI * i) / sides), z];
+  const quads = Array.from({ length: sides }, (_, i) => [at(i, 0), at(i + 1, 0), at(i + 1, 20), at(i, 20)]);
+  const ends = [0, 20].flatMap((z) => Array.from({ length: sides }, (_, i) => (z ? [[0, 0, z], at(i, z), at(i + 1, z), [0, 0, z]] : [[0, 0, z], at(i + 1, z), at(i, z), [0, 0, z]])));
+  const mesh = meshOf([...quads, ...ends]);
+  const n = 6 * sides;
+  const groups = [...(each ? quads.flatMap((_, i) => [i * 6, 6]) : [0, n]), n, n, 2 * n, n];
+  return { ...mesh, faceGroups: Uint32Array.from(groups) };
+}
+
+test('the facets of a painted curved face are painted, however large, and it is again when smooth', () => {
+  const smooth = post(96, false);
+  for (const sides of [5, 12]) {
+    const facets = post(sides, true);
+    const colors = nearestColors(smooth, { 0: RED, 2: BLUE }, facets);
+    assert.deepEqual(colors, { ...Object.fromEntries(Array.from({ length: sides }, (_, i) => [i, RED])), [sides + 1]: BLUE });
+    assert.deepEqual(nearestColors(facets, colors, smooth), { 0: RED, 2: BLUE });
+  }
+  // One facet of many painted is not the color of the whole side, and no colors are none.
+  assert.equal(nearestColors(post(12, true), { 3: RED }, smooth), undefined);
+  assert.equal(nearestColors(smooth, undefined, smooth), undefined);
+});
+
+test('a ball has only seams, which are no edges to sweep along', () => {
+  const mesh = (...faces) => ({ edgeFaces: Int32Array.from(faces), edgeGroups: Uint32Array.from(faces.flatMap((_, i) => (i % 2 ? [] : [0, 8]))) });
+  assert.equal(hasEdges(mesh(0, -1)), false);
+  assert.equal(hasEdges(mesh()), false);
+  assert.equal(hasEdges(mesh(0, -1, 0, 1)), true);
 });

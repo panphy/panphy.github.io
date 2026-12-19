@@ -351,6 +351,8 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
     dome: Boolean(dome) && G.canDome(payloads.get(b.key), hit.face) };
 }
 
+// shift: whether the tap adds to what is selected, as Select several does; null for one that selects
+// alone even so (the menu of a right-click).
 export function tap(pos, touch, shift, finger = false) {
   // A tap just after corners were dragged waits for the move to land, or the solid it lands as
   // would take the next corner tapped away from it.
@@ -364,7 +366,7 @@ export function tap(pos, touch, shift, finger = false) {
   // length of one it made puts the tool away instead (below), and a tap on an end of one starts a
   // new measurement there (a drag moves the end).
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
-  const adding = state.tool === 'select' && (shift || state.multi);
+  const adding = state.tool === 'select' && shift !== null && (shift || state.multi);
   const measuring = MEASURE_TOOLS.includes(state.tool);
   // A tap on the size showing, or on the value of a measurement its tool made, keeps it and puts
   // the tool away, as a tap off the model does; a finger can do it when drawing is for the Pencil.
@@ -426,7 +428,7 @@ export function tap(pos, touch, shift, finger = false) {
     return undefined;
   }
   if (state.tool !== 'select') return undefined;
-  const additive = shift || state.multi;
+  const additive = shift !== null && (shift || state.multi);
   // A tap on a shape of the selected combined drawing brings that shape into focus, to be sized,
   // moved or deleted alone; a tap on the shape in focus lets it go. A shape that is cut away is
   // tapped where it was, though nothing of the drawing is left there.

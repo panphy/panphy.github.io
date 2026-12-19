@@ -8,7 +8,7 @@ import { stlBinary, threeMf, download, autosave } from './files.js?v=20261219t';
 import * as O from './objects.js?v=20261219t';
 import * as U from './units.js?v=20261219t';
 import { cleanBed } from './beds.js?v=20261219t';
-import { stepsToKeep, extraKeys, restoredSteps, STEPS_KEPT } from './history-store.js?v=20261219t';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261219t';
 import { cleanSweep } from './sweep-path.js?v=20261219t';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
@@ -34,8 +34,15 @@ export async function brepsOf(keys) {
   return keys.map((key) => brepTexts.get(key));
 }
 
-// A document as a file holds it. brepOf(body): what stands for the body's shape.
-function docData(doc, brepOf) {
+// A document as a file holds it. brepOf(body): what stands for the body's shape. nameOf(text): what
+// stands for the text of the smooth solid behind a low-poly one; without it, a text that several
+// share is written once, in `smooth`, and its place there stands for it.
+function docData(doc, brepOf, nameOf = null) {
+  const uses = new Map();
+  for (const b of doc.bodies) if (smoothText(b)) uses.set(smoothText(b), (uses.get(smoothText(b)) || 0) + 1);
+  const shared = nameOf ? null : namedTexts();
+  const name = nameOf || ((text) => (uses.get(text) > 1 ? shared.nameOf(text) : text));
+  const prims = doc.bodies.map((b) => (smoothText(b) ? withSmooth(b.prim, name(smoothText(b))) : b.prim));
   return {
     format: 'panphy3d',
     version: 1,
@@ -44,7 +51,8 @@ function docData(doc, brepOf) {
     bed: doc.bed,
     snap: state.snap,
     nozzle: state.nozzle,
-    bodies: doc.bodies.map((b) => ({ name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), prim: b.prim, brep: brepOf(b), ...O.savedMarks(b) })),
+    ...(shared && shared.texts.length ? { smooth: shared.texts } : {}),
+    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), prim: prims[i], brep: brepOf(b), ...O.savedMarks(b) })),
     sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}), ...(k.wrap ? { wrap: k.wrap } : {}) }))
   };
 }
@@ -68,10 +76,12 @@ async function historyData() {
   await brepsOf(history.slice(Math.max(0, at - STEPS_KEPT), at + 1).flatMap((doc) => doc.bodies.map((b) => b.key)));
   const steps = stepsToKeep(history, at, (key) => brepTexts.get(key)?.length);
   if (steps.length < 2) return null;
+  const { texts, nameOf } = namedTexts(state.doc.bodies);
   return {
     version: 1,
     shapes: Object.fromEntries(extraKeys(steps).map((key) => [key, brepTexts.get(key)])),
-    steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
+    smooth: texts,
+    steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`, nameOf), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
   };
 }
 
@@ -183,7 +193,7 @@ function cleanFaceColors(value) {
 }
 
 // What a solid from a file was made of, or null: its own sizes, or the drawings or the solid behind it.
-function cleanPrim(b) {
+function cleanPrim(b, texts = []) {
   let prim = null;
   const r = b.prim && b.prim.kind === 'revolve' && b.prim.p;
   // A revolved drawing; before drawings were kept beside the axis, a revolved outline.
@@ -227,11 +237,13 @@ function cleanPrim(b) {
   if (p) prim = { kind: b.prim.kind, p, m: b.prim.m };
   // A low-poly solid, with the smooth one it was made from.
   const low = b.prim && b.prim.kind === 'lowpoly' && isPoint(b.prim.m, 16) && b.prim.p;
-  if (low && typeof low.brep === 'string' && low.brep && isNumber(low.detail)) {
+  const place = low && /^#s(\d+)$/.exec(low.brep);
+  const brep = place ? texts[place[1]] : low && low.brep;
+  if (low && typeof brep === 'string' && brep && isNumber(low.detail)) {
     const was = low.was && low.was.kind !== 'lowpoly' ? cleanPrim({ prim: low.was }) : null;
     const frame = Array.isArray(low.frame) && low.frame.length === 3 && low.frame.every((row) => isPoint(row, 3) && Math.abs(Math.hypot(...row) - 1) < 1e-6) ? low.frame : null;
     const detail = Math.round(Math.max(DETAIL.least, Math.min(DETAIL.most, low.detail)));
-    prim = { kind: 'lowpoly', p: { brep: low.brep, detail, k: isNumber(low.k) && low.k > 0 ? low.k : 1, was, frame }, m: b.prim.m };
+    prim = { kind: 'lowpoly', p: { brep, detail, k: isNumber(low.k) && low.k > 0 ? low.k : 1, was, frame }, m: b.prim.m };
   }
   return prim;
 }
@@ -240,7 +252,7 @@ function cleanModel(data) {
   if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > MOST_OBJECTS) throw new Error('BAD_FILE');
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
-    const prim = cleanPrim(b);
+    const prim = cleanPrim(b, Array.isArray(data.smooth) ? data.smooth : []);
     const faceColors = cleanFaceColors(b.faceColors);
     return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], ...(faceColors ? { faceColors } : {}), prim, brep: b.brep, ...O.cleanMarks(b) };
   });
@@ -355,7 +367,7 @@ function askFileName(ext, title) {
   });
 }
 // A typed name without the characters file systems refuse, and without the extension typed again.
-const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').trim().replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').trim().replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').slice(0, 120).replace(/[. ]+$/, '').trim();
 
 export async function saveFile() {
   const name = await askFileName('pp3d', 'Save as');

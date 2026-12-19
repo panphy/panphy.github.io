@@ -71,7 +71,9 @@ the manual (`manual.html`); this file covers the code.
   the model, selects what it is on as a tap would unless that is selected already, then shows what
   `js/context-rows.js` lists for the selection. Its commands are the app's own; a value opens the
   number pad, which otherwise stays up only beside a chip of its name (`padHeld` in `app-values.js`
-  holds it where the menu was). A right drag still looks around.
+  holds it where the menu was). A right drag still looks around. The menu closes when the model or
+  the selection changes under it (`closeStaleContext`), and takes a click only where the press
+  began on it (`wireChipTaps`), or lifting the finger that opened it pressed what lay under it.
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)
@@ -420,7 +422,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   `js/low-poly.js` remeshes it, and the facets are sewn as an STL's are. Reshaped, it keeps only the
   `facets` mark, which picks Shell's way for facets and keeps Round edges off it: on facets that mostly
   fails, after seconds at it. Facets that would pass through a thin wall are refused (`crossesItself`,
-  `LOW_POLY_THIN`), and the button then tries more detail.
+  `LOW_POLY_THIN`), and the button then tries more detail. Copies of one solid are made once and put
+  in their places (`movedFrom`), and share the smooth solid's text, which a file and the saved undo
+  steps hold once (`namedTexts` in `js/history-store.js`). Face colors go by which face each facet
+  lies nearest to (`nearestColors` in `js/geom.js`), since large facets are far off the curve.
 
 ### Import
 

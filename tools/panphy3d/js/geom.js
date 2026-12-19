@@ -1124,6 +1124,12 @@ export function isSeam(mesh, edge) {
   return mesh.edgeFaces[edge * 2 + 1] === -1 || mesh.edgeGroups[edge * 2 + 1] < 2;
 }
 
+// Whether a mesh has any edge to the eye: a ball or a torus has only seams.
+export function hasEdges(mesh) {
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) if (!isSeam(mesh, e)) return true;
+  return false;
+}
+
 const at = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
 
 // A thread's outline, as the distance from the axis at each height z, with a crest at z = 0, for
@@ -3545,6 +3551,42 @@ export function previewFolds(preview, eps = 1e-3) {
 //   pocket's floor took the color of the cutter's top).
 // Returns the new colors, or null where none is left.
 const FACE_SAMPLES = 16;
+
+// The colors of a solid's faces for another mesh of the same solid whose faces are cut up another
+// way: made low poly, smooth again, or low poly with another detail. Each face takes the color most
+// of it lies nearest to, however far off facets that large are from the curve.
+export function nearestColors(old, colors, mesh) {
+  if (!colors || !Object.keys(colors).length) return undefined;
+  const tris = [];
+  for (let f = 0; f < old.faceGroups.length / 2; f++) {
+    for (const t of faceTriangles(old, f)) {
+      const mid = mul(add(add(t.a, t.b), t.c), 1 / 3);
+      tris.push({ ...t, mid, reach: Math.max(len(sub(t.a, mid)), len(sub(t.b, mid)), len(sub(t.c, mid))), color: colors[f] || null });
+    }
+  }
+  const nearest = (q, n) => {
+    let best = null;
+    let least = Infinity;
+    for (const t of tris) {
+      // One that faces away is the other side of a thin wall.
+      if (len(sub(q, t.mid)) - t.reach >= least || dot(t.n, n) < 0.2) continue;
+      const d = distanceToTriangle(q, t);
+      if (d < least) [best, least] = [t, d];
+    }
+    return best && best.color;
+  };
+  const out = {};
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) {
+    const votes = new Map();
+    for (const { q, n } of faceSamples(mesh, f)) {
+      const color = nearest(q, n);
+      votes.set(color, (votes.get(color) || 0) + 1);
+    }
+    const [color] = [...votes].reduce((a, b) => (b[1] > a[1] ? b : a), [null, 0]);
+    if (color) out[f] = color;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 export function carryFaceColors(sources, mesh, moved = true) {
   const live = sources.filter((s) => s.mesh && s.colors && Object.keys(s.colors).length);
   if (!live.length || !mesh) return null;

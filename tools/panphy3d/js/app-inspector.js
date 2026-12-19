@@ -618,13 +618,15 @@ function bodyCards(id) {
   const head = h('section', { class: 'icard icard-top' },
     h('div', { class: 'insp-head' }, swatch, h('div', { class: 'insp-names' }, h('p', { class: 'icard-label insp-kind' }, kindName(b)), title)), swatches);
 
+  // Not for a mesh, whose edges are its triangles', nor for a ball or a torus, which has none.
+  const frame = b.mesh ? null : sweepTool.allCard(id);
+  if (frame) syncs.push(() => { frame.hidden = !G.hasEdges(meshOf(get())); });
   return [
     head,
     ...(low ? [low] : []),
     size,
     position,
-    // A mesh's edges are its triangles'.
-    ...(b.mesh ? [] : [sweepTool.allCard(id)]),
+    ...(frame ? [frame] : []),
     card(null, readings([['Overall size', () => sizeText(box())], ['Volume', () => U.volume(meshOf(get()).volume)]]))
   ];
 }

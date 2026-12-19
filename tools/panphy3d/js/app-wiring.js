@@ -292,14 +292,15 @@ function wireToolbar() {
   apply();
 }
 
-// A value chip that appears under a finger, as a tap selects a corner or an edge, is not tapped by
-// that same tap: a touch's click goes to whatever is under it once the finger lifts, and opened
-// the chip's number pad. A chip takes a click only where the press began on it (or from the keyboard).
+// A value chip that appears under a finger, as a tap selects a corner or an edge, or the menu of a
+// finger that rests, is not tapped by that same finger: a touch's click goes to whatever is under it
+// once the finger lifts, and opened the chip's number pad or deleted the object. They take a click
+// only where the press began on them (or from the keyboard).
 function wireChipTaps() {
   let pressed = null;
   window.addEventListener('pointerdown', (event) => { pressed = event.target; }, true);
   window.addEventListener('click', (event) => {
-    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button');
+    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button, #menu-context button');
     if (!chip || event.detail === 0 || (pressed instanceof Node && chip.contains(pressed))) return;
     event.stopPropagation();
     event.preventDefault();

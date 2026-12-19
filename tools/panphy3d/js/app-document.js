@@ -20,6 +20,7 @@ import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=202612
 import { liveValue, renderInspector } from './app-inspector.js?v=20261219t';
 import { updateChrome } from './app-chrome.js?v=20261219t';
 import { scheduleSave } from './app-files.js?v=20261219t';
+import { closeStaleContext } from './app-context.js?v=20261219t';
 
 // ---------- Document and history ----------
 
@@ -197,6 +198,7 @@ export function refresh() {
   syncSection();
   syncCut();
   showSelection();
+  closeStaleContext();
 }
 
 // The view cut open to look inside stays within the model as the model changes.

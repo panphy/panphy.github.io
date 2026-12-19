@@ -1013,6 +1013,8 @@ export function cancelGesture() {
   gesture = null;
 }
 
+const MAC = /mac/i.test(navigator.platform); // where Ctrl and a click is a right-click
+
 canvas.addEventListener('pointerdown', (event) => {
   canvas.dataset.pointerFocus = '';
   if (!state.ready) return;
@@ -1039,10 +1041,11 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (pointers.size === 1) {
     // A right-click takes back the last section of the outline being drawn, or lets go of a
     // measurement not yet finished and puts the Measurement tool down; a right drag pans, as always.
-    const back = event.button !== 2 ? null : state.poly ? polyBack : MEASURE_TOOLS.includes(state.tool) && state.ruler ? () => setTool('select') : null;
+    const right = event.button === 2 || (MAC && event.button === 0 && event.ctrlKey && event.pointerType === 'mouse');
+    const back = !right ? null : state.poly ? polyBack : MEASURE_TOOLS.includes(state.tool) && state.ruler ? () => setTool('select') : null;
     // Any other right-click opens the menu of what it is on.
-    const menu = event.button === 2 ? () => openContextAt(pos, false) : null;
-    gesture = event.pointerType === 'mouse' && event.button !== 0 ? orbitGesture(pos, true, back || menu) : startGesture(pos, event);
+    const menu = right ? () => openContextAt(pos, false) : null;
+    gesture = event.pointerType === 'mouse' && (event.button !== 0 || right) ? orbitGesture(pos, true, back || menu) : startGesture(pos, event);
   }
 });
 

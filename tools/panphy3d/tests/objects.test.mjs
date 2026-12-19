@@ -123,3 +123,12 @@ test('a group number is not used again once its group is gone', () => {
   const list = less.bodies.slice(0, 2);
   assert.deepEqual(marksOf({ bodies: O.copyGroups(less, list, [b(11), b(12)], 2) }), [{ group: 3 }, { group: 3 }]);
 });
+
+test('several objects are marked or colored at once, and one left as it was changes nothing', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 2]);
+  assert.deepEqual(marksOf(O.flagged(start, [1, 4], 'locked', true)), [{ group: 1, locked: true }, { group: 1, locked: true }, {}, { locked: true }]);
+  assert.equal(O.flagged(start, [9], 'locked', true), start);
+  const red = O.colored(start, [2, 3], 'red');
+  assert.deepEqual(red.bodies.map((one) => one.color === 'red'), [false, true, true, false]);
+  assert.equal(O.colored(red, [2, 3], 'red'), red);
+});

@@ -309,6 +309,7 @@ export function hollowBody(s, wall) {
         if (checker) dropCopy(checker, b.key);
         throw error;
       }
+      if (error.message === 'STOPPED') return void toast('Stopped. Nothing changed.');
       // Walls this thick are not offered again: the same wait would come to the same end.
       const check = hollowChecks.get(`${s.key}:${s.face}`);
       if (check && wall <= HOLLOW_MIN + 1e-9) check.open = false;
@@ -317,8 +318,7 @@ export function hollowBody(s, wall) {
       updateChrome();
       return void toast('Making this shell took too long, so it was stopped. Nothing changed.');
     } finally {
-      checkerTaken = false;
-      checkWanted = null;
+      giveBack();
     }
     const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
     state.sel = { type: 'bodies', ids: [b.id] };
@@ -377,8 +377,17 @@ async function triedFirst(keys, call, limit) {
     if (error.message !== 'ENGINE_UNAVAILABLE') throw error;
     return { out: null, quick: true };
   } finally {
-    checkerTaken = false;
-    checkWanted = null;
+    giveBack();
     idleChecker();
   }
+}
+
+// The checker is free again after a command: the faces it was not asked about meanwhile are asked
+// about now, since the solid may be as it was (a refusal, Stop).
+function giveBack() {
+  checkerTaken = false;
+  checkWanted = null;
+  checkSoon = { key: null, faces: [] };
+  checkFlatFaces();
+  if (state.sel.type === 'face') hollowCheck(state.sel);
 }

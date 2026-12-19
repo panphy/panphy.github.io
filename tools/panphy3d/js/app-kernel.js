@@ -1,6 +1,7 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
 import './app-state.js?v=20261219t';
+import * as THREE from 'three';
 import { autosave, fontStore } from './files.js?v=20261219t';
 import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219t';
 import {
@@ -34,6 +35,34 @@ export const keyMoves = new Map();
 export const keyMovedTo = new Map(); // the other way: a key -> [{ to, matrix }]
 // The objects cut from each object: its id -> their ids. A ruler end on the part cut away goes with it.
 export const pieces = new Map();
+// Moves to shapes that are gone, and that no other was made from, lead nowhere.
+function dropMoves() {
+  let dropped = true;
+  while (dropped) {
+    dropped = false;
+    for (const [to, { from }] of keyMoves) {
+      if (payloads.has(to) || keyMovedTo.has(to)) continue;
+      keyMoves.delete(to);
+      const left = (keyMovedTo.get(from) || []).filter((one) => one.to !== to);
+      if (left.length) keyMovedTo.set(from, left);
+      else keyMovedTo.delete(from);
+      dropped = true;
+    }
+  }
+}
+// The shape a shape was moved from, through every move that only slid or turned it, and the matrix
+// from there to here: { key, matrix }. Copies of one solid have the same one.
+export function movedFrom(key) {
+  const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  for (let step = keyMoves.get(key); step; step = keyMoves.get(key)) {
+    step.matrix.decompose(new THREE.Vector3(), new THREE.Quaternion(), scale);
+    if (step.matrix.determinant() < 0 || scale.toArray().some((k) => Math.abs(k - 1) > 1e-9)) break;
+    matrix.multiply(step.matrix);
+    key = step.from;
+  }
+  return { key, matrix };
+}
 export function moved(mesh, from, matrix) {
   keyMoves.set(mesh.key, { from, matrix: matrix.clone() });
   keyMovedTo.set(from, [...(keyMovedTo.get(from) || []), { to: mesh.key, matrix: matrix.clone() }]);
@@ -80,7 +109,8 @@ export async function loadShapes(texts) {
   return meshes.map((mesh) => {
     if (mesh.twin == null) return mesh;
     const m = mesh.m;
-    return movedMesh(meshes[mesh.twin], mesh.key, mesh.bbox, [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1]);
+    const matrix = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1];
+    return moved(movedMesh(meshes[mesh.twin], mesh.key, mesh.bbox, matrix), meshes[mesh.twin].key, new THREE.Matrix4().fromArray(matrix));
   });
 }
 
@@ -97,6 +127,13 @@ export function collect() {
     payloads.delete(key);
     brepTexts.delete(key);
     cornerLists.delete(key);
+  }
+  dropMoves();
+  const freed = new Set(gone);
+  for (const [name, check] of hollowChecks) {
+    if (!freed.has(Number(name.split(':')[0]))) continue;
+    check.settle(undefined);
+    hollowChecks.delete(name);
   }
   kernel.call('free', { keys: gone }).catch(() => {});
 }
