@@ -17,9 +17,9 @@ test('a locked object can only be unlocked, and the empty bed pastes and shows w
 });
 
 test('a face has its color, Twist where it can be pulled with one, and the tools for a face', () => {
-  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true }), { colors: true, values: ['Twist'], actions: ['Dome', 'Offset', 'Hollow'] });
+  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true }), { colors: true, values: ['Twist'], actions: ['Dome', 'Offset', 'Shell'] });
   assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: false }).values, []);
-  assert.deepEqual(contextRows({ kind: 'face', planar: false, twist: true }), { colors: true, values: [], actions: ['Hollow'] });
+  assert.deepEqual(contextRows({ kind: 'face', planar: false, twist: true }), { colors: true, values: [], actions: ['Shell'] });
 });
 
 test('edges are rounded or chamfered to a size, and a drawing has its wall and how it rises', () => {

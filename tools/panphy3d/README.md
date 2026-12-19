@@ -38,7 +38,7 @@ the manual (`manual.html`); this file covers the code.
   the cache. `tests/versions.test.mjs` checks the page against the worker. Keep `quickLists` and
   `onceBooleans` (below) working, or drop them if replicad has fixed what they replace.
 - **Two kernels.** The main worker holds the model. A second one, the checker (`js/app-hollow.js`),
-  tries Hollow and booleans on copies (`brep`, `adopt`), because a call cannot be cancelled except by
+  tries Shell and booleans on copies (`brep`, `adopt`), because a call cannot be cancelled except by
   stopping its worker: each try is stopped after `CHECK_LIMIT`, `HOLLOW_LIMIT` or `BOOL_LIMIT`, and
   the checker stops after two idle minutes to free its 50 to 70 MB. A boolean that took under
   `REDO_LIMIT` is made again on the main kernel, which keeps unchanged faces' triangles; a slower
@@ -115,7 +115,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-sizes.js` | A selected solid's size chips and scaling handles |
 | `js/app-live.js` | Live operations: pulling a face, rounding edges, pulling a drawing, moving corners |
 | `js/app-commands.js` | The commands that add, move, size, copy, combine and remove |
-| `js/app-hollow.js` | The second kernel: Hollow's checks, and combining on it |
+| `js/app-hollow.js` | The second kernel: Shell's checks, and combining on it |
 | `js/app-import.js` | Cut in two, screw and threaded holes, importing, Repeat, print checks, the bed |
 | `js/app-tools.js` | Choosing a tool, the Revolve and section boards, and what a tap selects |
 | `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
@@ -265,9 +265,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Booleans** refuse a merge of objects that meet nowhere or a cut that removes nothing (`APART`),
   and every pulled drawing is checked (`firm`). `boxesApart` refuses at once where the boxes already
   show it. Subtract cuts from every object the others overlap (`cutFrom`), else the first picked.
-- **Hollow** (`hollowed`) builds the shell itself, because the kernel can return the solid unchanged
-  or turned inside out: each kept face must make an inner face at the wall. It tries joining to
-  neighbors, to every face, then `flatShell` (convex flat solids, plane by plane), then `sideShell`,
+- **Shell** (`hollowed`; the code calls it hollow throughout) is built by the app itself, because
+  the kernel can return the solid unchanged or turned inside out: each kept face must make an inner
+  face at the wall. It tries joining to neighbors, to every face, then `flatShell` (convex flat solids, plane by plane), then `sideShell`,
   and for one curved side between flat ends, `insetSection`. `canHollow` rules out text and balls.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
@@ -408,7 +408,7 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   never folds or opens the surface). Collapsed triangles and gaps up to 0.01 mm are mended first (`uncollapsed`, `mended`),
   since zero-area faces break `edgesOf`; wider gaps are refused. Closed surfaces are separated first
   (`surfacesOf`, `solidsOf`) so an inward-facing one becomes a cavity. Anything made from a mesh is
-  marked `mesh`: no face or edge selection, Round edges, Dome, Hollow or Offset, and only crease
+  marked `mesh`: no face or edge selection, Round edges, Dome, Shell or Offset, and only crease
   lines drawn (`visibleEdgeLines`).
 - **3MF** (`importThreeMf`, `readThreeMf`) is parsed by hand in the worker (no `DOMParser`, and the
   text can exceed a string's maximum length), so the simplify question comes before any solid is

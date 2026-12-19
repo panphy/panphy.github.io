@@ -1,20 +1,20 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261219k';
-import { autosave, fontStore } from './files.js?v=20261219k';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219k';
+import './app-state.js?v=20261219l';
+import { autosave, fontStore } from './files.js?v=20261219l';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261219l';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261219k';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261219k';
-import { placeBusy } from './app-sizes.js?v=20261219k';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261219k';
-import { endPreview } from './app-commands.js?v=20261219k';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219k';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219k';
-import { setTool } from './app-tools.js?v=20261219k';
-import { updateChrome } from './app-chrome.js?v=20261219k';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219k';
+} from './app-state.js?v=20261219l';
+import { forgetColorMeshes, refresh } from './app-document.js?v=20261219l';
+import { placeBusy } from './app-sizes.js?v=20261219l';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261219l';
+import { endPreview } from './app-commands.js?v=20261219l';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261219l';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261219l';
+import { setTool } from './app-tools.js?v=20261219l';
+import { updateChrome } from './app-chrome.js?v=20261219l';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261219l';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -179,7 +179,7 @@ export function run(task) {
 // Stop, in the Working… label: the kernel is in the middle of something that cannot be told to
 // end, so its worker is stopped and a new one started, which has none of the shapes. They are
 // loaded again from their BREP text (recoverKernel), which is why each shape's text is asked for
-// as soon as it is shown (run). Work on the second kernel (Hollow's tries, a merge) is stopped
+// as soon as it is shown (run). Work on the second kernel (Shell's tries, a merge) is stopped
 // there alone, and loses nothing.
 let lost = false; // the kernel was started again, and its shapes have still to be loaded
 export function stopWork() {

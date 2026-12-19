@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261219k';
-import { AXIS_COLORS } from './handles.js?v=20261219k';
-import * as G from './geom.js?v=20261219k';
-import { fontStore } from './files.js?v=20261219k';
-import * as U from './units.js?v=20261219k';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261219k';
-import { icon, alignArt, picArt } from './icons.js?v=20261219k';
+import './app-ruler.js?v=20261219l';
+import { AXIS_COLORS } from './handles.js?v=20261219l';
+import * as G from './geom.js?v=20261219l';
+import { fontStore } from './files.js?v=20261219l';
+import * as U from './units.js?v=20261219l';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261219l';
+import { icon, alignArt, picArt } from './icons.js?v=20261219l';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261219k';
-import { op, run, slowNotice } from './app-kernel.js?v=20261219k';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219k';
-import { updateHandles } from './app-knobs.js?v=20261219k';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219k';
-import { endLive } from './app-live.js?v=20261219k';
+} from './app-state.js?v=20261219l';
+import { op, run, slowNotice } from './app-kernel.js?v=20261219l';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261219l';
+import { updateHandles } from './app-knobs.js?v=20261219l';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261219l';
+import { endLive } from './app-live.js?v=20261219l';
 import {
   addMatching, alignSelection, faceToFaceTool, loftHeight, loftSketches, loftSmooth, loftTwist, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261219k';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219k';
+} from './app-commands.js?v=20261219l';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261219l';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261219k';
-import { setTool } from './app-tools.js?v=20261219k';
+} from './app-import.js?v=20261219l';
+import { setTool } from './app-tools.js?v=20261219l';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261219k';
-import { updateChrome } from './app-chrome.js?v=20261219k';
-import { scheduleSave } from './app-files.js?v=20261219k';
-import { closeMenus } from './app-wiring.js?v=20261219k';
+} from './app-inspector.js?v=20261219l';
+import { updateChrome } from './app-chrome.js?v=20261219l';
+import { scheduleSave } from './app-files.js?v=20261219l';
+import { closeMenus } from './app-wiring.js?v=20261219l';
 
 // ---------- Inspector ----------
 
@@ -396,7 +396,7 @@ export function drawMoreMenu() {
   root.replaceChildren(...folded.map((button) => item(button, open[button.id])));
 }
 
-// Keep the open menu in step with the toolbar, including asynchronous Hollow checks, and the
+// Keep the open menu in step with the toolbar, including asynchronous Shell checks, and the
 // names and icons of buttons that change with the selection (Matching part, Group).
 export function syncMoreTool(button) {
   const source = $(button.dataset.source);
@@ -416,7 +416,7 @@ export function syncMoreTool(button) {
 // What the More menu's icons are called: panels end in an ellipsis.
 const MORE_TEXT = {
   'btn-loft': 'Loft…', 'btn-mirror': 'Mirror…', 'btn-repeat': 'Repeat…', 'btn-align': 'Align…',
-  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Hollow', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
+  'btn-drop': 'Place on the bed', 'btn-round': 'Round edges…', 'btn-dome': 'Dome', 'btn-hollow': 'Shell', 'btn-offset': 'Offset', 'btn-cut': 'Cut in two'
 };
 
 // The toolbar buttons folded into More, in toolbar order.
@@ -799,7 +799,7 @@ function roundAll(ids) {
   });
 }
 
-// Hollow from the toolbar: with a face selected, the number pad opens for the wall at once;
+// Shell from the toolbar: with a face selected, the number pad opens for the wall at once;
 // with one object selected, the next tap chooses the face to leave open. It is offered once a
 // face has been found that can be left open (canHollow).
 export function hollowButton() {
@@ -813,7 +813,7 @@ export function hollowButton() {
 export async function openHollowPad() {
   const s = state.sel;
   if (s.type !== 'face') return;
-  if (liveValue() !== 0) return void toast('Select the face again to hollow from it.');
+  if (liveValue() !== 0) return void toast('Select the face again to make the shell from it.');
   const check = hollowCheck(s);
   // While the checker is busy with a hollow or a merge the face is not asked about yet.
   if (check.open === undefined && checkerTaken) return;
@@ -823,7 +823,7 @@ export async function openHollowPad() {
     done();
   }
   if (state.sel !== s || check.open === undefined) return;
-  // A face tapped after Hollow that cannot be left open: the next tap chooses another.
+  // A face tapped after Shell that cannot be left open: the next tap chooses another.
   if (check.open === false) {
     select({ type: 'bodies', ids: [s.bodyId] });
     setTool('pick-hollow');
@@ -833,5 +833,5 @@ export async function openHollowPad() {
   // thickest found to fit so far if its own wall was found not to.
   const max = check.max ?? 100;
   const fits = check.max ?? (check.hi == null || hollowWall < check.hi ? hollowWall : check.lo);
-  openPad({ name: 'Hollow', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { setHollowWall(wall); hollowBody(s, wall); } });
+  openPad({ name: 'Shell', value: Math.min(hollowWall, fits), min: HOLLOW_MIN, max, apply: (wall) => { setHollowWall(wall); hollowBody(s, wall); } });
 }

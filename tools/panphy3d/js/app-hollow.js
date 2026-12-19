@@ -1,17 +1,17 @@
-/* PanPhy3D app: the second kernel, which tries Hollow and combining ahead of the main one. One of
+/* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261219k';
-import { createKernelClient } from './kernel.js?v=20261219k';
-import * as G from './geom.js?v=20261219k';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219k';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261219k';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261219k';
-import { renderDims } from './app-values.js?v=20261219k';
-import { endLive } from './app-live.js?v=20261219k';
-import { hollowWall } from './app-import.js?v=20261219k';
-import { updateChrome } from './app-chrome.js?v=20261219k';
+import './app-commands.js?v=20261219l';
+import { createKernelClient } from './kernel.js?v=20261219l';
+import * as G from './geom.js?v=20261219l';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219l';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261219l';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261219l';
+import { renderDims } from './app-values.js?v=20261219l';
+import { endLive } from './app-live.js?v=20261219l';
+import { hollowWall } from './app-import.js?v=20261219l';
+import { updateChrome } from './app-chrome.js?v=20261219l';
 
-// ---------- Hollow checks ----------
+// ---------- Shell checks ----------
 
 // What a hollow can do with each selected face is asked of a second kernel, on a copy of the
 // solid, because a wall inside spline faces (a coil, a thread, a loft) takes seconds to try and
@@ -19,7 +19,7 @@ import { updateChrome } from './app-chrome.js?v=20261219k';
 // and face: open is true or false once known, and max is the thickest wall that fits, found by
 // halving between walls that fit and walls that do not, starting with the chip's own wall. A try
 // that fails or takes longer than CHECK_LIMIT counts as no (the checker is restarted), so a shape
-// the kernel cannot handle is never offered Hollow. The flat faces of a selected object are asked
+// the kernel cannot handle is never offered Shell. The flat faces of a selected object are asked
 // about ahead (checkFlatFaces). A key names one solid for good, so an answer never goes stale.
 export const HOLLOW_MIN = 0.4; // millimeters: the thinnest wall the number pad takes
 const CHECK_STUCK = 4000; // milliseconds a try for a face no longer selected may run before the checker is restarted
@@ -149,7 +149,7 @@ function idleChecker() {
 }
 
 // With an object selected, whether each of its flat faces can be left open is asked while nothing
-// else is, so that Hollow is usually there by the time a face is tapped. A curved face is left to
+// else is, so that Shell is usually there by the time a face is tapped. A curved face is left to
 // be asked about when it is selected: those of lofts and coils never could be left open in testing.
 // With several selected, the checker is started for a merge, subtract or intersect (combined).
 export function checkFlatFaces() {
@@ -269,7 +269,7 @@ export function canOffset() {
   return Boolean(b && !b.mesh && payloads.get(b.key)?.facePlanar.includes(1));
 }
 
-// Whether Hollow can be offered: the selected face, or with one object selected any of its faces,
+// Whether Shell can be offered: the selected face, or with one object selected any of its faces,
 // has been found to be one that can be left open.
 export function canHollow() {
   const s = state.sel;
@@ -288,7 +288,7 @@ export function hollowBody(s, wall) {
     endLive();
     const b = bodyForFeature(s);
     if (!b) return undefined;
-    setFailText('This object cannot be hollowed with walls that thick.');
+    setFailText('This object cannot be made a shell with walls that thick.');
     // Tries waiting are dropped and the one under way is let finish, so that the hollow has the
     // checker to itself and all of its time.
     checkerTaken = true;
@@ -311,7 +311,7 @@ export function hollowBody(s, wall) {
       else if (check) check.max = Math.max(HOLLOW_MIN, Math.min(check.max ?? 100, Math.floor(wall * 10 - 1) / 10));
       if (check) check.done = true;
       updateChrome();
-      return void toast('Hollowing this shape took too long, so it was stopped. Nothing changed.');
+      return void toast('Making this shell took too long, so it was stopped. Nothing changed.');
     } finally {
       checkerTaken = false;
       checkWanted = null;
