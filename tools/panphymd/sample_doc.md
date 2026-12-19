@@ -372,12 +372,20 @@ $$ f(x) = \frac{a_0}{2} + \sum_{n=1}^{\infty} \left[ a_n\cos(nx) + b_n\sin(nx) \
 <br/>
 
 **3.3 Inserting Pictures** (and their alignment)
-- Let's insert a picture below...
+- Let's insert two pictures below...
 
-<p style="text-align: center;"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a4/Hong_Kong_Island_Skyline_201108.jpg" alt="" style="width: 60%; height: auto;" /></p>
+<p style="text-align: center;"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a4/Hong_Kong_Island_Skyline_201108.jpg" alt="The Hong Kong Island skyline in 2011" style="width: 60%; height: auto;" /></p>
 
 <p align="center">
-    Fig. 1 - This is the caption. What a nice photo of Hong Kong!
+    Fig. 1 - This is the caption. What a nice photo of Hong Kong!<br/>
+    <small>Photo: <a href="https://commons.wikimedia.org/wiki/File:Hong_Kong_Island_Skyline_201108.jpg">momo</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, via Wikimedia Commons</small>
+</p>
+
+<p style="text-align: center;"><img src="https://upload.wikimedia.org/wikipedia/commons/7/7e/578a_Hong_Kong_1971_%2851321892645%29.jpg" alt="A Hong Kong street lined with neon signs at night in 1971" style="width: 60%; height: auto;" /></p>
+
+<p align="center">
+    Fig. 2 - And here is Hong Kong in 1971!<br/>
+    <small>Photo: <a href="https://commons.wikimedia.org/wiki/File:578a_Hong_Kong_1971_%2851321892645%29.jpg">wilford peloquin</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, via Wikimedia Commons</small>
 </p>
 
 ---
