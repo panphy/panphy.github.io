@@ -1,25 +1,25 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261219i';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219i';
-import * as G from './geom.js?v=20261219i';
-import * as O from './objects.js?v=20261219i';
-import { icon } from './icons.js?v=20261219i';
-import { contextRows } from './context-rows.js?v=20261219i';
+import './app-files.js?v=20261219j';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219j';
+import * as G from './geom.js?v=20261219j';
+import * as O from './objects.js?v=20261219j';
+import { icon } from './icons.js?v=20261219j';
+import { contextRows } from './context-rows.js?v=20261219j';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, bodyIn, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, withBody
-} from './app-state.js?v=20261219i';
-import { run } from './app-kernel.js?v=20261219i';
-import { select, setDoc } from './app-document.js?v=20261219i';
-import * as U from './units.js?v=20261219i';
-import { activeSketch } from './app-knobs.js?v=20261219i';
-import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219i';
-import { endLive, isCapFace, setLive } from './app-live.js?v=20261219i';
-import { copySelection, duplicate, paste, remove, setFaceColor, setPrim } from './app-commands.js?v=20261219i';
-import { canDome, canOffset } from './app-hollow.js?v=20261219i';
-import { hollowButton } from './app-panels.js?v=20261219i';
-import { tap, targetAt } from './app-tools.js?v=20261219i';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219i';
+} from './app-state.js?v=20261219j';
+import { run } from './app-kernel.js?v=20261219j';
+import { select, setDoc } from './app-document.js?v=20261219j';
+import * as U from './units.js?v=20261219j';
+import { activeSketch } from './app-knobs.js?v=20261219j';
+import { changeSketch, numpad, padHeld } from './app-values.js?v=20261219j';
+import { endLive, setLive, twistless } from './app-live.js?v=20261219j';
+import { copySelection, duplicate, paste, remove, setFaceColor, setPrim } from './app-commands.js?v=20261219j';
+import { canDome, canOffset } from './app-hollow.js?v=20261219j';
+import { hollowButton } from './app-panels.js?v=20261219j';
+import { tap, targetAt } from './app-tools.js?v=20261219j';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261219j';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -150,7 +150,7 @@ function rowsFor(target) {
   if (s.type === 'face') {
     const owner = body(s.bodyId);
     if (!owner) return [];
-    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !isCapFace(s) }), [s.bodyId],
+    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !twistless(s) }), [s.bodyId],
       { now: (owner.key === s.key && owner.faceColors?.[s.face]) || null, set: (color) => setFaceColor(s, color), own: owner.color });
   }
   if (s.type === 'edges') return drawn(contextRows({ kind: 'edges' }));
