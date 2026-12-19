@@ -96,3 +96,57 @@ test('a solid made again at another size keeps a face it cannot find in its plac
   larger.positions.set([...front.slice(3), ...front.slice(0, 3)], 2 * 12);
   assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 2: RED } }], larger), { 2: RED });
 });
+
+test('what is cut out of a solid leaves none of its colors on the pocket', () => {
+  // A cutter sunk into a plate, its top red and its right side blue. The pocket's floor faces up
+  // as the cutter's top did, and its left wall faces right as the cutter's right side did, but
+  // neither is a face of the cutter's that was left where it was.
+  const cutter = box([10, 10, 5], [20, 20, 15]);
+  const floor = [[10, 10, 5], [20, 10, 5], [20, 20, 5], [10, 20, 5]];
+  const wall = [[10, 10, 5], [10, 20, 5], [10, 20, 10], [10, 10, 10]];
+  const plate = box([0, 0, 0], [30, 30, 10]);
+  const quads = [];
+  for (let f = 0; f < 6; f++) quads.push([0, 1, 2, 3].map((k) => [...plate.positions.slice((f * 4 + k) * 3, (f * 4 + k) * 3 + 3)]));
+  const pocketed = meshOf([...quads, floor, wall]);
+  assert.equal(carryFaceColors([{ mesh: cutter, colors: { 1: RED, 5: BLUE }, gone: true }], pocketed), null);
+  // The plate's own colors stay, the cutter's or not.
+  assert.deepEqual(carryFaceColors([{ mesh: plate, colors: { 0: BLUE } }, { mesh: cutter, colors: { 1: RED }, gone: true }], pocketed), { 0: BLUE });
+});
+
+test('a neighbor that runs close to a painted face does not stop its color going with it', () => {
+  // The top of a box is pulled up; a narrow face beside it (a chamfer's strip, a gear's flank)
+  // has points within reach of where the top was, though too few to take its color.
+  const old = box([0, 0, 0], [10, 10, 10]);
+  const up = box([0, 0, 0], [10, 10, 15]);
+  const quads = [];
+  for (let f = 0; f < 6; f++) quads.push([0, 1, 2, 3].map((k) => [...up.positions.slice((f * 4 + k) * 3, (f * 4 + k) * 3 + 3)]));
+  // A strip level with the old top, facing up, mostly outside it.
+  const strip = [[9.95, 0, 10], [14, 0, 10], [14, 10, 10], [9.95, 10, 10]];
+  const next = meshOf([...quads, strip]);
+  assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 1: RED } }], next), { 1: RED });
+});
+
+test('a dome over a painted face takes its color on every face of it, but only where faces can have moved', () => {
+  const old = box([0, 0, 0], [10, 10, 10]);
+  // The top replaced by four leaning faces that meet over its middle, each over a quarter of it.
+  const apex = [5, 5, 14];
+  const rim = [[0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]];
+  const sides = [0, 1, 2, 3].map((k) => [rim[k], rim[(k + 1) % 4], apex, apex]);
+  const quads = [];
+  for (const f of [0, 2, 3, 4, 5]) quads.push([0, 1, 2, 3].map((k) => [...old.positions.slice((f * 4 + k) * 3, (f * 4 + k) * 3 + 3)]));
+  const domed = meshOf([...quads, ...sides]);
+  for (const f of [5, 6, 7, 8]) domed.facePlanar[f] = 0;
+  assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 1: RED } }], domed), { 5: RED, 6: RED, 7: RED, 8: RED });
+  // After a cut or a merge the face is gone, not moved: nothing over it is painted.
+  assert.equal(carryFaceColors([{ mesh: old, colors: { 1: RED } }], domed, false), null);
+});
+
+test('a piece cut from a solid takes no color for a face that went with the other piece', () => {
+  // The lower half of a box with a painted top is a box too, its faces in another order: its
+  // side must not take the color for standing where the top stood in the list.
+  const old = box([0, 0, 0], [10, 10, 10]);
+  const lower = box([0, 0, 0], [10, 10, 5], ['bottom', 'left', 'front', 'back', 'top', 'right']);
+  assert.equal(carryFaceColors([{ mesh: old, colors: { 1: RED } }], lower, false), null);
+  // Its front, left where it was though cut shorter, keeps its color.
+  assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 1: RED, 2: BLUE } }], lower, false), { 2: BLUE });
+});

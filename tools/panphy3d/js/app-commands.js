@@ -1,36 +1,36 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261218k';
+import './app-live.js?v=20261219a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261218k';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
-  revolveDrawings, sweepPair, threaded, toast, translation, view, withBody, withSketch
-} from './app-state.js?v=20261218k';
-import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261218k';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261218k';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261218k';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261218k';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261218k';
-import { endLive } from './app-live.js?v=20261218k';
-import { combined } from './app-hollow.js?v=20261218k';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261218k';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261218k';
-import { hover, hoverPos } from './app-gestures.js?v=20261218k';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261218k';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261218k';
+  revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch
+} from './app-state.js?v=20261219a';
+import { moved, op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219a';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219a';
+import { endLive } from './app-live.js?v=20261219a';
+import { combined } from './app-hollow.js?v=20261219a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261219a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219a';
+import { hover, hoverPos } from './app-gestures.js?v=20261219a';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261219a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261219a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261218k';
+} from './app-panels.js?v=20261219a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261218k';
+} from './app-inspector.js?v=20261219a';
 
 // ---------- Commands ----------
 
@@ -1120,7 +1120,7 @@ function placeCopies(bodies) {
   return run(async () => {
     endLive();
     const list = (typeof bodies === 'function' ? bodies() : bodies).filter(Boolean);
-    if (!list.length) return;
+    if (!list.length || !roomFor(list.length)) return;
     setFailText('The copy could not be made.');
     const box = G.unionBox(list.map((b) => meshOf(b).bbox));
     const from = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2];
@@ -1209,18 +1209,22 @@ export function copySelection() {
   state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}) }));
 }
 
-// A copied drawing as it is to be pasted. While the drawing it was copied from is there, the copy
-// goes on the plane that one is on now, which went with its object. With that one gone, the copy
-// still belongs to the object if it lies on one of its flat faces, and otherwise to none.
+// A copied drawing as it is to be pasted. While the drawing it was copied from is there, unchanged
+// but for where its object has taken it, the copy goes on the plane that one is on now. Otherwise
+// (that one gone, or reshaped, as it is when its object is scaled) the copy stays where it was
+// copied, and still belongs to the object only if it lies on one of its flat faces there.
 function pastable(k) {
   if (k.host == null) return k;
   const host = body(k.host);
   if (!host) return { ...k, host: null };
-  const from = sketchOf(k.id);
-  if (from && from.host === k.host) return { ...k, plane: from.plane };
   const mesh = meshOf(host);
-  const on = sketchSpots(k).some((spot) => Array.from(mesh.facePlanar).some((flat, f) => flat && G.onFlatFace(mesh, f, spot, k.plane.n)));
-  return on ? k : { ...k, host: null };
+  const lies = (one) => sketchSpots(one).some((spot) => Array.from(mesh.facePlanar).some((flat, f) => flat && G.onFlatFace(mesh, f, spot, one.plane.n)));
+  const from = sketchOf(k.id);
+  if (from && from.host === k.host && JSON.stringify(from.profile) === JSON.stringify(k.profile)) {
+    const gone = { ...k, plane: from.plane };
+    if (lies(gone)) return gone;
+  }
+  return lies(k) ? k : { ...k, host: null };
 }
 
 export function paste() {
@@ -1229,6 +1233,9 @@ export function paste() {
   // The board for a sweep's section takes only what was drawn on it.
   const board = state.sweepBoard?.plane;
   if (board && !list.every((k) => G.planeShift(board, k.plane))) return void toast('Finish the section before pasting this drawing.');
+  // On a hidden or locked object a copy could be neither seen nor selected.
+  const held = list.map((k) => k.host != null && body(k.host)).find((host) => host && !O.isFree(host));
+  if (held) return void toast(`${held.name} is ${held.hidden ? 'hidden' : 'locked'}: ${held.hidden ? 'show' : 'unlock'} it to paste the drawing on it.`);
   return copySketches(() => list.map(pastable));
 }
 
@@ -1369,10 +1376,19 @@ export function separateSketch(id) {
 // it, merging a hundred copies set apart in a row ran into the time limit before being refused.
 const TOUCH = 1e-3; // millimeters: boxes this close may still touch
 export function boxesApart(kind, boxes) {
-  const meet = (a, c) => [0, 1, 2].every((i) => a[i] <= c[i + 3] + TOUCH && c[i] <= a[i + 3] + TOUCH);
-  const pairs = boxes.flatMap((a, i) => boxes.slice(i + 1).map((c) => meet(a, c)));
-  if (kind === 'intersect') return pairs.every(Boolean) ? null : 'EMPTY';
-  return pairs.some(Boolean) ? null : 'APART';
+  const meet = (a, c) => a[0] <= c[3] + TOUCH && c[0] <= a[3] + TOUCH && a[1] <= c[4] + TOUCH && c[1] <= a[4] + TOUCH && a[2] <= c[5] + TOUCH && c[2] <= a[5] + TOUCH;
+  // This runs at every change of the selection, which a Repeat leaves at hundreds of copies: it
+  // stops at the first pair that settles it, and looks for a pair that meets only among boxes
+  // that overlap along X, in order of where they start.
+  if (kind === 'intersect') {
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (!meet(boxes[i], boxes[j])) return 'EMPTY';
+    return null;
+  }
+  const inOrder = [...boxes].sort((a, c) => a[0] - c[0]);
+  for (let i = 0; i < inOrder.length; i++) {
+    for (let j = i + 1; j < inOrder.length && inOrder[j][0] <= inOrder[i][3] + TOUCH; j++) if (meet(inOrder[i], inOrder[j])) return null;
+  }
+  return 'APART';
 }
 
 function cutFrom(ids) {
@@ -1401,6 +1417,9 @@ export function setFaceColor(s, color, record = true) {
   const colorOf = (b) => (b?.key === s.key && b.faceColors?.[s.face]) || null;
   if (record && [body(s.bodyId), bodyIn(state.history[state.at], s.bodyId)].every((b) => colorOf(b) === color)) return undefined;
   return run(async () => {
+    // A pull put back to nothing is still under way, and its next step is made from the model as
+    // it was when it began, without this color: it ends here.
+    endLive();
     const b = bodyForFeature(s);
     if (!b) return;
     const colors = { ...(b.faceColors || {}) };
@@ -1460,7 +1479,7 @@ function mirrorCopies(ids, axis) {
   return run(async () => {
     endLive();
     const list = ids.map(body).filter(Boolean);
-    if (!list.length) return;
+    if (!list.length || !roomFor(list.length)) return;
     setFailText('The mirrored copy could not be made.');
     const box = boxOf(ids);
     const i = 'xyz'.indexOf(axis);

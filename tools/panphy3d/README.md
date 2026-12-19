@@ -61,13 +61,19 @@ the manual (`manual.html`); this file covers the code.
   inside `run`, so Undo, other edits and exports wait for it. A drag's label shows only the newest
   value asked for (`live.asked` in `liveHooks`), or it flickers. A drag previews on the main thread
   instead of asking the kernel when it is slow (`previewsDrag`, `SLOW_STEP_MS`, `slowShapes`; spline
-  solids and threaded-rod ends from the start); release runs the exact operation.
+  solids, threaded-rod ends and twisted pulls of a many-sided face, `twistSlow`, from the start);
+  release runs the exact operation. A twisted pull's preview is its outline wound round
+  (`makePullPreview` in `js/view.js`).
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)
   and added fonts (`fontStore`); files carry neither, nor measurements or `shown` outlines. Where
   model and steps pass the browser's quota the model is saved alone, and a toast says so if even
-  that fails. A save
+  that fails. A file with more than `MOST_OBJECTS` objects is not read, the autosave included, so
+  none is made: `setDoc` refuses a document that passes it, and Repeat, copies and a new solid
+  from a drawing say so first (`roomFor`). Copies are saved each as its own text; read back, only
+  the first of a solid is meshed and the others stand on its geometry, each in its place
+  (`loadShapes` in `js/app-kernel.js`, the kernel's `load` with `twins`). A save
   waits 0.9 s for the next change unless the page is hidden first (`visibilitychange` in
   `js/app-files.js`). STL and 3MF are written in `js/files.js` from a finer mesh made once per kernel
   shape and moved to each copy (`fine`); the kernel can silently leave a face out at some settings,
@@ -81,7 +87,11 @@ the manual (`manual.html`); this file covers the code.
   (`{ [face]: '#rrggbb' }`). A change renumbers the faces, so `withFaceColors` in
   `js/app-document.js` (called by `setDoc` and live operations) carries them to the new mesh by
   where the faces are (`carryFaceColors` in `js/geom.js`); `colorsKey` remembers which mesh each
-  set belongs to. The view draws them with a pair of materials per color (`setPaint`).
+  set belongs to. A solid that went into another (merged, or cut out of it) gives its colors only
+  to faces left where they were (`gone`), and a painted face no longer where it was is looked for
+  where it went only while the objects are the same as before (a pull or a dome; after a cut in
+  two or a merge it is gone). The view draws them with a pair of materials per color
+  (`setPaint`), and marks a selected face that has one by its outline, so the color shows.
 - **Units.** Lengths are millimeters everywhere except on screen. Everything shown or typed goes
   through `js/units.js`: build text with `U.length` or `U.len`, never a number plus " mm";
   `numField` and `openPad` convert. A typed comma between groups of three is a thousands mark
@@ -172,6 +182,12 @@ tools and fields, so update it when they change.
   and `lineEdge`, `prismOn`, `compoundOf` and the fillet in `fillet` in place of replicad's
   `makeLine`, `basicFaceExtrusion`, `makeCompound` and `fillet`. A result that is wrapped as it
   is (`new r.Edge(maker.Edge())`) must not be noted as a spare.
+- **A twisted pull of a face** (`pushPull` with `twist`) turns about the middle of the outline's
+  box put on the face's own plane (off it, on a tilted three-sided face, the piece went less far
+  than asked), and its result is checked as no straight pull needs: a solid in good order whose
+  volume, by the kernel's own measure, changed the right way by no more than the piece's own. A
+  twist whose rim would go `TWIST_STEEP` times as far round as up is refused (`twistSweep`): it
+  took minutes and gigabytes to make and to mesh.
 - **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
   solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
   slower and slower. A pull with straight sides, and any pull once a solid has been pulled

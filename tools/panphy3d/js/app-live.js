@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261218k';
+import './app-sizes.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261219a';
 import {
-  MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, sketchOf, state, thinnest,
+  MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261218k';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261218k';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261218k';
-import { showCornerHints } from './app-tools.js?v=20261218k';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261218k';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261218k';
-import { renderInspector } from './app-inspector.js?v=20261218k';
-import { updateChrome } from './app-chrome.js?v=20261218k';
-import { scheduleSave } from './app-files.js?v=20261218k';
+} from './app-state.js?v=20261219a';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219a';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219a';
+import { showCornerHints } from './app-tools.js?v=20261219a';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219a';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219a';
+import { renderInspector } from './app-inspector.js?v=20261219a';
+import { updateChrome } from './app-chrome.js?v=20261219a';
+import { scheduleSave } from './app-files.js?v=20261219a';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -28,6 +28,17 @@ export const slowShapes = new Set();
 export function isCapFace(s) {
   const prim = body(s.bodyId).prim;
   return prim ? (prim.kind === 'coil' && threaded(prim.p)) || prim.kind === 'worm' : G.isRodEnd(payloads.get(s.key), s.face);
+}
+
+// A twisted pull makes a winding face of every side of the face's outline: with many sides (a
+// gear's end) a step takes seconds, so such a pull previews from its first step.
+const TWIST_SIDES = 12;
+export function twistSlow(s) {
+  if (!s.twist) return false;
+  const { edgeFaces } = payloads.get(s.key);
+  let sides = 0;
+  for (let e = 0; e < edgeFaces.length / 2; e++) if (edgeFaces[e * 2] === s.face || edgeFaces[e * 2 + 1] === s.face) sides++;
+  return sides > TWIST_SIDES;
 }
 
 export function beginLive() {
@@ -48,6 +59,7 @@ export function beginLive() {
     const sketch = sketchOf(s.id);
     if (!sketch || sketch.axis || isLine(sketch) || onBoard(sketch)) return null;
     const hosted = sketch.host != null && body(sketch.host);
+    if (!hosted && !roomFor()) return null; // it would be one object more
     live = { kind: 'extrude', sketch, isNew: !hosted, bodyId: hosted ? sketch.host : newId() };
   } else return null;
   live = { ...live, base: state.doc, at: null };
@@ -57,7 +69,7 @@ export function beginLive() {
   const host = live.kind === 'extrude' ? (live.isNew ? null : body(live.bodyId)) : body(live.bodyId);
   const hostMesh = host && meshOf(host);
   const lettered = live.kind === 'extrude' && Boolean(host) && G.textsIn(live.sketch.profile).length > 0;
-  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key) || lettered));
+  const slow = Boolean(hostMesh && (hostMesh.hasSplineSurface || slowShapes.has(host.key) || lettered)) || (live.kind === 'pull' && twistSlow(s));
   live.steps = createLiveSteps(liveHooks(live), { slow });
   state.live = live;
   if (live.kind === 'corners') kernel.call('cornerFollow', { key: s.key, corners: s.pts }).then((follow) => { live.follow = follow; }, () => {});
@@ -102,6 +114,11 @@ function ridden(live, k) {
   const value = live.steps.value;
   const moved = slid(k, n, value);
   if (!twist) return moved;
+  return G.turnedSketch(moved, value > 0 ? twist : -twist, G.toPlane(moved.plane, G.vec.add(faceMiddle(key, face), G.vec.mul(n, value))));
+}
+
+// The middle of the box round a face, about which a twisted pull turns it.
+function faceMiddle(key, face) {
   const mesh = payloads.get(key);
   const [start, count] = [mesh.faceGroups[face * 2], mesh.faceGroups[face * 2 + 1]];
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -112,8 +129,7 @@ function ridden(live, k) {
       high[c] = Math.max(high[c], v);
     }
   }
-  const middle = G.vec.mul(G.vec.add(low, high), 0.5);
-  return G.turnedSketch(moved, value > 0 ? twist : -twist, G.toPlane(moved.plane, G.vec.add(middle, G.vec.mul(n, value))));
+  return G.vec.mul(G.vec.add(low, high), 0.5);
 }
 
 // The drawings that lie on the face a live pull moves, by id: found once for each face pulled.
@@ -141,7 +157,7 @@ function failReason(live, error) {
     return 'Too large for this edge';
   }
   if (live.kind === 'corners') return (MESSAGES[code] || MESSAGES.CORNER_FOLD).replace(/\.$/, '');
-  return { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[code] || 'Not possible here';
+  return { EMPTY: 'Nothing would be left', NO_TAPER: 'Too steep for this height', TWIST_STEEP: 'Too much twist for this distance', NO_WALL: 'The wall is too thick', NO_DOME: 'This outline cannot be domed', NO_DOME_TOP: 'The whole outline must be seen from the top' }[code] || 'Not possible here';
 }
 
 // A round's or dome's preview is checked, and so is a preview of moved corners: once the drag
@@ -223,7 +239,10 @@ function showLivePreview(live, first = false) {
     updateHandles();
     renderInspector();
   }
-  if (live.kind === 'pull') view.previewPull(live.bodyId, live.sel.face, live.sel.n, target, live.cap && target > 0);
+  if (live.kind === 'pull') {
+    const { key, face, n, twist = 0 } = live.sel;
+    view.previewPull(live.bodyId, face, n, target, live.cap && target > 0, twist, twist ? faceMiddle(key, face) : null);
+  }
   // A dome's preview is its outline over the face: copies of the face's outline, shrunk and raised.
   else if (live.kind === 'dome') view.previewRound(live.bodyId, target !== 0 ? G.domeOutline(payloads.get(live.sel.key), live.sel.face, live.sel.n, target, live.sel.top) : null, Boolean(fault));
   else if (live.kind === 'fillet') {
@@ -295,7 +314,7 @@ export function clearLivePreview() {
 
 // A corner move previews once the kernel has said how the faces round those corners follow
 // (live.follow); until then its steps are built.
-const previewable = (live, value) => (live.kind !== 'corners' || live.follow !== undefined) && previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.kind === 'pull' ? live.sel.twist : live.sketch?.twist }, value);
+const previewable = (live, value) => (live.kind !== 'corners' || live.follow !== undefined) && previewsDrag({ kind: live.kind, slow: live.steps.slow, cap: live.cap, taper: live.sketch?.taper, twist: live.sketch?.twist }, value);
 
 // A drag and a release can both need the same measurement. The mesh stays on the UI thread
 // for picking while the worker measures its copy, and only this face's gesture uses the answer.

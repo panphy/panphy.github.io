@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261218k';
-import { createHandles } from './handles.js?v=20261218k';
-import { createKernelClient } from './kernel.js?v=20261218k';
-import { STL_LIMIT } from './kernel-core.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261218k';
-import { failText } from './app-kernel.js?v=20261218k';
-import { numpad } from './app-values.js?v=20261218k';
+import { createView } from './view.js?v=20261219a';
+import { createHandles } from './handles.js?v=20261219a';
+import { createKernelClient } from './kernel.js?v=20261219a';
+import { STL_LIMIT } from './kernel-core.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219a';
+import { failText } from './app-kernel.js?v=20261219a';
+import { numpad } from './app-values.js?v=20261219a';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -168,6 +168,7 @@ export const WALLED = ['rect', 'circle', 'poly', 'free']; // the drawings that c
 export const BOOL_OPS = { merge: 'fuse', subtract: 'cut', intersect: 'intersect' };
 export const MESSAGES = {
   FAILED: 'That did not work on this shape.',
+  FULL: 'A model can hold 5,000 objects at most.',
   EMPTY: 'Nothing would be left.',
   NO_ROUND: 'This edge runs into a point and cannot be rounded.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
@@ -184,6 +185,7 @@ export const MESSAGES = {
   NO_OFFSET: 'Nothing of the face is left at that offset.',
   NO_WALL: 'A wall that thick does not fit this drawing.',
   NO_TAPER: 'The sides cannot lean that far over this height.',
+  TWIST_STEEP: 'That is too much twist over this height: twist it less, or make it taller.',
   NO_LOFT: 'Loft joins two drawings of one outline each, both with a wall or both without.',
   NO_LOFT_FACE: 'Loft from a face takes a drawing of one outline. A drawing with a wall needs a face with as many holes.',
   NO_FONT: 'The font for this text could not be loaded. Check the connection and try again.',
@@ -332,7 +334,24 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
-export const bodyIn = (doc, id) => doc.bodies.find((b) => b.id === id);
+// A model holds this many objects at most: a file with more is not read (cleanModel in
+// js/app-files.js), the autosave included, so none is made. roomFor says so where there is no
+// room for more; setDoc refuses what passes it all the same.
+export const MOST_OBJECTS = 5000;
+export function roomFor(count = 1) {
+  if (state.doc.bodies.length + count <= MOST_OBJECTS) return true;
+  toast(MESSAGES.FULL);
+  return false;
+}
+// An object of a document by its id. A document's list of objects is never changed once made, so
+// each list is looked through once: with thousands of copies selected, finding each anew took
+// most of a refresh.
+const byId = new WeakMap(); // a document's bodies -> Map of id -> body
+export function bodyIn(doc, id) {
+  let found = byId.get(doc.bodies);
+  if (!found) byId.set(doc.bodies, (found = new Map(doc.bodies.map((b) => [b.id, b]))));
+  return found.get(id);
+}
 export const body = (id) => bodyIn(state.doc, id);
 export const meshOf = (b) => payloads.get(b.key);
 export const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });

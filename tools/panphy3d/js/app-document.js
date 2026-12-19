@@ -1,25 +1,25 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
+import './app-kernel.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
 import {
-  HISTORY_LIMIT, MEASURE_TOOLS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
+  HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view
-} from './app-state.js?v=20261218k';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261218k';
-import { renderDims } from './app-values.js?v=20261218k';
-import { endLive } from './app-live.js?v=20261218k';
-import { checkMate } from './app-commands.js?v=20261218k';
-import { checkFlatFaces } from './app-hollow.js?v=20261218k';
-import { unsupported } from './app-import.js?v=20261218k';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261218k';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261218k';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261218k';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261218k';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261218k';
-import { updateChrome } from './app-chrome.js?v=20261218k';
-import { scheduleSave } from './app-files.js?v=20261218k';
+} from './app-state.js?v=20261219a';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261219a';
+import { renderDims } from './app-values.js?v=20261219a';
+import { endLive } from './app-live.js?v=20261219a';
+import { checkMate } from './app-commands.js?v=20261219a';
+import { checkFlatFaces } from './app-hollow.js?v=20261219a';
+import { unsupported } from './app-import.js?v=20261219a';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261219a';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261219a';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261219a';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261219a';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261219a';
+import { updateChrome } from './app-chrome.js?v=20261219a';
+import { scheduleSave } from './app-files.js?v=20261219a';
 
 // ---------- Document and history ----------
 
@@ -52,6 +52,12 @@ export function leaveBoard() {
 }
 
 export function setDoc(next, record = true) {
+  // No more objects than can be read back (MOST_OBJECTS): the command fails, and says so (run).
+  // What it had selected to show as made is let go.
+  if (next.bodies.length > MOST_OBJECTS && next.bodies.length > state.doc.bodies.length) {
+    if (state.sel.type === 'bodies' && !state.sel.ids.every(body)) state.sel = NONE;
+    throw new Error('FULL');
+  }
   // While a sweep's section is drawn on its board, only what is on the board changes. A change to
   // the model itself ends that: the tick's own (the sweep, made or given its new section), or
   // any other, such as a new model. The board goes first, so the change is one step from the
@@ -87,10 +93,18 @@ export function ownColors(colors, key) {
   return colors;
 }
 export function withFaceColors(prev, doc) {
+  // Most models have no face painted, and this runs at every change: nothing to carry.
+  const painted = (b) => b.faceColors;
+  if (!prev.bodies.some(painted) && !doc.bodies.some(painted)) return doc;
   // Colors not yet known are those of the mesh they were last shown with.
   for (const b of prev.bodies) if (b.faceColors && !colorsKey.has(b.faceColors)) ownColors(b.faceColors, b.key);
   const ids = new Set(doc.bodies.map((b) => b.id));
   const gone = prev.bodies.filter((b) => b.faceColors && !ids.has(b.id));
+  // With the same objects as before, one that changed was reshaped, and a painted face no longer
+  // where it was has moved (a pull, a dome). With objects gone or new (a merge, a cut in two) it
+  // was buried or cut away, and no other face takes its color.
+  const steady = prev.bodies.length === doc.bodies.length && prev.bodies.every((b) => ids.has(b.id));
+  const before = new Map(prev.bodies.map((b) => [b.id, b]));
   const meet = (a, b) => a && b && [0, 1, 2].every((k) => a[k] <= b[k + 3] + 1e-6 && b[k] <= a[k + 3] + 1e-6);
   let changed = false;
   const bodies = doc.bodies.map((b) => {
@@ -99,14 +113,14 @@ export function withFaceColors(prev, doc) {
     const own = b.faceColors;
     let at = own && colorsKey.get(own);
     if (own && at === undefined) ownColors(own, (at = b.key));
-    const was = bodyIn(prev, b.id);
+    const was = before.get(b.id);
     // Merged objects go into the one kept, whose shape changes.
     const into = was && was.key !== b.key ? gone.filter((g) => meet(meshOf(g)?.bbox, mesh.bbox)) : [];
     if ((!own || at === b.key) && !into.length) return b;
-    const sources = into.map((g) => ({ mesh: meshOf(g), colors: g.faceColors }));
+    const sources = into.map((g) => ({ mesh: meshOf(g), colors: g.faceColors, gone: true }));
     const from = own && at !== b.key && payloads.get(at);
     if (from) sources.unshift({ mesh: from, colors: own });
-    let colors = G.carryFaceColors(sources, mesh);
+    let colors = G.carryFaceColors(sources, mesh, steady);
     if (own && at !== b.key && !from) colors = { ...own, ...(colors || {}) };
     else if (own && at === b.key) colors = { ...(colors || {}), ...own };
     changed = true;
@@ -255,7 +269,11 @@ export function showSelection() {
   // The face Face to face is to move, marked while the face it meets is tapped.
   if (mateFrom) view.setSelection({ bodies: mateFrom.ids, plain: true, face: { payload: payloads.get(mateFrom.key), index: mateFrom.face } });
   else if (s.type === 'bodies') view.setSelection({ bodies: s.ids });
-  else if (s.type === 'face') view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face } });
+  else if (s.type === 'face') {
+    const owner = body(s.bodyId);
+    const own = owner?.key === s.key && Boolean(owner.faceColors?.[s.face]);
+    view.setSelection({ bodies: [s.bodyId], plain: true, face: changed ? null : { payload: payloads.get(s.key), index: s.face, own } });
+  }
   else if (s.type === 'edges') view.setSelection({ bodies: [s.bodyId], plain: true, edges: changed ? null : { payload: payloads.get(s.key), indices: s.edges } });
   else if (s.type !== 'corners') view.setSelection(null);
   showCornerMarks();

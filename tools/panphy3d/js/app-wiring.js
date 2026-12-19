@@ -1,40 +1,40 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-files.js?v=20261218k';
-import { AXIS_COLORS } from './handles.js?v=20261218k';
-import { autosave, fontStore } from './files.js?v=20261218k';
-import { icon, shapeArt, picArt } from './icons.js?v=20261218k';
-import { createTips } from './tips.js?v=20261218k';
+import './app-files.js?v=20261219a';
+import { AXIS_COLORS } from './handles.js?v=20261219a';
+import { autosave, fontStore } from './files.js?v=20261219a';
+import { icon, shapeArt, picArt } from './icons.js?v=20261219a';
+import { createTips } from './tips.js?v=20261219a';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261218k';
-import { run, stopWork } from './app-kernel.js?v=20261218k';
-import { objectsBox, refresh, select } from './app-document.js?v=20261218k';
-import { updateHandles } from './app-knobs.js?v=20261218k';
-import { numpad } from './app-values.js?v=20261218k';
+} from './app-state.js?v=20261219a';
+import { run, stopWork } from './app-kernel.js?v=20261219a';
+import { objectsBox, refresh, select } from './app-document.js?v=20261219a';
+import { updateHandles } from './app-knobs.js?v=20261219a';
+import { numpad } from './app-values.js?v=20261219a';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261218k';
+} from './app-commands.js?v=20261219a';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261218k';
-import { closeBoard, setTool } from './app-tools.js?v=20261218k';
-import { revolveAll, useSection } from './app-commands.js?v=20261218k';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261218k';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261218k';
+} from './app-import.js?v=20261219a';
+import { closeBoard, setTool } from './app-tools.js?v=20261219a';
+import { revolveAll, useSection } from './app-commands.js?v=20261219a';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261219a';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261219a';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261218k';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261218k';
+} from './app-panels.js?v=20261219a';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261219a';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261218k';
+} from './app-chrome.js?v=20261219a';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261218k';
+} from './app-files.js?v=20261219a';
 
 // ---------- Wiring ----------
 
@@ -394,6 +394,7 @@ export async function start() {
   for (const { name, data } of await fontStore.load()) await addFont(name, data);
   const saved = await autosave.load();
   let back = false;
+  let unread = false;
   if (saved) {
     // The engine is here, and how long the model takes is not known: the bar slides again.
     $('loader').classList.remove('is-progress');
@@ -408,7 +409,9 @@ export async function start() {
         state.at = 0;
         if (objectsBox()) view.fit(objectsBox(), false);
         back = state.doc.bodies.length > 0 || state.doc.sketches.length > 0;
-      } catch { /* an unreadable autosave is dropped */ }
+      } catch {
+        unread = true; // dropped, and said: an empty bed alone would look as if nothing had been kept
+      }
     });
     await restoreHistory();
   }
@@ -417,4 +420,5 @@ export async function start() {
   refresh();
   // Said, so the model is not taken for a sample: New model starts a blank one.
   if (back) toast('Your model from last time is back. New model starts a blank one.');
+  else if (unread) toast('The model kept in this browser from last time could not be opened.');
 }

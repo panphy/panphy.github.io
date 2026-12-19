@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261218k';
-import { AXIS_COLORS } from './handles.js?v=20261218k';
-import * as G from './geom.js?v=20261218k';
-import { chosenOf } from './sweep-path.js?v=20261218k';
-import * as O from './objects.js?v=20261218k';
-import * as U from './units.js?v=20261218k';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261218k';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261218k';
-import { icon, picArt } from './icons.js?v=20261218k';
+import './app-panels.js?v=20261219a';
+import { AXIS_COLORS } from './handles.js?v=20261219a';
+import * as G from './geom.js?v=20261219a';
+import { chosenOf } from './sweep-path.js?v=20261219a';
+import * as O from './objects.js?v=20261219a';
+import * as U from './units.js?v=20261219a';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261219a';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219a';
+import { icon, picArt } from './icons.js?v=20261219a';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261218k';
-import { run, setFailText } from './app-kernel.js?v=20261218k';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261218k';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261218k';
+} from './app-state.js?v=20261219a';
+import { run, setFailText } from './app-kernel.js?v=20261219a';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219a';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219a';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261218k';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261218k';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive } from './app-live.js?v=20261218k';
+} from './app-values.js?v=20261219a';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219a';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219a';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261218k';
+} from './app-commands.js?v=20261219a';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261218k';
-import { closeBoard, setTool } from './app-tools.js?v=20261218k';
-import { useSection } from './app-commands.js?v=20261218k';
-import { planeUV } from './app-draw.js?v=20261218k';
-import { cursor, idleGesture } from './app-gestures.js?v=20261218k';
+} from './app-import.js?v=20261219a';
+import { closeBoard, setTool } from './app-tools.js?v=20261219a';
+import { useSection } from './app-commands.js?v=20261219a';
+import { planeUV } from './app-draw.js?v=20261219a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219a';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261218k';
-import { updateChrome } from './app-chrome.js?v=20261218k';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261218k';
+} from './app-panels.js?v=20261219a';
+import { updateChrome } from './app-chrome.js?v=20261219a';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219a';
 
 // ---------- Offset ----------
 
@@ -367,7 +367,8 @@ function matchButton(id, rod) {
 // The palette's swatches and a custom color. get() is the color chosen (null for none);
 // set(color, record) chooses one, with record false while the system color picker shows it
 // changing (one undo step when it is chosen). same(), where given, is the object's own color, on a
-// first swatch that chooses null: a face with no color of its own.
+// first swatch that chooses null: a face with no color of its own. Where get() gives undefined the
+// color is not known, and no swatch is shown as chosen.
 function swatchRow(get, set, same = null) {
   const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Color' });
   if (same) {
@@ -375,7 +376,7 @@ function swatchRow(get, set, same = null) {
     button.addEventListener('click', () => set(null));
     syncs.push(() => {
       button.style.setProperty('--c', same());
-      button.setAttribute('aria-pressed', String(get() == null));
+      button.setAttribute('aria-pressed', String(get() === null));
     });
     swatches.append(button);
   }
@@ -402,11 +403,12 @@ function swatchRow(get, set, same = null) {
   return swatches;
 }
 
-// A selected face's own color: not while a pull or dome of it is under way, which makes the face anew.
+// A selected face's own color: not while a pull or dome of it is under way, which makes the face
+// anew (the solid shown is then another, and which of its faces this one became is not known).
 function faceSwatches() {
   const s = state.sel;
   const owner = () => body(s.bodyId);
-  const row = swatchRow(() => (owner()?.key === s.key && owner().faceColors?.[s.face]) || null,
+  const row = swatchRow(() => (owner()?.key === s.key ? owner().faceColors?.[s.face] || null : undefined),
     (color, record) => setFaceColor(s, color, record), () => owner()?.color || PALETTE[0]);
   syncs.push(() => {
     for (const control of row.querySelectorAll('button, input')) control.disabled = liveValue() !== 0;
@@ -625,8 +627,11 @@ function groupCards(ids) {
     list.append(h('li', {}, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), b.name,
       ...(id === ids[0] ? [h('span', { class: 'multi-anchor', title: 'Stays in place for Beside, Behind and On top', html: icon('pin') })] : [])));
   }
+  // A whole group goes by its name, as in the Objects list: also once the objects selected are made one.
+  const head = h('h3', { class: 'icard-label' });
+  syncs.push(() => { head.textContent = O.wholeGroup(state.doc, ids) ? `Group ${body(ids[0]).group}` : `${ids.length} objects`; });
   return [
-    h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, `${ids.length} objects`), list),
+    h('section', { class: 'icard icard-top' }, head, list),
     card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]))
   ];
 }
@@ -680,6 +685,7 @@ function setFaceTwist(value) {
   state.sel = { ...before, twist: value || undefined };
   if (!(live && live.kind === 'pull')) return;
   live.sel = state.sel;
+  if (twistSlow(state.sel)) live.steps.slow = true;
   if (!live.steps.value) return;
   clearLivePreview();
   live.steps.request(live.steps.value, true);
@@ -1194,11 +1200,12 @@ function sketchCards(id) {
 // The Objects and Measurements lists show their first rows and fold the rest away under a fade,
 // with an arrow to unfold them; a row reached by the keyboard unfolds them too. Each stays as it
 // was left while the app is open (open: { on }). rowsOf: the rows that count, which stand in
-// order; total: how many things the list holds, and noun what they are.
+// order; total: how many things the list holds, and noun what they are; changed: called when the
+// list is unfolded or folded, before it is measured, by a list that makes only the rows that show.
 const FOLDED_ROWS = 5;
 const objectsOpen = { on: false };
 const rulersOpen = { on: false };
-function foldedCard(title, list, rowsOf, open, total, noun) {
+function foldedCard(title, list, rowsOf, open, total, noun, changed = () => {}) {
   const wrap = h('div', { class: 'obj-fold' }, list);
   const more = h('button', { type: 'button', class: 'obj-more', html: icon('chevron') });
   const section = card(title, wrap, more);
@@ -1217,12 +1224,14 @@ function foldedCard(title, list, rowsOf, open, total, noun) {
   };
   more.addEventListener('click', () => {
     open.on = !open.on;
+    changed();
     fold();
   });
   wrap.addEventListener('focusin', (event) => {
     if (open.on || !wrap.classList.contains('is-folded')) return;
     if (rowsOf().slice(FOLDED_ROWS).some((row) => row.contains(event.target))) {
       open.on = true;
+      changed();
       fold();
     }
   });
@@ -1235,7 +1244,9 @@ function objectsCard() {
   const list = h('ul', { class: 'issue-list' });
   // Each row is an object or a group's heading; only those past the first few are folded away.
   const rows = () => [...list.querySelectorAll('.obj-row, .obj-members > li')];
-  const { section, fold } = foldedCard('Objects', list, rows, objectsOpen, () => state.doc.bodies.length, 'objects');
+  // Folded, only the rows that show are made: a grid of copies has hundreds, and every change of
+  // the model or the selection made them all again.
+  const { section, fold } = foldedCard('Objects', list, rows, objectsOpen, () => state.doc.bodies.length, 'objects', () => sync(true));
   section.classList.add('is-objects');
   let doc, selection;
   const pick = (ids, event) => {
@@ -1251,30 +1262,41 @@ function objectsCard() {
     button.addEventListener('click', () => setMark(b.id, flag, !on));
     return button;
   });
-  const sync = () => {
-    if (doc === state.doc && selection === state.sel) return;
+  const sync = (anyway) => {
+    if (anyway !== true && doc === state.doc && selection === state.sel) return;
     doc = state.doc;
     selection = state.sel;
     const issues = printIssues();
-    const chosen = selectedIds();
+    const chosen = new Set(selectedIds());
     section.hidden = !state.doc.bodies.length;
     const row = (b) => {
       const found = issues.get(b.id) || [];
-      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.includes(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), ...found.map((one) => h('span', { class: 'issue-text' }, problemText(one))));
+      const button = h('button', { type: 'button', class: 'issue', 'aria-pressed': String(chosen.has(b.id)), disabled: !O.isFree(b) }, h('span', { class: 'multi-dot', style: `--c:${b.color}` }), h('span', { class: 'issue-name' }, b.name), ...found.map((one) => h('span', { class: 'issue-text' }, problemText(one))));
       button.addEventListener('click', (event) => pick([b.id], event));
       return button;
     };
-    refill(list, O.listRows(state.doc).map(({ group, bodies }) => {
+    // One row more than show folded, so the fold knows there are more and where to cut.
+    let room = objectsOpen.on ? Infinity : FOLDED_ROWS + 1;
+    const items = [];
+    for (const { group, bodies } of O.listRows(state.doc)) {
+      if (room <= 0) break;
       const [first] = bodies;
       const markClass = `${first.hidden ? ' is-hidden' : ''}${first.locked ? ' is-locked' : ''}`;
-      if (!group) return h('li', { class: `obj-row${markClass}` }, row(first), ...marks(first, first.name));
+      if (!group) {
+        items.push(h('li', { class: `obj-row${markClass}` }, row(first), ...marks(first, first.name)));
+        room -= 1;
+        continue;
+      }
       const ids = bodies.map((b) => b.id);
       const name = `Group ${group}`; // by its number, which it keeps while it lasts, as an object keeps its name
-      const head = h('button', { type: 'button', class: 'issue obj-group-name', 'aria-pressed': String(ids.every((id) => chosen.includes(id))), disabled: !O.isFree(first), html: icon('group') }, h('span', { class: 'issue-name' }, name));
+      const head = h('button', { type: 'button', class: 'issue obj-group-name', 'aria-pressed': String(ids.every((id) => chosen.has(id))), disabled: !O.isFree(first), html: icon('group') }, h('span', { class: 'issue-name' }, name));
       head.addEventListener('click', (event) => pick(ids, event));
-      return h('li', { class: `obj-group${markClass}` }, h('div', { class: 'obj-row' }, head, ...marks(first, name)),
-        h('ul', { class: 'issue-list obj-members' }, ...bodies.map((b) => h('li', {}, row(b)))));
-    }));
+      const members = bodies.slice(0, Math.max(0, room - 1)); // the heading is a row too
+      room -= 1 + members.length;
+      items.push(h('li', { class: `obj-group${markClass}` }, h('div', { class: 'obj-row' }, head, ...marks(first, name)),
+        h('ul', { class: 'issue-list obj-members' }, ...members.map((b) => h('li', {}, row(b))))));
+    }
+    refill(list, items);
     fold();
   };
   syncs.push(sync);
