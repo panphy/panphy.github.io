@@ -158,12 +158,13 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
       for (const mesh of [copy, ...meshes]) await freed(mesh);
     }
   };
+  const leaks = []; // every one, not only the first
   for (const [name, step] of Object.entries(ops)) {
     const count = await left(step);
     // A handle to a shape, a curve or a surface keeps it alive for good; a builder keeps what it built.
     const holding = Object.entries(count).filter(([kind, n]) => n >= 0.5 && /^(TopoDS_|Geom|BRep|GC_|Poly_|ShapeFix|TopExp)/.test(kind));
-    assert.deepEqual(holding, [], `${name}: left in the engine at each step`);
     const total = Object.values(count).reduce((sum, n) => sum + n, 0);
-    assert.ok(total <= 1, `${name}: ${total.toFixed(1)} engine objects left at each step: ${JSON.stringify(count)}`);
+    if (holding.length || total > 1) leaks.push(`${name}: ${total.toFixed(1)} engine objects left at each step: ${JSON.stringify(count)}`);
   }
+  assert.deepEqual(leaks, []);
 });
