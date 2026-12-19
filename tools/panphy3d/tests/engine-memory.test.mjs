@@ -122,6 +122,16 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
       freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5), twist: 45 }, steps: [] }));
       freed(await run('prim', { kind: 'prism', p: { sides: 4, dia: 20, top: 0, h: 20 + (i % 5), twist: 45 }, steps: [] }));
     },
+    'a spring': async (i) => freed(await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 2 + (i % 3) }, steps: [] })),
+    'a drawing revolved': async (i) => freed(await run('prim', { kind: 'revolve', p: { profile: { kind: 'rect', cx: 10, cy: 5, w: 6, h: 10 + (i % 4) }, angle: 270 }, steps: [] })),
+    'an outline revolved': async (i) => freed(await run('prim', { kind: 'revolve', p: { pts: [[5, 0], [10, 3], [12, 10 + (i % 4)], [6, 20]], closed: false, smooth: false, angle: 360 }, steps: [] })),
+    'a cone and a ring': async (i) => {
+      freed(await run('prim', { kind: 'cone', p: { dia: 20, top: 8, h: 20 + (i % 4) }, steps: [] }));
+      freed(await run('prim', { kind: 'torus', p: { dia: 30 + (i % 4), tube: 6 }, steps: [] }));
+    },
+    'a drawing with walls': async (i) => freed(await run('extrude', { profile: { kind: 'circle', cx: 0, cy: 0, r: 10 }, plane: FLAT, dist: 5 + (i % 4), wall: { t: 2 } })),
+    'a tapered drawing': async (i) => freed(await run('extrude', { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 16 }, plane: FLAT, dist: 5 + (i % 4), taper: 10 })),
+    'the outline of a face shrunk': async (i) => { await run('offsetFace', { key: box.key, face: topOf(box), dist: -1 - (i % 3), plane: { o: [0, 0, 20], x: [1, 0, 0], n: [0, 0, 1] } }); },
     'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
     'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
     'two solids merged or cut': async (i) => freed(await run('bool', { op: i % 2 ? 'cut' : 'fuse', keys: [box.key, post.key] })),

@@ -5,11 +5,11 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219a';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219a';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219a';
-import { readThreeMf } from './files.js?v=20261219a';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219a';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219b';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219b';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219b';
+import { readThreeMf } from './files.js?v=20261219b';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219b';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -267,8 +267,9 @@ function sparePool(r) {
   // given a shape.
   after(oc.TopExp_Explorer.prototype, 'Current', spare);
   after(oc.NCollection_List_TopoDS_Shape.prototype, 'Append', spare);
-  // A prism's or a loft's shape, which is cast (the method is every builder's: only theirs is watched).
-  for (const kind of ['BRepPrimAPI_MakePrism', 'BRepOffsetAPI_ThruSections']) {
+  // The shape of a prism, a loft, a revolve, a sweep or an offset outline, which is cast (the
+  // method is every builder's: only theirs is watched).
+  for (const kind of ['BRepPrimAPI_MakePrism', 'BRepOffsetAPI_ThruSections', 'BRepPrimAPI_MakeRevol', 'BRepOffsetAPI_MakePipeShell', 'BRepOffsetAPI_MakeOffset']) {
     const shapeOf = oc[kind].prototype.Shape;
     oc[kind].prototype.Shape = function (...args) { return spare(shapeOf.apply(this, args)); };
   }
