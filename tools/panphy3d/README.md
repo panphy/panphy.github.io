@@ -176,7 +176,7 @@ tools and fields, so update it when they change.
   solid is freed, so no solid was ever freed), the builder of every edge and prism, the points
   handed to them, the shape behind each cast. `quickLists` lists faces, edges, wires and solids
   and reads an edge's points without leaving any. `sparePool` notes the kinds replicad leaves
-  (builders and plane moves by `new`, the answers of a few methods) and `run` deletes them when
+  (builders and plane moves by `new`, the answers of a few methods, the `Shape()` of the builders it casts from) and `run` deletes them when
   no operation is under way; a second `delete` does nothing. In `kernel-core.js` itself: `fresh` for a shape the
   engine has just made (never `r.cast` alone), `lent` for a handle used all through a function,
   and `lineEdge`, `prismOn`, `compoundOf` and the fillet in `fillet` in place of replicad's
