@@ -813,13 +813,13 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
 
 // Shells a solid through its flat face that lies at h along an axis (z unless given), and checks
 // that it is open there and that its export mesh closes. Returns the walls' display mesh.
-async function shelledAt(solid, h, wall, axis = 2) {
+async function shelledAt(solid, h, wall, axis = 2, facets = false) {
   const at = (m, f) => m.indices[m.faceGroups[2 * f]] * 3 + axis;
   const flatAt = (m, level) => Array.from(m.facePlanar).flatMap((flat, f) => (flat && Math.abs(Math.abs(m.normals[at(m, f)]) - 1) < 1e-4 && Math.abs(m.positions[at(m, f)] - level) < 1e-3 ? [f] : []));
   const [face] = flatAt(solid, h);
   assert.notEqual(face, undefined);
-  assert.equal(await run('canHollow', { key: solid.key, face, wall }), true);
-  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall })] });
+  assert.equal(await run('canHollow', { key: solid.key, face, wall, facets }), true);
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall, facets })] });
   const [fine] = await run('fine', { keys: [walls.key] });
   assert.equal(openSides(fine), 0);
   close(walls.volume, meshVolumeOf(fine), 2e-3);
@@ -1385,6 +1385,27 @@ kernelTest('a low-poly solid is one of flat faces, goes where it is moved and gr
   }
   const [flat] = await run('brep', { keys: [box.key] });
   await assert.rejects(run('prim', { kind: 'lowpoly', p: { brep: flat, detail: 150 }, steps: [] }), /NO_CURVES/);
+});
+
+kernelTest('a low-poly solid is made a shell, with a flat face inside for each one outside', async () => {
+  const prism = await run('prim', { kind: 'prism', p: { dia: 95, h: 92, sides: 6, twist: 60 }, steps: [] });
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 }, steps: [] });
+  for (const [solid, h] of [[prism, 92], [await roundEdges(box, 6), 30]]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    for (const detail of [60, 150]) {
+      const low = await run('prim', { kind: 'lowpoly', p: { brep, detail }, steps: [] });
+      for (const wall of [0.4, 2]) {
+        const walls = await shelledAt(low, h, wall, 2, true);
+        assert.ok(walls.volume < low.volume * 0.5);
+        assert.ok(walls.facePlanar.every(Boolean));
+        assert.ok(walls.facePlanar.length >= 2 * low.facePlanar.length - 2);
+      }
+      const top = Array.from(low.facePlanar).findIndex((_, f) => low.positions[low.indices[low.faceGroups[2 * f]] * 3 + 2] > h - 1e-3 && low.normals[low.indices[low.faceGroups[2 * f]] * 3 + 2] > 0.9999);
+      assert.equal(await run('canHollow', { key: low.key, face: top, wall: 25, facets: true }), false);
+      // Any facet can be the open one.
+      for (let face = 0; face < low.facePlanar.length; face += 9) assert.equal(await run('canHollow', { key: low.key, face, wall: 1, facets: true }), true, `face ${face}`);
+    }
+  }
 });
 
 kernelTest('merging, cutting and intersecting run the kernel once, with the results replicad gave', async () => {
