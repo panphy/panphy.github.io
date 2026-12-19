@@ -578,6 +578,14 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .obj-more .icon { width: 20px; height: 20px; transition: transform 0.2s ease; }
 .obj-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .obj-more .icon { transition: none; } }
+/* Unfolded, the arrow is in the list's heading, which stays at the top while the list scrolls. */
+.fold-head.is-open { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: -14px -16px 4px; padding: 4px 6px 4px 16px; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); }
+.fold-head.is-open .icard-label { margin: 0; }
+.fold-head .obj-more { width: auto; margin: 0; padding: 0 10px; font: 600 0.78rem var(--font-body); color: var(--ink-2); }
+.fold-head .obj-more .icon, .obj-more .obj-fewer { display: none; }
+.fold-head .obj-more .obj-fewer { display: inline; }
+/* The heading is not to fade with what scrolls away under it. */
+.inspector-body.more-above:has(.fold-head.is-open) { --fade-top: 0px; }
 .issue:disabled { cursor: default; }
 :where(:root:not(.pen-pointer)) .issue:disabled:hover { background: none; }
 .is-hidden .issue > * { opacity: 0.45; }

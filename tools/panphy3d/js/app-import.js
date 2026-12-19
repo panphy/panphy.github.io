@@ -1,28 +1,28 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261219b';
+import './app-hollow.js?v=20261219c';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261219b';
-import * as G from './geom.js?v=20261219b';
-import * as O from './objects.js?v=20261219b';
-import * as U from './units.js?v=20261219b';
-import { problemsOf } from './beds.js?v=20261219b';
-import { svgShape } from './svg.js?v=20261219b';
-import { tracePicture } from './trace.js?v=20261219b';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-core.js?v=20261219c';
+import * as G from './geom.js?v=20261219c';
+import * as O from './objects.js?v=20261219c';
+import * as U from './units.js?v=20261219c';
+import { problemsOf } from './beds.js?v=20261219c';
+import { svgShape } from './svg.js?v=20261219c';
+import { tracePicture } from './trace.js?v=20261219c';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
-  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody
-} from './app-state.js?v=20261219b';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219b';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261219b';
-import { throughDepth, withShown } from './app-values.js?v=20261219b';
-import { endLive } from './app-live.js?v=20261219b';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261219b';
-import { setTool } from './app-tools.js?v=20261219b';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261219b';
-import { liveValue } from './app-inspector.js?v=20261219b';
-import { fitView } from './app-chrome.js?v=20261219b';
-import { scheduleSave } from './app-files.js?v=20261219b';
+  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody, lastGroup
+} from './app-state.js?v=20261219c';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261219c';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261219c';
+import { throughDepth, withShown } from './app-values.js?v=20261219c';
+import { endLive } from './app-live.js?v=20261219c';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261219c';
+import { setTool } from './app-tools.js?v=20261219c';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261219c';
+import { liveValue } from './app-inspector.js?v=20261219c';
+import { fitView } from './app-chrome.js?v=20261219c';
+import { scheduleSave } from './app-files.js?v=20261219c';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -309,7 +309,7 @@ async function importThreeMf(file) {
     const box = G.unionBox(meshes.map((mesh) => mesh.bbox));
     const [x, y] = landingSpot((box[3] - box[0]) / 2, (box[4] - box[1]) / 2, [0, 0]);
     const groups = new Map(); // a set of two or more -> its group's number
-    let group = Math.max(0, ...state.doc.bodies.map((b) => b.group || 0));
+    let group = lastGroup();
     for (const [i, { set }] of found.entries()) if (found[i + 1]?.set === set && !groups.has(set)) groups.set(set, ++group);
     countNames(found);
     const made = [];
@@ -413,7 +413,7 @@ export function repeatCopies(ids) {
     const { box, matrices, problem } = repeatPlan(list);
     if (problem) return void toast(problem);
     setBusyAt(boxMiddle(box));
-    const top = Math.max(0, ...state.doc.bodies.map((b) => b.group || 0));
+    const top = lastGroup();
     const made = [];
     for (const [k, matrix] of matrices.entries()) {
       const copies = await copiesOf(list, () => matrix);

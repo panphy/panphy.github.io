@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261219b';
-import { AXIS_COLORS } from './handles.js?v=20261219b';
-import * as G from './geom.js?v=20261219b';
-import { chosenOf } from './sweep-path.js?v=20261219b';
-import * as O from './objects.js?v=20261219b';
-import * as U from './units.js?v=20261219b';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261219b';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219b';
-import { icon, picArt } from './icons.js?v=20261219b';
+import './app-panels.js?v=20261219c';
+import { AXIS_COLORS } from './handles.js?v=20261219c';
+import * as G from './geom.js?v=20261219c';
+import { chosenOf } from './sweep-path.js?v=20261219c';
+import * as O from './objects.js?v=20261219c';
+import * as U from './units.js?v=20261219c';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261219c';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261219c';
+import { icon, picArt } from './icons.js?v=20261219c';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
-  isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view
-} from './app-state.js?v=20261219b';
-import { run, setFailText } from './app-kernel.js?v=20261219b';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219b';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219b';
+  isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup
+} from './app-state.js?v=20261219c';
+import { run, setFailText } from './app-kernel.js?v=20261219c';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261219c';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261219c';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261219b';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219b';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219b';
+} from './app-values.js?v=20261219c';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261219c';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, isCapFace, liveCommit, pullStop, setCornerPart, setLive, twistSlow } from './app-live.js?v=20261219c';
 import {
   addMatching, cylinderOf, dropToBed, edgeLinked, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261219b';
+} from './app-commands.js?v=20261219c';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261219b';
-import { closeBoard, setTool } from './app-tools.js?v=20261219b';
-import { useSection } from './app-commands.js?v=20261219b';
-import { planeUV } from './app-draw.js?v=20261219b';
-import { cursor, idleGesture } from './app-gestures.js?v=20261219b';
+} from './app-import.js?v=20261219c';
+import { closeBoard, setTool } from './app-tools.js?v=20261219c';
+import { useSection } from './app-commands.js?v=20261219c';
+import { planeUV } from './app-draw.js?v=20261219c';
+import { cursor, idleGesture } from './app-gestures.js?v=20261219c';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261219b';
-import { updateChrome } from './app-chrome.js?v=20261219b';
-import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219b';
+} from './app-panels.js?v=20261219c';
+import { updateChrome } from './app-chrome.js?v=20261219c';
+import { rulerRows, selectRuler, setRulerHidden } from './app-ruler.js?v=20261219c';
 
 // ---------- Offset ----------
 
@@ -1198,7 +1198,8 @@ function sketchCards(id) {
 // under whatever is selected, so that with Select several or Shift an object can be added or
 // taken out from here too. Hidden on an empty bed.
 // The Objects and Measurements lists show their first rows and fold the rest away under a fade,
-// with an arrow to unfold them; a row reached by the keyboard unfolds them too. Each stays as it
+// with an arrow to unfold them, which is then Show fewer in the heading, pinned while the list scrolls, so a
+// long list folds again from anywhere in it; a row reached by the keyboard unfolds them too. Each stays as it
 // was left while the app is open (open: { on }). rowsOf: the rows that count, which stand in
 // order; total: how many things the list holds, and noun what they are; changed: called when the
 // list is unfolded or folded, before it is measured, by a list that makes only the rows that show.
@@ -1207,8 +1208,9 @@ const objectsOpen = { on: false };
 const rulersOpen = { on: false };
 function foldedCard(title, list, rowsOf, open, total, noun, changed = () => {}) {
   const wrap = h('div', { class: 'obj-fold' }, list);
-  const more = h('button', { type: 'button', class: 'obj-more', html: icon('chevron') });
-  const section = card(title, wrap, more);
+  const more = h('button', { type: 'button', class: 'obj-more', html: icon('chevron') }, h('span', { class: 'obj-fewer' }, 'Show fewer'));
+  const head = h('div', { class: 'fold-head' }, h('h3', { class: 'icard-label' }, title));
+  const section = card(null, head, wrap, more);
   const fold = () => {
     const all = rowsOf();
     const extra = all.length > FOLDED_ROWS;
@@ -1218,6 +1220,14 @@ function foldedCard(title, list, rowsOf, open, total, noun, changed = () => {}) 
     more.setAttribute('aria-expanded', String(!folded));
     more.setAttribute('aria-label', label);
     more.title = label;
+    const unfolded = extra && !folded;
+    head.classList.toggle('is-open', unfolded);
+    const place = unfolded ? head : section;
+    if (more.parentNode !== place) {
+      const focused = document.activeElement === more;
+      place.append(more);
+      if (focused) more.focus({ preventScroll: true });
+    }
     wrap.classList.toggle('is-folded', folded);
     const cut = folded ? all[FOLDED_ROWS].getBoundingClientRect().top - list.getBoundingClientRect().top : 0;
     wrap.style.maxHeight = cut > 0 ? `${cut}px` : '';
@@ -1226,6 +1236,7 @@ function foldedCard(title, list, rowsOf, open, total, noun, changed = () => {}) 
     open.on = !open.on;
     changed();
     fold();
+    if (!open.on) section.scrollIntoView({ block: 'nearest' });
   });
   wrap.addEventListener('focusin', (event) => {
     if (open.on || !wrap.classList.contains('is-folded')) return;
@@ -1383,7 +1394,7 @@ export function groupButton(only = null) {
   if (!action || (only && only !== action)) return undefined;
   return run(async () => {
     endLive();
-    setDoc(action === 'group' ? O.grouped(state.doc, ids) : O.ungrouped(state.doc, ids));
+    setDoc(action === 'group' ? O.grouped(state.doc, ids, lastGroup()) : O.ungrouped(state.doc, ids));
   });
 }
 

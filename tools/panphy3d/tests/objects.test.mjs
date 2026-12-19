@@ -112,3 +112,14 @@ test('files keep the marks, and marks from a file are checked', () => {
   assert.deepEqual(O.cleanMarks({ group: -1 }), {});
   assert.deepEqual(O.cleanMarks({ group: 1.5 }), {});
 });
+
+test('a group number is not used again once its group is gone', () => {
+  const start = O.grouped(O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 2]), [3, 4]);
+  assert.equal(O.topGroup(start), 2);
+  const less = O.ungrouped(start, [3]);
+  assert.equal(O.topGroup(less), 1);
+  assert.equal(O.topGroup(less, 2), 2);
+  assert.deepEqual(marksOf(O.grouped(less, [3, 4], 2)), [{ group: 1 }, { group: 1 }, { group: 3 }, { group: 3 }]);
+  const list = less.bodies.slice(0, 2);
+  assert.deepEqual(marksOf({ bodies: O.copyGroups(less, list, [b(11), b(12)], 2) }), [{ group: 3 }, { group: 3 }]);
+});

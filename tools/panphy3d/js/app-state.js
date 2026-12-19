@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261219b';
-import { createHandles } from './handles.js?v=20261219b';
-import { createKernelClient } from './kernel.js?v=20261219b';
-import { STL_LIMIT } from './kernel-core.js?v=20261219b';
-import * as G from './geom.js?v=20261219b';
-import * as O from './objects.js?v=20261219b';
-import * as U from './units.js?v=20261219b';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219b';
-import { failText } from './app-kernel.js?v=20261219b';
-import { numpad } from './app-values.js?v=20261219b';
+import { createView } from './view.js?v=20261219c';
+import { createHandles } from './handles.js?v=20261219c';
+import { createKernelClient } from './kernel.js?v=20261219c';
+import { STL_LIMIT } from './kernel-core.js?v=20261219c';
+import * as G from './geom.js?v=20261219c';
+import * as O from './objects.js?v=20261219c';
+import * as U from './units.js?v=20261219c';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261219c';
+import { failText } from './app-kernel.js?v=20261219c';
+import { numpad } from './app-values.js?v=20261219c';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -292,9 +292,15 @@ export function nextName(base) {
   nameCount[base] = Math.max(nameCount[base] || 0, own) + 1;
   return `${base} ${nameCount[base]}`;
 }
+// Groups are numbered as objects are: on from the highest there has been since the model began.
+// setDoc notes every document's (noteGroups).
+let groupCount = 0;
+export const noteGroups = (doc) => (groupCount = O.topGroup(doc, groupCount));
+export const lastGroup = () => noteGroups(state.doc);
 // A new model, or one opened, starts its numbers afresh.
 export function forgetNames() {
   for (const base of Object.keys(nameCount)) delete nameCount[base];
+  groupCount = 0;
 }
 // The numbers of objects that came with their names: nextName goes on from them.
 export function countNames(bodies) {

@@ -61,11 +61,15 @@ export function tidied(doc) {
   });
 }
 
+// The highest group number in a document; a new group takes the next one after it, or after
+// above, the highest there has been, so that a number is never used twice (lastGroup).
+export const topGroup = (doc, above = 0) => doc.bodies.reduce((most, b) => Math.max(most, b.group || 0), above);
+
 // The objects become one group, leaving any group they were in.
-export function grouped(doc, ids) {
+export function grouped(doc, ids, above = 0) {
   const chosen = new Set(ids);
   if (doc.bodies.filter((b) => chosen.has(b.id)).length < 2) return doc;
-  const group = Math.max(0, ...doc.bodies.map((b) => b.group || 0)) + 1;
+  const group = topGroup(doc, above) + 1;
   return tidied(mapped(doc, (b) => (chosen.has(b.id) ? marked(b, 'group', group) : b)));
 }
 
@@ -111,8 +115,8 @@ export function toggled(doc, selected, id) {
 
 // Copies of objects: those whose originals shared a group share a new one. list and made run in
 // step; a copy is shown and unlocked whatever it was copied from.
-export function copyGroups(doc, list, made) {
-  let next = Math.max(0, ...doc.bodies.map((b) => b.group || 0));
+export function copyGroups(doc, list, made, above = 0) {
+  let next = topGroup(doc, above);
   // Several copies of one object (Repeat) are not a group: it takes two objects of one.
   const groups = new Map();
   for (const b of new Set(list)) if (b.group) groups.set(b.group, (groups.get(b.group) || 0) + 1);

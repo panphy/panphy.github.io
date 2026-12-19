@@ -2453,3 +2453,32 @@ kernelTest('a painted face keeps its color when pulled or domed beside faces tha
     assert.deepEqual(Object.keys(colors).map(Number).sort((a, b) => a - b), curved, `dome ${height}`);
   }
 });
+
+kernelTest('a twisted pull of a gear sews the piece on, unless something stands before the face', async () => {
+  const { carryFaceColors } = await import('../js/geom.js');
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 14, module: 2, h: 8, bore: 5 }, steps: [] });
+  const kept = await run('brep', { keys: [gear.key] });
+  const topOf = (m) => Array.from({ length: m.faceGroups.length / 2 }, (_, f) => f)
+    .filter((f) => m.facePlanar[f] && m.normals[m.indices[m.faceGroups[f * 2]] * 3 + 2] > 0.9).sort((a, b) => m.faceGroups[b * 2 + 1] - m.faceGroups[a * 2 + 1])[0];
+  const pull = { key: gear.key, face: topOf(gear), n: [0, 0, 1], dist: 8 };
+  const turned = await run('pushPull', { ...pull, twist: 40 });
+  close(turned.volume, gear.volume * 2, 5e-3);
+  close(turned.bbox[5], 16);
+  // A side for each of the gear's own, and a top: the bottom and the sides there were stay.
+  assert.equal(turned.faceGroups.length / 2, (gear.faceGroups.length / 2 - 2) * 2 + 2);
+  // A painted end and side keep their colors.
+  const side = gear.facePlanar.findIndex((flat, f) => !flat && f !== pull.face);
+  const painted = Object.values(carryFaceColors([{ mesh: gear, colors: { [pull.face]: '#ff0000', [side]: '#0000ff' } }], turned));
+  assert.ok(painted.includes('#ff0000') && painted.includes('#0000ff'), `${painted}`);
+  // The gear pulled from, which Undo goes back to, is as it was.
+  assert.deepEqual(await run('brep', { keys: [gear.key] }), kept);
+  const [opened] = await run('load', { breps: await run('brep', { keys: [turned.key] }) });
+  close(opened.volume, turned.volume, 1e-4);
+  const block = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 12 }, steps: [] });
+  close((await run('bool', { op: 'cut', keys: [turned.key, block.key] })).volume, gear.volume / 2, 1e-2);
+  // A post through the twisted piece's way: the two are joined, not counted twice.
+  const post = await run('prim', { kind: 'box', p: { w: 3, d: 3, h: 20 }, steps: [{ t: [9, 0, 0] }] });
+  const both = await run('bool', { op: 'fuse', keys: [gear.key, post.key] });
+  const round = await run('pushPull', { key: both.key, face: topOf(both), n: [0, 0, 1], dist: 8, twist: 40 });
+  assert.ok(round.volume < both.volume + gear.volume - 30, `${round.volume}`);
+});

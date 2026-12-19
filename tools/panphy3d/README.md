@@ -188,6 +188,10 @@ tools and fields, so update it when they change.
   volume, by the kernel's own measure, changed the right way by no more than the piece's own. A
   twist whose rim would go `TWIST_STEEP` times as far round as up is refused (`twistSweep`): it
   took minutes and gigabytes to make and to mesh.
+  A piece of `SEWN_FACES` faces or more pulled out (a gear's) is sewn on instead of fused
+  (`sewnOn`): its other faces take the pulled face's place, in seconds where the fuse took up to
+  half a minute. It is fused as before where anything of the solid stands before the face, the
+  solid is in several pieces or has a cavity, or the sewn solid fails its checks.
 - **`basicFaceExtrusion` builds its prism on the face itself**, and a boolean with the face's own
   solid then leaves something on the solid's edges: a drag's steps, each made from that solid, got
   slower and slower. A pull with straight sides, and any pull once a solid has been pulled
