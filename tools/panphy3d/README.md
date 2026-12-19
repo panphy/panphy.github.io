@@ -275,8 +275,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   face at the wall. `shelled` tries joining to neighbors, to every face, then `flatShell` (convex
   flat solids, plane by plane), then `sideShell` (one curved side between flat ends, each section
   moved in by `insetSection`), then `cappedShell`, for an opening whose edges are rounded (the whole
-  solid moved in, and the opening cut down to it). Whatever the way, walls that are not a valid solid with a
-  closed export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
+  solid moved in, and the opening cut down to it), and last `unroundedShell`, the hollow of the
+  solid without its small rounds. Whatever the way, walls that are not a valid solid with a closed
+  export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
   A low-poly solid (`facets`) has a way of its own, `facetWalls` in `js/low-poly.js`: facets moved in
   by a wall no longer meet where more than three share a corner, so the corners are moved instead,
   each to a wall or more behind every facet round it. Walls that turn an inner facet over are refused.

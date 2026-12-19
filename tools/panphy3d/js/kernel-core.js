@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219s';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219s';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219s';
-import { readThreeMf } from './files.js?v=20261219s';
-import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261219s';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261219s';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219s';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219t';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219t';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219t';
+import { readThreeMf } from './files.js?v=20261219t';
+import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261219t';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261219t';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219t';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -2580,6 +2580,7 @@ export function createKernel(r, { font } = {}) {
       ways.push(() => cappedShell(base, face, wall, true, { past: OVERSHOOT }),
         () => cappedShell(base, face, wall, true, { join: 'GeomAbs_Intersection', past: OVERSHOOT }));
     }
+    ways.push(() => unroundedShell(base, face, wall));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
@@ -3223,6 +3224,103 @@ export function createKernel(r, { font } = {}) {
         surface.delete();
       }
     });
+  }
+
+  // The walls of a solid whose rounds about as large as the wall the kernel cannot move in, as on an
+  // L shape or a box on a wider foot: the hollow of the same solid without those rounds, taken out
+  // of it. A round that small leaves nothing of itself inside, but for one in an inward corner,
+  // where the wall comes out a little thicker.
+  function unroundedShell(base, face, wall) {
+    const made = [];
+    const keep = (shape) => (made.push(shape), shape);
+    try {
+      const faces = base.faces;
+      const open = faces[face];
+      if (String(open.geomType) !== 'PLANE') return null;
+      const rounds = smallRounds(faces, wall);
+      const [filled, trimmed] = [1, -1].map((sign) => rounds.filter((one) => one.sign === sign).map(({ solid }) => keep(solid())));
+      if (!filled.length && !trimmed.length) return null;
+      let sharp = base;
+      if (filled.length) sharp = keep(atOnce('BRepAlgoAPI_Fuse', sharp, filled));
+      if (trimmed.length) sharp = keep(atOnce('BRepAlgoAPI_Cut', sharp, trimmed));
+      if (!isValid(sharp)) return null;
+      const [n, at] = [unit(tuple(open.normalAt())), tuple(open.center)];
+      const same = sharp.faces.findIndex((one) => String(one.geomType) === 'PLANE' && dot(unit(tuple(one.normalAt())), n) > 1 - 1e-9
+        && Math.abs(dot(n, sub(tuple(one.center), at))) < 1e-6 && r.measureDistanceBetween(one, open) < 1e-6);
+      if (same < 0) return null;
+      const [low, high] = base.boundingBox.bounds;
+      const size = len(sub(high, low));
+      const across = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+      const above = keep(r.drawRectangle(size * 8, size * 8).sketchOnPlane(new r.Plane(sub(at, mul(n, wall)), across, n)).extrude(size * 8));
+      const outside = keep(compoundOf(faces.filter((_, index) => index !== face).map((one) => one.clone())));
+      // The hollow of the sharp solid rounds its inward corners. Where rounds ran into one of those,
+      // that leaves the wall too thin, and a hollow with a square corner there is tried.
+      for (const way of [() => shelled(sharp, same, wall), () => cappedShell(sharp, same, wall, false, { join: 'GeomAbs_Intersection' })]) {
+        const walls = way();
+        if (!walls) continue;
+        const hollow = keep(sharp.cut(keep(walls)));
+        // What lies a wall below the open face is checked against the rounded solid itself.
+        if (apartBy(keep(hollow.cut(above)), outside, wall)) return base.cut(hollow);
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      for (const one of made) one.delete();
+    }
+  }
+
+  // The rounds that leave nothing of themselves inside walls of a thickness, each along a straight
+  // edge between two flat faces: for each, the wedge between it and the edge it took the place of,
+  // to add to the solid (sign 1), or to take out of it where the edge is an inward corner (sign -1).
+  // One a tenth larger than the wall still counts: left out, it takes a twenty-fifth off the wall
+  // along that edge, within what the walls are checked to.
+  const SMALL_ROUND = 1.1; // walls
+  function smallRounds(faces, wall) {
+    const planar = (face) => String(face.geomType) === 'PLANE';
+    const found = [];
+    const corners = faces.map(facePoints);
+    const touching = (pts) => faces.flatMap((_, i) => (corners[i].some((p) => pts.some((q) => len(sub(p, q)) < CORNER_NEAR)) ? [i] : []));
+    faces.forEach((face, index) => {
+      if (String(face.geomType) !== 'CYLINDRE') return;
+      const round = roundOf(face);
+      if (!round || round.size > wall * SMALL_ROUND) return;
+      const { at, dir, size } = round;
+      const sides = face.edges.filter((edge) => String(edge.geomType) === 'LINE').flatMap((edge) => {
+        const beside = faces.find((other) => other !== face && planar(other) && other.edges.some((one) => one.isSame(edge)));
+        if (!beside) return [];
+        const n = unit(tuple(beside.normalAt()));
+        const p = sub(tuple(edge.startPoint), at);
+        const out = sub(p, mul(dir, dot(p, dir))); // from the axis to the edge
+        return Math.abs(Math.abs(dot(out, n)) - size) < 1e-5 * Math.max(1, size) ? [{ n, out, sign: Math.sign(dot(out, n)) }] : [];
+      });
+      if (sides.length !== 2 || sides[0].sign !== sides[1].sign) return;
+      const sign = sides[0].sign;
+      const apart = 1 + dot(sides[0].n, sides[1].n);
+      if (apart < 0.1) return; // almost folded back on itself
+      const section = [sides[0].out, mul(add(sides[0].out, sides[1].out), 1 / apart), sides[1].out].map((out) => add(at, out));
+      // Where the wedge stops at each end: at the flat face the edge ran up to, or past it by the
+      // round's size where that face leans the other way and the round turned the corner with it.
+      const levels = corners[index].map((p) => dot(sub(p, at), dir));
+      const ends = [-1, 1].map((way) => {
+        const last = way > 0 ? Math.max(...levels) : Math.min(...levels);
+        const here = corners[index].filter((_, i) => Math.abs(levels[i] - last) < size * 1.5);
+        const first = touching(here);
+        const near = new Set([...first, ...touching(first.filter((i) => !planar(faces[i]) && i !== index).flatMap((i) => corners[i]))]);
+        const flats = [...near].filter((i) => planar(faces[i])).map((i) => ({ n: unit(tuple(faces[i].normalAt())), p: tuple(faces[i].center) }))
+          .filter(({ n }) => Math.abs(dot(n, dir)) > 0.1);
+        const stops = flats.filter(({ n }) => dot(n, dir) * way * sign > 0);
+        const along = ({ n, p }) => section.map((q) => dot(n, sub(p, q)) / dot(n, dir));
+        if (stops.length) return stops.map(along).sort((a, b) => way * (a[1] - b[1]))[0];
+        const past = flats.map(along).map((list) => way * Math.max(...list.map((value) => way * value)) + way * size);
+        const end = way * Math.max(way * last, ...past.map((value) => way * value));
+        return section.map(() => end);
+      });
+      const [low, high] = ends.map((end) => section.map((q, i) => add(q, mul(dir, end[i]))));
+      const flat = (pts) => r.makeFace(loopWire(pts));
+      found.push({ sign, solid: () => solidOfShells([sewnShell([flat(low), flat(high), ...[0, 1, 2].map((i) => flat([low[i], low[(i + 1) % 3], high[(i + 1) % 3], high[i]]))])]) });
+    });
+    return found;
   }
 
   // Whether two shapes lie a wall apart, give or take what their meshes cut off round curves: each

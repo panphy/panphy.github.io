@@ -890,6 +890,32 @@ kernelTest('a box opens when the rounds on some of its edges are as large as the
   }
 });
 
+kernelTest('an L shape and a box on a wider foot open with small rounds on some edges', async () => {
+  // The kernel cannot move these rounds in, so the hollow is that of the solid without them.
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } });
+  const corner = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 40 }, steps: [{ t: [15, 15, -5] }] });
+  const bend = await run('bool', { op: 'cut', keys: [box.key, corner.key] });
+  const rim = (level) => (low, high) => high[2] - low[2] < 0.1 && Math.abs(low[2] - level) < 0.1;
+  for (const [level, radius] of [[30, 2], [0, 2], [30, 1], [0, 1]]) {
+    const solid = await roundEdges(bend, radius, rim(level));
+    const walls = await shelledAt(solid, 30, radius);
+    // Two arms 20 wide, less a wall on every side, square in the inner corner: rounds that meet
+    // there would leave the wall too thin beside a round one.
+    const inside = (40 - 2 * radius) ** 2 - 20 ** 2;
+    assert.ok(Math.abs(solid.volume - walls.volume - inside * (30 - radius)) < 3, `${level} ${radius}: ${solid.volume - walls.volume}`);
+  }
+  const foot = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 } });
+  const stepped = await run('bool', { op: 'fuse', keys: [box.key, foot.key] });
+  const upright = (low, high) => high[2] - low[2] > 5;
+  // Inside, the edge where the box meets its foot is rounded by a wall.
+  const inside = 36 * 36 * 20 + 56 * 56 * 6 + 36 * 36 * 2 + (4 - Math.PI) * 36 * 4;
+  for (const [radius, which] of [[2, rim(30)], [1, upright], [1, () => true]]) {
+    const solid = await roundEdges(stepped, radius, which);
+    const walls = await shelledAt(solid, 30, 2);
+    close(solid.volume - walls.volume, inside, 1e-3);
+  }
+});
+
 kernelTest('other solids open at a flat face whose edges are rounded', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 } });
   // Its rim rounded on every side, on one side alone, and opened at the side below the round.
