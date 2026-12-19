@@ -2481,3 +2481,26 @@ kernelTest('a twisted pull of a gear sews the piece on, unless something stands 
   const round = await run('pushPull', { key: both.key, face: topOf(both), n: [0, 0, 1], dist: 8, twist: 40 });
   assert.ok(round.volume < both.volume + gear.volume - 30, `${round.volume}`);
 });
+
+kernelTest('a face whose sides are twisted is told apart, so that it is not pushed in', async () => {
+  const flats = (m) => Array.from({ length: m.faceGroups.length / 2 }, (_, f) => f).filter((f) => m.facePlanar[f])
+    .map((f) => { const v = m.indices[m.faceGroups[f * 2]] * 3; return { f, n: [...m.normals.slice(v, v + 3)], z: m.positions[v + 2] }; });
+  const top = (m) => flats(m).filter((one) => one.n[2] > 0.9).sort((a, b) => b.z - a.z)[0];
+  const bottom = (m) => flats(m).find((one) => one.n[2] < -0.9);
+  const twisted = async (m, { f, n }) => (await run('wallBehind', { key: m.key, mesh: m, face: f, n, straightCap: false })).twisted;
+  const prim = (kind, p) => run('prim', { kind, p, steps: [] });
+  const box = await prim('box', { w: 20, d: 20, h: 10 });
+  const pulled = await run('pushPull', { key: box.key, face: top(box).f, n: [0, 0, 1], dist: 10, twist: 45 });
+  // Its top, but not its bottom, which stands on the box's own straight sides.
+  assert.deepEqual([await twisted(pulled, top(pulled)), await twisted(pulled, bottom(pulled))], [true, false]);
+  for (const solid of [await prim('prism', { sides: 6, dia: 20, h: 30, twist: 60 }), await prim('box', { w: 20, d: 20, h: 20, twist: 5 }),
+    await run('extrude', { profile: rect(0, 0, 20, 12), plane: FLAT, dist: 20, twist: 60 })]) {
+    assert.deepEqual([await twisted(solid, top(solid)), await twisted(solid, bottom(solid))], [true, true]);
+  }
+  // Sides that lean one way, or are flat or round, are not twisted; nor is a spring's wire at its end.
+  const slanted = [await run('split', { key: (await prim('cylinder', { dia: 20, h: 30 })).key, o: [0, 0, 15], n: [0.4, 0, 1] })].flat()[0];
+  for (const solid of [box, await prim('cone', { dia: 20, top: 8, h: 20 }), await prim('gear', { teeth: 12, module: 2, h: 8, bore: 5 }), slanted,
+    await prim('loft', { a: { profile: circle(0, 0, 12) }, b: { profile: circle(0, 0, 6) }, h: 15, smooth: true }), await prim('coil', { dia: 20, wire: 2, pitch: 5, turns: 3 })]) {
+    for (const flat of flats(solid)) assert.equal(await twisted(solid, flat), false);
+  }
+});
