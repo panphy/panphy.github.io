@@ -95,7 +95,6 @@ async function left(step, steps = 12) {
   return count;
 }
 
-const SLOW = { 'a gear face pushed in with a twist': 4 }; // run fewer times: each takes seconds
 const FLAT = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 const topOf = (m) => Array.from({ length: m.faceGroups.length / 2 }, (_, f) => f).find((f) => m.facePlanar[f] && m.normals[m.indices[m.faceGroups[f * 2]] * 3 + 2] > 0.9);
 const freed = async (mesh) => { await run('free', { keys: [mesh.key] }); };
@@ -119,9 +118,8 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a face pulled with a twist': async (i) => freed(await run('pushPull', { key: half.key, face: topOf(half), n: [0, 0, 1], dist: 1 + (i % 5), twist: 30 })),
     // Sewn on, as a piece of many faces is.
     'a gear face pulled with a twist': async (i) => freed(await run('pushPull', { key: cog.key, face: topOf(cog), n: [0, 0, 1], dist: 3 + (i % 4), twist: 30 })),
-    'a gear face pushed in with a twist': async (i) => freed(await run('pushPull', { key: cog.key, face: topOf(cog), n: [0, 0, 1], dist: -(2 + (i % 3)), twist: 12 })),
     // Its twisted sides are trimmed by the solid's own: faces the kernel's triangles are evened on.
-    'a face pushed in with a twist': async (i) => freed(await run('pushPull', { key: box.key, face: topOf(box), n: [0, 0, 1], dist: -(2 + (i % 4)), twist: 40 })),
+    'a twisted drawing cut in over an edge': async (i) => freed(await run('extrude', { profile: { kind: 'rect', cx: 6, cy: 0, w: 16, h: 10 }, plane: { ...FLAT, o: [0, 0, 20] }, dist: -(2 + (i % 4)), host: box.key, twist: 40 })),
     'a twisted loft': async (i) => freed(await run('prim', { kind: 'loft', p: { a: { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 12 } }, b: { profile: { kind: 'rect', cx: 0, cy: 0, w: 12, h: 8 } }, h: 10 + (i % 4), twist: 40 }, steps: [] })),
     'a twisted box and pyramid': async (i) => {
       freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5), twist: 45 }, steps: [] }));
@@ -153,7 +151,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     }
   };
   for (const [name, step] of Object.entries(ops)) {
-    const count = await left(step, name in SLOW ? SLOW[name] : undefined);
+    const count = await left(step);
     // A handle to a shape, a curve or a surface keeps it alive for good; a builder keeps what it built.
     const holding = Object.entries(count).filter(([kind, n]) => n >= 0.5 && /^(TopoDS_|Geom|BRep|GC_|Poly_|ShapeFix|TopExp)/.test(kind));
     assert.deepEqual(holding, [], `${name}: left in the engine at each step`);

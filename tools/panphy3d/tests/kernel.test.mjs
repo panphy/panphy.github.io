@@ -93,7 +93,7 @@ kernelTest('a twisted box, prism or pyramid keeps its volume and turns its top; 
   assert.equal('twist' in cleanSizes('box', { w: 20, d: 20, h: 20, twist: 30 }), true);
 });
 
-kernelTest('a face pulled or pushed with a twist turns as it goes, adding or taking its area times the distance', async () => {
+kernelTest('a face pulled out with a twist turns as it goes, adding its area times the distance; pushed in, it goes straight', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 10 }, steps: [] });
   // The highest face that faces up.
   const up = (mesh) => {
@@ -106,12 +106,15 @@ kernelTest('a face pulled or pushed with a twist turns as it goes, adding or tak
   close(pulled.bbox[5], 20);
   // Turned an eighth of a turn at the top, its corners stand out past the box's sides.
   close(pulled.bbox[3], 10 * Math.SQRT2, 1e-2);
-  // Pushed in, the face of a block raised on a wide plate takes out a twisted pocket, all of it
-  // inside the plate: its area times the depth.
+  // Pushed in, it leaves the solid a push without a twist leaves: no fins round the edge.
   const plate = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 }, steps: [] });
   const block = await run('extrude', { profile: rect(0, 0, 20, 20), plane: { ...FLAT, o: [0, 0, 10] }, dist: 5, host: plate.key });
-  const pushed = await run('pushPull', { key: block.key, face: up(block), n: [0, 0, 1], dist: -10, twist: 90 });
-  close(pushed.volume, 36000 + 2000 - 4000, 1e-2);
+  for (const solid of [box, block]) {
+    const push = { key: solid.key, face: up(solid), n: [0, 0, 1], dist: -7 };
+    const [turned, plain] = [await run('pushPull', { ...push, twist: 90 }), await run('pushPull', push)];
+    close(turned.volume, solid.volume - 400 * 7);
+    assert.deepEqual([turned.bbox, turned.faceGroups.length], [plain.bbox, plain.faceGroups.length]);
+  }
 });
 
 kernelTest('a cylinder or cone with a top diameter becomes a cone, a frustum or a cylinder', async () => {
@@ -2412,7 +2415,7 @@ kernelTest('a twisted pull of a tilted face goes the distance asked, about the m
   close(pulled.volume - tipped.volume, 270 * 6, 2e-2);
 });
 
-kernelTest('a twisted push that takes nothing away, or a twist too tight for its height, is refused', async () => {
+kernelTest('a twist too tight for its height is refused', async () => {
   const prim = (kind, p) => run('prim', { kind, p, steps: [] });
   // A plate 2 mm thick twisted twice round is nothing to print, and took minutes to export.
   await assert.rejects(prim('box', { w: 100, d: 100, h: 2, twist: 720 }), /TWIST_STEEP/);
@@ -2421,10 +2424,6 @@ kernelTest('a twisted push that takes nothing away, or a twist too tight for its
   await assert.rejects(run('pushPull', { key: box.key, face: top, n: [0, 0, 1], dist: 0.05, twist: 720 }), /TWIST_STEEP/);
   // The same twists over a height that carries them are made.
   close((await prim('box', { w: 20, d: 20, h: 20, twist: 720 })).volume, 8000, 1e-2);
-  // A push right through a twisted box takes all of it: refused, not shown as made.
-  const twisted = await prim('box', { w: 20, d: 20, h: 20, twist: 90 });
-  const high = Array.from({ length: twisted.faceGroups.length / 2 }, (_, f) => f).find((f) => twisted.facePlanar[f] && twisted.normals[twisted.indices[twisted.faceGroups[f * 2]] * 3 + 2] > 0.9);
-  await assert.rejects(run('pushPull', { key: twisted.key, face: high, n: [0, 0, 1], dist: -66, twist: 300 }));
 });
 
 kernelTest('a painted face keeps its color when pulled or domed beside faces that run close to it', async () => {
@@ -2481,32 +2480,4 @@ kernelTest('a twisted pull of a gear sews the piece on, unless something stands 
   const both = await run('bool', { op: 'fuse', keys: [gear.key, post.key] });
   const round = await run('pushPull', { key: both.key, face: topOf(both), n: [0, 0, 1], dist: 8, twist: 40 });
   assert.ok(round.volume < both.volume + gear.volume - 30, `${round.volume}`);
-});
-
-kernelTest('a gear face pushed in with a twist leaves what it should: never the whole gear, nor too few pieces', async () => {
-  const pushed = async (teeth, twist, dist) => {
-    const gear = await run('prim', { kind: 'gear', p: { teeth, module: 2, h: 8, bore: 5 }, steps: [] });
-    const top = Array.from({ length: gear.faceGroups.length / 2 }, (_, f) => f).find((f) => gear.facePlanar[f] && gear.normals[gear.indices[gear.faceGroups[f * 2]] * 3 + 2] > 0.9);
-    return { gear, made: await run('pushPull', { key: gear.key, face: top, n: [0, 0, 1], dist, twist }) };
-  };
-  // By less than a tooth (18 degrees here): the kernel cut nothing away.
-  const { gear, made } = await pushed(20, 10, -4);
-  // Half the gear, and what stands of each tooth beside the turned one: measured on a fine grid.
-  close(made.volume, 5328, 1e-2);
-  assert.equal(made.bbox[5].toFixed(1), '8.0');
-  assert.ok(gear.volume > 9500);
-  // By more than a tooth (60 degrees for six): a loose piece of each tooth, and the rest.
-  const loose = await pushed(6, 70, -4);
-  const [text] = await run('brep', { keys: [loose.made.key] });
-  assert.equal(engine.deserializeShape(text).solids.length, 7);
-  const [opened] = await run('load', { breps: [text] });
-  close(opened.volume, loose.made.volume, 1e-3);
-});
-
-kernelTest('a cylinder pushed in with a twist leaves no skin of its old side', async () => {
-  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 8 }, steps: [] });
-  const top = Array.from({ length: post.faceGroups.length / 2 }, (_, f) => f).find((f) => post.facePlanar[f] && post.normals[post.indices[post.faceGroups[f * 2]] * 3 + 2] > 0.9);
-  const made = await run('pushPull', { key: post.key, face: top, n: [0, 0, 1], dist: -4, twist: 30 });
-  close(made.bbox[5], 4);
-  close(made.volume, post.volume / 2, 5e-3);
 });
