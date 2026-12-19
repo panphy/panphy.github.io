@@ -5,12 +5,12 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219n';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219n';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219n';
-import { readThreeMf } from './files.js?v=20261219n';
-import { DETAIL, lowPoly } from './low-poly.js?v=20261219n';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219n';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261219o';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261219o';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261219o';
+import { readThreeMf } from './files.js?v=20261219o';
+import { DETAIL, lowPoly } from './low-poly.js?v=20261219o';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261219o';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -2429,9 +2429,30 @@ export function createKernel(r, { font } = {}) {
   // A solid as walls of the given thickness inside its outer surface, open at one face, or null
   // where they cannot be made. The kernel first joins each inner face to its neighbors alone. That
   // fails where more than three faces meet at a corner, as on a solid with every edge chamfered,
-  // so it then tries joining every inner face to every other.
+  // so it then tries joining every inner face to every other. Any of these ways can give back walls
+  // that are no closed solid, which are passed over like a failure.
   function shelled(base, face, wall) {
-    return shellJoined(base, face, wall, false) || shellJoined(base, face, wall, true) || flatShell(base, face, wall) || sideShell(base, face, wall);
+    const ways = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true),
+      () => flatShell(base, face, wall), () => sideShell(base, face, wall),
+      () => cappedShell(base, face, wall, false), () => cappedShell(base, face, wall, true), () => cappedShell(base, face, wall, false, 'GeomAbs_Intersection')];
+    for (const way of ways) {
+      const out = way();
+      if (!out) continue;
+      if (closedWalls(base, out)) return out;
+      out.delete();
+    }
+    return null;
+  }
+
+  // Whether walls made of a solid are sound: less than the solid, and with an export mesh that closes.
+  function closedWalls(base, walls) {
+    try {
+      if (!isValid(walls)) return false;
+      const left = r.measureVolume(walls);
+      return left > 0 && left < r.measureVolume(base) - 1e-6 && !closedMesh(walls.wrapped).open;
+    } catch {
+      return false;
+    }
   }
 
   // fuse: all together. cut: the first minus the rest. intersect: what they all share.
@@ -2954,6 +2975,95 @@ export function createKernel(r, { font } = {}) {
       open.delete();
       maker.delete();
     }
+  }
+
+  // The kernel leaves a flat face open by carrying its neighbors' inner faces on until they reach it.
+  // Those of a rounded edge never do, as they run level where they end, and the walls come back
+  // without a ceiling or an opening. So the whole solid is moved in by a wall, the open face too,
+  // and what lies between that face and where it moved to (its cap) is taken out with the rest.
+  // Straight up from the cap is right only where each neighbor meets the open face square or runs
+  // on from it smoothly: null where one does not, and where the walls cannot be made. A round no
+  // larger than the wall has no inner face, and leaves a sharp corner inside; every flat face has
+  // one. all and join: how the kernel joins the inner faces. A round as large as the wall comes to
+  // faces of no area, which only an intersection join gets past: they are left out, and the rest sewn.
+  function cappedShell(base, face, wall, all, join = 'GeomAbs_Arc') {
+    const oc = r.getOC();
+    const faces = base.faces;
+    const open = faces[face];
+    if (String(open.geomType) !== 'PLANE') return null;
+    const out = unit(tuple(open.normalAt()));
+    const others = faces.filter((_, index) => index !== face);
+    const maker = new oc.BRepOffsetAPI_MakeOffsetShape();
+    const made = [];
+    const keep = (shape) => (made.push(shape), shape);
+    const filled = (list) => list.filter((one) => r.measureArea(one) > 1e-9);
+    try {
+      for (const edge of open.edges) {
+        const beside = others.find((one) => one.edges.some((other) => other.isSame(edge)));
+        if (!beside) return null;
+        const lean = Math.abs(dot(out, unit(normalBeside(edge, beside))));
+        if (lean > 1e-4 && lean < 1 - 1e-4) return null;
+      }
+      maker.PerformByJoin(base.wrapped, -wall, 1e-3, oc.BRepOffset_Mode.BRepOffset_Skin, all, false, oc.GeomAbs_JoinType[join], false);
+      if (!maker.IsDone()) return null;
+      const movedIn = (one) => {
+        const list = maker.Generated(one.wrapped);
+        const inner = [];
+        for (; !list.IsEmpty(); list.RemoveFirst()) inner.push(keep(fresh(list.First())));
+        list.delete();
+        return filled(inner);
+      };
+      const caps = movedIn(open);
+      if (!caps.length || others.some((one) => String(one.geomType) === 'PLANE' && !movedIn(one).length)) return null;
+      let cavity = keep(fresh(maker.Shape()));
+      const sides = cavity.faces;
+      if (!(cavity instanceof r.Solid) || filled(sides).length < sides.length) cavity = keep(solidOfShells([keep(sewnShell(filled(sides)))]));
+      let walls = keep(base.cut(cavity));
+      for (const cap of caps) walls = keep(walls.cut(keep(facePrism(cap, mul(out, wall)))));
+      // The kernel can give back a hollow turned inside out or counted twice over.
+      const taken = r.measureVolume(cavity) + wall * caps.reduce((sum, cap) => sum + r.measureArea(cap), 0);
+      const solid = r.measureVolume(base);
+      if (!(r.measureVolume(cavity) > TIGHT) || Math.abs(solid - taken - r.measureVolume(walls)) > solid * 1e-4) return null;
+      const outside = keep(compoundOf(others.map((one) => one.clone())));
+      if (!apartBy(cavity, outside, wall)) return null;
+      made.splice(made.indexOf(walls), 1);
+      return walls;
+    } catch {
+      return null;
+    } finally {
+      for (const one of made) one.delete();
+      maker.delete();
+    }
+  }
+
+  // Whether two shapes lie a wall apart, give or take what their meshes cut off round curves: each
+  // one's points are measured from the other's triangles. The kernel's own distance takes seconds
+  // between solids of many faces, and fails between two round faces about one axis.
+  function apartBy(one, other, wall) {
+    const setting = { tolerance: Math.min(0.02, wall * 0.02), angularTolerance: 0.2 };
+    const meshes = [one, other].map((shape) => meshAt(shape.wrapped, setting));
+    const limit = wall * 0.97;
+    const clear = ({ positions: points }, { positions, indices }) => {
+      const triangles = Float64Array.from({ length: indices.length * 3 }, (_, i) => positions[indices[Math.floor(i / 3)] * 3 + (i % 3)]);
+      const count = indices.length / 3;
+      const boxes = new Float64Array(count * 6);
+      for (let t = 0; t < count; t++) {
+        for (let i = 0; i < 3; i++) {
+          const [a, b, c] = [triangles[t * 9 + i], triangles[t * 9 + 3 + i], triangles[t * 9 + 6 + i]];
+          boxes[t * 6 + i] = Math.min(a, b, c) - limit;
+          boxes[t * 6 + 3 + i] = Math.max(a, b, c) + limit;
+        }
+      }
+      for (let i = 0; i < points.length; i += 3) {
+        const [x, y, z] = [points[i], points[i + 1], points[i + 2]];
+        for (let t = 0, k = 0; t < count; t++, k += 6) {
+          if (x < boxes[k] || x > boxes[k + 3] || y < boxes[k + 1] || y > boxes[k + 4] || z < boxes[k + 2] || z > boxes[k + 5]) continue;
+          if (squaredToTriangle(x, y, z, triangles, t * 9) < limit * limit) return false;
+        }
+      }
+      return true;
+    };
+    return clear(meshes[0], meshes[1]) && clear(meshes[1], meshes[0]);
   }
 
   // The circle through three points: its center, the unit normal of its plane, and its radius.

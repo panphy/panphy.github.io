@@ -268,8 +268,11 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   show it. Subtract cuts from every object the others overlap (`cutFrom`), else the first picked.
 - **Shell** (`hollowed`; the code calls it hollow throughout) is built by the app itself, because
   the kernel can return the solid unchanged or turned inside out: each kept face must make an inner
-  face at the wall. It tries joining to neighbors, to every face, then `flatShell` (convex flat solids, plane by plane), then `sideShell`,
-  and for one curved side between flat ends, `insetSection`. `canHollow` rules out text and balls.
+  face at the wall. `shelled` tries joining to neighbors, to every face, then `flatShell` (convex
+  flat solids, plane by plane), then `sideShell` (one curved side between flat ends, each section
+  moved in by `insetSection`), then `cappedShell`, for an opening whose edges are rounded (the whole
+  solid moved in, and the opening cut down to it). Whatever the way, walls that are not a valid solid with a
+  closed export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has
