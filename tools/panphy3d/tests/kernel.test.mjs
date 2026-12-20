@@ -2230,6 +2230,19 @@ kernelTest('smooth lofts are merged, cut and parted, though the kernel misjudges
   close(halves.reduce((sum, half) => sum + half.volume, 0), loft.volume, 0.01);
 });
 
+kernelTest('a loft between circles off center is exported true to its surface', async () => {
+  for (const [aside, top] of [[4, 10], [0, 10]]) {
+    const loft = await run('prim', { kind: 'loft', p: { a: drawn(circle(0, 0, 18)), b: drawn(circle(aside, 0, top)), h: 40 }, steps: [] });
+    const [{ positions: p, indices }] = await run('fine', { keys: [loft.key] });
+    let deepest = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [x, y, z] = [0, 1, 2].map((k) => (p[indices[i] * 3 + k] + p[indices[i + 1] * 3 + k] + p[indices[i + 2] * 3 + k]) / 3);
+      if (z > 0.01 && z < 39.99) deepest = Math.max(deepest, 18 + ((top - 18) * z) / 40 - Math.hypot(x - (aside * z) / 40, y));
+    }
+    assert.ok(deepest < 0.06, `${deepest} under the surface`);
+  }
+});
+
 kernelTest('an STL ball whose points at the poles are a rounding error apart is read', async () => {
   const [rows, round] = [16, 32];
   const positions = [];

@@ -4903,7 +4903,8 @@ export function createKernel(r, { font } = {}) {
   // shape was made; the same shape read back meshed true. So triangles that enclose a volume far
   // from the one shown are made again from the shape read back, and the nearer kept.
   function fineMesh(shape, want = null, faces = false) {
-    const mesh = closedMesh(shape, faces);
+    const free = r.cast(shape).faces.some((face) => FREE_FACES.includes(String(face.geomType)));
+    const mesh = closedMesh(shape, faces, free);
     const off = (one) => Math.abs(Math.abs(meshVolume(one.positions, one.indices)) - Math.abs(want));
     if (!(Math.abs(want) > TIGHT) || off(mesh) <= 0.015 * Math.abs(want)) return mesh;
     const copy = r.deserializeShape(r.cast(shape).serialize());
@@ -4914,8 +4915,23 @@ export function createKernel(r, { font } = {}) {
       copy.delete();
     }
   }
-  function closedMesh(shape, faces = false) {
+  // evenly: on a free face the kernel can lay one triangle across a wide turn, a quarter of a millimeter
+  // inside the surface of a loft 36 mm across, at one setting and not at the next. Where one does, finer
+  // settings are tried, and the mesh whose triangles turn least is kept.
+  const FINER = [{ tolerance: 0.01, angularTolerance: 0.1 }, { tolerance: 0.005, angularTolerance: 0.1 }];
+  const WIDE = Math.cos(0.25);
+  const MANY_TRIANGLES = 30000; // a mesh of more is fine all over, and takes seconds to make finer
+  function closedMesh(shape, faces = false, evenly = false) {
     let best = null;
+    if (evenly) {
+      for (const setting of [EXPORT[0], ...FINER]) {
+        const raw = meshAt(shape, setting, faces, true);
+        const mesh = uncollapsed(raw);
+        if (!openSides(mesh) && (!best || raw.turn > best.turn + 0.003)) best = { ...mesh, open: 0, turn: raw.turn };
+        if ((best && best.turn > WIDE) || raw.indices.length > 3 * MANY_TRIANGLES) break;
+      }
+      if (best) return best;
+    }
     for (const setting of EXPORT) {
       const mesh = uncollapsed(meshAt(shape, setting, faces));
       const open = openSides(mesh);
@@ -4932,7 +4948,20 @@ export function createKernel(r, { font } = {}) {
   // A shape's triangles at a setting, read straight from the kernel's memory. With faces, also
   // faceOf: for each triangle, the index of its face in the shape's faces (as the display mesh has
   // them), or -1.
-  function meshAt(shape, { tolerance, angularTolerance }, faces = false) {
+  // The furthest a surface turns from corner to corner of one triangle, as the cosine of the angle.
+  function widestTurn(normals, indices) {
+    let least = 1;
+    for (let i = 0; i < indices.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [indices[i + k] * 3, indices[i + ((k + 1) % 3)] * 3];
+        const turn = normals[a] * normals[b] + normals[a + 1] * normals[b + 1] + normals[a + 2] * normals[b + 2];
+        if (turn < least) least = turn;
+      }
+    }
+    return least;
+  }
+  // turns: how far the surface turns across a triangle is wanted too (turn).
+  function meshAt(shape, { tolerance, angularTolerance }, faces = false, turns = false) {
     const oc = r.getOC();
     const raw = oc.ReplicadMeshExtractor.extract(shape, tolerance, angularTolerance, false);
     let mesh;
@@ -4943,6 +4972,7 @@ export function createKernel(r, { font } = {}) {
         positions: new Float32Array(buffer, raw.getVerticesPtr() >>> 0, raw.getVerticesSize()).slice(),
         indices: new Uint32Array(buffer, raw.getTrianglesPtr() >>> 0, raw.getTrianglesSize()).slice()
       };
+      if (turns) mesh.turn = widestTurn(new Float32Array(buffer, raw.getNormalsPtr() >>> 0, raw.getNormalsSize()), mesh.indices);
       if (faces) groups = new Int32Array(buffer, raw.getFaceGroupsPtr() >>> 0, raw.getFaceGroupsSize()).slice();
     } finally {
       raw.delete();
