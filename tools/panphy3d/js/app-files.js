@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261220b';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220b';
-import { DETAIL } from './low-poly.js?v=20261220b';
-import * as G from './geom.js?v=20261220b';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220b';
-import * as O from './objects.js?v=20261220b';
-import * as U from './units.js?v=20261220b';
-import { cleanBed } from './beds.js?v=20261220b';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220b';
-import { cleanSweep } from './sweep-path.js?v=20261220b';
+import './app-chrome.js?v=20261220c';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220c';
+import { DETAIL } from './low-poly.js?v=20261220c';
+import * as G from './geom.js?v=20261220c';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220c';
+import * as O from './objects.js?v=20261220c';
+import * as U from './units.js?v=20261220c';
+import { cleanBed } from './beds.js?v=20261220c';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220c';
+import { cleanSweep } from './sweep-path.js?v=20261220c';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261220b';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220b';
-import { refresh, setDoc } from './app-document.js?v=20261220b';
-import { withShown } from './app-values.js?v=20261220b';
-import { endLive } from './app-live.js?v=20261220b';
-import { setTool } from './app-tools.js?v=20261220b';
-import { clearRulers } from './app-ruler.js?v=20261220b';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220b';
-import { fitView, updateChrome } from './app-chrome.js?v=20261220b';
-import { closeMenus } from './app-wiring.js?v=20261220b';
+} from './app-state.js?v=20261220c';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220c';
+import { refresh, setDoc } from './app-document.js?v=20261220c';
+import { withShown } from './app-values.js?v=20261220c';
+import { endLive } from './app-live.js?v=20261220c';
+import { setTool } from './app-tools.js?v=20261220c';
+import { clearRulers } from './app-ruler.js?v=20261220c';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220c';
+import { fitView, updateChrome } from './app-chrome.js?v=20261220c';
+import { closeMenus } from './app-wiring.js?v=20261220c';
 
 // ---------- Files ----------
 

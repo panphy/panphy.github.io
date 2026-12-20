@@ -646,7 +646,7 @@ async function mate() {
   await key('Escape');
   await fit();
   await press('#btn-align');
-  await press('#menu-align [data-tool="pick-mate"]');
+  await press('#menu-align .align-mate');
   const end = await facePoint('Box 2', [1, 0, 0]);
   await clickAt(end.x, end.y);
   const top = await facePoint('Box 1', [0, 0, 1]);

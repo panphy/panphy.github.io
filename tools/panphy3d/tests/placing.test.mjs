@@ -1,9 +1,9 @@
-// Placing objects by other objects (boxCatch, boxGaps and spreadShifts in geom.js): where a moved
-// box catches, the gaps beside it, and Spread's equal gaps.
+// Placing objects by other objects (boxCatch and boxGaps in geom.js): where a moved box catches,
+// and the gaps beside it.
 //   node --test tools/panphy3d/tests/placing.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxCatch, boxGaps, spreadShifts } from '../js/geom.js';
+import { boxCatch, boxGaps } from '../js/geom.js';
 
 const A = [-40, -10, 0, -20, 10, 20]; // 20 mm cubes on the bed
 const box = (x, y, z = 0, s = 20) => [x - s / 2, y - s / 2, z, x + s / 2, y + s / 2, z + s];
@@ -62,9 +62,3 @@ test('touching boxes have a gap of 0, and overlapping ones none', () => {
   assert.deepEqual(boxGaps(box(0, 0), [box(-15, 0)]), []);
 });
 
-test('Spread leaves equal gaps, in the order along the axis, the two at the ends staying', () => {
-  const list = [{ id: 'c', box: box(70, 0, 0, 10) }, { id: 'a', box: box(0, 0) }, { id: 'b', box: box(20, 0, 0, 10) }];
-  // From x 10 to x 65 there are 55 mm, of which b takes 10: gaps of 22.5 each side of it.
-  assert.deepEqual([...spreadShifts(list, 0)].sort(), [['a', 0], ['b', 17.5], ['c', 0]]);
-  assert.deepEqual([...spreadShifts(list.slice(0, 2), 0)].sort(), [['a', 0], ['c', 0]]);
-});

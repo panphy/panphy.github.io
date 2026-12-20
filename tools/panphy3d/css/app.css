@@ -492,7 +492,8 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 .insp-title:focus { outline: 2px solid var(--focus); border-color: var(--accent); background: var(--surface-2); }
 .text-input { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 0.9rem; }
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
-.align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px) 1px repeat(2, 54px); gap: 4px; align-items: center; justify-content: center; }
+.menu-panel:has(> .align-grid) { width: auto; }
+.align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px); gap: 4px; align-items: center; justify-content: center; }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
 .align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 :where(:root:not(.pen-pointer)) .align-btn:hover { background: var(--surface-3); }
@@ -508,21 +509,11 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 .a3-ghost { fill: none; stroke: var(--accent); stroke-width: 0.07; stroke-dasharray: 0.18 0.14; opacity: 0.8; }
 .a3-arrow { fill: var(--accent); stroke: var(--accent); stroke-width: 0.13; stroke-linecap: round; }
 .a3-arrow path { fill: none; }
-.a3-dot { fill: var(--accent); stroke: var(--surface-2); stroke-width: 0.06; }
-.a3-ring { fill: var(--a3-g-f); stroke: var(--a3-edge); stroke-width: 0.05; }
-.a3-axis { fill: none; stroke: var(--accent); stroke-width: 0.06; stroke-dasharray: 0.16 0.12; }
-.align-rule { align-self: stretch; margin: 0 1px; background: var(--line); }
 .align-btn:disabled { opacity: 0.4; cursor: default; }
 :where(:root:not(.pen-pointer)) .align-btn:disabled:hover { background: var(--surface-2); }
-/* Under the grid: what lines up with what and the gap left, then the tools that pick on the
-   model, each lit while it is on. */
-.menu-panel:has(> .align-grid) { width: 336px; }
-.align-options { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 6px; }
-.align-options .seg { margin: 0; }
-.align-options > .field { grid-column: 1 / -1; margin: 0; }
-.align-tools { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
-.align-btn.align-tool { font-size: 0.68rem; }
-.align-tool[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
+/* Face to face, under the grid: a row of its own, lit while its faces are being tapped. */
+.align-btn.align-mate { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 52px; margin-top: 4px; font-size: 0.78rem; }
+.align-mate[aria-pressed="true"] { background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, var(--spectrum) border-box; border-color: transparent; }
 .mate-card .pic-tiles { margin: 0 0 10px; }
 /* Spin: its label and picture over a slider and the typed angle, on one line. The picture plays
    while the row is pointed at or in use. */
@@ -584,9 +575,6 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 @keyframes pic-before { 0%, 15% { opacity: 1; } 40%, 85% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes pic-after { 0%, 15% { opacity: 0; } 40%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pic-tile .pic-art * { animation: none !important; } }
-.multi-anchor { display: none; margin-left: auto; color: var(--ink-2); }
-.multi-anchor .icon { width: 16px; height: 16px; }
-body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; }
 .print-issue { margin: 0 0 6px; padding: 6px 10px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 600; }
 .print-issue[hidden] { display: none; }
 .print-issue p { margin: 0; }

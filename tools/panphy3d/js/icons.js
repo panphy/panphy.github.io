@@ -40,7 +40,6 @@ const ICONS = {
   match: '<path d="M8 6.5l4.76 2.75v5.5L8 17.5l-4.76-2.75v-5.5z"/><circle cx="8" cy="12" r="2"/><path d="M15 3.5h6.5v3.5H15z"/><path d="M16.5 7v13.5h3.5V7"/><path d="M16.5 10.5l3.5-1.3M16.5 13.5l3.5-1.3M16.5 16.5l3.5-1.3"/>',
   repeat: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="9.5" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/>',
   align: '<path d="M4.5 3.5v17"/><rect x="7.5" y="6" width="12" height="4.5" rx="1"/><rect x="7.5" y="13.5" width="7.5" height="4.5" rx="1"/>',
-  pin: '<path d="M9 3.5h6M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7"/>',
   round: '<path d="M4.5 20V12a7.5 7.5 0 017.5-7.5h7.5"/><path d="M4.5 20h15V4.5" stroke-dasharray="2 2.2"/>',
   newModel: '<path d="M9.5 3l6.5 3.2v8.4l-6.5 3.2L3 14.6V6.2z"/><path d="M3 6.2l6.5 3.2L16 6.2M9.5 9.4v8.4"/><path d="M19 14.5v7M15.5 18h7"/>',
   ruler: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7.5 11.5l2 2M10 9l1.5 1.5M12.5 6.5l2 2M5 14l1.5 1.5"/>',
@@ -87,20 +86,6 @@ function arrow(from, to) {
   seen.push([ax, ay], [bx, by]);
   return `<g class="a3-arrow"><path d="M${f(ax)},${f(ay)}L${f(hx)},${f(hy)}"/><polygon points="${f(bx)},${f(by)} ${f(hx - uy * w)},${f(hy + ux * w)} ${f(hx + uy * w)},${f(hy - ux * w)}"/></g>`;
 }
-// A point, or the center of a round, as a dot; a ring round an upright axis at height z; a dashed line.
-function dot(p) {
-  const [x, y] = proj(...p);
-  seen.push([x, y]);
-  return `<circle class="a3-dot" cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="0.16"/>`;
-}
-function ring([cx, cy, z], r) {
-  const list = [];
-  for (let k = 0; k < 24; k++) list.push([cx + r * Math.cos((k * Math.PI) / 12), cy + r * Math.sin((k * Math.PI) / 12), z]);
-  return `<polygon class="a3-ring" points="${pts(list)}"/>`;
-}
-function dashed(from, to) {
-  return `<polyline class="a3-axis" points="${pts([from, to])}"/>`;
-}
 const PX = [[-0.3, 3.2], [-0.3, 1.8]], PY = [[-0.3, 3.7], [-0.3, 1.8]], PZ = [[-0.3, 3.7], [-0.3, 1.7]];
 const ALIGN_ART = {
   alignXLow: plane('x', 0, ...PX) + G([0, 3.4, 1.7, 3.0, 0, 1.3]) + A([0, 1.9, 0, 1.3, 0, 1.3]),
@@ -112,19 +97,8 @@ const ALIGN_ART = {
   alignZLow: plane('z', 0, ...PZ) + G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 0, 1.4]),
   alignZMid: G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 0.65, 2.05]) + plane('z', 1.35, ...PZ),
   alignZHigh: G([0, 1.4, 0, 1.4, 0, 2.7]) + A([2.0, 3.4, 0, 1.4, 1.3, 2.7]) + plane('z', 2.7, ...PZ),
-  touchX: G([0, 1.8, 0.2, 2.0, 0, 1.8]) + ghost([2.6, 3.8, 0.5, 1.7, 0, 1.2]) + A([1.8, 3.0, 0.5, 1.7, 0, 1.2]) + arrow([3.9, 1.1, 1.75], [2.5, 1.1, 1.75]),
-  touchY: ghost([1.0, 2.4, 2.5, 3.5, 0, 2.0]) + A([1.0, 2.4, 1.4, 2.4, 0, 2.0]) + G([0.3, 3.1, 0, 1.4, 0, 1.0]) + arrow([1.7, 3.6, 2.45], [1.7, 2.0, 2.45]),
-  touchZ: G([0.3, 3.3, 0.2, 2.2, 0, 1.2]) + ghost([1.1, 2.5, 0.7, 1.7, 1.9, 2.8]) + A([1.1, 2.5, 0.7, 1.7, 1.2, 2.1]) + arrow([3.0, 1.2, 3.0], [3.0, 1.2, 1.9]),
   // Face to face: a bar lying beside the block is turned up onto its end, on the block's top.
-  faceToFace: G([0, 2.4, 0.4, 2.4, 0, 1.1]) + plane('z', 1.1, [0.8, 1.6], [1.0, 1.8]) + A([0.8, 1.6, 1.0, 1.8, 1.1, 2.9]) + ghost([2.6, 3.8, 0.2, 1.0, 0, 0.8]) + arrow([3.2, 0.6, 1.2], [2.0, 1.4, 2.3]),
-  // Point to point: a block is moved by its corner onto a corner of the other's top.
-  pointToPoint: G([0, 2.2, 0.4, 2.4, 0, 1.1]) + A([1.4, 2.2, 1.6, 2.4, 1.1, 1.9]) + ghost([2.7, 3.5, 0.0, 0.8, 0, 0.8]) + arrow([3.1, 0.4, 1.1], [1.9, 1.6, 1.4]) + dot([1.4, 1.6, 1.1]),
-  // Center on axis: a post stands centered on the round hole in a block's top, along its axis.
-  centerOnAxis: G([0, 2.4, 0.4, 2.4, 0, 1.1]) + ring([1.2, 1.4, 1.1], 0.5) + dashed([1.2, 1.4, 0.5], [1.2, 1.4, 3.1]) + A([0.9, 1.5, 1.1, 1.7, 1.4, 2.7]) + dot([1.2, 1.4, 1.1]),
-  // Spread: the middle one moves to leave equal gaps between the three.
-  spreadX: G([0, 0.8, 0.6, 1.6, 0, 1.0]) + ghost([0.9, 1.7, 0.6, 1.6, 0, 1.0]) + A([1.5, 2.3, 0.6, 1.6, 0, 1.0]) + G([3.0, 3.8, 0.6, 1.6, 0, 1.0]) + arrow([1.3, 1.1, 1.5], [1.9, 1.1, 1.5]),
-  spreadY: G([1.0, 2.0, 2.8, 3.6, 0, 1.0]) + ghost([1.0, 2.0, 0.9, 1.7, 0, 1.0]) + A([1.0, 2.0, 1.4, 2.2, 0, 1.0]) + G([1.0, 2.0, 0, 0.8, 0, 1.0]) + arrow([2.6, 1.0, 1.0], [2.6, 1.9, 1.0]),
-  spreadZ: G([1.0, 2.2, 0.6, 1.6, 0, 0.6]) + ghost([1.0, 2.2, 0.6, 1.6, 0.7, 1.3]) + A([1.0, 2.2, 0.6, 1.6, 1.15, 1.75]) + G([1.0, 2.2, 0.6, 1.6, 2.3, 2.9]) + arrow([2.6, 1.1, 1.1], [2.6, 1.1, 1.55])
+  faceToFace: G([0, 2.4, 0.4, 2.4, 0, 1.1]) + plane('z', 1.1, [0.8, 1.6], [1.0, 1.8]) + A([0.8, 1.6, 1.0, 1.8, 1.1, 2.9]) + ghost([2.6, 3.8, 0.2, 1.0, 0, 0.8]) + arrow([3.2, 0.6, 1.2], [2.0, 1.4, 2.3])
 };
 const ALIGN_VIEWBOX = (() => {
   const xs = seen.map((q) => q[0]), ys = seen.map((q) => q[1]), pad = 0.12;
