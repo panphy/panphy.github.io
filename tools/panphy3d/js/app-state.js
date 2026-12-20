@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261220m';
-import { createHandles } from './handles.js?v=20261220m';
-import { createKernelClient } from './kernel.js?v=20261220m';
-import { STL_LIMIT } from './kernel-core.js?v=20261220m';
-import * as G from './geom.js?v=20261220m';
-import * as O from './objects.js?v=20261220m';
-import * as U from './units.js?v=20261220m';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261220m';
-import { failText } from './app-kernel.js?v=20261220m';
-import { numpad } from './app-values.js?v=20261220m';
+import { createView } from './view.js?v=20261220n';
+import { createHandles } from './handles.js?v=20261220n';
+import { createKernelClient } from './kernel.js?v=20261220n';
+import { STL_LIMIT } from './kernel-core.js?v=20261220n';
+import * as G from './geom.js?v=20261220n';
+import * as O from './objects.js?v=20261220n';
+import * as U from './units.js?v=20261220n';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261220n';
+import { failText } from './app-kernel.js?v=20261220n';
+import { numpad } from './app-values.js?v=20261220n';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -61,8 +61,8 @@ export function snapSize(prim) {
   if (prim.kind === 'tapped' || (prim.kind === 'coil' && threaded(prim.p))) return ['pitch', 'Pitch', 0.05];
   return null;
 }
-// Parts are made for what they do, not how they look: Low poly and Sweep all edges are not for them,
-// nor any of their faces. Merged with another solid, or reshaped, a Part is a solid like any other.
+// Parts are made for what they do, not how they look: Low poly, Sweep all edges and moving corners
+// are not for them, nor any of their faces. Merged with another solid, or reshaped, a Part is a solid like any other.
 const PART_KINDS = ['coil', 'tapped', 'gear', 'rack', 'worm'];
 export const isPart = (b) => Boolean(b?.prim) && (PART_KINDS.includes(b.prim.kind) || (b.prim.kind === 'lowpoly' && PART_KINDS.includes(b.prim.p.was?.kind)));
 export const PART_NOT = 'not for a Part. Merge it with another solid first.';

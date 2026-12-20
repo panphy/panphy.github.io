@@ -426,7 +426,7 @@
 <li>Counts, angles, clearances and the sizes of an ISO thread always change alone, even when linked.</li>
 <li>Diameters of a prism or pyramid are measured across its corners.</li>
 <li>Once a solid is reshaped (pulled, rounded, merged or cut), its card has just Width, Depth and Height. Unlinked, each stretches the object one way, and holes and rounds keep their shape.</li>
-<li>Parts are made for what they do: <a href="#lowpoly">Low poly</a> and <strong>Sweep all edges</strong> are not for them. Merge a part with another solid first, and they work on the result.</li>
+<li>Parts are made for what they do: <a href="#lowpoly">Low poly</a>, <strong>Sweep all edges</strong> and <a href="#edges">moving corners</a> are not for them. Merge a part with another solid first, and they work on the result.</li>
 </ul>
 </details>
 </div>
@@ -605,6 +605,7 @@
 <li>Faces that meet at a moved corner tilt, bend or split to follow. Holes and letters stay as they are.</li>
 <li>A corner stops before the solid would pass through itself.</li>
 <li>From three corners on, the grid runs through them all and cannot be tilted; a corner off it cannot be added.</li>
+<li>A Part’s corners cannot be moved: merge it with another solid first.</li>
 </ul>
 </details>
 </div>
