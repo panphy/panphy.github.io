@@ -1650,6 +1650,20 @@ export function axisMiddle(prim) {
   return [0, 1, 2].map((i) => m[8 + i] * z + m[12 + i]);
 }
 
+// A Face to face frame ({ c, n, ... }, from faceFrame in the kernel) with its middle c moved to
+// where the axis of a part that turns about one (axisMiddle) crosses the face, if the face is
+// square to that axis: a threaded rod's end is outlined by its thread, whose middle is a third of
+// a millimeter or so off the axis. Any other frame is given back as it is.
+export function axisOnFace(prim, frame) {
+  const o = axisMiddle(prim);
+  if (!o || !frame) return frame;
+  const d = unit(prim.m.slice(8, 11));
+  const n = unit(frame.n);
+  const along = dot(d, n);
+  if (!(Math.abs(along) > 1 - 1e-6)) return frame;
+  return { ...frame, c: add(o, mul(d, dot(sub(frame.c, o), n) / along)) };
+}
+
 // Where Align puts the objects it lines up on axis i (0, 1 or 2): their low sides (at = 0),
 // centers (0.5) or high sides (1), as list [{ bbox, place }] gives them, place being where each one
 // now is (its low side, centroid or high side). Within box, the box around them all. Centers are

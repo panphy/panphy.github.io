@@ -459,6 +459,8 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Align's centers** (`alignBodies` in `js/app-commands.js`) are centroids, except for parts that turn
   about an axis (`axisMiddle` in `js/geom.js`): a thread winds round its axis, so its centroid is up to a few
   hundredths of a millimeter off it, and those parts center on the middle of the axis their prim places.
+  Face to face does the same for their end faces (`axisOnFace`): a rod's end, outlined by its thread,
+  has its middle about a third of a millimeter off the axis.
 - **Low poly** (`lowPolyButton`, `setDetail` in `js/app-commands.js`) makes a solid whose prim is
   `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
   solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in

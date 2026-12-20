@@ -438,7 +438,9 @@ function placeMate() {
         kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n })
       ]);
       if (!from || !to) throw new Error('FAILED');
-      m.exact = { from, to };
+      // The end of a threaded rod, or of another part that turns about an axis, is centered on the axis.
+      const primOf = (id) => bodyIn(m.base, id)?.prim;
+      m.exact = { from: drawing ? from : G.axisOnFace(primOf(m.from.id), from), to: G.axisOnFace(primOf(m.to.id), to) };
     }
     const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, ...(drawing ? { gap: 0 } : {}) }));
     let doc = m.base;
