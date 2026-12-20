@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220g';
+import './app-live.js?v=20261220h';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220g';
-import { DETAIL } from './low-poly.js?v=20261220g';
-import * as G from './geom.js?v=20261220g';
-import * as O from './objects.js?v=20261220g';
-import * as U from './units.js?v=20261220g';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220g';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220h';
+import { DETAIL } from './low-poly.js?v=20261220h';
+import * as G from './geom.js?v=20261220h';
+import * as O from './objects.js?v=20261220h';
+import * as U from './units.js?v=20261220h';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220h';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220g';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220g';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220g';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220g';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220g';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220g';
-import { endLive } from './app-live.js?v=20261220g';
-import { combined, framedAlong } from './app-hollow.js?v=20261220g';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220g';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220g';
-import { hover, hoverPos } from './app-gestures.js?v=20261220g';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220g';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220g';
+} from './app-state.js?v=20261220h';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220h';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220h';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220h';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220h';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220h';
+import { endLive } from './app-live.js?v=20261220h';
+import { combined, framedAlong } from './app-hollow.js?v=20261220h';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220h';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220h';
+import { hover, hoverPos } from './app-gestures.js?v=20261220h';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220h';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220h';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220g';
+} from './app-panels.js?v=20261220h';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220g';
+} from './app-inspector.js?v=20261220h';
 
 // ---------- Commands ----------
 
@@ -1146,11 +1146,10 @@ export function scaleBody(id, by, about = null) {
 // own directions (frame, or null) and how far it has grown since (k). m is the move since. So its Detail can change, and it can go
 // smooth again. Reshaped, it is a solid like any other, but its `facets` mark stays.
 // Where single faces of it were made low poly, p has those too: only, by their places among the
-// smooth solid's faces, to the number of facets asked for, or null for as many as suit the face, and
-// raise, those that were to get more where they could not have so few (both as they were asked for,
-// since Shell makes them again: partOf); facets, how many each has; and from, the smooth solid's face
-// that each face it has now comes from. detail is then the facets of them all, and cut is true where
-// the solid had the mark before.
+// smooth solid's faces, to their facets themselves ({ p, t }, as lowPolyOf in kernel-core.js takes
+// them), so that nothing done to one face ever changes another; facets, how many each has; and from,
+// the smooth solid's face that each face it has now comes from. detail is then the facets of them all,
+// and cut is true where the solid had the mark before.
 export const isLowPoly = (b) => Boolean(b && b.prim && b.prim.kind === 'lowpoly');
 const NO_FACETS = ['coil', 'tapped', 'gear', 'rack', 'worm']; // threads and teeth would no longer fit
 const canLowPoly = (b) => Boolean(b) && !b.mesh && !(b.prim && NO_FACETS.includes(b.prim.kind)) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
@@ -1169,13 +1168,20 @@ export function pickedFace() {
   return face in only ? { b, face, low: true } : s.planar ? null : { b, face, low: false };
 }
 
-// How much detail a low-poly solid has, or one face of it: { value, min, max }, or null.
+// How much detail a low-poly solid has, or one face of it: { value, min, max }, or null. A solid with
+// several faces made low poly has none of its own: each of them does.
 export function detailOf(b, face = null) {
   if (!isLowPoly(b)) return null;
   const { only, facets, detail } = b.prim.p;
   if (!only) return { value: detail, min: DETAIL.least, max: DETAIL.most };
-  const count = Object.keys(only).length;
-  return face == null ? { value: detail, min: count, max: count * DETAIL.most } : { value: facets[face], min: 1, max: DETAIL.most };
+  const one = face ?? soleFace(b);
+  return one == null ? null : { value: facets[one], min: 1, max: DETAIL.most };
+}
+
+// The one face of a solid that was made low poly by itself; null where there are more, or none.
+function soleFace(b) {
+  const faces = Object.keys(b.prim.p.only || {});
+  return faces.length === 1 ? Number(faces[0]) : null;
 }
 
 // The objects Low poly is for: those selected, or the one whose face is.
@@ -1198,15 +1204,24 @@ async function settled(b, mesh, prim) {
 // The solid a low-poly prim makes, and the prim as it came out: its detail is how many faces it has,
 // or its low-poly faces have facets, which is what was asked for wherever the shape allows it.
 async function makeLowPoly(prim) {
-  const { brep, k, only, raise } = prim.p;
-  const mesh = await op('prim', { kind: 'lowpoly', p: only ? { brep, k, only, ...(raise ? { raise } : {}) } : prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(prim.m)) });
+  const { brep, k, only } = prim.p;
+  const mesh = await op('prim', { kind: 'lowpoly', p: only ? { brep, k, only } : prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(prim.m)) });
   if (only) {
-    const { from, facets } = mesh;
+    const { from, facets, patches } = mesh;
     const detail = Object.values(facets).reduce((sum, count) => sum + count, 0);
-    return { faces: detail, mesh, prim: { ...prim, p: { ...prim.p, detail, from, facets } } };
+    return { faces: detail, mesh, prim: { ...prim, p: { ...prim.p, only: patches, detail, from, facets } } };
   }
   const faces = mesh.faceGroups.length / 2;
   return { faces, mesh, prim: { ...prim, p: { ...prim.p, detail: faces } } };
+}
+
+// The facets of a solid's faces that were made low poly by themselves. A file from before they were
+// kept has only how many there were: they are then read off the solid.
+async function ownFacets(b) {
+  const { only, from, k } = b.prim.p;
+  if (Object.values(only).every((one) => one?.p)) return only;
+  const back = stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m).invert());
+  return kernel.call('facets', { key: b.key, back, k, from, faces: Object.keys(only).map(Number) });
 }
 
 // The smooth solid behind a low-poly one, where it stands now.
@@ -1311,19 +1326,19 @@ export function lowPolyButton() {
   });
 }
 
-// One curved face made low poly, or smooth again: the others stay as they are.
+// One curved face made low poly, or smooth again: the others stay just as they are. It stays selected,
+// so its own Detail is at hand.
 function lowPolyFace({ b, face, low }) {
   return run(async () => {
     endLive();
     const prim = isLowPoly(b) ? b.prim : { kind: 'lowpoly', m: new THREE.Matrix4().toArray(),
       p: { brep: (await kernel.call('brep', { keys: [b.key] }))[0], k: 1, was: b.prim || null, frame: frameOfBody(b), ...(b.facets ? { cut: true } : {}) } };
-    // The others keep as many facets as they have.
-    const only = { ...prim.p.facets, [face]: null };
+    const only = { ...(isLowPoly(b) ? await ownFacets(b) : null), [face]: null };
     if (low) delete only[face];
     const smooth = !Object.keys(only).length;
     let made;
     try {
-      made = smooth ? { mesh: await smoothOf(prim), prim } : await makeLowPoly({ ...prim, p: { ...prim.p, only, raise: undefined } });
+      made = smooth ? { mesh: await smoothOf(prim), prim } : await makeLowPoly({ ...prim, p: { ...prim.p, only } });
     } catch (error) {
       if (error.message === 'STOPPED') throw error;
       toast(low ? 'This face could not be made smooth.' : error.message === 'LOW_POLY_FINE' ? MESSAGES.LOW_POLY_FINE_FACE : MESSAGES.NO_LOW_POLY_FACE);
@@ -1331,7 +1346,7 @@ function lowPolyFace({ b, face, low }) {
     }
     const { mesh, body: one } = await remade(b, made.mesh, made.prim, { facets: true });
     const next = withBody(state.doc, b.id, smooth ? madeSmooth(one) : one);
-    state.sel = { type: 'bodies', ids: [b.id] };
+    state.sel = faceSel(b.id, mesh, smooth ? null : made.prim.p.from, face) || { type: 'bodies', ids: [b.id] };
     setDoc(next.sketches.some((k) => k.host === b.id) ? reseated(next, b.id, meshOf(b), mesh) : next);
   });
 }
@@ -1358,16 +1373,23 @@ export function grownLowPoly(b, k, center) {
   return { ...b.prim, p: { ...b.prim.p, k: (b.prim.p.k ?? 1) * k }, m: translation(shift.x, shift.y, shift.z).multiply(m).toArray() };
 }
 
-// face: one of its faces that were made low poly by themselves (as pickedFace names it), which stays
-// selected; without it, they all change by as much.
-export function setDetail(id, detail, face = null) {
+// The selection of a smooth solid's face, or of the facet there nearest where it is selected now.
+function faceSel(id, mesh, from, face) {
+  const at = state.sel.type === 'face' ? facetNear(mesh, from || Array.from(mesh.facePlanar.keys()), face, state.sel.point) : null;
+  return at && { type: 'face', bodyId: id, key: mesh.key, dome: false, ...at };
+}
+
+// picked: one of its faces that were made low poly by themselves (as pickedFace names it), which stays
+// selected; without it, the solid, or the only such face it has. Other faces stay just as they are.
+export function setDetail(id, detail, picked = null) {
   return run(async () => {
     endLive();
     const b = body(id);
-    const now = detailOf(b, face);
+    const now = detailOf(b, picked);
     if (!now || now.value === detail) return;
-    const { only, facets } = b.prim.p;
-    const asked = !only ? { detail } : face == null ? { only: shared(facets, detail), raise: undefined } : { only: { ...facets, [face]: detail }, raise: [face] };
+    const { only } = b.prim.p;
+    const face = only ? picked ?? soleFace(b) : null;
+    const asked = only ? { only: { ...(await ownFacets(b)), [face]: detail } } : { detail };
     let made;
     try {
       made = await makeLowPoly({ ...b.prim, p: { ...b.prim.p, ...asked } });
@@ -1382,50 +1404,42 @@ export function setDetail(id, detail, face = null) {
     // One that comes out as it was has no undo step.
     if (has === now.value) return void renderInspector();
     const next = await remade(b, made.mesh, made.prim);
-    const at = face != null && state.sel.type === 'face' ? facetNear(next.mesh, p.from, face, state.sel.point) : null;
-    if (at) state.sel = { type: 'face', bodyId: id, key: next.mesh.key, dome: false, ...at };
+    if (picked != null) state.sel = faceSel(id, next.mesh, p.from, face) || { type: 'bodies', ids: [id] };
     setDoc(reseated(withBody(state.doc, id, next.body), id, meshOf(b), next.mesh));
   });
 }
 
-// A number of facets shared out among faces in proportion to those they have: what is left over by
-// rounding down goes to the faces that lost most by it.
-function shared(facets, detail) {
-  const all = Object.values(facets).reduce((sum, count) => sum + count, 0);
-  const parts = Object.entries(facets).map(([f, count]) => {
-    const part = Math.max(1, Math.min(DETAIL.most, (count * detail) / all));
-    return { f, count: Math.floor(part), lost: part % 1 };
-  });
-  let left = detail - parts.reduce((sum, { count }) => sum + count, 0);
-  for (const part of [...parts].sort((a, b) => b.lost - a.lost)) if (left > 0 && part.count < DETAIL.most) { part.count++; left--; }
-  return Object.fromEntries(parts.map(({ f, count }) => [f, count]));
-}
-
 // What Shell is told of a solid with only some of its faces low poly (partShell in kernel-core.js);
 // null for any other.
-export function partOf(b) {
+export async function partOf(b) {
   if (!isLowPoly(b) || !b.prim.p.only) return null;
-  const { brep, only, raise, k, from } = b.prim.p;
-  return { brep, only, raise, k, from, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) };
+  const { brep, k, from } = b.prim.p;
+  return { brep, only: await ownFacets(b), k, from, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) };
 }
 
-// The facet of a smooth face nearest a point, as a selection names it.
+// The facet of a smooth face nearest a point, as a selection names it, the slivers beside edges that
+// stay curved left out.
 function facetNear(mesh, from, face, point) {
+  const own = from.flatMap((one, f) => {
+    if (one !== face) return [];
+    const [start, count] = [mesh.faceGroups[2 * f], mesh.faceGroups[2 * f + 1]];
+    const triangles = Array.from({ length: count / 3 }, (_, i) => [0, 1, 2].map((k) => V(Array.from(mesh.positions.slice(3 * mesh.indices[start + 3 * i + k], 3 * mesh.indices[start + 3 * i + k] + 3)))));
+    return [{ f, triangles: triangles.map((corners) => new THREE.Triangle(...corners)) }];
+  });
+  for (const one of own) one.area = one.triangles.reduce((sum, t) => sum + t.getArea(), 0);
+  const most = Math.max(...own.map(({ area }) => area));
+  const at = V(point);
   let best = null;
   let least = Infinity;
-  from.forEach((one, f) => {
-    if (one !== face) return;
-    const [start, count] = [mesh.faceGroups[2 * f], mesh.faceGroups[2 * f + 1]];
-    for (let i = start; i < start + count; i += 3) {
-      const corners = [0, 1, 2].map((k) => V(Array.from(mesh.positions.slice(3 * mesh.indices[i + k], 3 * mesh.indices[i + k] + 3))));
-      const middle = corners[0].clone().add(corners[1]).add(corners[2]).divideScalar(3);
-      const d = middle.distanceTo(V(point));
+  for (const { f, triangles, area } of own) {
+    if (area < 0.05 * most) continue;
+    for (const t of triangles) {
+      const d = t.closestPointToPoint(at, new THREE.Vector3()).distanceTo(at);
       if (d >= least) continue;
       least = d;
-      const n = corners[1].sub(corners[0]).cross(corners[2].sub(corners[0])).normalize();
-      best = { face: f, planar: Boolean(mesh.facePlanar[f]), point: middle.toArray(), n: n.toArray() };
+      best = { face: f, planar: Boolean(mesh.facePlanar[f]), point: t.getMidpoint(new THREE.Vector3()).toArray(), n: t.getNormal(new THREE.Vector3()).toArray() };
     }
-  });
+  }
   return best;
 }
 
@@ -1787,8 +1801,17 @@ async function mirroredLowPoly(b, steps, matrix) {
   const smooth = await op('xform', { key: (await smoothOf(b.prim)).key, steps });
   const [brep] = await kernel.call('brep', { keys: [smooth.key] });
   const was = movedPrim({ prim: smoothPrim(b.prim) }, matrix);
-  const { detail, only, raise, facets, from, cut } = b.prim.p;
-  return { kind: 'lowpoly', p: { brep, detail, k: 1, was, frame: G.frameOf(smooth), ...(only ? { only, facets, from, ...(raise ? { raise } : {}) } : {}), ...(cut ? { cut } : {}) }, m: new THREE.Matrix4().toArray() };
+  const { detail, facets, from, cut, k = 1 } = b.prim.p;
+  // The facets go where the smooth solid has gone, the other way round where it was turned inside out.
+  let only = null;
+  if (b.prim.p.only) {
+    const to = matrix.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m)).multiply(new THREE.Matrix4().makeScale(k, k, k));
+    only = Object.fromEntries(Object.entries(await ownFacets(b)).map(([face, { p, t }]) => [face, {
+      p: p.flatMap((_, i) => (i % 3 ? [] : V(p.slice(i, i + 3)).applyMatrix4(to).toArray().map((x) => Math.round(x * 1e9) / 1e9))),
+      t: to.determinant() < 0 ? t.flatMap((_, i) => (i % 3 ? [] : [t[i], t[i + 2], t[i + 1]])) : t
+    }]));
+  }
+  return { kind: 'lowpoly', p: { brep, detail, k: 1, was, frame: G.frameOf(smooth), ...(only ? { only, facets, from } : {}), ...(cut ? { cut } : {}) }, m: new THREE.Matrix4().toArray() };
 }
 
 export async function copiesOf(list, matrixFor, stepsFor) {

@@ -1492,6 +1492,41 @@ kernelTest('a face made low poly has just the facets asked for', async () => {
   }
 });
 
+kernelTest('a low-poly face stays just as it is, whatever is done to the others', async () => {
+  const twisted = await run('prim', { kind: 'prism', p: { dia: 60, h: 40, sides: 6, twist: 60 }, steps: [] });
+  const cyl = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 30 }, steps: [] });
+  const post = await run('fillet', { key: cyl.key, edges: [...Array(cyl.edgeGroups.length / 2).keys()], radius: 5 });
+  for (const [solid, wants] of [[twisted, [50, 50, 120]], [post, [90, 50, 60]]]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    const curved = [...solid.facePlanar.keys()].filter((f) => !solid.facePlanar[f]).slice(0, 3);
+    const low = (only) => run('prim', { kind: 'lowpoly', p: { brep, only }, steps: [] });
+    let has = {};
+    const set = async (face, want) => {
+      const made = await low({ ...has, [face]: want });
+      const others = Object.keys(has).filter((f) => Number(f) !== face);
+      for (const f of others) assert.deepEqual(made.patches[f], has[f], `face ${f}`);
+      for (const f of others) assert.equal(made.facets[f], had[f]);
+      has = made.patches;
+      Object.assign(had, made.facets);
+      const [fine] = await run('fine', { keys: [made.key] });
+      assert.equal(openSides(fine), 0);
+      return made.facets[face];
+    };
+    const had = {};
+    for (const [i, face] of curved.entries()) assert.equal(await set(face, wants[i]), wants[i]);
+    assert.equal(await set(curved[0], 30 + wants[0]), 30 + wants[0]);
+    // Made smooth again, one leaves the others as they are; and what is kept makes the same solid.
+    const { [curved[1]]: gone, ...rest } = has;
+    assert.deepEqual((await low(rest)).patches, rest);
+    const [once, again] = [await low(has), await low(has)];
+    close(once.volume, again.volume);
+    // A file from before facets were kept has only their number: they are read off the solid.
+    const moved = await run('prim', { kind: 'lowpoly', p: { brep, only: has, k: 2 }, steps: [{ t: [30, 0, 0] }] });
+    const read = await run('facets', { key: moved.key, back: [{ t: [-30, 0, 0] }], k: 2, from: moved.from, faces: curved });
+    close((await low(read)).volume, once.volume, 1e-3);
+  }
+});
+
 // The least from points all over the outside of a solid to the inside of its walls, away from the top.
 const thinnestWall = (solid, walls, wall) => {
   const trianglesOf = (m) => Array.from({ length: m.indices.length / 3 }, (_, i) => [0, 1, 2].map((k) => Array.from(m.positions.slice(3 * m.indices[3 * i + k], 3 * m.indices[3 * i + k] + 3))))
@@ -1512,18 +1547,19 @@ kernelTest('a solid with one face low poly is made a shell, its walls as thick a
   for (const solid of [twisted, post]) {
     const [brep] = await run('brep', { keys: [solid.key] });
     const face = [...solid.facePlanar.keys()].find((f) => !solid.facePlanar[f]);
-    const p = { brep, only: { [face]: 40 } };
-    const low = await run('prim', { kind: 'lowpoly', p, steps: [{ t: [100, 0, 0] }] });
+    const low = await run('prim', { kind: 'lowpoly', p: { brep, only: { [face]: 40 } }, steps: [{ t: [100, 0, 0] }] });
     const heights = [...low.facePlanar.keys()].map((f) => (low.facePlanar[f] && low.normals[3 * low.indices[low.faceGroups[2 * f]] + 2] > 0.99 ? low.positions[3 * low.indices[low.faceGroups[2 * f]] + 2] : -1));
     const top = heights.indexOf(Math.max(...heights));
     const facet = low.from.findIndex((f, i) => f === face && low.facePlanar[i] && low.faceGroups[2 * i + 1] <= 6);
-    const part = { ...p, k: 1, steps: [{ t: [100, 0, 0] }], from: low.from };
+    const part = { brep, only: low.patches, k: 1, steps: [{ t: [100, 0, 0] }], from: low.from };
     for (const open of [top, facet]) {
       const [walls] = await run('load', { breps: [await run('hollowBrep', { key: low.key, face: open, wall: 1.5, facets: 'whole', part })] });
       assert.ok(walls.volume < 0.4 * low.volume && walls.facePlanar.length > 1.8 * low.facePlanar.length);
+      // One flat face inside for each facet outside, and no scraps of curved ones.
+      assert.ok(walls.facePlanar.length < 2.2 * low.facePlanar.length, `${low.facePlanar.length} -> ${walls.facePlanar.length}`);
       const [fine] = await run('fine', { keys: [walls.key] });
       assert.equal(openSides(fine), 0);
-      if (open === top) assert.ok(thinnestWall(low, walls, 1.5) > 1.3);
+      if (open === top) assert.ok(thinnestWall(low, walls, 1.5) > 1.4);
     }
     const tool = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 300 }, steps: [{ t: [102, 0, -50] }] });
     const cut = await run('bool', { op: 'cut', keys: [low.key, tool.key] });

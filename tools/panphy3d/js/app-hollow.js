@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261220g';
-import { createKernelClient } from './kernel.js?v=20261220g';
-import * as G from './geom.js?v=20261220g';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220g';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261220g';
-import { isLowPoly, partOf } from './app-commands.js?v=20261220g';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261220g';
-import { renderDims } from './app-values.js?v=20261220g';
-import { endLive } from './app-live.js?v=20261220g';
-import { hollowWall } from './app-import.js?v=20261220g';
-import { updateChrome } from './app-chrome.js?v=20261220g';
+import './app-commands.js?v=20261220h';
+import { createKernelClient } from './kernel.js?v=20261220h';
+import * as G from './geom.js?v=20261220h';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220h';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261220h';
+import { isLowPoly, partOf } from './app-commands.js?v=20261220h';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261220h';
+import { renderDims } from './app-values.js?v=20261220h';
+import { endLive } from './app-live.js?v=20261220h';
+import { hollowWall } from './app-import.js?v=20261220h';
+import { updateChrome } from './app-chrome.js?v=20261220h';
 
 // ---------- Shell checks ----------
 
@@ -213,8 +213,7 @@ async function checkFace(s, ahead = false) {
   }
   const own = warmChecker();
   const facets = facetsOf(body(s.bodyId));
-  const part = partOf(body(s.bodyId));
-  const ask = (op, args) => askChecker(own, op, { ...args, facets, part });
+  const ask = async (op, args) => askChecker(own, op, { ...args, facets, part: await partOf(body(s.bodyId)) });
   try {
     const key = await copyIn(own, s.key);
     if (check.open === undefined) {
@@ -308,7 +307,7 @@ export function hollowBody(s, wall) {
     endLive();
     const b = bodyForFeature(s);
     if (!b) return undefined;
-    setFailText('This object cannot be made a shell with walls that thick.');
+    setFailText(`This object cannot be made a shell with walls that thick.${isLowPoly(b) ? ' More Detail or thinner walls may work.' : ''}`);
     // Tries waiting are dropped and the one under way is let finish, so that the hollow has the
     // checker to itself and all of its time.
     checkerTaken = true;
@@ -319,7 +318,7 @@ export function hollowBody(s, wall) {
       await checking;
       const own = warmChecker();
       const key = await copyIn(own, b.key);
-      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b), part: partOf(b) }, mixed(b) ? MIXED_LIMIT : HOLLOW_LIMIT);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b), part: await partOf(b) }, mixed(b) ? MIXED_LIMIT : HOLLOW_LIMIT);
     } catch (error) {
       if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
         if (checker) dropCopy(checker, b.key);

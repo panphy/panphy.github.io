@@ -22,7 +22,7 @@ const SAME_CELL = 1e-3; // a hundred times that: the cells they are looked for i
 const MOST_JOINED = 60; // facets round the inner corners that become one, in thick walls: each three of them are tried
 const START_TURN = 0.4; // radians about that one facet turns on a face picked by itself, to start with
 const EACH_MOST = 600; // facets a face picked by itself is thinned to at least, from a dense mesh
-const INTO = 0.25; // how squarely a side must cross into an opening to follow its edge instead (openedUp)
+export const INTO = 0.25; // how squarely a side must cross into an opening to follow its edge instead (openedUp)
 const STEEPER = 1.15; // how much more steeply than the bow of an edge facets leave it (openedUp)
 const ROUND_LEAST = 8; // sides a round outline keeps, so that a small hole stays open
 const KEPT_LEAST = 12; // and one round a curved face that stays
@@ -126,9 +126,11 @@ function finder({ P, F, group, flat }) {
     const [a, b, c] = t.map((v) => P[v]);
     const n = areaOf(a, b, c);
     area += len(n) / 2;
-    curved.push([a, b, c, unit(n)]);
+    // With a ball round it, by which most are passed over without being measured.
+    const middle = mul(add(add(a, b), c), 1 / 3);
+    curved.push([a, b, c, unit(n), middle, Math.max(dist(a, middle), dist(b, middle), dist(c, middle))]);
   });
-  const cell = Math.max(3 * Math.sqrt(area / Math.max(1, curved.length)), 1e-3);
+  const cell = Math.max(1.6 * Math.sqrt(area / Math.max(1, curved.length)), 1e-3);
   const grid = new Map();
   const name = (x, y, z) => (x + 8192) * 268435456 + (y + 8192) * 16384 + z + 8192;
   for (const one of curved) {
@@ -145,16 +147,23 @@ function finder({ P, F, group, flat }) {
   }
   // along: the way the surface faces there, so that the far side of a thin wall is passed over.
   const nearest = (p, along) => {
-    const [x0, y0, z0] = p.map((value) => Math.floor(value / cell));
+    const [x0, y0, z0] = [Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell)];
+    // How far the rest of space is once the cells round it have been looked through.
+    const inside = Math.min(p[0] - x0 * cell, p[1] - y0 * cell, p[2] - z0 * cell, (x0 + 1) * cell - p[0], (y0 + 1) * cell - p[1], (z0 + 1) * cell - p[2]);
     let best = null;
     let least = Infinity;
-    for (let ring = 0; ring < 40 && least > (ring - 1) * cell; ring++) {
+    for (let ring = 0; ring < 70 && least > (ring - 1) * cell + inside; ring++) {
       for (let x = -ring; x <= ring; x++) {
         for (let y = -ring; y <= ring; y++) {
           const step = Math.max(Math.abs(x), Math.abs(y)) === ring ? 1 : 2 * ring || 1;
           for (let z = -ring; z <= ring; z += step) {
-            for (const one of grid.get(name(x0 + x, y0 + y, z0 + z)) || []) {
-              if (dot(one[3], along) < 0) continue;
+            const there = grid.get(name(x0 + x, y0 + y, z0 + z));
+            if (there) for (const one of there) {
+              const [n, m] = [one[3], one[4]];
+              if (n[0] * along[0] + n[1] * along[1] + n[2] * along[2] < 0) continue;
+              const [dx, dy, dz] = [p[0] - m[0], p[1] - m[1], p[2] - m[2]];
+              const far = least + one[5];
+              if (dx * dx + dy * dy + dz * dz >= far * far) continue;
               const q = onTriangle(p, one[0], one[1], one[2]);
               const d = dist(p, q);
               if (d < least) {
@@ -269,7 +278,23 @@ function inStrips(surface, L, wanted = null) {
 
     // No more than the mesh has sides there: two strips on one of them would be in one plane.
     const want = wanted?.get(g);
-    if (want > endA.length - 1) throw Object.assign(new Error('FINER'), { face: g, by: want / (endA.length - 1) });
+    // An end whose corners are settled has its strips between those. atA and atB: the corners inside
+    // each end, from the same side on.
+    const set = (pts) => (pts.slice(1).some((b, i) => surface.settled?.has(beyond?.get(edge(b, pts[i])))) ? pts.slice(1, -1).filter((v) => surface.pins.has(v) || surface.posts?.has(v)) : null);
+    const [atA, atB] = [set(endA), set(endB)?.reverse() || null];
+    let at = atA || atB;
+    if (atA && atB && (atA.length !== atB.length || atA.some((v, i) => dist(flatOf(v), flatOf(atB[i])) > 1e-3))) continue;
+    // More strips than it has corners, or fewer: some of them are parted, or some of the corners left out.
+    let parts = null; // how many strips there are between each two of the corners
+    if (at && want && want !== at.length + 1) {
+      if (!surface.loose) continue;
+      if (want <= at.length) {
+        const kept = Array.from({ length: want - 1 }, (_, i) => Math.round(((i + 1) * (at.length + 1)) / want) - 1);
+        for (const list of [atA, atB]) if (list) list.splice(0, list.length, ...kept.map((i) => list[i]));
+      } else parts = Array.from({ length: at.length + 1 }, (_, i) => Math.floor(((i + 1) * want) / (at.length + 1)) - Math.floor((i * want) / (at.length + 1)));
+      at = atA || atB;
+    }
+    if (!at && want > endA.length - 1) throw Object.assign(new Error('FINER'), { face: g, by: want / (endA.length - 1) });
     const count = want || Math.min(Math.max(1, Math.ceil(turn / 1.75), Math.round(whole / (typeof L === 'function' ? L(g) : L))), endA.length - 1);
     // The corner of two strips on an end: a point there already, or a new one on the outline,
     // which the triangle across it is split at.
@@ -301,7 +326,29 @@ function inStrips(surface, L, wanted = null) {
     const before = { F: F.slice(), group: group.slice() }; // for where no strips come of it
     const cornersA = [endA[0]];
     const cornersB = [endB[endB.length - 1]];
-    for (let i = 1; i < count; i++) {
+    const wholeB = roundB[roundB.length - 1];
+    for (let i = 0; i < (at ? at.length : 0); i++) {
+      const [v, w] = [atA?.[i], atB?.[i]];
+      cornersA.push(v ?? cut(endA, roundA, whole * (1 - roundB[endB.indexOf(w)] / wholeB), flatOf(w)));
+      cornersB.push(w ?? cut(endB, roundB, wholeB * (1 - roundA[endA.indexOf(v)] / whole), flatOf(v)));
+    }
+    if (parts) {
+      const [from, to] = [[...cornersA, endA[endA.length - 1]], []];
+      const [fromB, toB] = [[...cornersB, endB[0]], []];
+      parts.forEach((n, i) => {
+        to.push(from[i]);
+        toB.push(fromB[i]);
+        for (let k = 1; k < n; k++) {
+          const [s, t] = [roundA[endA.indexOf(from[i])], roundA[endA.lastIndexOf(from[i + 1])]];
+          const v = cut(endA, roundA, s + ((t - s) * k) / n, null);
+          to.push(v);
+          toB.push(cut(endB, roundB, wholeB * (1 - (s + ((t - s) * k) / n) / whole), flatOf(v)));
+        }
+      });
+      cornersA.splice(0, cornersA.length, ...to);
+      cornersB.splice(0, cornersB.length, ...toB);
+    }
+    for (let i = 1; i < count && !at; i++) {
       const s = (whole * i) / count;
       const v = cut(endA, roundA, s, null);
       cornersA.push(v);
@@ -311,9 +358,10 @@ function inStrips(surface, L, wanted = null) {
     cornersB.push(endB[0]);
     const between = (pts, from, to) => pts.slice(pts.indexOf(from), pts.lastIndexOf(to) + 1);
     const made = [];
-    for (let i = 0; i < count && made; i++) {
+    const strip = cornersA.length - 1;
+    for (let i = 0; i < strip && made; i++) {
       const [low, high] = [between(endA, cornersA[i], cornersA[i + 1]), between(endB, cornersB[i + 1], cornersB[i])];
-      const outline = [...low, ...(i === count - 1 ? sideB.slice(1, -1) : []), ...high, ...(i === 0 ? sideA.slice(1, -1) : [])];
+      const outline = [...low, ...(i === strip - 1 ? sideB.slice(1, -1) : []), ...high, ...(i === 0 ? sideA.slice(1, -1) : [])];
       // Laid flat: how far round, and how far along the axis.
       const far = new Map([...low.map((v) => [v, roundA[endA.indexOf(v)]]), ...high.map((v) => [v, (whole * (roundB[roundB.length - 1] - roundB[endB.indexOf(v)])) / roundB[roundB.length - 1]]),
         ...sideB.map((v) => [v, whole]), ...sideA.map((v) => [v, 0])]);
@@ -343,7 +391,7 @@ function inStrips(surface, L, wanted = null) {
   const kept = F.map((t, i) => i).filter((i) => F[i]);
   group = kept.map((i) => group[i]);
   F = kept.map((i) => F[i]);
-  return { P, F, group, flat, strips, beyond, pins: surface.pins };
+  return { P, F, group, flat, strips, beyond, pins: surface.pins, posts: surface.posts, settled: surface.settled };
 }
 
 // The edges that stay: round every flat face, and where curved faces meet at an angle. Each is on
@@ -432,8 +480,9 @@ function creases({ P, F, group, flat, strips, beyond, pins }) {
 // The surface with triangles about L across, or L(face) on each face of the solid. exact: how many
 // faces are wanted of it, as a list of { has(face), want }, has: which of the solid's faces it
 // counts; those are then added and taken away until they are that many, or as near as it goes.
+// outlines: whether points on curves are taken out too, or only those between them.
 // snap(p): where a corner on a curve goes in the end, which is where they are counted. tidy: points that only divide a flat area are taken out.
-function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, parting = true }) {
+function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, parting = true, outlines = true }) {
   const P = from.P.slice();
   const F = from.F.map((t) => t.slice());
   const group = from.group.slice();
@@ -470,6 +519,10 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
   };
   // A facet with all its corners on one edge would lie in what is past that edge, such as a flat end.
   const ear = (f, t) => !isFlat(f) && Boolean(onCurve[t[0]]) && onCurve[t[0]] === onCurve[t[1]] && onCurve[t[1]] === onCurve[t[2]];
+  // A curve whose corners are settled gets no others: those there are (posts) go or stay, but never move.
+  const settled = (id) => Boolean(from.settled?.has(past.get(id)));
+  const posts = new Set(from.posts || []);
+  const stands = (v) => corner.has(v) || posts.has(v);
   const kind = (v) => (corner.has(v) ? 2 : onCurve[v] ? 1 : 0); // stays put, slides on a curve, or is free
 
   // v goes into u, unless that would fold the surface, pinch it or lose a corner or an outline.
@@ -479,6 +532,7 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
     const [ku, kv] = [kind(u), kind(v)];
     if (ku < kv || kv === 2) return false;
     const id = curveOf.get(edge(u, v));
+    if (!outlines && kv) return false;
     if (kv === 1 && (!id || (round.has(id) && left.get(id) <= Math.min(fewest ?? Infinity, past.has(id) ? KEPT_LEAST : ROUND_LEAST)))) return false;
     const shared = facesOn(u, v);
     const sides = past.has(id) ? 1 : 2; // the triangles on an edge: the rim has one
@@ -490,8 +544,11 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
     let p = P[u];
     if (longest && ku === 0) {
       p = mul(add(P[u], P[v]), 0.5);
+      // Far too long as it is, before it is put on the surface, which takes a while.
+      for (const end of [u, v]) for (const f of around[end]) if (!isFlat(f)) { const most = 1.7 * sizeOf(f, longest); for (const w of F[f]) if (w !== u && w !== v && dist(P[w], p) > most) return false; }
       if (!inFlat(u) || !inFlat(v)) p = nearest(p, facing(u));
-    } else if (longest && ku === 1 && kv === 1) p = toCurve(mul(add(P[u], P[v]), 0.5), id);
+    } else if (longest && ku === 1 && kv === 1 && !settled(id)) p = toCurve(mul(add(P[u], P[v]), 0.5), id);
+    if (kv === 1 && settled(id) && posts.has(v) && !posts.has(u) && ku < 2) return false; // into one that stands
     // On curved faces alone: a strip is as long as it is.
     if (longest) for (const end of [u, v]) for (const f of around[end]) if (!isFlat(f)) for (const w of F[f]) if (w !== u && w !== v && dist(P[w], p) > 1.4 * sizeOf(f, longest)) return false;
     for (const end of [u, v]) {
@@ -526,7 +583,7 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
   function split(a, b) {
     const on = facesOn(a, b);
     const id = curveOf.get(edge(a, b)) || 0;
-    if (on.length !== (past.has(id) ? 1 : 2) || on.every(isFlat) || on.some((f) => strips.has(group[f]))) return;
+    if (settled(id) || on.length !== (past.has(id) ? 1 : 2) || on.every(isFlat) || on.some((f) => strips.has(group[f]))) return;
     const mid = mul(add(P[a], P[b]), 0.5);
     const v = P.push(id ? toCurve(mid, id) : nearest(mid, unit(add(normal(on[0]), normal(on[1]))))) - 1;
     around.push(new Set());
@@ -603,6 +660,7 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
     for (let v = 0; v < P.length; v++) {
       if (!around[v].size || corner.has(v)) continue;
       const list = [...beside(v)];
+      if (onCurve[v] && settled(onCurve[v])) continue;
       if (onCurve[v]) {
         const on = list.filter((w) => curveOf.has(edge(v, w)));
         if (on.length === 2) moveTo(v, toCurve(mul(add(P[on[0]], P[on[1]]), 0.5), onCurve[v]));
@@ -616,8 +674,9 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
     }
   }
 
-  // Between its corners, a strip's end is to be one straight side, however long.
-  const onEnd = ([a, b]) => !(corner.has(a) && corner.has(b)) && curveOf.has(edge(a, b)) && facesOn(a, b).some((f) => strips.has(group[f]));
+  // Between its corners, a strip's end is to be one straight side, however long, and so is an edge
+  // whose corners are settled.
+  const onEnd = ([a, b]) => !(stands(a) && stands(b)) && curveOf.has(edge(a, b)) && (settled(curveOf.get(edge(a, b))) || facesOn(a, b).some((f) => strips.has(group[f])));
   const pass = (size, full) => {
     const length = ([a, b]) => dist(P[a], P[b]);
     const sizeAt = ([a, b]) => { let least = size; for (const f of facesOn(a, b)) least = Math.min(least, sizeOf(f, size)); return least; };
@@ -797,7 +856,7 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
   }
 
   const to = new Map();
-  const out = { P: [], F: [], group: [], flat, strips, beyond: past.size ? new Map() : undefined, pins: undefined };
+  const out = { P: [], F: [], group: [], flat, strips, beyond: past.size ? new Map() : undefined, pins: undefined, posts: undefined, settled: from.settled };
   F.forEach((t, i) => {
     if (!live[i]) return;
     out.F.push(t.map((v) => {
@@ -815,6 +874,7 @@ function remesh(from, nearest, L, { rounds, tidy, exact = null, snap = null, par
     });
   });
   if (from.pins) out.pins = new Set([...from.pins].filter((v) => to.has(v)).map((v) => to.get(v)));
+  if (from.posts) out.posts = new Set([...from.posts].filter((v) => to.has(v)).map((v) => to.get(v)));
   return out;
 }
 
@@ -900,57 +960,106 @@ export function lowPoly(mesh, detail) {
   return { positions: best.P.flat(), indices: best.F.flat(), faces: best.faces };
 }
 
-// Those of a closed mesh's faces named in details made again as facets.
-// details: a Map of a face to about how many facets it is to have, or null for as many as suit how
-// it curves. corners: the points the solid's edges run between, each of which keeps a corner;
-// finer: how many times smaller than usual the facets of a face without a number are; snap: as
-// remesh() takes it. Returns { P, F, faceOf, stripOf, rim, swept, counts }. P: the points; F: the facets'
-// triangles; faceOf: the face each was part of; stripOf: the strip it is half of, or null; rim: the
-// edges round them, as { f, a, b, beyond, round }, the way the triangle f on it runs, with the face
-// past it, and round where that triangle is to have the solid's own edge as its side (openedUp);
-// swept: the way each swept face runs; counts: a Map of a face to how many facets it has; volume: about
-// what the solid encloses then. Throws as
-// lowPoly does, LOW_POLY_THIN where a facet passes through any of the solid.
-export function lowPolyFaces(mesh, details, { corners = [], finer = 1, snap = null } = {}) {
-  const whole = surfaceOf(mesh);
+// One face of a closed mesh made again as facets, with everything round it left as it is.
+// want: about how many it is to have, or null for as many as suit how it curves. corners: the points
+// the solid's edges run between, each of which keeps a corner; finer: how many times smaller than
+// usual the facets of a face without a number are; snap: as remesh() takes it. made: the faces that
+// are facets already, as a Map of a face to its { P, F }; fixed: a Map of those of them beside this
+// one to the corners they have on the edge between the two, which are the only ones it gets there: all
+// of them, or, loose, as few of them as it has use for (the kernel fills what is then between the two).
+// Returns { P, F, stripOf, rim, swept }. P: the points; F: the facets' triangles; stripOf:
+// the strip each is half of, or null; rim: the edges round them, as { f, a, b, beyond, round }, the
+// way the triangle f on it runs, with the face past it, and round where that triangle is to have the
+// solid's own edge as its side (openedUp); swept: the way the face runs, if it is a swept one. Throws as lowPoly
+// does, LOW_POLY_THIN where a facet passes through any of the solid.
+export function lowPolyFace(mesh, face, want, { corners = [], finer = 1, snap = null, made = new Map(), fixed = new Map(), loose = false } = {}) {
+  const plain = surfaceOf(mesh);
+  const whole = withCorners(plain, face, fixed);
   const { P, group, flat } = whole;
-  // The flat faces are remeshed with them, since their outlines change; the curved ones that stay are not.
-  const stays = (g) => !details.has(g) && !flat.get(g);
+  // The flat faces are remeshed with it, since their outlines change; the curved ones that stay are not.
+  const stays = (g) => g !== face && !flat.get(g);
   const beside = new Map(); // an edge of a face that stays -> that face
   whole.F.forEach((t, i) => { if (stays(group[i])) t.forEach((a, k) => beside.set(edge(a, t[(k + 1) % 3]), group[i])); });
   const mine = whole.F.map((_, i) => i).filter((i) => !stays(group[i]));
   const beyond = new Map();
   for (const i of mine) whole.F[i].forEach((a, k) => { const e = edge(a, whole.F[i][(k + 1) % 3]); if (beside.has(e)) beyond.set(e, beside.get(e)); });
-  const pick = (map) => new Map([...map].filter(([g]) => details.has(g)));
-  const surface = { P, F: mine.map((i) => whole.F[i]), group: mine.map((i) => group[i]), flat: new Map(flat), swept: pick(whole.swept), beyond,
-    pins: new Set(corners.map((p) => P.findIndex((q) => dist(p, q) < 1e-4)).filter((v) => v >= 0)) };
-  const rest = whole.F.filter((_, i) => stays(group[i]));
-  const faceIn = (made, i) => made.strips.get(made.group[i]) ?? made.group[i];
-  const best = openedUp(eachRemeshed(surface, details, finer, snap), surface);
-  const facets = best.F.filter((_, i) => details.has(faceIn(best, i)) && !best.rounds.has(i));
+  const swept = new Map(whole.swept.has(face) ? [[face, whole.swept.get(face)]] : []);
+  const pins = new Set([...corners.map((p) => P.findIndex((q) => dist(p, q) < 1e-4)).filter((v) => v >= 0), ...(loose ? [] : whole.put)]);
+  const posts = loose ? whole.put : new Set();
+  const surface = { P, F: mine.map((i) => whole.F[i]), group: mine.map((i) => group[i]), flat: new Map(flat), swept, beyond, pins, posts, loose, settled: new Set(fixed.keys()),
+    plain: { P: plain.P, F: plain.F.filter((_, i) => plain.group[i] === face) } };
+  const isMine = (made, i) => (made.strips.get(made.group[i]) ?? made.group[i]) === face;
+  const best = openedUp(eachRemeshed(surface, new Map([[face, want]]), finer, snap), surface);
+  const facets = best.F.filter((_, i) => isMine(best, i) && !best.rounds.has(i));
   if (facets.length > 2 * FACES_MOST) throw new Error('LOW_POLY_FINE');
   facets.push(...[...best.rounds.values()].flatMap(({ fan }) => fan));
-  const others = [...best.F.filter((_, i) => !details.has(faceIn(best, i))), ...rest.map((t) => t.map((v) => v + best.P.length))];
-  const all = { P: [...best.P, ...P], F: [...facets, ...others] };
-  const volume = all.F.reduce((sum, [a, b, c]) => sum + dot(all.P[a], cross(all.P[b], all.P[c])), 0) / 6;
-  const off = [...Array(all.F.length - rest.length).fill(0), ...offCurve({ P, F: rest })];
-  if (!(volume > 0) || crossesItself(all, facets.length, off)) throw new Error('LOW_POLY_THIN');
-  const out = { P: best.P, F: [], faceOf: [], stripOf: [], rim: [], swept: whole.swept, counts: best.counts, volume };
+  // What it is not to pass through: the flat faces as they are now, the facets there are, and the rest.
+  const all = { P: [...best.P, ...P], F: [...facets, ...best.F.filter((_, i) => !isMine(best, i))] };
+  const rest = whole.F.filter((_, i) => stays(group[i]) && !made.has(group[i]));
+  for (const patch of made.values()) {
+    const first = all.P.length;
+    all.P.push(...patch.P);
+    all.F.push(...patch.F.map((t) => t.map((v) => v + first)));
+  }
+  const off = [...Array(all.F.length).fill(0), ...offCurve({ P, F: rest })];
+  all.F.push(...rest.map((t) => t.map((v) => v + best.P.length)));
+  if (crossesItself(all, facets.length, off)) throw new Error('LOW_POLY_THIN');
+  const out = { P: best.P, F: [], stripOf: [], rim: [], swept: swept.get(face) || null };
   const across = new Map(); // an edge of a flat face -> that face
-  best.F.forEach((t, i) => { const g = faceIn(best, i); if (!details.has(g)) t.forEach((a, k) => across.set(edge(a, t[(k + 1) % 3]), g)); });
+  best.F.forEach((t, i) => { if (!isMine(best, i)) t.forEach((a, k) => across.set(edge(a, t[(k + 1) % 3]), best.group[i])); });
   best.F.forEach((t, i) => {
-    const g = faceIn(best, i);
-    if (!details.has(g)) return;
+    if (!isMine(best, i)) return;
     const f = out.F.push(t) - 1;
-    out.faceOf.push(g);
     out.stripOf.push(best.strips.has(best.group[i]) ? best.group[i] : null);
     t.forEach((a, k) => {
       const b = t[(k + 1) % 3];
       const past = best.beyond?.get(edge(a, b)) ?? across.get(edge(a, b));
-      if (past !== undefined) out.rim.push({ f, a, b, beyond: past, round: best.rounds.get(i)?.a === a });
+      if (past === undefined) return;
+      // A corner of its own on an edge whose corners are settled would leave a gap there.
+      if (!loose && fixed.has(past) && ![a, b].every((v) => [...fixed.get(past), ...corners].some((p) => dist(p, best.P[v]) < 1e-4))) throw new Error('LOW_POLY_THIN');
+      out.rim.push({ f, a, b, beyond: past, round: best.rounds.get(i)?.a === a });
     });
   });
   return out;
+}
+
+// A surface (see surfaceOf) with points put on a face's edge with others, where those have corners:
+// fixed, as lowPolyFace takes it. put: the points that are those corners.
+function withCorners(surface, face, fixed) {
+  const P = surface.P.slice();
+  const F = surface.F.slice();
+  const group = surface.group.slice();
+  const put = new Set();
+  for (const [other, points] of fixed) {
+    for (const p of points) {
+      // The sides between the two faces, each with its triangle to either side.
+      const ways = new Map();
+      F.forEach((t, i) => { if (group[i] === face || group[i] === other) t.forEach((a, k) => ways.set(a * SPAN + t[(k + 1) % 3], i)); });
+      let best = null;
+      for (const [way, i] of ways) {
+        const [a, b] = endsOf(way);
+        const j = ways.get(b * SPAN + a);
+        if (group[i] !== face || j === undefined || group[j] !== other) continue;
+        const d = dist(p, onSegment(p, P[a], P[b]));
+        if (!best || d < best.d) best = { d, a, b, i, j };
+      }
+      if (!best) continue;
+      const at = [best.a, best.b].find((v) => dist(P[v], p) < 1e-4);
+      if (at !== undefined) {
+        put.add(at);
+        continue;
+      }
+      const v = P.push(p) - 1;
+      put.add(v);
+      for (const f of [best.i, best.j]) {
+        const t = F[f];
+        F.push(t.map((w) => (w === best.a ? v : w)));
+        group.push(group[f]);
+        F[f] = t.map((w) => (w === best.b ? v : w));
+      }
+    }
+  }
+  return { ...surface, P, F, group, put };
 }
 
 // Facets round a curved face that stays, as a hole that is kept in a post: a straight side from
@@ -966,7 +1075,7 @@ function openedUp(made, surface) {
   surface.F.forEach((t, i) => t.forEach((a, k) => {
     const b = t[(k + 1) % 3];
     const past = surface.beyond.get(edge(a, b));
-    if (past === undefined || surface.flat.get(surface.group[i])) return;
+    if (past === undefined || surface.settled?.has(past) || surface.flat.get(surface.group[i])) return;
     if (!curves.has(past)) curves.set(past, []);
     curves.get(past).push([surface.P[a], surface.P[b]]);
   }));
@@ -1046,17 +1155,53 @@ function turning({ P, F }) {
   }));
   return { N, most };
 }
-// How much a face curves that way, in radians to a millimeter, averaged over it.
-function curving(surface) {
-  const { N, most } = turning(surface);
-  return N.reduce((sum, n, i) => sum + (len(n) * most[i].turn) / most[i].across, 0) / N.reduce((sum, n) => sum + len(n), 0);
+// How much a face curves the way it curves most, in radians to a millimeter, averaged over it. Worked
+// out from how the normals at its corners turn over each triangle, which is the same however it was
+// cut into triangles, so that faces alike get facets alike.
+function curving({ P, F }) {
+  const normals = new Map();
+  for (const t of F) {
+    const n = unit(areaOf(...t.map((v) => P[v])));
+    t.forEach((v, k) => {
+      const [a, b] = [unit(sub(P[t[(k + 1) % 3]], P[v])), unit(sub(P[t[(k + 2) % 3]], P[v]))];
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+      normals.set(v, add(normals.get(v) || [0, 0, 0], mul(n, angle || 0)));
+    });
+  }
+  let [sum, whole] = [0, 0];
+  for (const t of F) {
+    const [p, q, s] = t.map((v) => P[v]);
+    const across = areaOf(p, q, s);
+    const area = len(across) / 2;
+    if (!(area > 1e-12)) continue;
+    const u = unit(sub(q, p));
+    const v = cross(unit(across), u);
+    // The turn of the normal along each side, as [[a, b], [b, c]] times that side, as nearly as can be.
+    const m = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    t.forEach((one, k) => {
+      const other = t[(k + 1) % 3];
+      const side = sub(P[other], P[one]);
+      const turn = sub(unit(normals.get(other)), unit(normals.get(one)));
+      const [x, y] = [dot(side, u), dot(side, v)];
+      for (const [row, value] of [[[x, y, 0], dot(turn, u)], [[0, x, y], dot(turn, v)]]) row.forEach((r, i) => { row.forEach((c, j) => { m[i][j] += r * c; }); m[i][3] += r * value; });
+    });
+    const of = (i, j, k) => dot([m[0][i], m[1][i], m[2][i]], cross([m[0][j], m[1][j], m[2][j]], [m[0][k], m[1][k], m[2][k]]));
+    const all = of(0, 1, 2);
+    if (!(Math.abs(all) > 1e-30)) continue;
+    const [a, b, c] = [of(3, 1, 2) / all, of(0, 3, 2) / all, of(0, 1, 3) / all];
+    // A saddle turns one way along it and the other way across: both count.
+    const apart = Math.hypot((a - c) / 2, b);
+    sum += area * Math.max(Math.abs(a + c) / 2 + apart, 2 * apart);
+    whole += area;
+  }
+  return whole ? sum / whole : 0;
 }
 // How far each triangle may be off the curve it is a chord of, with some to spare. One beside a
 // sharp edge is no further off for that.
 const offCurve = (surface) => turning(surface).most.map(({ turn, across }) => (turn < 0.5 ? (turn * across) / 4 : 0.02 * across));
 
 // A surface (see surfaceOf) with each of its faces remeshed to its own number of facets (details,
-// as lowPolyFaces takes it), and counts. finer: how many times smaller than usual the facets of a
+// as lowPolyFace takes it), and counts. finer: how many times smaller than usual the facets of a
 // face that has no number are; those of one that has are that much smaller before they are counted
 // and taken down to it, which comes to another layout.
 function eachRemeshed(surface, details, finer, snap) {
@@ -1065,21 +1210,25 @@ function eachRemeshed(surface, details, finer, snap) {
   const faces = new Map(); // face -> { want, size, low, high }: low and high are sizes that made too many facets, and too few
   const sizeFor = (area, count) => Math.sqrt(((4 / Math.sqrt(3)) * area) / count);
   for (const [face, want] of details) {
-    const F = surface.F.filter((_, i) => surface.group[i] === face);
+    // As it is without the corners put on its edges, which are a little off the mesh.
+    const { P, F } = surface.plain || { P: surface.P, F: surface.F.filter((_, i) => surface.group[i] === face) };
     if (!F.length) throw new Error('NO_CURVES');
-    const area = F.reduce((sum, t) => sum + len(areaOf(...t.map((v) => surface.P[v]))) / 2, 0);
-    const size = want ? sizeFor(area, want) : Math.max(START_TURN / curving({ P: surface.P, F }), sizeFor(area, DETAIL.start)) / finer;
+    const area = F.reduce((sum, t) => sum + len(areaOf(...t.map((v) => P[v]))) / 2, 0);
+    const size = want ? sizeFor(area, want) : Math.max(START_TURN / curving({ P, F }), sizeFor(area, DETAIL.start)) / finer;
     faces.set(face, { want, size, most: 4 * size, low: 0, high: Infinity, thinned: sizeFor(area, Math.max(EACH_MOST, 8 * (want || 0))) });
   }
-  if (surface.F.length > SOURCE_MOST) {
+  // A mesh far finer than the facets is thinned once, not again at each size tried.
+  const most = [...faces.values()].reduce((sum, { want }) => sum + Math.max(EACH_MOST, 8 * (want || 0)), 0);
+  if (surface.F.reduce((sum, _, i) => sum + (faces.has(surface.group[i]) ? 1 : 0), 0) > 1.6 * most) {
     const { flat, swept } = surface;
-    surface = { ...remesh(surface, nearest, (face) => faces.get(face)?.thinned ?? Infinity, { rounds: 0, tidy: false }), flat, swept };
+    surface = { ...surface, ...remesh(surface, nearest, (face) => faces.get(face)?.thinned ?? Infinity, { rounds: 0, tidy: false, outlines: false }), flat, swept };
   }
   let best = null;
   for (let i = 0; i < 7; i++) {
     for (const one of faces.values()) one.used = one.size;
     const size = (face) => faces.get(face)?.size ?? Infinity;
-    const made = remesh(inStrips(surface, size, details), nearest, size, { rounds: 6, tidy: true });
+    // To find the size, a few rounds do: it is made again, with all of them, once that is known.
+    const made = remesh(inStrips(surface, size, details), nearest, size, { rounds: [...faces.values()].some(({ want }) => want) ? 3 : 6, tidy: true });
     const counts = new Map([...faces.keys()].map((face) => [face, 0]));
     for (const f of facesIn(made)) { const face = made.strips.get(made.group[f]) ?? made.group[f]; if (counts.has(face)) counts.set(face, counts.get(face) + 1); }
     let off = 0;
@@ -1088,7 +1237,7 @@ function eachRemeshed(surface, details, finer, snap) {
       const count = counts.get(face);
       if (!one.want) continue;
       off += Math.abs(Math.log(count / one.want));
-      if (Math.abs(count - one.want) <= 0.06 * one.want) continue;
+      if (Math.abs(count - one.want) <= 0.12 * one.want) continue;
       if (count > one.want) one.low = one.size;
       else one.high = one.size;
       const guess = one.size * Math.max(0.5, Math.min(2, Math.sqrt(count / one.want)));
@@ -1165,7 +1314,7 @@ const LIP = 0.2; // of the wall: the least left of the open face along an edge w
 
 // The shortest move d of a corner with dot(n, d) = h for every plane { n, h } of on, and no more
 // than h for every one of under: past a wall's thickness behind each facet. null where none is.
-function moveBehind(on, under) {
+export function moveBehind(on, under) {
   const meeting = (planes) => {
     const ways = [];
     let d = [0, 0, 0];
@@ -1189,7 +1338,7 @@ function moveBehind(on, under) {
   return best;
 }
 
-// All that is within a wall behind some facets ({ P, F }, as lowPolyFaces gives them), as a closed
+// All that is within a wall behind some facets ({ P, F }, as lowPolyFace gives them), as a closed
 // mesh, going on past their rim by beyond in the planes of those there; null where walls that thick
 // do not fit behind them.
 export function behindLayer({ P, F }, wall, beyond) {
