@@ -1,19 +1,19 @@
 /* PanPhy3D app: the Measurement and Angle tools, and a length typed to move what is measured. One
    of the app's parts, which run in the order js/app.js lists. */
-import './app-gestures.js?v=20261220i';
+import './app-gestures.js?v=20261220j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261220i';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261220i';
-import { refresh } from './app-document.js?v=20261220i';
-import { floatAt } from './app-sizes.js?v=20261220i';
-import { endLive } from './app-live.js?v=20261220i';
-import { setTool } from './app-tools.js?v=20261220i';
-import { updateChrome } from './app-chrome.js?v=20261220i';
-import { syncRulerCard } from './app-inspector.js?v=20261220i';
-import { transformBodies } from './app-commands.js?v=20261220i';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261220j';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261220j';
+import { refresh } from './app-document.js?v=20261220j';
+import { floatAt } from './app-sizes.js?v=20261220j';
+import { endLive } from './app-live.js?v=20261220j';
+import { setTool } from './app-tools.js?v=20261220j';
+import { updateChrome } from './app-chrome.js?v=20261220j';
+import { syncRulerCard } from './app-inspector.js?v=20261220j';
+import { transformEach } from './app-commands.js?v=20261220j';
 
 // ---------- Measurement and Angle ----------
 
@@ -1050,15 +1050,26 @@ export function rulerMove(r) {
     if (!b || !O.isFree(b) || mates(on(stays)).includes(b.id)) continue;
     const d = G.vec.sub(goes.p, stays.p);
     const length = G.vec.len(d);
-    if (length < 1e-6) return null;
-    return { ids: mates(b.id).filter((id) => O.isFree(body(id))), length, way: G.vec.mul(d, 1 / length) };
+    // Typed as 0 its ends are one point, and it goes back the way it came.
+    const way = length < 1e-6 ? r.way : G.vec.mul(d, 1 / length);
+    return way ? { ids: mates(b.id).filter((id) => O.isFree(body(id))), length, way } : null;
   }
   return null;
 }
 
 // Makes the selected measurement value long by moving the object at one end (rulerMove).
 export function setRulerLength(value) {
-  const move = rulerMove(savedRuler(state.rulerSel));
+  const saved = savedRuler(state.rulerSel);
+  const move = rulerMove(saved);
   if (!move || Math.abs(value - move.length) < 1e-9) return undefined;
-  return transformBodies(move.ids, translation(...G.vec.mul(move.way, value - move.length)));
+  // How far is worked out when the move runs: one typed just before may still be going on.
+  let matrix;
+  return transformEach(move.ids, () => {
+    if (matrix === undefined) {
+      const now = rulerMove(saved);
+      if (now) saved.way = now.way;
+      matrix = now && translation(...G.vec.mul(now.way, value - now.length));
+    }
+    return matrix;
+  });
 }

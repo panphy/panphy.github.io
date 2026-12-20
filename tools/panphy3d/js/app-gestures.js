@@ -1,36 +1,36 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261220i';
+import './app-draw.js?v=20261220j';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261220i';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
+import { axisParam } from './handles.js?v=20261220j';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261220i';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220i';
+} from './app-state.js?v=20261220j';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220j';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261220i';
-import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220i';
-import { cornerGesture } from './app-sizes.js?v=20261220i';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220i';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220i';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220i';
+} from './app-knobs.js?v=20261220j';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220j';
+import { cornerGesture } from './app-sizes.js?v=20261220j';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220j';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220j';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220j';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261220i';
+} from './app-draw.js?v=20261220j';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261220i';
-import { openContextAt } from './app-context.js?v=20261220i';
+} from './app-ruler.js?v=20261220j';
+import { openContextAt } from './app-context.js?v=20261220j';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261220i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220i';
+} from './app-panels.js?v=20261220j';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220j';
 
 // ---------- Pointer gestures ----------
 
@@ -271,7 +271,7 @@ function bodyDragGesture(hit, start, touch = false) {
   // A side or the middle catches on those of the objects round about first, then a straight edge
   // on the line of a parallel edge, by moving along a way not already held.
   const onBox = boxCatcher(ids, touch);
-  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
+  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch, (at) => moveReach(at, touch));
   // Seen from the side, only the way across the screen counts, so only an axis that runs that way can catch.
   const axes = sideOn ? [0, 1].filter((i) => Math.abs(right.getComponent(i)) > 0.99) : [0, 1];
   let dx = 0;
@@ -315,11 +315,11 @@ function bodyDragGesture(hit, start, touch = false) {
 }
 
 // For a move of the objects with ids: where their box, moved by offset ([x, y, z]), catches on the
-// boxes of the objects round about along the axes given (G.boxCatch), within reach (BOX_REACH
-// pixels at at, more for a finger), or on the bed: its middle on the middle of the bed across it,
+// boxes of the objects round about along the axes given (G.boxCatch), within reach (moveReach at
+// at), or on the bed: its middle on the middle of the bed across it,
 // its underside on the bed going up and down. Gives G.boxCatch's { offset, caught }, with the box
 // as moved (moved) for the cue.
-const BOX_REACH = 10;
+const MOST_CAUGHT = 4;
 function boxCatcher(ids, touch = false) {
   const gone = new Set(ids);
   const box = boxOf(ids);
@@ -327,10 +327,23 @@ function boxCatcher(ids, touch = false) {
   const lines = [[0, 0, [1]], [1, 0, [1]], [2, 0, [0]]];
   return (offset, axes, at) => {
     if (!box) return { offset, caught: [] };
-    const reach = (touch ? 1.6 : 1) * BOX_REACH * view.wpp(V(at));
-    const { offset: out, caught } = G.boxCatch(box, others, offset, axes, reach, lines);
+    const reach = moveReach(at, touch);
+    // Only the few nearest where it is now: beside many, every step would line up with something.
+    const now = box.map((value, k) => value + offset[k % 3]);
+    const apart = (b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, b[k] - now[k + 3], now[k] - b[k + 3])));
+    const near = others.length > MOST_CAUGHT ? others.map((b) => [apart(b), b]).sort((p, q) => p[0] - q[0]).slice(0, MOST_CAUGHT).map(([, b]) => b) : others;
+    const { offset: out, caught } = G.boxCatch(box, near, offset, axes, reach, lines);
     return { offset: out, caught, moved: box.map((value, k) => value + out[k % 3]) };
   };
+}
+
+// How near an object that moves has to come to a place to catch on it: a little more than a Snap step,
+// so that beside several objects the steps between their sides can still be reached, but no less
+// than can be felt (4 pixels, or 6 for a finger) and no more than EDGE_REACH.
+function moveReach(at, touch) {
+  const [least, most] = touch ? [6, 1.6 * EDGE_REACH] : [4, EDGE_REACH];
+  const pixel = view.wpp(V(at));
+  return Math.min(most * pixel, Math.max(least * pixel, 1.5 * state.snap));
 }
 
 // The lines that show what a move caught on: for each side or middle caught (boxed, from
@@ -380,7 +393,7 @@ function moveGesture(handle, start, touch = false) {
   const from = axisParam(view.ray(start.x, start.y), origin, dir);
   // A straight edge catches on the line of a parallel edge round about, where the arrow's way can
   // bring it there.
-  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
+  const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch, (at) => moveReach(at, touch));
   const axis = dir.toArray().findIndex((value) => Math.abs(value) > 1 - 1e-6);
   const onBox = boxCatcher(ids, touch);
   let d = 0;
@@ -538,19 +551,18 @@ function asAxes(lines) {
   });
 }
 // For a move: where it brings a straight edge of what moves (mine) within reach (EDGE_REACH
-// pixels, more for a finger) of the line of a parallel edge round about (theirs), the move that
+// pixels, more for a finger, unless reachAt works it out) of the line of a parallel edge round about (theirs), the move that
 // sets the two end to end on one line, { offset, cue } (cue: one green segment over both), or
 // null. offset is the move so far ([x, y, z]), free what way it can go (G.lineSnap), at where it
 // is (for the size of a pixel there).
 const EDGE_REACH = 10;
-function lineCatch(mine, theirs, touch = false) {
+function lineCatch(mine, theirs, touch = false, reachAt = (at) => (touch ? 1.6 : 1) * EDGE_REACH * view.wpp(V(at))) {
   const pairs = mine.length && theirs.length ? G.parallelPairs(mine, theirs) : [];
   const near = pairNear();
   const shifted = (i, offset) => mine[i].map((p) => p.map((value, k) => value + offset[k]));
   return (offset, free, at) => {
     if (!pairs.length) return null;
-    const reach = (touch ? 1.6 : 1) * EDGE_REACH * view.wpp(V(at));
-    const c = G.lineSnap(pairs, mine, theirs, offset, free, reach, (i, j, moved) => near(shifted(i, moved), theirs[j], i, j));
+    const c = G.lineSnap(pairs, mine, theirs, offset, free, reachAt(at), (i, j, moved) => near(shifted(i, moved), theirs[j], i, j));
     if (!c) return null;
     return { offset: c.offset, cue: G.lineSpan(shifted(c.i, c.offset), theirs[c.j]).flat(), axis: theirs[c.j].axis || null };
   };

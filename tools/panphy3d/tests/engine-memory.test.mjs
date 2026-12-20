@@ -106,6 +106,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
   const cog = await run('prim', { kind: 'gear', p: { teeth: 6, module: 2, h: 8, bore: 3 }, steps: [] });
   const half = await run('bool', { op: 'cut', keys: [post.key, block.key] });
   const round = await run('prim', { kind: 'sphere', p: { dia: 20 }, steps: [] });
+  const beside = await run('prim', { kind: 'cylinder', p: { dia: 10, h: 20 }, steps: [{ t: [40, 3, 0] }] });
   const [ball] = await run('brep', { keys: [round.key] });
   const low = await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 }, steps: [] });
   const soft = await run('fillet', { key: box.key, edges: Array.from({ length: 12 }, (_, e) => e), radius: 3, chamfer: false });
@@ -164,6 +165,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
     'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
     'two solids merged or cut': async (i) => freed(await run('bool', { op: i % 2 ? 'cut' : 'fuse', keys: [box.key, post.key] })),
+    'the gap between two round solids': async (i) => { const side = (mesh) => [mesh.facePlanar.indexOf(0)]; await run('slideGap', { key: round.key, other: beside.key, mine: side(round), theirs: side(beside), axis: 0, way: 1, most: 60 + i }); },
     'a solid turned': async (i) => freed(await run('xform', { key: half.key, steps: [{ r: { angle: 10 + i, axis: [0, 0, 1], center: [0, 0, 0] } }] })),
     'a corner moved, a face twisting': async (i) => freed(await run('moveCorners', { key: box.key, corners: [[10, 10, 20]], by: by(i), list: false })),
     'a corner moved, a curved face following': async (i) => freed(await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: by(i) })),

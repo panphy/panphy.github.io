@@ -322,7 +322,7 @@
 <ul>
 <li>Tap an object to select it; tap empty space or press <kbd>Esc</kbd> to select nothing. The Inspector’s <strong>Objects</strong> list also reaches an object hidden inside another.</li>
 <li>For several, turn on <strong>Select several</strong> and tap each one, or Shift-click.</li>
-<li>Drag the object to slide it over the bed, a straight arrow to move it one way, or a curved arrow to turn it. Its gaps to the nearest objects show as it slides: let go, then tap one to type it.</li>
+<li>Drag the object to slide it over the bed, a straight arrow to move it one way, or a curved arrow to turn it. Its gaps to the nearest objects show as it slides; let go, and tap one to type it.</li>
 <li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside.</li>
 <li><strong>Place on the bed</strong> lowers the object until it rests there. With a flat face selected, it turns the object to lay that face on the bed.</li>
 <li>Right-click an object, face, edge, drawing or measurement, or rest a finger or the Pencil on it, for a menu of what can be done to it. On the empty bed, the menu pastes and shows hidden objects.</li>
@@ -388,7 +388,7 @@
 <ul>
 <li><strong>Typing:</strong> tap a size shown beside the model to type it on the number pad, or type in the Inspector.</li>
 <li><strong>Snapping:</strong> moves and drawing follow the <strong>Snap</strong> step in Settings (off, 0.1, 0.5, 1 or 5 mm). Turns go in whole degrees, or 5° with Shift.</li>
-<li><strong>Lining up:</strong> a dragged object catches where a side or its middle lines up with another object’s, and an edge where it lines up with a parallel edge, shown in lime. On the bed’s middle or an axis, the line takes that axis’s color.</li>
+<li><strong>Lining up:</strong> a dragged object catches where a side or its middle lines up with a nearby object’s, and an edge where it lines up with a parallel edge, shown in lime. On the bed’s middle or an axis, the line takes that axis’s color.</li>
 <li><strong>Twist</strong> turns the top of a shape about its middle as it rises. Positive angles turn counterclockwise, negative ones clockwise.</li>
 <li><strong>Undo</strong> and <strong>Redo</strong> are at the top left of the view, <strong>Delete</strong> at the bottom left. While you draw an outline or a line, <kbd>Backspace</kbd> or a right-click takes back its last section.</li>
 <li><strong>Units</strong> in Settings switches between millimeters and inches. Files are always in millimeters.</li>
@@ -623,10 +623,10 @@
 <summary>Details and limits</summary>
 <ul>
 <li>A whole solid can have from 20 to 400 faces, and one curved face up to 400 facets.</li>
-<li>Flat faces stay whole, and a rounded edge becomes flat strips. You get the number you type, unless the shape needs more: it then has the fewest found to work, and PanPhy3D tells you how many.</li>
+<li>Flat faces stay whole, and a rounded edge becomes flat strips. You get the number you type, unless the shape cannot have exactly that many: PanPhy3D then tells you how many it has.</li>
 <li>Facets cut in from the curve, so the solid comes out a little smaller, and a round hole a little tighter. More detail is closer to the curve.</li>
 <li>Moving, turning or scaling keeps Detail. Once you cut, merge, stretch or shell the solid, its facets stay as they are and have no Detail. You can still make its other curved faces low poly.</li>
-<li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones. With only some faces low poly, the others stay smooth inside too.</li>
+<li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones. With only some faces low poly, the others stay smooth inside, and walls may come out thicker so none is too thin.</li>
 <li>Around a hole that stays round, the facets follow its round edge. Along other smooth faces, narrow ledges fill the gaps.</li>
 <li>Springs, threads and gears cannot be made low poly as a whole, but single faces can, such as a gear's bore. Imported meshes cannot.</li>
 </ul>

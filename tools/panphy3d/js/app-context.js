@@ -1,26 +1,26 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261220i';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220i';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import { icon } from './icons.js?v=20261220i';
-import { contextRows } from './context-rows.js?v=20261220i';
+import './app-files.js?v=20261220j';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220j';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import { icon } from './icons.js?v=20261220j';
+import { contextRows } from './context-rows.js?v=20261220j';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view
-} from './app-state.js?v=20261220i';
-import { run } from './app-kernel.js?v=20261220i';
-import { select, setDoc } from './app-document.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
-import { activeSketch } from './app-knobs.js?v=20261220i';
-import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220i';
-import { endLive, setLive, twistless } from './app-live.js?v=20261220i';
-import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220i';
-import { canDome, canOffset } from './app-hollow.js?v=20261220i';
-import { hollowButton } from './app-panels.js?v=20261220i';
-import { tap, targetAt } from './app-tools.js?v=20261220i';
-import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220i';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220i';
+} from './app-state.js?v=20261220j';
+import { run } from './app-kernel.js?v=20261220j';
+import { select, setDoc } from './app-document.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
+import { activeSketch } from './app-knobs.js?v=20261220j';
+import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220j';
+import { endLive, setLive, twistless } from './app-live.js?v=20261220j';
+import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220j';
+import { canDome, canOffset } from './app-hollow.js?v=20261220j';
+import { hollowButton } from './app-panels.js?v=20261220j';
+import { tap, targetAt } from './app-tools.js?v=20261220j';
+import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220j';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220j';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -125,12 +125,13 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Detail: () => {
       const face = s.type === 'face' ? pickedFace().face : null;
       const { value, min, max } = detailOf(body(first), face);
-      return pill('Detail', String(value), 'faces', () => ask({ name: 'Detail', unit: 'faces', value, min, max, apply: (asked) => setDetail(first, Math.round(asked), face) }));
+      const unit = face == null ? 'faces' : 'facets';
+      return pill('Detail', String(value), unit, () => ask({ name: 'Detail', unit, value, min, max, apply: (asked) => setDetail(first, Math.round(asked), face) }));
     },
     Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive })),
     Length: () => {
       const now = rulerMove(savedRuler(state.rulerSel)).length;
-      return pill('Length', ...length(now), () => ask({ name: 'Length', value: now, min: 0.01, max: 5000, apply: setRulerLength }));
+      return pill('Length', ...length(now), () => ask({ name: 'Length', value: now, min: 0, max: 5000, apply: setRulerLength }));
     }
   };
   const acts = {
@@ -194,7 +195,8 @@ function rowsFor(target) {
 // The menu at a point of the window, kept on the screen: to the left of the point, or above it,
 // where there is no room to the right or below, so that it is not under the finger that opened it.
 function show(rows, x, y, byKeys) {
-  if (!rows.length) return;
+  // One where nothing can be used, as on the empty bed with nothing copied, does not come up.
+  if (!rows.some((row) => row.querySelector('button:not(:disabled)'))) return;
   back = byKeys && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   of = { doc: state.doc, sel: selected() };
   menu.replaceChildren(...rows);

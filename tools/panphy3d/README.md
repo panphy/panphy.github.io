@@ -87,7 +87,8 @@ the manual (`manual.html`); this file covers the code.
   waits 0.9 s for the next change unless the page is hidden first (`visibilitychange` in
   `js/app-files.js`). STL and 3MF are written in `js/files.js` from a finer mesh made once per kernel
   shape and moved to each copy (`fine`); the kernel can silently leave a face out at some settings,
-  so the mesh is checked (`openSides`) and the next of the `EXPORT` settings tried (`fineMesh`). A
+  so the mesh is checked (`openSides`) and the next of the `EXPORT` settings tried (`fineMesh`); one
+  that none closes is written as it is and the export says so (`open`). A
   3MF's text is encoded an object at a time, and colors go in a materials-extension color group,
   the form Bambu Studio and OrcaSlicer read; a face's own color goes on its triangles, found by
   the face each export triangle came from (`faceOf`, from `fine` with `faces`; a mesh that had
@@ -276,7 +277,14 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   (`onFace`), and starts a hair off it (`FACE_LAP` in `extrude`), or cuts leave a skin.
 - **Booleans** refuse a merge of objects that meet nowhere or a cut that removes nothing (`APART`),
   and every pulled drawing is checked (`firm`). `boxesApart` refuses at once where the boxes already
-  show it. Subtract cuts from every object the others overlap (`cutFrom`), else the first picked.
+  show it, and Intersect and Subtract where the display meshes do, grown by more than they can be off
+  (`meshesApart`, `MESH_OFF`): the kernel took up to 45 s to refuse a threaded rod in a nut.
+  Subtract cuts from every object the others overlap (`cutFrom`), else the first picked.
+- **A face pulled or pushed beside curved faces** (`pulledRight`): the kernel can get the prism's
+  boolean wrong where its sides run along a curved neighbor (an end of half a ring), with no error,
+  or work at it for minutes. The change is estimated from rays through the display triangles
+  (`pullEstimate`), and the plain prism, then one a thousandth wider started a hair off the face, are
+  tried on copies until one is valid and changes the volume by that much.
 - **Shell** (`hollowed`; the code calls it hollow throughout) is built by the app itself, because
   the kernel can return the solid unchanged or turned inside out: each kept face must make an inner
   face at the wall. `shelled` tries joining to neighbors, to every face, then `flatShell` (convex
@@ -293,7 +301,11 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   With only some faces low poly, `partShell` hollows the smooth solid instead, which the kernel does
   quickly and well, and replaces both sides of each low-poly face: outside by the facets the solid
   has, inside by one a wall behind each (`facetsBehind`). Walls that come out too thin are made again
-  a little thicker, and `behindLayer` is the way for facets that cannot be matched. One reshaped since, with facets and curved faces both, is hollowed from its triangles
+  a little thicker, and `behindLayer` is the way for facets that cannot be matched. Thinness is measured
+  along the facets' sides as well as at their corners (`thinnest`), and walls are checked for passing
+  through themselves (`runsThrough`): long facets behind a cross-drilled hole came out 0.2 mm thick
+  for 2 mm. Where facets right behind those outside are far too thin, they are laid out anew
+  (`anew`); tries are remembered and stop after `SHELL_SEARCH_MS`. One reshaped since, with facets and curved faces both, is hollowed from its triangles
   (`meshedShell`, `facetHollow`), so the inside of its curved faces is made of small facets.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
@@ -301,7 +313,14 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   one side face. Outline-drawing fits and closing tests are made in screen space, because a tilted
   plane skews distances.
 - **Round edges** (`fillet` with `most`) halves a failing group of edges and retries each half,
-  for at most `ROUND_SEARCH_MS`: on merged threaded rods each try takes seconds.
+  for at most `ROUND_SEARCH_MS`: on merged threaded rods each try takes seconds. A round that would
+  leave nothing of a flat convex face is refused before the kernel tries it (`eatenAway`), which took
+  up to half a minute to fail.
+- **Gaps between objects** (`meshGaps` in `js/geom.js`) are measured on the display meshes, each in a
+  tree of boxes (`gapTree`), so a drag looks only at the triangles that could meet: before, a drag
+  beside 30 gears ran at a frame a second. Once let go, a gap is worked out exactly by the kernel
+  (`slideGap`, by steps of the distance between the faces near the contact, `gapFaces`), as the
+  display mesh of a round face lies inside it; a typed gap is measured again when the move runs.
 
 ### Lofts and sweeps
 

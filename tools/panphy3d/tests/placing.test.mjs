@@ -3,7 +3,7 @@
 //   node --test tools/panphy3d/tests/placing.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxCatch, meshGaps } from '../js/geom.js';
+import { boxCatch, gapFaces, meshGaps, meshesApart } from '../js/geom.js';
 
 const A = [-40, -10, 0, -20, 10, 20]; // 20 mm cubes on the bed
 const box = (x, y, z = 0, s = 20) => [x - s / 2, y - s / 2, z, x + s / 2, y + s / 2, z + s];
@@ -148,4 +148,70 @@ test('an edge that crosses another edge is a gap too', () => {
   const gaps = meshGaps([ridge], [wedge]);
   assert.deepEqual(gapsOf(gaps.filter((g) => g.axis === 0)), [[0, 1, 20]]);
   assert.deepEqual(gaps[0].from, [10, 50, 10]);
+});
+
+test('solids that go through each other have no gap, though no corner of either is inside the other', () => {
+  const across = solid([-30, -5, 0, 30, 5, 10]);
+  const along = solid([-5, -30, 0, 5, 30, 10]);
+  assert.deepEqual(meshGaps([across], [along]), []); // a cross of two bars on the bed, level with each other
+  const plate = solid([-30, -30, 20, 30, 30, 25]);
+  const rod = solid([-10, -10, 0, 10, 10, 60]);
+  assert.deepEqual(meshGaps([rod], [plate]), []);
+  // One inside the other altogether, and one just like the other, in the same place.
+  assert.deepEqual(meshGaps([solid([-2, -2, 2, 2, 2, 4])], [solid(box(0, 0))]), []);
+  assert.deepEqual(meshGaps([solid(box(0, 0))], [solid(box(0, 0))]), []);
+});
+
+// A ball as a display mesh, its rings and their points as many as given.
+function ball(x, y, z, radius, rings = 24, around = 48) {
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i <= rings; i++) {
+    for (let j = 0; j < around; j++) {
+      const [a, b] = [(Math.PI * i) / rings, (2 * Math.PI * j) / around];
+      positions.push(x + radius * Math.sin(a) * Math.cos(b), y + radius * Math.sin(a) * Math.sin(b), z - radius * Math.cos(a));
+    }
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < around; j++) {
+      const [a, b, c, d] = [i * around + j, i * around + ((j + 1) % around), (i + 1) * around + ((j + 1) % around), (i + 1) * around + j];
+      if (i > 0) indices.push(a, b, c);
+      if (i < rings - 1) indices.push(a, c, d);
+    }
+  }
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), edgeLines: new Float32Array(0), faceGroups: new Uint32Array([0, indices.length]), bbox: [x - radius, y - radius, z - radius, x + radius, y + radius, z + radius] };
+}
+
+test('the edges between the facets of round faces count, and balls by the thousand triangles take no time', () => {
+  // An edge standing up beside a ball's side: nothing but its facets' edges and corners is there to meet.
+  const wedge = prism([[30, 1], [40, -9], [40, 11]], 2, -40, 40);
+  const [gap] = meshGaps([ball(0, 0, 0, 10)], [wedge]).filter((g) => g.axis === 0);
+  assert.ok(Math.abs(gap.value - (30 - Math.sqrt(99))) < 0.05, `${gap.value}`);
+  const balls = Array.from({ length: 40 }, (_, n) => ball(25 * (n % 8) + 30, 25 * Math.floor(n / 8), 0, 10, 48, 96));
+  const mine = ball(0, 0, 0, 10, 48, 96);
+  meshGaps([mine], balls);
+  const start = performance.now();
+  for (let n = 0; n < 20; n++) assert.equal(meshGaps([mine], balls, [n / 10, 0, 0]).length, 1);
+  assert.ok(performance.now() - start < 1000, `${performance.now() - start} ms for 20 moves`);
+});
+
+test('a gap typed on one side stays on that side, and meshes are got ready a few at a time when asked', () => {
+  const b = solid(box(0, 0));
+  const sides = [solid(box(-60, 0)), solid(box(35, 0))];
+  assert.deepEqual(gapsOf(meshGaps([b], sides)), [[0, 1, 15]]);
+  assert.deepEqual(gapsOf(meshGaps([b], sides, [0, 0, 0], { ways: [-1] })), [[0, -1, 40]]);
+  assert.deepEqual(gapsOf(meshGaps([b], [sides[1]], [0, 0, 0], { ways: [-1] })), [[0, 1, 15]]); // nothing on that side
+  const fresh = [solid(box(0, 0)), solid(box(35, 0))];
+  assert.equal(meshGaps([fresh[0]], [fresh[1]], [0, 0, 0], { trees: 1 }), null);
+  assert.deepEqual(gapsOf(meshGaps([fresh[0]], [fresh[1]], [0, 0, 0], { trees: 1 })), [[0, 1, 15]]);
+  const round = [ball(0, 0, 0, 10), ball(35, 0, 0, 10)];
+  assert.deepEqual(gapFaces(meshGaps([round[0]], [round[1]])[0], [round[0]], [round[1]], 0.25), [[0], [0]]);
+});
+
+test('solids are apart only where more than the given distance parts them everywhere', () => {
+  const a = solid(box(0, 0));
+  assert.equal(meshesApart(a, solid(box(20.2, 0)), 0.06), true);
+  assert.equal(meshesApart(a, solid(box(20.05, 0)), 0.06), false);
+  assert.equal(meshesApart(a, solid(box(15, 0)), 0.06), false);
+  assert.equal(meshesApart(ball(0, 0, 0, 10), ball(20.1, 0, 0, 10), 0.06), true);
 });

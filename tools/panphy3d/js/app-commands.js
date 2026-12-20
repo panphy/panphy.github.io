@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220i';
+import './app-live.js?v=20261220j';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220i';
-import { DETAIL } from './low-poly.js?v=20261220i';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220i';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220j';
+import { DETAIL } from './low-poly.js?v=20261220j';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220j';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220i';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220i';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220i';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220i';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220i';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220i';
-import { endLive } from './app-live.js?v=20261220i';
-import { combined, framedAlong } from './app-hollow.js?v=20261220i';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220i';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220i';
-import { hover, hoverPos } from './app-gestures.js?v=20261220i';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220i';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220i';
+} from './app-state.js?v=20261220j';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220j';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220j';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220j';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220j';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220j';
+import { endLive } from './app-live.js?v=20261220j';
+import { combined, framedAlong } from './app-hollow.js?v=20261220j';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220j';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220j';
+import { hover, hoverPos } from './app-gestures.js?v=20261220j';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220j';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220j';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220i';
+} from './app-panels.js?v=20261220j';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220i';
+} from './app-inspector.js?v=20261220j';
 
 // ---------- Commands ----------
 
@@ -184,7 +184,7 @@ export function addSketch(plane, profile, host, more = {}) {
   });
 }
 
-// Applies a rigid transform to each body; matrixFor(body) may return null to leave one alone.
+// Applies a rigid transform to each body; matrixFor(body), or what it promises, may be null to leave one alone.
 export function transformEach(ids, matrixFor) {
   return run(async () => {
     endLive();
@@ -192,7 +192,7 @@ export function transformEach(ids, matrixFor) {
     const gone = new Map(); // an object's id -> { matrix, key, prim } it has moved to
     for (const id of ids) {
       const b = body(id);
-      const matrix = b && matrixFor(b);
+      const matrix = b && await matrixFor(b);
       if (!matrix || !stepsFromMatrix(matrix).length) continue;
       const { key } = await placed(b.key, matrix);
       gone.set(id, { matrix, key, prim: movedPrim(b, matrix) });
@@ -1271,6 +1271,7 @@ export function lowPolyButton() {
   const ids = lowPolyTargets();
   const smooth = allLowPoly();
   if (!ids.length) return undefined;
+  const selected = state.sel; // what is selected while it works stays so
   return run(async () => {
     endLive();
     const list = ids.map(body).filter((b) => b && isLowPoly(b) === smooth);
@@ -1315,16 +1316,27 @@ export function lowPolyButton() {
     if (!done.size) return;
     let doc = { ...state.doc, bodies: state.doc.bodies.map((b) => done.get(b.id)?.body || b) };
     for (const b of list) if (done.has(b.id) && doc.sketches.some((k) => k.host === b.id)) doc = reseated(doc, b.id, meshOf(b), done.get(b.id).mesh);
-    state.sel = { type: 'bodies', ids: state.sel.type === 'bodies' ? state.sel.ids : ids };
+    if (selected === state.sel && state.sel.type !== 'bodies') state.sel = { type: 'bodies', ids };
     setDoc(doc);
   });
 }
 
 // One curved face made low poly, or smooth again: the others stay just as they are. It stays selected,
 // so its own Detail is at hand.
-function lowPolyFace({ b, face, low }) {
+function lowPolyFace({ b: asked, face, low }) {
+  const selected = state.sel; // what is selected while it works stays so
   return run(async () => {
     endLive();
+    // The object as it is now: a Detail typed, or a color, just before may have changed it since the
+    // tap. Its smooth solid has to be the same, or face is the place of another face.
+    const b = body(asked.id);
+    if (!b) return;
+    if (b.key !== asked.key) {
+      const source = (one) => isLowPoly(one) && one.prim.p.brep;
+      if (!source(b) || (source(asked) && source(asked) !== source(b))) return void bodyForFeature({ ...selected, bodyId: asked.id, key: asked.key });
+      if (Boolean(b.prim.p.only && face in b.prim.p.only) !== low) return; // tapped twice: done already
+      if (!source(asked)) return void bodyForFeature({ ...selected, bodyId: asked.id, key: asked.key });
+    }
     const prim = isLowPoly(b) ? b.prim : { kind: 'lowpoly', m: new THREE.Matrix4().toArray(),
       p: { brep: (await kernel.call('brep', { keys: [b.key] }))[0], k: 1, was: b.prim || null, frame: frameOfBody(b), ...(b.facets ? { cut: true } : {}) } };
     const only = { ...(isLowPoly(b) ? await ownFacets(b) : null), [face]: null };
@@ -1340,7 +1352,7 @@ function lowPolyFace({ b, face, low }) {
     }
     const { mesh, body: one } = await remade(b, made.mesh, made.prim, { facets: true });
     const next = withBody(state.doc, b.id, smooth ? madeSmooth(one) : one);
-    state.sel = faceSel(b.id, mesh, smooth ? null : made.prim.p.from, face) || { type: 'bodies', ids: [b.id] };
+    if (selected === state.sel) state.sel = faceSel(b.id, mesh, smooth ? null : made.prim.p.from, face) || { type: 'bodies', ids: [b.id] };
     setDoc(next.sketches.some((k) => k.host === b.id) ? reseated(next, b.id, meshOf(b), mesh) : next);
   });
 }
@@ -1376,6 +1388,7 @@ function faceSel(id, mesh, from, face) {
 // face: one of its faces that were made low poly by themselves (as pickedFace names it), which stays
 // selected; without it, the whole solid. Other faces stay just as they are.
 export function setDetail(id, detail, face = null) {
+  const selected = state.sel; // what is selected while it works stays so
   return run(async () => {
     endLive();
     const b = body(id);
@@ -1393,11 +1406,11 @@ export function setDetail(id, detail, face = null) {
     }
     const { p } = made.prim;
     const has = face == null ? p.detail : p.facets[face];
-    if (has !== detail) toast(`${detail} would be too few ${only ? 'facets' : 'faces'} for this shape, so it has ${has}.`.replace(...(has < detail ? ['too few', 'too many'] : ['', ''])));
+    if (has !== detail) toast(`${only ? 'This face' : 'This shape'} cannot have exactly ${detail} ${only ? 'facets' : 'faces'}, so it has ${has}.`);
     // One that comes out as it was has no undo step.
     if (has === now.value) return void renderInspector();
     const next = await remade(b, made.mesh, made.prim);
-    if (face != null) state.sel = faceSel(id, next.mesh, p.from, face) || { type: 'bodies', ids: [id] };
+    if (face != null && selected === state.sel) state.sel = faceSel(id, next.mesh, p.from, face) || { type: 'bodies', ids: [id] };
     setDoc(reseated(withBody(state.doc, id, next.body), id, meshOf(b), next.mesh));
   });
 }
@@ -1613,7 +1626,7 @@ function combine(kind, ids) {
     setFailText(`These objects could not be ${{ merge: 'merged', subtract: 'subtracted', intersect: 'intersected' }[kind]}. Faces that only just touch can cause this: overlap the objects a little more.`);
     let mesh;
     try {
-      const apart = boxesApart(kind, list.map((b) => meshOf(b).bbox));
+      const apart = boxesApart(kind, list.map((b) => meshOf(b).bbox)) || meshesApart(kind, list);
       if (apart) throw new Error(apart);
       mesh = await combined(BOOL_OPS[kind], list.map((b) => b.key));
     } catch (error) {
@@ -1715,6 +1728,17 @@ export function boxesApart(kind, boxes) {
     for (let j = i + 1; j < inOrder.length && inOrder[j][0] <= inOrder[i][3] + TOUCH; j++) if (meet(inOrder[i], inOrder[j])) return null;
   }
   return 'APART';
+}
+
+// As boxesApart, from the objects' surfaces, for an intersection or a cut, which the kernel can take
+// seconds over to refuse (a threaded rod in a nut, with a clearance). Only objects further apart than
+// their meshes can be off are taken to be apart.
+const MESH_OFF = 0.06; // the display mesh is made to within 0.05 mm (DISPLAY in kernel-core.js)
+function meshesApart(kind, list) {
+  if (kind === 'merge') return null;
+  const [first, ...rest] = list.map(meshOf);
+  if (kind === 'intersect') return rest.some((one) => G.meshesApart(first, one, MESH_OFF)) ? 'EMPTY' : null;
+  return rest.every((one) => G.meshesApart(first, one, MESH_OFF)) ? 'APART' : null;
 }
 
 function cutFrom(ids) {

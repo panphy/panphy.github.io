@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220i';
+import './app-values.js?v=20261220j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220i';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220i';
-import { setDoc } from './app-document.js?v=20261220i';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220i';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220i';
-import { endLive } from './app-live.js?v=20261220i';
+} from './app-state.js?v=20261220j';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220j';
+import { setDoc } from './app-document.js?v=20261220j';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220j';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220j';
+import { endLive } from './app-live.js?v=20261220j';
 import {
   detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220i';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220i';
-import { placeRuler } from './app-ruler.js?v=20261220i';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220i';
-import { sizesLinked } from './app-inspector.js?v=20261220i';
+} from './app-commands.js?v=20261220j';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220j';
+import { placeRuler } from './app-ruler.js?v=20261220j';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220j';
+import { sizesLinked } from './app-inspector.js?v=20261220j';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -105,7 +105,7 @@ function sizeList() {
   return detailOf(b) ? [...own, detailSize(b)] : own;
 }
 
-const detailSize = (b, face = null) => ({ name: 'Detail', short: 'Detail', slot: 'top', ...detailOf(b, face), count: true, apply: (value) => setDetail(b.id, Math.round(value), face) });
+const detailSize = (b, face = null) => ({ name: 'Detail', short: 'Detail', slot: 'top', ...detailOf(b, face), count: face == null ? 'faces' : 'facets', apply: (value) => setDetail(b.id, Math.round(value), face) });
 
 const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === numpad.name());
 
@@ -124,7 +124,7 @@ export function renderSizes() {
         sizeAt = { x: r.right - origin.left, y: r.top - origin.top };
         // The size it has already is no change, and no undo step.
         const pad = { name: now.name, value: now.value, min: now.min, max: now.max, apply: (value) => (Math.abs(value - now.value) > 1e-9 ? now.apply(value) : undefined) };
-        if (now.count) numpad.open({ ...pad, unit: 'faces' });
+        if (now.count) numpad.open({ ...pad, unit: now.count });
         else openPad(pad);
       });
       return chip;
@@ -136,8 +136,9 @@ export function renderSizes() {
 // Each chip sits out from the middle of its edge: a width or diameter on the bottom edge nearest the
 // viewer that runs along X, a depth on the one along Y, a height on the upright edge furthest right,
 // and a top diameter over the top's furthest edge. They hide while anything is dragged or worked
-// on or a cut is set up, and when the object is too small on the screen to tell them apart.
-function placeSizes() {
+// on or a cut is set up, and when the object is too small on the screen to tell them apart. Chips
+// that would meet, or cover a box in taken (as floatAt has them), go one above another.
+function placeSizes(taken) {
   const root = $('sizes');
   const lines = $('size-lines');
   const face = pickedFace();
@@ -178,7 +179,6 @@ function placeSizes() {
   const high = top.reduce((best, p, i) => (p.y < top[best].y ? i : best), 0);
   const edges = { x: xEdge, y: yEdge, z: [bottom[right], top[right]], top: [top[high], top[high]] };
   const parts = [];
-  const taken = []; // chips that would meet go one above another
   sizes.forEach((size, i) => {
     const chip = root.children[i];
     const [a, c] = edges[size.slot];
@@ -405,6 +405,12 @@ function besideKnobs(el) {
   floatAt(el, right + w <= view.size.w - 8 ? right : left, (Math.min(...ys) + Math.max(...ys)) / 2 - el.offsetHeight / 2);
   return true;
 }
+// Where an element is in the view, as floatAt's taken has it.
+function chipBox(el) {
+  const r = el.getBoundingClientRect();
+  const origin = canvas.getBoundingClientRect();
+  return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
+}
 const besideShape = (item, el) => besideKnobs(el) || besideHandle(item, el);
 
 // Places what floats over the model: before every frame, and as the number pad opens or closes.
@@ -444,7 +450,6 @@ export function placeValues() {
   // A Revolve or Loft button sits beside the drawing.
   const spun = !item && state.tool === 'select' && dims.length ? looseCorner() : null;
   const chips = $('dims');
-  placeSizes();
   if (!item && !spun && numpad.isOpen() && !sizePad() && !heldPad()) numpad.close();
   chips.hidden = !(item || spun) || !dims.length || Boolean(label.text) || numpad.isOpen();
   if (item && !chips.hidden) besideShape(item, chips);
@@ -455,6 +460,8 @@ export function placeValues() {
     if (numpad.isOpen()) floatAt($('numpad'), corner.x + 22, corner.y - 58);
   }
   if (heldPad()) floatAt($('numpad'), padHeld.x + 8, padHeld.y - 20);
+  // A low-poly face has its Detail beside its arrow's value, and clear of it.
+  placeSizes(chips.hidden ? [] : [chipBox(chips)]);
   // Each distance sits just past the edge it is measured from, and further out where it would
   // cover the chips beside the handle.
   const far = $('dists');
@@ -463,12 +470,17 @@ export function placeValues() {
   if (far.hidden) return;
   const taken = chips.hidden ? null : chips.getBoundingClientRect();
   const origin = canvas.getBoundingClientRect();
-  // A gap's chip sits above the middle of the gap, clear of the drag's label and of other gaps.
+  // A gap's chip sits above the middle of the gap, clear of the drag's label, of the arrows and of other gaps.
   const placed = [];
   const shown = $('value-label');
-  if (label.text && !shown.hidden) {
-    const r = shown.getBoundingClientRect();
-    placed.push([r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top]);
+  if (label.text && !shown.hidden) placed.push(chipBox(shown));
+  // The heads of the move arrows, 12 to 64 pixels out (ARROW in handles.js), can be taken hold of beside them.
+  if (dists.some((d) => d.edit)) {
+    for (const { kind, origin: start, dir } of handles.items()) {
+      if (kind !== 'arrow') continue;
+      const head = view.toScreen(start.clone().addScaledVector(dir, 56 * view.wpp(start)));
+      placed.push([head.x - 10, head.y - 10, head.x + 10, head.y + 10]);
+    }
   }
   dists.forEach((d, i) => {
     const chip = far.children[i];
