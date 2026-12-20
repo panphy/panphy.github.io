@@ -290,9 +290,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   each to a wall or more behind every facet round it. Where that turns inner facets over, as round a
   cone's point, their corners become one; a facet beside the opening that does is refused. Reshaped
   (`facets: 'cut'`), the kernel's ways are tried after it.
-  With only some faces low poly, `partShell` hollows the smooth solid instead, takes away from that
-  hollow all that is within a wall behind the facets (`behindLayer`), and cuts what is left out of
-  the solid. One reshaped since, with facets and curved faces both, is hollowed from its triangles
+  With only some faces low poly, `partShell` hollows the smooth solid instead, which the kernel does
+  quickly and well, and replaces both sides of each low-poly face: outside by the facets the solid
+  has, inside by one a wall behind each (`facetsBehind`). Walls that come out too thin are made again
+  a little thicker, and `behindLayer` is the way for facets that cannot be matched. One reshaped since, with facets and curved faces both, is hollowed from its triangles
   (`meshedShell`, `facetHollow`), so the inside of its curved faces is made of small facets.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
@@ -441,10 +442,13 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   steps hold once (`namedTexts` in `js/history-store.js`). Face colors go by which face each facet
   lies nearest to (`nearestColors` in `js/geom.js`), since large facets are far off the curve.
 - **Low poly on single faces** (`pickedFace`, `lowPolyFace` in `js/app-commands.js`) keeps `only`,
-  `facets` and `from` in the prim too, which name faces by their places in the smooth solid.
-  `lowPolyFaces` remeshes those faces with the flat faces beside them; `partFaceted` in the kernel
-  makes the facets, gives the flat faces their new outlines, leaves every other face alone, and sews
-  them up. Between a curved edge that stays and the straight sides of the facets there is a thin
+  `facets` and `from` in the prim too, which name faces by their places in the smooth solid. `only`
+  holds each face's facets themselves, so nothing done to one face changes another: a body with
+  several has no Detail of its own, only its faces do. `lowPolyFace` in `js/low-poly.js` remeshes one
+  face, taking the corners that low-poly faces beside it have on the edge between; `withFacets` in the
+  kernel gives the flat faces their new outlines, leaves every other face alone, and sews them up.
+  Where two such faces need different corners on their edge, a seam fills the gap (`seamFaces`). Files
+  from before the facets were kept have only their number, and `ownFacets` reads them off the solid. Between a curved edge that stays and the straight sides of the facets there is a thin
   ledge; round a hole that stays the facets have the edge itself as a side (`openedUp`), or its wall
   would stand up through them.
 - **Detail is exact**: after remeshing, `settle` (in `remesh`) adds and takes away facets until there

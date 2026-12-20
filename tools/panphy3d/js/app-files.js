@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261220g';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220g';
-import { DETAIL } from './low-poly.js?v=20261220g';
-import * as G from './geom.js?v=20261220g';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220g';
-import * as O from './objects.js?v=20261220g';
-import * as U from './units.js?v=20261220g';
-import { cleanBed } from './beds.js?v=20261220g';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220g';
-import { cleanSweep } from './sweep-path.js?v=20261220g';
+import './app-chrome.js?v=20261220h';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220h';
+import { DETAIL } from './low-poly.js?v=20261220h';
+import * as G from './geom.js?v=20261220h';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220h';
+import * as O from './objects.js?v=20261220h';
+import * as U from './units.js?v=20261220h';
+import { cleanBed } from './beds.js?v=20261220h';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220h';
+import { cleanSweep } from './sweep-path.js?v=20261220h';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261220g';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220g';
-import { refresh, setDoc } from './app-document.js?v=20261220g';
-import { withShown } from './app-values.js?v=20261220g';
-import { endLive } from './app-live.js?v=20261220g';
-import { setTool } from './app-tools.js?v=20261220g';
-import { clearRulers } from './app-ruler.js?v=20261220g';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220g';
-import { fitView, updateChrome } from './app-chrome.js?v=20261220g';
-import { closeMenus } from './app-wiring.js?v=20261220g';
+} from './app-state.js?v=20261220h';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220h';
+import { refresh, setDoc } from './app-document.js?v=20261220h';
+import { withShown } from './app-values.js?v=20261220h';
+import { endLive } from './app-live.js?v=20261220h';
+import { setTool } from './app-tools.js?v=20261220h';
+import { clearRulers } from './app-ruler.js?v=20261220h';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220h';
+import { fitView, updateChrome } from './app-chrome.js?v=20261220h';
+import { closeMenus } from './app-wiring.js?v=20261220h';
 
 // ---------- Files ----------
 
@@ -194,14 +194,16 @@ function cleanFaceColors(value) {
 
 // The faces of a low-poly solid made so by themselves (see app-commands.js), or null where they do
 // not fit together.
-function cleanPart({ only, raise, facets, from }) {
+function cleanPart({ only, facets, from }) {
   const count = (value) => Number.isInteger(value) && value > 0;
+  // A face's facets, or, in a file from before they were kept, how many were asked for.
+  const good = (one) => one === null || count(one) || (Array.isArray(one?.p) && Array.isArray(one.t) && one.p.length > 0 && one.t.length > 0 && one.p.length % 3 === 0 && one.t.length % 3 === 0
+    && one.p.length < 1e6 && one.t.length < 1e6 && one.p.every(isNumber) && one.t.every((v) => Number.isInteger(v) && v >= 0 && v < one.p.length / 3));
   const faces = only && typeof only === 'object' ? Object.keys(only) : [];
-  if (!faces.length || faces.length > 5000 || !faces.every((face) => /^\d{1,6}$/.test(face) && (only[face] === null || count(only[face])) && count(facets?.[face]))) return null;
+  if (!faces.length || faces.length > 5000 || !faces.every((face) => /^\d{1,6}$/.test(face) && good(only[face]) && count(facets?.[face]))) return null;
   if (!Array.isArray(from) || from.length > 50000 || !from.every((face) => Number.isInteger(face) && face >= -1)) return null;
-  const own = (of) => Object.fromEntries(faces.map((face) => [face, of[face]]));
-  const asked = Array.isArray(raise) ? raise.filter((face) => faces.includes(String(face))) : [];
-  return { only: own(only), ...(asked.length ? { raise: asked } : {}), facets: own(facets), from: from.slice(), detail: faces.reduce((sum, face) => sum + facets[face], 0) };
+  const own = (of) => Object.fromEntries(faces.map((face) => [face, of[face]?.p ? { p: of[face].p, t: of[face].t } : of[face]]));
+  return { only: own(only), facets: own(facets), from: from.slice(), detail: faces.reduce((sum, face) => sum + facets[face], 0) };
 }
 
 // What a solid from a file was made of, or null: its own sizes, or the drawings or the solid behind it.

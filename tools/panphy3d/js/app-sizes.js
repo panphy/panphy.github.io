@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220g';
+import './app-values.js?v=20261220h';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220g';
-import * as O from './objects.js?v=20261220g';
-import * as U from './units.js?v=20261220g';
+import * as G from './geom.js?v=20261220h';
+import * as O from './objects.js?v=20261220h';
+import * as U from './units.js?v=20261220h';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220g';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220g';
-import { setDoc } from './app-document.js?v=20261220g';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220g';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220g';
-import { endLive } from './app-live.js?v=20261220g';
+} from './app-state.js?v=20261220h';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220h';
+import { setDoc } from './app-document.js?v=20261220h';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220h';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220h';
+import { endLive } from './app-live.js?v=20261220h';
 import {
-  detailOf, endPreview, grownLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220g';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220g';
-import { placeRuler } from './app-ruler.js?v=20261220g';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220g';
-import { sizesLinked } from './app-inspector.js?v=20261220g';
+  detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
+} from './app-commands.js?v=20261220h';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220h';
+import { placeRuler } from './app-ruler.js?v=20261220h';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220h';
+import { sizesLinked } from './app-inspector.js?v=20261220h';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -69,6 +69,9 @@ function sizeList() {
       }
     }));
   }
+  // A curved face made low poly by itself has its own Detail.
+  const face = pickedFace();
+  if (face?.low) return [detailSize(face.b, face.face)];
   if (!b) return [];
   const id = b.id;
   const chips = b.prim && SIZE_CHIPS[b.prim.kind];
@@ -99,9 +102,10 @@ function sizeList() {
     apply: (value) => (sizesLinked || b.mesh ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
   }));
   // A low-poly one has its Detail too, a count over its top.
-  const detail = detailOf(b);
-  return detail ? [...own, { name: 'Detail', short: 'Detail', slot: 'top', ...detail, count: true, apply: (value) => setDetail(id, Math.round(value)) }] : own;
+  return detailOf(b) ? [...own, detailSize(b)] : own;
 }
+
+const detailSize = (b, face = null) => ({ name: 'Detail', short: 'Detail', slot: 'top', ...detailOf(b, face), count: true, apply: (value) => setDetail(b.id, Math.round(value), face) });
 
 const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === numpad.name());
 
@@ -136,7 +140,8 @@ export function renderSizes() {
 function placeSizes() {
   const root = $('sizes');
   const lines = $('size-lines');
-  const set = scaledSet();
+  const face = pickedFace();
+  const set = face?.low ? { box: meshOf(face.b).bbox } : scaledSet();
   const open = sizePad();
   // The sizes give way to the gaps of a drag while they stay.
   const show = set && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open && !heldPad() && !dists.some((d) => d.edit);
