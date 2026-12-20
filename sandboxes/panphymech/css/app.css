@@ -180,7 +180,14 @@ button, input, select { font: inherit; color: inherit; }
 .tool-panel { display: none; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 #btn-display[aria-expanded="true"] { background: var(--surface-3); }
-.display-menu { width: 260px; padding: 10px 14px; }
+.display-menu { width: 272px; padding: 10px 14px; }
+.toggle-name { display: inline-flex; align-items: center; gap: 10px; }
+.toggle-name .icon { color: var(--ink-3); }
+.display-own { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.78rem; line-height: 1.3; }
+.display-own-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #F08C00; vertical-align: 1px; }
+.menu .display-own-reset { flex: none; width: auto; min-height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.menu .display-own-reset:hover { background: var(--accent-soft); }
 .tool-clear {
   display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: var(--tool-size); padding: 6px 8px;
   border: 1px solid transparent; border-radius: 10px; background: none; color: var(--danger); font-weight: 600; font-size: 0.86rem; cursor: pointer; white-space: nowrap;
@@ -499,6 +506,30 @@ body.scene-max .stage { border: 0; border-radius: 0; box-shadow: none; }
 .quick-settings .choice-label { font-size: .72rem; font-weight: 500; color: var(--ink-2); }
 .quick-settings .seg button { min-height: 26px; padding: 1px 6px; }
 .quick-settings .seg button span { display: none; }
+
+/* An object's own display: chips in quick settings and the inspector. The orange dot marks a
+   setting of its own, as the orange glow marks an object with its own drag. */
+.show-row { display: flex; align-items: center; gap: 4px; }
+.show-label { margin-right: auto; color: var(--ink); font-size: 0.86rem; font-weight: 600; }
+.show-chips { display: flex; align-items: center; gap: 4px; }
+.show-chip { position: relative; display: inline-grid; place-items: center; width: 40px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--ink-3); font: inherit; cursor: pointer; }
+.show-chip:hover { color: var(--ink); background: var(--surface-3); }
+.show-chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); color: var(--accent); }
+.show-chip.is-own::after { content: ''; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border: 2px solid var(--surface); border-radius: 50%; background: #F08C00; }
+.show-reset { display: inline-grid; place-items: center; width: 28px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.show-reset:hover { background: var(--surface-3); color: var(--ink); }
+.show-reset .icon { width: 16px; height: 16px; }
+.show-reset.is-hidden { visibility: hidden; }
+.show-chip:focus-visible, .show-reset:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.show-row-wide { display: block; padding: 4px 0 12px; border-top: 1px solid var(--line); }
+.show-row-wide .show-head { display: flex; align-items: center; min-height: 40px; }
+.show-row-wide .show-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.show-row-wide .show-chip { display: flex; flex-direction: column; gap: 2px; width: auto; height: auto; min-height: 52px; padding: 6px 2px; border-radius: 10px; font-size: 0.72rem; font-weight: 600; }
+.quick-settings .show-row { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.quick-settings .show-label { color: var(--ink-2); font-size: 0.72rem; font-weight: 500; }
+.quick-settings .show-chip { width: 30px; height: 28px; border-radius: 7px; }
+.quick-settings .show-chip .icon { width: 18px; height: 18px; }
+.quick-settings .show-reset { width: 22px; height: 28px; }
 
 /* Several selected objects. */
 .multi-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: pick; }
