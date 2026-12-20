@@ -1,9 +1,9 @@
-// Placing objects by other objects (boxCatch and boxGaps in geom.js): where a moved box catches,
-// and the gaps beside it.
+// Placing objects by other objects (boxCatch and meshGaps in geom.js): where a moved box catches,
+// and the gaps between solids, surface to surface.
 //   node --test tools/panphy3d/tests/placing.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxCatch, boxGaps } from '../js/geom.js';
+import { boxCatch, meshGaps } from '../js/geom.js';
 
 const A = [-40, -10, 0, -20, 10, 20]; // 20 mm cubes on the bed
 const box = (x, y, z = 0, s = 20) => [x - s / 2, y - s / 2, z, x + s / 2, y + s / 2, z + s];
@@ -44,21 +44,84 @@ test('of two as near, the nearer box catches', () => {
   assert.equal(caught[0].box, near);
 });
 
-test('gaps are to the nearest box beside it along x and along y, each once', () => {
-  const b = box(0, 0);
-  const right = box(35, 5);
-  const further = box(60, 0);
-  const behind = box(2, 28);
-  const above = box(0, -40, 30); // in front, but higher than the box: not beside it
-  const gaps = boxGaps(b, [right, further, behind, above]);
-  assert.deepEqual(gaps.map((g) => [g.axis, g.way, g.value]), [[0, 1, 15], [1, 1, 8]]);
-  // The gap runs between the two sides, through the middle of where they face each other.
-  assert.deepEqual(gaps[0].from, [10, 2.5, 10]);
-  assert.deepEqual(gaps[0].to, [25, 2.5, 10]);
+// A display mesh, as the kernel gives one, of the solid made of these boxes, which meet only face
+// to face: its corners, triangles (two to each side) and edges.
+function solid(...boxes) {
+  const positions = [];
+  const indices = [];
+  const edgeLines = [];
+  for (const [x0, y0, z0, x1, y1, z1] of boxes) {
+    const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    const at = positions.length / 3;
+    positions.push(...c.flat());
+    for (const [a, b, d, e] of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) indices.push(at + a, at + b, at + d, at + a, at + d, at + e);
+    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) edgeLines.push(...c[a], ...c[b]);
+  }
+  const bbox = [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b[k]))).concat([0, 1, 2].map((k) => Math.max(...boxes.map((b) => b[k + 3]))));
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), edgeLines: new Float32Array(edgeLines), bbox };
+}
+const gapsOf = (list) => list.map((g) => [g.axis, g.way, +g.value.toFixed(6)]);
+
+test('gaps are to the nearest solid beside it along x and along y, each once, face to face', () => {
+  const b = solid(box(0, 0));
+  const right = solid(box(35, 5));
+  const further = solid(box(60, 0));
+  const behind = solid(box(2, 28));
+  const above = solid(box(0, -40, 30)); // in front, but higher than the box: not beside it
+  const gaps = meshGaps([b], [right, further, behind, above]);
+  assert.deepEqual(gapsOf(gaps), [[0, 1, 15], [1, 1, 8]]);
+  // The gap runs from a corner of one to the face of the other it would meet.
+  assert.equal(gaps[0].from[0], 10);
+  assert.equal(gaps[0].to[0], 25);
 });
 
-test('touching boxes have a gap of 0, and overlapping ones none', () => {
-  assert.deepEqual(boxGaps(box(0, 0), [box(-20, 0)]).map((g) => [g.axis, g.way, g.value]), [[0, -1, 0]]);
-  assert.deepEqual(boxGaps(box(0, 0), [box(-15, 0)]), []);
+test('a solid in a tray finds the tray’s inner walls', () => {
+  // A tray 100 × 60 with walls 5 thick and 25 high on a floor 5 thick, and a 20 mm cube on its floor.
+  const tray = solid([0, 0, 0, 100, 60, 5], [0, 0, 5, 5, 60, 30], [95, 0, 5, 100, 60, 30], [5, 0, 5, 95, 5, 30], [5, 55, 5, 95, 60, 30]);
+  const cube = solid([20, 12, 5, 40, 32, 25]);
+  const gaps = meshGaps([cube], [tray]);
+  assert.deepEqual(gapsOf(gaps), [[0, -1, 15], [1, -1, 7]]);
+  assert.equal(gaps[0].to[0], 5); // on the inside of the left wall
 });
 
+test('touching solids have a gap of 0, overlapping ones none, and a solid beside another but higher up none', () => {
+  assert.deepEqual(gapsOf(meshGaps([solid(box(0, 0))], [solid(box(-20, 0))])), [[0, -1, 0]]);
+  assert.deepEqual(meshGaps([solid(box(0, 0))], [solid(box(-15, 0))]), []);
+  assert.deepEqual(meshGaps([solid(box(0, 0))], [solid(box(30, 0, 25))]), []);
+});
+
+// A prism along axis n, from lo to hi, on a convex section given in the other two axes (in the
+// order x, y, z leaves them), as a display mesh.
+function prism(section, n, lo, hi) {
+  const at = (q, h) => {
+    const p = [0, 0, 0];
+    const [u, v] = [0, 1, 2].filter((k) => k !== n);
+    [p[u], p[v], p[n]] = [q[0], q[1], h];
+    return p;
+  };
+  const ends = [lo, hi].map((h) => section.map((q) => at(q, h)));
+  const positions = [...ends[0], ...ends[1]].flat();
+  const m = section.length;
+  const indices = [];
+  const edgeLines = [];
+  for (let i = 1; i + 1 < m; i++) indices.push(0, i, i + 1, m, m + i, m + i + 1);
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m;
+    indices.push(i, j, m + j, i, m + j, m + i);
+    edgeLines.push(...ends[0][i], ...ends[0][j], ...ends[1][i], ...ends[1][j], ...ends[0][i], ...ends[1][i]);
+  }
+  const all = [...ends[0], ...ends[1]];
+  const bbox = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]))));
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), edgeLines: new Float32Array(edgeLines), bbox };
+}
+
+test('an edge that crosses another edge is a gap too', () => {
+  // A ridge along y, its sharp edge at x 10 and z 10, and a wedge standing up to its right, its
+  // sharp edge at x 30 and y 50: no corner of either comes onto a face of the other, but the two
+  // edges meet when the ridge moves 20 mm right.
+  const ridge = prism([[0, 0], [10, 10], [0, 20]], 1, 0, 100); // section in x and z
+  const wedge = prism([[30, 50], [40, 40], [40, 60]], 2, -5, 25); // section in x and y
+  const gaps = meshGaps([ridge], [wedge]);
+  assert.deepEqual(gapsOf(gaps.filter((g) => g.axis === 0)), [[0, 1, 20]]);
+  assert.deepEqual(gaps[0].from, [10, 50, 10]);
+});

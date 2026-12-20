@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261220c';
-import * as G from './geom.js?v=20261220c';
-import * as O from './objects.js?v=20261220c';
-import * as U from './units.js?v=20261220c';
-import { createNumpad } from './numpad.js?v=20261220c';
+import './app-knobs.js?v=20261220d';
+import * as G from './geom.js?v=20261220d';
+import * as O from './objects.js?v=20261220d';
+import * as U from './units.js?v=20261220d';
+import { createNumpad } from './numpad.js?v=20261220d';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch
-} from './app-state.js?v=20261220c';
-import { run, setFailText } from './app-kernel.js?v=20261220c';
-import { setDoc } from './app-document.js?v=20261220c';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220c';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220c';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220c';
-import { loftSketches, setEdgeSize, sweepLine, transformBodies } from './app-commands.js?v=20261220c';
-import { hollowCheck } from './app-hollow.js?v=20261220c';
-import { cutGuide, fontReady } from './app-panels.js?v=20261220c';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261220c';
+} from './app-state.js?v=20261220d';
+import { run, setFailText } from './app-kernel.js?v=20261220d';
+import { setDoc } from './app-document.js?v=20261220d';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220d';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220d';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220d';
+import { loftSketches, setEdgeSize, sweepLine, transformBodies } from './app-commands.js?v=20261220d';
+import { hollowCheck } from './app-hollow.js?v=20261220d';
+import { cutGuide, fontReady } from './app-panels.js?v=20261220d';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261220d';
 
 // ---------- Values on the canvas ----------
 
@@ -233,13 +233,19 @@ function distList() {
 }
 
 // How far the selected objects are from the nearest objects beside them, left or right and in
-// front or behind (G.boxGaps): typing a gap moves them that way, toward or away from the other.
+// front or behind, surface to surface (G.meshGaps): typing a gap moves them that way, toward or
+// away from the other. Worked out once for each model and selection, since a look at every
+// triangle can take a moment.
+let gapsFor = { doc: null, ids: '', list: [] };
 function gapList(ids) {
   const list = ids.map(body).filter(Boolean);
   if (!list.length || !list.every((b) => O.isFree(b) && meshOf(b))) return [];
-  const gone = new Set(ids);
-  const others = O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map((b) => meshOf(b).bbox);
-  return G.boxGaps(G.unionBox(list.map((b) => meshOf(b).bbox)), others).map((g) => ({
+  if (gapsFor.doc !== state.doc || gapsFor.ids !== ids.join()) {
+    const gone = new Set(ids);
+    const others = O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map(meshOf);
+    gapsFor = { doc: state.doc, ids: ids.join(), list: G.meshGaps(list.map(meshOf), others) };
+  }
+  return gapsFor.list.map((g) => ({
     name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, min: 0, max: 2000, from: g.from, to: g.to,
     apply: (wanted) => {
       const d = [0, 0, 0];

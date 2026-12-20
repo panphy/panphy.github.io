@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261220c';
-import { createKernelClient } from './kernel.js?v=20261220c';
-import * as G from './geom.js?v=20261220c';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220c';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261220c';
-import { isLowPoly } from './app-commands.js?v=20261220c';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261220c';
-import { renderDims } from './app-values.js?v=20261220c';
-import { endLive } from './app-live.js?v=20261220c';
-import { hollowWall } from './app-import.js?v=20261220c';
-import { updateChrome } from './app-chrome.js?v=20261220c';
+import './app-commands.js?v=20261220d';
+import { createKernelClient } from './kernel.js?v=20261220d';
+import * as G from './geom.js?v=20261220d';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220d';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261220d';
+import { isLowPoly } from './app-commands.js?v=20261220d';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261220d';
+import { renderDims } from './app-values.js?v=20261220d';
+import { endLive } from './app-live.js?v=20261220d';
+import { hollowWall } from './app-import.js?v=20261220d';
+import { updateChrome } from './app-chrome.js?v=20261220d';
 
 // ---------- Shell checks ----------
 
