@@ -50,8 +50,9 @@ function primHalf(kind, p) {
 // view) if that is clear of everything and on the bed, or else at the nearest clear spot on a
 // 5 mm grid that is on the bed. Where none is, near stays if it is clear, or the nearest clear
 // spot off the bed is used. grid false: the spots are whole 5 mm steps away from near instead,
-// so a copy keeps the alignment of what it copies.
-export function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
+// so a copy keeps the alignment of what it copies. level: only spots left or right of near, so
+// it stays level with it front to back (a matching nut with the axis of its rod).
+export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = false) {
   const bed = state.doc.bed;
   const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
   const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
@@ -69,7 +70,7 @@ export function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
     let best = null;
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring || (level && j !== 0)) continue;
         const x = cx + 5 * i;
         const y = cy + 5 * j;
         if (!clear(x, y)) continue;
@@ -110,10 +111,10 @@ export function matchOf(b) {
 }
 
 // A new object of a part standing on the bed beside a box (its right side, or the nearest clear
-// spot from there), named for what it is.
-export async function besideBox(box, { kind, p }) {
+// spot from there), named for what it is. level: the y it keeps, wherever it goes along x.
+export async function besideBox(box, { kind, p }, level = null) {
   const [hw, hd] = primHalf(kind, p);
-  const [x, y] = landingSpot(hw, hd, [box[3] + LANDING_GAP + hw, (box[1] + box[4]) / 2], false);
+  const [x, y] = landingSpot(hw, hd, [box[3] + LANDING_GAP + hw, level ?? (box[1] + box[4]) / 2], false, level != null);
   const m = translation(x, y, 0);
   const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
   return { id: newId(), name: nextName(solidName(shapeOf({ kind, p }))), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
@@ -127,7 +128,8 @@ export function addMatching(id = selectedIds()[0]) {
     const part = matchOf(b);
     if (!part) return undefined;
     setFailText(`The matching ${part.kind === 'tapped' ? 'hole' : 'rod'} could not be made.`);
-    const made = await besideBox(meshOf(b).bbox, part);
+    // Level with the rod's or hole's axis, however much is beside it.
+    const made = await besideBox(meshOf(b).bbox, part, G.axisMiddle(b.prim)?.[1]);
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
     return undefined;
