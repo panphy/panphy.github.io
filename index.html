@@ -172,8 +172,7 @@
         .filter-button:focus-visible,
         .back-to-top:focus-visible,
         footer a:focus-visible,
-        .card:focus-visible,
-        .scope:focus-visible {
+        .card:focus-visible {
             outline: 3px solid var(--focus-ring);
             outline-offset: 3px;
         }
@@ -192,10 +191,7 @@
             line-height: 1;
         }
 
-        /* Topic chips (the row scrolls sideways on phones, so its column must be allowed to shrink) */
-        .catalog-copy,
-        .catalog-tools { min-width: 0; }
-
+        /* Topic chips */
         .filter-row {
             display: flex;
             gap: 0.45rem;
@@ -344,75 +340,6 @@
             }
         }
 
-        /* Hero showcase panel: drawing classes used by the scene script */
-        .scope {
-            position: relative;
-            display: block;
-            color: var(--text-main);
-            text-decoration: none;
-            container: scope / inline-size;
-        }
-
-        .scope-head,
-        .scope-foot {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem 1rem;
-        }
-
-        .scope-scale { white-space: nowrap; }
-
-        .scope svg { display: block; width: 100%; height: auto; fill: none; }
-        .scope-grid { stroke: var(--scope-grid); }
-        .scope-axis { stroke: var(--text-secondary); stroke-dasharray: 4 5; }
-        .scope-wave { stroke-linecap: round; stroke-linejoin: round; }
-        .scope-wave-1 { stroke: var(--brand-primary); stroke-width: 2; opacity: 0.8; }
-        .scope-wave-2 { stroke: var(--brand-accent); stroke-width: 2; opacity: 0.8; }
-        .scope-wave-sum { stroke: var(--scope-ink, var(--text-main)); stroke-width: 4; }
-
-        .scope-readouts {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem 1.3rem;
-        }
-
-        .scope-readouts i {
-            display: inline-block;
-            width: 14px;
-            height: 3px;
-            margin-right: 0.4rem;
-            vertical-align: middle;
-        }
-
-        .scope-key-1 { background: var(--brand-primary); }
-        .scope-key-2 { background: var(--brand-accent); }
-        .scope-key-sum { background: var(--scope-ink, var(--text-main)); }
-        .scope-fill-1 { fill: var(--brand-primary); }
-        .scope-fill-2 { fill: var(--brand-accent); }
-        .scope-fill-ink { fill: var(--scope-ink, var(--text-main)); }
-        .scope-fill-paper { fill: var(--scope-bg, var(--card-bg)); }
-        .scope-mute { stroke: var(--text-secondary); }
-
-        .scope-label {
-            fill: var(--text-secondary);
-            stroke: none;
-            font-family: var(--font-mono);
-            font-size: 13px;
-            font-weight: 600;
-        }
-
-        .scope-label.scope-fill-paper { fill: var(--scope-bg, var(--card-bg)); }
-
-        /* A narrow panel keeps one fixed arrangement so that the page does not jump between scenes. */
-        @container scope (max-width: 460px) {
-            .scope-head { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
-            .scope-readouts { display: grid; grid-template-columns: repeat(2, max-content); white-space: nowrap; }
-        }
-
-        .scope-swap { transition: opacity 0.35s ease; }
-        .scope.is-switching .scope-swap { opacity: 0; }
-
         /* Card artwork: one small drawing of what each app does */
         .card-art svg {
             display: block;
@@ -523,7 +450,6 @@
             --card-border: rgba(11, 13, 20, 0.1);
             --art-bg: var(--surface-3);
             --nav-bg: rgba(255, 255, 255, 0.72);
-            --scope-grid: rgba(11, 13, 20, 0.07);
             --grid-gap: 1.1rem;
             --canvas-grid: rgba(28, 40, 90, 0.07);
             --canvas-node: rgba(28, 40, 90, 0.16);
@@ -535,7 +461,6 @@
             --card-border: rgba(241, 243, 249, 0.09);
             --art-bg: #0D0F16;
             --nav-bg: rgba(12, 14, 20, 0.7);
-            --scope-grid: rgba(241, 243, 249, 0.07);
             --canvas-grid: rgba(150, 175, 255, 0.07);
             --canvas-node: rgba(150, 175, 255, 0.18);
         }
@@ -597,10 +522,12 @@
             display: grid;
             grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             gap: clamp(2rem, 5vw, 4.5rem);
-            align-items: center;
+            align-items: start;
             max-width: 1220px;
             margin: 0 auto;
             padding: 8.5rem 1.5rem 4.5rem;
+            --h1-size: clamp(3.4rem, 8.4vw, 6.6rem);
+            position: relative;
         }
 
         .hero-copy > * { animation: specRise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -608,14 +535,28 @@
         .hero-copy > :nth-child(3) { animation-delay: 0.16s; }
         .hero-copy > :nth-child(4) { animation-delay: 0.24s; }
 
-        .hero-brand { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1.6rem; }
-        .logo { height: 48px; width: auto; }
+        /* The logo sits level with the nav bar */
+        .hero-brand {
+            position: absolute;
+            top: calc(14px + var(--standalone-top));
+            left: 1.5rem;
+            display: flex;
+            align-items: center;
+            height: 57px;
+        }
+        .logo { height: 44px; width: auto; }
+
+        /* Where the nav bar would reach it, the logo returns above the title */
+        @media (max-width: 720px) {
+            .hero-brand { position: static; height: auto; margin-bottom: 1.6rem; }
+            .logo { height: 48px; }
+        }
 
 
         .hero h1 {
             margin: 0;
             font-family: var(--font-display);
-            font-size: clamp(3.4rem, 8.4vw, 6.6rem);
+            font-size: var(--h1-size);
             font-weight: 800;
             line-height: 0.95;
             letter-spacing: -0.04em;
@@ -669,72 +610,103 @@
             box-shadow: 0 10px 30px -12px rgba(59, 91, 255, 0.5);
         }
 
-        /* Showcase: a glass instrument panel with a spectral rim */
-        .scope {
-            --scope-bg: var(--card-solid);
-            padding: 1px;
-            background: var(--spectrum);
+        /* Finder: search and topic chips in the hero */
+        .finder {
+            margin-top: calc(var(--h1-size) * 0.08);
+            padding: 1.5rem;
+            background: linear-gradient(var(--card-solid), var(--card-solid)) padding-box, var(--spectrum) border-box;
+            border: 1px solid transparent;
             border-radius: 22px;
             box-shadow: var(--glow);
             animation: specRise 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
-            transition: transform 0.3s ease;
         }
 
-        .scope > * { background: var(--card-solid); }
-        .scope:hover { transform: translateY(-4px); }
+        .finder-search {
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+            min-height: 52px;
+            padding: 0 0.9rem 0 1rem;
+            color: var(--text-secondary);
+            background: var(--art-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            cursor: text;
+        }
 
-        .scope-head,
-        .scope-foot {
-            padding: 0.85rem 1.2rem;
-            font-family: var(--font-mono);
-            font-size: 0.72rem;
-            font-weight: 600;
-            letter-spacing: 0.08em;
+        .finder-search:focus-within {
+            border-color: transparent;
+            background: linear-gradient(var(--art-bg), var(--art-bg)) padding-box, var(--spectrum) border-box;
+        }
+
+        .finder-search input {
+            flex: 1;
+            min-width: 0;
+            height: 50px;
+            padding: 0;
+            color: var(--text-main);
+            background: transparent;
+            border: 0;
+            outline: 0;
+            font: 500 1rem var(--font-sans);
+        }
+
+        .finder-search input::placeholder { color: var(--text-secondary); }
+        .finder-search input::-webkit-search-cancel-button { cursor: pointer; }
+
+        .finder-search kbd {
+            min-width: 1.5rem;
+            padding: 0.1rem 0.4rem;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            font: 500 0.72rem var(--font-mono);
+            text-align: center;
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .finder-search kbd { display: none; }
+        }
+
+        .finder-icon {
+            flex: none;
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.7;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .finder-label {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 1rem;
+            margin: 1.2rem 0.15rem 0.6rem;
+            color: var(--text-secondary);
+            font: 600 0.68rem var(--font-mono);
+            letter-spacing: 0.1em;
             text-transform: uppercase;
         }
 
-        .scope-head { border-radius: 21px 21px 0 0; border-bottom: 1px solid var(--card-border); }
-        .scope-foot { border-radius: 0 0 21px 21px; border-top: 1px solid var(--card-border); }
-        .scope-scale { color: var(--text-secondary); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
-        .scope-readouts { font-size: 0.8rem; letter-spacing: 0.02em; text-transform: none; }
-        .scope-readouts i { border-radius: 2px; }
-
-        .scope-note {
-            position: absolute;
-            top: -15px;
-            right: 24px;
-            padding: 0.35rem 0.8rem;
-            color: var(--text-main);
-            background: var(--card-solid);
-            border: 1px solid var(--card-border);
-            border-radius: 999px;
-            box-shadow: var(--glow);
-            font-family: var(--font-mono);
-            font-size: 0.8rem;
-            font-weight: 600;
+        .finder-count {
+            font-weight: 500;
+            font-size: 0.72rem;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.02em;
+            text-transform: none;
+            white-space: nowrap;
         }
 
-        /* Catalog */
-        .catalog-intro { max-width: 1220px; margin: 0 auto 4rem; padding: 0 1.5rem; }
-
-        .catalog-bar {
-            display: grid;
-            grid-template-columns: minmax(0, 0.85fr) minmax(320px, 1.15fr);
-            gap: 2rem;
-            align-items: center;
-            padding: 1.5rem 1.6rem;
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 22px;
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-        }
-
-
-        .catalog-copy h2 { margin: 0; font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; }
+        .finder .filter-row { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 
         .filter-button {
-            padding: 0.45rem 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0 0.85rem 0 0.7rem;
             color: var(--text-secondary);
             background: transparent;
             border: 1px solid var(--card-border);
@@ -742,9 +714,10 @@
             font: 600 0.7rem var(--font-mono);
             letter-spacing: 0.06em;
             text-transform: uppercase;
-            transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+            transition: color 0.15s ease, border-color 0.15s ease;
         }
 
+        .filter-button .finder-icon { width: 16px; height: 16px; stroke-width: 1.8; }
         .filter-button:hover { color: var(--text-main); border-color: color-mix(in srgb, var(--text-main) 35%, transparent); }
 
         .filter-button[aria-pressed="true"] {
@@ -753,6 +726,19 @@
             background: linear-gradient(var(--card-solid), var(--card-solid)) padding-box, var(--spectrum) border-box;
         }
 
+        /* Light theme: the panel takes the page color so it does not glare; the controls stay white */
+        html[data-theme="light"] .finder {
+            background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--spectrum) border-box;
+            box-shadow: 0 18px 50px -24px rgba(28, 40, 90, 0.25);
+        }
+
+        html[data-theme="light"] .finder-search,
+        html[data-theme="light"] .filter-button { background: var(--surface); }
+
+        html[data-theme="light"] .finder-search:focus-within,
+        html[data-theme="light"] .filter-button[aria-pressed="true"] {
+            background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--spectrum) border-box;
+        }
 
         /* Sections */
         .section { max-width: 1220px; margin: 0 auto 5.5rem; padding: 0 1.5rem; scroll-margin-top: 96px; }
@@ -951,7 +937,7 @@
 
         @media (max-width: 900px) {
             .hero { grid-template-columns: 1fr; gap: 3rem; padding-top: 7rem; }
-            .catalog-bar { grid-template-columns: 1fr; gap: 1rem; }
+            .finder { margin-top: 0; }
         }
 
         @media (max-width: 768px) {
@@ -974,9 +960,8 @@
         }
 
         @media (max-width: 480px) {
-            .hero, .catalog-intro, .section { padding-right: 1rem; padding-left: 1rem; }
-            .catalog-bar { padding: 1.1rem; }
-            .scope-head, .scope-foot { flex-wrap: wrap; padding: 0.7rem 0.9rem; }
+            .hero, .section { padding-right: 1rem; padding-left: 1rem; }
+            .finder { padding: 1.1rem; }
         }
         @media (max-width: 400px) {
             nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1028,51 +1013,31 @@
             <h1>PanPhy <em>Labs</em></h1>
             <p class="hero-tagline">Physics apps, tools, sims, and some random stuff.</p>
         </div>
-        <a class="scope" id="scope" href="/simulations/superposition.html" aria-label="Open the Wave Superposition simulation">
-            <span class="scope-note scope-swap" id="scope-note" aria-hidden="true">y = y₁ + y₂</span>
-            <span class="scope-head">
-                <span class="scope-swap" id="scope-title">Wave Superposition</span>
-                <span class="scope-scale scope-swap" id="scope-scale">0.2 s/div · ×0.1 speed</span>
-            </span>
-            <svg id="scope-trace" viewBox="0 0 520 300" aria-hidden="true" focusable="false">
-                <g class="scope-grid"><path d="M52 0v300"/><path d="M104 0v300"/><path d="M156 0v300"/><path d="M208 0v300"/><path d="M260 0v300"/><path d="M312 0v300"/><path d="M364 0v300"/><path d="M416 0v300"/><path d="M468 0v300"/><path d="M0 50h520"/><path d="M0 100h520"/><path d="M0 150h520"/><path d="M0 200h520"/><path d="M0 250h520"/></g>
-                <g class="scope-swap" id="scope-scene"></g>
-            </svg>
-            <span class="scope-foot">
-                <span class="scope-readouts scope-swap" id="scope-readouts">
-                    <span><i class="scope-key-1"></i>f₁ = 2.0 Hz</span>
-                    <span><i class="scope-key-2"></i>f₂ = 2.3 Hz</span>
-                    <span><i class="scope-key-sum"></i>beat = 0.3 Hz</span>
-                </span>
-            </span>
-        </a>
+        <div class="finder" role="search" aria-label="Find an app">
+            <label class="finder-search">
+                <svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+                <input type="search" id="app-search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" spellcheck="false">
+                <kbd aria-hidden="true">/</kbd>
+            </label>
+            <div class="finder-label"><span>Topics</span><span class="finder-count" id="finder-count" aria-hidden="true">25 apps</span></div>
+            <div class="filter-row" role="group" aria-label="Filter apps by topic">
+                <button class="filter-button" type="button" data-topic-filter="all" aria-pressed="true"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>Any topic</button>
+                <button class="filter-button" type="button" data-topic-filter="waves" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12c2.5-6 4.5-6 7 0s4.5 6 7 0 4.5-6 6-2"/></svg>Waves</button>
+                <button class="filter-button" type="button" data-topic-filter="mechanics" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 19h18L3 8z"/><rect x="8.5" y="8" width="5" height="5" transform="rotate(31 11 10.5)"/></svg>Mechanics</button>
+                <button class="filter-button" type="button" data-topic-filter="matter" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="7" cy="8" r="2.6"/><circle cx="16.5" cy="7" r="2.6"/><circle cx="11" cy="16" r="2.6"/><circle cx="19" cy="16.5" r="2.6"/></svg>Matter</button>
+                <button class="filter-button" type="button" data-topic-filter="electricity" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 2 5 13h6l-1 9 8-12h-6z"/></svg>Electricity</button>
+                <button class="filter-button" type="button" data-topic-filter="electromagnetism" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4v8a7 7 0 0 0 14 0V4"/><path d="M5 8h4M15 8h4"/></svg>Electromagnetism</button>
+                <button class="filter-button" type="button" data-topic-filter="atomic" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1.8"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/></svg>Atomic &amp; nuclear</button>
+                <button class="filter-button" type="button" data-topic-filter="space" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-20 12 12)"/></svg>Space</button>
+                <button class="filter-button" type="button" data-topic-filter="relativity" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 3l16 18M20 3 4 21"/><path d="M12 3v18" stroke-dasharray="2 2.5"/></svg>Relativity</button>
+                <button class="filter-button" type="button" data-topic-filter="data" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><circle cx="8" cy="15" r="1.3"/><circle cx="12" cy="11" r="1.3"/><circle cx="17" cy="7" r="1.3"/></svg>Data &amp; video</button>
+                <button class="filter-button" type="button" data-topic-filter="classroom" aria-pressed="false"><svg class="finder-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>Classroom</button>
+            </div>
+            <span class="sr-only" id="results-status" aria-live="polite">25 apps shown.</span>
+        </div>
     </header>
 
     <main id="main" tabindex="-1">
-    <section class="catalog-intro" aria-labelledby="catalog-title">
-        <div class="catalog-bar">
-            <div class="catalog-copy">
-                <h2 id="catalog-title">Find the right physics app.</h2>
-            </div>
-            <div class="catalog-tools">
-                <div class="filter-row" role="group" aria-label="Filter apps by topic">
-                    <button class="filter-button" type="button" data-topic-filter="all" aria-pressed="true">Any topic</button>
-                    <button class="filter-button" type="button" data-topic-filter="waves" aria-pressed="false">Waves</button>
-                    <button class="filter-button" type="button" data-topic-filter="mechanics" aria-pressed="false">Mechanics</button>
-                    <button class="filter-button" type="button" data-topic-filter="matter" aria-pressed="false">Matter</button>
-                    <button class="filter-button" type="button" data-topic-filter="electricity" aria-pressed="false">Electricity</button>
-                    <button class="filter-button" type="button" data-topic-filter="electromagnetism" aria-pressed="false">Electromagnetism</button>
-                    <button class="filter-button" type="button" data-topic-filter="atomic" aria-pressed="false">Atomic &amp; nuclear</button>
-                    <button class="filter-button" type="button" data-topic-filter="space" aria-pressed="false">Space</button>
-                    <button class="filter-button" type="button" data-topic-filter="relativity" aria-pressed="false">Relativity</button>
-                    <button class="filter-button" type="button" data-topic-filter="data" aria-pressed="false">Data &amp; video</button>
-                    <button class="filter-button" type="button" data-topic-filter="classroom" aria-pressed="false">Classroom</button>
-                </div>
-                <span class="sr-only" id="results-status" aria-live="polite">25 apps shown.</span>
-            </div>
-        </div>
-    </section>
-
     <section class="section app-section" id="tools" data-section="01" data-category="tools">
         <div class="section-heading">
             <div class="section-title-block">
@@ -1735,13 +1700,16 @@
     </footer>
 
     <script>
-        // Topic filtering (state mirrored in the URL: ?topic=)
+        // Topic filtering (state mirrored in the URL: ?topic=) and search by name or description
         (function () {
             var topicButtons = Array.from(document.querySelectorAll('.filter-button[data-topic-filter]'));
             var filterRows = Array.from(document.querySelectorAll('.filter-row'));
             var appSections = Array.from(document.querySelectorAll('.app-section'));
             var resultsStatus = document.getElementById('results-status');
+            var finderCount = document.getElementById('finder-count');
+            var searchInput = document.getElementById('app-search');
             var activeTopic = 'all';
+            var query = '';
 
             if (!appSections.length) return;
 
@@ -1759,9 +1727,22 @@
                 }
             });
 
-            function cardMatchesTopic(card) {
-                if (activeTopic === 'all') return true;
-                return (card.dataset.topic || '').split(' ').indexOf(activeTopic) !== -1;
+            // Search the words a visitor sees on the card, not the labels inside its artwork.
+            function searchText(card) {
+                if (card._searchText === undefined) {
+                    card._searchText = ['h3', '.card-type', '.card-body p'].map(function (selector) {
+                        var node = card.querySelector(selector);
+                        return node ? node.textContent : '';
+                    }).join(' ').toLowerCase();
+                }
+                return card._searchText;
+            }
+
+            function cardMatches(card) {
+                if (activeTopic !== 'all' && (card.dataset.topic || '').split(' ').indexOf(activeTopic) === -1) return false;
+                if (!query) return true;
+                var text = searchText(card);
+                return query.split(/\s+/).every(function (word) { return text.indexOf(word) !== -1; });
             }
 
             function updateButtons() {
@@ -1786,12 +1767,12 @@
                     var visibleInSection = 0;
 
                     section.querySelectorAll('.card').forEach(function (card) {
-                        var matches = cardMatchesTopic(card);
+                        var matches = cardMatches(card);
                         card.hidden = !matches;
                         if (matches) {
                             visibleInSection += 1;
                             visibleTotal += 1;
-                            if (activeTopic !== 'all') {
+                            if (activeTopic !== 'all' || query) {
                                 card.classList.add('revealed');
                             }
                         }
@@ -1805,6 +1786,7 @@
                 });
 
                 resultsStatus.textContent = visibleTotal + (visibleTotal === 1 ? ' app shown.' : ' apps shown.');
+                if (finderCount) finderCount.textContent = visibleTotal + (visibleTotal === 1 ? ' app' : ' apps');
                 updateScrollers(true);
                 syncUrl();
             }
@@ -1875,11 +1857,29 @@
                 });
             });
 
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    query = searchInput.value.trim().toLowerCase();
+                    applyFilters();
+                });
+
+                // "/" jumps to the search box from anywhere but another field.
+                document.addEventListener('keydown', function (event) {
+                    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+                    var target = event.target;
+                    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+                    event.preventDefault();
+                    searchInput.focus();
+                });
+            }
+
             // Jumping to a section from the nav always shows every app.
             document.querySelectorAll('nav a[href^="#"]').forEach(function (link) {
                 link.addEventListener('click', function () {
                     var targetId = link.getAttribute('href').slice(1);
                     if (appSections.some(function (section) { return section.id === targetId; })) {
+                        if (searchInput) searchInput.value = '';
+                        query = '';
                         setTopic('all');
                     }
                 });
@@ -2921,290 +2921,6 @@
         }
 
         startOfflineReadinessMonitor();
-    </script>
-    <script>
-        // Hero showcase: a short animated scene from one app at a time. It starts on a random
-        // scene and moves on when that scene's time is up, except while the panel is hovered or focused.
-        (function () {
-            var scope = document.getElementById('scope');
-            var svg = document.getElementById('scope-trace');
-            var host = document.getElementById('scope-scene');
-            var title = document.getElementById('scope-title');
-            var scale = document.getElementById('scope-scale');
-            var note = document.getElementById('scope-note');
-            var readouts = document.getElementById('scope-readouts');
-            if (!scope || !svg || !host || !title || !scale || !note || !readouts) return;
-
-            var NS = 'http://www.w3.org/2000/svg';
-            var WIDTH = 520;
-            var SWAP_MS = 350;
-            // Redraw at about 30 frames a second: these scenes move slowly, and it halves the work.
-            var FRAME_MS = 1000 / 30;
-
-            function make(name, attrs, parent, text) {
-                var node = document.createElementNS(NS, name);
-                for (var key in attrs) node.setAttribute(key, attrs[key]);
-                if (text !== undefined) node.textContent = text;
-                (parent || host).appendChild(node);
-                return node;
-            }
-
-            // A straight arrow from (x1, y1) to (x2, y2) with an open head.
-            function arrow(x1, y1, x2, y2, head) {
-                var angle = Math.atan2(y2 - y1, x2 - x1);
-                var d = 'M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1);
-                [-0.5, 0.5].forEach(function (side) {
-                    d += 'M' + x2.toFixed(1) + ' ' + y2.toFixed(1) + 'L' +
-                        (x2 - head * Math.cos(angle + side)).toFixed(1) + ' ' + (y2 - head * Math.sin(angle + side)).toFixed(1);
-                });
-                return d;
-            }
-
-            var SCENES = [
-                {
-                    // Waves of 2.0 Hz and 2.3 Hz over a 2 s window, drifting at one tenth speed.
-                    title: 'Wave Superposition',
-                    href: '/simulations/superposition.html',
-                    label: 'Open the Wave Superposition simulation',
-                    scale: '0.2 s/div · ×0.1 speed',
-                    note: 'y = y₁ + y₂',
-                    readouts: [['1', 'f₁ = 2.0 Hz'], ['2', 'f₂ = 2.3 Hz'], ['sum', 'beat = 0.3 Hz']],
-                    still: 14,
-                    seconds: 8.4,
-                    build: function () {
-                        make('path', { 'class': 'scope-axis', d: 'M0 150h520' });
-                        var wave1 = make('path', { 'class': 'scope-wave scope-wave-1' });
-                        var wave2 = make('path', { 'class': 'scope-wave scope-wave-2' });
-                        var waveSum = make('path', { 'class': 'scope-wave scope-wave-sum' });
-                        return function (seconds) {
-                            var start = (seconds + 14) * 0.1;
-                            var d1 = '';
-                            var d2 = '';
-                            var dSum = '';
-                            for (var x = 0; x <= WIDTH; x += 4) {
-                                var t = (x / WIDTH) * 2 - start;
-                                var y1 = 44 * Math.sin(2 * Math.PI * 2.0 * t);
-                                var y2 = 44 * Math.sin(2 * Math.PI * 2.3 * t);
-                                var cmd = x === 0 ? 'M' : 'L';
-                                d1 += cmd + x + ' ' + (150 - y1).toFixed(1);
-                                d2 += cmd + x + ' ' + (150 - y2).toFixed(1);
-                                dSum += cmd + x + ' ' + (150 - y1 - y2).toFixed(1);
-                            }
-                            wave1.setAttribute('d', d1);
-                            wave2.setAttribute('d', d2);
-                            waveSum.setAttribute('d', dSum);
-                        };
-                    }
-                },
-                {
-                    // 400 nuclei with a 20 s half-life: 10 s per division across, 100 nuclei per division up.
-                    title: 'Nuclear Decay',
-                    href: '/simulations/nuclear_decay.html',
-                    label: 'Open the Nuclear Decay simulation',
-                    scale: '10 s/div · 100 nuclei/div',
-                    note: 'N = N₀e⁻λᵗ',
-                    readouts: [['sum', 'N₀ = 400'], ['1', 'T½ = 20 s'], ['2', 'counts']],
-                    still: 9,
-                    seconds: 7.4,
-                    build: function () {
-                        var SCATTER = [0.6, -0.9, 0.3, 1.1, -0.4, -1.2, 0.8, 0.1, -0.7, 1.0, -0.2, 0.5, -1.0, 0.4, 0.9, -0.5, 0.2, -0.8, 0.7, -0.3];
-                        function yOf(n) { return 250 - 0.5 * n; }
-                        function nAt(x) { return 400 * Math.pow(2, -x / 104); }
-                        make('path', { 'class': 'scope-axis', d: 'M0 250h520' });
-                        var guides = [1, 2, 3].map(function (k) {
-                            var x = 104 * k;
-                            var y = yOf(400 / Math.pow(2, k));
-                            var group = make('g', {});
-                            make('path', { 'class': 'scope-wave scope-wave-1', 'stroke-dasharray': '5 6', d: 'M0 ' + y + 'H' + x + 'V250' }, group);
-                            make('text', { 'class': 'scope-label', x: x, y: 270, 'text-anchor': 'middle' }, group, (k === 1 ? '' : k) + 'T½');
-                            return { x: x, group: group };
-                        });
-                        var dots = SCATTER.map(function (z, i) {
-                            var x = 13 + 26 * i;
-                            var n = nAt(x);
-                            return { x: x, node: make('circle', { 'class': 'scope-fill-2', cx: x, cy: yOf(n + z * Math.sqrt(n)).toFixed(1), r: 4.5 }) };
-                        });
-                        var curve = make('path', { 'class': 'scope-wave scope-wave-sum' });
-                        return function (seconds) {
-                            // Draw for 5.6 s, hold, then fade and start again.
-                            var t = seconds % 7.7;
-                            var pen = Math.min(WIDTH, (t / 5.6) * WIDTH);
-                            var d = '';
-                            for (var x = 0; x <= pen; x += 4) d += (x === 0 ? 'M' : 'L') + x + ' ' + yOf(nAt(x)).toFixed(1);
-                            curve.setAttribute('d', d || 'M0 50');
-                            dots.forEach(function (dot) { dot.node.setAttribute('opacity', dot.x <= pen ? 1 : 0); });
-                            guides.forEach(function (guide) { guide.group.setAttribute('opacity', guide.x <= pen ? 1 : 0); });
-                            host.setAttribute('opacity', Math.min(1, (7.7 - t) / 0.6).toFixed(2));
-                        };
-                    }
-                },
-                {
-                    // A proton at 400 km/s in 100 mT: r = mv/(qB) = 4.2 cm, turning counterclockwise
-                    // when the field points into the page.
-                    title: 'Charges in Fields',
-                    href: '/simulations/charges_in_fields.html',
-                    label: 'Open the Charges in Fields simulation',
-                    scale: 'proton · B = 100 mT into page',
-                    note: 'r = mv/qB',
-                    readouts: [['2', 'v = 400 km/s'], ['sum', 'F = qvB'], ['1', 'r = 4.2 cm']],
-                    still: 0.6,
-                    seconds: 8.4,
-                    build: function () {
-                        var CX = 260;
-                        var CY = 150;
-                        var R = 92;
-                        var marks = '';
-                        for (var x = 26; x < WIDTH; x += 52) {
-                            for (var y = 25; y < 300; y += 50) marks += 'M' + (x - 5) + ' ' + (y - 5) + 'l10 10m0 -10l-10 10';
-                        }
-                        make('path', { 'class': 'scope-mute', 'stroke-width': 1.5, opacity: 0.55, d: marks });
-                        make('circle', { 'class': 'scope-mute', 'stroke-dasharray': '4 6', cx: CX, cy: CY, r: R });
-                        var trail = make('path', { 'class': 'scope-wave scope-wave-1', 'stroke-width': 3 });
-                        var force = make('path', { 'class': 'scope-wave scope-wave-sum', 'stroke-width': 3 });
-                        var velocity = make('path', { 'class': 'scope-wave scope-wave-2', 'stroke-width': 3, opacity: 1 });
-                        var proton = make('circle', { 'class': 'scope-fill-1', r: 9 });
-                        return function (seconds) {
-                            var angle = 2 * Math.PI * seconds / 4.2;
-                            var px = CX + R * Math.cos(angle);
-                            var py = CY - R * Math.sin(angle);
-                            var d = '';
-                            for (var i = 0; i <= 30; i += 1) {
-                                var a = angle - 2.4 + 2.4 * i / 30;
-                                d += (i === 0 ? 'M' : 'L') + (CX + R * Math.cos(a)).toFixed(1) + ' ' + (CY - R * Math.sin(a)).toFixed(1);
-                            }
-                            trail.setAttribute('d', d);
-                            velocity.setAttribute('d', arrow(px, py, px - 62 * Math.sin(angle), py - 62 * Math.cos(angle), 11));
-                            force.setAttribute('d', arrow(px, py, px - 50 * Math.cos(angle), py + 50 * Math.sin(angle), 11));
-                            proton.setAttribute('cx', px.toFixed(1));
-                            proton.setAttribute('cy', py.toFixed(1));
-                        };
-                    }
-                },
-                {
-                    // Elastic collision: 2.0 kg at 1.5 m/s meets 1.0 kg at rest; they leave at 0.5 m/s and 2.0 m/s.
-                    title: 'Collision Lab',
-                    href: '/simulations/collision.html',
-                    label: 'Open the Collision Lab simulation',
-                    scale: 'elastic collision',
-                    note: 'Σp = const',
-                    readouts: [['1', '2.0 kg'], ['2', '1.0 kg'], ['sum', 'p = 3.0 kg m/s']],
-                    still: 1.9,
-                    seconds: 7.5,
-                    build: function () {
-                        var PX_PER_M = 60;
-                        make('path', { 'class': 'scope-wave scope-wave-sum', 'stroke-width': 2, d: 'M0 214h520' });
-                        function cart(width, fill, mass) {
-                            var group = make('g', {});
-                            make('rect', { 'class': fill, x: 0, y: 160, width: width, height: 40, rx: 7 }, group);
-                            make('circle', { 'class': 'scope-fill-ink', cx: 18, cy: 204, r: 9 }, group);
-                            make('circle', { 'class': 'scope-fill-ink', cx: width - 18, cy: 204, r: 9 }, group);
-                            make('text', { 'class': 'scope-label scope-fill-paper', x: width / 2, y: 185, 'text-anchor': 'middle' }, group, mass);
-                            var shaft = make('path', { 'class': 'scope-wave scope-wave-sum', 'stroke-width': 3 }, group);
-                            var speed = make('text', { 'class': 'scope-label', x: width / 2, y: 118, 'text-anchor': 'middle' }, group);
-                            return { group: group, width: width, shaft: shaft, speed: speed };
-                        }
-                        var heavy = cart(96, 'scope-fill-1', '2.0 kg');
-                        var light = cart(64, 'scope-fill-2', '1.0 kg');
-                        function place(item, left, v) {
-                            item.group.setAttribute('transform', 'translate(' + left.toFixed(1) + ' 0)');
-                            var mid = item.width / 2;
-                            var half = v * 20;
-                            item.shaft.setAttribute('d', v ? arrow(mid - half, 138, mid + half, 138, 10) : '');
-                            item.speed.textContent = v ? v.toFixed(1) + ' m/s' : 'at rest';
-                        }
-                        return function (seconds) {
-                            // One run-through lasts 7.6 s and covers 2.8 model seconds either side of the collision.
-                            var loop = seconds % 7.6;
-                            var t = loop * (5.6 / 7.6) - 2.8;
-                            place(heavy, 260 - heavy.width + (t < 0 ? 1.5 : 0.5) * PX_PER_M * t, t < 0 ? 1.5 : 0.5);
-                            place(light, 260 + (t < 0 ? 0 : 2.0) * PX_PER_M * t, t < 0 ? 0 : 2.0);
-                            host.setAttribute('opacity', Math.min(1, loop / 0.4, (7.6 - loop) / 0.4).toFixed(2));
-                        };
-                    }
-                }
-            ];
-
-            var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            var current = Math.floor(Math.random() * SCENES.length);
-            var draw = null;
-            var elapsed = 0;
-            var lastFrame = 0;
-            var switching = false;
-
-            function show(index) {
-                var scene = SCENES[index];
-                current = index;
-                host.replaceChildren();
-                host.removeAttribute('opacity');
-                title.textContent = scene.title;
-                scale.textContent = scene.scale;
-                note.textContent = scene.note;
-                scope.href = scene.href;
-                scope.setAttribute('aria-label', scene.label);
-                readouts.replaceChildren();
-                scene.readouts.forEach(function (item) {
-                    var span = document.createElement('span');
-                    var key = document.createElement('i');
-                    key.className = 'scope-key-' + item[0];
-                    span.appendChild(key);
-                    span.appendChild(document.createTextNode(item[1]));
-                    readouts.appendChild(span);
-                });
-                draw = scene.build();
-                draw(reduced ? scene.still : 0);
-                elapsed = 0;
-            }
-
-            show(current);
-            if (reduced) return;
-
-            function next() {
-                switching = true;
-                scope.classList.add('is-switching');
-                setTimeout(function () {
-                    show((current + 1) % SCENES.length);
-                    scope.classList.remove('is-switching');
-                    switching = false;
-                }, SWAP_MS);
-            }
-
-            var inView = true;
-            var frameId = 0;
-
-            function frame(now) {
-                frameId = 0;
-                if (!inView || document.hidden) {
-                    lastFrame = 0;
-                    return;
-                }
-                frameId = requestAnimationFrame(frame);
-                // Allow a few milliseconds of slack so that a 60 Hz screen draws every second frame.
-                if (lastFrame && now - lastFrame < FRAME_MS - 4) return;
-                var delta = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0;
-                lastFrame = now;
-                elapsed += delta;
-                if (!switching) {
-                    draw(elapsed);
-                    // Stay on a scene the reader is pointing at or has focused, so the link under them does not change.
-                    if (elapsed >= SCENES[current].seconds && !scope.matches(':hover, :focus')) next();
-                }
-            }
-
-            function resume() {
-                if (!frameId && inView && !document.hidden) {
-                    frameId = requestAnimationFrame(frame);
-                }
-            }
-
-            if ('IntersectionObserver' in window) {
-                new IntersectionObserver(function (entries) {
-                    inView = entries[entries.length - 1].isIntersecting;
-                    resume();
-                }).observe(svg);
-            }
-            document.addEventListener('visibilitychange', resume);
-            resume();
-        })();
     </script>
     <script>
         function updateOfflineFontState() {
