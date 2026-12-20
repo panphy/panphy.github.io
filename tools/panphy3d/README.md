@@ -290,6 +290,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   each to a wall or more behind every facet round it. Where that turns inner facets over, as round a
   cone's point, their corners become one; a facet beside the opening that does is refused. Reshaped
   (`facets: 'cut'`), the kernel's ways are tried after it.
+  With only some faces low poly, `partShell` hollows the smooth solid instead, takes away from that
+  hollow all that is within a wall behind the facets (`behindLayer`), and cuts what is left out of
+  the solid. One reshaped since, with facets and curved faces both, is hollowed from its triangles
+  (`meshedShell`, `facetHollow`), so the inside of its curved faces is made of small facets.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has
@@ -436,6 +440,16 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   in their places (`movedFrom`), and share the smooth solid's text, which a file and the saved undo
   steps hold once (`namedTexts` in `js/history-store.js`). Face colors go by which face each facet
   lies nearest to (`nearestColors` in `js/geom.js`), since large facets are far off the curve.
+- **Low poly on single faces** (`pickedFace`, `lowPolyFace` in `js/app-commands.js`) keeps `only`,
+  `facets` and `from` in the prim too, which name faces by their places in the smooth solid.
+  `lowPolyFaces` remeshes those faces with the flat faces beside them; `partFaceted` in the kernel
+  makes the facets, gives the flat faces their new outlines, leaves every other face alone, and sews
+  them up. Between a curved edge that stays and the straight sides of the facets there is a thin
+  ledge; round a hole that stays the facets have the edge itself as a side (`openedUp`), or its wall
+  would stand up through them.
+- **Detail is exact**: after remeshing, `settle` (in `remesh`) adds and takes away facets until there
+  are as many as asked for, counted as the kernel will have them (`inPlane`, `level`). Where the solid
+  cannot have so few, more are tried, and the app says how many it has.
 
 ### Import
 

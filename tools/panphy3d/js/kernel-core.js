@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220f';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220f';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220f';
-import { readThreeMf } from './files.js?v=20261220f';
-import { DETAIL, facetWalls, lowPoly } from './low-poly.js?v=20261220f';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261220f';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220f';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220g';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220g';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220g';
+import { readThreeMf } from './files.js?v=20261220g';
+import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, inPlane, level, lowPoly, lowPolyFaces, onTriangle } from './low-poly.js?v=20261220g';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261220g';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220g';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -539,22 +539,93 @@ export function createKernel(r, { font } = {}) {
 
   // The low-poly version of the solid whose BREP text is p.brep, where that solid stood, grown by
   // p.k about the origin. p.detail: about how many faces; 0 gives the smooth solid itself.
-  function lowPolyOf({ brep, detail, k = 1 }) {
+  // p.only: the faces of it that are made low poly, by their places in shape.faces, each with about
+  // how many facets it is to have, or null for as many as suit it; the others are kept as they are.
+  // raise: those that get more than that where the solid cannot have so few; else all with a number.
+  // told is filled with from, the face of the smooth solid that each face made comes
+  // from, and facets, how many each of those in only has.
+  function lowPolyOf({ brep, detail, k = 1, only = null, raise = null }, told = {}) {
     const smooth = r.deserializeShape(brep);
     let made = smooth;
-    if (detail) {
+    if (detail !== 0) {
       try {
         const [low, high] = boundsOf(smooth);
         const size = Math.max(...sub(high, low)) / 100;
-        let mesh = null;
-        for (const { tolerance, angularTolerance } of FACETED) {
-          const one = uncollapsed(meshAt(smooth.wrapped, { tolerance: tolerance * size, angularTolerance }, true));
-          if (!openSides(one)) { mesh = one; break; }
+        const meshed = () => {
+          for (const { tolerance, angularTolerance } of FACETED) {
+            const one = uncollapsed(meshAt(smooth.wrapped, { tolerance: tolerance * size, angularTolerance }, true));
+            if (!openSides(one)) return one;
+          }
+          // Edges whose two sides are a rounding error apart count as open above, but are joined.
+          return uncollapsed(meshAt(smooth.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true));
+        };
+        let mesh = meshed();
+        if (only) {
+          const wanted = new Map(Object.entries(only).map(([face, want]) => [Number(face), want && Math.max(1, Math.min(DETAIL.most, want))]));
+          const fine = new Map();
+          // Walls too thin for the facets a face starts with may take smaller ones, and one with a
+          // number may take as many laid out another way.
+          const tried = (wants) => {
+            let best = null;
+            for (let k = 0, tries = 0; k < 4; tries++) {
+              try {
+                const told = {};
+                const one = { made: eachFaceted(smooth, mesh, { near: 0.75 * size, finer: [1, 1.6, 2.5, 4][k] }, wants, told), told };
+                one.off = [...wants].reduce((sum, [face, want]) => sum + (want ? Math.abs(told.facets[face] - want) : 0), 0);
+                if (!best || one.off < best.off) best = one;
+                if (!best.off || (k && best.off === 1)) return best;
+                k++; // not quite the number: another layout may have it
+              } catch (failed) {
+                // More strips than the face's mesh has sides.
+                if (failed?.message === 'FINER' && tries < 12) {
+                  fine.set(failed.face, 1.3 * failed.by * (fine.get(failed.face) || 1));
+                  mesh = uncollapsed(finerOn(smooth, size, fine));
+                  continue;
+                }
+                if (failed?.message === 'NO_CURVES' || (failed?.message === 'LOW_POLY_FINE' && !k)) throw failed;
+                k++;
+              }
+            }
+            return best;
+          };
+          let out = tried(wanted);
+          // Too few facets for the solid: the least of raise (or of every face with a number) that it
+          // takes is looked for, up in steps and then back down.
+          const raised = [...wanted].filter(([face, want]) => want && (!raise || raise.includes(face)));
+          if (!out && raised.length) {
+            const by = (k) => new Map([...wanted, ...raised.map(([face, want]) => [face, Math.min(DETAIL.most, Math.round(want * k))])]);
+            const least = Math.min(...raised.map(([, want]) => want));
+            let [low, high] = [1, 1];
+            while (!out && high < 8 && least * high < DETAIL.most) {
+              low = high;
+              high = Math.max(high * 1.25, high + 1 / least);
+              out = tried(by(high));
+            }
+            for (let i = 0; i < 4 && out && (high - low) * least > 1.01; i++) {
+              const middle = (low + high) / 2;
+              const one = tried(by(middle));
+              if (one) [out, high] = [one, middle];
+              else low = middle;
+            }
+          }
+          if (!out) throw new Error('LOW_POLY_THIN');
+          made = out.made;
+          Object.assign(told, out.told);
+        } else {
+          // As a solid it can have a face or two more or fewer than as a mesh, where triangles are
+          // just about in one plane: it is then asked for as many fewer or more.
+          const want = Math.max(DETAIL.least, Math.min(DETAIL.most, detail));
+          let best = null;
+          for (let i = 0, ask = want; i < 4; i++) {
+            const { positions, indices, faces } = lowPoly(mesh, ask);
+            const solid = solidOf({ positions, indices }, true);
+            const count = solid.faces.length;
+            if (!best || Math.abs(count - want) < Math.abs(best.count - want)) best = { solid, count };
+            if (count === want || faces !== ask) break;
+            ask += want - count;
+          }
+          made = best.solid;
         }
-        // Edges whose two sides are a rounding error apart count as open above, but are joined.
-        mesh ||= uncollapsed(meshAt(smooth.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true));
-        const { positions, indices } = lowPoly(mesh, Math.max(DETAIL.least, Math.min(DETAIL.most, detail)));
-        made = solidOf({ positions, indices }, true);
       } catch (error) {
         const known = error instanceof Error && ['NO_CURVES', 'LOW_POLY_FINE', 'LOW_POLY_THIN'].includes(error.message);
         throw known ? error : new Error('NO_LOW_POLY');
@@ -563,6 +634,389 @@ export function createKernel(r, { font } = {}) {
       }
     }
     return k === 1 ? made : made.scale(k, [0, 0, 0]);
+  }
+
+  // A solid's mesh (as meshAt's, with faceOf) that is finer on some of its faces: fine, a Map of a face
+  // to how many times. Those are meshed first, and the ones beside them take the points on their
+  // edges. meshAt would mesh them all again as coarsely as the rest, so this is read face by face.
+  function finerOn(solid, size, fine) {
+    const oc = r.getOC();
+    oc.BRepTools.Clean(solid.wrapped, true);
+    const [{ tolerance, angularTolerance }] = FACETED;
+    const faces = solid.faces;
+    const mesh = (shape, by) => new oc.BRepMesh_IncrementalMesh(shape, (tolerance * size) / by ** 2, false, angularTolerance / by, false).delete();
+    for (const [face, by] of fine) mesh(faces[face].wrapped, by);
+    mesh(solid.wrapped, 1);
+    const out = { positions: [], indices: [], faceOf: [] };
+    faces.forEach((face, f) => {
+      const place = new oc.TopLoc_Location();
+      const triangles = oc.BRep_Tool.Triangulation(face.wrapped, place, 0);
+      const move = place.Transformation();
+      const first = out.positions.length / 3;
+      const back = reversedIn(face.wrapped);
+      try {
+        for (let i = 1; i <= triangles.NbNodes(); i++) {
+          const p = triangles.Node(i);
+          p.Transform(move);
+          out.positions.push(p.X(), p.Y(), p.Z());
+          p.delete();
+        }
+        for (let i = 1; i <= triangles.NbTriangles(); i++) {
+          const t = triangles.Triangle(i);
+          const [a, b, c] = [1, 2, 3].map((k) => first + t.Value(k) - 1);
+          out.indices.push(a, ...(back ? [c, b] : [b, c]));
+          out.faceOf.push(f);
+          t.delete();
+        }
+      } finally {
+        for (const temp of [move, triangles, place]) temp.delete();
+      }
+    });
+    return { positions: Float32Array.from(out.positions), indices: Uint32Array.from(out.indices), faceOf: Int32Array.from(out.faceOf) };
+  }
+
+  // partFaceted for a shape of one solid or several, each of which has its own of the faces.
+  function eachFaceted(shape, mesh, sizes, only, told) {
+    const solids = shape.solids;
+    if (solids.length < 2) return partFaceted(solids[0] || shape, mesh, sizes, only, told);
+    const from = [];
+    const facets = {};
+    let first = 0;
+    const made = solids.map((solid) => {
+      const [start, count] = [first, solid.faces.length];
+      first += count;
+      const inIt = (f) => f >= start && f < start + count;
+      const own = new Map([...only].filter(([f]) => inIt(f)).map(([f, want]) => [f - start, want]));
+      if (!own.size) {
+        for (let f = 0; f < count; f++) from.push(start + f);
+        return solid;
+      }
+      const on = [...mesh.faceOf.keys()].filter((t) => inIt(mesh.faceOf[t]));
+      const part = { ...mesh, indices: on.flatMap((t) => [0, 1, 2].map((k) => mesh.indices[3 * t + k])), faceOf: on.map((t) => mesh.faceOf[t] - start) };
+      const one = {};
+      let out;
+      try {
+        out = partFaceted(solid, part, sizes, own, one);
+      } catch (error) {
+        if (error?.message === 'FINER') error.face += start;
+        throw error;
+      }
+      from.push(...one.from.map((f) => (f < 0 ? f : f + start)));
+      for (const [f, n] of Object.entries(one.facets)) facets[Number(f) + start] = n;
+      return out;
+    });
+    Object.assign(told, { from, facets });
+    return together(made);
+  }
+
+  // The facets of some of a solid's faces (lowPolyFaces), with each corner on an edge of the solid
+  // (borders, as partFaceted reads them) put right on it: placed. groups: as facetGroups gives them.
+  // only: as lowPolyFaces takes it. Corners that moved can leave two facets in one plane, or no
+  // longer, so it is made again until each face has the number it was to have.
+  function facetsFor(mesh, borders, { near, finer }, only) {
+    const corners = borders.flatMap(({ ends }) => ends);
+    const snap = (p) => corners.find((q) => len(sub(q, p)) < TIGHT * 100)
+      || borders.map((one) => one.nearest(p)).reduce((x, y) => (y.off < x.off ? y : x), { off: near, p }).p;
+    let wanted = only;
+    let best = null;
+    for (let i = 0; i < 5; i++) {
+      let patch;
+      try {
+        patch = lowPolyFaces(mesh, wanted, { corners, finer, snap });
+      } catch (error) {
+        if (best) break;
+        throw error;
+      }
+      const placed = onBorders(patch, borders, near, only);
+      const groups = facetGroups(placed, patch.F, patch.faceOf, new Set(patch.rim.filter(({ round }) => round).map(({ f }) => f)));
+      const counts = new Map([...only.keys()].map((face) => [face, 0]));
+      for (const { from } of groups) counts.set(from, counts.get(from) + 1);
+      const off = [...only].reduce((sum, [face, want]) => sum + (want ? Math.abs(counts.get(face) - want) : 0), 0);
+      if (!best || off < best.off) best = { ...patch, placed, groups, counts, off };
+      if (!off) break;
+      wanted = new Map([...only].map(([face, want]) => [face, want && Math.max(1, wanted.get(face) + want - counts.get(face))]));
+    }
+    return best;
+  }
+
+  // Where each corner goes: the mesh it was found on cuts in from a curve.
+  // One on a strip's end keeps its line along the strip, so that the strip stays flat.
+  function onBorders({ P, F, faceOf, stripOf, rim, swept }, borders, near, only) {
+    const met = P.map(() => new Set()); // the faces made low poly round each corner
+    const past = P.map(() => new Set()); // the faces beyond the rim at it
+    const ways = new Map(); // a corner of a strip -> the way the strip runs
+    F.forEach((t, i) => t.forEach((v) => {
+      met[v].add(faceOf[i]);
+      if (stripOf[i] !== null) ways.set(v, swept.get(faceOf[i]));
+    }));
+    for (const { a, b, beyond } of rim) for (const v of [a, b]) past[v].add(beyond);
+    return P.map((p, v) => {
+      const on = borders.filter((one) => (past[v].size ? [...one.on].some((f) => past[v].has(f)) : [...one.on].every((f) => met[v].has(f))));
+      if (!on.length) return p;
+      const end = on.flatMap((one) => one.ends).find((q) => len(sub(q, p)) < TIGHT * 100);
+      if (end) return end;
+      const nearest = (way) => on.map((one) => one.nearest(p, way)).reduce((x, y) => (y.off < x.off ? y : x));
+      const best = nearest(null);
+      if (best.off > near) return p; // no more than close to it
+      const along = ways.has(v) ? nearest(ways.get(v)) : best;
+      return along.off < 3 * best.off + TIGHT ? along.p : best.p;
+    });
+  }
+
+  // The edges round some of a solid's faces (only, a Map or Set), and between them, each with the
+  // faces it is between (on), as curveAlong reads it.
+  function edgesRound(faces, only) {
+    const oc = r.getOC();
+    const edges = new Map(); // its hash code -> { edge, on, ... }
+    faces.forEach((face, f) => {
+      for (const edge of face.edges) {
+        if (oc.BRep_Tool.Degenerated(edge.wrapped)) continue;
+        const alike = edges.get(edge.hashCode) || [];
+        const same = alike.find((one) => one.edge.isSame(edge));
+        if (same) same.on.add(f);
+        else edges.set(edge.hashCode, [...alike, { edge, on: new Set([f]) }]);
+      }
+    });
+    const borders = [...edges.values()].flat().filter(({ on }) => on.size === 2 && [...on].some((f) => only.has(f)));
+    for (const one of borders) Object.assign(one, curveAlong(one.edge), { corners: [] });
+    return borders;
+  }
+
+  // A solid with some of its faces made facets (only, as lowPolyFaces takes it: a face's place in
+  // its faces to a number), and the rest its own still. The facets' corners on the rim are on the
+  // solid's edges, with straight sides between them. sizes: near, how far the mesh may be from those
+  // edges; and finer, as lowPolyFaces takes it. A flat face beside them is made again to that
+  // outline. A curved one keeps its own edge, and a sliver of a face (a ledge) fills what is between
+  // that and each straight side.
+  function partFaceted(solid, mesh, sizes, only, told) {
+    const oc = r.getOC();
+    const faces = solid.faces;
+
+    const borders = edgesRound(faces, only);
+    const { placed, F, faceOf, groups, rim, counts, volume } = facetsFor(mesh, borders, sizes, only);
+
+    // The rim's sides along each edge of the solid, in order.
+    const roundOf = new Map(); // a triangle with one of the solid's edges as a side -> { one, c, d }
+    for (const { f, a, b, beyond, round } of rim) {
+      const [p, q] = [placed[a], placed[b]];
+      const found = borders.filter((one) => one.on.has(beyond)).map((one) => {
+        const [s, t] = [one.nearest(p), one.nearest(q)];
+        return { one, s, t, off: Math.max(s.off, t.off) };
+      }).filter(({ off }) => off < CORNER_NEAR * 10);
+      if (!found.length) throw new Error('FAILED');
+      // Of two edges that share both corners, the one whose middle the side is nearer to.
+      const middle = mul(add(p, q), 0.5);
+      const { one, s, t } = found.length === 1 ? found[0] : found.reduce((x, y) => (y.one.nearest(middle).off < x.one.nearest(middle).off ? y : x));
+      one.corners.push({ s: s.s, p }, { s: t.s, p: q });
+      if (round) roundOf.set(f, { one, c: { s: s.s, p }, d: { s: t.s, p: q }, top: placed[F[f].find((v) => v !== a && v !== b)] });
+    }
+    const made = []; // { face, from }
+    const replaced = new Map(); // a curved edge's hash code -> [{ edge, sides }]: the straight ones in its place beside a flat face
+    for (const one of borders) {
+      if ([...one.on].every((f) => only.has(f)) || one.straight) continue;
+      const [beyond, face] = only.has([...one.on][0]) ? [...one.on].reverse() : [...one.on];
+      const corners = one.corners.sort((x, y) => x.s - y.s).filter((c, i, all) => !i || len(sub(c.p, all[i - 1].p)) > TIGHT);
+      if (one.closed && corners.length > 1 && len(sub(corners[0].p, corners[corners.length - 1].p)) < TIGHT) corners.pop();
+      if (corners.length < (one.closed ? 3 : 2)) throw new Error('FAILED');
+      const sides = corners.slice(1).map((c, i) => [corners[i], c]);
+      if (one.closed) sides.push([corners[corners.length - 1], { ...corners[0], s: corners[0].s + 1 }]);
+      if (String(faces[beyond].geomType) === 'PLANE') replaced.set(one.edge.hashCode, [...(replaced.get(one.edge.hashCode) || []), { edge: one.edge, sides }]);
+      else {
+        const round = [...roundOf.values()].filter((side) => side.one === one);
+        const same = (c, d) => len(sub(c.p, d.p)) < TIGHT;
+        for (const [c, d] of sides) if (!round.some((side) => (same(side.c, c) && same(side.d, d)) || (same(side.c, d) && same(side.d, c)))) made.push({ face: ledgeOf(one, c, d), from: face });
+      }
+    }
+
+    // The faces round them, made again where an edge has been replaced.
+    const instead = (edge) => replaced.get(edge.hashCode)?.find((one) => one.edge.isSame(edge))?.sides;
+    faces.forEach((face, f) => {
+      if (only.has(f)) return;
+      if (!face.edges.some(instead)) return void made.push({ face, from: f });
+      const outline = (wire) => wireRound(wire.edges.flatMap((edge) => instead(edge)?.map(([c, d]) => ({ ends: [c.p, d.p] }))
+        || [{ edge, ends: [tuple(edge.startPoint), tuple(edge.endPoint)] }]));
+      made.push({ face: flatWithOutline(face, outline), from: f });
+    });
+
+    for (const { list, loop, from } of groups) {
+      const side = roundOf.get(list[0]);
+      made.push({ face: side ? roundedFacet(side) : r.makeFace(loopWire((loop || F[list[0]]).map((v) => placed[v]))), from });
+    }
+    // Sewn at each tolerance in turn until it closes: one that parts an edge of the solid at the
+    // facets' corners here may not there.
+    const sew = (tolerance) => {
+      const sewer = new oc.BRepBuilderAPI_Sewing(tolerance, true, true, true, false);
+      try {
+        for (const { face } of made) sewer.Add(face.wrapped);
+        sewer.Perform();
+        if (sewer.NbFreeEdges() > 0 || sewer.NbMultipleEdges() > 0) return null;
+        const sewn = fresh(sewer.SewedShape());
+        const out = solidOfShells(sewn instanceof r.Shell ? [sewn] : shellsOf(sewn));
+        const now = made.map((one) => ({ from: one.from, shape: lent(sewer.Modified(one.face.wrapped)) }));
+        return { out, from: out.faces.map((face) => now.find(({ shape }) => shape.IsSame(face.wrapped))?.from ?? -1) };
+      } finally {
+        sewer.delete();
+      }
+    };
+    const sewn = sew(CORNER_NEAR * 10) || sew(CORNER_NEAR) || sew(CORNER_NEAR * 100);
+    if (!sewn || Math.abs(r.measureVolume(sewn.out) - volume) > 0.03 * volume) throw new Error('LOW_POLY_THIN');
+    told.from = sewn.from;
+    told.facets = Object.fromEntries(counts);
+    told.patches = [{ placed, F, faceOf }];
+    return sewn.out;
+  }
+
+  // An edge as the rest of partFaceted reads it: curve and its range; at(s), s from 0 to 1 along it (past
+  // 1, round again on a closed one); ends; straight; closed; and nearest(p, way): the point of it
+  // nearest p, as { s, p, off }, seen along way where that is given.
+  function curveAlong(edge) {
+    const oc = r.getOC();
+    const { returnValue: curve, First: first, Last: last } = oc.BRep_Tool.Curve(edge.wrapped, 0, 0);
+    lent(curve);
+    const param = (s) => first + (last - first) * s;
+    const at = (s) => {
+      const q = curve.Value(param(s > 1 ? s - 1 : s));
+      try { return [q.X(), q.Y(), q.Z()]; } finally { q.delete(); }
+    };
+    const ends = [at(0), at(1)];
+    const STEPS = 96;
+    const line = Array.from({ length: STEPS + 1 }, (_, i) => at(i / STEPS));
+    const closed = len(sub(ends[0], ends[1])) < TIGHT;
+    const part = (Math.sqrt(5) - 1) / 2;
+    const nearest = (p, way = null) => {
+      const gap = (q) => { const d = sub(q, p); return len(way ? sub(d, mul(way, dot(d, way))) : d); };
+      let best = 0;
+      line.forEach((q, i) => { if (gap(q) < gap(line[best])) best = i; });
+      const within = (i) => {
+        let [low, high] = [Math.max(0, i - 1) / STEPS, Math.min(STEPS, i + 1) / STEPS];
+        let [x, y] = [high - part * (high - low), low + part * (high - low)];
+        let [gx, gy] = [gap(at(x)), gap(at(y))];
+        while (high - low > 1e-11) {
+          if (gx < gy) { high = y; [y, gy] = [x, gx]; x = high - part * (high - low); gx = gap(at(x)); }
+          else { low = x; [x, gx] = [y, gy]; y = low + part * (high - low); gy = gap(at(y)); }
+        }
+        return (low + high) / 2;
+      };
+      // A closed edge's first point is its last: what is nearest may lie to either side of it.
+      const tries = [within(best), ...(closed && (best === 0 || best === STEPS) ? [within(STEPS - best)] : []), 0, 1].map((s) => ({ s, q: at(s) }));
+      // An end wins a tie, so that a corner there is right on it.
+      const { s, q } = tries.reduce((a, b) => (gap(b.q) < gap(a.q) - (b.s % 1 ? 0 : -1e-9) ? b : a));
+      return { s: closed && s === 1 ? 0 : s, p: q, off: len(sub(q, p)) };
+    };
+    return { curve, param, at, ends, nearest, straight: straightEdge(edge), closed };
+  }
+
+  // Points of an edge of the solid (curveAlong) from corner c to d, the short way on a closed one.
+  function arcOf(one, c, d, count = 24) {
+    const way = d.s - c.s;
+    const by = one.closed && Math.abs(way) > 0.5 ? way - Math.sign(way) : way;
+    const at = (s) => one.at(s < 0 ? s + 1 : s);
+    return [c.p, ...Array.from({ length: count - 1 }, (_, i) => at(c.s + (by * (i + 1)) / count)), d.p];
+  }
+  // What is between an edge of the solid and the straight line from corner c to d of it.
+  function ledgeOf(one, c, d) {
+    const oc = r.getOC();
+    const arc = arcOf(one, c, d);
+    if (flatness(arc).off < TIGHT / 10) {
+      // Round past a closed edge's own corner, its curve is in two parts.
+      const parts = d.s > 1 + 1e-9 && c.s < 1 - 1e-9 ? [[c.s, 1], [0, d.s - 1]] : [d.s > 1 ? [c.s % 1, d.s - 1] : [c.s, d.s]];
+      const along = parts.filter(([s, t]) => t - s > 1e-9).map(([s, t]) => new r.Edge(new oc.BRepBuilderAPI_MakeEdge(one.curve, one.param(s), one.param(t)).Edge()));
+      try { return r.makeFace(r.assembleWire([...along, lineEdge(d.p, c.p)])); } catch { /* not flat enough for the kernel */ }
+    }
+    return gridPatch([arc, arc.map((_, i) => add(c.p, mul(sub(d.p, c.p), i / (arc.length - 1))))]);
+  }
+  // A facet with an edge of the solid as its side from corner c to d, straight from that to top.
+  const roundedFacet = ({ one, c, d, top }) => {
+    const arc = arcOf(one, c, d);
+    return gridPatch([arc, arc.map(() => top)]);
+  };
+
+  // One closed wire of pieces ({ edge, ends }, or { ends } for a straight side to be made), in any
+  // order, each joined to the one it meets. A straight side beside an edge of the solid runs from
+  // the kernel's own corner there, which may be a little off the edge's curve.
+  function wireRound(pieces) {
+    const left = pieces.slice(1);
+    const row = [{ ...pieces[0], from: 0 }]; // from: which of its ends comes first
+    let end = pieces[0].ends[1];
+    while (left.length) {
+      const reach = ({ ends }) => Math.min(...ends.map((p) => len(sub(p, end))));
+      const next = left.reduce((a, b) => (reach(b) < reach(a) ? b : a));
+      if (reach(next) > CORNER_NEAR * 10) throw new Error('FAILED');
+      left.splice(left.indexOf(next), 1);
+      const from = len(sub(next.ends[0], end)) <= len(sub(next.ends[1], end)) ? 0 : 1;
+      row.push({ ...next, from });
+      end = next.ends[1 - from];
+    }
+    const own = (piece, p) => piece.edge && cornersAt(piece.edge).find((corner) => len(sub(cornerPoint(corner), p)) < CORNER_NEAR * 10);
+    return r.assembleWire(row.map((piece, i) => {
+      if (piece.edge) return piece.edge;
+      const [a, b] = [piece.ends[piece.from], piece.ends[1 - piece.from]];
+      return lineEdge(a, b, own(row[(i + row.length - 1) % row.length], a) || null, own(row[(i + 1) % row.length], b) || null);
+    }));
+  }
+  // The kernel's own corners at the ends of an edge.
+  function cornersAt(edge) {
+    const oc = r.getOC();
+    const explorer = new oc.TopExp_Explorer(edge.wrapped, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    const out = [];
+    for (; explorer.More(); explorer.Next()) out.push(lent(oc.TopoDS.Vertex(lent(explorer.Current()))));
+    explorer.delete();
+    return out;
+  }
+
+  // A flat face again, with each of its outlines as outline(wire) gives it.
+  function flatWithOutline(face, outline) {
+    const oc = r.getOC();
+    const outer = outline(face.clone().outerWire());
+    const holes = face.clone().innerWires().map(outline);
+    const maker = new oc.BRepBuilderAPI_MakeFace(lent(oc.BRep_Tool.Surface(face.wrapped)), outer.wrapped, true);
+    if (!maker.IsDone()) throw new Error('FAILED');
+    const area = holes.reduce((sum, hole) => sum - r.measureArea(r.makeFace(hole)), r.measureArea(new r.Face(maker.Face())));
+    for (const hole of holes) maker.Add(hole.wrapped);
+    // A hole that runs the wrong way round is no hole until it is turned over. A sound face is not
+    // given to the fixer, which can spoil it.
+    const good = (out) => isValid(out) && Math.abs(r.measureArea(out) - area) < 1e-6 * area;
+    const plain = new r.Face(maker.Face());
+    if (good(plain)) return plain;
+    const fixer = new oc.ShapeFix_Face(lent(maker.Face()));
+    try {
+      fixer.FixOrientation();
+      const out = new r.Face(fixer.Face());
+      if (!good(out)) throw new Error('LOW_POLY_THIN');
+      return out;
+    } finally {
+      fixer.delete();
+    }
+  }
+
+  // The facets of lowPolyFaces as they make faces: { list, loop, from }, the triangles of one, its
+  // corners in order where it is of several (those side by side in one plane are one facet), and the
+  // face it is from. round: the triangles with a round side, each by itself.
+  function facetGroups(P, F, faceOf, round) {
+    const N = F.map(([a, b, c]) => unit(cross(sub(P[b], P[a]), sub(P[c], P[a]))));
+    const up = F.map((_, i) => i);
+    const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const beside = new Map();
+    F.forEach((t, i) => t.forEach((a, k) => beside.set(`${a},${t[(k + 1) % 3]}`, i)));
+    F.forEach((t, i) => t.forEach((a, k) => {
+      const j = beside.get(`${t[(k + 1) % 3]},${a}`);
+      if (j !== undefined && !round.has(i) && !round.has(j) && faceOf[i] === faceOf[j] && dot(N[i], N[j]) > 0.99
+        && inPlane(t.map((v) => P[v]), P[F[j].find((v) => !t.includes(v))])) up[root(i)] = root(j);
+    }));
+    const groups = new Map();
+    F.forEach((_, i) => { const g = root(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
+    return [...groups.values()].flatMap((list) => {
+      const from = faceOf[list[0]];
+      if (list.length > 1) {
+        const next = new Map(list.flatMap((i) => F[i].map((a, k) => [`${a},${F[i][(k + 1) % 3]}`, [a, F[i][(k + 1) % 3]]])));
+        const sides = [...next.values()].filter(([a, b]) => !next.has(`${b},${a}`));
+        const after = new Map(sides);
+        const loop = [];
+        for (let v = sides[0][0]; after.has(v);) { loop.push(v); const to = after.get(v); after.delete(v); v = to; }
+        if (loop.length === sides.length && flatness(loop.map((v) => P[v])).off < TIGHT) return [{ list, loop, from }];
+      }
+      return list.map((i) => ({ list: [i], loop: null, from }));
+    });
   }
 
   // A round base across dia and a top across top (dia when it is unset): a cylinder, a cone with
@@ -2789,7 +3243,8 @@ export function createKernel(r, { font } = {}) {
   // that are no closed solid, which are passed over like a failure. facets: the solid was made low
   // poly. The kernel's ways mostly fail there, after seconds at it, so one of flat faces alone has
   // only facetShell's walls; 'cut': it has been reshaped since, where they are worth trying after.
-  function shelled(base, face, wall, facets = false) {
+  // part: as partShell takes it, for a solid with some of its faces made low poly.
+  function shelled(base, face, wall, facets = false, part = null) {
     const joined = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true)];
     const flat = facets && base.faces.every((one) => String(one.geomType) === 'PLANE');
     const ways = flat ? [() => facetShell(base, face, wall), ...(facets === 'cut' ? joined : [])] : [...joined,
@@ -2801,6 +3256,8 @@ export function createKernel(r, { font } = {}) {
         () => cappedShell(base, face, wall, true, { join: 'GeomAbs_Intersection', past: OVERSHOOT }));
     }
     ways.push(() => unroundedShell(base, face, wall));
+    if (part && !flat) ways.splice(0, ways.length, () => partShell(base, face, wall, part));
+    if (facets && !flat) ways.push(() => meshedShell(base, face, wall));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
@@ -2811,6 +3268,185 @@ export function createKernel(r, { font } = {}) {
   }
 
   // The walls of a low-poly solid, whose corners are moved in rather than its faces (facetWalls).
+  // Walls of a solid with only some of its faces made low poly, which the kernel can seldom offset:
+  // too many facets meet at a corner. The smooth solid it was made of is hollowed instead (that is as
+  // quick and as sure as it ever is), the hollow is taken from that, its sides behind the facets are
+  // made facets like them, and it is cut out of the solid. part: { brep, only, raise, k, steps, from }, as
+  // the solid's prim has them, with the moves that put it where it is.
+  function partShell(base, face, wall, part) {
+    const { k = 1, steps, from, only } = part;
+    const thick = wall / k;
+    const open = from[face];
+    if (!(open >= 0)) return null;
+    const { smooth, low, outer, patch, deep } = madeAgain(part, r.measureVolume(base) / k ** 3);
+    const faceted = open in only;
+    const home = (shape) => { const grown = k === 1 ? shape : shape.scale(k, [0, 0, 0]); return steps.length ? transformed(grown, steps) : grown; };
+    const faces = smooth.faces;
+    // Opened at a facet, it is hollowed by way of a flat face, which is closed again.
+    const ways = faceted ? faces.flatMap((one, f) => (String(one.geomType) === 'PLANE' ? [f] : [])).sort((a, b) => r.measureArea(faces[b]) - r.measureArea(faces[a])).slice(0, 3) : [open];
+    // What it has by then: cut out of the solid, where it is, and opened.
+    const finished = (hollow) => {
+      const placed = home(hollow);
+      const out = atOnce('BRepAlgoAPI_Cut', base, [placed]);
+      const want = r.measureVolume(base) - r.measureVolume(placed);
+      if (out.solids.length !== 1 || Math.abs(r.measureVolume(out) - want) > 1e-3 * r.measureVolume(base)) throw new Error('FAILED');
+      return faceted ? openedAt(out, base, face, wall) : out;
+    };
+    const facing = outer.filter((one) => one.face in only);
+    const front = outer.filter((one) => one.face === open);
+    // The smooth solid's hollow less all that is within a wall behind the facets: walls as thick as
+    // asked, and the hollow's sides flat behind them. reach: how far that goes on past their rim.
+    // apart: what is behind the facets of each face goes by itself, which the kernel now and then
+    // manages where it leaves some of it in one go.
+    const cleared = (hollow, reach, apart) => {
+      const lists = apart ? [...new Set(patch.faceOf)].map((f) => patch.F.filter((_, i) => patch.faceOf[i] === f)) : [patch.F];
+      const layers = lists.map((F) => behindLayer({ P: patch.placed, F }, thick, reach));
+      if (!layers.every(Boolean)) return null;
+      const left = layers.reduce((from, layer) => atOnce('BRepAlgoAPI_Cut', from, [solidOf(layer, true)]), hollow);
+      // Where the facets cut in deeper than the wall, some of the hollow is left outside them.
+      const within = left.solids.filter((one) => {
+        const inner = trianglesBy(one);
+        return thinnest(facing, inner, faceted ? [] : capOf(inner, front), 1.5 * thick) >= 0.97 * thick;
+      }).sort((a, b) => r.measureVolume(b) - r.measureVolume(a));
+      const all = within.reduce((sum, one) => sum + r.measureVolume(one), 0);
+      return all && r.measureVolume(within[0]) > 0.999 * all && r.measureVolume(within[0]) > 0.3 * r.measureVolume(hollow) ? within[0] : null;
+    };
+    for (const way of patch ? ways : []) {
+      let hollow = null;
+      try { hollow = hollowIn(smooth, way, thick, faceted); } catch { /* none by way of this face */ }
+      if (!hollow) continue;
+      // Where the sides of the facets cut in deeper than that at their rim, the hollow would run on
+      // round it, outside the solid.
+      const several = new Set(patch.faceOf).size > 1;
+      const tries = [...(deep > 0.8 * thick ? [] : [[1.5, false, false], ...(several ? [[1.5, false, true]] : [])]), [4, true, false]];
+      for (const [reach, clip, apart] of tries) {
+        try {
+          const own = cleared(clip ? atOnce('BRepAlgoAPI_Common', hollow, [low]) : hollow, reach * thick, apart);
+          if (own) return finished(own);
+        } catch { /* the next */ }
+      }
+    }
+    return null;
+  }
+
+  // The smooth solid behind a low-poly one (part, as partShell takes it), and its facets as they were
+  // made: outer, its triangles (trianglesBy), and patch, the facets
+  // themselves, or null where they do not come out the same again; low: the low-poly solid; deep: how
+  // far the sides of the facets cut in at their rim. size: the volume it had. The last
+  // is kept, since the thickest wall that fits is looked for with one after another.
+  let lastAgain = null;
+  function madeAgain({ brep, only, raise }, size) {
+    const name = `${JSON.stringify([only, raise])}${brep}`;
+    if (lastAgain?.name === name) return lastAgain;
+    lastAgain?.smooth.delete();
+    lastAgain?.low.delete();
+    lastAgain = null;
+    const told = {};
+    const again = lowPolyOf({ brep, only, raise }, told);
+    const same = Math.abs(r.measureVolume(again) - size) < 1e-6 * size;
+    const outer = trianglesBy(again).map(({ face, corners }) => ({ face: told.from[face], corners }));
+    const smooth = r.deserializeShape(brep);
+    const patch = same && told.patches?.length === 1 ? told.patches[0] : null;
+    lastAgain = { name, smooth, low: again, outer, patch, deep: patch ? rimDepth(patch, trianglesBy(smooth)) : 0 };
+    return lastAgain;
+  }
+
+  // How far the sides of some facets on their rim cut in from the smooth solid (its triangles).
+  function rimDepth({ placed, F }, smooth) {
+    const ways = new Set(F.flatMap((t) => t.map((a, k) => `${a},${t[(k + 1) % 3]}`)));
+    let most = 0;
+    for (const t of F) t.forEach((a, k) => {
+      const b = t[(k + 1) % 3];
+      if (ways.has(`${b},${a}`)) return;
+      const middle = mul(add(placed[a], placed[b]), 0.5);
+      most = Math.max(most, smooth.reduce((least, { corners }) => Math.min(least, apartFrom(middle, corners)), Infinity));
+    });
+    return most;
+  }
+
+  // The hollow of a solid with walls that thick, open at a face, as a solid; closed: it stops a wall
+  // behind that face, which is flat.
+  function hollowIn(solid, open, wall, closed) {
+    const walls = shelled(solid, open, wall);
+    if (!walls) return null;
+    let hollow = atOnce('BRepAlgoAPI_Cut', solid, [walls]);
+    const want = r.measureVolume(solid) - r.measureVolume(walls);
+    if (Math.abs(r.measureVolume(hollow) - want) > 1e-3 * want) return null;
+    if (closed) {
+      const n = unit(trianglesBy(solid).filter(({ face }) => face === open).reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
+      hollow = atOnce('BRepAlgoAPI_Cut', hollow, [prismOn(solid.faces[open], mul(n, -wall), true)]);
+    }
+    return hollow.solids.length === 1 ? hollow.solids[0] : null;
+  }
+
+  // Those of a hollow's triangles (inner) that are in the plane of the flat face left open (front).
+  function capOf(inner, front) {
+    const n = normalOf(front);
+    const h = dot(n, front[0].corners[0]);
+    return inner.filter(({ corners }) => corners.every((p) => Math.abs(dot(n, p) - h) < 1e-3));
+  }
+
+  // A shape's display triangles, as corners, by face.
+  function trianglesBy(shape) {
+    const { positions: p, indices: t, faceOf } = meshAt(shape.wrapped, DISPLAY, true);
+    const at = (i) => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+    return Array.from(faceOf, (face, i) => ({ face, corners: [at(t[3 * i]), at(t[3 * i + 1]), at(t[3 * i + 2])] }));
+  }
+
+  const apartFrom = (p, corners) => len(sub(p, onTriangle(p, ...corners)));
+
+  // The least there is between a solid's facets (outer) and a hollow in it (inner), as triangles, but
+  // for what is within near of the opening (cap).
+  function thinnest(outer, inner, cap, near) {
+    const points = (list) => [...new Map(list.flatMap(({ corners }) => corners.map((p) => [p.map((x) => x.toFixed(5)).join(), p]))).values()];
+    const least = (pts, list) => {
+      const boxes = (list) => list.map(({ corners }) => ({ corners, low: [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k]))), high: [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k]))) }));
+      const [to, mouth] = [boxes(list), boxes(cap)];
+      const reach = (p, all, most) => {
+        for (const { corners, low, high } of all) {
+          let far = 0;
+          for (let k = 0; k < 3; k++) { const d = Math.max(low[k] - p[k], p[k] - high[k], 0); far += d * d; }
+          if (far < most * most) most = Math.min(most, apartFrom(p, corners));
+        }
+        return most;
+      };
+      let most = Infinity;
+      for (const p of pts) {
+        const d = reach(p, to, most);
+        if (d < most && reach(p, mouth, near) >= near) most = d;
+      }
+      return most;
+    };
+    return Math.min(least(points(outer), inner), least(points(inner), outer));
+  }
+
+  // Walls with no opening yet, opened at one facet of the solid they are of (base): straight in to
+  // the hollow, leaving a lip along its sides.
+  function openedAt(walls, base, face, wall) {
+    const facet = base.faces[face];
+    const corners = facet.edges.map((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+    const loop = loopOrder(corners, CORNER_NEAR);
+    if (!loop || String(facet.geomType) !== 'PLANE') throw new Error('FAILED');
+    const n = unit(trianglesBy(base).filter((one) => one.face === face).reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
+    const middle = mul(loop.reduce(add, [0, 0, 0]), 1 / loop.length);
+    // Each side moved in by a lip.
+    const way = dot(flatness(loop).n, n) > 0 ? loop : [...loop].reverse();
+    const inset = way.map((p, i) => {
+      const [a, b] = [way[(i + way.length - 1) % way.length], way[(i + 1) % way.length]];
+      const [u, v] = [unit(cross(n, sub(p, a))), unit(cross(n, sub(b, p)))];
+      return add(p, mul(add(u, v), (0.2 * wall) / (1 + dot(u, v))));
+    });
+    if (faceTurns(way, inset) || inset.some((p, i) => dot(cross(sub(way[(i + 1) % way.length], way[i]), sub(middle, way[i])), n) <= 0)) throw new Error('FAILED');
+    const front = r.makeFace(loopWire(inset.map((p) => add(p, mul(n, 0.5 * wall)))));
+    const before = r.measureVolume(walls);
+    for (const depth of [1.15, 1.4, 1.8, 2.5, 3.5]) {
+      const out = atOnce('BRepAlgoAPI_Cut', walls, [prismOn(front, mul(n, -(0.5 + depth) * wall), true)]);
+      // Through to the hollow: what was two surfaces, outside and in, is one.
+      if (out.solids.length === 1 && shellsOf(out.solids[0]).length < shellsOf(walls.solids[0]).length && r.measureVolume(out) < before) return out;
+    }
+    throw new Error('FAILED');
+  }
+
   function facetShell(base, face, wall) {
     try {
       const walls = facetWalls(uncollapsed(meshAt(base.wrapped, EXPORT[0], true)), face, wall);
@@ -2824,6 +3460,68 @@ export function createKernel(r, { font } = {}) {
   // missing shows at any setting, so the display's is asked first: an export's takes seconds on the
   // walls of a smooth loft, and is made only where the display's has gaps, which may be no more than
   // hairlines that an export fills.
+  // Walls of a solid with facets and curved faces both, whatever was made of it since: its hollow is
+  // worked out from its triangles, a wall or more behind each, and cut out of it. The hollow's own
+  // sides are then small facets behind the curved faces too.
+  function meshedShell(base, face, wall) {
+    const outer = trianglesBy(base).filter((one) => one.face !== face);
+    const size = Math.max(...sub(...boundsOf(base).reverse())) / 100;
+    const whole = ledgesFolded(base, uncollapsed(meshAt(base.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true)));
+    for (const finer of [1.5, 0.8, 2.5]) {
+      try {
+        const mesh = evenMesh(whole, finer);
+        for (let i = 0, by = wall; i < 5; i++) {
+          const inside = facetHollow(mesh, face, by);
+          if (!inside) break;
+          const hollow = solidOf(inside, true);
+          const inner = trianglesBy(hollow);
+          const cap = capOf(inner, trianglesBy(base).filter((one) => one.face === face));
+          const least = thinnest(outer, inner, cap, 1.5 * by);
+          if (least < 0.975 * wall) { by += 1.05 * (wall - least); continue; }
+          const out = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
+          const want = r.measureVolume(base) - r.measureVolume(hollow);
+          if (out.solids.length === 1 && Math.abs(r.measureVolume(out) - want) < 1e-3 * r.measureVolume(base)) return out;
+          break;
+        }
+      } catch { /* the next setting */ }
+    }
+    return null;
+  }
+  const normalOf = (triangles) => unit(triangles.reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
+
+  // A solid's mesh without the ledges beside its facets (partFaceted): each, a sliver between a curve
+  // and the straight side from one end of it to the other, is folded onto that side, with the
+  // points of the curve gone to the nearer end.
+  function ledgesFolded(solid, mesh) {
+    const { positions: p, indices: t, faceOf } = mesh;
+    const at = (i) => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+    const ends = new Map(); // a ledge -> the ends of its straight side
+    solid.faces.forEach((face, f) => {
+      const edges = face.edges.filter((edge) => !r.getOC().BRep_Tool.Degenerated(edge.wrapped));
+      const straight = edges.filter(straightEdge);
+      if (straight.length !== 1 || edges.length < 2 || edges.length > 4) return;
+      const [a, b] = [tuple(straight[0].startPoint), tuple(straight[0].endPoint)];
+      const free = edges.filter((edge) => edge !== straight[0]).flatMap((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
+      if (![a, b].every((q) => free.some((one) => len(sub(one, q)) < 1e-3))) return;
+      if (r.measureArea(face) < 0.2 * len(sub(b, a)) ** 2) ends.set(f, [a, b]);
+    });
+    if (!ends.size) return mesh;
+    const name = (q) => q.map((x) => Math.round(x * 1e4)).join();
+    const to = new Map();
+    faceOf.forEach((f, i) => {
+      const side = ends.get(f);
+      if (side) for (let k = 0; k < 3; k++) { const q = at(t[3 * i + k]); to.set(name(q), len(sub(q, side[0])) <= len(sub(q, side[1])) ? side[0] : side[1]); }
+    });
+    const out = { positions: [], indices: [], faceOf: [] };
+    faceOf.forEach((f, i) => {
+      if (ends.has(f)) return;
+      const corners = [0, 1, 2].map((k) => { const q = at(t[3 * i + k]); return to.get(name(q)) || q; });
+      if ([0, 1, 2].some((k) => len(sub(corners[k], corners[(k + 1) % 3])) < 1e-4)) return;
+      out.indices.push(...corners.map((q) => out.positions.push(...q) / 3 - 1));
+      out.faceOf.push(f);
+    });
+    return out;
+  }
   function closedWalls(base, walls) {
     try {
       // An offset face whose edges stray from it by more than they say is sound otherwise.
@@ -2985,11 +3683,11 @@ export function createKernel(r, { font } = {}) {
 
   // A solid hollowed to walls of the given thickness, inside its outer surface, leaving one face
   // open. Only faces found to open (canHollow) are asked for, so a failure is walls too thick.
-  function hollowed(key, face, wall, facets) {
+  function hollowed(key, face, wall, facets, part) {
     const base = get(key).clone();
     try {
       if (!base.faces[face]) throw new Error('NO_FACE');
-      const out = shelled(base, face, wall, facets);
+      const out = shelled(base, face, wall, facets, part);
       if (out) return out;
       throw new Error('FAILED');
     } finally {
@@ -2998,8 +3696,8 @@ export function createKernel(r, { font } = {}) {
   }
 
   // Whether shelled makes walls of this thickness; the walls themselves are let go.
-  function hollowable(base, face, wall, facets) {
-    const out = shelled(base, face, wall, facets);
+  function hollowable(base, face, wall, facets, part) {
+    const out = shelled(base, face, wall, facets, part);
     if (!out) return false;
     out.delete();
     return true;
@@ -4222,7 +4920,9 @@ export function createKernel(r, { font } = {}) {
     if (rows.flat().every((p) => Math.abs(dot(sub(p, flat.o), flat.n)) < CORNER_FLAT)) {
       const sides = [rows[0], rows.map((row) => row[row.length - 1]), [...rows[rows.length - 1]].reverse(), rows.map((row) => row[0]).reverse()];
       const reach = (pts) => pts.reduce((most, p) => Math.max(most, len(sub(p, pts[0]))), 0);
-      return r.makeFace(r.assembleWire(sides.filter((pts) => reach(pts) > TIGHT).map((pts) => splineEdge(pts))));
+      try {
+        return r.makeFace(r.assembleWire(sides.filter((pts) => reach(pts) > TIGHT).map((pts) => splineEdge(pts))));
+      } catch { /* not flat enough for the kernel: a surface through them, then */ }
     }
     const across = rows.map(polesThrough);
     const up = across[0].map((_, i) => polesThrough(across.map((row) => row[i])));
@@ -6399,7 +7099,7 @@ export function createKernel(r, { font } = {}) {
     const across = (a, b) => beside.get(b * P.length + a);
     F.forEach((tri, i) => tri.forEach((a, k) => {
       const j = across(a, tri[(k + 1) % 3]);
-      if (j !== undefined && dot(unit(N[i]), unit(N[j])) > 1 - 1e-6) up[root(i)] = root(j);
+      if (j !== undefined && level(P, tri, F[j])) up[root(i)] = root(j);
     }));
     const faces = new Map();
     F.forEach((_, i) => { const g = root(i); if (!faces.has(g)) faces.set(g, []); faces.get(g).push(i); });
@@ -6417,7 +7117,8 @@ export function createKernel(r, { font } = {}) {
       let d = [0, 0, 0];
       for (const g of round[v]) {
         const plane = planes.get(g);
-        if (!plane || ways.length > 2) continue;
+        // On it already: a plane nearly level with those before it would move the point far for nothing.
+        if (!plane || ways.length > 2 || Math.abs(plane.h - dot(plane.n, add(q, d))) < 1e-9) continue;
         const left = ways.reduce((u, way) => sub(u, mul(way, dot(u, way))), plane.n);
         if (len(left) < 1e-3) continue;
         const way = unit(left);
@@ -6515,6 +7216,13 @@ export function createKernel(r, { font } = {}) {
 
     // A primitive in its home pose, then placed by the steps.
     prim({ kind, p, steps = [] }) {
+      if (kind === 'lowpoly' && p.only && p.detail !== 0) {
+        const told = {};
+        const part = lowPolyOf(p, told);
+        const out = emit(steps.length ? transformed(part, steps) : part);
+        Object.assign(out.result, told);
+        return out;
+      }
       const home = primitive(kind, p);
       const sweep = steps.every((step) => step.t || step.r) ? swept : null;
       if (!sweep && swept && swept.unweighed) firm(home);
@@ -7126,8 +7834,8 @@ export function createKernel(r, { font } = {}) {
     // A solid hollowed to walls of the given thickness, leaving one face open, as a BREP string.
     // The page hollows on its second kernel, which it can stop if the walls take too long, and
     // loads the result into the main one. facets: the solid was made low poly (shelled).
-    hollowBrep({ key, face, wall, facets }) {
-      const out = hollowed(key, face, wall, facets);
+    hollowBrep({ key, face, wall, facets, part }) {
+      const out = hollowed(key, face, wall, facets, part);
       try {
         return { result: textOf(out) };
       } finally {
@@ -7140,9 +7848,9 @@ export function createKernel(r, { font } = {}) {
     // work and the number pad knows the thickest wall that fits; walls inside spline faces (a
     // coil, a thread, a loft) take seconds, which would hold up this kernel. A solid of one
     // face, a ball, has nothing left to keep.
-    canHollow({ key, face, wall, facets }) {
+    canHollow({ key, face, wall, facets, part }) {
       const base = get(key);
-      return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall, facets) };
+      return { result: base.faces.length > 1 && Boolean(base.faces[face]) && hollowable(base, face, wall, facets, part) };
     },
 
     // The outline of a flat face grown (dist > 0), shrunk (dist < 0) or as it is (0) in the plane of a

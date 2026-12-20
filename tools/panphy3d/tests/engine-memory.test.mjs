@@ -109,6 +109,12 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
   const [ball] = await run('brep', { keys: [round.key] });
   const low = await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 }, steps: [] });
   const soft = await run('fillet', { key: box.key, edges: Array.from({ length: 12 }, (_, e) => e), radius: 3, chamfer: false });
+  // A ball with a hole through it, which stays round, and a post whose rounded rims do.
+  const bar = await run('prim', { kind: 'cylinder', p: { dia: 6, h: 40 }, steps: [{ t: [0, 0, -10] }] });
+  const bead = await run('bool', { op: 'cut', keys: [round.key, bar.key] });
+  const knob = await run('fillet', { key: post.key, edges: Array.from({ length: post.edgeGroups.length / 2 }, (_, e) => e), radius: 3, chamfer: false });
+  const parts = [];
+  for (const solid of [bead, knob]) parts.push({ brep: (await run('brep', { keys: [solid.key] }))[0], face: Array.from(solid.facePlanar).indexOf(0) });
   const around = await run('faceCylinder', { key: post.key, face: Array.from(post.facePlanar).indexOf(0), p: [10, 0, 10] });
   const by = (i) => [0.2 + (i % 7) * 0.1, 0.2, 0.5 + (i % 5) * 0.2];
   const ops = {
@@ -158,6 +164,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a corner moved, a curved face following': async (i) => freed(await run('moveCorners', { key: half.key, corners: [[10, 0, 20]], by: by(i) })),
     'the plan of faces that follow': async () => { await run('cornerFollow', { key: half.key, corners: [[10, 0, 20]] }); },
     'a solid made low poly': async (i) => freed(await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 + (i % 3) * 10 }, steps: [] })),
+    'one face of a solid made low poly': async (i) => { for (const { brep, face } of parts) freed(await run('prim', { kind: 'lowpoly', p: { brep, only: { [face]: 60 + (i % 3) * 10 } }, steps: [] })); },
     'a low-poly solid shelled': async (i) => { await run('hollowBrep', { key: low.key, face: 0, wall: 0.5 + (i % 4) * 0.1, facets: true }); },
     'a solid with rounded edges shelled': async (i) => { await run('hollowBrep', { key: soft.key, face: topOf(soft), wall: 1 + (i % 4) * 0.1 }); },
     'a round frame along every edge': async (i) => { await run('sweepAllBrep', { key: box.key, section: 'round', size: 1 + (i % 4) * 0.2 }); },

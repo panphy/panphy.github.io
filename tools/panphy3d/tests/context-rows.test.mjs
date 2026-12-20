@@ -21,6 +21,9 @@ test('a face has its color, Twist where it can be pulled with one, and the tools
   assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true }), { colors: true, values: ['Twist'], actions: ['Dome', 'Offset', 'Shell'] });
   assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: false }).values, []);
   assert.deepEqual(contextRows({ kind: 'face', planar: false, twist: true }), { colors: true, values: [], actions: ['Shell'] });
+  // A curved face can be made low poly by itself, and a facet of one has its Detail.
+  assert.deepEqual(contextRows({ kind: 'face', planar: false, lowPoly: true }).actions, ['Shell', 'Low poly']);
+  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true, lowPoly: true, detail: true }), { colors: true, values: ['Twist', 'Detail'], actions: ['Dome', 'Offset', 'Shell', 'Low poly'] });
 });
 
 test('edges are rounded or chamfered to a size, and a drawing has its wall and how it rises', () => {

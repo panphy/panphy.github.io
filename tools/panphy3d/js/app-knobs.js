@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261220f';
-import { AXIS_COLORS } from './handles.js?v=20261220f';
-import * as G from './geom.js?v=20261220f';
-import * as U from './units.js?v=20261220f';
+import './app-document.js?v=20261220g';
+import { AXIS_COLORS } from './handles.js?v=20261220g';
+import * as G from './geom.js?v=20261220g';
+import * as U from './units.js?v=20261220g';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, centerOf, handles, isLine, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261220f';
-import { refresh, shownSketches } from './app-document.js?v=20261220f';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261220f';
-import { cornerKnobs } from './app-sizes.js?v=20261220f';
-import { planeRaw } from './app-draw.js?v=20261220f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220f';
-import { cutCorners, guideColor } from './app-panels.js?v=20261220f';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261220f';
-import { movedCorners, movedPlane } from './app-live.js?v=20261220f';
+} from './app-state.js?v=20261220g';
+import { refresh, shownSketches } from './app-document.js?v=20261220g';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261220g';
+import { cornerKnobs } from './app-sizes.js?v=20261220g';
+import { planeRaw } from './app-draw.js?v=20261220g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220g';
+import { cutCorners, guideColor } from './app-panels.js?v=20261220g';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261220g';
+import { movedCorners, movedPlane } from './app-live.js?v=20261220g';
 
 // ---------- Handles ----------
 

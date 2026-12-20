@@ -1,7 +1,7 @@
 // The low-poly version of a mesh (js/low-poly.js), from meshes made here, without the kernel.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crossesItself, DETAIL, facetWalls, flatFaces, lowPoly } from '../js/low-poly.js';
+import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, flatFaces, lowPoly, lowPolyFaces } from '../js/low-poly.js';
 import { openSides } from '../js/mesh-simplify.js';
 
 // A mesh of patches: each is a grid of points at(u, v) over 0 to 1, one face of the solid.
@@ -44,7 +44,7 @@ test('a ball gets about the faces asked for, closed, with every corner on it', (
   let last = 0;
   for (const detail of [DETAIL.least, 60, DETAIL.start, DETAIL.most]) {
     const low = lowPoly(meshOf(ball(10)), detail);
-    near(low.faces, detail, 0.15);
+    assert.equal(low.faces, detail);
     assert.equal(openSides(low), 0);
     for (let i = 0; i < low.positions.length; i += 3) near(Math.hypot(...low.positions.slice(i, i + 3)), 10, 0.01);
     // Facets cut in from the ball, less the more of them there are.
@@ -99,6 +99,57 @@ test('a solid with no curve is refused, and so are facets that would cut through
   const thin = meshOf(ball(10), ball(9.9, 40, true));
   assert.throws(() => lowPoly(thin, 50), /LOW_POLY_THIN/);
   assert.equal(openSides(lowPoly(meshOf(ball(10), ball(5, 40, true)), DETAIL.most)), 0);
+});
+
+test('some faces of a solid are made facets alone, each with its own detail, and the rest left out', () => {
+  // A pipe: its outside is face 0, its bore face 1, its two ends faces 2 and 3.
+  const pipe = meshOf(tube(10, 20), tube(4, 20, 48, true), ring(4, 10, 0, false), ring(4, 10, 20, true));
+  const outside = lowPolyFaces(pipe, new Map([[0, 60]]));
+  assert.deepEqual([...new Set(outside.faceOf)], [0]);
+  near(outside.counts.get(0), 60, 0.05);
+  // Its rim is the ends' outlines alone, and every corner of it is on them.
+  assert.deepEqual([...new Set(outside.rim.map(({ beyond }) => beyond))].sort(), [2, 3]);
+  for (const { a, b } of outside.rim) for (const v of [a, b]) near(Math.hypot(outside.P[v][0], outside.P[v][1]), 10, 0.01);
+  near(outside.volume, volume(pipe), 0.12);
+  const both = lowPolyFaces(pipe, new Map([[0, 40], [1, 120]]));
+  near(both.counts.get(0), 40, 0.05);
+  near(both.counts.get(1), 120, 0.05);
+  // Left to itself, a face gets as many as suit how it curves.
+  assert.ok(lowPolyFaces(pipe, new Map([[0, null]])).counts.get(0) > 30);
+  assert.throws(() => lowPolyFaces(pipe, new Map([[2, 50]])), /NO_CURVES/);
+});
+
+test('a solid has just the faces asked for, odd or even, down to what its shape takes', () => {
+  for (const want of [20, 33, 41, 77, 150, 299, 400]) {
+    assert.equal(lowPoly(meshOf(ball(10)), want).faces, want);
+    assert.equal(lowPoly(post(10, 20), want).faces, want);
+  }
+});
+
+test('what is within a wall behind some facets is one closed layer, and a hollow is made of its inside', () => {
+  const side = lowPolyFaces(post(10, 20), new Map([[0, 60]]));
+  const layer = behindLayer(side, 1, 1.5);
+  assert.equal(openSides(layer), 0);
+  assert.ok(volume(layer) > 0);
+  assert.equal(behindLayer(side, 30, 1), null);
+  // The inside of a post open at its top, its curved side taken as small facets.
+  const whole = post(10, 20);
+  const even = evenMesh(whole);
+  const hollow = facetHollow(even, 2, 1);
+  assert.equal(openSides(hollow), 0);
+  near(volume(hollow), Math.PI * 81 * 19, 0.12);
+});
+
+test('facets beside a round edge that stays take the edge as their side only where they would cross it', () => {
+  // A ball with a hole through it, kept round, and a post whose rounded foot is kept.
+  const hole = { nu: 48, nv: 1, at: (u, v) => { const a = TAU * (1 - u); return [4 * Math.cos(a), 4 * Math.sin(a), Math.sqrt(84) * (2 * v - 1)]; } };
+  const cut = { nu: 48, nv: 24, at: (u, v) => { const [a, b] = [TAU * u, Math.asin(Math.sqrt(84) / 10) * (2 * v - 1)]; return [10 * Math.cos(a) * Math.cos(b), 10 * Math.sin(a) * Math.cos(b), 10 * Math.sin(b)]; } };
+  const beside = lowPolyFaces(meshOf(cut, hole), new Map([[0, 150]]));
+  assert.ok(beside.rim.length >= 24 && beside.rim.every(({ round }) => round));
+  const foot = { nu: 48, nv: 8, at: (u, v) => { const [a, b] = [TAU * u, (TAU / 4) * v]; const r = 7 + 3 * Math.sin(b); return [r * Math.cos(a), r * Math.sin(a), 3 - 3 * Math.cos(b)]; } };
+  const side = { nu: 48, nv: 1, at: (u, v) => { const a = TAU * u; return [10 * Math.cos(a), 10 * Math.sin(a), 3 + 17 * v]; } };
+  const post = lowPolyFaces(meshOf(side, foot, ring(0, 7, 0, false), ring(0, 10, 20, true)), new Map([[0, 60]]));
+  assert.ok(post.rim.every(({ round }) => !round));
 });
 
 test('a surface that passes through itself is told from one that only meets itself', () => {

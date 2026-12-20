@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261220f';
-import { createKernelClient } from './kernel.js?v=20261220f';
-import * as G from './geom.js?v=20261220f';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220f';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261220f';
-import { isLowPoly } from './app-commands.js?v=20261220f';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261220f';
-import { renderDims } from './app-values.js?v=20261220f';
-import { endLive } from './app-live.js?v=20261220f';
-import { hollowWall } from './app-import.js?v=20261220f';
-import { updateChrome } from './app-chrome.js?v=20261220f';
+import './app-commands.js?v=20261220g';
+import { createKernelClient } from './kernel.js?v=20261220g';
+import * as G from './geom.js?v=20261220g';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220g';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261220g';
+import { isLowPoly, partOf } from './app-commands.js?v=20261220g';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261220g';
+import { renderDims } from './app-values.js?v=20261220g';
+import { endLive } from './app-live.js?v=20261220g';
+import { hollowWall } from './app-import.js?v=20261220g';
+import { updateChrome } from './app-chrome.js?v=20261220g';
 
 // ---------- Shell checks ----------
 
@@ -26,6 +26,7 @@ export const HOLLOW_MIN = 0.4; // millimeters: the thinnest wall the number pad 
 const CHECK_STUCK = 4000; // milliseconds a try for a face no longer selected may run before the checker is restarted
 const CHECK_LIMIT = 12000; // milliseconds any one try may take
 const HOLLOW_LIMIT = 20000; // milliseconds a hollow may take
+const MIXED_LIMIT = 60000; // and one of a solid with facets and curved faces both
 const CHECK_IDLE = 120000; // milliseconds the checker is kept, with its engine, after its last try
 export const hollowChecks = new Map();
 export let checker = null; // { kernel, copies: Map(key -> promise of the copy's key), since: when its running try started }
@@ -186,6 +187,9 @@ function newCheck() {
 export const whenKnown = (check) => (check.open !== undefined ? Promise.resolve(check.open) : new Promise((resolve) => check.waiting.push(resolve)));
 
 // What Shell is told of a low-poly solid: 'cut' once it has been reshaped (shelled in kernel-core.js).
+// Some of its curved faces are facets and others not. Walls for it take the kernel seconds (partShell
+// and meshedShell in kernel-core.js), so they are not tried out ahead.
+const mixed = (b) => Boolean(b?.facets && payloads.get(b.key)?.facePlanar.includes(0));
 const facetsOf = (b) => (b?.facets ? (isLowPoly(b) ? 'whole' : 'cut') : false);
 
 // Asks about one face until it is known, or until another face is waiting. ahead: the face is not
@@ -200,9 +204,17 @@ async function checkFace(s, ahead = false) {
     if (now.type === 'face' && now.key === s.key && now.face === s.face) renderDims();
     updateChrome();
   };
+  if (mixed(body(s.bodyId))) {
+    const box = payloads.get(s.key).bbox;
+    check.settle(true);
+    check.max = Math.floor(10 * Math.min(100, ...[0, 1, 2].map((i) => box[i + 3] - box[i]))) / 10;
+    check.done = true;
+    return void shown();
+  }
   const own = warmChecker();
   const facets = facetsOf(body(s.bodyId));
-  const ask = (op, args) => askChecker(own, op, { ...args, facets });
+  const part = partOf(body(s.bodyId));
+  const ask = (op, args) => askChecker(own, op, { ...args, facets, part });
   try {
     const key = await copyIn(own, s.key);
     if (check.open === undefined) {
@@ -307,7 +319,7 @@ export function hollowBody(s, wall) {
       await checking;
       const own = warmChecker();
       const key = await copyIn(own, b.key);
-      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b) }, HOLLOW_LIMIT);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b), part: partOf(b) }, mixed(b) ? MIXED_LIMIT : HOLLOW_LIMIT);
     } catch (error) {
       if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
         if (checker) dropCopy(checker, b.key);

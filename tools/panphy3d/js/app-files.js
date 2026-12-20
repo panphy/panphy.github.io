@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261220f';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220f';
-import { DETAIL } from './low-poly.js?v=20261220f';
-import * as G from './geom.js?v=20261220f';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220f';
-import * as O from './objects.js?v=20261220f';
-import * as U from './units.js?v=20261220f';
-import { cleanBed } from './beds.js?v=20261220f';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220f';
-import { cleanSweep } from './sweep-path.js?v=20261220f';
+import './app-chrome.js?v=20261220g';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220g';
+import { DETAIL } from './low-poly.js?v=20261220g';
+import * as G from './geom.js?v=20261220g';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220g';
+import * as O from './objects.js?v=20261220g';
+import * as U from './units.js?v=20261220g';
+import { cleanBed } from './beds.js?v=20261220g';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220g';
+import { cleanSweep } from './sweep-path.js?v=20261220g';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261220f';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220f';
-import { refresh, setDoc } from './app-document.js?v=20261220f';
-import { withShown } from './app-values.js?v=20261220f';
-import { endLive } from './app-live.js?v=20261220f';
-import { setTool } from './app-tools.js?v=20261220f';
-import { clearRulers } from './app-ruler.js?v=20261220f';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220f';
-import { fitView, updateChrome } from './app-chrome.js?v=20261220f';
-import { closeMenus } from './app-wiring.js?v=20261220f';
+} from './app-state.js?v=20261220g';
+import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220g';
+import { refresh, setDoc } from './app-document.js?v=20261220g';
+import { withShown } from './app-values.js?v=20261220g';
+import { endLive } from './app-live.js?v=20261220g';
+import { setTool } from './app-tools.js?v=20261220g';
+import { clearRulers } from './app-ruler.js?v=20261220g';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220g';
+import { fitView, updateChrome } from './app-chrome.js?v=20261220g';
+import { closeMenus } from './app-wiring.js?v=20261220g';
 
 // ---------- Files ----------
 
@@ -192,6 +192,18 @@ function cleanFaceColors(value) {
   return Object.keys(out).length ? out : null;
 }
 
+// The faces of a low-poly solid made so by themselves (see app-commands.js), or null where they do
+// not fit together.
+function cleanPart({ only, raise, facets, from }) {
+  const count = (value) => Number.isInteger(value) && value > 0;
+  const faces = only && typeof only === 'object' ? Object.keys(only) : [];
+  if (!faces.length || faces.length > 5000 || !faces.every((face) => /^\d{1,6}$/.test(face) && (only[face] === null || count(only[face])) && count(facets?.[face]))) return null;
+  if (!Array.isArray(from) || from.length > 50000 || !from.every((face) => Number.isInteger(face) && face >= -1)) return null;
+  const own = (of) => Object.fromEntries(faces.map((face) => [face, of[face]]));
+  const asked = Array.isArray(raise) ? raise.filter((face) => faces.includes(String(face))) : [];
+  return { only: own(only), ...(asked.length ? { raise: asked } : {}), facets: own(facets), from: from.slice(), detail: faces.reduce((sum, face) => sum + facets[face], 0) };
+}
+
 // What a solid from a file was made of, or null: its own sizes, or the drawings or the solid behind it.
 function cleanPrim(b, texts = []) {
   let prim = null;
@@ -243,7 +255,9 @@ function cleanPrim(b, texts = []) {
     const was = low.was && low.was.kind !== 'lowpoly' ? cleanPrim({ prim: low.was }) : null;
     const frame = Array.isArray(low.frame) && low.frame.length === 3 && low.frame.every((row) => isPoint(row, 3) && Math.abs(Math.hypot(...row) - 1) < 1e-6) ? low.frame : null;
     const detail = Math.round(Math.max(DETAIL.least, Math.min(DETAIL.most, low.detail)));
-    prim = { kind: 'lowpoly', p: { brep, detail, k: isNumber(low.k) && low.k > 0 ? low.k : 1, was, frame }, m: b.prim.m };
+    const p = { brep, detail, k: isNumber(low.k) && low.k > 0 ? low.k : 1, was, frame, ...(low.cut === true ? { cut: true } : {}) };
+    const part = low.only === undefined ? {} : cleanPart(low);
+    if (part) prim = { kind: 'lowpoly', p: { ...p, ...part }, m: b.prim.m };
   }
   return prim;
 }
