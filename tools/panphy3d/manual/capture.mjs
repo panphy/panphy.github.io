@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|gears|objects|mate|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|lowpoly-face|gears|objects|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
@@ -434,6 +434,87 @@ async function lowpoly() {
   await capture('lowpoly');
 }
 
+// The reference: a twisted prism with one curved face made low poly, which is selected with its own
+// Detail, and beside it a copy turned to show the inside of that face, made a shell.
+async function lowpolyFace() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Prism');
+  await unlinkSizes();
+  await field('Base diameter', 60);
+  await field('Height', 40);
+  await field('Twist', 60);
+  await field('X', -36);
+  await field('Y', 0);
+  // From the front and high enough up to see into a shell.
+  await lookFrom(-90, 50);
+  await fit();
+  const face = await curvedPoint('Prism 1');
+  await clickAt(face.x, face.y);
+  await press('#btn-lowpoly');
+  await idle();
+  await field('Detail', 50);
+  await key('Escape');
+  await idle(200);
+  await clickAt(face.x, face.y);
+  await press('#btn-duplicate');
+  await idle();
+  await turnBy('z', 180);
+  await field('X', 36);
+  await field('Y', 0);
+  await fit();
+  await press('#btn-hollow');
+  const top = await facePoint('Low poly 1', [0, 0, 1]);
+  await clickAt(top.x, top.y);
+  await enter(2);
+  await key('Escape');
+  await idle(200);
+  await zoom(-400);
+  // A tap selects the solid, and another the facet.
+  const facet = await curvedPoint('Prism 1', true);
+  await clickAt(facet.x, facet.y);
+  await clickAt(facet.x, facet.y);
+  await capture('lowpoly-face');
+}
+
+async function lookFrom(yaw, pitch) {
+  await evaluate(`(async () => {
+    const v = new URL(document.querySelector('script[src*="js/app.js"]').src).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    S.view.look({ yaw: (${yaw} * Math.PI) / 180, pitch: (${pitch} * Math.PI) / 180 }, false);
+    return true;
+  })()`);
+  await idle();
+}
+
+// Where on the page the middle of an object's curved side lies that shows most, or, low, the
+// one of its facets that does, by the app's own picking.
+async function curvedPoint(name, low = false) {
+  const at = await evaluate(`(async () => {
+    const v = new URL(document.querySelector('script[src*="js/app.js"]').src).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const c = document.getElementById('scene-canvas').getBoundingClientRect();
+    const seen = new Map();
+    for (let y = 10; y < c.height; y += 5) {
+      for (let x = 10; x < c.width; x += 5) {
+        const hit = S.view.pick(x, y);
+        const b = hit && S.body(hit.id);
+        if (!b || b.name !== ${JSON.stringify(name)}) continue;
+        const own = b.prim?.p.only && b.prim.p.from[hit.face];
+        if (${low} ? !(own in (b.prim?.p.only || {})) : hit.planar) continue;
+        seen.set(hit.face, [...(seen.get(hit.face) || []), [c.left + x, c.top + y]]);
+      }
+    }
+    const most = [...seen.values()].sort((a, b) => b.length - a.length)[0];
+    if (!most) return null;
+    const mid = [0, 1].map((k) => most.reduce((sum, p) => sum + p[k], 0) / most.length);
+    const [x, y] = most.reduce((a, b) => (Math.hypot(b[0] - mid[0], b[1] - mid[1]) < Math.hypot(a[0] - mid[0], a[1] - mid[1]) ? b : a));
+    return { x, y };
+  })()`);
+  if (!at) throw new Error(`no curved side of ${name}`);
+  return at;
+}
+
 // Two spur gears and a rack in mesh, with the Parts menu open. A gear has a tooth along +x, so the
 // gear of 12 is turned half a tooth to meet a gap; the rack is stood on its side, teeth toward the
 // gear, a gap under the gear's middle, its pitch line on the gear's pitch circle.
@@ -695,6 +776,7 @@ try {
   if (!only || only === 'angle') await angle();
   if (!only || only === 'dome') await dome();
   if (!only || only === 'lowpoly') await lowpoly();
+  if (!only || only === 'lowpoly-face') await lowpolyFace();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
   if (!only || only === 'mate') await mate();
