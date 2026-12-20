@@ -34,6 +34,11 @@ body {
   font-family: var(--mono);
   padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   -webkit-tap-highlight-color: transparent;
+  /* Nothing on the page can be selected: on a phone, holding the touch pad would otherwise
+     select the text near it and bring up the Copy / Select All menu. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 a { color: var(--gold); }
@@ -387,6 +392,8 @@ html.is-fill #game { max-height: none; }
 }
 
 #initialsInput {
+  -webkit-user-select: text;
+  user-select: text;
   width: 7.5em;
   min-height: 56px;
   padding: 6px 0 6px 0.45em;

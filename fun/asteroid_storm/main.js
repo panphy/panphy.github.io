@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261212-gold';
-import { createAudio } from './audio.js?v=20261212-gold';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261212-gold';
-import { createTrophies, trophyArt } from './trophies.js?v=20261212-gold';
-import { mountTitle } from './title.js?v=20261212-gold';
-import { createJoystick } from './joystick.js?v=20261212-gold';
-import { createPilot } from './pilot.js?v=20261212-gold';
-import { createFilm } from './ending.js?v=20261212-gold';
+} from './art.js?v=20261220-select';
+import { createAudio } from './audio.js?v=20261220-select';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261220-select';
+import { createTrophies, trophyArt } from './trophies.js?v=20261220-select';
+import { mountTitle } from './title.js?v=20261220-select';
+import { createJoystick } from './joystick.js?v=20261220-select';
+import { createPilot } from './pilot.js?v=20261220-select';
+import { createFilm } from './ending.js?v=20261220-select';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
