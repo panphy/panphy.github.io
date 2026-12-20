@@ -461,7 +461,8 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   hundredths of a millimeter off it, and those parts center on the middle of the axis their prim places.
   Face to face does the same for their end faces (`axisOnFace`): a rod's end, outlined by its thread,
   has its middle about a third of a millimeter off the axis. Matching part (`addMatching`) puts the part
-  that fits beside them, level with that axis, moving only along x if the spot beside them is taken.
+  that fits beside them, level with that axis, moving only along x if the spot beside them is taken; so
+  does Hole and rod (`makeHole` in `js/app-import.js`), level with the hole's center.
 - **Low poly** (`lowPolyButton`, `setDetail` in `js/app-commands.js`) makes a solid whose prim is
   `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
   solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in

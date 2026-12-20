@@ -105,7 +105,8 @@ export function makeHole(id) {
       const part = G.matchingPart({ kind: 'tapped', p }, ISO_CLEAR);
       part.p.turns = Math.min(COUNTS.turns[1], part.p.turns);
       try {
-        rod = await besideBox(mesh.bbox, part);
+        // Level with the hole's axis, as Matching part puts it, however much is beside the object.
+        rod = await besideBox(mesh.bbox, part, G.fromPlane(sketch.plane, sketch.profile.cx, sketch.profile.cy)[1]);
       } catch (error) {
         if (error.message === 'STOPPED') throw error; // Stop takes back the hole too: run says so
         toast('The hole is cut, but the rod that fits it could not be made.');
