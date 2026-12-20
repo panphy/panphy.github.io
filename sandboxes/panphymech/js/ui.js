@@ -37,7 +37,13 @@
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     examples: '<rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="6" rx="1.5"/><path d="M14 17h6M17 14v6"/>',
     folder: '<path d="M3.5 7.5a2 2 0 012-2h4l2 2.2h7a2 2 0 012 2V17a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
-    guide: '<path d="M4 5.5c2.7-1.3 5.4-1.3 8 0v14c-2.6-1.3-5.3-1.3-8 0zM20 5.5c-2.7-1.3-5.4-1.3-8 0v14c2.6-1.3 5.3-1.3 8 0z"/>'
+    guide: '<path d="M4 5.5c2.7-1.3 5.4-1.3 8 0v14c-2.6-1.3-5.3-1.3-8 0zM20 5.5c-2.7-1.3-5.4-1.3-8 0v14c2.6-1.3 5.3-1.3 8 0z"/>',
+    // What the scene shows: a vector v and F, a strobe trail, a name tag and the grid.
+    showVelocity: '<path d="M6 5.5h12M15 2.5l3 3-3 3"/><text x="12" y="21" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-style="italic" font-size="15" fill="currentColor" stroke="none">v</text>',
+    showForces: '<path d="M6 5.5h12M15 2.5l3 3-3 3"/><text x="12" y="21.5" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-style="italic" font-size="14" fill="currentColor" stroke="none">F</text>',
+    showTrail: '<path d="M4 19c5 0 10-4 14-13" stroke-width="1.2" opacity=".5"/><g fill="currentColor" stroke="none"><circle cx="4" cy="19" r="1.7"/><circle cx="9.6" cy="17.6" r="1.7"/><circle cx="14.2" cy="13.4" r="1.7"/><circle cx="18" cy="6" r="2.7"/></g>',
+    showName: '<path d="M3.5 6.5h11l5.5 5.5-5.5 5.5h-11z"/><path d="M7.5 12h5"/>',
+    grid: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/>'
   };
   const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -399,17 +405,28 @@
 
     function buildDisplayMenu() {
       const opts = [
-        ['vectors', 'Velocity arrows'],
-        ['forces', 'Force arrows'],
-        ['trails', 'Trails and strobe dots'],
-        ['labels', 'Object names'],
-        ['grid', 'Grid and scale']
+        ['vectors', 'Velocity arrows', 'showVelocity'],
+        ['forces', 'Force arrows', 'showForces'],
+        ['trails', 'Trails and strobe dots', 'showTrail'],
+        ['labels', 'Object names', 'showName'],
+        ['grid', 'Grid and scale', 'grid']
       ];
-      $('display-menu').innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label]) => `<label class="toggle"><span>${label}</span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>`).join('');
-      $('display-menu').querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => app.setDisplay(inp.dataset.display, inp.checked)));
+      const own = app.scene.bodies.filter((b) => b.show).length;
+      const menu = $('display-menu');
+      menu.innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label, ic]) => `<label class="toggle"><span class="toggle-name">${icon(ic)}<span>${label}</span></span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>`).join('') +
+        (own ? `<div class="display-own"><span class="display-own-text" title="Objects whose Show chips differ from these settings"><span class="own-dot" aria-hidden="true"></span>Own settings: ${own} object${own === 1 ? '' : 's'}</span><button type="button" class="display-own-reset">Reset all</button></div>` : '');
+      menu.querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => app.setDisplay(inp.dataset.display, inp.checked)));
+      const reset = menu.querySelector('.display-own-reset');
+      if (reset) reset.addEventListener('click', () => {
+        app.editParam(() => app.scene.bodies.forEach((b) => { delete b.show; }), null);
+        buildDisplayMenu();
+        menu.querySelector('input').focus();
+      });
     }
     buildDisplayMenu();
     ui.buildDisplayMenu = buildDisplayMenu;
+    // Objects' own settings can change while it is closed, so it is rebuilt each time it opens.
+    $('btn-display').addEventListener('click', () => { if (!$('display-menu').hidden) buildDisplayMenu(); });
 
     // ---------- Dialogs ----------
 
@@ -682,6 +699,54 @@
       return out;
     }
 
+    // An object's own display. Each chip shows whether that is drawn for this object; clicking turns
+    // it on or off here alone. A dot marks a setting of the object's own, which stays when the
+    // scene setting changes; turning it back to the scene's value hands it back to the scene.
+    const SHOW_OPTS = [
+      { key: 'vectors', icon: 'showVelocity', label: 'Velocity', what: 'Velocity arrow' },
+      { key: 'forces', icon: 'showForces', label: 'Forces', what: 'Force arrows' },
+      { key: 'trails', icon: 'showTrail', label: 'Trail', what: 'Trail and strobe dots' },
+      { key: 'labels', icon: 'showName', label: 'Name', what: 'Name' }
+    ];
+    function showField(b, wide) {
+      const el = document.createElement('div');
+      el.className = 'show-row' + (wide ? ' show-row-wide' : '');
+      // A fixed object never moves, so only its name can be shown.
+      const opts = SHOW_OPTS.filter((o) => !b().fixed || o.key === 'labels');
+      const reset = `<button type="button" class="show-reset" aria-label="Follow the scene settings" title="Follow the scene settings">${icon('reset')}</button>`;
+      const chips = `<span class="show-chips" role="group" aria-label="Show for this object">${opts.map((o) => `<button type="button" class="show-chip" data-show="${o.key}">${icon(o.icon)}${wide ? `<span>${o.label}</span>` : ''}</button>`).join('')}${wide ? '' : reset}</span>`;
+      el.innerHTML = wide ? `<div class="show-head"><span class="show-label">Show</span>${reset}</div>${chips}` : `<span class="show-label">Show</span>${chips}`;
+      const sync = () => {
+        const x = b();
+        if (!x) return;
+        el.querySelectorAll('[data-show]').forEach((btn) => {
+          const o = SHOW_OPTS.find((s) => s.key === btn.dataset.show);
+          const on = S.shows(x, o.key, app.display);
+          const own = !!x.show && o.key in x.show;
+          const tip = `${o.what}: ${on ? 'on' : 'off'}${own ? ` for this object (scene: ${app.display[o.key] ? 'on' : 'off'})` : ', as the scene'}`;
+          btn.setAttribute('aria-pressed', String(on));
+          btn.classList.toggle('is-own', own);
+          btn.title = tip;
+          btn.setAttribute('aria-label', tip);
+        });
+        el.querySelector('.show-reset').classList.toggle('is-hidden', !x.show);
+      };
+      el.querySelectorAll('[data-show]').forEach((btn) => btn.addEventListener('click', () => {
+        const k = btn.dataset.show;
+        app.editParam(() => S.setShow(b(), k, !S.shows(b(), k, app.display), app.display), null);
+        sync();
+      }));
+      el.querySelector('.show-reset').addEventListener('click', () => {
+        app.editParam(() => { delete b().show; }, null);
+        sync();
+        const first = el.querySelector('[data-show]');
+        if (first) first.focus();
+      });
+      sync();
+      ui.fields.push(sync);
+      return el;
+    }
+
     function card(label, extraClass = '') {
       const el = document.createElement('section');
       el.className = 'icard ' + extraClass;
@@ -761,6 +826,7 @@
       if (b().kind === 'ball' && !b().fixed) main.appendChild(inertiaField(b, param));
       main.appendChild(toggleField('Fixed in place', () => b().fixed, (v) => app.edit(() => { b().fixed = v; if (v && b().color !== 'slate') b().color = 'slate'; else if (!v && b().color === 'slate') b().color = S.COLOR_CYCLE[0]; })));
       if (!b().fixed) main.appendChild(toggleField('Lock rotation', () => b().lockRotation, (v) => app.edit(() => { b().lockRotation = v; }), 'The object slides without turning, like a cart.'));
+      main.appendChild(showField(b, true));
       const sw = document.createElement('div');
       sw.className = 'swatches';
       sw.setAttribute('role', 'group');
@@ -1217,6 +1283,7 @@
         frictionFields(b, param).forEach((el) => items.push(el));
         items.push(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => b().restitution, set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01 }));
         items.push(toggleField('Fixed in place', () => b().fixed, (v) => app.edit(() => { b().fixed = v; if (v && b().color !== 'slate') b().color = 'slate'; else if (!v && b().color === 'slate') b().color = S.COLOR_CYCLE[0]; })));
+        items.push(showField(b, false));
         return items;
       }
       const l = () => S.linkById(app.scene, sel.id);

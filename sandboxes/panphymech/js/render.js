@@ -650,7 +650,7 @@
       const n = rec.t.length;
       const stride = Math.max(1, Math.ceil(n / 1500));
       app.scene.bodies.forEach((b) => {
-        if (b.fixed) return;
+        if (b.fixed || !S.shows(b, 'trails', app.display)) return;
         const xs = rec.cols.get(b.id + ':x');
         const ys = rec.cols.get(b.id + ':y');
         if (!xs) return;
@@ -766,15 +766,16 @@
       });
     }
 
-    // Force arrows on every moving object or, when objects are selected, a free-body diagram of
-    // just those, each force drawn from where it acts. The heaviest object shown has its weight drawn
+    // Force arrows on every moving object that shows them or, when some of those are selected, a
+    // free-body diagram of just those, each force drawn from where it acts. The heaviest object shown has its weight drawn
     // a little longer than it looks (60–160 px). Returns arrows in world coordinates at a
     // given camera scale, so Fit can make room for them too. A force over three times that weight
     // is drawn three times as long and marked broken, since it is not to scale.
     r.forceArrows = function forceArrows(scale) {
       if (!app.sim || app.simStale || !app.sim.forcesOn) return [];
-      const moving = app.scene.bodies.filter((b) => !b.fixed);
-      const picked = app.selectedBodies().map((id) => S.bodyById(app.scene, id)).filter((b) => b && !b.fixed);
+      const moving = app.scene.bodies.filter((b) => !b.fixed && S.shows(b, 'forces', app.display));
+      if (!moving.length) return [];
+      const picked = app.selectedBodies().map((id) => S.bodyById(app.scene, id)).filter((b) => b && moving.includes(b));
       const shown = picked.length ? picked : moving;
       const list = shown.flatMap((b) => app.sim.forcesOn(b.id, { hold: true }).map((f) => ({ ...f, body: b.id })));
       const heaviest = shown.reduce((m, b) => (!m || b.mass > m.mass ? b : m), null);
@@ -796,7 +797,7 @@
     function movingWithSpeed() {
       if (!app.sim) return [];
       return app.scene.bodies.flatMap((b) => {
-        if (b.fixed) return [];
+        if (b.fixed || !S.shows(b, 'vectors', app.display)) return [];
         const v = app.velocityOf(b);
         return v && Math.hypot(v.vx, v.vy) >= 0.02 ? [{ b, v }] : [];
       });
@@ -854,14 +855,15 @@
       forces.forEach((a, i) => arrow(r.toScreen(a.from), r.toScreen(a.to), r.colors[FORCE_COLORS[a.label]] || r.colors.ink, labels.force(a, i), true, a.broken));
     }
 
-    // Object names (with Labels on) and the tags that arrow subscripts refer to, above each object.
-    function drawLabels(tags, names) {
+    // Object names (where they are shown) and the tags that arrow subscripts refer to, above each object.
+    function drawLabels(tags) {
       ctx.font = '600 11.5px Figtree, system-ui, sans-serif';
       ctx.textAlign = 'center';
       app.scene.bodies.forEach((b) => {
         const tag = tags.get(b.id);
-        if (!names && !tag) return;
-        const text = !names ? tag : tag && tag !== String(b.name).trim() ? `${b.name} (${tag})` : b.name;
+        const named = S.shows(b, 'labels', app.display);
+        if (!named && !tag) return;
+        const text = !named ? tag : tag && tag !== String(b.name).trim() ? `${b.name} (${tag})` : b.name;
         const pose = app.poseOf(b);
         const e = S.extent(b);
         const q = r.toScreen({ x: pose.x, y: pose.y + Math.hypot(e.x, e.y) });
@@ -1101,7 +1103,7 @@
       drawGrid();
       drawFloor();
       drawEnergyZero();
-      if (app.display.trails) drawTrails();
+      drawTrails();
       if (!clean && !r.exporting) app.scene.bodies.forEach((b) => {
         if (!S.dragOverrideNote(app.scene, b)) return;
         ctx.save(); bodyPath(b, app.poseOf(b));
@@ -1118,12 +1120,12 @@
       });
       app.scene.links.filter((l) => l.kind !== 'hinge' && l.kind !== 'weld').forEach(drawLink);
       app.scene.links.filter((l) => l.kind === 'hinge' || l.kind === 'weld').forEach(drawLink);
-      const forces = app.display.forces ? r.forceArrows(cam().scale) : [];
-      const vectors = app.display.vectors ? movingWithSpeed() : [];
+      const forces = r.forceArrows(cam().scale);
+      const vectors = movingWithSpeed();
       const labels = r.arrowLabels(forces, vectors);
       drawForces(forces, labels);
       drawVectors(vectors, labels);
-      if (app.display.labels || labels.tags.size) drawLabels(labels.tags, app.display.labels);
+      drawLabels(labels.tags);
       const sel = clean ? null : app.selection;
       if (sel && sel.type === 'body' && app.canEditGeometry() && !app.extra.length) {
         const b = S.bodyById(app.scene, sel.id);

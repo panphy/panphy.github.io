@@ -283,6 +283,19 @@
     } else if (model === 'quadratic') quadratic = clamp(num(params.drag, 0), ...LIMITS.drag);
     return { model, linear, quadratic, stokes };
   }
+  // An object's own display: its velocity arrow, force arrows, trail and name can differ from the
+  // scene's display settings. b.show holds only those it sets itself; the rest follow the scene.
+  const SHOW_KEYS = ['vectors', 'forces', 'trails', 'labels'];
+  function shows(b, key, display) {
+    return b.show && typeof b.show[key] === 'boolean' ? b.show[key] : !!(display && display[key]);
+  }
+  // Setting it to what the scene shows hands it back to the scene.
+  function setShow(b, key, on, display) {
+    const own = { ...(b.show || {}) };
+    if (on === !!(display && display[key])) delete own[key]; else own[key] = !!on;
+    if (Object.keys(own).length) b.show = own; else delete b.show;
+  }
+
   function dragOverrideNote(scene, b) {
     if (b.fixed || objectDragModel(b) === 'world') return '';
     return `${b.name} doesn’t follow the World drag settings.`;
@@ -1230,6 +1243,11 @@
       else if (b.kind === 'polygon') { b.r = clamp(num(src.r, 0.3), ...LIMITS.r); b.sides = Math.round(clamp(num(src.sides, 6), ...LIMITS.sides)); }
       else if (b.kind === 'custom') b.paths = paths;
       else { b.w = clamp(num(src.w, 0.5), ...LIMITS.w); b.h = clamp(num(src.h, 0.5), ...LIMITS.h); }
+      if (src.show && typeof src.show === 'object') {
+        const own = {};
+        SHOW_KEYS.forEach((k) => { if (typeof src.show[k] === 'boolean') own[k] = src.show[k]; });
+        if (Object.keys(own).length) b.show = own;
+      }
       ids.add(b.id); track(b.id);
       scene.bodies.push(b);
     });
@@ -1277,6 +1295,7 @@
 
   PPM.scene = {
     DRAG_MODELS, worldDragModel, objectDragModel, effectiveDragModel, dragCoefficients, dragOverrideNote,
+    SHOW_KEYS, shows, setShow,
     ACCURACY, worldAccuracy, accuracyNote,
     FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,

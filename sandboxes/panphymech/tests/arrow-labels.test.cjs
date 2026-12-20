@@ -60,7 +60,7 @@ test('a force over three times the heaviest weight is drawn three weights long a
   const g = scene.world.gravity;
   const forces = [{ label: 'W', x: 0, y: 0, fx: 0, fy: -g }, { label: 'N', x: 0, y: 0, fx: 2.5 * g, fy: 0 }, { label: 'N', x: 0, y: 0, fx: -50 * g, fy: 0 }];
   const sim = { forcesOn: () => forces };
-  const renderer = PPM.render.createRenderer({ scene, sim, display: {}, selectedBodies: () => [] }, {}, PPM.svg.createContext(100, 100));
+  const renderer = PPM.render.createRenderer({ scene, sim, display: { forces: true }, selectedBodies: () => [] }, {}, PPM.svg.createContext(100, 100));
   const [w, small, big] = renderer.forceArrows(100);
   const len = (a) => Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y);
   assert.deepEqual([w.broken, small.broken, big.broken], [false, false, true]);

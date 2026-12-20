@@ -705,7 +705,7 @@
     const cam = app.scene.camera;
     // Force arrows are drawn at a length in pixels, so their size in meters depends on the
     // scale being chosen: widen the box to hold them and their labels, and settle in a few passes.
-    if (!view && app.display.forces) {
+    if (!view) {
       const objects = bb;
       for (let pass = 0; pass < 3; pass++) {
         const scale = scaleFor(bb);
@@ -740,6 +740,7 @@
   app.setDisplay = function setDisplay(key, v) {
     app.display[key] = v;
     savePrefs();
+    app.ui.refreshFields();
     needsDraw = true;
   };
 
