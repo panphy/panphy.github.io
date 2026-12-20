@@ -316,7 +316,8 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Sweep all edges** (`frameOf`) makes a round frame of straight edges as it is, without merging
   (`sewnFrame`, from `js/frame.js`): bars of one radius cross in planes half way between them. Bars too
   wide for that (`widest`) are merged, or refused where they are many (`THICK_FRAME`). Any other frame
-  (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result only if it spans
+  (`framed`) merges pieces that share a corner, the smallest first (`inTurn`; all at once the kernel lost
+  most of a gear's), or many at once (`atOnce`) or in pairs, keeping a result only if it spans
   its pieces, is in as many parts as they are and holds the middle of every bar (`holds`), since both
   can drop pieces silently. Edges that run on smoothly into one another are one bar (`smoothRuns`), and
   bars differ in width by up to 0.4%: tubes just as wide, ended on one circle, lost pieces.

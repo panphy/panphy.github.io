@@ -2026,23 +2026,38 @@ export function createKernel(r, { font } = {}) {
   // gear in one go, and the end of a rack in pairs), so a merge is kept only where it reaches as
   // far as its pieces do and holds at least half of them all (they overlap where they meet).
   const FEW_PIECES = 24;
-  // Whether a shape holds every one of some points: how far its triangles go round each.
+  // Whether a shape holds every one of some points: a line from one goes out through its triangles
+  // more often than in. One can slip through a hairline between two faces, so a point said to be
+  // outside is asked about again another way.
   function holds(shape, points) {
     if (!points.length) return true;
     const { positions: p, indices: t } = meshAt(shape.wrapped, DISPLAY);
-    return points.every(([x, y, z]) => {
-      let turn = 0;
-      for (let i = 0; i < t.length; i += 3) {
-        const [a, b, c] = [3 * t[i], 3 * t[i + 1], 3 * t[i + 2]];
-        const [ax, ay, az, bx, by, bz, cx, cy, cz] = [p[a] - x, p[a + 1] - y, p[a + 2] - z, p[b] - x, p[b + 1] - y, p[b + 2] - z, p[c] - x, p[c + 1] - y, p[c + 2] - z];
-        const [la, lb, lc] = [Math.hypot(ax, ay, az), Math.hypot(bx, by, bz), Math.hypot(cx, cy, cz)];
-        const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
-        turn += 2 * Math.atan2(det, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
-      }
-      return Math.abs(turn) > TAU;
-    });
+    let left = points;
+    for (const n of [[0.3713, 0.5417, 0.7542], [-0.6131, 0.3307, 0.7175], [0.2239, -0.8117, 0.5395]].map(unit)) {
+      const x = unit(cross(n, [0, 0, 1]));
+      const y = cross(n, x);
+      const seen = new Float64Array(p.length); // each corner across the line, and along it
+      for (let i = 0; i < p.length; i += 3) [x, y, n].forEach((way, k) => { seen[i + k] = p[i] * way[0] + p[i + 1] * way[1] + p[i + 2] * way[2]; });
+      left = left.filter((point) => {
+        const [u, v, w] = [x, y, n].map((way) => dot(point, way));
+        let out = 0;
+        for (let i = 0; i < t.length; i += 3) {
+          const [a, b, c] = [3 * t[i], 3 * t[i + 1], 3 * t[i + 2]];
+          const [au, bu, cu] = [seen[a] - u, seen[b] - u, seen[c] - u];
+          if ((au > 0 && bu > 0 && cu > 0) || (au < 0 && bu < 0 && cu < 0)) continue;
+          const [av, bv, cv] = [seen[a + 1] - v, seen[b + 1] - v, seen[c + 1] - v];
+          const [ab, bc, ca] = [au * bv - av * bu, bu * cv - bv * cu, cu * av - cv * au];
+          if (!((ab > 0 && bc > 0 && ca > 0) || (ab < 0 && bc < 0 && ca < 0))) continue;
+          if ((bc * seen[a + 2] + ca * seen[b + 2] + ab * seen[c + 2]) / (ab + bc + ca) > w) out += ab > 0 ? 1 : -1;
+        }
+        return out === 0;
+      });
+      if (!left.length) return true;
+    }
+    return false;
   }
-  function framed(pieces, parts = 1, along = [], patient = true) {
+  // corners: the names of the corners each piece reaches.
+  function framed(pieces, parts = 1, along = [], patient = true, corners = [], meet = 0) {
     if (pieces.length === 1) return sound(pieces[0]);
     const reach = pieces.map(boundsOf).reduce(([a, b], [c, d]) => [a.map((v, k) => Math.min(v, c[k])), b.map((v, k) => Math.max(v, d[k]))]);
     const total = pieces.reduce((sum, piece) => sum + r.measureVolume(piece), 0);
@@ -2060,7 +2075,44 @@ export function createKernel(r, { font } = {}) {
       }
       return list[0];
     };
-    const ways = pieces.length <= FEW_PIECES ? [() => pieces.reduce((out, piece) => out.fuse(piece))]
+    // Pieces that share a corner, where one has its ball, merged with each other, the smallest first:
+    // one after another, each step works on all that has been merged so far, and all at once the kernel
+    // loses most of a gear's. A step that loses something is made again a hair aside, or with another: meet
+    // is the least that a bar shares with the ball it ends in, so that much must go from their volumes,
+    // or the two only lap over each other.
+    const inTurn = () => {
+      const entry = (shape, at, balls) => ({ shape, at, balls, size: shape.faces.length, volume: r.measureVolume(shape) });
+      const list = pieces.map((shape, i) => entry(shape, new Set(corners[i]), new Set(shape.faces.length === 1 ? corners[i] : [])));
+      const done = [];
+      const merged = (one, other) => {
+        const met = [...one.at].filter((name) => other.at.has(name) && (one.balls.has(name) || other.balls.has(name))).length;
+        for (const by of [[0, 0, 0], [1, 0.7, 0.4], [-0.4, 1, 0.7], [0.7, -0.4, -1], [-3, -2, 5]].map((way) => mul(way, 1e-5))) {
+          try {
+            const shape = one.shape.fuse(by[0] ? other.shape.clone().translate(by) : other.shape);
+            const out = entry(shape, new Set([...one.at, ...other.at]), new Set([...one.balls, ...other.balls]));
+            if (shape.solids.length === 1 && out.volume > Math.max(one.volume, other.volume) && out.volume < one.volume + other.volume - met * meet && (passed.has(shape) || isValid(shape))) return out;
+          } catch { /* the next */ }
+        }
+        return null;
+      };
+      while (list.length) {
+        list.sort((a, b) => b.size - a.size);
+        const one = list.pop();
+        const beside = list.filter((other) => [...one.at].some((name) => other.at.has(name) && (one.balls.has(name) || other.balls.has(name)))).reverse();
+        let out = null;
+        for (const other of beside) {
+          out = merged(one, other);
+          if (!out) continue;
+          list.splice(list.indexOf(other), 1);
+          list.push(out);
+          break;
+        }
+        if (beside.length && !out) throw new Error('FAILED');
+        if (!out) done.push(one.shape);
+      }
+      return together(done);
+    };
+    const ways = corners.length && pieces.length > FEW_PIECES ? [inTurn, ...(patient ? [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1))] : [])] : pieces.length <= FEW_PIECES ? [() => pieces.reduce((out, piece) => out.fuse(piece))]
       : [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1)), inPairs, ...(patient ? [() => pieces.reduce((out, piece) => out.fuse(piece))] : [])];
     for (const way of ways) {
       try {
@@ -2216,7 +2268,9 @@ export function createKernel(r, { font } = {}) {
       }
       if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
       // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
-      if (round) for (const [name, point] of joints) if (groups.some((group) => group.has(name))) pieces.push(r.makeSphere(half * 1.01).translate(point));
+      const balls = [];
+      if (round) for (const [name, point] of joints) if (groups.some((group) => group.has(name))) { pieces.push(r.makeSphere(half * 1.01).translate(point)); balls.push([name]); }
+      const corners = [...groups.map((group) => [...group]), ...balls];
       // How many separate frames there are: pieces that share a corner are of one.
       let parts = 0;
       for (const left = groups.slice(); left.length; parts++) {
@@ -2225,7 +2279,7 @@ export function createKernel(r, { font } = {}) {
           if ([...left[i]].some((name) => one.has(name))) { for (const name of left.splice(i, 1)[0]) one.add(name); i = 0; } else i++;
         }
       }
-      return { shape: framed(pieces, parts, middles, most === null), swept, edges: bars.length };
+      return { shape: framed(pieces, parts, middles, most === null, !round || (most !== null && 2 * half > most) ? [] : corners, 1.1 * half ** 3), swept, edges: bars.length };
     };
     const smooth = smoothRuns(chains, joints);
     try {

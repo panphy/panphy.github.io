@@ -2153,6 +2153,24 @@ kernelTest('a frame along rounded edges has every bar in it, and one too thick s
   await assert.rejects(run('sweepAll', { key: small.key, section: 'round', size: 9 }), /THICK_FRAME 5\.99/);
 });
 
+kernelTest('a gear has its frame, every bar of it', async () => {
+  // Merged all at once, the kernel lost most of its bars, and it was refused.
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 6, module: 2, h: 6, bore: 4 }, steps: [] });
+  const size = 0.6;
+  const frame = await run('sweepAll', { key: gear.key, section: 'round', size });
+  assert.equal(frame.swept, frame.edges);
+  const length = lengthsOf(gear).reduce((sum, one) => sum + one, 0);
+  const whole = length * Math.PI * (size / 2) ** 2;
+  assert.ok(frame.volume > whole * 0.85 && frame.volume < whole, `${frame.volume} of ${whole}`);
+});
+// How long each edge is, but for the seams of round faces.
+const lengthsOf = (m) => Array.from({ length: m.edgeGroups.length / 2 }, (_, e) => e).filter((e) => m.edgeFaces[e * 2 + 1] !== -1).map((e) => {
+  const from = m.edgeGroups[e * 2];
+  let sum = 0;
+  for (let i = from; i + 1 < from + m.edgeGroups[e * 2 + 1]; i += 2) sum += Math.hypot(...[0, 1, 2].map((k) => m.edgeLines[(i + 1) * 3 + k] - m.edgeLines[i * 3 + k]));
+  return sum;
+});
+
 kernelTest('a solid whose edges make two frames has both, made as they are', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 20 }, steps: [] });
   const bar = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 40 }, steps: [{ t: [0, 0, -10] }] });
