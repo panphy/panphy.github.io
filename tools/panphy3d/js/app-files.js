@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261220k';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220k';
-import { DETAIL } from './low-poly.js?v=20261220k';
-import * as G from './geom.js?v=20261220k';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220k';
-import * as O from './objects.js?v=20261220k';
-import * as U from './units.js?v=20261220k';
-import { cleanBed } from './beds.js?v=20261220k';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220k';
-import { cleanSweep } from './sweep-path.js?v=20261220k';
+import './app-chrome.js?v=20261220l';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261220l';
+import { DETAIL } from './low-poly.js?v=20261220l';
+import * as G from './geom.js?v=20261220l';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261220l';
+import * as O from './objects.js?v=20261220l';
+import * as U from './units.js?v=20261220l';
+import { cleanBed } from './beds.js?v=20261220l';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261220l';
+import { cleanSweep } from './sweep-path.js?v=20261220l';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261220k';
-import { keep, loadShapes, run, setFailText } from './app-kernel.js?v=20261220k';
-import { refresh, setDoc } from './app-document.js?v=20261220k';
-import { withShown } from './app-values.js?v=20261220k';
-import { endLive } from './app-live.js?v=20261220k';
-import { setTool } from './app-tools.js?v=20261220k';
-import { clearRulers } from './app-ruler.js?v=20261220k';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220k';
-import { fitView, updateChrome } from './app-chrome.js?v=20261220k';
-import { closeMenus } from './app-wiring.js?v=20261220k';
+} from './app-state.js?v=20261220l';
+import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261220l';
+import { refresh, setDoc } from './app-document.js?v=20261220l';
+import { withShown } from './app-values.js?v=20261220l';
+import { endLive } from './app-live.js?v=20261220l';
+import { setTool } from './app-tools.js?v=20261220l';
+import { clearRulers } from './app-ruler.js?v=20261220l';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261220l';
+import { fitView, updateChrome } from './app-chrome.js?v=20261220l';
+import { closeMenus } from './app-wiring.js?v=20261220l';
 
 // ---------- Files ----------
 
@@ -104,6 +104,7 @@ export function restoreHistory() {
     state.history = [...docs, shownDoc];
     state.at = docs.length;
     updateChrome();
+    remeshFromPrims();
   });
 }
 
@@ -315,6 +316,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   setInspectorKey(null);
   // A model never named, saved under a name chosen for its file, is called by that name.
   setDoc({ bodies, sketches, bed: model.bed, name: (model.name !== MODEL_NAME && model.name) || fallbackName }, record);
+  remeshFromPrims(); // once the model is up, its threads and the like are made lighter
 }
 
 let saveTimer = 0;

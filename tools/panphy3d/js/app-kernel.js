@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261220k';
+import './app-state.js?v=20261220l';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261220k';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261220k';
+import { autosave, fontStore } from './files.js?v=20261220l';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261220l';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261220k';
-import { forgetColorMeshes, refresh } from './app-document.js?v=20261220k';
-import { placeBusy } from './app-sizes.js?v=20261220k';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261220k';
-import { endPreview } from './app-commands.js?v=20261220k';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261220k';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261220k';
-import { setTool } from './app-tools.js?v=20261220k';
-import { updateChrome } from './app-chrome.js?v=20261220k';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261220k';
+} from './app-state.js?v=20261220l';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261220l';
+import { placeBusy } from './app-sizes.js?v=20261220l';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261220l';
+import { endPreview } from './app-commands.js?v=20261220l';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261220l';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261220l';
+import { setTool } from './app-tools.js?v=20261220l';
+import { updateChrome } from './app-chrome.js?v=20261220l';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261220l';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -106,11 +106,81 @@ function movedMesh(from, next, bbox, e) {
 export async function loadShapes(texts) {
   if (!texts.length) return [];
   const meshes = await kernel.call('load', { breps: texts, twins: true });
+  for (const mesh of meshes) fromText.add(mesh.key);
   return meshes.map((mesh) => {
     if (mesh.twin == null) return mesh;
     const m = mesh.m;
     const matrix = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, m[3], m[7], m[11], 1];
     return moved(movedMesh(meshes[mesh.twin], mesh.key, mesh.bbox, matrix), meshes[mesh.twin].key, new THREE.Matrix4().fromArray(matrix));
+  });
+}
+
+// Shapes read back from text are meshed by the kernel, but springs, threaded rods, worms and revolved
+// solids are meshed by the app itself when they are made (sweep.js), with a third of the triangles or
+// fewer. Once a model has opened, such solids are made again from their sizes in the background
+// (remeshFromPrims), so a model of threads is as quick to draw and drag as when it was made. Copies are
+// made once and put in their places. Nothing about the model changes, and no undo step is added: the
+// new shapes take the old ones' places in every step.
+const fromText = new Set(); // keys of shapes read from text (loadShapes)
+const MADE_AGAIN = ['coil', 'worm', 'revolve'];
+let remeshing = false;
+export function remeshFromPrims() {
+  if (remeshing) return;
+  remeshing = true;
+  run(async () => {
+    remeshing = false;
+    // Left for later where a drag, a Face to face or a sweep's board holds on to a step as it is.
+    if (state.live || state.mate?.base || state.sweepBoard) return void setTimeout(remeshFromPrims, 1000);
+    const docs = [...state.history, ...(state.clipboard ? [{ bodies: state.clipboard }] : [])];
+    const todo = new Map(); // a key read from text -> its body
+    for (const doc of docs) for (const b of doc.bodies) if (fromText.has(b.key) && b.prim && MADE_AGAIN.includes(b.prim.kind) && !todo.has(b.key)) todo.set(b.key, b);
+    for (const key of fromText) if (!todo.has(key)) fromText.delete(key);
+    if (!todo.size) return;
+    const groups = new Map(); // what they are made of -> their bodies
+    for (const b of todo.values()) {
+      const name = JSON.stringify([b.prim.kind, b.prim.p]);
+      groups.set(name, [...(groups.get(name) || []), b]);
+    }
+    const now = new Map(); // old key -> new
+    // The same solid, as near as its two meshes can tell: its box, and its volume.
+    const same = (a, b) => a && b && a.bbox.every((v, k) => Math.abs(v - b.bbox[k]) < 1e-3 + 1e-6 * Math.abs(v))
+      && Math.abs(a.volume - b.volume) <= 0.02 * Math.abs(a.volume);
+    for (const list of groups.values()) {
+      const [first] = list;
+      const at = new THREE.Matrix4().fromArray(first.prim.m);
+      let mesh = null;
+      try {
+        mesh = await op('prim', { kind: first.prim.kind, p: first.prim.p, steps: stepsFromMatrix(at) });
+      } catch { /* left as it is */ }
+      if (!same(mesh, payloads.get(first.key))) continue;
+      now.set(first.key, mesh.key);
+      for (const b of list.slice(1)) {
+        let copy = null;
+        try {
+          copy = await placed(mesh.key, new THREE.Matrix4().fromArray(b.prim.m).multiply(at.clone().invert()));
+        } catch { /* mirrored: made by itself */
+          try { copy = await op('prim', { kind: b.prim.kind, p: b.prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) }); } catch { /* left as it is */ }
+        }
+        if (same(copy, payloads.get(b.key))) now.set(b.key, copy.key);
+      }
+    }
+    for (const key of todo.keys()) fromText.delete(key);
+    if (!now.size || state.live || state.mate?.base || state.sweepBoard) return;
+    const moved = (b) => {
+      if (!now.has(b.key)) return b;
+      const key = now.get(b.key);
+      return { ...b, key, ...(b.faceColors ? { faceColors: ownColors({ ...b.faceColors }, key) } : {}) };
+    };
+    const docMap = new Map(state.history.map((doc) => [doc, doc.bodies.some((b) => now.has(b.key)) ? { ...doc, bodies: doc.bodies.map(moved) } : doc]));
+    state.history = state.history.map((doc) => docMap.get(doc));
+    state.doc = state.history[state.at];
+    if (state.clipboard) state.clipboard = state.clipboard.map(moved);
+    if (state.gapsHeld) state.gapsHeld = { ...state.gapsHeld, docs: state.gapsHeld.docs.map((doc) => docMap.get(doc) || doc), found: null };
+    remapShapes(now);
+    // A face, edges or corners selected are of the shape that is gone: their object stays selected.
+    const s = state.sel;
+    if ((s.type === 'face' || s.type === 'edges' || s.type === 'corners') && now.has(s.key)) state.sel = { type: 'bodies', ids: [s.bodyId] };
+    refresh();
   });
 }
 
@@ -235,6 +305,28 @@ export function run(task) {
   return chain;
 }
 
+// What else is kept by shape, once shapes have others' places (now: an old key -> its new one): slow
+// shapes, the moves measurements follow, and their ends. all: every shape has a new key (after Stop),
+// so what has none is gone; otherwise it is kept as it is.
+function remapShapes(now, all = false) {
+  const known = (key) => now.has(key);
+  const to = (key) => now.get(key) ?? key;
+  const slow = [...slowShapes].filter((key) => !all || known(key)).map(to);
+  slowShapes.clear();
+  for (const key of slow) slowShapes.add(key);
+  const moves = [...keyMoves].filter(([at, { from }]) => !all || (known(at) && known(from)));
+  keyMoves.clear();
+  keyMovedTo.clear();
+  for (const [at, { from, matrix }] of moves) moved({ key: to(at) }, to(from), matrix);
+  for (const r of state.rulers) {
+    for (const end of [r.a, r.v, r.b]) {
+      if (!end || !end.spots) continue;
+      end.spots = new Map([...end.spots].filter(([key]) => !all || known(key)).map(([key, spot]) => [to(key), spot]));
+      end.misses = new Set([...end.misses].filter((key) => !all || known(key)).map(to));
+    }
+  }
+}
+
 // ---------- Stop ----------
 
 // Stop, in the Working… label: the kernel is in the middle of something that cannot be told to
@@ -299,22 +391,7 @@ async function recoverKernel() {
     if (board) board.from = state.history[Math.max(from, 0)];
     state.doc = state.history[state.at];
     state.clipboard = copied.length ? copied.map((b) => ({ ...b, key: now.get(b.key) })) : null;
-    // What else is kept by shape: slow shapes, the moves measurements follow, and their ends.
-    const known = (key) => now.has(key);
-    const slow = [...slowShapes].filter(known).map((key) => now.get(key));
-    slowShapes.clear();
-    for (const key of slow) slowShapes.add(key);
-    const moves = [...keyMoves].filter(([to, { from }]) => known(to) && known(from));
-    keyMoves.clear();
-    keyMovedTo.clear();
-    for (const [to, { from, matrix }] of moves) moved({ key: now.get(to) }, now.get(from), matrix);
-    for (const r of state.rulers) {
-      for (const end of [r.a, r.v, r.b]) {
-        if (!end || !end.spots) continue;
-        end.spots = new Map([...end.spots].filter(([key]) => known(key)).map(([key, spot]) => [now.get(key), spot]));
-        end.misses = new Set([...end.misses].filter(known).map((key) => now.get(key)));
-      }
-    }
+    remapShapes(now, true);
   } catch {
     // Without the text of what is shown, the model comes back as it was last saved.
     payloads.clear();
@@ -347,5 +424,6 @@ async function recoverKernel() {
   setInspectorKey(null);
   refresh();
   scheduleSave();
+  remeshFromPrims();
   toast('Stopped. The model is as it was.');
 }

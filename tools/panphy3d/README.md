@@ -83,7 +83,10 @@ the manual (`manual.html`); this file covers the code.
   none is made: `setDoc` refuses a document that passes it, and Repeat, copies and a new solid
   from a drawing say so first (`roomFor`). Copies are saved each as its own text; read back, only
   the first of a solid is meshed and the others stand on its geometry, each in its place
-  (`loadShapes` in `js/app-kernel.js`, the kernel's `load` with `twins`). A save
+  (`loadShapes` in `js/app-kernel.js`, the kernel's `load` with `twins`). Read back from text, springs,
+  threaded rods, worms and revolved solids are meshed by the kernel with two or three times the triangles
+  `js/sweep.js` gives them, so once a model has opened (or Stop has brought it back) they are made again
+  from their sizes in the background and take the old shapes' places in every step (`remeshFromPrims`). A save
   waits 0.9 s for the next change unless the page is hidden first (`visibilitychange` in
   `js/app-files.js`). STL and 3MF are written in `js/files.js` from a finer mesh made once per kernel
   shape and moved to each copy (`fine`); the kernel can silently leave a face out at some settings,
