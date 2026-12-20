@@ -382,9 +382,9 @@ function modelReader(count) {
       else if (name === 'triangle') {
         if (++count.triangles > TRIANGLE_LIMIT) throw new Error('BIG_3MF');
         object.corners.push(Number(a.v1), Number(a.v2), Number(a.v3));
-        // What colors the triangle: its own, or else the object's.
+        // What colors the triangle, its own color or else the object's, and how much of it.
         const paint = `${a.pid ?? object.pid}/${a.p1 ?? object.pindex}`;
-        object.paints.set(paint, (object.paints.get(paint) || 0) + 1);
+        object.paints.set(paint, (object.paints.get(paint) || 0) + sizeIn(object.points, a.v1, a.v2, a.v3));
       } else if (name === 'component') object.components.push({ id: a.objectid, path: pathIn(a), matrix: matrixOf(a.transform, model.unit) });
     } else if (name === 'object') {
       object = { id: a.id, type: a.type || 'model', name: a.name || '', pid: a.pid, pindex: a.pindex ?? '0', points: [], corners: [], components: [], paints: new Map() };
@@ -407,7 +407,14 @@ function modelReader(count) {
   return { model, open, close };
 }
 
-// The color most of an object's triangles have, or null where the file gives none.
+// A triangle's area among points as they are read, and something for one of no area or out of range.
+function sizeIn(points, ...corners) {
+  const [a, b, c] = corners.map((v) => [0, 1, 2].map((k) => points[v * 3 + k]));
+  const [p, q] = [b, c].map((one) => one.map((v, k) => v - a[k]));
+  return (Math.hypot(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]) || 0) + 1e-9;
+}
+
+// The color most of an object's surface has, or null where the file gives none.
 function colorIn(model, object) {
   const [paint = ''] = [...object.paints].reduce((best, one) => (one[1] > best[1] ? one : best), ['', 0]);
   const [pid, index] = paint.split('/');

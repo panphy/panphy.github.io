@@ -109,6 +109,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
   const [ball] = await run('brep', { keys: [round.key] });
   const low = await run('prim', { kind: 'lowpoly', p: { brep: ball, detail: 60 }, steps: [] });
   const soft = await run('fillet', { key: box.key, edges: Array.from({ length: 12 }, (_, e) => e), radius: 3, chamfer: false });
+  const around = await run('faceCylinder', { key: post.key, face: Array.from(post.facePlanar).indexOf(0), p: [10, 0, 10] });
   const by = (i) => [0.2 + (i % 7) * 0.1, 0.2, 0.5 + (i % 5) * 0.2];
   const ops = {
     'a box': async (i) => freed(await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 + (i % 5) }, steps: [] })),
@@ -130,6 +131,16 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
       freed(await run('prim', { kind: 'prism', p: { sides: 4, dia: 20, top: 0, h: 20 + (i % 5), twist: 45 }, steps: [] }));
     },
     'a spring': async (i) => freed(await run('prim', { kind: 'coil', p: { dia: 20, wire: 2, pitch: 5, turns: 2 + (i % 3) }, steps: [] })),
+    'a threaded rod and hole': async (i) => {
+      freed(await run('prim', { kind: 'coil', p: { dia: 8, wire: 1.2, pitch: 1.5, turns: 3 + (i % 3), shape: 'triangle', solid: true, clear: 0 }, steps: [] }));
+      freed(await run('prim', { kind: 'tapped', p: { dia: 20, h: 8 + (i % 3), thread: 8, wire: 1.2, pitch: 1.5, clear: 0.2 }, steps: [] }));
+    },
+    'text round a post': async (i) => freed(await run('extrude', { profile: { kind: 'text', text: 'A', size: 6, cx: 0, cy: 0 }, plane: around.plane, wrap: around.wrap, dist: 1 + (i % 3) * 0.1, host: post.key })),
+    'lofts between unlike outlines': async (i) => {
+      const a = { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 12 } };
+      freed(await run('prim', { kind: 'loft', p: { a, b: { profile: { kind: 'poly', pts: [[8, 0], [0, 8], [-8, 0]] } }, h: 10 + (i % 4) }, steps: [] }));
+      freed(await run('prim', { kind: 'loft', p: { a, b: { profile: { kind: 'circle', cx: 0, cy: 0, r: 7 } }, h: 10 + (i % 4), smooth: true }, steps: [] }));
+    },
     'a drawing revolved': async (i) => freed(await run('prim', { kind: 'revolve', p: { profile: { kind: 'rect', cx: 10, cy: 5, w: 6, h: 10 + (i % 4) }, angle: 270 }, steps: [] })),
     'an outline revolved': async (i) => freed(await run('prim', { kind: 'revolve', p: { pts: [[5, 0], [10, 3], [12, 10 + (i % 4)], [6, 20]], closed: false, smooth: false, angle: 360 }, steps: [] })),
     'a cone and a ring': async (i) => {

@@ -11,6 +11,7 @@
 //   sketch    { wall, shape, live }: one drawing. wall: it can be a wall along its outline;
 //             shape: it can be pulled up with a taper and a twist; live: it is being pulled.
 //   sketches  several drawings.
+//   ruler     a measurement.
 //   empty     { hidden }: the bed. hidden: whether any object is.
 // Returns { colors, values, actions }: whether the palette shows; the values asked for on the
 // number pad, each shown as a pill with what it is now; and the commands, each an icon. Delete
@@ -29,6 +30,7 @@ export function contextRows(what) {
       // Its sizes are settled once it is being pulled: only how it rises can still change.
       return { ...none, values: [...(what.wall && !what.live ? ['Wall'] : []), ...(what.shape ? ['Taper', 'Twist'] : [])], actions: ['Duplicate', 'Copy', 'Delete'] };
     case 'sketches': return { ...none, actions: ['Duplicate', 'Copy', 'Delete'] };
+    case 'ruler': return { ...none, actions: ['Hide measurement', 'Delete measurement'] };
     case 'empty': return { ...none, actions: ['Paste', ...(what.hidden ? ['Show hidden'] : [])] };
     default: return none;
   }

@@ -14,9 +14,11 @@ const FACES_MOST = 1000; // a shape that cannot be made with fewer is refused
 const SOURCE_MOST = 5000; // triangles of a source mesh that is not thinned first
 const CREASE = Math.cos((25 * Math.PI) / 180); // curved faces that meet at more than this keep the edge between them
 const BEND = Math.cos((35 * Math.PI) / 180); // an outline that turns more than this has a corner there
+const LEAN = Math.cos((16 * Math.PI) / 180); // a point whose triangles all lean away more than this is a cone's: the fine mesh leans 9° at most on any other curve
 const STRIP_TURN = (200 * Math.PI) / 180; // a swept face that turns further (a post) has triangles
 const SAME = 1e-5; // millimeters: corners nearer than this are one
 const SAME_CELL = 1e-3; // a hundred times that: the cells they are looked for in
+const MOST_JOINED = 60; // facets round the inner corners that become one, in thick walls: each three of them are tried
 const ROUND_LEAST = 8; // sides a round outline keeps, so that a small hole stays open
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -264,7 +266,7 @@ function inStrips(surface, L) {
     const cut = (pts, round, s, spot) => {
       let i = 1;
       while (i < round.length - 1 && round[i] < s) i++;
-      for (const k of [i - 1, i]) if (Math.abs(round[k] - s) < 1e-7 * whole && (!spot || dist(flatOf(pts[k]), spot) < 1e-6)) return pts[k];
+      for (const k of [i - 1, i]) if (Math.abs(round[k] - s) < SAME && (!spot || dist(flatOf(pts[k]), spot) < SAME)) return pts[k];
       const [a, b] = [pts[i - 1], pts[i]];
       const t = (s - round[i - 1]) / (round[i] - round[i - 1]);
       let p = add(P[a], mul(sub(P[b], P[a]), t));
@@ -283,6 +285,7 @@ function inStrips(surface, L) {
       round.splice(i, 0, s);
       return v;
     };
+    const before = { F: F.slice(), group: group.slice() }; // for where no strips come of it
     const cornersA = [endA[0]];
     const cornersB = [endB[endB.length - 1]];
     for (let i = 1; i < count; i++) {
@@ -305,7 +308,13 @@ function inStrips(surface, L) {
       if (!triangles) { made.length = 0; break; }
       made.push(triangles.map((t) => t.map((k) => outline[k])));
     }
-    if (!made.length) continue;
+    if (!made.length) {
+      // The triangles across its ends go back to one piece, as its own still are.
+      ({ F, group } = before);
+      sideOf.clear();
+      F.forEach((t, i) => { if (t) link(i); });
+      continue;
+    }
     for (const i of mine) F[i] = null;
     for (const triangles of made) {
       const id = nextGroup++;
@@ -325,7 +334,7 @@ function inStrips(surface, L) {
 }
 
 // The edges that stay: round every flat face, and where curved faces meet at an angle. Each is on
-// the curve between its two faces; corner holds the points where a curve ends or turns sharply.
+// the curve between its two faces; corner holds the points where a curve ends or turns sharply, and a cone's.
 function creases({ P, F, group, flat }) {
   const sides = new Map();
   F.forEach((t, i) => t.forEach((a, k) => {
@@ -365,6 +374,19 @@ function creases({ P, F, group, flat }) {
   }
   const round = new Set(curves.keys()); // those with no corner: circles and the like
   for (const v of corner) for (const e of ends.get(v)) round.delete(curveOf.get(e));
+  // A point inside one curved face that its triangles lean away from all the way round, as a cone's
+  // does; those on a ridge lean to its two sides alone.
+  const lean = new Map(); // point -> the normals round it
+  F.forEach((t, i) => { if (!flat.get(group[i])) for (const v of t) if (!ends.has(v)) lean.set(v, [...(lean.get(v) || []), N[i]]); });
+  for (const [v, list] of lean) {
+    const n = unit(list.reduce(add, [0, 0, 0]));
+    if (!list.every((one) => dot(one, n) < LEAN)) continue;
+    const leans = list.map((one) => sub(one, mul(n, dot(one, n))));
+    const most = leans.reduce((a, b) => (len(b) > len(a) ? b : a));
+    const along = unit(most);
+    const [one, other] = [along, cross(n, along)].map((way) => leans.reduce((sum, lean) => sum + dot(lean, way) ** 2, 0));
+    if (other > 0.2 * one) corner.add(v);
+  }
   return { curveOf, corner, curves, left, round };
 }
 
@@ -562,10 +584,27 @@ function remesh(from, nearest, L, { rounds, tidy }) {
     if (shared.some((f) => { const n = unit(normal(f)); return !others.some((one) => dot(one, n) > 1 - 1e-6); })) return false;
     return collapse(u, v);
   };
+  // A point that only two triangles share, back to back on the same three points: both go, and the
+  // side they stood on is left to the triangles beyond them.
+  const doubled = (v) => {
+    if (corner.has(v) || around[v].size !== 2) return false;
+    const [f, g] = around[v];
+    const [a, b] = F[f].filter((w) => w !== v);
+    if (!F[g].includes(a) || !F[g].includes(b)) return false;
+    const id = curveOf.get(edge(a, v)) || curveOf.get(edge(b, v));
+    for (const w of [a, b]) curveOf.delete(edge(w, v));
+    if (id) curveOf.set(edge(a, b), id);
+    for (const i of [f, g]) {
+      live[i] = false;
+      for (const w of F[i]) around[w].delete(i);
+    }
+    return true;
+  };
   for (let again = tidy; again;) {
     again = false;
     for (let v = 0; v < P.length; v++) {
       if (!around[v].size) continue;
+      if (doubled(v)) { again = true; continue; }
       for (const u of beside(v)) if (spare(u, v)) { again = true; break; }
     }
   }
@@ -775,21 +814,56 @@ function wallsIn({ P, F, group }, open, wall, lipped) {
     inner.push(add(P[v], d));
   }
 
-  // Walls too thick for a facet turn its inner one over, or the opening.
-  const turned = F.some((t, i) => dot(areaOf(...t.map((v) => inner[v])), faces.get(group[i]).n) <= 0
-    || (group[i] === open && dot(areaOf(...t.map((v) => rim.get(v))), out) <= 0));
-  if (turned) return null;
+  // Walls too thick for a facet turn its inner one over. The inner corners of those that do, as round
+  // the point of a cone, become one, a wall behind every facet round any of them; away from the
+  // open face, whose own corners stay apart.
+  const one = P.map((_, v) => v); // a corner -> the one whose inner corner it has
+  const whole = (t) => one[t[0]] !== one[t[1]] && one[t[1]] !== one[t[2]] && one[t[2]] !== one[t[0]];
+  const turned = (t, i) => whole(t) && dot(areaOf(...t.map((v) => inner[v])), faces.get(group[i]).n) <= 0;
+  for (let i = 0; F.some(turned); i++) {
+    if (i === 12) return null;
+    const joined = new Set();
+    for (const t of F.filter(turned)) {
+      const [to, ...others] = new Set(t.map((v) => one[v]));
+      one.forEach((w, v) => { if (others.includes(w)) one[v] = to; });
+      joined.add(to);
+    }
+    for (const to of new Set([...joined].map((v) => one[v]))) {
+      const own = one.flatMap((w, v) => (w === to ? [v] : []));
+      const behind = new Map(); // a face round them -> the plane a wall behind it
+      const at = mul(own.reduce((sum, v) => add(sum, inner[v]), [0, 0, 0]), 1 / own.length);
+      for (const v of own) for (const g of round[v]) behind.set(g, { n: faces.get(g).n, h: dot(faces.get(g).n, sub(P[v], at)) - wall });
+      if (behind.has(open) || behind.size > MOST_JOINED) return null;
+      const d = moveBehind([], [...behind.values()]);
+      if (!d) return null;
+      for (const v of own) inner[v] = add(at, d);
+    }
+  }
+  if (F.some((t, i) => group[i] === open && dot(areaOf(...t.map((v) => rim.get(v))), out) <= 0)) return null;
 
   const points = [...P, ...inner];
   const rimAt = new Map();
   for (const [v, p] of rim) rimAt.set(v, dist(p, inner[v]) < SAME ? P.length + v : points.push(p) - 1);
   const walls = [];
+  const behindIt = []; // the inner facets
   const outline = new Set();
   F.forEach(([a, b, c], i) => {
-    if (group[i] !== open) return void walls.push([a, b, c], [a + P.length, c + P.length, b + P.length]);
+    if (group[i] !== open) {
+      walls.push([a, b, c]);
+      if (whole([a, b, c])) behindIt.push([a, c, b].map((v) => one[v] + P.length));
+      return undefined;
+    }
     for (const [s, t] of [[a, b], [b, c], [c, a]]) if (!outline.delete(edge(s, t) * 2 + (s < t))) outline.add(edge(s, t) * 2 + (s > t));
     return undefined;
   });
+  // Two left back to back, where the facets between them have gone, go too.
+  const sided = new Map();
+  for (const t of behindIt) {
+    const name = [...t].sort((x, y) => x - y).join();
+    if (sided.has(name)) sided.delete(name);
+    else sided.set(name, t);
+  }
+  walls.push(...sided.values());
   for (const side of outline) {
     const [low, high] = endsOf(Math.floor(side / 2));
     const [a, b] = side % 2 ? [high, low] : [low, high];
@@ -802,7 +876,7 @@ function wallsIn({ P, F, group }, open, wall, lipped) {
   // No part of the hollow is nearer the outside than the wall, nor runs through itself.
   const apart = (from, to) => {
     const sides = F.flatMap((t, i) => {
-      if (group[i] === open) return [];
+      if (group[i] === open || (to === inner && !whole(t))) return [];
       const corners = t.map((v) => to[v]);
       return [{ corners, box: [0, 1, 2].map((k) => [Math.min(...corners.map((p) => p[k])) - wall, Math.max(...corners.map((p) => p[k])) + wall]) }];
     });

@@ -131,7 +131,7 @@ button, input, select { font: inherit; color: inherit; }
 .ctx-act { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; flex: none; }
 :where(:root:not(.pen-pointer)) .ctx-act:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
 .ctx-act:disabled { opacity: 0.35; cursor: default; }
-.ctx-act[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.ctx-act[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); }
 .ctx-swatches .swatch-same::after { inset: 6px; }
 /* Delete stands apart at the end. */
 .ctx-act.is-danger { margin-left: auto; color: var(--danger); }
@@ -642,16 +642,16 @@ body:has(.menu:not([hidden]) .align-grid) .multi-anchor { display: inline-flex; 
 .field:has(input:disabled) { opacity: 0.45; }
 
 .readings { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.reading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.84rem; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.reading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 0.84rem; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .reading:last-child { border-bottom: 0; }
 .reading dt { flex: none; color: var(--ink-2); }
-.reading dd { min-width: 0; margin: 0; text-align: right; font-size: 0.88rem; }
+.reading dd { min-width: 0; margin: 0 0 0 auto; text-align: right; font-size: 0.88rem; }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; }
 .icard > * + .swatches { margin-top: 14px; }
 .swatch { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--c) 70%, #000); background: var(--c); cursor: pointer; padding: 0; }
 .swatch::before { content: ''; position: absolute; inset: -5px; }
-.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.swatch:is([aria-pressed="true"], [aria-checked="true"]) { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
 /* Any other color: a hue wheel until one is chosen, then that color. */
 /* The object's own color, for a face: a ring of it. */
 .swatch-same::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--surface); }

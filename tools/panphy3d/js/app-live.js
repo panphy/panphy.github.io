@@ -1,21 +1,21 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261219t';
-import * as G from './geom.js?v=20261219t';
-import * as U from './units.js?v=20261219t';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261219t';
+import './app-sizes.js?v=20261220a';
+import * as G from './geom.js?v=20261220a';
+import * as U from './units.js?v=20261220a';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261220a';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261219t';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261219t';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261219t';
-import { showCornerHints } from './app-tools.js?v=20261219t';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261219t';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261219t';
-import { renderInspector } from './app-inspector.js?v=20261219t';
-import { updateChrome } from './app-chrome.js?v=20261219t';
-import { scheduleSave } from './app-files.js?v=20261219t';
+} from './app-state.js?v=20261220a';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261220a';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261220a';
+import { showCornerHints } from './app-tools.js?v=20261220a';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220a';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261220a';
+import { renderInspector } from './app-inspector.js?v=20261220a';
+import { updateChrome } from './app-chrome.js?v=20261220a';
+import { scheduleSave } from './app-files.js?v=20261220a';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -460,7 +460,7 @@ function noteStop(live, stop) {
 const TOO_THIN = 'Too thin to print';
 const THROUGH = 'Through';
 const NO_THROUGH = 'Cannot go through here';
-const NO_PUSH = 'Twisted sides: cannot be pushed in';
+const NO_PUSH = 'Sides lean in and out: cannot be pushed in';
 export const stopText = (stop, live, value) => (stop.twisted || (stop === live && live.stuck) ? NO_PUSH : stop.blocked ? NO_THROUGH : stop.thin ? TOO_THIN : stop.through ? THROUGH : liveLabel(live, value));
 // A face with a twist pushed in goes straight (twistAt): its label says so beside the distance, and
 // a message once for each push, when it comes to rest (liveCommit).
@@ -608,7 +608,7 @@ export function setLive(value) {
   liveCommit().then(() => {
     // A value held at a stop changes nothing, so the field is shown the value kept.
     renderInspector();
-    if (live.stuck) toast('This face cannot be pushed in: its sides are twisted.');
+    if (live.stuck) toast('This face cannot be pushed in: its sides lean both in and out.');
     else if (live.blocked) toast(`${NO_THROUGH}: the solid behind this face is not the same depth all over.`);
     else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
   });

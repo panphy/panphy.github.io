@@ -1,32 +1,37 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261219t';
-import * as G from './geom.js?v=20261219t';
-import * as U from './units.js?v=20261219t';
-import { createNumpad } from './numpad.js?v=20261219t';
+import './app-knobs.js?v=20261220a';
+import * as G from './geom.js?v=20261220a';
+import * as U from './units.js?v=20261220a';
+import { createNumpad } from './numpad.js?v=20261220a';
 import {
   $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, view, withSketch
-} from './app-state.js?v=20261219t';
-import { run, setFailText } from './app-kernel.js?v=20261219t';
-import { setDoc } from './app-document.js?v=20261219t';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261219t';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261219t';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261219t';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261219t';
-import { hollowCheck } from './app-hollow.js?v=20261219t';
-import { cutGuide, fontReady } from './app-panels.js?v=20261219t';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261219t';
+} from './app-state.js?v=20261220a';
+import { run, setFailText } from './app-kernel.js?v=20261220a';
+import { setDoc } from './app-document.js?v=20261220a';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220a';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220a';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220a';
+import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261220a';
+import { hollowCheck } from './app-hollow.js?v=20261220a';
+import { cutGuide, fontReady } from './app-panels.js?v=20261220a';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261220a';
 
 // ---------- Values on the canvas ----------
 
 // The sizes of what is selected sit beside its handle. Tapping one opens the number pad, so an
 // exact value can be typed without a keyboard covering the model.
-export const numpad = createNumpad($('numpad'), placeValues);
+export const numpad = createNumpad($('numpad'), () => {
+  if (!numpad.isOpen()) padHeld.name = null;
+  placeValues();
+});
 // A value asked for from the menu of a right-click (app-context.js) has no chip to stand by: the
 // pad stays up under its name, at the point of the canvas the menu was opened from.
-export const padHeld = { name: null, x: 0, y: 0 };
+export const padHeld = { name: null, x: 0, y: 0, sel: null }; // sel: what was selected then
 export const heldPad = () => numpad.isOpen() && padHeld.name === numpad.name();
+const heldFor = () => JSON.stringify([state.sel.type, state.sel.ids ?? state.sel.id ?? state.sel.bodyId, state.sel.face]);
+export const holdPad = (name, { x, y }) => Object.assign(padHeld, { name, x, y, sel: heldFor() });
 export let dims = []; // [{ name, value, min, max, apply }]
 
 // What the one selected edge measures: a length, a radius, or null for any other curve.
@@ -310,7 +315,8 @@ export function renderDims() {
   // The pad stays open for one of the values shown, or for a toolbar action on the selected face.
   const facePad = ['Offset', 'Shell'].includes(numpad.name()) && state.sel.type === 'face';
   renderSizes();
-  if (!numpad.isOpen()) padHeld.name = null;
+  // It goes when what it was asked for is no longer selected.
+  if (!numpad.isOpen() || padHeld.sel !== heldFor()) padHeld.name = null;
   if (numpad.isOpen() && !facePad && !heldPad() && ![...dims, ...dists, ...sizes].some((dim) => dim.name === numpad.name())) numpad.close();
   view.invalidate();
 }

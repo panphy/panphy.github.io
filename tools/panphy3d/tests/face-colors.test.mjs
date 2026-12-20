@@ -1,8 +1,8 @@
-// Face colors (carryFaceColors in geom.js): which faces of a changed solid keep a face's color.
+// Face colors (carryFaceColors and nearestColors in geom.js): which faces of a changed solid keep a face's color.
 //   node --test tools/panphy3d/tests/face-colors.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { carryFaceColors } from '../js/geom.js';
+import { carryFaceColors, hasEdges, nearestColors } from '../js/geom.js';
 
 // A display mesh of boxes, one face for each quad given as four corners counterclockwise seen from
 // outside, in the order given.
@@ -149,4 +149,60 @@ test('a piece cut from a solid takes no color for a face that went with the othe
   assert.equal(carryFaceColors([{ mesh: old, colors: { 1: RED } }], lower, false), null);
   // Its front, left where it was though cut shorter, keeps its color.
   assert.deepEqual(carryFaceColors([{ mesh: old, colors: { 1: RED, 2: BLUE } }], lower, false), { 2: BLUE });
+});
+
+// A post: a round side of `sides` flat quads, all one face or a face each, then its two ends.
+function post(sides, each) {
+  const r = 10;
+  const at = (i, z) => [r * Math.cos((2 * Math.PI * i) / sides), r * Math.sin((2 * Math.PI * i) / sides), z];
+  const quads = Array.from({ length: sides }, (_, i) => [at(i, 0), at(i + 1, 0), at(i + 1, 20), at(i, 20)]);
+  const ends = [0, 20].flatMap((z) => Array.from({ length: sides }, (_, i) => (z ? [[0, 0, z], at(i, z), at(i + 1, z), [0, 0, z]] : [[0, 0, z], at(i + 1, z), at(i, z), [0, 0, z]])));
+  const mesh = meshOf([...quads, ...ends]);
+  const n = 6 * sides;
+  const groups = [...(each ? quads.flatMap((_, i) => [i * 6, 6]) : [0, n]), n, n, 2 * n, n];
+  return { ...mesh, faceGroups: Uint32Array.from(groups) };
+}
+
+test('the facets of a painted curved face are painted, however large, and it is again when smooth', () => {
+  const smooth = post(96, false);
+  for (const sides of [5, 12]) {
+    const facets = post(sides, true);
+    const colors = nearestColors(smooth, { 0: RED, 2: BLUE }, facets);
+    assert.deepEqual(colors, { ...Object.fromEntries(Array.from({ length: sides }, (_, i) => [i, RED])), [sides + 1]: BLUE });
+    assert.deepEqual(nearestColors(facets, colors, smooth), { 0: RED, 2: BLUE });
+  }
+  // One facet of many painted is not the color of the whole side, and no colors are none.
+  assert.equal(nearestColors(post(12, true), { 3: RED }, smooth), undefined);
+  assert.equal(nearestColors(smooth, undefined, smooth), undefined);
+});
+
+test('a ball has only seams, which are no edges to sweep along', () => {
+  const mesh = (...faces) => ({ edgeFaces: Int32Array.from(faces), edgeGroups: Uint32Array.from(faces.flatMap((_, i) => (i % 2 ? [] : [0, 8]))) });
+  assert.equal(hasEdges(mesh(0, -1)), false);
+  assert.equal(hasEdges(mesh()), false);
+  assert.equal(hasEdges(mesh(0, -1, 0, 1)), true);
+});
+
+test('a face takes no color from a painted one beside it where an unpainted face fits better', () => {
+  // A low pyramid: near its point, every side is within reach of the others. One of its foot's edges moves.
+  const pyramid = (foot) => {
+    const at = (i) => [(i === 0 ? foot : 12) * Math.cos((Math.PI * i) / 4), 12 * Math.sin((Math.PI * i) / 4), 0];
+    return meshOf([...Array.from({ length: 8 }, (_, i) => [at(i), at((i + 1) % 8), [0, 0, 1.2], at(i)]), [at(7), at(5), at(3), at(1)]]);
+  };
+  const colors = carryFaceColors([{ mesh: pyramid(12), colors: { 3: RED } }], pyramid(11.9));
+  assert.deepEqual(colors, { 3: RED });
+});
+
+test('a flat face pulled out with a twist keeps its color, though it has turned off its place', () => {
+  const ell = [[0, 0], [20, 0], [20, 6], [6, 6], [6, 20], [0, 20]];
+  // Its ends as two quads each, one face; sides flat between, or turned by a quarter about the middle.
+  const solid = (z, turn) => {
+    const at = ([x, y], k) => { const [u, v] = [x - 10, y - 10]; return k ? [10 + u * Math.cos(turn) - v * Math.sin(turn), 10 + u * Math.sin(turn) + v * Math.cos(turn), z] : [x, y, 0]; };
+    const ends = [0, 1].flatMap((k) => [[0, 1, 2, 3], [0, 3, 4, 5]].map((quad) => (k ? quad : [...quad].reverse()).map((i) => at(ell[i], k))));
+    const mesh = meshOf([...ends, ...ell.map((p, i) => [at(p, 0), at(ell[(i + 1) % 6], 0), at(ell[(i + 1) % 6], 1), at(p, 1)])]);
+    const sides = ell.flatMap((_, i) => [24 + 6 * i, 6]);
+    return { ...mesh, faceGroups: Uint32Array.from([0, 12, 12, 12, ...sides]), facePlanar: Uint8Array.from([1, 1, ...ell.map(() => (turn ? 0 : 1))]) };
+  };
+  const colors = carryFaceColors([{ mesh: solid(8, 0), colors: { 1: RED } }], solid(16, Math.PI / 2));
+  assert.equal(colors?.[1], RED);
 });

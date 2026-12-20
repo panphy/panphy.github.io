@@ -1,15 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261219t';
-import { createKernelClient } from './kernel.js?v=20261219t';
-import * as G from './geom.js?v=20261219t';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219t';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261219t';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261219t';
-import { renderDims } from './app-values.js?v=20261219t';
-import { endLive } from './app-live.js?v=20261219t';
-import { hollowWall } from './app-import.js?v=20261219t';
-import { updateChrome } from './app-chrome.js?v=20261219t';
+import './app-commands.js?v=20261220a';
+import { createKernelClient } from './kernel.js?v=20261220a';
+import * as G from './geom.js?v=20261220a';
+import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261220a';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261220a';
+import { isLowPoly } from './app-commands.js?v=20261220a';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261220a';
+import { renderDims } from './app-values.js?v=20261220a';
+import { endLive } from './app-live.js?v=20261220a';
+import { hollowWall } from './app-import.js?v=20261220a';
+import { updateChrome } from './app-chrome.js?v=20261220a';
 
 // ---------- Shell checks ----------
 
@@ -184,6 +185,9 @@ function newCheck() {
 }
 export const whenKnown = (check) => (check.open !== undefined ? Promise.resolve(check.open) : new Promise((resolve) => check.waiting.push(resolve)));
 
+// What Shell is told of a low-poly solid: 'cut' once it has been reshaped (shelled in kernel-core.js).
+const facetsOf = (b) => (b?.facets ? (isLowPoly(b) ? 'whole' : 'cut') : false);
+
 // Asks about one face until it is known, or until another face is waiting. ahead: the face is not
 // selected, so only whether it can be left open is asked.
 async function checkFace(s, ahead = false) {
@@ -197,7 +201,7 @@ async function checkFace(s, ahead = false) {
     updateChrome();
   };
   const own = warmChecker();
-  const facets = Boolean(body(s.bodyId)?.facets);
+  const facets = facetsOf(body(s.bodyId));
   const ask = (op, args) => askChecker(own, op, { ...args, facets });
   try {
     const key = await copyIn(own, s.key);
@@ -303,12 +307,13 @@ export function hollowBody(s, wall) {
       await checking;
       const own = warmChecker();
       const key = await copyIn(own, b.key);
-      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: Boolean(b.facets) }, HOLLOW_LIMIT);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b) }, HOLLOW_LIMIT);
     } catch (error) {
       if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
         if (checker) dropCopy(checker, b.key);
         throw error;
       }
+      if (error.message === 'STOPPED') return void toast('Stopped. Nothing changed.');
       // Walls this thick are not offered again: the same wait would come to the same end.
       const check = hollowChecks.get(`${s.key}:${s.face}`);
       if (check && wall <= HOLLOW_MIN + 1e-9) check.open = false;
@@ -317,8 +322,7 @@ export function hollowBody(s, wall) {
       updateChrome();
       return void toast('Making this shell took too long, so it was stopped. Nothing changed.');
     } finally {
-      checkerTaken = false;
-      checkWanted = null;
+      giveBack();
     }
     const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
     state.sel = { type: 'bodies', ids: [b.id] };
@@ -341,7 +345,14 @@ const REDO_LIMIT = 2000; // milliseconds within which a result is made again on 
 export async function combined(boolOp, keys) {
   const { out, quick } = await triedFirst(keys, (copies) => ['boolBrep', { op: boolOp, keys: copies }], BOOL_LIMIT);
   if (quick) return op('bool', { op: boolOp, keys });
-  const [mesh] = (await kernel.call('load', { breps: [out] })).map(keep);
+  return loadedWhole(out);
+}
+
+// A shape made on the checker, loaded into the main kernel: one with a face that cannot be drawn is
+// refused, as the kernel refuses what it makes itself.
+async function loadedWhole(brep) {
+  const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) if (!mesh.faceGroups[f * 2 + 1]) throw new Error('FAILED');
   return mesh;
 }
 
@@ -351,8 +362,7 @@ const FRAME_LIMIT = 180000; // milliseconds
 export async function framedAlong({ key, section, size }) {
   const { out, quick } = await triedFirst([key], ([copy]) => ['sweepAllBrep', { key: copy, section, size }], FRAME_LIMIT);
   if (quick) return op('sweepAll', { key, section, size });
-  const [mesh] = (await kernel.call('load', { breps: [out.brep] })).map(keep);
-  return { ...mesh, swept: out.swept, edges: out.edges };
+  return { ...await loadedWhole(out.brep), swept: out.swept, edges: out.edges };
 }
 
 // Runs call (an operation and its arguments, given the keys of the checker's copies) on the checker:
@@ -377,8 +387,17 @@ async function triedFirst(keys, call, limit) {
     if (error.message !== 'ENGINE_UNAVAILABLE') throw error;
     return { out: null, quick: true };
   } finally {
-    checkerTaken = false;
-    checkWanted = null;
+    giveBack();
     idleChecker();
   }
+}
+
+// The checker is free again after a command: the faces it was not asked about meanwhile are asked
+// about now, since the solid may be as it was (a refusal, Stop).
+function giveBack() {
+  checkerTaken = false;
+  checkWanted = null;
+  checkSoon = { key: null, faces: [] };
+  checkFlatFaces();
+  if (state.sel.type === 'face') hollowCheck(state.sel);
 }

@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261219t';
+import * as U from './units.js?v=20261220a';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1122,6 +1122,12 @@ export function trimLoop(raw, reach) {
 // The seam of a round face has that one face on both sides: it is not an edge to show or pick.
 export function isSeam(mesh, edge) {
   return mesh.edgeFaces[edge * 2 + 1] === -1 || mesh.edgeGroups[edge * 2 + 1] < 2;
+}
+
+// Whether a mesh has any edge to the eye: a ball or a torus has only seams.
+export function hasEdges(mesh) {
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) if (!isSeam(mesh, e)) return true;
+  return false;
 }
 
 const at = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
@@ -3545,6 +3551,42 @@ export function previewFolds(preview, eps = 1e-3) {
 //   pocket's floor took the color of the cutter's top).
 // Returns the new colors, or null where none is left.
 const FACE_SAMPLES = 16;
+
+// The colors of a solid's faces for another mesh of the same solid whose faces are cut up another
+// way: made low poly, smooth again, or low poly with another detail. Each face takes the color most
+// of it lies nearest to, however far off facets that large are from the curve.
+export function nearestColors(old, colors, mesh) {
+  if (!colors || !Object.keys(colors).length) return undefined;
+  const tris = [];
+  for (let f = 0; f < old.faceGroups.length / 2; f++) {
+    for (const t of faceTriangles(old, f)) {
+      const mid = mul(add(add(t.a, t.b), t.c), 1 / 3);
+      tris.push({ ...t, mid, reach: Math.max(len(sub(t.a, mid)), len(sub(t.b, mid)), len(sub(t.c, mid))), color: colors[f] || null });
+    }
+  }
+  const nearest = (q, n) => {
+    let best = null;
+    let least = Infinity;
+    for (const t of tris) {
+      // One that faces away is the other side of a thin wall.
+      if (len(sub(q, t.mid)) - t.reach >= least || dot(t.n, n) < 0.2) continue;
+      const d = distanceToTriangle(q, t);
+      if (d < least) [best, least] = [t, d];
+    }
+    return best && best.color;
+  };
+  const out = {};
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) {
+    const votes = new Map();
+    for (const { q, n } of faceSamples(mesh, f)) {
+      const color = nearest(q, n);
+      votes.set(color, (votes.get(color) || 0) + 1);
+    }
+    const [color] = [...votes].reduce((a, b) => (b[1] > a[1] ? b : a), [null, 0]);
+    if (color) out[f] = color;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 export function carryFaceColors(sources, mesh, moved = true) {
   const live = sources.filter((s) => s.mesh && s.colors && Object.keys(s.colors).length);
   if (!live.length || !mesh) return null;
@@ -3558,7 +3600,7 @@ export function carryFaceColors(sources, mesh, moved = true) {
       const tris = faceTriangles(old, Number(face));
       if (!tris.length) continue;
       const [lo, hi] = faceBox(old, Number(face));
-      painted.push({ face: Number(face), color, tris, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), planar: Boolean(old.facePlanar?.[Number(face)]), placed: false, gone });
+      painted.push({ old, colors, face: Number(face), color, tris, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), planar: Boolean(old.facePlanar?.[Number(face)]), placed: false, gone });
     }
   }
   if (!painted.length) return null;
@@ -3568,6 +3610,20 @@ export function carryFaceColors(sources, mesh, moved = true) {
   const sampled = (f) => {
     if (!samples.has(f)) samples.set(f, faceSamples(mesh, f));
     return samples.get(f);
+  };
+  // Whether a face of the same solid that is not painted is where a point is, and faces its way more
+  // nearly: near the point of a pyramid, every side is within reach of those beside it.
+  const plain = new Map(); // a painted solid's mesh -> its faces that are not painted
+  const nearerPlain = (q, n, { old, colors, tris }) => {
+    if (!plain.has(old)) {
+      plain.set(old, Array.from({ length: old.faceGroups.length / 2 }, (_, f) => f).filter((f) => !colors[f]).map((f) => {
+        const [lo, hi] = faceBox(old, f);
+        return { f, lo: lo.map((v) => v - tol), hi: hi.map((v) => v + tol), tris: null };
+      }));
+    }
+    const fit = (list) => list.reduce((best, t) => { const turn = dot(t.n, n); return turn > best && distanceToTriangle(q, t) <= tol ? turn : best; }, -1);
+    const own = fit(tris);
+    return plain.get(old).some((one) => inBox(q, one) && fit((one.tris ||= faceTriangles(old, one.f))) > own + 1e-3);
   };
   const out = {};
   for (let f = 0; f < faces; f++) {
@@ -3580,9 +3636,10 @@ export function carryFaceColors(sources, mesh, moved = true) {
     const votes = new Map();
     for (const p of near) {
       let hits = 0;
-      for (const { q, n } of points) if (onFace(q, n, p)) hits++;
+      for (const { q, n } of points) if (onFace(q, n, p) && !nearerPlain(q, n, p)) hits++;
       p.hits = hits;
-      if (hits) votes.set(p.color, (votes.get(p.color) || 0) + hits);
+      // A solid that went into this one must cover most of a face to color it: half, not a quarter.
+      if (hits) votes.set(p.color, (votes.get(p.color) || 0) + (p.gone ? hits / 2 : hits));
     }
     let best = null;
     for (const [color, hits] of votes) if (hits * 4 >= points.length && (!best || hits > best[1])) best = [color, hits];
@@ -3627,6 +3684,27 @@ export function carryFaceColors(sources, mesh, moved = true) {
       }
       const score = [over / points.length, -away / points.length];
       if (!pick || score[0] > pick.score[0] + 1e-9 || (Math.abs(score[0] - pick.score[0]) <= 1e-9 && score[1] > pick.score[1])) pick = { f, score };
+    }
+    // Pulled out with a twist, it has turned off the place it stood over: the flat face as large,
+    // facing its way, where the solid had none before.
+    if (!pick) {
+      const size = (tris) => tris.reduce((sum, t) => sum + t.area, 0);
+      const was = size(p.tris);
+      const middle = (tris) => mul(tris.reduce((sum, t) => add(sum, mul(add(add(t.a, t.b), t.c), t.area / 3)), [0, 0, 0]), 1 / size(tris));
+      const from = middle(p.tris);
+      const before = Array.from({ length: p.old.faceGroups.length / 2 }, (_, f) => faceTriangles(p.old, f));
+      let least = Math.hypot(...sub(p.hi, p.lo));
+      for (let f = 0; f < faces; f++) {
+        if (out[f] || !mesh.facePlanar?.[f]) continue;
+        const points = sampled(f);
+        if (!points.length || dot(points[0].n, t0.n) < 0.999) continue;
+        const tris = faceTriangles(mesh, f);
+        if (Math.abs(size(tris) / was - 1) > 0.01) continue;
+        if (points.every(({ q, n }) => before.some((list) => list.some((t) => dot(t.n, n) > 0.99 && distanceToTriangle(q, t) <= tol)))) continue;
+        const way = sub(middle(tris), from);
+        const aside = Math.hypot(...sub(way, mul(t0.n, dot(way, t0.n))));
+        if (aside < least) [least, pick] = [aside, { f }];
+      }
     }
     for (const f of pick ? [pick.f] : curved) out[f] = p.color;
     if (pick || curved.length) p.placed = true;

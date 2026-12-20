@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261219t';
+import './app-live.js?v=20261220a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261219t';
-import { DETAIL } from './low-poly.js?v=20261219t';
-import * as G from './geom.js?v=20261219t';
-import * as O from './objects.js?v=20261219t';
-import * as U from './units.js?v=20261219t';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261219t';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220a';
+import { DETAIL } from './low-poly.js?v=20261220a';
+import * as G from './geom.js?v=20261220a';
+import * as O from './objects.js?v=20261220a';
+import * as U from './units.js?v=20261220a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261219t';
-import { moved, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261219t';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261219t';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261219t';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261219t';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261219t';
-import { endLive } from './app-live.js?v=20261219t';
-import { combined, framedAlong } from './app-hollow.js?v=20261219t';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261219t';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261219t';
-import { hover, hoverPos } from './app-gestures.js?v=20261219t';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261219t';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261219t';
+} from './app-state.js?v=20261220a';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220a';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220a';
+import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261220a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220a';
+import { endLive } from './app-live.js?v=20261220a';
+import { combined, framedAlong } from './app-hollow.js?v=20261220a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220a';
+import { hover, hoverPos } from './app-gestures.js?v=20261220a';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261219t';
+} from './app-panels.js?v=20261220a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261219t';
+} from './app-inspector.js?v=20261220a';
 
 // ---------- Commands ----------
 
@@ -189,17 +189,19 @@ export function transformEach(ids, matrixFor) {
   return run(async () => {
     endLive();
     setFailText('That move did not work on this shape.');
-    let doc = state.doc;
+    const gone = new Map(); // an object's id -> { matrix, key, prim } it has moved to
     for (const id of ids) {
-      const b = bodyIn(doc, id);
+      const b = body(id);
       const matrix = b && matrixFor(b);
       if (!matrix || !stepsFromMatrix(matrix).length) continue;
-      const mesh = await placed(b.key, matrix);
-      doc = withBody(doc, id, { key: mesh.key, prim: movedPrim(b, matrix) });
-      // A drawing on one of the object's faces goes with it.
-      doc = withHosted(doc, id, (k) => ({ ...k, plane: movedPlane(k.plane, matrix) }));
+      const { key } = await placed(b.key, matrix);
+      gone.set(id, { matrix, key, prim: movedPrim(b, matrix) });
     }
-    if (doc !== state.doc) setDoc(doc);
+    if (!gone.size) return;
+    // A drawing on one of an object's faces goes with it.
+    setDoc({ ...state.doc,
+      bodies: state.doc.bodies.map((b) => (gone.has(b.id) ? { ...b, key: gone.get(b.id).key, prim: gone.get(b.id).prim } : b)),
+      sketches: state.doc.sketches.map((k) => (gone.has(k.host) ? { ...k, plane: movedPlane(k.plane, gone.get(k.host).matrix) } : k)) });
   }).finally(() => {
     endPreview();
     if (hoverPos) hover(hoverPos);
@@ -1156,52 +1158,92 @@ async function settled(b, mesh, prim) {
   return { mesh: await placed(mesh.key, down), prim: { ...prim, m: down.multiply(new THREE.Matrix4().fromArray(prim.m)).toArray() } };
 }
 
-// The solid a low-poly prim makes for b, and the prim as it came out: where a shape takes many more faces
+// The solid a low-poly prim makes, and the prim as it came out: where a shape takes many more faces
 // than asked for, or has no use for as many, its detail is what it has.
-async function makeLowPoly(b, prim) {
+async function makeLowPoly(prim) {
   const mesh = await op('prim', { kind: 'lowpoly', p: prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(prim.m)) });
   const faces = mesh.faceGroups.length / 2;
   const near = Math.abs(faces - prim.p.detail) <= 0.2 * prim.p.detail;
   const detail = near ? prim.p.detail : Math.max(DETAIL.least, Math.min(DETAIL.most, faces));
-  return { faces, ...await settled(b, mesh, { ...prim, p: { ...prim.p, detail } }) };
+  return { faces, mesh, prim: { ...prim, p: { ...prim.p, detail } } };
+}
+
+// The smooth solid behind a low-poly one, where it stands now.
+const smoothOf = (prim) => op('prim', { kind: 'lowpoly', p: { ...prim.p, detail: 0 }, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(prim.m)) });
+
+// A solid's first facets. Walls too thin for the facets it starts with may take smaller ones.
+async function firstFacets(b) {
+  const [brep] = await kernel.call('brep', { keys: [b.key] });
+  const p = { brep, k: 1, was: b.prim || null, frame: frameOfBody(b) };
+  for (const detail of [DETAIL.start, 250, DETAIL.most]) {
+    try {
+      return await makeLowPoly({ kind: 'lowpoly', p: { ...p, detail }, m: new THREE.Matrix4().toArray() });
+    } catch (error) {
+      if (error.message !== 'LOW_POLY_THIN' || detail === DETAIL.most) throw error;
+    }
+  }
+  return undefined;
+}
+
+// What a body becomes with a mesh made for it, set down on the bed if the body was on it.
+async function remade(b, mesh, prim, more) {
+  const colors = G.nearestColors(meshOf(b), b.faceColors, mesh);
+  const set = await settled(b, mesh, prim);
+  return { mesh: set.mesh, body: { ...b, key: set.mesh.key, prim: set.prim, faceColors: colors && ownColors(colors, set.mesh.key), ...more } };
 }
 
 // Low poly, on or off: the selected solids get facets, or, where all of them have, go smooth again.
+// Copies of one solid, however moved and turned, are made once and put in their places.
 export function lowPolyButton() {
   const ids = lowPolyTargets();
   const smooth = allLowPoly();
   if (!ids.length) return undefined;
   return run(async () => {
     endLive();
-    let doc = state.doc;
-    let failed = null;
-    for (const id of ids) {
-      const b = bodyIn(doc, id);
-      if (!b || isLowPoly(b) !== smooth) continue;
-      if (smooth) {
-        const mesh = await op('prim', { kind: 'lowpoly', p: { ...b.prim.p, detail: 0 }, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) });
-        const back = await settled(b, mesh, b.prim);
-        doc = reseated(withBody(doc, id, { key: back.mesh.key, prim: smoothPrim(back.prim), facets: undefined }), id, meshOf(b), back.mesh);
-        continue;
-      }
-      const [brep] = await kernel.call('brep', { keys: [b.key] });
-      // Walls too thin for the facets it starts with may take smaller ones.
-      let made = null;
-      for (const detail of [DETAIL.start, 250, DETAIL.most]) {
+    const list = ids.map(body).filter((b) => b && isLowPoly(b) === smooth);
+    if (list.length > 1) setWork(`Making ${list.length} solids ${smooth ? 'smooth' : 'low poly'}`);
+    const at = (prim) => new THREE.Matrix4().fromArray(prim.m);
+    const sources = []; // { b, from, made }: a solid, where it stands from what its copies share, and what was made of it
+    const done = new Map(); // a body's id -> what it has become (remade)
+    const failed = [];
+    for (const b of list) {
+      const from = smooth ? { key: null, matrix: at(b.prim) } : movedFrom(b.key);
+      const alike = (one) => (smooth ? one.b.prim.p.k === b.prim.p.k && one.b.prim.p.brep === b.prim.p.brep : one.from.key === from.key);
+      let source = sources.find(alike);
+      if (!source) {
+        source = { b, from, made: null, error: null };
+        sources.push(source);
         try {
-          made = await makeLowPoly(b, { kind: 'lowpoly', p: { brep, detail, k: 1, was: b.prim || null, frame: frameOfBody(b) }, m: new THREE.Matrix4().toArray() });
-          break;
+          source.made = smooth ? { mesh: await smoothOf(b.prim), prim: b.prim } : await firstFacets(b);
         } catch (error) {
-          failed = error;
-          if (error.message !== 'LOW_POLY_THIN') break;
+          if (error.message === 'STOPPED') throw error;
+          source.error = error;
         }
       }
-      if (made) doc = reseated(withBody(doc, id, { key: made.mesh.key, prim: made.prim, facets: true }), id, meshOf(b), made.mesh);
+      if (!source.made) {
+        failed.push({ b, error: source.error });
+        continue;
+      }
+      let { mesh, prim } = source.made;
+      if (source.b !== b) {
+        const apart = from.matrix.clone().multiply(source.from.matrix.clone().invert());
+        if (stepsFromMatrix(apart).length) mesh = await placed(mesh.key, apart);
+        prim = smooth ? b.prim : { ...prim, m: apart.multiply(at(prim)).toArray() };
+      }
+      const one = await remade(b, mesh, prim, { facets: smooth ? undefined : true });
+      if (smooth) one.body.prim = smoothPrim(one.body.prim);
+      done.set(b.id, one);
     }
-    if (failed && doc === state.doc) return void toast(MESSAGES[failed.message] || MESSAGES.NO_LOW_POLY);
+    if (failed.length) {
+      const why = MESSAGES[failed[0].error.message] || MESSAGES.NO_LOW_POLY;
+      const left = failed.length === 1 ? failed[0].b.name : `${failed.length} of the solids`;
+      toast(list.length === 1 ? why : done.size ? `${left} could not be made ${smooth ? 'smooth' : 'low poly'}. The others are done.` : `None of these solids could be made ${smooth ? 'smooth' : 'low poly'}.`);
+    }
+    if (!done.size) return;
+    let doc = { ...state.doc, bodies: state.doc.bodies.map((b) => done.get(b.id)?.body || b) };
+    for (const b of list) if (done.has(b.id) && doc.sketches.some((k) => k.host === b.id)) doc = reseated(doc, b.id, meshOf(b), done.get(b.id).mesh);
     state.sel = { type: 'bodies', ids: state.sel.type === 'bodies' ? state.sel.ids : ids };
     setDoc(doc);
-    return undefined;
   });
 }
 
@@ -1230,7 +1272,7 @@ export function setDetail(id, detail) {
     if (!isLowPoly(b) || b.prim.p.detail === detail) return;
     let made;
     try {
-      made = await makeLowPoly(b, { ...b.prim, p: { ...b.prim.p, detail } });
+      made = await makeLowPoly({ ...b.prim, p: { ...b.prim.p, detail } });
     } catch (error) {
       toast(error.message === 'LOW_POLY_THIN' ? `${MESSAGES.LOW_POLY_THIN} Use more detail.` : MESSAGES[error.message] || MESSAGES.NO_LOW_POLY);
       renderInspector();
@@ -1242,7 +1284,8 @@ export function setDetail(id, detail) {
       renderInspector();
       return;
     }
-    setDoc(reseated(withBody(state.doc, id, { key: made.mesh.key, prim: made.prim }), id, meshOf(b), made.mesh));
+    const next = await remade(b, made.mesh, made.prim);
+    setDoc(reseated(withBody(state.doc, id, next.body), id, meshOf(b), next.mesh));
   });
 }
 
@@ -1427,7 +1470,8 @@ function combine(kind, ids) {
       if (apart) throw new Error(apart);
       mesh = await combined(BOOL_OPS[kind], list.map((b) => b.key));
     } catch (error) {
-      if (error.message === 'TOO_SLOW' || error.message === 'STOPPED') {
+      if (error.message === 'STOPPED') return toast('Stopped. Nothing changed.');
+      if (error.message === 'TOO_SLOW') {
         return toast(`${{ merge: 'Merging', subtract: 'Subtracting', intersect: 'Intersecting' }[kind]} these objects took too long, so it was stopped. Nothing changed.`);
       }
       if (error.message === 'APART') return toast(kind === 'merge' ? 'These objects do not touch, so they cannot be merged into one.' : 'These objects do not overlap, so there is nothing to cut away.');
@@ -1597,12 +1641,23 @@ function movedPrim(b, matrix) {
 
 // New bodies made from others, each by its own rigid transform (a matrix, or steps when it
 // mirrors). Returns the new bodies.
+// The prim of a low-poly solid's mirrored copy: the smooth solid behind it is mirrored too, so that
+// the copy has its own Detail and can go smooth.
+async function mirroredLowPoly(b, steps, matrix) {
+  const smooth = await op('xform', { key: (await smoothOf(b.prim)).key, steps });
+  const [brep] = await kernel.call('brep', { keys: [smooth.key] });
+  const was = movedPrim({ prim: smoothPrim(b.prim) }, matrix);
+  return { kind: 'lowpoly', p: { brep, detail: b.prim.p.detail, k: 1, was, frame: G.frameOf(smooth) }, m: new THREE.Matrix4().toArray() };
+}
+
 export async function copiesOf(list, matrixFor, stepsFor) {
   const made = [];
   for (const [index, b] of list.entries()) {
     const matrix = matrixFor(b, index);
-    const mesh = stepsFor ? await op('xform', { key: b.key, steps: stepsFor(b, matrix) }) : await placed(b.key, matrix);
-    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: mesh.key, prim: movedPrim(b, matrix), ...(b.mesh ? { mesh: true } : {}), ...(b.facets ? { facets: true } : {}) });
+    const steps = stepsFor && stepsFor(b, matrix);
+    const mesh = steps ? await op('xform', { key: b.key, steps }) : await placed(b.key, matrix);
+    const prim = steps && isLowPoly(b) ? await mirroredLowPoly(b, steps, matrix) : movedPrim(b, matrix);
+    made.push({ id: newId(), name: nextName(kindName(b)), color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: mesh.key, prim, ...(b.mesh ? { mesh: true } : {}), ...(b.facets ? { facets: true } : {}) });
   }
   // Copies of objects that were grouped together are a group of their own.
   return O.copyGroups(state.doc, list, made, lastGroup());

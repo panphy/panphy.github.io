@@ -71,7 +71,9 @@ the manual (`manual.html`); this file covers the code.
   the model, selects what it is on as a tap would unless that is selected already, then shows what
   `js/context-rows.js` lists for the selection. Its commands are the app's own; a value opens the
   number pad, which otherwise stays up only beside a chip of its name (`padHeld` in `app-values.js`
-  holds it where the menu was). A right drag still looks around.
+  holds it where the menu was). A right drag still looks around. The menu closes when the model or
+  the selection changes under it (`closeStaleContext`), and takes a click only where the press
+  began on it (`wireChipTaps`), or lifting the finger that opened it pressed what lay under it.
 - **Files.** `.pp3d` is JSON with the model's name and each body's BREP text, written without the
   kernel's triangles (`textOf`), which would multiply its size. The same data is autosaved to
   IndexedDB with the last few undo steps (`js/history-store.js`, `STEPS_KEPT`, capped by BREP size)
@@ -237,8 +239,13 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Never call OpenCascade's `SimplifyResult`** on solids. It joins the pieces of round edges, breaking some
   merges and the input shapes (so Undo brought back broken ones). `faceBool` is the one exception: it
   combines freshly made flat faces of drawings, where joining is the point. `tidiedResult` joins faces and
-  straight edges only. `solidsBool` checks the result's volume, retries in halves (`inHalves`) and
-  fails rather than return a wrong solid. Merge and Subtract of several objects go in one operation
+  straight edges only. `solidsBool` fails rather than return a wrong solid. It checks the result's
+  volume, and where the kernel claims a cut took next to nothing, that nothing is shared or that all
+  but the largest lies inside it, asks the other way (`believed`): a ring and a block resting on the bed,
+  touching along a circle, gave nothing. What is not believed is tried again with the others a
+  millionth of a millimeter aside (`aside`), without the tolerance, and in halves (`inHalves`). Merge
+  and cut take what misses by `BOOL_FUZZ` as touching, since objects are lined up by boxes rounded to
+  the nearest millionth. Merge and Subtract of several objects go in one operation
   (`atOnce`); Intersect goes one by one, since OpenCascade's takes what the first shares with any.
 - **What the WebAssembly build lacks:** non-uniform scaling (a reshaped solid scales only as a
   whole; an edge length moves the face that ends it, `resizeEdge`, `resizeLine`, `taperLine`),
@@ -280,7 +287,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
   A low-poly solid (`facets`) has a way of its own, `facetWalls` in `js/low-poly.js`: facets moved in
   by a wall no longer meet where more than three share a corner, so the corners are moved instead,
-  each to a wall or more behind every facet round it. Walls that turn an inner facet over are refused.
+  each to a wall or more behind every facet round it. Where that turns inner facets over, as round a
+  cone's point, their corners become one; a facet beside the opening that does is refused. Reshaped
+  (`facets: 'cut'`), the kernel's ways are tried after it.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has
@@ -307,8 +316,11 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Sweep all edges** (`frameOf`) makes a round frame of straight edges as it is, without merging
   (`sewnFrame`, from `js/frame.js`): bars of one radius cross in planes half way between them. Bars too
   wide for that (`widest`) are merged, or refused where they are many (`THICK_FRAME`). Any other frame
-  (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result
-  only if it spans its pieces and holds half their volume, since both can drop pieces silently.
+  (`framed`) merges pieces that share a corner, the smallest first (`inTurn`; all at once the kernel lost
+  most of a gear's), or many at once (`atOnce`) or in pairs, keeping a result only if it spans
+  its pieces, is in as many parts as they are and holds the middle of every bar (`holds`), since both
+  can drop pieces silently. Edges that run on smoothly into one another are one bar (`smoothRuns`), and
+  bars differ in width by up to 0.4%: tubes just as wide, ended on one circle, lost pieces.
 - **The section board** (`sectionBoard`, `state.sweepBoard`) puts its drawings in the document
   for undo, but Undo stops at `historyFloor`, nothing is saved while it is up, and `leaveBoard`
   removes them with their steps. `useSection` sweeps with the board still up, so a failed sweep
@@ -420,7 +432,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   `js/low-poly.js` remeshes it, and the facets are sewn as an STL's are. Reshaped, it keeps only the
   `facets` mark, which picks Shell's way for facets and keeps Round edges off it: on facets that mostly
   fails, after seconds at it. Facets that would pass through a thin wall are refused (`crossesItself`,
-  `LOW_POLY_THIN`), and the button then tries more detail.
+  `LOW_POLY_THIN`), and the button then tries more detail. Copies of one solid are made once and put
+  in their places (`movedFrom`), and share the smooth solid's text, which a file and the saved undo
+  steps hold once (`namedTexts` in `js/history-store.js`). Face colors go by which face each facet
+  lies nearest to (`nearestColors` in `js/geom.js`), since large facets are far off the curve.
 
 ### Import
 

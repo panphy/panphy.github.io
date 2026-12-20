@@ -813,7 +813,7 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
 
 // Shells a solid through its flat face that lies at h along an axis (z unless given), and checks
 // that it is open there and that its export mesh closes. Returns the walls' display mesh.
-async function shelledAt(solid, h, wall, axis = 2, facets = false) {
+async function shelledAt(solid, h, wall, axis = 2, facets = false, within = 2e-3) {
   const at = (m, f) => m.indices[m.faceGroups[2 * f]] * 3 + axis;
   const flatAt = (m, level) => Array.from(m.facePlanar).flatMap((flat, f) => (flat && Math.abs(Math.abs(m.normals[at(m, f)]) - 1) < 1e-4 && Math.abs(m.positions[at(m, f)] - level) < 1e-3 ? [f] : []));
   const [face] = flatAt(solid, h);
@@ -822,7 +822,7 @@ async function shelledAt(solid, h, wall, axis = 2, facets = false) {
   const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall, facets })] });
   const [fine] = await run('fine', { keys: [walls.key] });
   assert.equal(openSides(fine), 0);
-  close(walls.volume, meshVolumeOf(fine), 2e-3);
+  close(walls.volume, meshVolumeOf(fine), within);
   return walls;
 }
 const meshVolumeOf = ({ positions: p, indices }) => {
@@ -1451,9 +1451,91 @@ kernelTest('a low-poly solid is made a shell, with a flat face inside for each o
         assert.ok(walls.facePlanar.length >= 2 * low.facePlanar.length - 2);
       }
       const top = Array.from(low.facePlanar).findIndex((_, f) => low.positions[low.indices[low.faceGroups[2 * f]] * 3 + 2] > h - 1e-3 && low.normals[low.indices[low.faceGroups[2 * f]] * 3 + 2] > 0.9999);
-      assert.equal(await run('canHollow', { key: low.key, face: top, wall: 25, facets: true }), false);
+      assert.equal(await run('canHollow', { key: low.key, face: top, wall: solid === prism ? 45 : 25, facets: true }), false);
       // Any facet can be the open one.
       for (let face = 0; face < low.facePlanar.length; face += 9) assert.equal(await run('canHollow', { key: low.key, face, wall: 1, facets: true }), true, `face ${face}`);
+    }
+  }
+});
+
+const upright = (low, high) => high[2] - low[2] > 4;
+const flatPlanes = (m) => {
+  const planes = new Set();
+  for (let f = 0; f < m.faceGroups.length / 2; f++) {
+    const i = m.indices[m.faceGroups[2 * f]] * 3;
+    const n = Array.from(m.normals.slice(i, i + 3));
+    planes.add([...n, n.reduce((sum, v, k) => sum + v * m.positions[i + k], 0)].map((v) => Math.round(v * 100)).join());
+  }
+  return planes.size;
+};
+
+kernelTest('rounded plates are made low poly however they stand, with their flat faces whole', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 60, d: 40, h: 5 }, steps: [] });
+  const plate = await roundEdges(box, 5, upright);
+  const bar = await run('prim', { kind: 'box', p: { w: 30, d: 10, h: 40 }, steps: [{ t: [0, 0, -5] }] });
+  const slotted = await run('bool', { op: 'cut', keys: [box.key, (await roundEdges(bar, 4.9, upright)).key] });
+  for (const solid of [plate, slotted]) {
+    for (const [angle, axis] of [[90, [1, 0, 0]], [30, [1, 0, 0]], [40, [1, 0.3, 0.2]]]) {
+      const turned = await run('xform', { key: solid.key, steps: [{ r: { angle, axis, center: [0, 0, 0] } }] });
+      const [brep] = await run('brep', { keys: [turned.key] });
+      for (const detail of [60, 150, 250]) {
+        const low = await run('prim', { kind: 'lowpoly', p: { brep, detail }, steps: [] });
+        close(low.volume, solid.volume, 0.02);
+        assert.ok(low.faceGroups.length / 2 <= flatPlanes(low) + 2, `${low.faceGroups.length / 2} faces in ${flatPlanes(low)} planes`);
+      }
+    }
+  }
+});
+
+kernelTest('a low-poly cone keeps its point, and takes walls thicker than the facets round it', async () => {
+  const cone = await run('prim', { kind: 'cone', p: { dia: 30, h: 40, top: 0 }, steps: [] });
+  const [brep] = await run('brep', { keys: [cone.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 150 }, steps: [] });
+  close(low.bbox[5], 40, 1e-4);
+  for (const wall of [1, 3]) {
+    const walls = await shelledAt(low, 0, wall, 2, 'whole');
+    // A cone's hollow is the same cone, smaller by the wall over the sine of half its angle.
+    close(1 - walls.volume / low.volume, (1 - wall / (Math.sin(Math.atan(15 / 40)) * 40)) ** 3, 0.06);
+  }
+});
+
+kernelTest('low-poly solids cut or merged since are made shells too', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
+  const [brep] = await run('brep', { keys: [post.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 60 }, steps: [] });
+  const bar = await run('prim', { kind: 'box', p: { w: 60, d: 6, h: 6 }, steps: [{ t: [0, 0, 7] }] });
+  const merged = await run('bool', { op: 'fuse', keys: [low.key, bar.key] });
+  const walls = await shelledAt(merged, 20, 1, 2, 'cut');
+  assert.ok(walls.volume < merged.volume * 0.6);
+});
+
+kernelTest('the sides of a frustum, a tapered pull and a loft between polygons are flat faces, and take walls when rounded', async () => {
+  const frustum = await run('prim', { kind: 'prism', p: { sides: 4, dia: 50, top: 30, h: 25 }, steps: [] });
+  const pyramid = await run('prim', { kind: 'prism', p: { sides: 5, dia: 50, top: 0, h: 25 }, steps: [] });
+  const pulled = await run('extrude', { profile: rect(0, 0, 40, 30), plane: { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] }, dist: 20, taper: 10 });
+  const loft = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 40, 40)), b: drawn(rect(0, 0, 24, 24)), h: 25 }, steps: [] });
+  for (const solid of [frustum, pyramid, pulled, loft]) assert.ok(solid.facePlanar.every(Boolean));
+  close(loft.volume, (25 / 3) * (1600 + 576 + 960));
+  for (const [solid, h] of [[frustum, 25], [pulled, 20], [loft, 25]]) {
+    for (const radius of [2, 4]) {
+      const rounded = await roundEdges(solid, radius, upright);
+      for (const wall of [1, 3]) await shelledAt(rounded, h, wall);
+    }
+  }
+});
+
+kernelTest('a cup is hollowed whose foot has a round no larger than the wall', async () => {
+  const cup = await run('prim', { kind: 'cone', p: { dia: 30, top: 50, h: 30 }, steps: [] });
+  for (const radius of [1, 2]) {
+    const rounded = await roundEdges(cup, radius, (low, high) => high[2] < 0.1);
+    for (const wall of [1, 2, 3]) {
+      // With a round of the wall's own size the inside is a spline, measured on its display mesh.
+      const walls = await shelledAt(rounded, 30, wall, 2, false, 0.012);
+      // The hollow: each side moved in by the wall, square to it.
+      const slope = 10 / 30;
+      const at = (z) => 15 + slope * z - wall * Math.hypot(1, slope);
+      const [low, high] = [at(wall), at(30)];
+      close(rounded.volume - walls.volume, (Math.PI * (30 - wall) * (low * low + low * high + high * high)) / 3, 0.02);
     }
   }
 });
@@ -2057,6 +2139,129 @@ kernelTest('bars far too thick for a frame of many are refused at once, with the
   assert.ok(most > 0.5 && most < 3, `${most}`);
   const frame = await run('sweepAll', { key: low.key, section: 'round', size: Math.floor(most * 10) / 10 });
   assert.equal(frame.swept, frame.edges);
+});
+
+kernelTest('a frame along rounded edges has every bar in it, and one too thick says what width fits', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 12 }, steps: [] });
+  const rounded = await roundEdges(box, 2, (low, high) => high[2] > 1); // all but the bottom's
+  const frame = await run('sweepAll', { key: rounded.key, section: 'round', size: 1 });
+  assert.equal(frame.swept, frame.edges);
+  close(frame.volume, 242, 0.03); // a piece of it was lost, which left 180
+  const [mesh] = await run('fine', { keys: [frame.key] });
+  assert.equal(openSides(mesh), 0);
+  const small = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 6 }, steps: [] });
+  await assert.rejects(run('sweepAll', { key: small.key, section: 'round', size: 9 }), /THICK_FRAME 5\.99/);
+});
+
+kernelTest('a gear has its frame, every bar of it', async () => {
+  // Merged all at once, the kernel lost most of its bars, and it was refused.
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 6, module: 2, h: 6, bore: 4 }, steps: [] });
+  const size = 0.6;
+  const frame = await run('sweepAll', { key: gear.key, section: 'round', size });
+  assert.equal(frame.swept, frame.edges);
+  const length = lengthsOf(gear).reduce((sum, one) => sum + one, 0);
+  const whole = length * Math.PI * (size / 2) ** 2;
+  assert.ok(frame.volume > whole * 0.85 && frame.volume < whole, `${frame.volume} of ${whole}`);
+});
+// How long each edge is, but for the seams of round faces.
+const lengthsOf = (m) => Array.from({ length: m.edgeGroups.length / 2 }, (_, e) => e).filter((e) => m.edgeFaces[e * 2 + 1] !== -1).map((e) => {
+  const from = m.edgeGroups[e * 2];
+  let sum = 0;
+  for (let i = from; i + 1 < from + m.edgeGroups[e * 2 + 1]; i += 2) sum += Math.hypot(...[0, 1, 2].map((k) => m.edgeLines[(i + 1) * 3 + k] - m.edgeLines[i * 3 + k]));
+  return sum;
+});
+
+kernelTest('a solid whose edges make two frames has both, made as they are', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 20 }, steps: [] });
+  const bar = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 40 }, steps: [{ t: [0, 0, -10] }] });
+  const window = await run('bool', { op: 'cut', keys: [box.key, bar.key] });
+  const frame = await run('sweepAll', { key: window.key, section: 'round', size: 2 });
+  assert.deepEqual([frame.swept, frame.edges], [24, 24]);
+  const length = 8 * 40 + 8 * 20 + 8 * 20;
+  assert.ok(frame.volume > length * Math.PI * 0.95 && frame.volume < length * Math.PI, `${frame.volume}`);
+});
+
+kernelTest('objects lined up by their boxes are cut with no skin left, and merged where they touch', async () => {
+  // A bar of six sides lying down, whose box is rounded to the nearest millionth.
+  const lying = async (dia, h) => run('xform', { key: (await run('prim', { kind: 'prism', p: { sides: 6, dia, h }, steps: [] })).key, steps: [{ r: { angle: 30, axis: [0, 0, 1], center: [0, 0, 0] } }, { r: { angle: 90, axis: [1, 0, 0], center: [0, 0, 0] } }] });
+  for (let k = 0; k < 24; k++) {
+    const [bar, small] = [await lying(20 + k * 0.1, 40), await lying(6 + (k % 7), 10)];
+    const inside = await run('xform', { key: small.key, steps: [{ t: [0, -15, bar.bbox[5] - small.bbox[5]] }] });
+    const cut = await run('bool', { op: 'cut', keys: [bar.key, inside.key] });
+    const faces = cut.faceGroups.length / 2;
+    const under = Array.from({ length: faces }, (_, f) => cut.indices[cut.faceGroups[2 * f]] * 3).filter((i) => cut.normals[i + 2] < -0.99 && cut.positions[i + 2] > bar.bbox[5] - 0.1);
+    assert.deepEqual(under, [], `a lid on the pocket in ${20 + k * 0.1}`);
+    const above = await run('xform', { key: small.key, steps: [{ t: [0, -15, bar.bbox[5] - small.bbox[2]] }] });
+    close((await run('bool', { op: 'fuse', keys: [bar.key, above.key] })).volume, bar.volume + small.volume);
+  }
+});
+
+kernelTest('a ring resting in a block is shared with it, cut from it and merged, and two rings are too', async () => {
+  const ring = (dia, tube) => run('prim', { kind: 'torus', p: { dia, tube }, steps: [] });
+  const bool = (op, ...parts) => run('bool', { op, keys: parts.map((one) => one.key) });
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 16 }, steps: [] });
+  const small = await ring(24, 4.139481);
+  // Its halves, parted where it touches the block's foot, came joined to a face with no triangles.
+  close((await bool('intersect', block, small)).volume, small.volume);
+  close((await bool('cut', block, small)).volume, block.volume - small.volume);
+  const [a, b] = [await ring(24, 4.300244), await ring(24, 7.342047)];
+  const [both, shared] = [await bool('fuse', a, b), await bool('intersect', a, b)];
+  close(both.volume + shared.volume, a.volume + b.volume, 5e-3);
+});
+
+kernelTest('a cut that loses more than there is of its tool is made another way', async () => {
+  // A ring through the sides of a stepped block once left a third of it.
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 8 }, steps: [] });
+  for (const tube of [6.8, 7.190165, 7.6]) {
+    const ring = await run('prim', { kind: 'torus', p: { dia: 24, tube }, steps: [] });
+    const [cut, shared] = [await run('bool', { op: 'cut', keys: [block.key, ring.key] }), await run('bool', { op: 'intersect', keys: [block.key, ring.key] })];
+    close(cut.volume + shared.volume, block.volume, 5e-3);
+  }
+});
+
+kernelTest('smooth lofts are merged, cut and parted, though the kernel misjudges their volume', async () => {
+  const loft = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 18, 14)), b: drawn({ kind: 'poly', pts: [[-8, -8], [9, -6], [7, 8], [-3, 7]] }), h: 16, smooth: true }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 5, h: 40 }, steps: [{ t: [1, 1, -10] }] });
+  const [cut, joined, common] = [await run('bool', { op: 'cut', keys: [loft.key, post.key] }), await run('bool', { op: 'fuse', keys: [loft.key, post.key] }), await run('bool', { op: 'intersect', keys: [loft.key, post.key] })];
+  close(common.volume, Math.PI * 6.25 * 16, 0.01);
+  close(cut.volume, loft.volume - common.volume, 0.01);
+  close(joined.volume, loft.volume + post.volume - common.volume, 0.01);
+  const halves = (await run('split', { key: loft.key, o: [0, 0, 6], n: [0, 0, 1] })).flat();
+  close(halves.reduce((sum, half) => sum + half.volume, 0), loft.volume, 0.01);
+});
+
+kernelTest('a loft between circles off center is exported true to its surface', async () => {
+  for (const [aside, top] of [[4, 10], [0, 10]]) {
+    const loft = await run('prim', { kind: 'loft', p: { a: drawn(circle(0, 0, 18)), b: drawn(circle(aside, 0, top)), h: 40 }, steps: [] });
+    const [{ positions: p, indices }] = await run('fine', { keys: [loft.key] });
+    let deepest = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [x, y, z] = [0, 1, 2].map((k) => (p[indices[i] * 3 + k] + p[indices[i + 1] * 3 + k] + p[indices[i + 2] * 3 + k]) / 3);
+      if (z > 0.01 && z < 39.99) deepest = Math.max(deepest, 18 + ((top - 18) * z) / 40 - Math.hypot(x - (aside * z) / 40, y));
+    }
+    assert.ok(deepest < 0.06, `${deepest} under the surface`);
+  }
+});
+
+kernelTest('an STL ball whose points at the poles are a rounding error apart is read', async () => {
+  const [rows, round] = [16, 32];
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i <= rows; i++) {
+    for (let j = 0; j < round; j++) {
+      const [a, b] = [(Math.PI * i) / rows, (2 * Math.PI * j) / round];
+      positions.push(20 * Math.sin(a) * Math.cos(b), 20 * Math.sin(a) * Math.sin(b), 20 * Math.cos(a));
+    }
+  }
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < round; j++) {
+      const [p, q] = [i * round + j, i * round + ((j + 1) % round)];
+      if (i) indices.push(p, p + round, q);
+      if (i < rows - 1) indices.push(q, p + round, q + round);
+    }
+  }
+  const ball = await run('importStl', { data: await stlOf({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }) });
+  close([ball].flat()[0].volume, (4 / 3) * Math.PI * 8000, 0.03);
 });
 
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {

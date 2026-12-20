@@ -2,7 +2,7 @@
 //   node --test tools/panphy3d/tests/history-store.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { STEPS_KEPT, extraKeys, restoredSteps, stepsToKeep } from '../js/history-store.js';
+import { STEPS_KEPT, extraKeys, namedTexts, restoredSteps, stepsToKeep } from '../js/history-store.js';
 
 const doc = (...keys) => ({ bodies: keys.map((key, i) => ({ id: i + 1, key })), sketches: [] });
 
@@ -84,4 +84,25 @@ test('a record that does not fit the document shown, or is not whole, is left al
     assert.equal(await restoredSteps(bad, shownDoc, app()), null);
   }
   assert.equal(await restoredSteps(good, { name: 'Tag', bodies: [], sketches: [] }, app()), null);
+});
+
+const low = (id, key, brep) => ({ id, key, prim: { kind: 'lowpoly', p: { brep, detail: 150 } } });
+
+test('the smooth solids behind low-poly ones count toward what the steps may add, each once', () => {
+  const steps = (...bodies) => bodies.map((list) => ({ bodies: list, sketches: [] }));
+  const history = steps([low(1, 1, 'x'.repeat(500))], [low(1, 2, 'y'.repeat(400)), low(2, 3, 'y'.repeat(400))], [low(1, 4, 'z')]);
+  assert.deepEqual(stepsToKeep(history, 2, () => 1, { bytes: 410 }), history.slice(1));
+  assert.deepEqual(stepsToKeep(history, 2, () => 1, { bytes: 300 }), history.slice(2));
+  assert.deepEqual(stepsToKeep(history, 2, () => 1, { bytes: 1000 }), history);
+});
+
+test('the text of a smooth solid is saved once, and comes back to every step that has it', async () => {
+  const { texts, nameOf } = namedTexts([low(1, 4, 'ball'), low(2, 5, 'ball')]);
+  assert.deepEqual([nameOf('ball'), nameOf('cone'), nameOf('cone')], ['#b0', '#s0', '#s0']);
+  assert.deepEqual(texts, ['cone']);
+  const named = (key, name) => ({ name: 'One', brep: `#${key}`, prim: { kind: 'lowpoly', p: { brep: name, detail: 150 } } });
+  const at = (body) => ({ bodies: [body], sketches: [], ids: { bodies: [1], sketches: [] }, bed: {}, name: 'Tag' });
+  const record = { version: 1, shapes: { 7: 'a', 8: 'b', 9: 'c' }, smooth: texts, steps: [at(named(7, '#s0')), at(named(8, '#b0')), at(named(9, '#s5')), at(named(10, '#b0'))] };
+  const docs = await restoredSteps(record, { name: 'Tag', bodies: [low(41, 301, 'ball')], sketches: [] }, app());
+  assert.deepEqual(docs.map((one) => one.bodies[0].prim && one.bodies[0].prim.p.brep), ['cone', 'ball', null]);
 });

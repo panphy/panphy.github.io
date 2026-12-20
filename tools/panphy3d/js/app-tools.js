@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261219t';
+import './app-import.js?v=20261220a';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261219t';
-import * as O from './objects.js?v=20261219t';
+import * as G from './geom.js?v=20261220a';
+import * as O from './objects.js?v=20261220a';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261219t';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261219t';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261219t';
-import { partAt, renderDims } from './app-values.js?v=20261219t';
-import { endLive } from './app-live.js?v=20261219t';
-import { landingSpot, mateTap } from './app-commands.js?v=20261219t';
-import { MESH_TEXT } from './app-import.js?v=20261219t';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261219t';
-import { setHoverKey } from './app-gestures.js?v=20261219t';
+} from './app-state.js?v=20261220a';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261220a';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261220a';
+import { partAt, renderDims } from './app-values.js?v=20261220a';
+import { endLive } from './app-live.js?v=20261220a';
+import { landingSpot, mateTap } from './app-commands.js?v=20261220a';
+import { MESH_TEXT } from './app-import.js?v=20261220a';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261220a';
+import { setHoverKey } from './app-gestures.js?v=20261220a';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261219t';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261219t';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261219t';
-import { updateChrome } from './app-chrome.js?v=20261219t';
-import { closeMenus } from './app-wiring.js?v=20261219t';
+} from './app-ruler.js?v=20261220a';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261220a';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261220a';
+import { updateChrome } from './app-chrome.js?v=20261220a';
+import { closeMenus } from './app-wiring.js?v=20261220a';
 
 // ---------- Tools ----------
 
@@ -351,6 +351,8 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
     dome: Boolean(dome) && G.canDome(payloads.get(b.key), hit.face) };
 }
 
+// shift: whether the tap adds to what is selected, as Select several does; null for one that selects
+// alone even so (the menu of a right-click).
 export function tap(pos, touch, shift, finger = false) {
   // A tap just after corners were dragged waits for the move to land, or the solid it lands as
   // would take the next corner tapped away from it.
@@ -364,7 +366,7 @@ export function tap(pos, touch, shift, finger = false) {
   // length of one it made puts the tool away instead (below), and a tap on an end of one starts a
   // new measurement there (a drag moves the end).
   // Adding to a selection, with Select several or Shift, passes over measurements: they cannot join it.
-  const adding = state.tool === 'select' && (shift || state.multi);
+  const adding = state.tool === 'select' && shift !== null && (shift || state.multi);
   const measuring = MEASURE_TOOLS.includes(state.tool);
   // A tap on the size showing, or on the value of a measurement its tool made, keeps it and puts
   // the tool away, as a tap off the model does; a finger can do it when drawing is for the Pencil.
@@ -426,7 +428,7 @@ export function tap(pos, touch, shift, finger = false) {
     return undefined;
   }
   if (state.tool !== 'select') return undefined;
-  const additive = shift || state.multi;
+  const additive = shift !== null && (shift || state.multi);
   // A tap on a shape of the selected combined drawing brings that shape into focus, to be sized,
   // moved or deleted alone; a tap on the shape in focus lets it go. A shape that is cut away is
   // tapped where it was, though nothing of the drawing is left there.

@@ -92,9 +92,16 @@ export function groupAction(doc, ids) {
 }
 
 // Hides or locks an object, or shows or unlocks it: with it, the group it is in.
-export function flagged(doc, id, flag, on) {
-  const mates = new Set(matesOf(doc, id));
-  return mapped(doc, (b) => (mates.has(b.id) ? marked(b, flag, Boolean(on)) : b));
+export function flagged(doc, ids, flag, on) {
+  const own = new Set([ids].flat());
+  const groups = new Set(doc.bodies.filter((b) => b.group && own.has(b.id)).map((b) => b.group));
+  return mapped(doc, (b) => (own.has(b.id) || groups.has(b.group) ? marked(b, flag, Boolean(on)) : b));
+}
+
+// Objects given a color.
+export function colored(doc, ids, color) {
+  const own = new Set(ids);
+  return mapped(doc, (b) => (own.has(b.id) && b.color !== color ? { ...b, color } : b));
 }
 
 const free = (doc, ids) => ids.filter((id) => isFree(doc.bodies.find((b) => b.id === id) || { hidden: true }));

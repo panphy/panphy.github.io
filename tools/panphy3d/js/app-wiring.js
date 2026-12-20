@@ -1,41 +1,41 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261219t';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261219t';
-import { AXIS_COLORS } from './handles.js?v=20261219t';
-import { autosave, fontStore } from './files.js?v=20261219t';
-import { icon, shapeArt, picArt } from './icons.js?v=20261219t';
-import { createTips } from './tips.js?v=20261219t';
+import './app-context.js?v=20261220a';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261220a';
+import { AXIS_COLORS } from './handles.js?v=20261220a';
+import { autosave, fontStore } from './files.js?v=20261220a';
+import { icon, shapeArt, picArt } from './icons.js?v=20261220a';
+import { createTips } from './tips.js?v=20261220a';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261219t';
-import { run, stopWork } from './app-kernel.js?v=20261219t';
-import { objectsBox, refresh, select } from './app-document.js?v=20261219t';
-import { updateHandles } from './app-knobs.js?v=20261219t';
-import { numpad } from './app-values.js?v=20261219t';
+} from './app-state.js?v=20261220a';
+import { run, stopWork } from './app-kernel.js?v=20261220a';
+import { objectsBox, refresh, select } from './app-document.js?v=20261220a';
+import { updateHandles } from './app-knobs.js?v=20261220a';
+import { numpad } from './app-values.js?v=20261220a';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261219t';
+} from './app-commands.js?v=20261220a';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261219t';
-import { closeBoard, setTool } from './app-tools.js?v=20261219t';
-import { revolveAll, useSection } from './app-commands.js?v=20261219t';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261219t';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261219t';
+} from './app-import.js?v=20261220a';
+import { closeBoard, setTool } from './app-tools.js?v=20261220a';
+import { revolveAll, useSection } from './app-commands.js?v=20261220a';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261220a';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261220a';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261219t';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261219t';
+} from './app-panels.js?v=20261220a';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261220a';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261219t';
+} from './app-chrome.js?v=20261220a';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261219t';
+} from './app-files.js?v=20261220a';
 
 // ---------- Wiring ----------
 
@@ -292,14 +292,15 @@ function wireToolbar() {
   apply();
 }
 
-// A value chip that appears under a finger, as a tap selects a corner or an edge, is not tapped by
-// that same tap: a touch's click goes to whatever is under it once the finger lifts, and opened
-// the chip's number pad. A chip takes a click only where the press began on it (or from the keyboard).
+// A value chip that appears under a finger, as a tap selects a corner or an edge, or the menu of a
+// finger that rests, is not tapped by that same finger: a touch's click goes to whatever is under it
+// once the finger lifts, and opened the chip's number pad or deleted the object. They take a click
+// only where the press began on them (or from the keyboard).
 function wireChipTaps() {
   let pressed = null;
   window.addEventListener('pointerdown', (event) => { pressed = event.target; }, true);
   window.addEventListener('click', (event) => {
-    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button');
+    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button, #menu-context button');
     if (!chip || event.detail === 0 || (pressed instanceof Node && chip.contains(pressed))) return;
     event.stopPropagation();
     event.preventDefault();
