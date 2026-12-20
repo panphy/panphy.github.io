@@ -1,36 +1,36 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261220e';
+import './app-draw.js?v=20261220f';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261220e';
-import * as G from './geom.js?v=20261220e';
-import * as O from './objects.js?v=20261220e';
-import * as U from './units.js?v=20261220e';
+import { axisParam } from './handles.js?v=20261220f';
+import * as G from './geom.js?v=20261220f';
+import * as O from './objects.js?v=20261220f';
+import * as U from './units.js?v=20261220f';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261220e';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220e';
+} from './app-state.js?v=20261220f';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220f';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261220e';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220e';
-import { cornerGesture } from './app-sizes.js?v=20261220e';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220e';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220e';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220e';
+} from './app-knobs.js?v=20261220f';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220f';
+import { cornerGesture } from './app-sizes.js?v=20261220f';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220f';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220f';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220f';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261220e';
+} from './app-draw.js?v=20261220f';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261220e';
-import { openContextAt } from './app-context.js?v=20261220e';
+} from './app-ruler.js?v=20261220f';
+import { openContextAt } from './app-context.js?v=20261220f';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261220e';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220e';
+} from './app-panels.js?v=20261220f';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220f';
 
 // ---------- Pointer gestures ----------
 
@@ -305,7 +305,7 @@ function bodyDragGesture(hit, start, touch = false) {
     },
     end() {
       stop();
-      transformBodies(ids, translation(dx, dy, 0));
+      holdGaps(ids, transformBodies(ids, translation(dx, dy, 0)));
     },
     cancel() {
       stop();
@@ -410,7 +410,7 @@ function moveGesture(handle, start, touch = false) {
     },
     end() {
       stop();
-      transformBodies(ids, translation(dir.x * d, dir.y * d, dir.z * d));
+      holdGaps(ids, transformBodies(ids, translation(dir.x * d, dir.y * d, dir.z * d)));
     },
     cancel() {
       stop();

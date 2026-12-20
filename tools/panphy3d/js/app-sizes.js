@@ -1,28 +1,28 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220e';
+import './app-values.js?v=20261220f';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220e';
-import { DETAIL } from './low-poly.js?v=20261220e';
-import * as O from './objects.js?v=20261220e';
-import * as U from './units.js?v=20261220e';
+import * as G from './geom.js?v=20261220f';
+import { DETAIL } from './low-poly.js?v=20261220f';
+import * as O from './objects.js?v=20261220f';
+import * as U from './units.js?v=20261220f';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220e';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220e';
-import { setDoc } from './app-document.js?v=20261220e';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220e';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220e';
-import { endLive } from './app-live.js?v=20261220e';
+} from './app-state.js?v=20261220f';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220f';
+import { setDoc } from './app-document.js?v=20261220f';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220f';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220f';
+import { endLive } from './app-live.js?v=20261220f';
 import {
   endPreview, grownLowPoly, isLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220e';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220e';
-import { placeRuler } from './app-ruler.js?v=20261220e';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220e';
-import { sizesLinked } from './app-inspector.js?v=20261220e';
+} from './app-commands.js?v=20261220f';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220f';
+import { placeRuler } from './app-ruler.js?v=20261220f';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220f';
+import { sizesLinked } from './app-inspector.js?v=20261220f';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -138,7 +138,8 @@ function placeSizes() {
   const lines = $('size-lines');
   const set = scaledSet();
   const open = sizePad();
-  const show = set && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open && !heldPad();
+  // The sizes give way to the gaps of a drag while they stay.
+  const show = set && sizes.length && state.ready && !state.busy && !state.cut && !label.text && !state.previewM && !state.live && !open && !heldPad() && !dists.some((d) => d.edit);
   if (open && sizeAt) floatAt($('numpad'), sizeAt.x + 8, sizeAt.y - 20);
   if (!show) {
     root.hidden = true;
