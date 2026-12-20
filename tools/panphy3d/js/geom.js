@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220d';
+import * as U from './units.js?v=20261220e';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1690,29 +1690,43 @@ export function boxCatch(box, others, offset, axes, reach, lines = []) {
 // ---------- Gaps between objects ----------
 
 // A display mesh's corners (each once), triangles and edge segments, for the gaps between
-// objects: { pts, tris, segs, mids, box }, each triangle and segment with the box around it, and
-// the middle of each triangle. Kept per mesh.
+// objects: { pts, outs, tris, segs, mids, midOuts, box }, each triangle and segment with the box
+// around it, the middle of each triangle, and the way out of the solid at each corner and middle.
+// Kept per mesh.
 const gapPartsOf = new WeakMap();
 function gapParts(mesh) {
   let parts = gapPartsOf.get(mesh);
   if (parts) return parts;
   const { positions: at, indices } = mesh;
   const point = (n) => [at[n * 3], at[n * 3 + 1], at[n * 3 + 2]];
+  const boxOf = (list) => [0, 1, 2].map((k) => Math.min(...list.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...list.map((p) => p[k]))));
+  // Each corner once, with the way out of the solid there: the faces' ways about it, by their size.
   const seen = new Map();
   const pts = [];
-  for (let n = 0; n < at.length / 3; n++) {
-    const p = point(n);
+  const outs = [];
+  const corner = (p) => {
     const key = p.map((value) => Math.round(value * 1e5)).join();
     if (!seen.has(key)) {
-      seen.set(key, true);
+      seen.set(key, pts.length);
       pts.push(p);
+      outs.push([0, 0, 0]);
     }
-  }
-  const boxOf = (list) => [0, 1, 2].map((k) => Math.min(...list.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...list.map((p) => p[k]))));
+    return seen.get(key);
+  };
   const tris = [];
+  const mids = [];
+  const midOuts = [];
   for (let n = 0; n < indices.length; n += 3) {
     const corners = [point(indices[n]), point(indices[n + 1]), point(indices[n + 2])];
+    const [a, b, c] = corners;
+    const out = cross(sub(b, a), sub(c, a));
     tris.push({ corners, box: boxOf(corners) });
+    mids.push(a.map((value, k) => (value + b[k] + c[k]) / 3));
+    midOuts.push(len(out) > 1e-12 ? unit(out) : [0, 0, 0]);
+    for (const p of corners) {
+      const o = outs[corner(p)];
+      for (let k = 0; k < 3; k++) o[k] += out[k];
+    }
   }
   const segs = [];
   const lines = mesh.edgeLines || [];
@@ -1720,17 +1734,16 @@ function gapParts(mesh) {
     const ends = [[lines[n], lines[n + 1], lines[n + 2]], [lines[n + 3], lines[n + 4], lines[n + 5]]];
     segs.push({ ends, box: boxOf(ends) });
   }
-  // Points within each face, to tell solids that overlap where no corner of either is inside the other.
-  const mids = tris.map(({ corners: [a, b, c] }) => a.map((value, k) => (value + b[k] + c[k]) / 3));
-  parts = { pts, tris, segs, mids, box: mesh.bbox };
+  parts = { pts, outs: outs.map((o) => (len(o) > 1e-12 ? unit(o) : o)), tris, segs, mids, midOuts, box: mesh.bbox };
   gapPartsOf.set(mesh, parts);
   return parts;
 }
 
 // Where the line through p along axis i meets the triangles of a mesh: the values of coordinate i
 // there. The line is moved by nudge (across it, [j, k]) to choose the triangles it meets: a hair
-// toward the middle of the solid the corner is on, so that one solid sliding past another face to
-// face does not meet it, and one beside it, its corners on the edges of the other's face, does.
+// into the solid the point is on (inward), so that one solid sliding past another face to face,
+// or over the floor it stands on, does not meet it, and one beside it, its corners on the edges
+// of the other's face, does.
 // The value is read where the line itself meets the triangle's plane.
 function crossings(parts, p, i, nudge = [0, 0]) {
   const [j, k] = [(i + 1) % 3, (i + 2) % 3];
@@ -1739,7 +1752,12 @@ function crossings(parts, p, i, nudge = [0, 0]) {
   for (const { corners: [a, b, c], box } of parts.tris) {
     if (u < box[j] - 1e-9 || u > box[j + 3] + 1e-9 || v < box[k] - 1e-9 || v > box[k + 3] + 1e-9) continue;
     const area = (b[j] - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (b[k] - a[k]);
-    if (Math.abs(area) < 1e-12) continue; // a triangle seen edge on
+    // A face that runs along the line, or all but: seen edge on, it is no wall. (A tray's floor,
+    // a hair out of level in the mesh, read as a wall across the floor where it met the line.)
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const whole = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]);
+    if (Math.abs(area) < 1e-12 || Math.abs(area) < 1e-3 * whole) continue;
     const weights = (x, y) => [((x - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (y - a[k])) / area, ((b[j] - a[j]) * (y - a[k]) - (x - a[j]) * (b[k] - a[k])) / area];
     const [wb, wc] = weights(u, v);
     if (wb < -1e-9 || wc < -1e-9 || wb + wc > 1 + 1e-9) continue;
@@ -1748,18 +1766,21 @@ function crossings(parts, p, i, nudge = [0, 0]) {
   }
   return found;
 }
-// The nudge, across axis i, from a corner p toward the middle of the box its solid is in.
-function inward(p, box, i) {
+// The nudge, across axis i, from a point on a solid's surface into the solid: against out, the
+// way out of it there. A point on a floor goes down into the floor, clear of what stands on it.
+function inward(out, i) {
   const [j, k] = [(i + 1) % 3, (i + 2) % 3];
-  const d = [(box[j] + box[j + 3]) / 2 - p[j], (box[k] + box[k + 3]) / 2 - p[k]];
+  const d = [-out[j], -out[k]];
   const length = Math.hypot(...d);
   return length < 1e-9 ? [0, 0] : d.map((value) => (value / length) * 1e-5);
 }
 
 // Whether a corner p of one solid lies inside another (parts): the line out from it crosses the
-// other's surface an odd number of times, nudged a hair either way across. The two nudges go
-// opposite ways, so a corner on a face of the other, inside by one and outside by the other, is not inside.
-const NUDGES = [[1.37e-6, 2.11e-6], [-2.29e-6, -1.13e-6]];
+// other's surface an odd number of times, nudged a little either way across. The two nudges go
+// opposite ways, so a corner on a face of the other, inside by one and outside by the other, is
+// not inside; and they reach a ten-thousandth of a millimeter, past how far a mesh's flat face can
+// be out (a block on a tray's floor dips into it by a millionth).
+const NUDGES = [[1.37e-4, 2.11e-4], [-2.29e-4, -1.13e-4]];
 function inside(parts, p, i) {
   const b = parts.box;
   if (p.some((value, k) => value < b[k] - 1e-9 || value > b[k + 3] + 1e-9)) return false;
@@ -1777,10 +1798,19 @@ function inside(parts, p, i) {
 // walls. A solid that overlaps another, or a pair past a budget of work (two gears in full
 // detail), is passed over. [{ axis, way, value, from, to }], at most one for each axis: way is 1
 // for the high side and -1 for the low side, value the gap (0 where they touch), from and to
-// where it starts on the solids that move and ends on the other.
+// where it starts on the solids that move and ends on the other. shift: how far the solids that
+// move are moved from where their meshes are, as while they are dragged.
 const GAP_WORK = 2e7;
-export function meshGaps(meshes, others) {
+export function meshGaps(meshes, others, shift = [0, 0, 0]) {
   const found = [];
+  const moved = (p) => p.map((value, n) => value + shift[n]);
+  const movedBox = (b) => b.map((value, n) => value + shift[n % 3]);
+  const placed = (parts) => (shift.every((value) => value === 0) ? parts : {
+    ...parts, pts: parts.pts.map(moved), mids: parts.mids.map(moved), box: movedBox(parts.box),
+    tris: parts.tris.map(({ corners, box }) => ({ corners: corners.map(moved), box: movedBox(box) })),
+    segs: parts.segs.map(({ ends, box }) => ({ ends: ends.map(moved), box: movedBox(box) }))
+  });
+  const mineAll = meshes.map((mesh) => placed(gapParts(mesh)));
   for (const i of [0, 1]) {
     const [j, k] = [(i + 1) % 3, (i + 2) % 3];
     let best = null;
@@ -1793,7 +1823,7 @@ export function meshGaps(meshes, others) {
       if (value < -1e-6 || (best && (value > best.value + 1e-6 || (value > best.value - 1e-6 && offCenter(from) >= offCenter(best.from))))) return;
       best = { axis: i, way: value < 1e-6 ? toward : way, value: Math.max(0, value), from, to };
     };
-    for (const mine of meshes.map(gapParts)) for (const other of others) {
+    for (const mine of mineAll) for (const other of others) {
       const theirs = gapParts(other);
       const [a, b] = [mine.box, theirs.box];
       toward = b[i] + b[i + 3] >= a[i] + a[i + 3] ? 1 : -1;
@@ -1812,12 +1842,16 @@ export function meshGaps(meshes, others) {
       };
       // My corners onto their faces, and their corners onto mine; the middles of faces too, so
       // that faces that meet flat on are drawn from nearer their middles.
-      for (const p of [...mine.pts, ...mine.mids]) {
-        for (const x of crossings(theirs, p, i, inward(p, a, i))) offer(x >= p[i] ? 1 : -1, Math.abs(x - p[i]), p, along(p, x));
-      }
-      for (const q of [...theirs.pts, ...theirs.mids]) {
-        for (const x of crossings(mine, q, i, inward(q, b, i))) offer(q[i] >= x ? 1 : -1, Math.abs(q[i] - x), along(q, x), q);
-      }
+      const cast = (from, onto, out, way) => from.forEach((p, n) => {
+        for (const x of crossings(onto, p, i, inward(out[n], i))) {
+          if (way > 0) offer(x >= p[i] ? 1 : -1, Math.abs(x - p[i]), p, along(p, x));
+          else offer(p[i] >= x ? 1 : -1, Math.abs(p[i] - x), along(p, x), p);
+        }
+      });
+      cast(mine.pts, theirs, mine.outs, 1);
+      cast(mine.mids, theirs, mine.midOuts, 1);
+      cast(theirs.pts, mine, theirs.outs, -1);
+      cast(theirs.mids, mine, theirs.midOuts, -1);
       // My edges across theirs: where the two cross, looking along the axis.
       for (const { ends: [p, q], box: sa } of mine.segs) {
         for (const { ends: [r, s], box: sb } of theirs.segs) {
@@ -1825,7 +1859,8 @@ export function meshGaps(meshes, others) {
           const da = [q[j] - p[j], q[k] - p[k]];
           const db = [s[j] - r[j], s[k] - r[k]];
           const det = db[0] * da[1] - da[0] * db[1];
-          if (Math.abs(det) < 1e-12) continue;
+          // Edges that look parallel, or all but, have no one place to cross (two on a floor).
+          if (Math.abs(det) < 1e-12 || Math.abs(det) < 1e-3 * Math.hypot(...q.map((value, n) => value - p[n])) * Math.hypot(...s.map((value, n) => value - r[n]))) continue;
           const w = [r[j] - p[j], r[k] - p[k]];
           const t = (db[0] * w[1] - w[0] * db[1]) / det;
           const u = (da[0] * w[1] - w[0] * da[1]) / det;

@@ -1,28 +1,28 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220d';
+import './app-values.js?v=20261220e';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220d';
-import { DETAIL } from './low-poly.js?v=20261220d';
-import * as O from './objects.js?v=20261220d';
-import * as U from './units.js?v=20261220d';
+import * as G from './geom.js?v=20261220e';
+import { DETAIL } from './low-poly.js?v=20261220e';
+import * as O from './objects.js?v=20261220e';
+import * as U from './units.js?v=20261220e';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220d';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220d';
-import { setDoc } from './app-document.js?v=20261220d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220d';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220d';
-import { endLive } from './app-live.js?v=20261220d';
+} from './app-state.js?v=20261220e';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220e';
+import { setDoc } from './app-document.js?v=20261220e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220e';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220e';
+import { endLive } from './app-live.js?v=20261220e';
 import {
   endPreview, grownLowPoly, isLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220d';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220d';
-import { placeRuler } from './app-ruler.js?v=20261220d';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220d';
-import { sizesLinked } from './app-inspector.js?v=20261220d';
+} from './app-commands.js?v=20261220e';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220e';
+import { placeRuler } from './app-ruler.js?v=20261220e';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220e';
+import { sizesLinked } from './app-inspector.js?v=20261220e';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -78,7 +78,9 @@ function sizeList() {
     // A primitive turned a quarter about Z measures its own width along Y: its chips swap sides.
     const m = new THREE.Matrix4().fromArray(b.prim.m).elements;
     const swapped = Math.abs(m[1]) > Math.abs(m[0]);
-    return chips.map(([field, short]) => {
+    // A top as wide as the base says nothing the base's chip does not: it is typed in the Inspector.
+    const shown = chips.filter(([field]) => !(field === 'top' && Math.abs((p.top ?? p.dia) - p.dia) < 1e-9));
+    return shown.map(([field, short]) => {
       const named = (PRIM_FIELDS[b.prim.kind].find(([f]) => f === field) || [field, 'Length'])[1];
       let slot = SIZE_SLOT[field];
       if (swapped && (slot === 'x' || slot === 'y')) slot = slot === 'x' ? 'y' : 'x';
@@ -450,15 +452,18 @@ export function placeValues() {
   // Each distance sits just past the edge it is measured from, and further out where it would
   // cover the chips beside the handle.
   const far = $('dists');
-  far.hidden = !dists.length || Boolean(label.text) || numpad.isOpen();
+  // A gap shows beside the label of the drag it is of; the other distances give way to a label.
+  far.hidden = !dists.length || (Boolean(label.text) && !dists.every((d) => d.mid)) || numpad.isOpen();
   if (far.hidden) return;
   const taken = chips.hidden ? null : chips.getBoundingClientRect();
   const origin = canvas.getBoundingClientRect();
-  // A gap's chip sits above the middle of the gap, clear of the object's size chips.
-  const placed = $('sizes').hidden ? [] : [...$('sizes').children].map((el) => {
-    const r = el.getBoundingClientRect();
-    return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
-  });
+  // A gap's chip sits above the middle of the gap, clear of the drag's label and of other gaps.
+  const placed = [];
+  const shown = $('value-label');
+  if (label.text && !shown.hidden) {
+    const r = shown.getBoundingClientRect();
+    placed.push([r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top]);
+  }
   dists.forEach((d, i) => {
     const chip = far.children[i];
     const w = chip.offsetWidth;

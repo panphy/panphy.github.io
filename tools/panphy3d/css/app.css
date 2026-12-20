@@ -326,6 +326,7 @@ button, input, select { font: inherit; color: inherit; }
 /* How far a drawing on a face is from the face's edges: one chip at the end of each measuring line. */
 .dists { position: absolute; left: 0; top: 0; z-index: 5; }
 .dists .dim { position: absolute; left: 0; top: 0; border-color: var(--p3-sketch); }
+.dists [data-kind="gap"] { pointer-events: none; cursor: default; }
 .dim-act .dim-name { color: var(--accent); }
 /* The sizes of a single selected solid, each beside the edge it measures, tied to it by a short line. */
 .sizes { position: absolute; left: 0; top: 0; z-index: 5; }
