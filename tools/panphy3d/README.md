@@ -453,6 +453,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   not in files. So is hiding one from the Inspector's Measurements list (`hidden`, apart from
   `gone`, which `placeEnds` sets for one on a deleted or hidden object).
 
+- **Parts** (springs, threads, gears, racks and worms; `isPart` in `js/app-state.js`) are made for what
+  they do: Low poly and Sweep all edges are not offered for them, nor for any of their faces, until a
+  part is merged with another solid or reshaped. The kernel itself still takes them, as merged gears need.
 - **Low poly** (`lowPolyButton`, `setDetail` in `js/app-commands.js`) makes a solid whose prim is
   `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
   solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in

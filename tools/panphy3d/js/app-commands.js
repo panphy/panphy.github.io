@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220l';
+import './app-live.js?v=20261220m';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220l';
-import { DETAIL } from './low-poly.js?v=20261220l';
-import * as G from './geom.js?v=20261220l';
-import * as O from './objects.js?v=20261220l';
-import * as U from './units.js?v=20261220l';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220l';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220m';
+import { DETAIL } from './low-poly.js?v=20261220m';
+import * as G from './geom.js?v=20261220m';
+import * as O from './objects.js?v=20261220m';
+import * as U from './units.js?v=20261220m';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220m';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
-  revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220l';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220l';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220l';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220l';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220l';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220l';
-import { endLive } from './app-live.js?v=20261220l';
-import { combined, framedAlong } from './app-hollow.js?v=20261220l';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220l';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220l';
-import { hover, hoverPos } from './app-gestures.js?v=20261220l';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220l';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220l';
+  revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
+} from './app-state.js?v=20261220m';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220m';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220m';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220m';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220m';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220m';
+import { endLive } from './app-live.js?v=20261220m';
+import { combined, framedAlong } from './app-hollow.js?v=20261220m';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220m';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220m';
+import { hover, hoverPos } from './app-gestures.js?v=20261220m';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220m';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220m';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220l';
+} from './app-panels.js?v=20261220m';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220l';
+} from './app-inspector.js?v=20261220m';
 
 // ---------- Commands ----------
 
@@ -1151,8 +1151,8 @@ export function scaleBody(id, by, about = null) {
 // the smooth solid's face that each face it has now comes from. detail is then the facets of them all,
 // and cut is true where the solid had the mark before.
 export const isLowPoly = (b) => Boolean(b && b.prim && b.prim.kind === 'lowpoly');
-const NO_FACETS = ['coil', 'tapped', 'gear', 'rack', 'worm']; // threads and teeth would no longer fit
-const canLowPoly = (b) => Boolean(b) && !b.mesh && !(b.prim && NO_FACETS.includes(b.prim.kind)) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
+// Not for a Part (isPart), nor any of its faces: merged with another solid first, it can be.
+const canLowPoly = (b) => Boolean(b) && !b.mesh && !isPart(b) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
 
 // The curved face selected, as Low poly takes one by itself: { b, face, low }, face: its place among
 // the smooth solid's faces; low: it is one of its facets that is selected. null for a flat face, and
@@ -1180,7 +1180,7 @@ export function detailOf(b, face = null) {
 
 // The objects Low poly is for: those selected, or the one whose face is.
 // A flat face stands for its whole object.
-export const lowPolyTargets = () => (pickedFace() ? [state.sel.bodyId] : (state.sel.type === 'face' ? [state.sel.bodyId] : selectedIds()).filter((id) => canLowPoly(body(id))));
+export const lowPolyTargets = () => (pickedFace() ? [state.sel.bodyId].filter((id) => !isPart(body(id))) : (state.sel.type === 'face' ? [state.sel.bodyId] : selectedIds()).filter((id) => canLowPoly(body(id))));
 export function allLowPoly() {
   const picked = pickedFace();
   if (picked) return picked.low;
@@ -1267,6 +1267,7 @@ async function remade(b, mesh, prim, more) {
 // A curved face selected by itself gets them alone, or goes smooth again.
 export function lowPolyButton() {
   const picked = pickedFace();
+  if (picked && isPart(picked.b)) return undefined;
   if (picked) return lowPolyFace(picked);
   const ids = lowPolyTargets();
   const smooth = allLowPoly();
