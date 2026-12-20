@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220a';
+import * as U from './units.js?v=20261220b';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1418,8 +1418,9 @@ export function edgeMeasure(mesh, edge) {
   return round ? { kind: 'circle', value: radius, center } : null;
 }
 
-// A round edge, whole or an arc: { center, radius, whole }, or null for any other edge. Read from
-// the display mesh, whose points lie on the curve.
+// A round edge, whole or an arc: { center, radius, axis, whole }, axis the unit way square to its
+// plane (either way), or null for any other edge. Read from the display mesh, whose points lie on
+// the curve.
 export function roundEdge(mesh, edge) {
   const start = mesh.edgeGroups[edge * 2];
   const count = mesh.edgeGroups[edge * 2 + 1];
@@ -1437,7 +1438,7 @@ export function roundEdge(mesh, edge) {
   const axis = unit(n);
   const slack = 1e-3 + radius * 1e-4;
   if (!pts.every((p) => Math.abs(len(sub(p, center)) - radius) < slack && Math.abs(dot(sub(p, center), axis)) < slack)) return null;
-  return { center, radius, whole: len(sub(last, first)) < slack };
+  return { center, radius, axis, whole: len(sub(last, first)) < slack };
 }
 
 // The cells, size wide each way, that hold what lies within near of these values: one, or more
@@ -1649,6 +1650,93 @@ export function alignTarget(list, box, i, at) {
   if (at !== 0.5) return middle;
   const spanning = list.filter(({ bbox }) => bbox[i] <= box[i] + 1e-9 && bbox[i + 3] >= box[i + 3] - 1e-9);
   return spanning.length === 1 ? spanning[0].place : middle;
+}
+
+// Spread's shifts along axis i for things in boxes ([{ id, box }]): in the order of their middles
+// along the axis, the first and last stay, and the others move to leave equal gaps between each
+// and the next (gaps below 0 where they are too long for the room). A Map from id to shift.
+export function spreadShifts(list, i) {
+  const order = [...list].sort((a, b) => a.box[i] + a.box[i + 3] - (b.box[i] + b.box[i + 3]));
+  const shifts = new Map(order.map((one) => [one.id, 0]));
+  if (order.length < 3) return shifts;
+  const sizes = order.map((one) => one.box[i + 3] - one.box[i]);
+  const room = order[order.length - 1].box[i + 3] - order[0].box[i] - sizes.reduce((a, b) => a + b, 0);
+  const gap = room / (order.length - 1);
+  let at = order[0].box[i + 3] + gap;
+  for (let k = 1; k < order.length - 1; k++) {
+    shifts.set(order[k].id, at - order[k].box[i]);
+    at += sizes[k] + gap;
+  }
+  return shifts;
+}
+
+// ---------- Catching on other objects as one moves ----------
+
+// Where a box moved by offset ([x, y, z]) catches on the boxes of other objects, along each axis
+// in axes (0, 1 or 2): a side on a side of one (touching it or flush with it), or its middle on
+// one's middle, wherever that is no further than reach (a length) from where it is. lines are
+// more places to catch, as [axis, value, sides]: sides holds which of the box's low side (0),
+// middle (1) and high side (2) catches there (the middle of the bed, say, or the bed itself).
+// Of several within reach the nearest catches, and of several as near, the one whose box is
+// nearest. Gives { offset, caught: [{ axis, value, box }] }, box the one caught on (null for a line).
+export function boxCatch(box, others, offset, axes, reach, lines = []) {
+  const out = offset.slice();
+  const caught = [];
+  const middle = (b) => [0, 1, 2].map((k) => (b[k] + b[k + 3]) / 2);
+  const mid = middle(box);
+  for (const i of axes) {
+    const own = [box[i], (box[i] + box[i + 3]) / 2, box[i + 3]];
+    let best = null;
+    const tryAt = (side, value, target) => {
+      const d = value - own[side] - offset[i];
+      if (Math.abs(d) > reach) return;
+      const away = target ? Math.hypot(...middle(target).map((value, k) => value - mid[k])) : Infinity;
+      if (!best || Math.abs(d) < Math.abs(best.d) - 1e-9 || (Math.abs(d) <= Math.abs(best.d) + 1e-9 && away < best.away)) best = { d, value, side, box: target, away };
+    };
+    for (const other of others) {
+      const theirs = [other[i], (other[i] + other[i + 3]) / 2, other[i + 3]];
+      for (const side of [0, 2]) for (const at of [0, 2]) tryAt(side, theirs[at], other);
+      tryAt(1, theirs[1], other);
+    }
+    for (const [axis, value, sides] of lines) if (axis === i) for (const side of sides) tryAt(side, value, null);
+    if (!best) continue;
+    out[i] = best.value - own[best.side];
+    caught.push({ axis: i, value: best.value, box: best.box });
+  }
+  return { offset: out, caught };
+}
+
+// The gaps across the bed between a box and the nearest boxes beside it: along x, to the nearest
+// box on its left or right that it has beside it from front to back and from bottom to top, and
+// along y likewise. [{ axis, way, value, from, to }], at most one for each axis: way is 1 for a
+// box on the high side and -1 for one on the low side, value the gap (0 where they touch), from
+// and to the ends of the gap in the world, through the middle of where the two are side by side.
+export function boxGaps(box, others) {
+  const found = [];
+  for (const i of [0, 1]) {
+    const j = 1 - i;
+    let best = null;
+    for (const other of others) {
+      const lo = [j, 2].map((k) => Math.max(box[k], other[k]));
+      const hi = [j, 2].map((k) => Math.min(box[k + 3], other[k + 3]));
+      if (hi[0] - lo[0] < 1e-6 || hi[1] - lo[1] < -1e-6) continue;
+      for (const way of [1, -1]) {
+        const value = way > 0 ? other[i] - box[i + 3] : box[i] - other[i + 3];
+        if (value < -1e-6 || (best && value >= best.value)) continue;
+        const at = (x) => {
+          const p = [0, 0, 0];
+          p[i] = x;
+          p[j] = (lo[0] + hi[0]) / 2;
+          p[2] = (lo[1] + hi[1]) / 2;
+          return p;
+        };
+        const side = way > 0 ? box[i + 3] : box[i];
+        best = { axis: i, way, value: Math.max(0, value), from: at(side), to: at(side + way * Math.max(0, value)) };
+      }
+    }
+    if (best) found.push(best);
+  }
+  return found;
 }
 
 // ---------- Edges that line up as something turns ----------

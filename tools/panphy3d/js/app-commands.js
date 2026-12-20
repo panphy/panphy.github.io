@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220a';
+import './app-live.js?v=20261220b';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220a';
-import { DETAIL } from './low-poly.js?v=20261220a';
-import * as G from './geom.js?v=20261220a';
-import * as O from './objects.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220a';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220b';
+import { DETAIL } from './low-poly.js?v=20261220b';
+import * as G from './geom.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220b';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220a';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220a';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220a';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220a';
-import { edgeSize, shiftedSketch, withShown } from './app-values.js?v=20261220a';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220a';
-import { endLive } from './app-live.js?v=20261220a';
-import { combined, framedAlong } from './app-hollow.js?v=20261220a';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220a';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220a';
-import { hover, hoverPos } from './app-gestures.js?v=20261220a';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220a';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220a';
+} from './app-state.js?v=20261220b';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220b';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220b';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220b';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220b';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220b';
+import { endLive } from './app-live.js?v=20261220b';
+import { combined, framedAlong } from './app-hollow.js?v=20261220b';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220b';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220b';
+import { hover, hoverPos } from './app-gestures.js?v=20261220b';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220b';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220b';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220a';
+} from './app-panels.js?v=20261220b';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220a';
+} from './app-inspector.js?v=20261220b';
 
 // ---------- Commands ----------
 
@@ -487,6 +487,7 @@ export function showPreview(ids, matrix) {
   state.previewIds = ids;
   view.previewTransform(ids, matrix);
   showRuler();
+  renderDists();
 }
 
 // Objects shown where a drag has them go back to where they are.
@@ -495,6 +496,7 @@ export function endPreview() {
   state.previewIds = [];
   view.previewTransform([], null);
   showRuler();
+  renderDists();
   updateHandles();
 }
 
@@ -1731,10 +1733,19 @@ export function mirrorSelection(axis) {
   return selectedSketches().length ? mirrorSketches(selectedSketches(), axis) : mirrorCopies(selectedIds(), axis);
 }
 
+// What Align lines things up with (state.align.to): 'all', the box around them all; 'first', the
+// one selected first, which stays put; or 'bed', the bed (its sides and middle across it, and its
+// top for Bottom). Beside, Behind and On top leave state.align.gap between each and the next.
+const bedSpan = (i) => (i === 2 ? [0, 0] : [-1, 1].map((k) => (k * (i ? state.doc.bed.d : state.doc.bed.w)) / 2));
+// Where the bed puts a low side (at = 0), middle (0.5) or high side (1) on axis i, or null where
+// it has none: up from the bed, only the bottom lines up with it.
+export const bedTarget = (i, at) => (i === 2 && at !== 0 ? null : bedSpan(i)[0] + at * (bedSpan(i)[1] - bedSpan(i)[0]));
+
 // Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
-// sides (1), within the box around them all.
+// sides (1), within the box around them all, on the first or on the bed (state.align.to).
 function alignBodies(ids, axis, at) {
-  if (ids.length < 2) return undefined;
+  const to = state.align.to;
+  if (ids.length < (to === 'bed' ? 1 : 2)) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon.
@@ -1742,7 +1753,9 @@ function alignBodies(ids, axis, at) {
     const mesh = meshOf(b);
     return at === 0.5 ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
   };
-  const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
+  const target = to === 'bed' ? bedTarget(i, at) : to === 'first' ? placeOf(body(ids[0]))
+    : G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
+  if (target == null) return undefined;
   return transformEach(ids, (b) => {
     const d = [0, 0, 0];
     d[i] = target - placeOf(b);
@@ -1751,7 +1764,8 @@ function alignBodies(ids, axis, at) {
 }
 
 // Moves the selected objects, in the order they were selected, so that each touches the one before
-// it: on its right (x), behind it (y) or on top of it (z). The first stays where it is.
+// it, or stands the Gap off it: on its right (x), behind it (y) or on top of it (z). The first
+// stays where it is.
 function touchBodies(ids, axis) {
   const i = 'xyz'.indexOf(axis);
   if (ids.map(body).filter(Boolean).length < 2) return undefined;
@@ -1764,7 +1778,7 @@ function touchBodies(ids, axis) {
     let reach = meshOf(list[0]).bbox[i + 3];
     for (const b of list.slice(1)) {
       const own = meshOf(b).bbox;
-      const d = reach - own[i];
+      const d = reach + state.align.gap - own[i];
       map.set(b.id, d);
       reach = own[i + 3] + d;
     }
@@ -1772,6 +1786,21 @@ function touchBodies(ids, axis) {
   };
   return transformEach(ids, (b) => {
     shift = shift || shifts();
+    const d = [0, 0, 0];
+    d[i] = shift.get(b.id) ?? 0;
+    return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
+  });
+}
+
+// Spreads the selected objects out along one axis with equal gaps between them, in the order they
+// lie along it: the two at the ends stay where they are.
+function spreadBodies(ids, axis) {
+  const i = 'xyz'.indexOf(axis);
+  const list = ids.map(body).filter(Boolean);
+  if (list.length < 3) return undefined;
+  let shift = null;
+  return transformEach(ids, (b) => {
+    shift = shift || G.spreadShifts(list.map((one) => ({ id: one.id, box: meshOf(one).bbox })), i);
     const d = [0, 0, 0];
     d[i] = shift.get(b.id) ?? 0;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
@@ -1815,12 +1844,13 @@ function movableSketches(ids) {
   return ids.map(sketchOf).filter((k) => k && !(k.host != null && body(k.host)?.locked) && sketchBox(k).every(Number.isFinite));
 }
 
-// Each drawing slid by the shift shiftOf(drawing) gives along axis i, worked out when the move runs.
-function slideSketches(ids, i, shiftOf) {
+// Each drawing slid by the shift shiftOf(drawings) gives it along axis i, worked out when the move
+// runs, where at least least of them can move.
+function slideSketches(ids, i, shiftOf, least = 2) {
   return run(async () => {
     endLive();
     const list = movableSketches(ids);
-    if (list.length < 2) return;
+    if (list.length < least) return;
     setFailText('That drawing could not be moved there.');
     const shifts = shiftOf(list);
     let doc = state.doc;
@@ -1838,14 +1868,15 @@ function slideSketches(ids, i, shiftOf) {
 // plane is square to the axis cannot move that way and stays where it is.
 function alignSketches(ids, axis, at) {
   const i = 'xyz'.indexOf(axis);
+  const to = state.align.to;
   return slideSketches(ids, i, (list) => {
     const boxes = list.map(sketchBox);
     const box = [0, 1, 2].map((c) => Math.min(...boxes.map((b) => b[c]))).concat([0, 1, 2].map((c) => Math.max(...boxes.map((b) => b[c + 3]))));
     const placeOf = (k, b) => (at === 0.5 ? sketchMiddle(k)[i] : b[i] + at * (b[i + 3] - b[i]));
     const items = list.map((k, n) => ({ bbox: boxes[n], place: placeOf(k, boxes[n]) }));
-    const target = G.alignTarget(items, box, i, at);
-    return new Map(list.map((k, n) => [k.id, target - items[n].place]));
-  });
+    const target = to === 'bed' ? bedTarget(i, at) : to === 'first' ? items[0].place : G.alignTarget(items, box, i, at);
+    return new Map(target == null ? [] : list.map((k, n) => [k.id, target - items[n].place]));
+  }, to === 'bed' ? 1 : 2);
 }
 
 // Puts each selected drawing, in the order they were selected, against the one before it, as
@@ -1857,16 +1888,24 @@ function touchSketches(ids, axis) {
     let reach = sketchBox(list[0])[i + 3];
     for (const k of list.slice(1)) {
       const own = sketchBox(k);
-      const step = slideAlong(k, i, reach - own[i]);
+      const want = reach + state.align.gap - own[i];
+      const step = slideAlong(k, i, want);
       // How far it really goes that way: it may not move at all, or be held by the Revolve axis.
       const gone = step ? step[0] * k.plane.x[i] + step[1] * G.vec.cross(k.plane.n, k.plane.x)[i] : 0;
-      map.set(k.id, reach - own[i]);
+      map.set(k.id, want);
       reach = own[i + 3] + gone;
     }
     return map;
   });
 }
 
+// Spreads the selected drawings out along one axis, as spreadBodies does objects.
+function spreadSketches(ids, axis) {
+  const i = 'xyz'.indexOf(axis);
+  return slideSketches(ids, i, (list) => G.spreadShifts(list.map((k) => ({ id: k.id, box: sketchBox(k) })), i), 3);
+}
+
 // Align's line-up buttons, for the selected objects or drawings.
 export const alignSelection = (axis, at) => (wrappedIn(selectedSketches()) ? void toast(WRAP_STAYS) : selectedSketches().length ? alignSketches(selectedSketches(), axis, at) : alignBodies(selectedIds(), axis, at));
 export const touchSelection = (axis) => (wrappedIn(selectedSketches()) ? void toast(WRAP_STAYS) : selectedSketches().length ? touchSketches(selectedSketches(), axis) : touchBodies(selectedIds(), axis));
+export const spreadSelection = (axis) => (wrappedIn(selectedSketches()) ? void toast(WRAP_STAYS) : selectedSketches().length ? spreadSketches(selectedSketches(), axis) : spreadBodies(selectedIds(), axis));

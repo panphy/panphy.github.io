@@ -323,26 +323,30 @@
 <li>Tap an object to select it; tap empty space or press <kbd>Esc</kbd> to select nothing. The Inspector’s <strong>Objects</strong> list also reaches an object hidden inside another.</li>
 <li>For several, turn on <strong>Select several</strong> and tap each one, or Shift-click.</li>
 <li>Drag the object to slide it over the bed, a straight arrow to move it one way, or a curved arrow to turn it.</li>
-<li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside.</li>
+<li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside. Or tap the gap shown to the nearest object beside it, and type a new one.</li>
 <li><strong>Place on the bed</strong> lowers the object until it rests there. With a flat face selected, it turns the object to lay that face on the bed.</li>
 <li>Right-click an object, face, edge, drawing or measurement, or rest a finger or the Pencil on it, for a menu of what can be done to it. On the empty bed, the menu pastes and shows hidden objects.</li>
 </ul>
 </div>
 </details>
 <details class="reference-item" id="align">
-<summary>Align and Face to face</summary>
+<summary>Align and place</summary>
 <div class="reference-body">
-<p>Line objects up, stack them, or set one against another.</p>
+<p>Line objects up, space them out, or set one exactly against another.</p>
 <ul>
-<li><strong>Align</strong> lines up the selected objects or drawings by a side, the center, or the top, middle or bottom.</li>
-<li><strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> stack them in the order you selected them. The first stays put.</li>
+<li><strong>Align</strong> lines up the selected objects or drawings by a side, the center, or the top, middle or bottom: with each other (<strong>All</strong>), with the <strong>First</strong> you selected, or with the <strong>Bed</strong>.</li>
+<li><strong>Beside</strong>, <strong>Behind</strong> and <strong>On top</strong> stack them in the order you selected them, the <strong>Gap</strong> apart; the first stays put. <strong>Spread</strong> leaves equal gaps between three or more.</li>
 <li><strong>Face to face</strong>, at the foot of the Align panel, turns and moves one object so that two flat faces touch. Tap it, then the face to move, then the face to meet.</li>
 <li>The Face to face card in the Inspector then adjusts the fit, until you select something else: <strong>Center</strong>, <strong>Gap</strong> and <strong>Spin</strong>.</li>
+<li><strong>Point to point</strong> moves an object by one of its points: tap a corner, the middle of an edge or the center of a round one, then the point it goes to.</li>
+<li><strong>Center on axis</strong> lines a round edge up with another’s axis, for a post in a hole or a wheel on an axle. Tap the round edge to move, then the one to center it on.</li>
 </ul>
 <details class="reference-more">
 <summary>Details and limits</summary>
 <ul>
-<li>If one object alone reaches past all the others on the side you align, the others center on it.</li>
+<li>With All, if one object alone reaches past all the others on the side you align, the others center on it.</li>
+<li>With Bed, only Bottom works up and down: it sets the objects on the bed.</li>
+<li>Center on axis sets the object against the other, as Face to face does: a post stands on its hole, to push in with its arrow.</li>
 <li>Drawings slide only across their own surface.</li>
 <li>Face to face also moves a drawing: tap the drawing first, then the face that will carry it.</li>
 <li>A grouped object takes its group with it.</li>
@@ -388,7 +392,7 @@
 <ul>
 <li><strong>Typing:</strong> tap a size shown beside the model to type it on the number pad, or type in the Inspector.</li>
 <li><strong>Snapping:</strong> moves and drawing follow the <strong>Snap</strong> step in Settings (off, 0.1, 0.5, 1 or 5 mm). Turns go in whole degrees, or 5° with Shift.</li>
-<li><strong>Lining up:</strong> a dragged edge catches where it lines up with a parallel edge, shown in lime, or with an axis of the bed, shown in that axis’s color.</li>
+<li><strong>Lining up:</strong> a dragged object catches where a side or its middle lines up with another object’s, and an edge where it lines up with a parallel edge, shown in lime. On the bed’s middle or an axis, the line takes that axis’s color.</li>
 <li><strong>Twist</strong> turns the top of a shape about its middle as it rises. Positive angles turn counterclockwise, negative ones clockwise.</li>
 <li><strong>Undo</strong> and <strong>Redo</strong> are at the top left of the view, <strong>Delete</strong> at the bottom left. While you draw an outline or a line, <kbd>Backspace</kbd> or a right-click takes back its last section.</li>
 <li><strong>Units</strong> in Settings switches between millimeters and inches. Files are always in millimeters.</li>
@@ -758,18 +762,20 @@
 <details class="reference-item" id="measure">
 <summary>Measure</summary>
 <div class="reference-body">
-<p>Check lengths, diameters and angles without changing the model.</p>
+<p>Check lengths, diameters and angles, or set the distance between two objects.</p>
 <ul>
 <li><strong>Measurement</strong>, on the right of the toolbar: tap two points, or drag between them, for the distance.</li>
 <li>For a <strong>diameter or radius</strong>, tap a round edge or curved face, then tap it again to keep the measurement.</li>
 <li><strong>Angle</strong>, beside it: tap a point, then the corner, then a third point.</li>
 <li>Points snap to corners, the middles of straight edges and the centers of round ones. Drag an end to move it while the tool is on.</li>
 <li>Tap a finished measurement’s label to put the tool away. To remove a measurement, select it and tap <strong>Delete</strong>.</li>
+<li>To set a distance, select a measurement from one object to another and type its <strong>Length</strong> in the Inspector or its menu: the object at the end tapped second moves along it.</li>
 </ul>
 <details class="reference-more">
 <summary>Details and limits</summary>
 <ul>
 <li>Measurements follow the objects they touch, but are not saved with the model.</li>
+<li>Where the object at the second end is locked or shares a group with the first, the object at the first end moves instead.</li>
 <li>The Inspector’s <strong>Measurements</strong> list selects, hides and shows them.</li>
 </ul>
 </details>
@@ -920,7 +926,7 @@
 <ul>
 <li><a href="#look">Look around</a></li>
 <li><a href="#select">Select, move and turn</a></li>
-<li><a href="#align">Align and Face to face</a></li>
+<li><a href="#align">Align and place</a></li>
 <li><a href="#objects">Names, colors and groups</a></li>
 <li><a href="#everywhere">Works everywhere</a></li>
 </ul>

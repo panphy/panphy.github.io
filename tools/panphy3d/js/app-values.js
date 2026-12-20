@@ -1,22 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261220a';
-import * as G from './geom.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
-import { createNumpad } from './numpad.js?v=20261220a';
+import './app-knobs.js?v=20261220b';
+import * as G from './geom.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
+import { createNumpad } from './numpad.js?v=20261220b';
 import {
-  $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
-  sweepPair, view, withSketch
-} from './app-state.js?v=20261220a';
-import { run, setFailText } from './app-kernel.js?v=20261220a';
-import { setDoc } from './app-document.js?v=20261220a';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220a';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220a';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220a';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261220a';
-import { hollowCheck } from './app-hollow.js?v=20261220a';
-import { cutGuide, fontReady } from './app-panels.js?v=20261220a';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261220a';
+  $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
+  sweepPair, translation, view, withSketch
+} from './app-state.js?v=20261220b';
+import { run, setFailText } from './app-kernel.js?v=20261220b';
+import { setDoc } from './app-document.js?v=20261220b';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220b';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220b';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220b';
+import { loftSketches, setEdgeSize, sweepLine, transformBodies } from './app-commands.js?v=20261220b';
+import { hollowCheck } from './app-hollow.js?v=20261220b';
+import { cutGuide, fontReady } from './app-panels.js?v=20261220b';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261220b';
 
 // ---------- Values on the canvas ----------
 
@@ -191,9 +192,10 @@ export function throughDepth(sketch) {
 // How far a selected drawing on a face is from the face's edges: from its two nearest straight
 // edges that are not parallel, so that both distances place it. A circle is measured from its
 // center, as holes are; any other shape from its nearest point. Typing a distance moves it.
-export let dists = []; // [{ name, value, min, max, apply, from, to }], from and to in the world
+export let dists = []; // [{ name, label, mid?, value, min, max, apply, from, to }], from and to in the world; mid: its chip goes beside the middle
 function distList() {
   const s = state.sel;
+  if (state.ready && state.tool === 'select' && s.type === 'bodies') return gapList(s.ids);
   if (!state.ready || state.tool !== 'select' || s.type !== 'sketch' || liveValue() !== 0) return [];
   const sketch = activeSketch();
   const host = sketch && sketch.host != null && !sketch.wrap && body(sketch.host);
@@ -223,10 +225,27 @@ function distList() {
   const first = found[0];
   const second = first && found.find((o) => Math.abs(o.dir[0] * first.dir[1] - o.dir[1] * first.dir[0]) > 0.3);
   return [first, second].filter(Boolean).map((o) => ({
-    name: 'From edge', value: o.value, min: 0, max: 2000,
+    name: 'From edge', label: 'Distance from the edge', value: o.value, min: 0, max: 2000,
     from: G.fromPlane(plane, c[0] - o.out[0] * o.reach, c[1] - o.out[1] * o.reach),
     to: G.fromPlane(plane, ...o.foot),
     apply: (wanted) => moveSketch(sketch.id, [o.out[0] * (wanted - o.value), o.out[1] * (wanted - o.value)])
+  }));
+}
+
+// How far the selected objects are from the nearest objects beside them, left or right and in
+// front or behind (G.boxGaps): typing a gap moves them that way, toward or away from the other.
+function gapList(ids) {
+  const list = ids.map(body).filter(Boolean);
+  if (!list.length || !list.every((b) => O.isFree(b) && meshOf(b))) return [];
+  const gone = new Set(ids);
+  const others = O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map((b) => meshOf(b).bbox);
+  return G.boxGaps(G.unionBox(list.map((b) => meshOf(b).bbox)), others).map((g) => ({
+    name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, min: 0, max: 2000, from: g.from, to: g.to,
+    apply: (wanted) => {
+      const d = [0, 0, 0];
+      d[g.axis] = -g.way * (wanted - g.value);
+      return transformBodies(ids, translation(...d));
+    }
   }));
 }
 
@@ -280,16 +299,27 @@ export function renderDists() {
   const root = $('dists');
   if (root.children.length !== dists.length || staleChips(root)) {
     root.replaceChildren(...dists.map((_, i) => {
-      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': 'Distance from the edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+      const chip = h('button', { type: 'button', class: 'dim', 'aria-label': dists[i].label }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
         const now = dists[i];
-        if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        if (!now) return;
+        // An object has no arrow for the pad to stand by: it stays up where the gap's chip was.
+        if (now.mid) {
+          const r = chip.getBoundingClientRect();
+          const origin = canvas.getBoundingClientRect();
+          holdPad(now.name, { x: r.right - origin.left, y: r.top - origin.top });
+        }
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));
   }
-  [...root.children].forEach((chip, i) => { chip.querySelector('.dim-value').textContent = U.len(dists[i].value); });
-  view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
+  [...root.children].forEach((chip, i) => {
+    chip.querySelector('.dim-value').textContent = U.len(dists[i].value);
+    chip.setAttribute('aria-label', dists[i].label);
+  });
+  // A gap is of the objects where they are: while they are dragged, its line goes with its chip.
+  view.setGuides([...dists.filter((d) => !(d.mid && state.previewM)).flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
   view.setFocus(focusGuide());
 }
 
