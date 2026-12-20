@@ -486,7 +486,7 @@ export function createKernel(r, { font } = {}) {
         return r.drawSingleCircle(p.tube / 2).translate(p.dia / 2, 0).sketchOnPlane('XZ').revolve([0, 0, 1]).translateZ(p.tube / 2);
       case 'prism': return prismOf(p);
       case 'revolve': return p.profile ? spun(p) : revolved(p);
-      case 'loft': return lofted(p);
+      case 'loft': return flatSided(lofted(p));
       case 'sweep': return alongPath(p);
       case 'text': return lettering(p);
       case 'coil': return coiled(p);
@@ -516,7 +516,7 @@ export function createKernel(r, { font } = {}) {
         // Edges whose two sides are a rounding error apart count as open above, but are joined.
         mesh ||= uncollapsed(meshAt(smooth.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true));
         const { positions, indices } = lowPoly(mesh, Math.max(DETAIL.least, Math.min(DETAIL.most, detail)));
-        made = solidOf({ positions, indices });
+        made = solidOf({ positions, indices }, true);
       } catch (error) {
         const known = error instanceof Error && ['NO_CURVES', 'LOW_POLY_FINE', 'LOW_POLY_THIN'].includes(error.message);
         throw known ? error : new Error('NO_LOW_POLY');
@@ -551,6 +551,28 @@ export function createKernel(r, { font } = {}) {
     return firm(twistSweep(base(), p.twist, [0, 0, 0], [0, 0, p.h], Math.max(top / p.dia, 1e-3)));
   }
 
+  // A ruled loft makes each side a spline patch, even a flat one. Where every side is flat and has
+  // straight edges, the solid is made again of flat faces; any other is given back as it is.
+  function flatSided(solid) {
+    const spline = (face) => String(face.geomType) !== 'PLANE';
+    if (!solid.faces.some(spline)) return solid;
+    const loops = [];
+    for (const face of solid.faces) {
+      const read = faceOutlines(face);
+      if (!read || read.loops.length !== 1 || read.kept.length) return solid;
+      const pts = read.loops[0];
+      if (flatness(pts).off > 1e-7 * Math.max(1, len(sub(pts[0], pts[1])))) return solid;
+      loops.push(pts);
+    }
+    try {
+      const flat = solidOfShells([sewnShell(loops.map((pts) => r.makeFace(loopWire(pts))))]);
+      solid.delete();
+      return flat;
+    } catch {
+      return solid;
+    }
+  }
+
   // A regular polygon base, sides across dia's circle, and a top of the same polygon across top
   // (dia when it is unset): a prism, a pyramid with a top of 0, or a frustum between. Each side
   // runs straight from a corner of the base to the matching corner of the top.
@@ -559,8 +581,17 @@ export function createKernel(r, { font } = {}) {
     const top = p.top ?? p.dia;
     const base = () => r.drawPolysides(p.dia / 2, sides).sketchOnPlane('XY');
     if (Math.abs(top - p.dia) < 1e-9) return base().extrude(p.h);
-    if (top <= 0) return firm(base().loftWith([], { ruled: true, endPoint: [0, 0, p.h] }));
-    return firm(base().loftWith(r.drawPolysides(top / 2, sides).sketchOnPlane('XY', p.h), { ruled: true }));
+    // Made of flat faces: the kernel's loft makes each side a spline patch, which is no flat face to
+    // draw on, pull or shell beside.
+    const corners = (dia, z) => r.drawPolysides(dia / 2, sides).sketchOnPlane('XY', z).wire.edges.map((edge) => tuple(edge.startPoint));
+    const low = corners(p.dia, 0);
+    const high = top > 0 ? corners(top, p.h) : null;
+    const face = (pts) => r.makeFace(loopWire(pts));
+    const side = (i) => {
+      const next = (i + 1) % sides;
+      return face(high ? [low[i], low[next], high[next], high[i]] : [low[i], low[next], [0, 0, p.h]]);
+    };
+    return firm(solidOfShells([sewnShell([face([...low].reverse()), ...(high ? [face(high)] : []), ...low.map((_, i) => side(i))])]));
   }
 
   // A coil spring, dia across the outside, rising by pitch each turn: its wire swept along a
@@ -1381,7 +1412,7 @@ export function createKernel(r, { font } = {}) {
     const between = (wire, grow) => {
       const top = offsetWire(wire, Math.abs(lean), grow);
       if (!top) throw new Error('NO_TAPER');
-      return r.loft([wire.clone(), top.translate(up)], { ruled: true });
+      return flatSided(r.loft([wire.clone(), top.translate(up)], { ruled: true }));
     };
     let solid = between(area.outer, lean < 0);
     for (const hole of area.holes) solid = solid.cut(between(hole, lean > 0));
@@ -2570,9 +2601,11 @@ export function createKernel(r, { font } = {}) {
   // so it then tries joining every inner face to every other. Any of these ways can give back walls
   // that are no closed solid, which are passed over like a failure. facets: the solid was made low
   // poly. The kernel's ways mostly fail there, after seconds at it, so one of flat faces alone has
-  // only facetShell's walls.
+  // only facetShell's walls; 'cut': it has been reshaped since, where they are worth trying after.
   function shelled(base, face, wall, facets = false) {
-    const ways = facets && base.faces.every((one) => String(one.geomType) === 'PLANE') ? [() => facetShell(base, face, wall)] : [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true),
+    const joined = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true)];
+    const flat = facets && base.faces.every((one) => String(one.geomType) === 'PLANE');
+    const ways = flat ? [() => facetShell(base, face, wall), ...(facets === 'cut' ? joined : [])] : [...joined,
       () => flatShell(base, face, wall), () => sideShell(base, face, wall),
       () => cappedShell(base, face, wall, false), () => cappedShell(base, face, wall, true),
       () => cappedShell(base, face, wall, false, { join: 'GeomAbs_Intersection' })];
@@ -2594,7 +2627,7 @@ export function createKernel(r, { font } = {}) {
   function facetShell(base, face, wall) {
     try {
       const walls = facetWalls(uncollapsed(meshAt(base.wrapped, EXPORT[0], true)), face, wall);
-      return walls && solidOf(walls);
+      return walls && solidOf(walls, true);
     } catch {
       return null;
     }
@@ -2606,7 +2639,11 @@ export function createKernel(r, { font } = {}) {
   // hairlines that an export fills.
   function closedWalls(base, walls) {
     try {
-      if (!isValid(walls)) return false;
+      // An offset face whose edges stray from it by more than they say is sound otherwise.
+      if (!isValid(walls)) {
+        r.getOC().BRepLib.SameParameter(walls.wrapped, 1e-5, true);
+        if (!isValid(walls)) return false;
+      }
       const left = r.measureVolume(walls);
       if (!(left > 0 && left < r.measureVolume(base) - 1e-6)) return false;
       return !openSides(uncollapsed(meshAt(walls.wrapped, DISPLAY))) || !closedMesh(walls.wrapped).open;
@@ -3276,12 +3313,47 @@ export function createKernel(r, { font } = {}) {
   // One a tenth larger than the wall still counts: left out, it takes a twenty-fifth off the wall
   // along that edge, within what the walls are checked to.
   const SMALL_ROUND = 1.1; // walls
+  // The same of a round along a whole circle, as at the foot of a cup: the corner between its two
+  // sides, turned about the circle's axis.
+  function ringRound(faces, face, wall) {
+    const rims = face.edges.filter((edge) => String(edge.geomType) === 'CIRCLE' && len(sub(tuple(edge.startPoint), tuple(edge.endPoint))) < TIGHT).flatMap((edge) => {
+      const beside = faces.find((other) => other !== face && other.edges.some((one) => one.isSame(edge)));
+      const circle = circleThrough(tuple(edge.pointAt(0)), tuple(edge.pointAt(1 / 3)), tuple(edge.pointAt(2 / 3)));
+      if (!beside || !circle) return [];
+      const n = unit(normalBeside(edge, beside));
+      return len(cross(n, unit(normalBeside(edge, face)))) < 1e-4 ? [{ circle, n, edge, at: tuple(edge.pointAt(0.5)) }] : [];
+    });
+    if (rims.length !== 2 || faces.length < 2) return null;
+    const { center, axis } = rims[0].circle;
+    const across = unit(sub(tuple(rims[0].edge.startPoint), center)); // its seam where the round has its own
+    // Each side where it meets the round, halfway along its edge, turned to one section: how far out
+    // and how far along the axis.
+    const [p, q] = rims.map(({ circle, n, at }) => {
+      const out = unit(sub(at, circle.center));
+      return { at: [circle.radius, dot(sub(circle.center, center), axis)], n: [dot(n, out), dot(n, axis)] };
+    });
+    const det = p.n[0] * q.n[1] - p.n[1] * q.n[0];
+    if (Math.abs(det) < 0.1) return null;
+    const [c, d] = [p, q].map((one) => one.n[0] * one.at[0] + one.n[1] * one.at[1]);
+    const corner = [(c * q.n[1] - d * p.n[1]) / det, (p.n[0] * d - q.n[0] * c) / det];
+    if (!(corner[0] > 0)) return null;
+    const turn = Math.atan2(Math.abs(det), p.n[0] * q.n[0] + p.n[1] * q.n[1]);
+    if (Math.hypot(corner[0] - p.at[0], corner[1] - p.at[1]) / Math.tan(turn / 2) > wall * SMALL_ROUND) return null;
+    const sign = Math.sign((corner[0] - q.at[0]) * p.n[0] + (corner[1] - q.at[1]) * p.n[1]);
+    const place = ([out, up]) => add(center, add(mul(across, out), mul(axis, up)));
+    return { sign, solid: () => r.revolution(r.makeFace(loopWire([p.at, corner, q.at].map(place))), center, axis, 360) };
+  }
   function smallRounds(faces, wall) {
     const planar = (face) => String(face.geomType) === 'PLANE';
     const found = [];
     const corners = faces.map(facePoints);
     const touching = (pts) => faces.flatMap((_, i) => (corners[i].some((p) => pts.some((q) => len(sub(p, q)) < CORNER_NEAR)) ? [i] : []));
     faces.forEach((face, index) => {
+      if (String(face.geomType) === 'TORUS') {
+        const ring = ringRound(faces, face, wall);
+        if (ring) found.push(ring);
+        return;
+      }
       if (String(face.geomType) !== 'CYLINDRE') return;
       const round = roundOf(face);
       if (!round || round.size > wall * SMALL_ROUND) return;
@@ -6046,17 +6118,87 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
+  // The solid of one closed surface of facets, made face by face: an STL's single precision leaves
+  // the triangles of a tilted flat face too far off one plane for the kernel to join.
+  function facetSolid({ positions: p, indices: t }) {
+    const P = Array.from({ length: p.length / 3 }, (_, i) => [p[3 * i], p[3 * i + 1], p[3 * i + 2]]);
+    const F = Array.from({ length: t.length / 3 }, (_, i) => [t[3 * i], t[3 * i + 1], t[3 * i + 2]]);
+    const N = F.map(([a, b, c]) => cross(sub(P[b], P[a]), sub(P[c], P[a])));
+    const up = F.map((_, i) => i);
+    const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const beside = new Map();
+    F.forEach((tri, i) => tri.forEach((a, k) => beside.set(a * P.length + tri[(k + 1) % 3], i)));
+    const across = (a, b) => beside.get(b * P.length + a);
+    F.forEach((tri, i) => tri.forEach((a, k) => {
+      const j = across(a, tri[(k + 1) % 3]);
+      if (j !== undefined && dot(unit(N[i]), unit(N[j])) > 1 - 1e-6) up[root(i)] = root(j);
+    }));
+    const faces = new Map();
+    F.forEach((_, i) => { const g = root(i); if (!faces.has(g)) faces.set(g, []); faces.get(g).push(i); });
+    const round = P.map(() => new Set());
+    F.forEach((tri, i) => tri.forEach((v) => round[v].add(root(i))));
+    const planes = new Map();
+    for (const [g, list] of faces) {
+      if (list.length < 2) continue;
+      const n = unit(list.reduce((sum, i) => add(sum, N[i]), [0, 0, 0]));
+      const own = [...new Set(list.flatMap((i) => F[i]))];
+      planes.set(g, { n, h: own.reduce((sum, v) => sum + dot(n, P[v]), 0) / own.length });
+    }
+    const placed = P.map((q, v) => {
+      const ways = [];
+      let d = [0, 0, 0];
+      for (const g of round[v]) {
+        const plane = planes.get(g);
+        if (!plane || ways.length > 2) continue;
+        const left = ways.reduce((u, way) => sub(u, mul(way, dot(u, way))), plane.n);
+        if (len(left) < 1e-3) continue;
+        const way = unit(left);
+        d = add(d, mul(way, (plane.h - dot(plane.n, add(q, d))) / dot(plane.n, way)));
+        ways.push(way);
+      }
+      if (len(d) > 1e-3) throw new Error('FAILED');
+      return add(q, d);
+    });
+    const made = [...faces].map(([g, list]) => {
+      const next = new Map();
+      for (const i of list) F[i].forEach((a, k) => {
+        const b = F[i][(k + 1) % 3];
+        if (root(across(a, b)) === g) return;
+        if (next.has(a)) throw new Error('FAILED');
+        next.set(a, b);
+      });
+      const loops = [];
+      while (next.size) {
+        const loop = [];
+        for (let v = next.keys().next().value; next.has(v);) { loop.push(v); const to = next.get(v); next.delete(v); v = to; }
+        loops.push(loop.filter((v) => round[v].size > 2).map((v) => placed[v]));
+      }
+      const size = (loop) => len(loop.reduce((sum, q, i) => add(sum, cross(q, loop[(i + 1) % loop.length])), [0, 0, 0]));
+      loops.sort((a, b) => size(b) - size(a));
+      if (loops.some((loop) => loop.length < 3)) throw new Error('FAILED');
+      return r.makeFace(loopWire(loops[0]), loops.slice(1).map(loopWire));
+    });
+    return solidOfShells([sewnShell(made)]);
+  }
+
   // The solids a mesh holds, one for each closed surface that is not a cavity, hollow where it has
   // cavities. One left open is not taken apart: the kernel may yet sew it shut.
-  function solidsOf(mesh) {
+  // flat: the mesh is facets made here, not a file's, and is first made face by face (facetSolid).
+  function solidsOf(mesh, flat = false) {
     if (openSides(mesh)) return solidsIn(stlBytes(mesh));
+    const sewn = (surface) => {
+      if (flat) {
+        try { return [facetSolid(surface)]; } catch { /* as an STL's, then */ }
+      }
+      return solidsIn(stlBytes(surface));
+    };
     const oc = r.getOC();
     const surfaces = surfacesOf(mesh, TIGHT);
     if (surfaces.length > 200) throw new Error('TOO_MANY');
     return surfaces.flatMap(({ outer, cavities }) => {
-      const whole = solidsIn(stlBytes(outer));
+      const whole = sewn(outer);
       if (!cavities.length) return whole;
-      const inside = cavities.flatMap((cavity) => solidsIn(stlBytes(cavity)));
+      const inside = cavities.flatMap((cavity) => sewn(cavity));
       if (whole.length > 1) return atOnce('BRepAlgoAPI_Cut', together(whole), inside).solids;
       const maker = new oc.BRepBuilderAPI_MakeSolid(shellsOf(whole[0])[0].wrapped);
       try {
@@ -6069,8 +6211,8 @@ export function createKernel(r, { font } = {}) {
   }
 
   // A mesh as one shape: its solids together, merged where they overlap, as a slicer reads them.
-  function solidOf(mesh) {
-    const solids = solidsOf(mesh);
+  function solidOf(mesh, flat = false) {
+    const solids = solidsOf(mesh, flat);
     const boxes = solids.map(boundsOf);
     const overlap = boxes.some(([low, high], i) => boxes.slice(i + 1).some(([from, to]) => [0, 1, 2].every((k) => low[k] < to[k] && from[k] < high[k])));
     if (overlap) {

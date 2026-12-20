@@ -813,7 +813,7 @@ kernelTest('a face is offered for a hollow only where it can be left open, with 
 
 // Shells a solid through its flat face that lies at h along an axis (z unless given), and checks
 // that it is open there and that its export mesh closes. Returns the walls' display mesh.
-async function shelledAt(solid, h, wall, axis = 2, facets = false) {
+async function shelledAt(solid, h, wall, axis = 2, facets = false, within = 2e-3) {
   const at = (m, f) => m.indices[m.faceGroups[2 * f]] * 3 + axis;
   const flatAt = (m, level) => Array.from(m.facePlanar).flatMap((flat, f) => (flat && Math.abs(Math.abs(m.normals[at(m, f)]) - 1) < 1e-4 && Math.abs(m.positions[at(m, f)] - level) < 1e-3 ? [f] : []));
   const [face] = flatAt(solid, h);
@@ -822,7 +822,7 @@ async function shelledAt(solid, h, wall, axis = 2, facets = false) {
   const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall, facets })] });
   const [fine] = await run('fine', { keys: [walls.key] });
   assert.equal(openSides(fine), 0);
-  close(walls.volume, meshVolumeOf(fine), 2e-3);
+  close(walls.volume, meshVolumeOf(fine), within);
   return walls;
 }
 const meshVolumeOf = ({ positions: p, indices }) => {
@@ -1451,9 +1451,91 @@ kernelTest('a low-poly solid is made a shell, with a flat face inside for each o
         assert.ok(walls.facePlanar.length >= 2 * low.facePlanar.length - 2);
       }
       const top = Array.from(low.facePlanar).findIndex((_, f) => low.positions[low.indices[low.faceGroups[2 * f]] * 3 + 2] > h - 1e-3 && low.normals[low.indices[low.faceGroups[2 * f]] * 3 + 2] > 0.9999);
-      assert.equal(await run('canHollow', { key: low.key, face: top, wall: 25, facets: true }), false);
+      assert.equal(await run('canHollow', { key: low.key, face: top, wall: solid === prism ? 45 : 25, facets: true }), false);
       // Any facet can be the open one.
       for (let face = 0; face < low.facePlanar.length; face += 9) assert.equal(await run('canHollow', { key: low.key, face, wall: 1, facets: true }), true, `face ${face}`);
+    }
+  }
+});
+
+const upright = (low, high) => high[2] - low[2] > 4;
+const flatPlanes = (m) => {
+  const planes = new Set();
+  for (let f = 0; f < m.faceGroups.length / 2; f++) {
+    const i = m.indices[m.faceGroups[2 * f]] * 3;
+    const n = Array.from(m.normals.slice(i, i + 3));
+    planes.add([...n, n.reduce((sum, v, k) => sum + v * m.positions[i + k], 0)].map((v) => Math.round(v * 100)).join());
+  }
+  return planes.size;
+};
+
+kernelTest('rounded plates are made low poly however they stand, with their flat faces whole', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 60, d: 40, h: 5 }, steps: [] });
+  const plate = await roundEdges(box, 5, upright);
+  const bar = await run('prim', { kind: 'box', p: { w: 30, d: 10, h: 40 }, steps: [{ t: [0, 0, -5] }] });
+  const slotted = await run('bool', { op: 'cut', keys: [box.key, (await roundEdges(bar, 4.9, upright)).key] });
+  for (const solid of [plate, slotted]) {
+    for (const [angle, axis] of [[90, [1, 0, 0]], [30, [1, 0, 0]], [40, [1, 0.3, 0.2]]]) {
+      const turned = await run('xform', { key: solid.key, steps: [{ r: { angle, axis, center: [0, 0, 0] } }] });
+      const [brep] = await run('brep', { keys: [turned.key] });
+      for (const detail of [60, 150, 250]) {
+        const low = await run('prim', { kind: 'lowpoly', p: { brep, detail }, steps: [] });
+        close(low.volume, solid.volume, 0.02);
+        assert.ok(low.faceGroups.length / 2 <= flatPlanes(low) + 2, `${low.faceGroups.length / 2} faces in ${flatPlanes(low)} planes`);
+      }
+    }
+  }
+});
+
+kernelTest('a low-poly cone keeps its point, and takes walls thicker than the facets round it', async () => {
+  const cone = await run('prim', { kind: 'cone', p: { dia: 30, h: 40, top: 0 }, steps: [] });
+  const [brep] = await run('brep', { keys: [cone.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 150 }, steps: [] });
+  close(low.bbox[5], 40, 1e-4);
+  for (const wall of [1, 3]) {
+    const walls = await shelledAt(low, 0, wall, 2, 'whole');
+    // A cone's hollow is the same cone, smaller by the wall over the sine of half its angle.
+    close(1 - walls.volume / low.volume, (1 - wall / (Math.sin(Math.atan(15 / 40)) * 40)) ** 3, 0.06);
+  }
+});
+
+kernelTest('low-poly solids cut or merged since are made shells too', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
+  const [brep] = await run('brep', { keys: [post.key] });
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, detail: 60 }, steps: [] });
+  const bar = await run('prim', { kind: 'box', p: { w: 60, d: 6, h: 6 }, steps: [{ t: [0, 0, 7] }] });
+  const merged = await run('bool', { op: 'fuse', keys: [low.key, bar.key] });
+  const walls = await shelledAt(merged, 20, 1, 2, 'cut');
+  assert.ok(walls.volume < merged.volume * 0.6);
+});
+
+kernelTest('the sides of a frustum, a tapered pull and a loft between polygons are flat faces, and take walls when rounded', async () => {
+  const frustum = await run('prim', { kind: 'prism', p: { sides: 4, dia: 50, top: 30, h: 25 }, steps: [] });
+  const pyramid = await run('prim', { kind: 'prism', p: { sides: 5, dia: 50, top: 0, h: 25 }, steps: [] });
+  const pulled = await run('extrude', { profile: rect(0, 0, 40, 30), plane: { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] }, dist: 20, taper: 10 });
+  const loft = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 40, 40)), b: drawn(rect(0, 0, 24, 24)), h: 25 }, steps: [] });
+  for (const solid of [frustum, pyramid, pulled, loft]) assert.ok(solid.facePlanar.every(Boolean));
+  close(loft.volume, (25 / 3) * (1600 + 576 + 960));
+  for (const [solid, h] of [[frustum, 25], [pulled, 20], [loft, 25]]) {
+    for (const radius of [2, 4]) {
+      const rounded = await roundEdges(solid, radius, upright);
+      for (const wall of [1, 3]) await shelledAt(rounded, h, wall);
+    }
+  }
+});
+
+kernelTest('a cup is hollowed whose foot has a round no larger than the wall', async () => {
+  const cup = await run('prim', { kind: 'cone', p: { dia: 30, top: 50, h: 30 }, steps: [] });
+  for (const radius of [1, 2]) {
+    const rounded = await roundEdges(cup, radius, (low, high) => high[2] < 0.1);
+    for (const wall of [1, 2, 3]) {
+      // With a round of the wall's own size the inside is a spline, measured on its display mesh.
+      const walls = await shelledAt(rounded, 30, wall, 2, false, 0.012);
+      // The hollow: each side moved in by the wall, square to it.
+      const slope = 10 / 30;
+      const at = (z) => 15 + slope * z - wall * Math.hypot(1, slope);
+      const [low, high] = [at(wall), at(30)];
+      close(rounded.volume - walls.volume, (Math.PI * (30 - wall) * (low * low + low * high + high * high)) / 3, 0.02);
     }
   }
 });

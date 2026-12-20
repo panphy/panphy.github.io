@@ -282,7 +282,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   export mesh are never accepted (`closedWalls`). `canHollow` rules out text and balls.
   A low-poly solid (`facets`) has a way of its own, `facetWalls` in `js/low-poly.js`: facets moved in
   by a wall no longer meet where more than three share a corner, so the corners are moved instead,
-  each to a wall or more behind every facet round it. Walls that turn an inner facet over are refused.
+  each to a wall or more behind every facet round it. Where that turns inner facets over, as round a
+  cone's point, their corners become one; a facet beside the opening that does is refused. Reshaped
+  (`facets: 'cut'`), the kernel's ways are tried after it.
 - **Freehand curves are second-class:** rounding can fail or come back broken (`fillet` checks), and
   the kernel's volume can be off, so `meshOf` measures it from the mesh. Freehand strokes are tidied
   into evenly spaced points (`tidyStroke` in `js/geom.js`) and fitted as one curve, so the solid has

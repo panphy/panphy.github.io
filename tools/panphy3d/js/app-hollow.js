@@ -5,6 +5,7 @@ import { createKernelClient } from './kernel.js?v=20261219t';
 import * as G from './geom.js?v=20261219t';
 import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261219t';
 import { keep, op, run, setFailText } from './app-kernel.js?v=20261219t';
+import { isLowPoly } from './app-commands.js?v=20261219t';
 import { bodyForFeature, setDoc } from './app-document.js?v=20261219t';
 import { renderDims } from './app-values.js?v=20261219t';
 import { endLive } from './app-live.js?v=20261219t';
@@ -184,6 +185,9 @@ function newCheck() {
 }
 export const whenKnown = (check) => (check.open !== undefined ? Promise.resolve(check.open) : new Promise((resolve) => check.waiting.push(resolve)));
 
+// What Shell is told of a low-poly solid: 'cut' once it has been reshaped (shelled in kernel-core.js).
+const facetsOf = (b) => (b?.facets ? (isLowPoly(b) ? 'whole' : 'cut') : false);
+
 // Asks about one face until it is known, or until another face is waiting. ahead: the face is not
 // selected, so only whether it can be left open is asked.
 async function checkFace(s, ahead = false) {
@@ -197,7 +201,7 @@ async function checkFace(s, ahead = false) {
     updateChrome();
   };
   const own = warmChecker();
-  const facets = Boolean(body(s.bodyId)?.facets);
+  const facets = facetsOf(body(s.bodyId));
   const ask = (op, args) => askChecker(own, op, { ...args, facets });
   try {
     const key = await copyIn(own, s.key);
@@ -303,7 +307,7 @@ export function hollowBody(s, wall) {
       await checking;
       const own = warmChecker();
       const key = await copyIn(own, b.key);
-      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: Boolean(b.facets) }, HOLLOW_LIMIT);
+      brep = await askChecker(own, 'hollowBrep', { key, face: s.face, wall, facets: facetsOf(b) }, HOLLOW_LIMIT);
     } catch (error) {
       if (error.message !== 'TOO_SLOW' && error.message !== 'STOPPED') {
         if (checker) dropCopy(checker, b.key);
