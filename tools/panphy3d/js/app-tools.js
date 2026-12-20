@@ -1,28 +1,28 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261220m';
+import './app-import.js?v=20261220n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220m';
-import * as O from './objects.js?v=20261220m';
+import * as G from './geom.js?v=20261220n';
+import * as O from './objects.js?v=20261220n';
 import {
-  MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches,
+  MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261220m';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261220m';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261220m';
-import { dropGaps, partAt, renderDims } from './app-values.js?v=20261220m';
-import { endLive } from './app-live.js?v=20261220m';
-import { landingSpot, mateTap } from './app-commands.js?v=20261220m';
-import { MESH_TEXT } from './app-import.js?v=20261220m';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261220m';
-import { setHoverKey } from './app-gestures.js?v=20261220m';
+} from './app-state.js?v=20261220n';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261220n';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261220n';
+import { dropGaps, partAt, renderDims } from './app-values.js?v=20261220n';
+import { endLive } from './app-live.js?v=20261220n';
+import { landingSpot, mateTap } from './app-commands.js?v=20261220n';
+import { MESH_TEXT } from './app-import.js?v=20261220n';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261220n';
+import { setHoverKey } from './app-gestures.js?v=20261220n';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261220m';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261220m';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261220m';
-import { updateChrome } from './app-chrome.js?v=20261220m';
-import { closeMenus } from './app-wiring.js?v=20261220m';
+} from './app-ruler.js?v=20261220n';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261220n';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261220n';
+import { updateChrome } from './app-chrome.js?v=20261220n';
+import { closeMenus } from './app-wiring.js?v=20261220n';
 
 // ---------- Tools ----------
 
@@ -217,10 +217,11 @@ export function closeBoard() {
 
 // The corners of an object that can move, once the kernel has listed them for its shape: null
 // until then, and the list is asked for. A shape made by moving corners comes with its list. An
-// imported mesh offers none. Where the kernel could not say, it is asked again a little later.
+// imported mesh offers none, nor does a Part (isPart): merged with another solid first, it does.
+// Where the kernel could not say, it is asked again a little later.
 const CORNERS_RETRY = 2000; // ms
 function cornersOf(b) {
-  if (!b || b.mesh) return null;
+  if (!b || b.mesh || isPart(b)) return null;
   const key = b.key;
   if (cornerLists.has(key)) return cornerLists.get(key);
   const given = payloads.get(key)?.corners;
