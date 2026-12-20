@@ -1,37 +1,39 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261220a';
-import { AXIS_COLORS } from './handles.js?v=20261220a';
-import * as G from './geom.js?v=20261220a';
-import { fontStore } from './files.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261220a';
-import { icon, alignArt, picArt } from './icons.js?v=20261220a';
+import './app-ruler.js?v=20261220b';
+import { AXIS_COLORS } from './handles.js?v=20261220b';
+import * as G from './geom.js?v=20261220b';
+import { fontStore } from './files.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261220b';
+import { icon, alignArt, picArt } from './icons.js?v=20261220b';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody
-} from './app-state.js?v=20261220a';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261220a';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261220a';
-import { updateHandles } from './app-knobs.js?v=20261220a';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261220a';
-import { endLive } from './app-live.js?v=20261220a';
+} from './app-state.js?v=20261220b';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261220b';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261220b';
+import { updateHandles } from './app-knobs.js?v=20261220b';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261220b';
+import { endLive } from './app-live.js?v=20261220b';
 import {
-  addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, touchSelection
-} from './app-commands.js?v=20261220a';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261220a';
+  addMatching, alignSelection, bedTarget, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim, spreadSelection,
+  touchSelection
+} from './app-commands.js?v=20261220b';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261220b';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261220a';
-import { setTool } from './app-tools.js?v=20261220a';
+} from './app-import.js?v=20261220b';
+import { setTool } from './app-tools.js?v=20261220b';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261220a';
-import { updateChrome } from './app-chrome.js?v=20261220a';
-import { scheduleSave } from './app-files.js?v=20261220a';
-import { closeMenus } from './app-wiring.js?v=20261220a';
+} from './app-inspector.js?v=20261220b';
+import { updateChrome } from './app-chrome.js?v=20261220b';
+import { pinTool } from './app-ruler.js?v=20261220b';
+import { scheduleSave } from './app-files.js?v=20261220b';
+import { closeMenus } from './app-wiring.js?v=20261220b';
 
 // ---------- Inspector ----------
 
@@ -303,49 +305,78 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
 }
 
 export function drawAlignPanel(root = $('menu-align')) {
-  const button = (name, text, title, onClick, axis) => {
-    const el = h('button', { type: 'button', class: 'align-btn', title, html: `${alignArt(name)}<span>${text}</span>` });
+  const button = (name, text, title, onClick, axis, kind = '') => {
+    const el = h('button', { type: 'button', class: `align-btn${kind ? ` align-${kind}` : ''}`, title, html: `${alignArt(name)}<span>${text}</span>` });
     if (axis) el.dataset.axis = axis;
     el.addEventListener('click', onClick);
     return el;
   };
-  const mate = h('button', { type: 'button', class: 'align-btn align-mate', title: 'Tap a flat face of the object to move, or a drawing, then the flat face it meets',
-    'aria-pressed': String(state.tool === 'pick-mate'), html: `${alignArt('faceToFace')}<span>Face to face</span>` });
-  mate.addEventListener('click', () => {
-    closeMenus();
-    faceToFaceTool();
-  });
+  // The tools that pick what moves and where, on the model: lit while they are on.
+  const tool = (name, text, title, tool, start) => {
+    const el = button(name, text, title, () => {
+      closeMenus();
+      start();
+    }, null, 'tool');
+    el.dataset.tool = tool;
+    el.setAttribute('aria-pressed', String(state.tool === tool));
+    return el;
+  };
   const row = (axis, names, touch) => [
     h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
-    ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignSelection(axis, k / 2), axis)),
+    ...names.map(([text, title], k) => {
+      const el = button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignSelection(axis, k / 2), axis, 'line');
+      el.dataset.at = String(k / 2);
+      return el;
+    }),
     h('span', { class: 'align-rule', 'aria-hidden': 'true' }),
-    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchSelection(axis), axis)
+    button(`touch${axis.toUpperCase()}`, touch[0], touch[1], () => touchSelection(axis), axis, 'touch'),
+    button(`spread${axis.toUpperCase()}`, 'Spread', `Leave equal gaps between them along ${axis.toUpperCase()}; the two at the ends stay put`, () => spreadSelection(axis), axis, 'spread')
   ];
   root.classList.add('menu-panel');
   root.replaceChildren(h('div', { class: 'align-grid' },
     ...row('x', [['Left', 'left sides'], ['Center', 'centers, left to right'], ['Right', 'right sides']],
-      ['Beside', 'Put each object against the right side of the one selected before it']),
+      ['Beside', 'Put each object against the right side of the one selected before it, the Gap off it']),
     ...row('y', [['Front', 'fronts'], ['Center', 'centers, front to back'], ['Back', 'backs']],
-      ['Behind', 'Put each object against the back of the one selected before it']),
+      ['Behind', 'Put each object against the back of the one selected before it, the Gap off it']),
     ...row('z', [['Bottom', 'bottoms'], ['Middle', 'middles'], ['Top', 'tops']],
-      ['On top', 'Put each object on top of the one selected before it']),
-    mate));
+      ['On top', 'Put each object on top of the one selected before it, the Gap off it']),
+    h('div', { class: 'align-options' },
+      h('div', { class: 'field-row' }, h('label', {}, 'Line up with')),
+      segmented([['all', 'All', 'Line up within the box around them all'], ['first', 'First', 'Line up with the one selected first, which stays put'],
+        ['bed', 'Bed', 'Line up with the sides or the middle of the bed, or set the bottom on it']], () => state.align.to, (value) => {
+        state.align.to = value;
+        syncAlign();
+      }),
+      numField({ label: 'Gap', min: -1000, max: 1000, title: 'Space Beside, Behind and On top leave between each object and the one before it', get: () => state.align.gap, set: (value) => { state.align.gap = value; } })),
+    h('div', { class: 'align-tools' },
+      tool('faceToFace', 'Face to face', 'Tap a flat face of the object to move, or a drawing, then the flat face it meets', 'pick-mate', faceToFaceTool),
+      tool('pointToPoint', 'Point to point', 'Tap a point on the object to move, then the point to move it to', 'pick-points', () => pinTool('pick-points')),
+      tool('centerOnAxis', 'Center on axis', 'Tap a round edge of the object to move, then the round edge to center it on', 'pick-axis', () => pinTool('pick-axis')))));
   syncAlign();
 }
 
-// Lining up needs two objects or two drawings selected; Face to face chooses its own two by their faces. The panel
-// stays open while objects are picked, so its buttons follow the selection (updateChrome).
+// Lining up needs two objects or two drawings selected, or one with the bed; Beside, Behind and On
+// top need two, and Spread three. The tools at the foot choose what they move by tapping. The
+// panel stays open while objects are picked, so its buttons follow the selection (updateChrome).
 // Drawings slide only within their own planes: an axis none of the selected drawings can move
 // along (Z for drawings on the bed, say) has nothing to line up.
 export function syncAlign() {
-  const few = Math.max(selectedIds().length, selectedSketches().length) < 2;
+  const count = Math.max(selectedIds().length, selectedSketches().length);
   const drawings = selectedSketches().map(sketchOf).filter(Boolean);
   const along = (k, i) => Math.hypot(k.plane.x[i], G.vec.cross(k.plane.n, k.plane.x)[i]) > 1e-3;
   const movable = (axis) => !drawings.length || drawings.some((k) => along(k, 'xyz'.indexOf(axis)));
-  for (const button of document.querySelectorAll('.align-grid .align-btn:not(.align-mate)')) button.disabled = few || !movable(button.dataset.axis);
-  // Face to face meets the faces of solids; of drawings, it sets one on a face, and has nothing
-  // to do with several.
-  for (const button of document.querySelectorAll('.align-grid .align-mate')) button.disabled = drawings.length > 1 && state.tool !== 'pick-mate';
+  const bed = state.align.to === 'bed';
+  for (const el of document.querySelectorAll('.align-grid .align-btn[data-axis]')) {
+    const i = 'xyz'.indexOf(el.dataset.axis);
+    const least = el.classList.contains('align-spread') ? 3 : el.classList.contains('align-line') && bed ? 1 : 2;
+    el.disabled = count < least || !movable(el.dataset.axis) || (el.classList.contains('align-line') && bed && bedTarget(i, Number(el.dataset.at)) == null);
+  }
+  for (const el of document.querySelectorAll('.align-grid .align-tool')) {
+    el.setAttribute('aria-pressed', String(state.tool === el.dataset.tool));
+    // Face to face meets the faces of solids; of drawings, it sets one on a face, and has nothing
+    // to do with several. The others move objects alone.
+    el.disabled = state.tool !== el.dataset.tool && (el.dataset.tool === 'pick-mate' ? drawings.length > 1 : drawings.length > 0);
+  }
 }
 
 // The More menu, when the toolbar is too narrow for all its buttons: the icons of what is folded

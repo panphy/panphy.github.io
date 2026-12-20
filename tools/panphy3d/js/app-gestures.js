@@ -1,35 +1,36 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261220a';
+import './app-draw.js?v=20261220b';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261220a';
-import * as G from './geom.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
+import { axisParam } from './handles.js?v=20261220b';
+import * as G from './geom.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
 import {
-  AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
+  AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261220a';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220a';
+} from './app-state.js?v=20261220b';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261220b';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261220a';
-import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220a';
-import { cornerGesture } from './app-sizes.js?v=20261220a';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220a';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220a';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220a';
+} from './app-knobs.js?v=20261220b';
+import { moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261220b';
+import { cornerGesture } from './app-sizes.js?v=20261220b';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261220b';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261220b';
+import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261220b';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261220a';
+} from './app-draw.js?v=20261220b';
 import {
-  rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261220a';
-import { openContextAt } from './app-context.js?v=20261220a';
+  pinHover, pinning, rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
+} from './app-ruler.js?v=20261220b';
+import { openContextAt } from './app-context.js?v=20261220b';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261220a';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220a';
+} from './app-panels.js?v=20261220b';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261220b';
 
 // ---------- Pointer gestures ----------
 
@@ -267,9 +268,12 @@ function bodyDragGesture(hit, start, touch = false) {
   const sideOn = Math.abs(view.cam.pitch) < SIDE_ON;
   const right = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
   const place = (pos) => (sideOn ? from.clone().addScaledVector(right, (pos.x - start.x) * view.wpp(from)) : view.planePoint(pos.x, pos.y, from, AXES.z));
-  // A straight edge catches on the line of a parallel edge round about.
+  // A side or the middle catches on those of the objects round about first, then a straight edge
+  // on the line of a parallel edge, by moving along a way not already held.
+  const onBox = boxCatcher(ids, touch);
   const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
-  const free = sideOn ? { along: [right.x, right.y, 0] } : { n: [0, 0, 1] };
+  // Seen from the side, only the way across the screen counts, so only an axis that runs that way can catch.
+  const axes = sideOn ? [0, 1].filter((i) => Math.abs(right.getComponent(i)) > 0.99) : [0, 1];
   let dx = 0;
   let dy = 0;
   let at = null;
@@ -287,9 +291,14 @@ function bodyDragGesture(hit, start, touch = false) {
       at = pos;
       dx = G.snapTo(to.x - from.x, state.snap);
       dy = G.snapTo(to.y - from.y, state.snap);
-      const caught = onLine([dx, dy, 0], free, [from.x + dx, from.y + dy, from.z]);
+      const boxed = onBox([dx, dy, 0], axes, from.toArray());
+      [dx, dy] = boxed.offset;
+      const held = boxed.caught.map((c) => c.axis);
+      const free = sideOn ? (held.length ? null : { along: [right.x, right.y, 0] })
+        : held.length === 2 ? null : held.length ? { along: held[0] === 0 ? [0, 1, 0] : [1, 0, 0] } : { n: [0, 0, 1] };
+      const caught = free && onLine([dx, dy, 0], free, [from.x + dx, from.y + dy, from.z]);
       if (caught) [dx, dy] = caught.offset;
-      view.setParallel(caught ? caught.cue : null, caught?.axis);
+      showCues(boxed, caught);
       showPreview(ids, translation(dx, dy, 0));
       updateHandles();
       setLabel(`${U.len(dx)}, ${U.length(dy)}`, () => ({ x: at.x, y: at.y - 40 }));
@@ -305,6 +314,65 @@ function bodyDragGesture(hit, start, touch = false) {
   };
 }
 
+// For a move of the objects with ids: where their box, moved by offset ([x, y, z]), catches on the
+// boxes of the objects round about along the axes given (G.boxCatch), within reach (BOX_REACH
+// pixels at at, more for a finger), or on the bed: its middle on the middle of the bed across it,
+// its underside on the bed going up and down. Gives G.boxCatch's { offset, caught }, with the box
+// as moved (moved) for the cue.
+const BOX_REACH = 10;
+function boxCatcher(ids, touch = false) {
+  const gone = new Set(ids);
+  const box = boxOf(ids);
+  const others = state.sweepBoard ? [] : O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map((b) => meshOf(b).bbox);
+  const lines = [[0, 0, [1]], [1, 0, [1]], [2, 0, [0]]];
+  return (offset, axes, at) => {
+    if (!box) return { offset, caught: [] };
+    const reach = (touch ? 1.6 : 1) * BOX_REACH * view.wpp(V(at));
+    const { offset: out, caught } = G.boxCatch(box, others, offset, axes, reach, lines);
+    return { offset: out, caught, moved: box.map((value, k) => value + out[k % 3]) };
+  };
+}
+
+// The lines that show what a move caught on: for each side or middle caught (boxed, from
+// boxCatcher), a line where it lies, across both boxes and level with the moved one's underside,
+// or across the whole bed for the bed's middle; going up or down, a line round each box at the
+// height caught. Then the edges an edge caught on (caught, from lineCatch). Lines on the bed's
+// middle alone are drawn in the color of the axis they run along, as an edge lined up with it
+// is; any other mix in lime.
+function showCues(boxed, caught) {
+  const lines = [];
+  const axes = new Set();
+  const { w, d } = state.doc.bed;
+  const low = boxed.moved ? boxed.moved[2] : 0;
+  for (const c of boxed.caught || []) {
+    const i = c.axis;
+    if (i === 2) {
+      // Up or down: a line round each box at the height caught.
+      for (const m of [boxed.moved, c.box].filter(Boolean)) {
+        const ring = [[m[0], m[1]], [m[3], m[1]], [m[3], m[4]], [m[0], m[4]]];
+        ring.forEach((p, k) => lines.push(...p, c.value, ...ring[(k + 1) % 4], c.value));
+      }
+      axes.add(null);
+      continue;
+    }
+    const j = 1 - i;
+    const span = c.box ? [Math.min(boxed.moved[j], c.box[j]), Math.max(boxed.moved[j + 3], c.box[j + 3])] : j ? [-d / 2, d / 2] : [-w / 2, w / 2];
+    const at = (t) => {
+      const p = [0, 0, low];
+      p[i] = c.value;
+      p[j] = t;
+      return p;
+    };
+    lines.push(...at(span[0]), ...at(span[1]));
+    axes.add(c.box ? null : 'xyz'[j]);
+  }
+  if (caught) {
+    lines.push(...caught.cue);
+    axes.add(caught.axis || null);
+  }
+  view.setParallel(lines.length ? lines : null, axes.size === 1 ? [...axes][0] : null);
+}
+
 function moveGesture(handle, start, touch = false) {
   const ids = selectedIds().slice();
   const origin = handle.origin.clone();
@@ -313,6 +381,8 @@ function moveGesture(handle, start, touch = false) {
   // A straight edge catches on the line of a parallel edge round about, where the arrow's way can
   // bring it there.
   const onLine = lineCatch(ids.map(body).filter((b) => b && meshOf(b)).flatMap((b) => G.straightEdges(meshOf(b))), edgesAround(ids), touch);
+  const axis = dir.toArray().findIndex((value) => Math.abs(value) > 1 - 1e-6);
+  const onBox = boxCatcher(ids, touch);
   let d = 0;
   handles.setActive(handle.id);
   const stop = () => {
@@ -327,9 +397,13 @@ function moveGesture(handle, start, touch = false) {
       if (now == null) return;
       d = G.snapTo(now - from, state.snap);
       const way = dir.toArray();
-      const caught = onLine(way.map((value) => value * d), { along: way }, origin.clone().addScaledVector(dir, d).toArray());
+      const spot = origin.clone().addScaledVector(dir, d).toArray();
+      // Along an axis of the bed, a side or the middle catches first, as when the object is dragged.
+      const boxed = axis >= 0 ? onBox(way.map((value) => value * d), [axis], spot) : { caught: [] };
+      if (boxed.caught.length) d = boxed.offset[axis] / way[axis];
+      const caught = !boxed.caught.length && onLine(way.map((value) => value * d), { along: way }, spot);
       if (caught) d = G.vec.dot(caught.offset, way);
-      view.setParallel(caught ? caught.cue : null, caught?.axis);
+      showCues(boxed, caught);
       showPreview(ids, translation(dir.x * d, dir.y * d, dir.z * d));
       updateHandles();
       setLabel(`${U.length(d)}`);
@@ -1181,6 +1255,15 @@ function showHover() {
   } else if (MEASURE_TOOLS.includes(state.tool)) {
     rulerHover(hoverPos);
     shape = 'draw';
+  } else if (pinning()) {
+    pinHover(hoverPos);
+    shape = 'draw';
+    // Center on axis lights the round edge it would take.
+    const round = state.tool === 'pick-axis' && rulerShown && body(rulerShown.bodyId);
+    if (round) {
+      key = `e${round.key}:${rulerShown.edge}`;
+      mark = { edges: { payload: meshOf(round), indices: [rulerShown.edge] } };
+    }
   } else if (state.tool === 'pick-mate') {
     // Face to face marks the flat faces it can take: first of an object that can move, then of another.
     const hit = view.pick(x, y);

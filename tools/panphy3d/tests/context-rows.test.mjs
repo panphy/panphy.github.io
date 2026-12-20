@@ -31,6 +31,7 @@ test('edges are rounded or chamfered to a size, and a drawing has its wall and h
   assert.deepEqual(contextRows({ kind: 'sketches' }).actions, ['Duplicate', 'Copy', 'Delete']);
 });
 
-test('a measurement can be hidden or deleted', () => {
+test('a measurement can be hidden or deleted, and a length typed where an end can move', () => {
   assert.deepEqual(contextRows({ kind: 'ruler' }), { colors: false, values: [], actions: ['Hide measurement', 'Delete measurement'] });
+  assert.deepEqual(contextRows({ kind: 'ruler', length: true }).values, ['Length']);
 });

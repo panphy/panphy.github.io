@@ -1,27 +1,27 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261220a';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220a';
-import * as G from './geom.js?v=20261220a';
-import { DETAIL } from './low-poly.js?v=20261220a';
-import * as O from './objects.js?v=20261220a';
-import { icon } from './icons.js?v=20261220a';
-import { contextRows } from './context-rows.js?v=20261220a';
+import './app-files.js?v=20261220b';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220b';
+import * as G from './geom.js?v=20261220b';
+import { DETAIL } from './low-poly.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import { icon } from './icons.js?v=20261220b';
+import { contextRows } from './context-rows.js?v=20261220b';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view
-} from './app-state.js?v=20261220a';
-import { run } from './app-kernel.js?v=20261220a';
-import { select, setDoc } from './app-document.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
-import { activeSketch } from './app-knobs.js?v=20261220a';
-import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220a';
-import { endLive, setLive, twistless } from './app-live.js?v=20261220a';
-import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220a';
-import { canDome, canOffset } from './app-hollow.js?v=20261220a';
-import { hollowButton } from './app-panels.js?v=20261220a';
-import { tap, targetAt } from './app-tools.js?v=20261220a';
-import { deleteRuler, rulerAt, rulerGripAt, selectRuler, setRulerHidden } from './app-ruler.js?v=20261220a';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220a';
+} from './app-state.js?v=20261220b';
+import { run } from './app-kernel.js?v=20261220b';
+import { select, setDoc } from './app-document.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
+import { activeSketch } from './app-knobs.js?v=20261220b';
+import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220b';
+import { endLive, setLive, twistless } from './app-live.js?v=20261220b';
+import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220b';
+import { canDome, canOffset } from './app-hollow.js?v=20261220b';
+import { hollowButton } from './app-panels.js?v=20261220b';
+import { tap, targetAt } from './app-tools.js?v=20261220b';
+import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220b';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220b';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -124,7 +124,11 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Wall: () => pill('Wall', ...length(sketch.wall ? sketch.wall.t : 0), () => ask({ name: 'Wall', value: sketch.wall ? sketch.wall.t : 0, min: 0, max: 500,
       apply: (t) => changeSketch(sketch.id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) })),
     Detail: () => pill('Detail', String(body(first).prim.p.detail), 'faces', () => ask({ name: 'Detail', unit: 'faces', value: body(first).prim.p.detail, min: DETAIL.least, max: DETAIL.most, apply: (value) => setDetail(first, Math.round(value)) })),
-    Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive }))
+    Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive })),
+    Length: () => {
+      const now = rulerMove(savedRuler(state.rulerSel)).length;
+      return pill('Length', ...length(now), () => ask({ name: 'Length', value: now, min: 0.01, max: 5000, apply: setRulerLength }));
+    }
   };
   const acts = {
     Duplicate: () => act('Duplicate', 'duplicate', duplicate),
@@ -156,7 +160,7 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
 // The menu for what is selected, once a press has selected what it was on.
 function rowsFor(target) {
   if (target?.type === 'locked') return drawn(contextRows({ kind: 'locked' }), [target.id]);
-  if (state.rulerSel != null) return drawn(contextRows({ kind: 'ruler' }));
+  if (state.rulerSel != null) return drawn(contextRows({ kind: 'ruler', length: Boolean(rulerMove(savedRuler(state.rulerSel))) }));
   const s = state.sel;
   if (s.type === 'bodies') {
     const list = s.ids.map(body).filter(Boolean);

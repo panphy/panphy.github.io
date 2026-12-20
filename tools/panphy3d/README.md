@@ -125,7 +125,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-tools.js` | Choosing a tool, the Revolve and section boards, and what a tap selects |
 | `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
 | `js/app-gestures.js` | Pointer gestures and hovering |
-| `js/app-ruler.js` | The Measurement and Angle tools |
+| `js/app-ruler.js` | The Measurement and Angle tools, a typed length, and Point to point and Center on axis |
 | `js/app-panels.js` | Fields, fonts, the toolbar's panels, More, and Cut in two as a mode |
 | `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
 | `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |

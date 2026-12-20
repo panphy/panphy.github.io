@@ -1,18 +1,19 @@
-/* PanPhy3D app: the Measurement and Angle tools. One of the app's parts, which run in the order
-   js/app.js lists. */
-import './app-gestures.js?v=20261220a';
+/* PanPhy3D app: the Measurement and Angle tools, and Point to point and Center on axis, which
+   find points as they do. One of the app's parts, which run in the order js/app.js lists. */
+import './app-gestures.js?v=20261220b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220a';
-import * as O from './objects.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, view } from './app-state.js?v=20261220a';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261220a';
-import { refresh } from './app-document.js?v=20261220a';
-import { floatAt } from './app-sizes.js?v=20261220a';
-import { endLive } from './app-live.js?v=20261220a';
-import { setTool } from './app-tools.js?v=20261220a';
-import { updateChrome } from './app-chrome.js?v=20261220a';
-import { syncRulerCard } from './app-inspector.js?v=20261220a';
+import * as G from './geom.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, selectedIds, state, toast, translation, view } from './app-state.js?v=20261220b';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261220b';
+import { refresh } from './app-document.js?v=20261220b';
+import { floatAt } from './app-sizes.js?v=20261220b';
+import { endLive } from './app-live.js?v=20261220b';
+import { setTool } from './app-tools.js?v=20261220b';
+import { updateChrome } from './app-chrome.js?v=20261220b';
+import { syncRulerCard } from './app-inspector.js?v=20261220b';
+import { transformBodies } from './app-commands.js?v=20261220b';
 
 // ---------- Measurement and Angle ----------
 
@@ -724,6 +725,10 @@ export function clearRuler() {
 // null.
 function making() {
   const r = state.ruler;
+  if (pinning()) {
+    const from = state.pin && state.pin.from;
+    return { lines: from && rulerShown && apart(rulerShown, from) ? [[from.p, rulerShown.p]] : [], angle: null };
+  }
   if (!r) return null;
   if (isAngle(r)) {
     const last = r.v || r.a;
@@ -823,13 +828,13 @@ export function showRuler() {
   const r = state.ruler;
   live = making();
   if (live) {
-    for (const ends of live.lines) list.push({ ends, selected: false, kind: isAngle(r) ? 'angle' : aligned(ends) ? 'aligned' : 'length' });
+    for (const ends of live.lines) list.push({ ends, selected: false, kind: r && isAngle(r) ? 'angle' : aligned(ends) ? 'aligned' : 'length' });
     if (live.angle && live.angle.segments.length) list.push({ segments: live.angle.segments, selected: false, kind: 'angle' });
   }
   view.setRulers(list);
   $('ruler-angle').replaceChildren(...(live && live.angle ? angleLabel(live.angle) : []));
   const label = $('ruler-label');
-  const length = r && !isAngle(r) && live.lines[0];
+  const length = live && ((r && !isAngle(r)) || pinning()) && live.lines[0];
   label.classList.toggle('is-size', Boolean(r && r.size));
   if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
   else if (length) label.replaceChildren(...lengthLabel(length));
@@ -977,7 +982,7 @@ function placeLabel(label, x, y) {
 // pointer would snap to, each length beside the middle of its line and each angle beside its arc.
 export function placeRuler() {
   const root = $('ruler');
-  const using = measuring();
+  const using = measuring() || pinning();
   root.hidden = !using && !state.rulers.length;
   if (root.hidden) return;
   watchView();
@@ -1000,7 +1005,7 @@ export function placeRuler() {
   const r = using ? state.ruler : null;
   const [first, second, snap] = root.querySelectorAll(':scope > .ruler-end');
   for (const el of [first, second, snap]) el.classList.toggle('is-angle', state.tool === 'angle');
-  const a = putRulerEnd(first, r && r.a);
+  const a = putRulerEnd(first, pinning() ? state.pin && state.pin.from : r && r.a);
   const v = putRulerEnd(second, r && isAngle(r) ? r.v : null);
   putRulerEnd(snap, using ? rulerShown : null);
   const label = $('ruler-label');
@@ -1009,7 +1014,7 @@ export function placeRuler() {
   angle.hidden = !r || !live || !live.angle || !v || v.behind;
   if (!label.hidden) {
     const ends = live && live.lines[0];
-    if (!ends || r.size) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
+    if (!ends || (r && r.size)) placeLabel(label, a.x + 14, a.y - label.offsetHeight - 10);
     else placeLengthLabel(label, ends, taken);
   }
   if (!angle.hidden) placeAngleLabel(angle, live.angle, taken);
@@ -1031,4 +1036,141 @@ function placeAngleLabel(el, angle, taken) {
   const spot = [0, height, 2 * height, 3 * height].map(at).find(clear) || at(0);
   placeLabel(el, spot[0], spot[1]);
   taken.push(el.place);
+}
+
+// ---------- A length typed ----------
+
+// What typing a length into a measurement moves: the object at one end, and its group, slides along
+// the line, away from or toward the other end, which stays. The end on b's object goes, or else
+// a's, but not one on the same object or group as the other end, nor one hidden or locked.
+// { ids, length, way } (way: the unit way from the end that stays), or null for an angle, a size,
+// an end out of date, or a measurement with no end that can move.
+export function rulerMove(r) {
+  if (!r || isAngle(r) || r.size || r.gone || r.a.stale || r.b.stale) return null;
+  const on = (end) => end.on ?? end.bodyId;
+  const mates = (id) => (id == null ? [] : O.matesOf(state.doc, id));
+  for (const [stays, goes] of [[r.a, r.b], [r.b, r.a]]) {
+    const b = on(goes) != null && body(on(goes));
+    if (!b || !O.isFree(b) || mates(on(stays)).includes(b.id)) continue;
+    const d = G.vec.sub(goes.p, stays.p);
+    const length = G.vec.len(d);
+    if (length < 1e-6) return null;
+    return { ids: mates(b.id).filter((id) => O.isFree(body(id))), length, way: G.vec.mul(d, 1 / length) };
+  }
+  return null;
+}
+
+// Makes the selected measurement value long by moving the object at one end (rulerMove).
+export function setRulerLength(value) {
+  const move = rulerMove(savedRuler(state.rulerSel));
+  if (!move || Math.abs(value - move.length) < 1e-9) return undefined;
+  return transformBodies(move.ids, translation(...G.vec.mul(move.way, value - move.length)));
+}
+
+// ---------- Point to point, and Center on axis ----------
+
+// state.pin, while Point to point (pick-points) or Center on axis (pick-axis) is on: {} until the
+// point or round edge to move is tapped, then { from, ids, keys }. from is the point, found as a
+// measurement's end is, or the round edge ({ p, center, axis, bodyId, edge }, p its center); ids
+// are the objects that move with it, and keys their shapes when it was tapped. The second tap, on
+// a point or a round edge of something else, moves them there and puts the tool away.
+export function pinning() {
+  return state.tool === 'pick-points' || state.tool === 'pick-axis';
+}
+
+export function pinTool(tool) {
+  endLive();
+  const on = state.tool === tool;
+  setTool(on ? 'select' : tool);
+  state.pin = on ? null : {};
+  rulerShown = null;
+  refresh();
+}
+
+// What moves with the object with id: the objects selected with it, else its group, and nothing
+// hidden or locked.
+function movesWith(id) {
+  const chosen = selectedIds();
+  const ids = chosen.includes(id) ? chosen.flatMap((one) => O.matesOf(state.doc, one)) : O.matesOf(state.doc, id);
+  return [...new Set(ids)].filter((one) => body(one) && O.isFree(body(one)));
+}
+
+// The round edge under (x, y): on the object there, else on any object shown, within reach.
+function roundAt(pos, touch) {
+  const reach = touch ? 24 : 12;
+  const hit = view.pick(pos.x, pos.y);
+  const list = hit ? [body(hit.id)] : O.shownBodies(state.doc);
+  let best = null;
+  for (const b of list) {
+    if (!b || !meshOf(b)) continue;
+    const edge = view.pickEdge(pos.x, pos.y, b.id, reach);
+    const round = edge && G.roundEdge(meshOf(b), edge.edge);
+    if (round && (!best || edge.d < best.d)) best = { d: edge.d, found: { p: round.center, kind: 'center', center: round.center, axis: round.axis, bodyId: b.id, edge: edge.edge } };
+  }
+  return best && best.found;
+}
+
+// What a tap at (x, y) would take: a point, or a round edge for Center on axis; null where it
+// cannot be taken (the first must be on an object that can move, the second on something else).
+function pinPoint(pos, touch) {
+  const pin = state.pin;
+  if (!pin) return null;
+  const point = state.tool === 'pick-axis' ? roundAt(pos, touch) : endUnder(pos, touch) || rulerPoint(pos.x, pos.y, touch);
+  if (!point) return null;
+  if (!pin.from) return point.bodyId != null && body(point.bodyId) && O.isFree(body(point.bodyId)) ? point : null;
+  return pin.ids.includes(point.bodyId) ? null : point;
+}
+
+export function pinHover(pos) {
+  rulerShown = pos ? pinPoint(pos, false) : null;
+  showRuler();
+}
+
+// A tap with Point to point or Center on axis on. One beside the model and the bed puts the tool away.
+export function pinTap(pos, touch) {
+  const axis = state.tool === 'pick-axis';
+  // Anything done to the objects since the first tap (an Undo, a nudge) lets the point go.
+  const held = state.pin && state.pin.from;
+  if (!state.pin || (held && !state.pin.ids.every((id, i) => body(id)?.key === state.pin.keys[i]))) state.pin = {};
+  const pin = state.pin;
+  const point = pinPoint(pos, touch);
+  if (!point) {
+    const hit = view.pick(pos.x, pos.y);
+    if (!hit && !rulerPoint(pos.x, pos.y, touch)) return void setTool('select');
+    if (!pin.from && hit && body(hit.id)?.locked) return void toast(`${body(hit.id).name} is locked. Unlock it in the Objects list to move it.`);
+    if (axis) return void toast(pin.from ? 'Tap a round edge of another object.' : 'Tap a round edge of the object to move.');
+    return void toast(pin.from ? 'Tap a point on another object or on the bed.' : 'Tap a point on the object to move.');
+  }
+  if (!pin.from) {
+    const ids = movesWith(point.bodyId);
+    state.pin = { from: point, ids, keys: ids.map((id) => body(id).key) };
+    state.sel = { type: 'bodies', ids };
+    rulerShown = null;
+    return void refresh();
+  }
+  const { from, ids } = pin;
+  state.pin = null;
+  rulerShown = null;
+  setTool('select', false);
+  state.sel = { type: 'bodies', ids };
+  refresh();
+  return void transformBodies(ids, axis ? axisMove(from, point) : translation(...G.vec.sub(point.p, from.p)));
+}
+
+// Center on axis: the move that turns the object with the round edge from about its center, so
+// that the edge's axis lies along that of the round edge to (by the least turn), and brings the
+// centers together. Where each object lies to one side of its edge, along its axis (a post from
+// its end, a block from the rim of a hole in it), the object that moves comes to lie on the side
+// away from the other, as Face to face sets faces against each other: a post stands on the hole.
+function axisMove(from, to) {
+  const { sub, dot, mul } = G.vec;
+  const side = (edge) => {
+    const b = body(edge.bodyId);
+    const lean = b ? dot(sub(G.meshCentroid(meshOf(b)), edge.center), edge.axis) : 0;
+    return Math.abs(lean) > 1e-6 ? Math.sign(lean) : 0;
+  };
+  const [sa, sb] = [side(from), side(to)];
+  const way = sa && sb ? [mul(from.axis, sa), mul(to.axis, -sb)] : [from.axis, dot(from.axis, to.axis) >= 0 ? to.axis : mul(to.axis, -1)];
+  const turn = new THREE.Quaternion().setFromUnitVectors(V(way[0]).normalize(), V(way[1]).normalize());
+  return translation(...to.center).multiply(new THREE.Matrix4().makeRotationFromQuaternion(turn)).multiply(translation(...mul(from.center, -1)));
 }

@@ -1,28 +1,28 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220a';
+import './app-values.js?v=20261220b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220a';
-import { DETAIL } from './low-poly.js?v=20261220a';
-import * as O from './objects.js?v=20261220a';
-import * as U from './units.js?v=20261220a';
+import * as G from './geom.js?v=20261220b';
+import { DETAIL } from './low-poly.js?v=20261220b';
+import * as O from './objects.js?v=20261220b';
+import * as U from './units.js?v=20261220b';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220a';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220a';
-import { setDoc } from './app-document.js?v=20261220a';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220a';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220a';
-import { endLive } from './app-live.js?v=20261220a';
+} from './app-state.js?v=20261220b';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220b';
+import { setDoc } from './app-document.js?v=20261220b';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220b';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220b';
+import { endLive } from './app-live.js?v=20261220b';
 import {
   endPreview, grownLowPoly, isLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220a';
-import { placeRuler } from './app-ruler.js?v=20261220a';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220a';
-import { sizesLinked } from './app-inspector.js?v=20261220a';
+} from './app-commands.js?v=20261220b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220b';
+import { placeRuler } from './app-ruler.js?v=20261220b';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220b';
+import { sizesLinked } from './app-inspector.js?v=20261220b';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -454,12 +454,21 @@ export function placeValues() {
   if (far.hidden) return;
   const taken = chips.hidden ? null : chips.getBoundingClientRect();
   const origin = canvas.getBoundingClientRect();
+  // A gap's chip sits above the middle of the gap, clear of the object's size chips.
+  const placed = $('sizes').hidden ? [] : [...$('sizes').children].map((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
+  });
   dists.forEach((d, i) => {
     const chip = far.children[i];
     const w = chip.offsetWidth;
     const height = chip.offsetHeight;
     const from = view.toScreen(V(d.from));
     const to = view.toScreen(V(d.to));
+    if (d.mid) {
+      floatAt(chip, (from.x + to.x) / 2 - w / 2, (from.y + to.y) / 2 - height - 10, placed);
+      return;
+    }
     const length = Math.hypot(to.x - from.x, to.y - from.y);
     const [dx, dy] = length < 2 ? [0, 1] : [(to.x - from.x) / length, (to.y - from.y) / length];
     let reach = 12 + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
