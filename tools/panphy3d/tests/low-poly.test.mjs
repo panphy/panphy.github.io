@@ -82,14 +82,19 @@ test('what is flat stays whole and where it is, and a hole stays round', () => {
 
 test('the round of an edge becomes flat strips from end to end', () => {
   // A quarter post: two flat sides, a round one, and two ends.
-  const quarter = (z, up) => ({ nu: 12, nv: 1, at: (u, v) => { const a = (TAU / 4) * u; const r = 10 * (up ? 1 - v : v); return [r * Math.cos(a), r * Math.sin(a), z]; } });
-  const mesh = meshOf({ nu: 12, nv: 1, at: (u, v) => { const a = (TAU / 4) * u; return [10 * Math.cos(a), 10 * Math.sin(a), 30 * v]; } }, quarter(0, false), quarter(30, true),
-    { nu: 1, nv: 1, at: (u, v) => [10 * u, 0, 30 * v] }, { nu: 1, nv: 1, at: (u, v) => [0, 10 * (1 - u), 30 * v] });
-  const low = lowPoly(mesh, DETAIL.least);
+  const post = (sides) => {
+    const quarter = (z, up) => ({ nu: sides, nv: 1, at: (u, v) => { const a = (TAU / 4) * u; const r = 10 * (up ? 1 - v : v); return [r * Math.cos(a), r * Math.sin(a), z]; } });
+    return meshOf({ nu: sides, nv: 1, at: (u, v) => { const a = (TAU / 4) * u; return [10 * Math.cos(a), 10 * Math.sin(a), 30 * v]; } }, quarter(0, false), quarter(30, true),
+      { nu: 1, nv: 1, at: (u, v) => [10 * u, 0, 30 * v] }, { nu: 1, nv: 1, at: (u, v) => [0, 10 * (1 - u), 30 * v] });
+  };
+  // Its faces are its four flat ones and the strips, so any number can be had, from a mesh with sides enough.
+  assert.throws(() => lowPoly(post(12), DETAIL.least), (error) => error.message === 'FINER' && error.by > 1);
+  const low = lowPoly(post(48), DETAIL.least);
   assert.equal(openSides(low), 0);
   // Corners only at the two ends, none part of the way up.
   assert.ok(low.positions.every((x, i) => i % 3 !== 2 || Math.min(Math.abs(x), Math.abs(x - 30)) < 1e-9));
-  assert.ok(low.faces > 6 && low.faces <= 16, `${low.faces} faces`);
+  assert.equal(low.faces, DETAIL.least);
+  assert.equal(lowPoly(post(48), 37).faces, 37);
 });
 
 test('a solid with no curve is refused, and so are facets that would cut through a wall', () => {

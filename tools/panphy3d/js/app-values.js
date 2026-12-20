@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261220i';
-import * as G from './geom.js?v=20261220i';
-import * as O from './objects.js?v=20261220i';
-import * as U from './units.js?v=20261220i';
-import { createNumpad } from './numpad.js?v=20261220i';
+import './app-knobs.js?v=20261220j';
+import * as G from './geom.js?v=20261220j';
+import * as O from './objects.js?v=20261220j';
+import * as U from './units.js?v=20261220j';
+import { createNumpad } from './numpad.js?v=20261220j';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch
-} from './app-state.js?v=20261220i';
-import { run, setFailText } from './app-kernel.js?v=20261220i';
-import { setDoc } from './app-document.js?v=20261220i';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220i';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220i';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220i';
-import { loftSketches, setEdgeSize, sweepLine, transformBodies } from './app-commands.js?v=20261220i';
-import { hollowCheck } from './app-hollow.js?v=20261220i';
-import { cutGuide, fontReady } from './app-panels.js?v=20261220i';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261220i';
+} from './app-state.js?v=20261220j';
+import { run, setFailText } from './app-kernel.js?v=20261220j';
+import { setDoc } from './app-document.js?v=20261220j';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220j';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220j';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220j';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261220j';
+import { hollowCheck } from './app-hollow.js?v=20261220j';
+import { cutGuide, fontReady } from './app-panels.js?v=20261220j';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261220j';
 
 // ---------- Values on the canvas ----------
 
@@ -242,28 +242,108 @@ function gapList(ids) {
   const sliding = moving && [0, 1, 2, 4, 5, 6, 8, 9, 10].every((n) => Math.abs(m[n] - (n % 5 === 0 ? 1 : 0)) <= 1e-9);
   const held = !m && gapsHeld(ids);
   if (!sliding && !held) return [];
-  const list = ids.map(body).filter((b) => b && meshOf(b));
-  const gone = new Set(ids);
-  const others = O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map(meshOf);
-  const gaps = G.meshGaps(list.map(meshOf), others, sliding ? [m[12], m[13], m[14]] : [0, 0, 0]);
-  return gaps.map((g) => ({
-    name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, from: g.from, to: g.to,
-    ...(held ? {
-      edit: true, min: 0, max: 2000,
-      apply: (wanted) => {
-        const d = [0, 0, 0];
-        d[g.axis] = -g.way * (wanted - g.value);
-        return holdGaps(ids, transformBodies(ids, translation(...d)));
-      }
-    } : {})
+  return (sliding ? slidingGaps(ids, [m[12], m[13], m[14]]) : heldGaps(ids)).map((g) => ({
+    name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, rough: sliding || !g.exact, from: g.from, to: g.to,
+    ...(held ? { edit: true, min: 0, max: 2000, apply: (wanted) => typeGap(ids, g, wanted) } : {})
   }));
 }
+// The objects selected and those round about, as G.meshGaps takes them.
+function besides(ids) {
+  const gone = new Set(ids);
+  return { list: ids.map(body).filter((b) => b && meshOf(b)), others: O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)) };
+}
 
-// The gaps stay after a drag (state.gapsHeld: { ids, docs }) while the same objects are selected
-// with the Select tool and the model is as the drag, or a gap typed since, left it (docs). A tap
-// on the model, Esc or another tool lets them go, and the sizes come back.
-export function holdGaps(ids, moving) {
-  const held = { ids: ids.slice(), docs: [state.doc] };
+// While objects are dragged, the gaps follow at their own pace, so that the objects follow the
+// pointer at theirs: where working them out takes long (threads by the dozen), they are worked out
+// again only after twice as long, and what is got ready of the objects is got ready one at a time.
+let slide = null; // { ids, doc, at, gaps, next, timer }
+function slidingGaps(ids, at) {
+  if (!slide || slide.doc !== state.doc || slide.ids.join() !== ids.join()) {
+    clearTimeout(slide?.timer);
+    slide = { ids: ids.slice(), doc: state.doc, at: null, gaps: [], next: 0, timer: 0 };
+  }
+  const now = performance.now();
+  const there = (p) => p && p.every((value, k) => value === at[k]);
+  if (!there(slide.at) && now >= slide.next) {
+    const { list, others } = besides(ids);
+    const gaps = G.meshGaps(list.map(meshOf), others.map(meshOf), at, { trees: 1 });
+    const took = performance.now() - now;
+    slide.next = now + took + (gaps && took > 5 ? 2 * took : 0);
+    if (gaps) Object.assign(slide, { at, gaps });
+  }
+  if (!there(slide.at) && !slide.timer) {
+    const own = slide;
+    own.timer = setTimeout(() => {
+      own.timer = 0;
+      if (own === slide && state.previewM) renderDists();
+    }, Math.max(0, slide.next - now) + 8);
+  }
+  return slide.gaps;
+}
+
+// Once they are let go, the gaps are worked out once, first from the display meshes, whose round
+// faces lie a hair inside the true ones, then exactly (exactGap).
+function heldGaps(ids) {
+  const held = state.gapsHeld;
+  const { doc } = state;
+  if (held.found?.doc !== doc) {
+    const { list, others } = besides(ids);
+    const gaps = G.meshGaps(list.map(meshOf), others.map(meshOf), [0, 0, 0], { ways: held.ways, trees: 1 });
+    if (!gaps) { // more to get ready first, one at a time
+      setTimeout(() => { if (state.gapsHeld === held && !state.previewM) renderDists(); });
+      return [];
+    }
+    const found = { doc, gaps };
+    held.found = found;
+    for (const gap of found.gaps) exactGap(gap, list, others, QUICK).then((value) => {
+      if (value == null) return;
+      gap.exact = true;
+      gap.value = value;
+      gap.to = gap.from.slice();
+      gap.to[gap.axis] += gap.way * value;
+      if (state.gapsHeld === held && held.found === found && state.doc === doc) renderDists();
+    });
+  }
+  return held.found.gaps;
+}
+// A gap between the true surfaces (the kernel's slideGap), or as the meshes have it where all is flat;
+// null where the kernel does not find it, or would have more than most pairs of faces to look at.
+// ROUND: how far two round faces' meshes may lie inside them. QUICK: pairs enough for two gears, but
+// not for two threads, which take it a second.
+const ROUND = 0.25;
+const QUICK = 9;
+async function exactGap(gap, list, others, most = Infinity) {
+  const [a, b] = [list[gap.mine], others[gap.theirs]];
+  if (![a, b].some((one) => meshOf(one).facePlanar.includes(0))) return gap.value;
+  const [mine, theirs] = G.gapFaces(gap, list.map(meshOf), others.map(meshOf), ROUND);
+  if (mine.length * theirs.length > most) return null;
+  return kernel.call('slideGap', { key: a.key, other: b.key, mine, theirs, axis: gap.axis, way: gap.way, most: gap.value + ROUND }).catch(() => null);
+}
+
+// A gap typed: the objects move along it until it is so. How far is worked out when the move runs,
+// as they may have moved since the gap was shown, and from its own side, though the gap on the
+// other is now the smaller.
+function typeGap(ids, { axis, way }, wanted) {
+  const ways = [];
+  ways[axis] = way;
+  let matrix = null;
+  const move = async () => {
+    const { list, others } = besides(ids);
+    const gap = G.meshGaps(list.map(meshOf), others.map(meshOf), [0, 0, 0], { ways }).find((g) => g.axis === axis);
+    if (!gap) return null;
+    const d = [0, 0, 0];
+    d[axis] = -gap.way * (wanted - (await exactGap(gap, list, others) ?? gap.value));
+    return translation(...d);
+  };
+  return holdGaps(ids, transformEach(ids, () => (matrix ||= move())), ways);
+}
+
+// The gaps stay after a drag (state.gapsHeld: { ids, docs, ways, found }) while the same objects are
+// selected with the Select tool and the model is as the drag, or a gap typed since, left it (docs).
+// A tap on the model, Esc or another tool lets them go, and the sizes come back. ways: the side each
+// axis's gap was typed on, which it stays on.
+export function holdGaps(ids, moving, ways = []) {
+  const held = { ids: ids.slice(), docs: [state.doc], ways, found: null };
   state.gapsHeld = held;
   return Promise.resolve(moving).then(() => {
     if (state.gapsHeld !== held) return;
@@ -271,11 +351,13 @@ export function holdGaps(ids, moving) {
     renderDists();
   });
 }
+// Lets them go, and says whether there were any to see.
 export function dropGaps() {
   if (!state.gapsHeld) return false;
+  const seen = dists.some((d) => d.edit);
   state.gapsHeld = null;
   renderDims();
-  return true;
+  return seen;
 }
 function gapsHeld(ids) {
   const held = state.gapsHeld;
@@ -352,8 +434,11 @@ export function renderDists() {
     }));
   }
   [...root.children].forEach((chip, i) => {
-    chip.querySelector('.dim-value').textContent = U.len(dists[i].value);
-    chip.setAttribute('aria-label', dists[i].label);
+    const d = dists[i];
+    // Measured on the display meshes, a gap is not right to a hundredth.
+    const value = U.len(d.value, d.rough ? 1 : 2);
+    chip.querySelector('.dim-value').textContent = value;
+    chip.setAttribute('aria-label', `${d.label}, ${value} ${U.unitName()}`);
   });
   view.setGuides([...dists.flatMap((d) => [...d.from, ...d.to]), ...cutGuide]);
   view.setFocus(focusGuide());

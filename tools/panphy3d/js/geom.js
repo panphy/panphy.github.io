@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220i';
+import * as U from './units.js?v=20261220j';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1689,192 +1689,429 @@ export function boxCatch(box, others, offset, axes, reach, lines = []) {
 
 // ---------- Gaps between objects ----------
 
-// A display mesh's corners (each once), triangles and edge segments, for the gaps between
-// objects: { pts, outs, tris, segs, mids, midOuts, box }, each triangle and segment with the box
-// around it, the middle of each triangle, and the way out of the solid at each corner and middle.
-// Kept per mesh.
-const gapPartsOf = new WeakMap();
-function gapParts(mesh) {
-  let parts = gapPartsOf.get(mesh);
-  if (parts) return parts;
-  const { positions: at, indices } = mesh;
-  const point = (n) => [at[n * 3], at[n * 3 + 1], at[n * 3 + 2]];
-  const boxOf = (list) => [0, 1, 2].map((k) => Math.min(...list.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...list.map((p) => p[k]))));
-  // Each corner once, with the way out of the solid there: the faces' ways about it, by their size.
-  const seen = new Map();
-  const pts = [];
-  const outs = [];
-  const corner = (p) => {
-    const key = p.map((value) => Math.round(value * 1e5)).join();
-    if (!seen.has(key)) {
-      seen.set(key, pts.length);
-      pts.push(p);
-      outs.push([0, 0, 0]);
+// A display mesh's triangles in a tree of boxes, for the gaps between objects: { count, at (nine
+// numbers a triangle), face (the face each triangle is of), order, nodes }. A node is eight numbers:
+// its box, then the node on its right (the one on its left is the next), or the first of its
+// triangles in order less than 0 (-1 - first), and how many there are. Kept per mesh.
+const GAP_LEAF = 4;
+const GAP_SKIN = 1e-4; // solids that go into one another by no more than this only touch
+const gapTrees = new WeakMap();
+function gapTree(mesh) {
+  let tree = gapTrees.get(mesh);
+  if (tree) return tree;
+  const { positions, indices, faceGroups } = mesh;
+  const count = Math.floor(indices.length / 3);
+  const at = new Float32Array(count * 9);
+  for (let n = 0; n < count * 3; n++) for (let k = 0; k < 3; k++) at[n * 3 + k] = positions[indices[n] * 3 + k];
+  const face = new Int32Array(count);
+  if (faceGroups) for (let f = 0; f * 2 < faceGroups.length; f++) face.fill(f, faceGroups[f * 2] / 3, (faceGroups[f * 2] + faceGroups[f * 2 + 1]) / 3);
+  // Split across the middle of the longest side, or in halves where that leaves one empty.
+  const order = Int32Array.from({ length: count }, (_, t) => t);
+  const nodes = new Float32Array(Math.max(1, 2 * count) * 8);
+  let used = 0;
+  const build = (from, to) => {
+    const here = used;
+    used += 8;
+    let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let n = from; n < to; n++) for (let o = order[n] * 9, end = o + 9; o < end; o += 3) {
+      const [x, y, z] = [at[o], at[o + 1], at[o + 2]];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
     }
-    return seen.get(key);
+    nodes.set([x0, y0, z0, x1, y1, z1, -1 - from, to - from], here);
+    if (to - from <= GAP_LEAF) return;
+    const size = [x1 - x0, y1 - y0, z1 - z0];
+    const k = size[0] >= size[1] && size[0] >= size[2] ? 0 : size[1] >= size[2] ? 1 : 2;
+    const middle = (t) => at[t * 9 + k] + at[t * 9 + 3 + k] + at[t * 9 + 6 + k];
+    const cut = 1.5 * (nodes[here + k] + nodes[here + k + 3]);
+    let [lo, hi] = [from, to - 1];
+    while (lo <= hi) {
+      if (middle(order[lo]) < cut) lo++;
+      else {
+        [order[lo], order[hi]] = [order[hi], order[lo]];
+        hi--;
+      }
+    }
+    if (lo - from < (to - from) / 16 || to - lo < (to - from) / 16) {
+      order.subarray(from, to).sort((p, q) => middle(p) - middle(q));
+      lo = (from + to) >> 1;
+    }
+    build(from, lo);
+    nodes[here + 6] = used;
+    build(lo, to);
   };
-  const tris = [];
-  const mids = [];
-  const midOuts = [];
-  for (let n = 0; n < indices.length; n += 3) {
-    const corners = [point(indices[n]), point(indices[n + 1]), point(indices[n + 2])];
-    const [a, b, c] = corners;
-    const out = cross(sub(b, a), sub(c, a));
-    tris.push({ corners, box: boxOf(corners) });
-    mids.push(a.map((value, k) => (value + b[k] + c[k]) / 3));
-    midOuts.push(len(out) > 1e-12 ? unit(out) : [0, 0, 0]);
-    for (const p of corners) {
-      const o = outs[corner(p)];
-      for (let k = 0; k < 3; k++) o[k] += out[k];
+  if (count) build(0, count);
+  tree = { count, at, face, order, nodes: nodes.slice(0, used) };
+  gapTrees.set(mesh, tree);
+  return tree;
+}
+
+// A solid's tree with its triangles moved in by `by` all over (inner, as its tree's at; out where by
+// is less than 0), and a corner of each separate part of its surface (starts), for solidsOverlap.
+// Kept with its tree.
+function gapSkin(tree, by = GAP_SKIN) {
+  tree.skins ||= new Map();
+  if (tree.skins.has(by)) return tree.skins.get(by);
+  const { count, at } = tree;
+  // Each corner once (faces do not share theirs), with the ways out of the faces that meet there.
+  const seen = new Map();
+  const corner = new Int32Array(count * 3);
+  for (let n = 0; n < count * 3; n++) {
+    const key = `${Math.round(at[n * 3] * 1e4)},${Math.round(at[n * 3 + 1] * 1e4)},${Math.round(at[n * 3 + 2] * 1e4)}`;
+    let c = seen.get(key);
+    if (c === undefined) seen.set(key, c = seen.size);
+    corner[n] = c;
+  }
+  const outs = Array.from({ length: seen.size }, () => []);
+  const part = Int32Array.from({ length: seen.size }, (_, c) => c);
+  const root = (c) => {
+    while (part[c] !== c) c = part[c] = part[part[c]];
+    return c;
+  };
+  for (let t = 0; t < count; t++) {
+    const o = t * 9;
+    const n = cross([at[o + 3] - at[o], at[o + 4] - at[o + 1], at[o + 5] - at[o + 2]], [at[o + 6] - at[o], at[o + 7] - at[o + 1], at[o + 8] - at[o + 2]]);
+    const size = len(n);
+    for (let k = 0; k < 3; k++) {
+      const c = corner[t * 3 + k];
+      part[root(c)] = root(corner[t * 3]);
+      if (size < 1e-14) continue;
+      const way = [n[0] / size, n[1] / size, n[2] / size];
+      if (!outs[c].some((w) => dot(w, way) > 0.9)) outs[c].push(way);
     }
   }
-  const segs = [];
-  const lines = mesh.edgeLines || [];
-  for (let n = 0; n + 5 < lines.length; n += 6) {
-    const ends = [[lines[n], lines[n + 1], lines[n + 2]], [lines[n + 3], lines[n + 4], lines[n + 5]]];
-    segs.push({ ends, box: boxOf(ends) });
+  const inner = new Float64Array(count * 9);
+  for (let n = 0; n < count * 3; n++) {
+    const ways = outs[corner[n]];
+    const sum = [0, 1, 2].map((k) => ways.reduce((total, w) => total + w[k], 0));
+    // In, a corner goes no further than by; out, each face round it goes at least as far as by.
+    const size = by > 0 ? Math.max(1, len(sum)) : 1;
+    for (let k = 0; k < 3; k++) inner[n * 3 + k] = at[n * 3 + k] - (by * sum[k]) / size;
   }
-  parts = { pts, outs: outs.map((o) => (len(o) > 1e-12 ? unit(o) : o)), tris, segs, mids, midOuts, box: mesh.bbox };
-  gapPartsOf.set(mesh, parts);
-  return parts;
+  const starts = [];
+  const begun = new Set();
+  for (let n = 0; n < count * 3; n++) {
+    const r = root(corner[n]);
+    if (!begun.has(r)) {
+      begun.add(r);
+      starts.push(n);
+    }
+  }
+  const out = { ...tree, inner, starts };
+  tree.skins.set(by, out);
+  return out;
 }
 
-// Where the line through p along axis i meets the triangles of a mesh: the values of coordinate i
-// there. The line is moved by nudge (across it, [j, k]) to choose the triangles it meets: a hair
-// into the solid the point is on (inward), so that one solid sliding past another face to face,
-// or over the floor it stands on, does not meet it, and one beside it, its corners on the edges
-// of the other's face, does.
-// The value is read where the line itself meets the triangle's plane.
-function crossings(parts, p, i, nudge = [0, 0]) {
-  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
-  const [u, v] = [p[j] + nudge[0], p[k] + nudge[1]];
-  const found = [];
-  for (const { corners: [a, b, c], box } of parts.tris) {
-    if (u < box[j] - 1e-9 || u > box[j + 3] + 1e-9 || v < box[k] - 1e-9 || v > box[k + 3] + 1e-9) continue;
-    const area = (b[j] - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (b[k] - a[k]);
-    // A face that runs along the line, or all but: seen edge on, it is no wall. (A tray's floor,
-    // a hair out of level in the mesh, read as a wall across the floor where it met the line.)
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const whole = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]);
-    if (Math.abs(area) < 1e-12 || Math.abs(area) < 1e-3 * whole) continue;
-    const weights = (x, y) => [((x - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (y - a[k])) / area, ((b[j] - a[j]) * (y - a[k]) - (x - a[j]) * (b[k] - a[k])) / area];
-    const [wb, wc] = weights(u, v);
-    if (wb < -1e-9 || wc < -1e-9 || wb + wc > 1 + 1e-9) continue;
-    const [xb, xc] = weights(p[j], p[k]);
-    found.push(a[i] + xb * (b[i] - a[i]) + xc * (c[i] - a[i]));
-  }
-  return found;
-}
-// The nudge, across axis i, from a point on a solid's surface into the solid: against out, the
-// way out of it there. A point on a floor goes down into the floor, clear of what stands on it.
-function inward(out, i) {
-  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
-  const d = [-out[j], -out[k]];
-  const length = Math.hypot(...d);
-  return length < 1e-9 ? [0, 0] : d.map((value) => (value / length) * 1e-5);
+// Goes down two trees (b, and a moved by shift) together, to the pairs of triangles that visit is
+// given. far(p, i, q, j), for a node of each (the trees' nodes and its first number in them), says whether to pass the two over,
+// as Infinity, and which of several to look in first: the one it is least for.
+function gapPairs(a, b, far, visit) {
+  const [na, nb] = [a.nodes, b.nodes];
+  const extent = (nodes, n) => nodes[n + 3] - nodes[n] + nodes[n + 4] - nodes[n + 1] + nodes[n + 5] - nodes[n + 2];
+  const go = (i, j) => {
+    const [downA, downB] = [na[i + 6], nb[j + 6]];
+    if (downA < 0 && downB < 0) {
+      const [endA, endB] = [na[i + 7] - 1 - downA, nb[j + 7] - 1 - downB];
+      for (let x = -1 - downA; x < endA; x++) for (let y = -1 - downB; y < endB; y++) if (visit(a.order[x], b.order[y])) return true;
+      return false;
+    }
+    // The two halves of the larger of the two, the nearer half first.
+    const splitA = downA >= 0 && (downB < 0 || extent(na, i) >= extent(nb, j));
+    let [i1, j1, i2, j2] = splitA ? [i + 8, j, downA, j] : [i, j + 8, i, downB];
+    const [d1, d2] = [far(na, i1, nb, j1), far(na, i2, nb, j2)];
+    if (d2 < d1) [i1, j1, i2, j2] = [i2, j2, i1, j1];
+    if (Math.min(d1, d2) === Infinity) return false;
+    if (go(i1, j1)) return true;
+    // The first may have come nearer than the second can.
+    return Math.max(d1, d2) < Infinity && far(na, i2, nb, j2) < Infinity && go(i2, j2);
+  };
+  return a.count > 0 && b.count > 0 && far(na, 0, nb, 0) < Infinity && go(0, 0);
 }
 
-// Whether a corner p of one solid lies inside another (parts): the line out from it crosses the
-// other's surface an odd number of times, nudged a little either way across. The two nudges go
-// opposite ways, so a corner on a face of the other, inside by one and outside by the other, is
-// not inside; and they reach a ten-thousandth of a millimeter, past how far a mesh's flat face can
-// be out (a block on a tray's floor dips into it by a millionth).
-const NUDGES = [[1.37e-4, 2.11e-4], [-2.29e-4, -1.13e-4]];
-function inside(parts, p, i) {
-  const b = parts.box;
-  if (p.some((value, k) => value < b[k] - 1e-9 || value > b[k + 3] + 1e-9)) return false;
-  return NUDGES.every((nudge) => {
-    const ahead = crossings(parts, p, i, nudge).filter((x) => x > p[i]);
-    return ahead.length % 2 === 1 && ahead.every((x) => x - p[i] > 1e-6);
+// Whether an edge of one triangle goes through the other: p and q are lists of coordinates, the
+// triangles at m and n in them, the first moved by shift.
+function cutThrough(p, m, shift, q, n) {
+  const A = [0, 3, 6].map((o) => [p[m + o] + shift[0], p[m + o + 1] + shift[1], p[m + o + 2] + shift[2]]);
+  const B = [0, 3, 6].map((o) => [q[n + o], q[n + o + 1], q[n + o + 2]]);
+  const pierces = (T, S) => {
+    const [a, b, c] = T;
+    const up = cross(sub(b, a), sub(c, a));
+    const size = len(up);
+    if (size < 1e-14) return false;
+    const d = S.map((s) => dot(sub(s, a), up) / size);
+    return [0, 1, 2].some((k) => {
+      const [d0, d1] = [d[k], d[(k + 1) % 3]];
+      if (!((d0 > 1e-6 && d1 < -1e-6) || (d0 < -1e-6 && d1 > 1e-6))) return false;
+      const t = d0 / (d0 - d1);
+      const x = S[k].map((value, i) => value + t * (S[(k + 1) % 3][i] - value));
+      return [[a, b], [b, c], [c, a]].every(([g, h]) => dot(cross(sub(h, g), sub(x, g)), up) >= -1e-9 * size);
+    });
+  };
+  return pierces(A, B) || pierces(B, A);
+}
+
+// Whether point p is inside the solid of a tree: how often the line from it along a way that runs
+// along nothing meets the surface.
+const GAP_RAY = [0.8126, 0.3391, 0.4739];
+function inGapTree({ nodes, order, at, count }, p) {
+  let odd = false;
+  const go = (n) => {
+    let [t0, t1] = [0, Infinity];
+    for (let k = 0; k < 3; k++) {
+      t0 = Math.max(t0, (nodes[n + k] - p[k]) / GAP_RAY[k]);
+      t1 = Math.min(t1, (nodes[n + 3 + k] - p[k]) / GAP_RAY[k]);
+    }
+    if (t0 > t1) return;
+    if (nodes[n + 6] >= 0) {
+      go(n + 8);
+      go(nodes[n + 6]);
+      return;
+    }
+    for (let x = -1 - nodes[n + 6], end = x + nodes[n + 7]; x < end; x++) {
+      const o = order[x] * 9;
+      const a = [at[o], at[o + 1], at[o + 2]];
+      const e1 = [at[o + 3] - a[0], at[o + 4] - a[1], at[o + 5] - a[2]];
+      const e2 = [at[o + 6] - a[0], at[o + 7] - a[1], at[o + 8] - a[2]];
+      const h = cross(GAP_RAY, e2);
+      const det = dot(e1, h);
+      if (Math.abs(det) < 1e-14) continue;
+      const from = sub(p, a);
+      const u = dot(from, h) / det;
+      if (u < 0 || u >= 1) continue;
+      const q = cross(from, e1);
+      const v = dot(GAP_RAY, q) / det;
+      if (v >= 0 && u + v < 1 && dot(e2, q) / det > 0) odd = !odd;
+    }
+  };
+  if (count) go(0);
+  return odd;
+}
+
+// Whether two solids share more than a touch: the one that moves, a hair smaller (skin), has its surface
+// go through the other's, or is inside it, or has it inside.
+function solidsOverlap(a, b, shift, skin = GAP_SKIN) {
+  const pad = Math.max(0, -skin); // the boxes are of the first as it is, not as it is grown
+  const apart = (p, i, q, j) => {
+    for (let k = 0; k < 3; k++) if (p[i + k] + shift[k] - pad > q[j + k + 3] || q[j + k] > p[i + k + 3] + shift[k] + pad) return Infinity;
+    return 0;
+  };
+  if (!a.count || !b.count || apart(a.nodes, 0, b.nodes, 0)) return false;
+  [a, b] = [gapSkin(a, skin), gapSkin(b, GAP_SKIN)];
+  if (gapPairs(a, b, apart, (x, y) => cutThrough(a.inner, x * 9, shift, b.at, y * 9))) return true;
+  return a.starts.some((n) => inGapTree(b, [0, 1, 2].map((k) => a.inner[n * 3 + k] + shift[k])))
+    || b.starts.some((n) => {
+      // The corner lies on the surface of b: a hair into b, it is in a only where the two overlap.
+      const p = [0, 1, 2].map((k) => b.inner[n * 3 + k] - shift[k]);
+      return inGapTree(a, p);
+    });
+}
+
+// How far apart, along axis i, two triangles are where one is seen over the other looking along it:
+// p's at m, moved by shift, and q's at n. { low, high, at }: the least and the most of how much
+// further along the second is, and where across the axis it is least (nearest middle, where it is
+// least all over). null where they do not overlap so, or one runs along the axis.
+function facingGap(p, m, shift, q, n, i, middle) {
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const plane = (c, o, s) => {
+    const [u0, v0, h0] = [c[o + j] + s[j], c[o + k] + s[k], c[o + i] + s[i]];
+    const e = [c[o + 3 + j] - c[o + j], c[o + 3 + k] - c[o + k], c[o + 3 + i] - c[o + i]];
+    const f = [c[o + 6 + j] - c[o + j], c[o + 6 + k] - c[o + k], c[o + 6 + i] - c[o + i]];
+    const area = e[0] * f[1] - e[1] * f[0];
+    // A face that runs along the axis, or all but, is no wall: a tray's floor, a hair out of level
+    // in the mesh, is none to what slides over it.
+    if (Math.abs(area) < 1e-12 || Math.abs(area) < 1e-3 * Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], area)) return null;
+    const gu = (e[2] * f[1] - f[2] * e[1]) / area;
+    const gv = (f[2] * e[0] - e[2] * f[0]) / area;
+    const pts = [[u0, v0], [u0 + e[0], v0 + e[1]], [u0 + f[0], v0 + f[1]]];
+    return { pts: area > 0 ? pts : pts.reverse(), h: (u, v) => h0 + gu * (u - u0) + gv * (v - v0) };
+  };
+  const a = plane(p, m, shift);
+  const b = a && plane(q, n, [0, 0, 0]);
+  if (!b) return null;
+  // What the two share, seen along the axis: the first cut down by the sides of the second.
+  let poly = a.pts;
+  for (let s = 0; s < 3 && poly.length; s++) {
+    const [g, h] = [b.pts[s], b.pts[(s + 1) % 3]];
+    const side = (c) => (h[0] - g[0]) * (c[1] - g[1]) - (h[1] - g[1]) * (c[0] - g[0]);
+    const out = [];
+    poly.forEach((c, x) => {
+      const d = poly[(x + 1) % poly.length];
+      const [sc, sd] = [side(c), side(d)];
+      if (sc >= 0) out.push(c);
+      if ((sc > 0 && sd < 0) || (sc < 0 && sd > 0)) out.push([c[0] + (sc / (sc - sd)) * (d[0] - c[0]), c[1] + (sc / (sc - sd)) * (d[1] - c[1])]);
+    });
+    poly = out;
+  }
+  if (poly.length < 3) return null;
+  // Solids that only graze, one's top level with the other's foot, pass each other by.
+  let [area, round] = [0, 0];
+  poly.forEach((c, x) => {
+    const d = poly[(x + 1) % poly.length];
+    area += c[0] * d[1] - d[0] * c[1];
+    round += Math.hypot(d[0] - c[0], d[1] - c[1]);
   });
+  if (area < 4e-5 * round) return null;
+  const values = poly.map(([u, v]) => b.h(u, v) - a.h(u, v));
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  let spot = poly[values.indexOf(low)];
+  // As near all over, or along a side: the place there nearest the middle.
+  const level = poly.filter((_, x) => values[x] < low + 1e-6);
+  if (level.length > 1) spot = nearestIn(level, middle);
+  return { low, high, at: spot, first: a.h(...spot), second: b.h(...spot) };
+}
+// The point of a convex outline (counterclockwise; or of a line, its two ends) nearest to p.
+function nearestIn(outline, p) {
+  if (outline.length > 2 && outline.every((a, x) => {
+    const b = outline[(x + 1) % outline.length];
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0;
+  })) return p;
+  let best = outline[0];
+  let least = Infinity;
+  outline.forEach((a, x) => {
+    const b = outline[(x + 1) % outline.length];
+    const d = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+    const q = [a[0] + t * d[0], a[1] + t * d[1]];
+    const far = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (far < least) [best, least] = [q, far];
+  });
+  return best;
+}
+
+// How far solid a (moved by shift) can slide along axis i, up (way 1) or down (-1), before it meets
+// b, as facingGap gives it with the value (slide); null past most, or where it never does. faces, if
+// given ([Map, Map]), gets the faces of each that come within most of meeting, each with how near.
+function slideGap(a, b, shift, i, way, most, middle, faces = null) {
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  let best = null;
+  // Places as near count so that the gap is drawn at the middle, but not all of a thread's crests.
+  let ties = 0;
+  const reach = () => (best && !faces ? best.slide + (ties < 200 ? 1e-6 : -1e-6) : most);
+  const far = (p, x, q, y) => {
+    if (p[x + j] + shift[j] > q[y + j + 3] || q[y + j] > p[x + j + 3] + shift[j] || p[x + k] + shift[k] > q[y + k + 3] || q[y + k] > p[x + k + 3] + shift[k]) return Infinity;
+    const least = way > 0 ? q[y + i] - p[x + i + 3] - shift[i] : p[x + i] + shift[i] - q[y + i + 3];
+    const greatest = way > 0 ? q[y + i + 3] - p[x + i] - shift[i] : p[x + i + 3] + shift[i] - q[y + i];
+    if (greatest < -GAP_SKIN || least > reach()) return Infinity;
+    // Of parts as near, those at the middle first.
+    return Math.max(0, least) + 1e-9 * (Math.abs(p[x + j] + p[x + j + 3] + 2 * (shift[j] - middle[0])) + Math.abs(p[x + k] + p[x + k + 3] + 2 * (shift[k] - middle[1])));
+  };
+  const offCenter = (at) => Math.hypot(at[0] - middle[0], at[1] - middle[1]);
+  gapPairs(a, b, far, (x, y) => {
+    // Most pairs of a leaf do not lie one over the other, or not near enough: passed over at once.
+    const [p, q] = [a.at, b.at];
+    const [m, n] = [x * 9, y * 9];
+    for (const c of [j, k]) {
+      if (Math.min(p[m + c], p[m + 3 + c], p[m + 6 + c]) + shift[c] >= Math.max(q[n + c], q[n + 3 + c], q[n + 6 + c])) return false;
+      if (Math.min(q[n + c], q[n + 3 + c], q[n + 6 + c]) >= Math.max(p[m + c], p[m + 3 + c], p[m + 6 + c]) + shift[c]) return false;
+    }
+    const least = way > 0 ? Math.min(q[n + i], q[n + 3 + i], q[n + 6 + i]) - Math.max(p[m + i], p[m + 3 + i], p[m + 6 + i]) - shift[i]
+      : Math.min(p[m + i], p[m + 3 + i], p[m + 6 + i]) + shift[i] - Math.max(q[n + i], q[n + 3 + i], q[n + 6 + i]);
+    if (least > reach()) return false;
+    const g = facingGap(a.at, x * 9, shift, b.at, y * 9, i, middle);
+    if (!g) return false;
+    const [low, high] = way > 0 ? [g.low, g.high] : [-g.high, -g.low];
+    // Surfaces that dip into each other by a hair touch there.
+    if (low < -GAP_SKIN && high < GAP_SKIN) return false;
+    const slide = Math.max(0, low);
+    if (slide > reach()) return false;
+    if (faces) {
+      const score = slide + 1e-3 * offCenter(g.at);
+      for (const [found, face] of [[faces[0], a.face[x]], [faces[1], b.face[y]]]) if (!(found.get(face) <= score)) found.set(face, score);
+    }
+    if (best && slide > best.slide - 1e-6) ties++;
+    if (best && (slide > best.slide + 1e-6 || (slide > best.slide - 1e-6 && offCenter(g.at) >= offCenter(best.at)))) return false;
+    best = { slide, at: g.at, first: g.first };
+    return false;
+  });
+  return best;
 }
 
 // The gaps across the bed between solids that move together (meshes, their display meshes) and
 // the nearest solids beside them (others, their meshes): along x, how far they could slide right
 // or left before their surfaces met another's, the nearer of the two ways, and along y the same,
-// front or back. Each is the least move that brings a corner of one onto a face of the other, or
-// an edge of one across an edge of the other, so a solid inside a tray finds the tray's inner
-// walls. A solid that overlaps another, or a pair past a budget of work (two gears in full
-// detail), is passed over. [{ axis, way, value, from, to }], at most one for each axis: way is 1
+// front or back, so a solid inside a tray finds the tray's inner walls. One that overlaps another is
+// passed over. [{ axis, way, value, from, to, mine, theirs }], at most one for each axis: way is 1
 // for the high side and -1 for the low side, value the gap (0 where they touch), from and to
-// where it starts on the solids that move and ends on the other. shift: how far the solids that
-// move are moved from where their meshes are, as while they are dragged.
-const GAP_WORK = 2e7;
-export function meshGaps(meshes, others, shift = [0, 0, 0]) {
+// where it starts on the solids that move and ends on the other, across the middle of the faces that
+// meet, and mine and theirs the two's places in the lists. shift: how far the solids that move are
+// moved from where their meshes are, as while they are dragged. ways: the side to look on first,
+// for each axis ([1 or -1, or nothing]). trees: how many meshes not seen before (gapTree) may be got
+// ready; null where that is too few, and another call goes on from there.
+const NO_TREE = { count: 0 };
+export function meshGaps(meshes, others, shift = [0, 0, 0], { ways = [], trees = Infinity } = {}) {
   const found = [];
-  const moved = (p) => p.map((value, n) => value + shift[n]);
-  const movedBox = (b) => b.map((value, n) => value + shift[n % 3]);
-  const placed = (parts) => (shift.every((value) => value === 0) ? parts : {
-    ...parts, pts: parts.pts.map(moved), mids: parts.mids.map(moved), box: movedBox(parts.box),
-    tris: parts.tris.map(({ corners, box }) => ({ corners: corners.map(moved), box: movedBox(box) })),
-    segs: parts.segs.map(({ ends, box }) => ({ ends: ends.map(moved), box: movedBox(box) }))
-  });
-  const mineAll = meshes.map((mesh) => placed(gapParts(mesh)));
+  let late = false;
+  const tree = (mesh) => {
+    if (gapTrees.has(mesh) || trees-- > 0) return gapTree(mesh);
+    late = true;
+    return NO_TREE;
+  };
+  const boxes = meshes.map(({ bbox }) => bbox.map((value, n) => value + shift[n % 3]));
+  const overlaps = new Map();
+  const overlap = (m, o) => {
+    const key = m * others.length + o;
+    if (!overlaps.has(key)) {
+      const [a, b] = [boxes[m], others[o].bbox];
+      const apart = [0, 1, 2].some((n) => a[n] > b[n + 3] - 1e-6 || b[n] > a[n + 3] - 1e-6);
+      overlaps.set(key, !apart && solidsOverlap(tree(meshes[m]), tree(others[o]), shift));
+    }
+    return overlaps.get(key);
+  };
   for (const i of [0, 1]) {
     const [j, k] = [(i + 1) % 3, (i + 2) % 3];
-    let best = null;
-    let toward = 1; // where they touch, the way to the other's middle
-    let middle = [0, 0]; // across the axis, the middle of the solid that moves
-    // Of places as near, the one nearest the middle of the solid that moves, looking along the
-    // axis, so the gap is drawn across the middle of the faces that meet rather than at a corner.
-    const offCenter = (p) => Math.hypot(p[j] - middle[0], p[k] - middle[1]);
-    const offer = (way, value, from, to) => {
-      if (value < -1e-6 || (best && (value > best.value + 1e-6 || (value > best.value - 1e-6 && offCenter(from) >= offCenter(best.from))))) return;
-      best = { axis: i, way: value < 1e-6 ? toward : way, value: Math.max(0, value), from, to };
-    };
-    for (const mine of mineAll) for (const other of others) {
-      const theirs = gapParts(other);
-      const [a, b] = [mine.box, theirs.box];
-      toward = b[i] + b[i + 3] >= a[i] + a[i + 3] ? 1 : -1;
-      middle = [(a[j] + a[j + 3]) / 2, (a[k] + a[k + 3]) / 2];
-      // Side by side along axis i only where they meet looking along it.
-      if (a[j] > b[j + 3] + 1e-6 || b[j] > a[j + 3] + 1e-6 || a[k] > b[k + 3] + 1e-6 || b[k] > a[k + 3] + 1e-6) continue;
-      if ((mine.pts.length + mine.tris.length) * theirs.tris.length + (theirs.pts.length + theirs.tris.length) * mine.tris.length + mine.segs.length * theirs.segs.length > GAP_WORK) continue;
-      // Solids that overlap have no gap: a corner or the middle of a face of one is inside the other.
-      const apart = [0, 1, 2].some((n) => a[n] > b[n + 3] - 1e-6 || b[n] > a[n + 3] - 1e-6);
-      if (!apart && [...mine.pts, ...mine.mids].some((p) => inside(theirs, p, i))) continue;
-      if (!apart && [...theirs.pts, ...theirs.mids].some((p) => inside(mine, p, i))) continue;
-      const along = (p, x) => {
-        const q = p.slice();
-        q[i] = x;
-        return q;
-      };
-      // My corners onto their faces, and their corners onto mine; the middles of faces too, so
-      // that faces that meet flat on are drawn from nearer their middles.
-      const cast = (from, onto, out, way) => from.forEach((p, n) => {
-        for (const x of crossings(onto, p, i, inward(out[n], i))) {
-          if (way > 0) offer(x >= p[i] ? 1 : -1, Math.abs(x - p[i]), p, along(p, x));
-          else offer(p[i] >= x ? 1 : -1, Math.abs(p[i] - x), along(p, x), p);
-        }
-      });
-      cast(mine.pts, theirs, mine.outs, 1);
-      cast(mine.mids, theirs, mine.midOuts, 1);
-      cast(theirs.pts, mine, theirs.outs, -1);
-      cast(theirs.mids, mine, theirs.midOuts, -1);
-      // My edges across theirs: where the two cross, looking along the axis.
-      for (const { ends: [p, q], box: sa } of mine.segs) {
-        for (const { ends: [r, s], box: sb } of theirs.segs) {
-          if (sa[j] > sb[j + 3] + 1e-9 || sb[j] > sa[j + 3] + 1e-9 || sa[k] > sb[k + 3] + 1e-9 || sb[k] > sa[k + 3] + 1e-9) continue;
-          const da = [q[j] - p[j], q[k] - p[k]];
-          const db = [s[j] - r[j], s[k] - r[k]];
-          const det = db[0] * da[1] - da[0] * db[1];
-          // Edges that look parallel, or all but, have no one place to cross (two on a floor).
-          if (Math.abs(det) < 1e-12 || Math.abs(det) < 1e-3 * Math.hypot(...q.map((value, n) => value - p[n])) * Math.hypot(...s.map((value, n) => value - r[n]))) continue;
-          const w = [r[j] - p[j], r[k] - p[k]];
-          const t = (db[0] * w[1] - w[0] * db[1]) / det;
-          const u = (da[0] * w[1] - w[0] * da[1]) / det;
-          // Edges that meet at an end are the corners' to find, which tell grazing from meeting.
-          if (t < 1e-6 || t > 1 - 1e-6 || u < 1e-6 || u > 1 - 1e-6) continue;
-          const from = p.map((value, n) => value + t * (q[n] - value));
-          const to = r.map((value, n) => value + u * (s[n] - value));
-          offer(to[i] >= from[i] ? 1 : -1, Math.abs(to[i] - from[i]), from, to);
+    // The pairs that meet looking along the axis, those whose boxes come nearest first.
+    const pairs = [];
+    boxes.forEach((a, m) => others.forEach(({ bbox: b }, o) => {
+      if (a[j] > b[j + 3] + 1e-6 || b[j] > a[j + 3] + 1e-6 || a[k] > b[k + 3] + 1e-6 || b[k] > a[k + 3] + 1e-6) return;
+      pairs.push({ m, o, a, b, least: Math.max(0, b[i] - a[i + 3], a[i] - b[i + 3]) });
+    }));
+    pairs.sort((p, q) => p.least - q.least);
+    const nearest = (only) => {
+      let best = null;
+      for (const { m, o, a, b, least } of pairs) {
+        if (best && least > best.value + 1e-6) break;
+        if (overlap(m, o)) continue;
+        const middle = [(a[j] + a[j + 3]) / 2, (a[k] + a[k + 3]) / 2];
+        const toward = b[i] + b[i + 3] >= a[i] + a[i + 3] ? 1 : -1;
+        for (const way of [toward, -toward]) {
+          if (only && way !== only) continue;
+          const g = slideGap(tree(meshes[m]), tree(others[o]), shift, i, way, best ? best.value - 1e-6 : Infinity, middle);
+          if (!g) continue;
+          const from = [0, 0, 0];
+          [from[i], from[j], from[k]] = [g.first, ...g.at];
+          const to = from.slice();
+          to[i] += way * g.slide;
+          best = { axis: i, way, value: g.slide, from, to, mine: m, theirs: o };
         }
       }
-    }
+      return best;
+    };
+    const best = (ways[i] && nearest(ways[i])) || nearest(0);
     if (best) found.push(best);
   }
-  return found;
+  return late ? null : found;
+}
+
+// Whether two solids (their display meshes) are further apart than by: the first, grown by that all
+// over, shares nothing with the second. A display mesh lies a little inside a round surface, so by is
+// to be more than that.
+export const meshesApart = (a, b, by) => !solidsOverlap(gapTree(a), gapTree(b), [0, 0, 0], -by);
+
+// The faces of the two solids a gap is between (as meshGaps gives it, of the same lists and shift)
+// that come within slack of meeting: [mine, theirs]. The display mesh of a round face lies a little
+// inside it, so the true gap, which the kernel works out from these, is a little less.
+const GAP_FACES = 4;
+export function gapFaces(gap, meshes, others, slack, shift = [0, 0, 0]) {
+  const faces = [new Map(), new Map()];
+  const middle = [gap.from[(gap.axis + 1) % 3], gap.from[(gap.axis + 2) % 3]];
+  slideGap(gapTree(meshes[gap.mine]), gapTree(others[gap.theirs]), shift, gap.axis, gap.way, gap.value + slack, middle, faces);
+  // Of many (a thread's), those nearest where the gap is drawn: the kernel takes long over more.
+  return faces.map((found) => [...found].sort((a, b) => a[1] - b[1]).slice(0, GAP_FACES).map(([face]) => face).sort((a, b) => a - b));
 }
 
 // ---------- Edges that line up as something turns ----------
@@ -2290,7 +2527,8 @@ export function sizesIn(mesh, frame) {
 // across it where every face it crosses runs along the axis, so the cross-section is the same on
 // both sides, as near the middle as can be. A shrink also needs room for the slab it takes out,
 // which ends at the plane. Returns the plane's place on the axis, or null where there is none.
-export function stretchAt(mesh, axis, by) {
+export const stretchAt = (mesh, axis, by) => stretchIn(mesh, axis, by, true) ?? stretchIn(mesh, axis, by, false);
+function stretchIn(mesh, axis, by, apart) {
   const { positions, indices } = mesh;
   const all = [];
   for (let i = axis; i < positions.length; i += 3) all.push(positions[i]);
@@ -2301,6 +2539,7 @@ export function stretchAt(mesh, axis, by) {
   // Each triangle that does marks the first gap it is across and the one after its last, so that
   // a running sum tells of every gap: to mark them one by one took seconds on a rounded gear.
   const marks = new Int32Array(levels.length + 1);
+  const steps = new Set(); // levels with a flat face across the axis
   const firstFrom = (value) => { // the first level no lower than this
     let [low, high] = [0, levels.length];
     while (low < high) {
@@ -2314,7 +2553,12 @@ export function stretchAt(mesh, axis, by) {
     const [a, b, c] = [0, 1, 2].map((k) => at(positions, indices[t + k]));
     const lo = Math.min(a[axis], b[axis], c[axis]);
     const hi = Math.max(a[axis], b[axis], c[axis]);
-    if (hi - lo < 1e-4 || Math.abs(unit(cross(sub(b, a), sub(c, a)))[axis]) < 1e-3) continue;
+    if (hi - lo < 1e-4) {
+      // A flat face across the axis: the cross-section is another on its other side.
+      if (apart && len(cross(sub(b, a), sub(c, a))) > 1e-9) steps.add(firstFrom(lo - 1e-4));
+      continue;
+    }
+    if (Math.abs(unit(cross(sub(b, a), sub(c, a)))[axis]) < 1e-3) continue;
     const from = firstFrom(lo - 1e-4);
     let to = firstFrom(hi + 1e-4);
     if (!(levels[to] <= hi + 1e-4)) to--;
@@ -2327,10 +2571,11 @@ export function stretchAt(mesh, axis, by) {
   const mid = (levels[0] + levels[levels.length - 1]) / 2;
   const room = Math.max(0, -by);
   let best = null;
+  let longest = 0;
   for (let g = 0; g < plain.length; g++) {
-    if (!plain[g] || (g > 0 && plain[g - 1])) continue;
+    if (!plain[g] || (g > 0 && plain[g - 1] && !steps.has(g))) continue;
     let end = g;
-    while (end + 1 < plain.length && plain[end + 1]) end++;
+    while (end + 1 < plain.length && plain[end + 1] && !steps.has(end + 1)) end++;
     const lo = levels[g];
     const hi = levels[end + 1];
     // Well clear of the ends of the plain part, where other faces begin: the display mesh can
@@ -2342,7 +2587,8 @@ export function stretchAt(mesh, axis, by) {
     const to = hi - clear;
     const centered = mid + room / 2;
     const place = centered >= from && centered <= to ? centered : (from + to) / 2;
-    if (best === null || Math.abs(place - mid) < Math.abs(best - mid)) best = place;
+    // A shrink comes out of the longest part; a stretch goes in as near the middle as can be.
+    if (best === null || (by < 0 ? hi - lo > longest + 1e-3 : Math.abs(place - mid) < Math.abs(best - mid))) [best, longest] = [place, hi - lo];
   }
   return best;
 }

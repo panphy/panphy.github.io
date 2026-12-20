@@ -193,24 +193,41 @@ function styled(el, name) {
   return (style ? style[1] : el.getAttribute(name) || '').trim().toLowerCase();
 }
 
-// Hidden as drawing programs hide a layer or a shape: it is not part of the drawing.
-const hidden = (el) => styled(el, 'display') === 'none' || ['hidden', 'collapse'].includes(styled(el, 'visibility'));
+// Hidden as drawing programs hide a layer or a shape, by its own style or a class (as Illustrator
+// writes a hidden layer: .st0{display:none}): it is not part of the drawing.
+const hidden = (el, classes) => styled(el, 'display') === 'none' || ['hidden', 'collapse'].includes(styled(el, 'visibility'))
+  || (el.getAttribute('class') || '').split(/\s+/).some((name) => classes.hidden.has(name));
 
 // The fills the drawing's style sheets give to classes, as Illustrator writes them
-// (.a{fill:none;stroke:#000}): class name -> fill, lower case. Only rules for plain classes are read.
+// (.a{fill:none;stroke:#000}): class name -> fill, lower case; and the classes that hide what has them.
+// Only rules for plain classes are read.
 function classFills(root) {
   const fills = new Map();
+  fills.hidden = new Set();
   for (const sheet of root.querySelectorAll('style')) {
     for (const [, names, body] of (sheet.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
       const fill = body.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
-      if (!fill) continue;
+      const gone = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\s*(?:;|$)/i.test(body);
       for (const name of names.split(',')) {
         const plain = name.trim().match(/^\.([\w-]+)$/);
-        if (plain) fills.set(plain[1], fill[1].trim().toLowerCase());
+        if (plain && fill) fills.set(plain[1], fill[1].trim().toLowerCase());
+        if (plain && gone) fills.hidden.add(plain[1]);
       }
     }
   }
   return fills;
+}
+
+// Where a <svg> inside the drawing puts what is in it: at x and y, its viewBox fitted to its width and
+// height and centered in them, as SVG does unless told otherwise; none where it gives no viewBox.
+function nestedOf(el) {
+  const n = (name) => Number.parseFloat(el.getAttribute(name)) || 0;
+  const box = numbers(el.getAttribute('viewBox'));
+  const at = [1, 0, 0, 1, n('x'), n('y')];
+  if (box.length !== 4 || !(box[2] > 0 && box[3] > 0)) return at;
+  const [w, h] = [n('width') || box[2], n('height') || box[3]];
+  const k = Math.min(w / box[2], h / box[3]);
+  return times(at, [k, 0, 0, k, (w - k * box[2]) / 2 - k * box[0], (h - k * box[3]) / 2 - k * box[1]]);
 }
 
 // Whether an element is filled: by its own fill or the nearest one set above it, each from its
@@ -220,7 +237,7 @@ function filled(el, fills) {
     const own = (node.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
     const byClass = !own && fills.size ? (node.getAttribute('class') || '').split(/\s+/).map((name) => fills.get(name)).find(Boolean) : null;
     const fill = own ? own[1].trim() : byClass || node.getAttribute('fill');
-    if (fill) return fill.toLowerCase() !== 'none';
+    if (fill) return !['none', 'transparent'].includes(fill.toLowerCase());
   }
   return true;
 }
@@ -283,8 +300,9 @@ export function svgShape(text) {
   const walk = (node, matrix) => {
     for (const el of node.children) {
       const name = el.localName.toLowerCase();
-      if (SKIPPED.includes(name) || hidden(el)) continue;
-      const m = times(matrix, transformOf(el.getAttribute('transform')));
+      if (SKIPPED.includes(name) || hidden(el, classes)) continue;
+      let m = times(matrix, transformOf(el.getAttribute('transform')));
+      if (name === 'svg') m = times(m, nestedOf(el));
       const fills = filled(el, classes);
       for (const path of outlinesOf(el)) {
         // An open outline is one only if it is filled, as it is then drawn closed.
@@ -310,7 +328,9 @@ export function svgShape(text) {
   // number is a hole in the smallest outline around it.
   loops.sort((p, q) => Math.abs(q.area) - Math.abs(p.area));
   loops = loops.map((one, i) => {
-    const around = loops.slice(0, i).map((other, j) => (inside(one.pts[0], other.pts) ? j : -1)).filter((j) => j >= 0);
+    // By most of its points: one that touches the other's outline can lie on it.
+    const some = one.pts.filter((_, k) => k % Math.max(1, Math.floor(one.pts.length / 15)) === 0);
+    const around = loops.slice(0, i).map((other, j) => (2 * some.filter((p) => inside(p, other.pts)).length > some.length ? j : -1)).filter((j) => j >= 0);
     return { ...one, around };
   });
   const all = loops.flatMap((one) => one.pts);
