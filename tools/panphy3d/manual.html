@@ -611,21 +611,24 @@
 <details class="reference-item" id="lowpoly">
 <summary>Low poly</summary>
 <div class="reference-body">
-<p>Turn the curved faces of a solid into flat facets.</p>
+<p>Turn the curved faces of a solid, or just the ones you choose, into flat facets.</p>
 <ul>
-<li>Select the solid, then tap <strong>Low poly</strong> on the toolbar or in its right-click menu.</li>
-<li>Tap <strong>Detail</strong> beside the solid to type about how many faces it has, from 20 to 400.</li>
-<li>Tap <strong>Low poly</strong> again, or <strong>Make smooth</strong> in the Inspector, to get the smooth solid back.</li>
+<li>For the whole solid, select it, then tap <strong>Low poly</strong> on the toolbar or in its right-click menu.</li>
+<li>For one curved face, select the solid, tap the face, then tap <strong>Low poly</strong>. Do the same for each other face you want.</li>
+<li>Tap <strong>Detail</strong> beside the solid to type how many faces it has. To change one face only, tap one of its facets and use <strong>Detail</strong> in the Inspector or the right-click menu.</li>
+<li>Tap <strong>Low poly</strong> again, or <strong>Make smooth</strong> in the Inspector, to get the smooth solid back. With a facet selected, only that face goes smooth.</li>
 <li>Use <strong>Round edges</strong> first: it does not work on facets.</li>
 </ul>
 <details class="reference-more">
 <summary>Details and limits</summary>
 <ul>
-<li>Flat faces stay whole, and a rounded edge becomes flat strips. A simple shape may come out with fewer faces than you typed, and a complicated one with more.</li>
+<li>A whole solid can have from 20 to 400 faces, and one curved face up to 400 facets.</li>
+<li>Flat faces stay whole, and a rounded edge becomes flat strips. You get the number you type, unless the shape needs more: it then has the fewest found to work, and PanPhy3D tells you how many.</li>
 <li>Facets cut in from the curve, so the solid comes out a little smaller, and a round hole a little tighter. More detail is closer to the curve.</li>
 <li>Moving, turning or scaling keeps Detail. Once you cut, merge, stretch or shell the solid, its facets stay as they are.</li>
-<li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones.</li>
-<li>Springs, threads, gears and imported meshes cannot be made low poly.</li>
+<li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones. It also works with only some faces low poly, which can take several seconds.</li>
+<li>Around a hole that stays round, the facets follow its round edge. Along other smooth faces, narrow ledges fill the gaps.</li>
+<li>Springs, threads and gears cannot be made low poly as a whole, but single faces can, such as a gear's bore. Imported meshes cannot.</li>
 </ul>
 </details>
 <figure class="screenshot">

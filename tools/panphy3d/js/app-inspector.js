@@ -1,45 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261220f';
-import { AXIS_COLORS } from './handles.js?v=20261220f';
-import * as G from './geom.js?v=20261220f';
-import { chosenOf } from './sweep-path.js?v=20261220f';
-import * as O from './objects.js?v=20261220f';
-import * as U from './units.js?v=20261220f';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261220f';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220f';
-import { DETAIL } from './low-poly.js?v=20261220f';
-import { icon, picArt } from './icons.js?v=20261220f';
+import './app-panels.js?v=20261220g';
+import { AXIS_COLORS } from './handles.js?v=20261220g';
+import * as G from './geom.js?v=20261220g';
+import { chosenOf } from './sweep-path.js?v=20261220g';
+import * as O from './objects.js?v=20261220g';
+import * as U from './units.js?v=20261220g';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261220g';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220g';
+import { icon, picArt } from './icons.js?v=20261220g';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup
-} from './app-state.js?v=20261220f';
-import { run, setFailText } from './app-kernel.js?v=20261220f';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261220f';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261220f';
+} from './app-state.js?v=20261220g';
+import { run, setFailText } from './app-kernel.js?v=20261220g';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261220g';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261220g';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261220f';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261220f';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261220f';
+} from './app-values.js?v=20261220g';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261220g';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261220g';
 import {
-  addMatching, cylinderOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
+  addMatching, cylinderOf, detailOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, pickedFace, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setDetail, setEdgeSize, setMate, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261220f';
+} from './app-commands.js?v=20261220g';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261220f';
-import { closeBoard, setTool } from './app-tools.js?v=20261220f';
-import { useSection } from './app-commands.js?v=20261220f';
-import { planeUV } from './app-draw.js?v=20261220f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220f';
+} from './app-import.js?v=20261220g';
+import { closeBoard, setTool } from './app-tools.js?v=20261220g';
+import { useSection } from './app-commands.js?v=20261220g';
+import { planeUV } from './app-draw.js?v=20261220g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220g';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261220f';
-import { updateChrome } from './app-chrome.js?v=20261220f';
-import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220f';
+} from './app-panels.js?v=20261220g';
+import { updateChrome } from './app-chrome.js?v=20261220g';
+import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220g';
 
 // ---------- Offset ----------
 
@@ -464,10 +463,7 @@ function bodyCards(id) {
       get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }),
     pictureChoice(LOFT_SIDES, () => Boolean(get().prim.p.smooth), (smooth) => setPrim(id, { smooth: smooth || undefined })), ...scaleFields()]);
   } else if (isLowPoly(b)) {
-    const back = h('button', { type: 'button', class: 'btn-secondary' }, 'Make smooth');
-    back.addEventListener('click', lowPolyButton);
-    low = card('Low poly', numField({ label: 'Detail', unit: '', whole: true, digits: 0, min: DETAIL.least, max: DETAIL.most, title: 'About how many faces it has',
-      get: () => get().prim.p.detail, set: (value) => setDetail(id, value) }), back);
+    low = lowPolyCard(id);
     size = linkedCard(scaleFields());
   } else if (b.prim && b.prim.kind === 'sweep') {
     size = linkedCard([...sweepTool.solidFields(id, get), ...scaleFields()]);
@@ -899,12 +895,24 @@ export function setEdgeStyle(chamfer) {
   }
 }
 
+// The Detail of a low-poly solid, or of one face of it, and the way back to its smooth one.
+function lowPolyCard(id, face = null) {
+  const back = h('button', { type: 'button', class: 'btn-secondary' }, 'Make smooth');
+  back.addEventListener('click', lowPolyButton);
+  const { value, min, max } = detailOf(body(id), face);
+  return card('Low poly', numField({ label: 'Detail', unit: '', whole: true, digits: 0, min, max,
+    title: face != null ? 'About how many facets this face has' : body(id).prim.p.only ? 'About how many facets its low-poly faces have' : 'About how many faces it has',
+    get: () => detailOf(body(id), face)?.value ?? value, set: (asked) => setDetail(id, asked, face) }), back);
+}
+
 function inspectorCards() {
   const s = state.sel;
   if (s.type === 'bodies' && mateShown()) return [mateCard(), ...(s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids))];
   if (s.type === 'bodies') return s.ids.length === 1 ? bodyCards(s.ids[0]) : groupCards(s.ids);
   if (s.type === 'face') {
-    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'), faceSwatches())];
+    const picked = pickedFace();
+    const low = picked?.low ? [lowPolyCard(s.bodyId, picked.face)] : [];
+    if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'), faceSwatches()), ...low];
     const mode = (s.dome || G.canDome(payloads.get(s.key), s.face)) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
       () => state.sel.dome === true, setFaceMode);
     const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
@@ -913,7 +921,7 @@ function inspectorCards() {
     const twist = !s.dome && !twistless(s) && numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST,
       title: 'Turns the face about its middle as it is pulled out; negative turns it clockwise. A push goes straight in',
       get: () => (liveValue() < 0 ? 0 : state.sel.twist || 0), set: setFaceTwist, disabled: () => liveValue() < 0 });
-    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, twist || null, faceSwatches())];
+    return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, twist || null, faceSwatches()), ...low];
   }
   if (s.type === 'edges') {
     const size = edgeSize();
@@ -1440,9 +1448,9 @@ export function renderInspector() {
   if (s.type === 'bodies') {
     const prim = s.ids.length === 1 && body(s.ids[0]).prim;
     // What the primitive now is (a cone, a frustum, a threaded rod) names the card, so a change redraws it.
-    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : s.ids.length === 1 && cylinderOf(body(s.ids[0])) ? 'post' : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}${prim && prim.kind === 'sweep' ? `:${chosenOf(prim.p).section}` : ''}`;
+    key += `:${s.ids.join(',')}:${prim ? `${prim.kind}:${shapeOf(prim)}` : s.ids.length === 1 && cylinderOf(body(s.ids[0])) ? 'post' : ''}${prim && prim.kind === 'coil' ? `:${prim.p.shape || 'round'}` : ''}${prim && prim.kind === 'sweep' ? `:${chosenOf(prim.p).section}` : ''}${prim && prim.p.only ? `:${Object.keys(prim.p.only).length}` : ''}`;
   }
-  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}`;
+  else if (s.type === 'face') key += `:${s.bodyId}:${s.face}:${Boolean(s.dome)}${pickedFace()?.low ? `:${pickedFace().face}` : ''}`;
   else if (s.type === 'edges') key += `:${s.bodyId}:${s.edges.join(',')}`;
   else if (s.type === 'corners') key += `:${s.bodyId}:${s.pts.length}:${cornerPartNames()[0][0]}`;
   else if (s.type === 'sketches') key += `:${s.ids.join(',')}`;

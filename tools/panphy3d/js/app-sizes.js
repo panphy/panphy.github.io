@@ -1,28 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261220f';
+import './app-values.js?v=20261220g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220f';
-import { DETAIL } from './low-poly.js?v=20261220f';
-import * as O from './objects.js?v=20261220f';
-import * as U from './units.js?v=20261220f';
+import * as G from './geom.js?v=20261220g';
+import * as O from './objects.js?v=20261220g';
+import * as U from './units.js?v=20261220g';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261220f';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220f';
-import { setDoc } from './app-document.js?v=20261220f';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220f';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220f';
-import { endLive } from './app-live.js?v=20261220f';
+} from './app-state.js?v=20261220g';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261220g';
+import { setDoc } from './app-document.js?v=20261220g';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261220g';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261220g';
+import { endLive } from './app-live.js?v=20261220g';
 import {
-  endPreview, grownLowPoly, isLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261220f';
-import { cursor, idleGesture } from './app-gestures.js?v=20261220f';
-import { placeRuler } from './app-ruler.js?v=20261220f';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220f';
-import { sizesLinked } from './app-inspector.js?v=20261220f';
+  detailOf, endPreview, grownLowPoly, ownSizes, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
+} from './app-commands.js?v=20261220g';
+import { cursor, idleGesture } from './app-gestures.js?v=20261220g';
+import { placeRuler } from './app-ruler.js?v=20261220g';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261220g';
+import { sizesLinked } from './app-inspector.js?v=20261220g';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -100,7 +99,8 @@ function sizeList() {
     apply: (value) => (sizesLinked || b.mesh ? scaleBody(id, (bb) => value / ownSizes(bb)[axis]) : stretchBody(id, axis, value))
   }));
   // A low-poly one has its Detail too, a count over its top.
-  return isLowPoly(b) ? [...own, { name: 'Detail', short: 'Detail', slot: 'top', value: b.prim.p.detail, min: DETAIL.least, max: DETAIL.most, count: true, apply: (value) => setDetail(id, Math.round(value)) }] : own;
+  const detail = detailOf(b);
+  return detail ? [...own, { name: 'Detail', short: 'Detail', slot: 'top', ...detail, count: true, apply: (value) => setDetail(id, Math.round(value)) }] : own;
 }
 
 const sizePad = () => numpad.isOpen() && sizes.some((size) => size.name === numpad.name());

@@ -1,27 +1,26 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261220f';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220f';
-import * as G from './geom.js?v=20261220f';
-import { DETAIL } from './low-poly.js?v=20261220f';
-import * as O from './objects.js?v=20261220f';
-import { icon } from './icons.js?v=20261220f';
-import { contextRows } from './context-rows.js?v=20261220f';
+import './app-files.js?v=20261220g';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261220g';
+import * as G from './geom.js?v=20261220g';
+import * as O from './objects.js?v=20261220g';
+import { icon } from './icons.js?v=20261220g';
+import { contextRows } from './context-rows.js?v=20261220g';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view
-} from './app-state.js?v=20261220f';
-import { run } from './app-kernel.js?v=20261220f';
-import { select, setDoc } from './app-document.js?v=20261220f';
-import * as U from './units.js?v=20261220f';
-import { activeSketch } from './app-knobs.js?v=20261220f';
-import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220f';
-import { endLive, setLive, twistless } from './app-live.js?v=20261220f';
-import { allLowPoly, copySelection, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220f';
-import { canDome, canOffset } from './app-hollow.js?v=20261220f';
-import { hollowButton } from './app-panels.js?v=20261220f';
-import { tap, targetAt } from './app-tools.js?v=20261220f';
-import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220f';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220f';
+} from './app-state.js?v=20261220g';
+import { run } from './app-kernel.js?v=20261220g';
+import { select, setDoc } from './app-document.js?v=20261220g';
+import * as U from './units.js?v=20261220g';
+import { activeSketch } from './app-knobs.js?v=20261220g';
+import { changeSketch, holdPad, numpad } from './app-values.js?v=20261220g';
+import { endLive, setLive, twistless } from './app-live.js?v=20261220g';
+import { allLowPoly, copySelection, detailOf, duplicate, isLowPoly, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261220g';
+import { canDome, canOffset } from './app-hollow.js?v=20261220g';
+import { hollowButton } from './app-panels.js?v=20261220g';
+import { tap, targetAt } from './app-tools.js?v=20261220g';
+import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261220g';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261220g';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -123,7 +122,11 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Taper: () => turn('Taper', sketch.taper || 0, 60, (value) => setPullShape(sketch.id, 'taper', value)),
     Wall: () => pill('Wall', ...length(sketch.wall ? sketch.wall.t : 0), () => ask({ name: 'Wall', value: sketch.wall ? sketch.wall.t : 0, min: 0, max: 500,
       apply: (t) => changeSketch(sketch.id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) })),
-    Detail: () => pill('Detail', String(body(first).prim.p.detail), 'faces', () => ask({ name: 'Detail', unit: 'faces', value: body(first).prim.p.detail, min: DETAIL.least, max: DETAIL.most, apply: (value) => setDetail(first, Math.round(value)) })),
+    Detail: () => {
+      const face = s.type === 'face' ? pickedFace().face : null;
+      const { value, min, max } = detailOf(body(first), face);
+      return pill('Detail', String(value), 'faces', () => ask({ name: 'Detail', unit: 'faces', value, min, max, apply: (asked) => setDetail(first, Math.round(asked), face) }));
+    },
     Size: () => pill('Size', ...length(liveValue()), () => ask({ name: 'Size', value: liveValue(), min: 0, max: 2000, apply: setLive })),
     Length: () => {
       const now = rulerMove(savedRuler(state.rulerSel)).length;
@@ -173,7 +176,7 @@ function rowsFor(target) {
   if (s.type === 'face') {
     const owner = body(s.bodyId);
     if (!owner) return [];
-    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !twistless(s) && liveValue() >= 0 }), [s.bodyId],
+    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !twistless(s) && liveValue() >= 0, lowPoly: lowPolyTargets().length > 0, detail: Boolean(pickedFace()?.low) }), [s.bodyId],
       { now: (owner.key === s.key && owner.faceColors?.[s.face]) || null, set: (color) => setFaceColor(s, color), own: owner.color });
   }
   if (s.type === 'edges') return drawn(contextRows({ kind: 'edges' }));

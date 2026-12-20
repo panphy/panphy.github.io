@@ -6,7 +6,8 @@
 //             solid with a Twist; group: 'group', 'ungroup' or null, what the Group button would do;
 //             lowPoly: Low poly can be turned on or off; detail: the one object is low poly.
 //   locked    a locked object, which nothing else can be done to.
-//   face      { planar, twist }: the face selected. twist: it can be pulled out with one.
+//   face      { planar, twist, lowPoly, detail }: the face selected. twist: it can be pulled out with
+//             one; lowPoly: as for objects; detail: it is a facet of a face made low poly by itself.
 //   edges     the edges selected, to be rounded.
 //   sketch    { wall, shape, live }: one drawing. wall: it can be a wall along its outline;
 //             shape: it can be pulled up with a taper and a twist; live: it is being pulled.
@@ -24,7 +25,8 @@ export function contextRows(what) {
         actions: ['Duplicate', 'Copy', ...(what.group ? [what.group === 'group' ? 'Group' : 'Ungroup'] : []), ...(what.lowPoly ? ['Low poly'] : []), 'Hide', 'Lock', 'Delete'] };
     case 'locked': return { ...none, actions: ['Unlock'] };
     case 'face':
-      return { colors: true, values: what.planar && what.twist ? ['Twist'] : [], actions: what.planar ? ['Dome', 'Offset', 'Shell'] : ['Shell'] };
+      return { colors: true, values: [...(what.planar && what.twist ? ['Twist'] : []), ...(what.detail ? ['Detail'] : [])],
+        actions: [...(what.planar ? ['Dome', 'Offset', 'Shell'] : ['Shell']), ...(what.lowPoly ? ['Low poly'] : [])] };
     case 'edges': return { ...none, values: ['Size'], actions: ['Round', 'Chamfer'] };
     case 'sketch':
       // Its sizes are settled once it is being pulled: only how it rises can still change.
