@@ -426,6 +426,7 @@
 <li>Counts, angles, clearances and the sizes of an ISO thread always change alone, even when linked.</li>
 <li>Diameters of a prism or pyramid are measured across its corners.</li>
 <li>Once a solid is reshaped (pulled, rounded, merged or cut), its card has just Width, Depth and Height. Unlinked, each stretches the object one way, and holes and rounds keep their shape.</li>
+<li>Parts are made for what they do: <a href="#lowpoly">Low poly</a> and <strong>Sweep all edges</strong> are not for them. Merge a part with another solid first, and they work on the result.</li>
 </ul>
 </details>
 </div>
@@ -495,7 +496,7 @@
 <li>A custom section must be one shape, centered on the line; <a href="#combine">combine</a> separate shapes first.</li>
 <li>Sweeping along edges makes a new object; <strong>Merge</strong> it with the first to make one.</li>
 <li><strong>Sweep all edges</strong> leaves out edges too tight for the section. If the bars would run into each other, it says how wide they can be.</li>
-<li>Along many curved edges, such as a gear’s, it can take a long time. It stops by itself after three minutes.</li>
+<li>It is not for Parts: merge one with another solid first. Along many curved edges, such as a merged gear’s, it can take a long time, and stops by itself after three minutes.</li>
 </ul>
 </details>
 <figure class="screenshot">
@@ -628,7 +629,7 @@
 <li>Moving, turning or scaling keeps Detail. Once you cut, merge, stretch or shell the solid, its facets stay as they are and have no Detail. You can still make its other curved faces low poly.</li>
 <li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones. With only some faces low poly, the others stay smooth inside, and walls may come out thicker so none is too thin.</li>
 <li>Around a hole that stays round, the facets follow its round edge. Along other smooth faces, narrow ledges fill the gaps.</li>
-<li>Springs, threads and gears cannot be made low poly as a whole, but single faces can, such as a gear's bore. Imported meshes cannot.</li>
+<li>Parts (springs, threads and gears) cannot be made low poly, nor any of their faces: merge one with another solid first. Imported meshes cannot.</li>
 </ul>
 </details>
 <figure class="screenshot">
