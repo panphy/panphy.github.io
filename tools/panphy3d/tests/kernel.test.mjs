@@ -3218,3 +3218,19 @@ kernelTest('a loft from a round face, a stretch beside a step and a round too la
   assert.ok(performance.now() - start < 1000);
   await run('fillet', { key: cup.key, edges: [...Array(cup.edgeGroups.length / 2).keys()], radius: 4.5, chamfer: false });
 });
+
+kernelTest('a face made low poly keeps its facets when a face beside it is made low poly too', async () => {
+  // Two rounded edges that meet at a corner: their strips share corners, which the two faces have a
+  // millionth of a millimeter apart; joined, a strip of one was no longer flat and had a facet more.
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 30, h: 20 }, steps: [] });
+  const solid = await run('fillet', { key: box.key, edges: [5, 7, 8, 11], radius: 2.708294034 });
+  const [brep] = await run('brep', { keys: [solid.key] });
+  let only = {};
+  let before = null;
+  for (const face of [5, 8, 7, 2]) {
+    const low = await run('prim', { kind: 'lowpoly', p: { brep, k: 1, only: { ...only, [face]: null } }, steps: [] });
+    if (before) for (const [one, count] of Object.entries(before.facets)) assert.equal(low.facets[one], count, `face ${one} after face ${face}`);
+    only = low.patches;
+    before = low;
+  }
+});

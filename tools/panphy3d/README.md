@@ -473,7 +473,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   go when the face beside them is made low poly (`sliversBeside`).
 - **Detail is exact**: after remeshing, `settle` (in `remesh`) adds and takes away facets until there
   are as many as asked for, counted as the kernel will have them (`inPlane`, `level`). Where the solid
-  cannot have so few, more are tried, and the app says how many it has.
+  cannot have so few, more are tried, and the app says how many it has. Where two low-poly faces meet,
+  their shared corners are made one (`joinedPatches`), moving one by up to a millionth of a millimeter or
+  two, so the kernel counts triangles that near one plane as one facet (`JOINED_OFF` in `facetGroups`):
+  a face's count never changes because a face beside it was made low poly.
 
 ### Import
 
