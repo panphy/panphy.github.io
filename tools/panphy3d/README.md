@@ -443,14 +443,15 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   lies nearest to (`nearestColors` in `js/geom.js`), since large facets are far off the curve.
 - **Low poly on single faces** (`pickedFace`, `lowPolyFace` in `js/app-commands.js`) keeps `only`,
   `facets` and `from` in the prim too, which name faces by their places in the smooth solid. `only`
-  holds each face's facets themselves, so nothing done to one face changes another: a body with
-  several has no Detail of its own, only its faces do. `lowPolyFace` in `js/low-poly.js` remeshes one
+  holds each face's facets themselves, so nothing done to one face changes another, and the body
+  has no Detail of its own, only its faces do. `lowPolyFace` in `js/low-poly.js` remeshes one
   face, taking the corners that low-poly faces beside it have on the edge between; `withFacets` in the
   kernel gives the flat faces their new outlines, leaves every other face alone, and sews them up.
   Where two such faces need different corners on their edge, a seam fills the gap (`seamFaces`). Files
   from before the facets were kept have only their number, and `ownFacets` reads them off the solid. Between a curved edge that stays and the straight sides of the facets there is a thin
   ledge; round a hole that stays the facets have the edge itself as a side (`openedUp`), or its wall
-  would stand up through them.
+  would stand up through them. Once the solid is shelled or cut those ledges are faces of its own, and
+  go when the face beside them is made low poly (`sliversBeside`).
 - **Detail is exact**: after remeshing, `settle` (in `remesh`) adds and takes away facets until there
   are as many as asked for, counted as the kernel will have them (`inPlane`, `level`). Where the solid
   cannot have so few, more are tried, and the app says how many it has.

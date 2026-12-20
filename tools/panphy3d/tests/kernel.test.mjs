@@ -1492,6 +1492,43 @@ kernelTest('a face made low poly has just the facets asked for', async () => {
   }
 });
 
+kernelTest('the smooth faces of a shell are made low poly too, beside facets it had before and inside it', async () => {
+  const topOf = (m, not) => {
+    const heights = [...m.facePlanar.keys()].map((f) => (m.facePlanar[f] && !not(f) && m.normals[3 * m.indices[m.faceGroups[2 * f]] + 2] > 0.999 ? m.positions[3 * m.indices[m.faceGroups[2 * f]] + 2] : -1));
+    return heights.indexOf(Math.max(...heights));
+  };
+  const size = (m, f) => Array.from({ length: m.faceGroups[2 * f + 1] / 3 }, (_, i) => {
+    const [a, b, c] = [0, 1, 2].map((k) => Array.from(m.positions.slice(3 * m.indices[m.faceGroups[2 * f] + 3 * i + k], 3 * m.indices[m.faceGroups[2 * f] + 3 * i + k] + 3)));
+    return G.len(G.cross(G.sub(b, a), G.sub(c, a))) / 2;
+  }).reduce((sum, one) => sum + one, 0);
+  // A thin shell all smooth, whose inner faces were refused, and one with a face low poly before.
+  for (const [p, first, wall] of [[{ dia: 20, h: 10 }, null, 0.6], [{ dia: 60, h: 40 }, 0, 2]]) {
+    const solid = await run('prim', { kind: 'prism', p: { ...p, sides: 6, twist: 60 }, steps: [] });
+    const [brep] = await run('brep', { keys: [solid.key] });
+    const low = first === null ? solid : await run('prim', { kind: 'lowpoly', p: { brep, only: { [first]: 50 } }, steps: [] });
+    const part = first === null ? null : { brep, only: low.patches, k: 1, steps: [], from: low.from };
+    const [walls] = await run('load', { breps: [await run('hollowBrep', { key: low.key, face: topOf(low, (f) => low.from?.[f] === first && first !== null), wall, facets: part ? 'whole' : false, part })] });
+    const [shell] = await run('brep', { keys: [walls.key] });
+    const curved = [...walls.facePlanar.keys()].filter((f) => !walls.facePlanar[f]);
+    const most = Math.max(...curved.map((f) => size(walls, f)));
+    const smooth = curved.filter((f) => size(walls, f) > 0.2 * most);
+    assert.equal(smooth.length, first === null ? 12 : 10);
+    let only = {};
+    let made;
+    for (const face of smooth) {
+      made = await run('prim', { kind: 'lowpoly', p: { brep: shell, only: { ...only, [face]: 40 } }, steps: [] });
+      assert.equal(made.facets[face], 40, `face ${face}`);
+      for (const f of Object.keys(only)) assert.deepEqual(made.patches[f], only[f]);
+      only = made.patches;
+    }
+    // Nothing curved is left, not even a sliver beside the facets it had.
+    assert.ok(made.facePlanar.every(Boolean));
+    const [fine] = await run('fine', { keys: [made.key] });
+    assert.equal(openSides(fine), 0);
+    close(made.volume, walls.volume, 0.05);
+  }
+});
+
 kernelTest('a low-poly face stays just as it is, whatever is done to the others', async () => {
   const twisted = await run('prim', { kind: 'prism', p: { dia: 60, h: 40, sides: 6, twist: 60 }, steps: [] });
   const cyl = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 30 }, steps: [] });

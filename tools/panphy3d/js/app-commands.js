@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220h';
+import './app-live.js?v=20261220i';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220h';
-import { DETAIL } from './low-poly.js?v=20261220h';
-import * as G from './geom.js?v=20261220h';
-import * as O from './objects.js?v=20261220h';
-import * as U from './units.js?v=20261220h';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220h';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220i';
+import { DETAIL } from './low-poly.js?v=20261220i';
+import * as G from './geom.js?v=20261220i';
+import * as O from './objects.js?v=20261220i';
+import * as U from './units.js?v=20261220i';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220i';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220h';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220h';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220h';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220h';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220h';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220h';
-import { endLive } from './app-live.js?v=20261220h';
-import { combined, framedAlong } from './app-hollow.js?v=20261220h';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220h';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220h';
-import { hover, hoverPos } from './app-gestures.js?v=20261220h';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220h';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220h';
+} from './app-state.js?v=20261220i';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220i';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220i';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220i';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220i';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220i';
+import { endLive } from './app-live.js?v=20261220i';
+import { combined, framedAlong } from './app-hollow.js?v=20261220i';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220i';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220i';
+import { hover, hoverPos } from './app-gestures.js?v=20261220i';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220i';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220i';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220h';
+} from './app-panels.js?v=20261220i';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220h';
+} from './app-inspector.js?v=20261220i';
 
 // ---------- Commands ----------
 
@@ -1169,19 +1169,13 @@ export function pickedFace() {
 }
 
 // How much detail a low-poly solid has, or one face of it: { value, min, max }, or null. A solid with
-// several faces made low poly has none of its own: each of them does.
+// single faces made low poly has none of its own, since it would not say which face it is of: each of
+// them does.
 export function detailOf(b, face = null) {
   if (!isLowPoly(b)) return null;
   const { only, facets, detail } = b.prim.p;
   if (!only) return { value: detail, min: DETAIL.least, max: DETAIL.most };
-  const one = face ?? soleFace(b);
-  return one == null ? null : { value: facets[one], min: 1, max: DETAIL.most };
-}
-
-// The one face of a solid that was made low poly by itself; null where there are more, or none.
-function soleFace(b) {
-  const faces = Object.keys(b.prim.p.only || {});
-  return faces.length === 1 ? Number(faces[0]) : null;
+  return face == null ? null : { value: facets[face], min: 1, max: DETAIL.most };
 }
 
 // The objects Low poly is for: those selected, or the one whose face is.
@@ -1379,16 +1373,15 @@ function faceSel(id, mesh, from, face) {
   return at && { type: 'face', bodyId: id, key: mesh.key, dome: false, ...at };
 }
 
-// picked: one of its faces that were made low poly by themselves (as pickedFace names it), which stays
-// selected; without it, the solid, or the only such face it has. Other faces stay just as they are.
-export function setDetail(id, detail, picked = null) {
+// face: one of its faces that were made low poly by themselves (as pickedFace names it), which stays
+// selected; without it, the whole solid. Other faces stay just as they are.
+export function setDetail(id, detail, face = null) {
   return run(async () => {
     endLive();
     const b = body(id);
-    const now = detailOf(b, picked);
+    const now = detailOf(b, face);
     if (!now || now.value === detail) return;
     const { only } = b.prim.p;
-    const face = only ? picked ?? soleFace(b) : null;
     const asked = only ? { only: { ...(await ownFacets(b)), [face]: detail } } : { detail };
     let made;
     try {
@@ -1404,7 +1397,7 @@ export function setDetail(id, detail, picked = null) {
     // One that comes out as it was has no undo step.
     if (has === now.value) return void renderInspector();
     const next = await remade(b, made.mesh, made.prim);
-    if (picked != null) state.sel = faceSel(id, next.mesh, p.from, face) || { type: 'bodies', ids: [id] };
+    if (face != null) state.sel = faceSel(id, next.mesh, p.from, face) || { type: 'bodies', ids: [id] };
     setDoc(reseated(withBody(state.doc, id, next.body), id, meshOf(b), next.mesh));
   });
 }
