@@ -84,6 +84,21 @@ test('a solid in a tray finds the tray’s inner walls', () => {
   assert.equal(gaps[0].to[0], 5); // on the inside of the left wall
 });
 
+test('the floor a solid stands on is no wall, nor the middle of one of its faces under the solid', () => {
+  // The tray's floor is two triangles; the middle of one, at x 33.3 and y 40, lies under the cube.
+  const tray = solid([0, 0, 0, 100, 60, 5], [0, 0, 5, 5, 60, 30], [95, 0, 5, 100, 60, 30], [5, 0, 5, 95, 5, 30], [5, 55, 5, 95, 60, 30]);
+  const cube = solid([20, 30, 5, 40, 50, 25]);
+  assert.deepEqual(gapsOf(meshGaps([cube], [tray])), [[0, -1, 15], [1, 1, 5]]);
+});
+
+test('a floor a hair out of level is no wall', () => {
+  // As the kernel can give it: the tray's floor, and its corners, off level by a few millionths.
+  const tray = solid([0, 0, 0, 100, 60, 5], [0, 0, 5, 5, 60, 30], [95, 0, 5, 100, 60, 30], [5, 0, 5, 95, 5, 30], [5, 55, 5, 95, 60, 30]);
+  for (let n = 2; n < tray.positions.length; n += 3) if (tray.positions[n] === 5) tray.positions[n] = 5 + (n % 7) * 3e-6;
+  const cube = solid([20, 12, 5, 40, 32, 25]);
+  assert.deepEqual(gapsOf(meshGaps([cube], [tray])), [[0, -1, 15], [1, -1, 7]]);
+});
+
 test('touching solids have a gap of 0, overlapping ones none, and a solid beside another but higher up none', () => {
   assert.deepEqual(gapsOf(meshGaps([solid(box(0, 0))], [solid(box(-20, 0))])), [[0, -1, 0]]);
   assert.deepEqual(meshGaps([solid(box(0, 0))], [solid(box(-15, 0))]), []);
@@ -111,6 +126,15 @@ function prism(section, n, lo, hi) {
     edgeLines.push(...ends[0][i], ...ends[0][j], ...ends[1][i], ...ends[1][j], ...ends[0][i], ...ends[1][i]);
   }
   const all = [...ends[0], ...ends[1]];
+  // Each triangle wound to face out, away from the middle, as the kernel winds them.
+  const mid = [0, 1, 2].map((k) => all.reduce((sum, p) => sum + p[k], 0) / all.length);
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((q) => all[indices[t + q]]);
+    const e1 = [0, 1, 2].map((k) => b[k] - a[k]);
+    const e2 = [0, 1, 2].map((k) => c[k] - a[k]);
+    const out = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (out.reduce((sum, value, k) => sum + value * (a[k] - mid[k]), 0) < 0) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
+  }
   const bbox = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]))));
   return { positions: new Float32Array(positions), indices: new Uint32Array(indices), edgeLines: new Float32Array(edgeLines), bbox };
 }
