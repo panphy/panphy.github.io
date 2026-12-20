@@ -460,7 +460,7 @@ function noteStop(live, stop) {
 const TOO_THIN = 'Too thin to print';
 const THROUGH = 'Through';
 const NO_THROUGH = 'Cannot go through here';
-const NO_PUSH = 'Twisted sides: cannot be pushed in';
+const NO_PUSH = 'Sides lean in and out: cannot be pushed in';
 export const stopText = (stop, live, value) => (stop.twisted || (stop === live && live.stuck) ? NO_PUSH : stop.blocked ? NO_THROUGH : stop.thin ? TOO_THIN : stop.through ? THROUGH : liveLabel(live, value));
 // A face with a twist pushed in goes straight (twistAt): its label says so beside the distance, and
 // a message once for each push, when it comes to rest (liveCommit).
@@ -608,7 +608,7 @@ export function setLive(value) {
   liveCommit().then(() => {
     // A value held at a stop changes nothing, so the field is shown the value kept.
     renderInspector();
-    if (live.stuck) toast('This face cannot be pushed in: its sides are twisted.');
+    if (live.stuck) toast('This face cannot be pushed in: its sides lean both in and out.');
     else if (live.blocked) toast(`${NO_THROUGH}: the solid behind this face is not the same depth all over.`);
     else if (live.thin && !live.noThrough) toast(`${TOO_THIN}: it stops with ${U.length(thinnest())} left.`);
   });

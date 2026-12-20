@@ -30,6 +30,7 @@ const FACETED = [
   { tolerance: 0.1, angularTolerance: 0.15 },
   { tolerance: 0.1, angularTolerance: 0.1 }
 ];
+const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
 const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 const TIGHT = 1e-6;
@@ -296,11 +297,6 @@ function sparePool(r) {
   return oc.spares;
 }
 
-// replicad's fuse, cut and intersect make OpenCascade's operation from the two shapes, which runs
-// it, and then call Build, which runs it all again: every merge, cut and hole took twice as long
-// as it needed (two crossing threaded rods merged in 17 s rather than 8.6). These run it once and
-// tidy the result without spoiling it (tidiedResult). Keep them when replicad is updated, or check
-// that its own no longer build twice, nor call SimplifyResult.
 // A shape the engine has just made, as replicad's: its cast is a handle of its own, so the one
 // the engine gave is deleted, or it stays in the engine's memory and keeps the shape alive.
 const castOnce = (r, raw) => {
@@ -327,7 +323,13 @@ const isWhole = (r, shape) => {
 // broken ones. Here the ends of every edge that is not straight are kept, which keeps its pieces.
 const tidiedResult = (r, builder) => tidied(r, castOnce(r, builder.Shape()));
 // The same of a shape, which is given up: it comes back itself, or is deleted for the tidied one.
+// How booleans are made, changed while an operation is made again (run): join, whether faces and edges
+// that run on into one another are joined; near, whether what misses by BOOL_FUZZ meets.
+const BOOLS = { join: true, near: true };
+const how = { ...BOOLS };
+const passed = new WeakSet(); // shapes tidied gave back that pass the kernel's check, which takes a while on many faces
 function tidied(r, plain) {
+  if (!how.join) return plain;
   const oc = r.getOC();
   const unifier = new oc.ShapeUpgrade_UnifySameDomain(plain.wrapped, true, true, false);
   try {
@@ -344,7 +346,9 @@ function tidied(r, plain) {
     }
     unifier.Build();
     const out = castOnce(r, unifier.Shape());
-    const [kept, spare] = isWhole(r, out) || !isWhole(r, plain) ? [out, plain] : [plain, out];
+    const good = isWhole(r, out);
+    const [kept, spare] = good || !isWhole(r, plain) ? [out, plain] : [plain, out];
+    if (good || kept === plain) passed.add(kept);
     spare.delete();
     return kept;
   } finally {
@@ -352,6 +356,11 @@ function tidied(r, plain) {
   }
 }
 
+// replicad's fuse, cut and intersect make OpenCascade's operation from the two shapes, which runs
+// it, and then call Build, which runs it all again: every merge, cut and hole took twice as long
+// as it needed (two crossing threaded rods merged in 17 s rather than 8.6). These run it once and
+// tidy the result without spoiling it (tidiedResult). Keep them when replicad is updated, or check
+// that its own no longer build twice, nor call SimplifyResult.
 function onceBooleans(r) {
   const proto = r._3DShape.prototype;
   if (proto.onceBooleans) return;
@@ -421,6 +430,35 @@ export function createKernel(r, { font } = {}) {
       own.delete();
     }
   };
+
+  // Faces sewn into one solid: replicad's makeSolid, less the shapes it leaves in the engine for good.
+  function welded(faces) {
+    const oc = r.getOC();
+    const sewer = new oc.BRepBuilderAPI_Sewing(1e-6, true, true, true, false);
+    const fixer = new oc.ShapeFix_Solid();
+    try {
+      for (const face of faces) sewer.Add(face.wrapped);
+      sewer.Perform();
+      const shell = fresh(sewer.SewedShape());
+      const solid = shell instanceof r.Shell ? shellSolid(fixer, shell) : null;
+      if (!(solid instanceof r.Solid)) throw new Error('FAILED');
+      return solid;
+    } finally {
+      fixer.delete();
+      sewer.delete();
+    }
+  }
+  // Faces and edges that run on into one another joined, as replicad's simplify joins them.
+  function unified(shape) {
+    const unifier = new (r.getOC().ShapeUpgrade_UnifySameDomain)(shape.wrapped, true, true, false);
+    try {
+      unifier.Build();
+      return fresh(unifier.Shape());
+    } finally {
+      unifier.delete();
+      shape.delete();
+    }
+  }
 
   // A straight edge from a to b, each [x, y, z], [x, y] or a replicad Vector. replicad's makeLine
   // leaves its two points and its builder in the engine's memory at every call.
@@ -704,9 +742,9 @@ export function createKernel(r, { font } = {}) {
     const whole = Math.floor(turns + 1e-9);
     const part = turns - whole > 1e-6 ? turns - whole : 0;
     const pieces = [];
-    const turn = whole && r.twistExtrude(section(), 360, [0, 0, 0], [0, 0, lead]);
+    const turn = whole && twistSweep(section(), 360, [0, 0, 0], [0, 0, lead], 1, Infinity);
     for (let k = 0; k < whole; k++) pieces.push(turn.clone().translate([0, 0, k * lead]));
-    if (part) pieces.push(r.twistExtrude(section(), 360 * part, [0, 0, 0], [0, 0, lead * part]).translate([0, 0, whole * lead]));
+    if (part) pieces.push(twistSweep(section(), 360 * part, [0, 0, 0], [0, 0, lead * part], 1, Infinity).translate([0, 0, whole * lead]));
     // Each piece's sides, the first one's bottom and the last one's top.
     const faces = [];
     pieces.forEach((piece, i) => {
@@ -715,7 +753,7 @@ export function createKernel(r, { font } = {}) {
         else if (Math.abs(face.center.z - i * lead) < TIGHT ? i === 0 : i === pieces.length - 1) faces.push(face);
       }
     });
-    const solid = sound(tidy(r.makeSolid(faces)));
+    const solid = sound(tidy(welded(faces)));
     const spans = Array.from({ length: whole }, (_, i) => [i * TAU, (i + 1) * TAU]);
     if (part) spans.push([whole * TAU, turns * TAU]);
     swept = { k: lead / TAU, dir: 1, curves, spans, unweighed: true };
@@ -1353,7 +1391,7 @@ export function createKernel(r, { font } = {}) {
   // A closed wire swept along up from it, turned by angle degrees about the line up through at as
   // it goes, and scaled to endFactor by the far end: replicad's twistExtrude, less what it leaves
   // in the engine for good (the helix's edge, the shape it casts and the scaling law).
-  function twistSweep(wire, angle, at, up, endFactor = 1) {
+  function twistSweep(wire, angle, at, up, endFactor = 1, steepest = TWIST_STEEP) {
     const oc = r.getOC();
     const length = len(up);
     // Wound so tightly that its rim goes TWIST_STEEP times as far round as up (a plate 2 mm thick
@@ -1365,7 +1403,7 @@ export function createKernel(r, { font } = {}) {
       const from = sub([k & 1 ? high[0] : low[0], k & 2 ? high[1] : low[1], k & 4 ? high[2] : low[2]], at);
       return len(sub(from, mul(along, dot(from, along))));
     }));
-    if ((Math.abs(angle) * Math.PI / 180) * reach > TWIST_STEEP * length) throw new Error('TWIST_STEEP');
+    if ((Math.abs(angle) * Math.PI / 180) * reach > steepest * length) throw new Error('TWIST_STEEP');
     const spine = r.assembleWire([lineEdge(new r.Vector(at), new r.Vector(add(at, up)))]);
     const helix = helixOf((360 / angle) * length, length, at, unit(up));
     const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
@@ -1637,7 +1675,7 @@ export function createKernel(r, { font } = {}) {
       if (j >= top.length || (i < low.length && lows[i] <= tops[j])) faces.push(r.makePolygon([p, low[++i % low.length], q]));
       else faces.push(r.makePolygon([p, top[++j % top.length], q]));
     }
-    return r.makeSolid(faces).simplify();
+    return unified(welded(faces));
   }
   // Which point of many each of few goes to, as their places in many: few and many are the directions
   // of points round two outlines, both counterclockwise. The places run the same way round and are
@@ -1722,7 +1760,7 @@ export function createKernel(r, { font } = {}) {
       knots.SetValue(i + 1, at[i]);
       mults.SetValue(i + 1, i === 0 || i === n ? 2 : 1);
     }
-    const curve = new oc.Geom_BSplineCurve(poles, knots, mults, 1, false);
+    const curve = lent(new oc.Geom_BSplineCurve(poles, knots, mults, 1, false));
     const maker = new oc.BRepBuilderAPI_MakeEdge(curve);
     try {
       return r.assembleWire([new r.Edge(maker.Edge())]);
@@ -1846,7 +1884,7 @@ export function createKernel(r, { font } = {}) {
     const oc = r.getOC();
     const face = lent(oc.TopoDS.Face(side.wrapped));
     const ends = side.edges.filter((edge) => !oc.BRep_Tool.IsClosed(edge.wrapped, face)).map((edge) => r.makeFace(r.assembleWire([edge])));
-    return r.makeSolid([side, ...ends]);
+    return welded([side, ...ends]);
   }
   // One face through rows of points round an outline, bottom to top: straight from point to point
   // along a row, as linkedCurve, so its first and last rows are those curves exactly; the rows
@@ -1988,14 +2026,30 @@ export function createKernel(r, { font } = {}) {
   // gear in one go, and the end of a rack in pairs), so a merge is kept only where it reaches as
   // far as its pieces do and holds at least half of them all (they overlap where they meet).
   const FEW_PIECES = 24;
-  function framed(pieces) {
+  // Whether a shape holds every one of some points: how far its triangles go round each.
+  function holds(shape, points) {
+    if (!points.length) return true;
+    const { positions: p, indices: t } = meshAt(shape.wrapped, DISPLAY);
+    return points.every(([x, y, z]) => {
+      let turn = 0;
+      for (let i = 0; i < t.length; i += 3) {
+        const [a, b, c] = [3 * t[i], 3 * t[i + 1], 3 * t[i + 2]];
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = [p[a] - x, p[a + 1] - y, p[a + 2] - z, p[b] - x, p[b + 1] - y, p[b + 2] - z, p[c] - x, p[c + 1] - y, p[c + 2] - z];
+        const [la, lb, lc] = [Math.hypot(ax, ay, az), Math.hypot(bx, by, bz), Math.hypot(cx, cy, cz)];
+        const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+        turn += 2 * Math.atan2(det, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb);
+      }
+      return Math.abs(turn) > TAU;
+    });
+  }
+  function framed(pieces, parts = 1, along = [], patient = true) {
     if (pieces.length === 1) return sound(pieces[0]);
     const reach = pieces.map(boundsOf).reduce(([a, b], [c, d]) => [a.map((v, k) => Math.min(v, c[k])), b.map((v, k) => Math.max(v, d[k]))]);
     const total = pieces.reduce((sum, piece) => sum + r.measureVolume(piece), 0);
     const whole = (shape) => {
-      if (!isValid(shape)) return false;
+      if (!isValid(shape) || shape.solids.length > parts) return false;
       const [low, high] = boundsOf(shape);
-      return [0, 1, 2].every((k) => Math.abs(low[k] - reach[0][k]) < 1e-3 && Math.abs(high[k] - reach[1][k]) < 1e-3) && r.measureVolume(shape) > total / 2;
+      return [0, 1, 2].every((k) => Math.abs(low[k] - reach[0][k]) < 1e-3 && Math.abs(high[k] - reach[1][k]) < 1e-3) && r.measureVolume(shape) > total / 2 && holds(shape, along);
     };
     const inPairs = () => {
       let list = pieces;
@@ -2007,7 +2061,7 @@ export function createKernel(r, { font } = {}) {
       return list[0];
     };
     const ways = pieces.length <= FEW_PIECES ? [() => pieces.reduce((out, piece) => out.fuse(piece))]
-      : [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1)), inPairs];
+      : [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1)), inPairs, ...(patient ? [() => pieces.reduce((out, piece) => out.fuse(piece))] : [])];
     for (const way of ways) {
       try {
         const shape = way();
@@ -2098,8 +2152,7 @@ export function createKernel(r, { font } = {}) {
         }
         faces.push(faceOf(surface, inOrder.map((part) => arcEdge(part.side, o, part.way, part.arc))));
       }
-      const solid = solidOfShells([sewnShell(faces)]);
-      return tidied(r, solid);
+      return together(sewnShells(faces).map((shell) => tidied(r, solidOfShells([shell]))));
     } finally {
       for (const temp of temps) temp.delete();
     }
@@ -2122,6 +2175,7 @@ export function createKernel(r, { font } = {}) {
     const round = shape.profile.kind === 'circle' && !shape.profile.ry;
     // Straight bars of a round section need no merging where their frame can be made as it is.
     const bars = chains.flat();
+    let most = null;
     if (round && !shape.wall && chains.every((chain) => chain.length === 1) && bars.every(straightEdge)) {
       let frame = null;
       try {
@@ -2130,28 +2184,65 @@ export function createKernel(r, { font } = {}) {
       if (frame) return { shape: frame, swept: bars.length, edges: bars.length };
       // Many bars far too thick run into each other everywhere: merging them took most of a minute
       // on a low-poly ball, and then failed.
-      const most = bars.length > MANY_BARS ? widest(barsAlong(bars)) : null;
-      if (most !== null && 2 * half > most * 1.25) throw new Error(`THICK_FRAME ${most}`);
+      most = widest(barsAlong(bars));
+      if (most !== null && bars.length > MANY_BARS && 2 * half > most * 1.25) throw new Error(`THICK_FRAME ${most}`);
     }
-    const pieces = [];
-    let swept = 0;
-    const reached = new Set();
-    for (const chain of chains) {
-      const spine = r.assembleWire(chain);
-      const up = spineUp(spine);
-      let piece = null;
-      try {
-        piece = pipedAlong(round ? spine : runOn(spine, joints, half), up, shape);
-      } catch { /* left out */ }
-      if (!piece) continue;
-      pieces.push(piece);
-      swept += chain.length;
-      for (const point of [spine.startPoint, spine.endPoint]) reached.add(pointName(point));
+    const solidMiddle = !shape.wall && ['circle', 'rect'].includes(shape.profile.kind);
+    // The chains of each run as one spine, or each by itself where that cannot be swept.
+    const made = (runs, jitter = 0) => {
+      const pieces = [];
+      const groups = []; // the corners each piece reaches
+      const middles = []; // points along the middle of each piece, which the frame must hold
+      let swept = 0;
+      const along = (chain) => {
+        const spine = r.assembleWire(chain);
+        pieces.push(pipedAlong(round ? spine : runOn(spine, joints, half), spineUp(spine), jitter && round && !shape.wall ? sectionShape('round', 2 * half * (1 - jitter * (pieces.length % 5))) : shape));
+        if (solidMiddle) for (const edge of chain) middles.push(...[0.2, 0.5, 0.8].map((t) => tuple(edge.pointAt(t))));
+        swept += chain.length;
+        groups.push(new Set(chain.flatMap((edge) => [pointName(edge.startPoint), pointName(edge.endPoint)])));
+      };
+      for (const run of runs) {
+        const whole = run.length > 1 ? chainsOf(run.flat()).chains : run;
+        try {
+          if (whole.length > 1) throw new Error('FAILED');
+          along(whole[0]);
+          continue;
+        } catch { /* each by itself */ }
+        if (run.length > 1) for (const chain of run) {
+          try {
+            along(chain);
+          } catch { /* left out */ }
+        }
+      }
+      if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
+      // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
+      if (round) for (const [name, point] of joints) if (groups.some((group) => group.has(name))) pieces.push(r.makeSphere(half * 1.01).translate(point));
+      // How many separate frames there are: pieces that share a corner are of one.
+      let parts = 0;
+      for (const left = groups.slice(); left.length; parts++) {
+        const one = left.pop();
+        for (let i = 0; i < left.length;) {
+          if ([...left[i]].some((name) => one.has(name))) { for (const name of left.splice(i, 1)[0]) one.add(name); i = 0; } else i++;
+        }
+      }
+      return { shape: framed(pieces, parts, middles, most === null), swept, edges: bars.length };
+    };
+    const smooth = smoothRuns(chains, joints);
+    try {
+      // Bars exactly as wide as one another touch along whole circles where they meet, and the kernel
+      // loses pieces there: each is made a thousandth narrower than the last, over and over in fives.
+      if (smooth.length < chains.length) {
+        for (const jitter of [1e-3, 2.7e-3, 0]) {
+          try {
+            return made(smooth, jitter);
+          } catch { /* the next way */ }
+        }
+      }
+      return made(chains.map((chain) => [chain]));
+    } catch (error) {
+      if (most !== null && 2 * half > most && error.message !== 'NO_SWEEP_EDGES') throw new Error(`THICK_FRAME ${most}`);
+      throw error;
     }
-    if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
-    // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
-    if (round) for (const [name, point] of joints) if (reached.has(name)) pieces.push(r.makeSphere(half * 1.01).translate(point));
-    return { shape: framed(pieces), swept, edges: bars.length };
   }
 
   // Where a spine begins, the way it sets off (t), and the way a section's x points there (out):
@@ -2341,6 +2432,41 @@ export function createKernel(r, { font } = {}) {
     edges.forEach((_, i) => { if (!used.has(i)) walk(ends[i][0], i); });
     const joints = new Map([...at].filter(([, list]) => list.length > 2).map(([name]) => [name, points.get(name)]));
     return { chains, joints };
+  }
+
+  // Chains joined end to end at a joint where one runs on smoothly into the other, as long as they
+  // stay in one plane: where a rounded edge's outline meets the straight edges either side of it, two
+  // tubes ended on one circle with their sides touching, and the kernel lost pieces of the frame.
+  // Each is a list of the chains it is made of, to be swept one by one where the whole cannot be.
+  function smoothRuns(chains, joints) {
+    const endsOf = (chain) => {
+      const spine = r.assembleWire(chain);
+      const [p, q] = [spine.startPoint, spine.endPoint];
+      if (near(tuple(p), tuple(q))) return [];
+      return [{ name: pointName(p), way: unit(tuple(spine.tangentAt(0))) }, { name: pointName(q), way: mul(unit(tuple(spine.tangentAt(1))), -1) }];
+    };
+    const ends = chains.map(endsOf);
+    const samples = chains.map((chain) => chain.flatMap((edge) => [0, 0.21, 0.5, 0.83, 1].map((t) => tuple(edge.pointAt(t)))));
+    const flat = (pts) => {
+      const far = pts.reduce((best, p) => (dist(p, pts[0]) > dist(best, pts[0]) ? p : best));
+      const d = unit(sub(far, pts[0]));
+      const normals = pts.map((p) => cross(d, sub(p, pts[0])));
+      const n = normals.reduce((best, v) => (len(v) > len(best) ? v : best));
+      return len(n) < TIGHT || pts.every((p) => Math.abs(dot(unit(n), sub(p, pts[0]))) < 1e-5);
+    };
+    const run = chains.map((_, i) => ({ parts: [i], pts: samples[i] }));
+    for (const name of joints.keys()) {
+      const here = ends.flatMap((list, i) => list.filter((end) => end.name === name).map(({ way }) => ({ i, way })));
+      while (here.length > 1) {
+        const { i, way } = here.pop();
+        const k = here.findIndex((other) => run[other.i] !== run[i] && dot(other.way, way) < -1 + 1e-8 && flat([...run[i].pts, ...run[other.i].pts]));
+        if (k < 0) continue;
+        const [{ i: j }] = here.splice(k, 1);
+        const joined = { parts: [...run[i].parts, ...run[j].parts], pts: [...run[i].pts, ...run[j].pts] };
+        for (const part of joined.parts) run[part] = joined;
+      }
+    }
+    return [...new Set(run)].map(({ parts }) => parts.map((i) => chains[i]));
   }
 
   // A spine run on straight past each of its ends that lies on a joint, by `by`, so that sections
@@ -2540,6 +2666,13 @@ export function createKernel(r, { font } = {}) {
     return six / 6;
   }
 
+  // The same of a shape that is not drawn: the kernel's volume of a smooth loft is a sixth out.
+  function weighed(shape) {
+    if (!shape.faces.some((face) => FREE_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
+    const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
+    return meshVolume(positions, indices);
+  }
+
   const isValid = (shape) => isWhole(r, shape);
 
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
@@ -2656,26 +2789,66 @@ export function createKernel(r, { font } = {}) {
   // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
   // nothing: both are refused (APART), since the others would be used up for nothing. So is a
   // result that cannot be right (FAILED): the kernel can give a ring back inside out.
+  const BOOL_FUZZ = 2e-6; // millimeters: boxes are given to the nearest millionth, so objects lined up by them can miss by that
   function solidsBool(op, keys) {
     const parts = keys.map(get);
-    const volumes = parts.map((part) => r.measureVolume(part));
+    const volumes = parts.map((part, k) => shown.get(keys[k])?.volume || weighed(part)); // a shape drawn has been measured
     const most = op === 'fuse' ? volumes.reduce((sum, one) => sum + one, 0) : op === 'cut' ? volumes[0] : Math.min(...volumes);
-    const least = op === 'fuse' ? Math.max(...volumes) : 0;
+    // A cut takes no more than there is of the others: a ring cut out of a block left a third of it.
+    const least = op === 'fuse' ? Math.max(...volumes) : op === 'cut' ? Math.max(0, volumes[0] - volumes.slice(1).reduce((sum, one) => sum + one, 0)) : 0;
     const slack = most * 0.05; // the kernel's volumes of freehand solids are some percent out
     const measured = new Map(); // once each, as a volume can take the kernel a second
     const sizeOf = (out) => {
-      if (!measured.has(out)) measured.set(out, r.measureVolume(out));
+      if (!measured.has(out)) measured.set(out, weighed(out));
       return measured.get(out);
     };
     const right = (out) => {
       const volume = sizeOf(out);
       return volume > 0 && volume > least - slack && volume < most + slack;
     };
-    const made = (first, others = parts.slice(1)) => {
-      if (op !== 'intersect') return atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', first, others);
-      return others.reduce((out, other) => out.intersect(other), first);
+    const others = parts.slice(1);
+    // The same shapes a millionth of a millimeter aside, each another way. Where a round face touches
+    // another along a whole line, as a ring and a block that rest on the bed do, the kernel can take one
+    // for outside the other, and that much parts them; it is within BOOL_FUZZ, so flush faces stay so.
+    const aside = (shape, k = 0) => shape.clone().translate([1e-6, 0.7e-6, 0.4e-6].map((v, i, all) => (k % 2 ? -1 : 1) * all[(i + k) % 3]));
+    const made = (first, fuzz = BOOL_FUZZ, rest = others) => {
+      if (op !== 'intersect') return atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', first, rest, fuzz);
+      return rest.reduce((out, other) => (rest === others ? out.intersect(other) : atOnce('BRepAlgoAPI_Common', out, [other], fuzz)), first);
     };
-    const took = (out) => volumes[0] - sizeOf(out) > volumes[0] * 1e-9; // a cut did
+    const bulk = (shape) => (shape.solids.length ? weighed(shape) : 0);
+    // What two share is also the first less what a cut leaves of it, where the cut can be trusted.
+    const byCuts = () => parts.reduce((out, other) => {
+      const left = out.cut(other);
+      const [whole, rest] = [bulk(out), bulk(left)];
+      if (rest < whole - weighed(other) - whole * 0.01) throw new Error('FAILED');
+      const common = rest ? out.cut(left) : out;
+      if (Math.abs(bulk(common) + rest - whole) > whole * 0.01 || !isValid(common)) throw new Error('FAILED');
+      return common;
+    });
+    // Whether two shapes share more than least, by the ways of asking that are not op's own, whose answer
+    // is in doubt: the kernel can be wrong and say nothing.
+    const share = (a, b, least) => [...(op === 'intersect' ? [] : [() => bulk(a.intersect(b))]), () => bulk(a.intersect(aside(b))), ...(op === 'cut' ? [] : [() => bulk(a) - bulk(a.cut(b))])]
+      .some((ask) => { try { return ask() > least; } catch { return false; } });
+    const hair = Math.min(...volumes) * 1e-6;
+    // Volumes of solids with free faces are measured on a mesh, no finer than its triangles.
+    const exact = !parts.some((part) => part.faces.some((face) => FREE_FACES.includes(String(face.geomType))));
+    const lost = (out) => volumes[0] - sizeOf(out);
+    const took = (out) => lost(out) > volumes[0] * (exact ? 1e-9 : 1e-4) || (!exact && others.some((other) => share(parts[0], other, hair)));
+    // Where it is wrong shows in what it claims: that a cut took next to nothing, that nothing is
+    // shared, or that all but the largest lies inside it. Each is asked the other way.
+    let broken = null; // the first of the right volume that fails the kernel's check: kept where no way passes it
+    const believed = (out) => {
+      if (!out.solids.length) return op === 'intersect' ? parts.length > 2 || !share(...parts, hair) : op === 'cut' && around();
+      if (!right(out)) return false;
+      if (!passed.has(out) && !isValid(out)) {
+        broken ||= out;
+        return false;
+      }
+      if (op === 'cut') return lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
+      if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6)) return true;
+      const largest = volumes.indexOf(least);
+      return parts.every((part, k) => k === largest || bulk(part.cut(parts[largest])) < volumes[k] * 1e-3);
+    };
     let out = null;
     try {
       out = made(parts[0]);
@@ -2684,22 +2857,27 @@ export function createKernel(r, { font } = {}) {
     // Nothing left of a cut is believed only where the others reach round all of the first.
     const around = () => {
       const [low, high] = boundsOf(parts[0]);
-      const boxes = parts.slice(1).map(boundsOf);
+      const boxes = others.map(boundsOf);
       return [0, 1, 2].every((k) => Math.min(...boxes.map((box) => box[0][k])) <= low[k] + 1e-3 && Math.max(...boxes.map((box) => box[1][k])) >= high[k] - 1e-3);
     };
-    const good = out && (out.solids.length ? right(out) : op === 'intersect' || (op === 'cut' && around()));
-    if (!good) {
-      // Now and then the kernel loses a whole ball, or leaves a ring open, where each half of it works.
-      for (const way of [[0, 0, 1], [1, 0, 0], [0, 1, 0]]) {
-        const again = inHalves(parts[0], way, made);
-        if (!again || !right(again)) continue;
-        out = again;
+    if (!out || !believed(out)) {
+      // Now and then the kernel loses a whole ball, or leaves a ring open, where it works a hair aside
+      // or without the tolerance, or each half of it does.
+      const halved = [[0, 0, 1], [1, 0, 0], [0, 1, 0]].map((way) => () => inHalves(parts[0], way, (half) => made(half)));
+      let found = null;
+      for (const way of [() => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved]) {
+        let again = null;
+        try {
+          again = way();
+        } catch { /* the next way */ }
+        if (!again || !again.solids.length || !believed(again)) continue;
+        found = again;
         break;
       }
+      out = found || broken;
+      if (!out) throw new Error('FAILED');
     }
-    if (!out) throw new Error('FAILED');
     if (!out.solids.length) return out; // nothing is left, which emit says
-    if (!right(out)) throw new Error('FAILED');
     if (op === 'cut' && !took(out)) throw new Error('APART');
     return out;
   }
@@ -2730,7 +2908,7 @@ export function createKernel(r, { font } = {}) {
 
   // The first shape merged with, or cut by, all the others in one go. One after another, each step
   // worked on all that had been merged so far: twenty overlapping gears took 8 s rather than 1.8.
-  function atOnce(maker, first, others) {
+  function atOnce(maker, first, others, fuzzy = 0) {
     const oc = r.getOC();
     const args = new oc.NCollection_List_TopoDS_Shape();
     const tools = new oc.NCollection_List_TopoDS_Shape();
@@ -2740,6 +2918,7 @@ export function createKernel(r, { font } = {}) {
       for (const other of others) tools.Append(other.wrapped);
       builder.SetArguments(args);
       builder.SetTools(tools);
+      if (fuzzy && how.near) builder.SetFuzzyValue(fuzzy);
       builder.Build();
       if (builder.HasErrors() || !builder.IsDone()) throw new Error('FAILED');
       return tidiedResult(r, builder);
@@ -3040,7 +3219,7 @@ export function createKernel(r, { font } = {}) {
       const hole = r.assembleWire([lip]);
       let ring = r.makeFace(outline, [hole]);
       if (r.measureArea(ring) > r.measureArea(open)) ring = r.makeFace(outline, [fresh(hole.wrapped.Reversed())]);
-      const walls = r.makeSolid([side.clone(), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
+      const walls = welded([side.clone(), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
       const left = r.measureVolume(walls);
       return isValid(walls) && walls.solids.length === 1 && left > 0 && left < r.measureVolume(base) - 1e-6 ? walls : null;
     } catch {
@@ -3604,7 +3783,7 @@ export function createKernel(r, { font } = {}) {
     const keep = (value) => (made.push(value), value);
     try {
       const ax3 = keep(new oc.gp_Ax3(keep(new oc.gp_Pnt(...center)), keep(new oc.gp_Dir(...y)), keep(new oc.gp_Dir(...(inner ? n : mul(n, -1))))));
-      const face = r.cast(keep(new oc.BRepBuilderAPI_MakeFace(new oc.Geom_CylindricalSurface(ax3, rad), 0, TAU, -1e5, 1e5, 1e-7)).Face());
+      const face = fresh(keep(new oc.BRepBuilderAPI_MakeFace(keep(new oc.Geom_CylindricalSurface(ax3, rad)), 0, TAU, -1e5, 1e5, 1e-7)).Face());
       let flat = textDrawing(profile);
       // Mirrored across the line x = 0 (replicad mirrors across a line through origin along the direction given).
       if (inner) flat = flat.mirror([0, 1], [0, 0], 'plane');
@@ -4317,6 +4496,11 @@ export function createKernel(r, { font } = {}) {
   // The faces of one shell sewn into a shell again, refused where they leave a gap. Whether they
   // fold through one another is asked of the solid's display mesh, once it is made (foldsIn).
   function sewnShell(faces) {
+    const [shell, more] = sewnShells(faces);
+    if (!shell || more) throw new Error('CORNER_FOLD');
+    return shell;
+  }
+  function sewnShells(faces) {
     const oc = r.getOC();
     const sewer = new oc.BRepBuilderAPI_Sewing(CORNER_NEAR * 10, true, true, true, false);
     try {
@@ -4324,8 +4508,7 @@ export function createKernel(r, { font } = {}) {
       sewer.Perform();
       if (sewer.NbFreeEdges() > 0) throw new Error('CORNER_FOLD');
       const sewn = fresh(sewer.SewedShape());
-      if (!(sewn instanceof r.Shell)) throw new Error('CORNER_FOLD');
-      return sewn;
+      return sewn instanceof r.Shell ? [sewn] : shellsOf(sewn);
     } finally {
       sewer.delete();
     }
@@ -5747,11 +5930,10 @@ export function createKernel(r, { font } = {}) {
     }
   }
 
-  // The display mesh can make a straight side look tilted where curved rims were sampled
-  // independently. The exact extrusion direction tells us a ray along it cannot leave there.
   // Whether the sides that meet a flat face are twisted: where they meet it, they lean out over the
   // way in at some places and back from it at others, as the sides of a solid do that turns as it
-  // rises (a twisted box, a face pulled out with a twist, a twisted loft). A push straight in from
+  // rises (a twisted box, a face pulled out with a twist, a twisted loft), or of a loft from a square
+  // to a circle that reaches past its sides. A push straight in from
   // such a face leaves a fin wherever a side leans out, and nothing of use. Only sides that are
   // neither flat nor round count: a cylinder cut on the slant leans both ways too, and its end is
   // pushed in cleanly enough. Read from the display mesh (positions, normals, indices, faceGroups).
@@ -5776,6 +5958,8 @@ export function createKernel(r, { font } = {}) {
     return low < -TWIST_LEAN && high > TWIST_LEAN;
   }
 
+  // The display mesh can make a straight side look tilted where curved rims were sampled
+  // independently. The exact extrusion direction tells us a ray along it cannot leave there.
   function sidesParallelTo(shape, n) {
     const parallel = new Set();
     const oc = r.getOC();
@@ -6298,8 +6482,8 @@ export function createKernel(r, { font } = {}) {
       const beyond = () => r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).extrude(size);
       // Both parts are made before either is kept, so a cut that misses keeps nothing.
       const halves = [base.intersect(beyond()), base.cut(beyond())].map(tidy);
-      const whole = r.measureVolume(base);
-      const volumes = halves.map((half) => r.measureVolume(half));
+      const whole = weighed(base);
+      const volumes = halves.map(weighed);
       if (!volumes.every((volume) => volume > 0) || Math.abs(volumes[0] + volumes[1] - whole) > whole * 0.1) throw new Error('FAILED');
       return emitAll(halves);
     },
@@ -7067,9 +7251,9 @@ export function createKernel(r, { font } = {}) {
       for (let f = 0; f < groups.length / 2; f++) if (!groups[f * 2 + 1]) return true;
       return false;
     };
-    if (!meshes.some(bare)) return;
+    if (!meshes.some(bare)) return true;
     drop(meshes.map((one) => one.key));
-    throw new Error('FAILED');
+    return false;
   }
 
   async function run(op, args) {
@@ -7081,8 +7265,20 @@ export function createKernel(r, { font } = {}) {
       const lettered = args && ((op === 'prim' && args.kind === 'text') || drawings.some(hasText));
       if (lettered) await loadFont();
       const out = await ops[op](args || {});
-      if (!AS_IT_IS.has(op)) allDrawn(out);
-      return out;
+      if (AS_IT_IS.has(op) || allDrawn(out)) return out;
+      // Faces joined into one can come to a face the mesher leaves out, as the halves of a ring that
+      // a cut had parted do, and now and then one is left out for where its edges fell: the operation
+      // is made again without the tolerance, with its faces as they came, or both.
+      try {
+        for (const way of [{ near: false }, { join: false }, { near: false, join: false }]) {
+          Object.assign(how, BOOLS, way);
+          const again = await ops[op](args || {});
+          if (allDrawn(again)) return again;
+        }
+      } finally {
+        Object.assign(how, BOOLS);
+      }
+      throw new Error('FAILED');
     } catch (error) {
       if (error instanceof Error) throw error;
       throw new Error('FAILED');

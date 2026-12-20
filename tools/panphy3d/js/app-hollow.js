@@ -345,7 +345,14 @@ const REDO_LIMIT = 2000; // milliseconds within which a result is made again on 
 export async function combined(boolOp, keys) {
   const { out, quick } = await triedFirst(keys, (copies) => ['boolBrep', { op: boolOp, keys: copies }], BOOL_LIMIT);
   if (quick) return op('bool', { op: boolOp, keys });
-  const [mesh] = (await kernel.call('load', { breps: [out] })).map(keep);
+  return loadedWhole(out);
+}
+
+// A shape made on the checker, loaded into the main kernel: one with a face that cannot be drawn is
+// refused, as the kernel refuses what it makes itself.
+async function loadedWhole(brep) {
+  const [mesh] = (await kernel.call('load', { breps: [brep] })).map(keep);
+  for (let f = 0; f < mesh.faceGroups.length / 2; f++) if (!mesh.faceGroups[f * 2 + 1]) throw new Error('FAILED');
   return mesh;
 }
 
@@ -355,8 +362,7 @@ const FRAME_LIMIT = 180000; // milliseconds
 export async function framedAlong({ key, section, size }) {
   const { out, quick } = await triedFirst([key], ([copy]) => ['sweepAllBrep', { key: copy, section, size }], FRAME_LIMIT);
   if (quick) return op('sweepAll', { key, section, size });
-  const [mesh] = (await kernel.call('load', { breps: [out.brep] })).map(keep);
-  return { ...mesh, swept: out.swept, edges: out.edges };
+  return { ...await loadedWhole(out.brep), swept: out.swept, edges: out.edges };
 }
 
 // Runs call (an operation and its arguments, given the keys of the checker's copies) on the checker:

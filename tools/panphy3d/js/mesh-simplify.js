@@ -125,9 +125,19 @@ export function mended(mesh) {
   if (!open.length) return mesh;
   const stands = new Map(); // a point -> the one that stands for it
   const standing = (a) => { while (stands.has(a)) a = stands.get(a); return a; };
-  for (const [a, b] of open) {
-    const [one, two] = [standing(a), standing(b)];
-    if (one !== two && between(a, b) <= NEAR) stands.set(one, two);
+  // Any two points on open sides, not only the ends of one: the point of a ball made by sines is
+  // written as many points a hair apart, each joined only to points of the ring above it.
+  const cells = new Map(); // of a grid NEAR across -> the points in it
+  for (const a of new Set(open.flat())) {
+    const at = [0, 1, 2].map((k) => Math.floor(p[a * 3 + k] / NEAR));
+    for (let i = 0; i < 27; i++) {
+      for (const b of cells.get(`${at[0] + (i % 3) - 1},${at[1] + (Math.floor(i / 3) % 3) - 1},${at[2] + Math.floor(i / 9) - 1}`) || []) {
+        const [one, two] = [standing(a), standing(b)];
+        if (one !== two && between(a, b) <= NEAR) stands.set(one, two);
+      }
+    }
+    const name = at.join();
+    cells.set(name, [...(cells.get(name) || []), a]);
   }
   if (stands.size) {
     const moved = indices.map(standing);

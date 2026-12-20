@@ -2141,6 +2141,98 @@ kernelTest('bars far too thick for a frame of many are refused at once, with the
   assert.equal(frame.swept, frame.edges);
 });
 
+kernelTest('a frame along rounded edges has every bar in it, and one too thick says what width fits', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 12 }, steps: [] });
+  const rounded = await roundEdges(box, 2, (low, high) => high[2] > 1); // all but the bottom's
+  const frame = await run('sweepAll', { key: rounded.key, section: 'round', size: 1 });
+  assert.equal(frame.swept, frame.edges);
+  close(frame.volume, 242, 0.03); // a piece of it was lost, which left 180
+  const [mesh] = await run('fine', { keys: [frame.key] });
+  assert.equal(openSides(mesh), 0);
+  const small = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 6 }, steps: [] });
+  await assert.rejects(run('sweepAll', { key: small.key, section: 'round', size: 9 }), /THICK_FRAME 5\.99/);
+});
+
+kernelTest('a solid whose edges make two frames has both, made as they are', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 20 }, steps: [] });
+  const bar = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 40 }, steps: [{ t: [0, 0, -10] }] });
+  const window = await run('bool', { op: 'cut', keys: [box.key, bar.key] });
+  const frame = await run('sweepAll', { key: window.key, section: 'round', size: 2 });
+  assert.deepEqual([frame.swept, frame.edges], [24, 24]);
+  const length = 8 * 40 + 8 * 20 + 8 * 20;
+  assert.ok(frame.volume > length * Math.PI * 0.95 && frame.volume < length * Math.PI, `${frame.volume}`);
+});
+
+kernelTest('objects lined up by their boxes are cut with no skin left, and merged where they touch', async () => {
+  // A bar of six sides lying down, whose box is rounded to the nearest millionth.
+  const lying = async (dia, h) => run('xform', { key: (await run('prim', { kind: 'prism', p: { sides: 6, dia, h }, steps: [] })).key, steps: [{ r: { angle: 30, axis: [0, 0, 1], center: [0, 0, 0] } }, { r: { angle: 90, axis: [1, 0, 0], center: [0, 0, 0] } }] });
+  for (let k = 0; k < 24; k++) {
+    const [bar, small] = [await lying(20 + k * 0.1, 40), await lying(6 + (k % 7), 10)];
+    const inside = await run('xform', { key: small.key, steps: [{ t: [0, -15, bar.bbox[5] - small.bbox[5]] }] });
+    const cut = await run('bool', { op: 'cut', keys: [bar.key, inside.key] });
+    const faces = cut.faceGroups.length / 2;
+    const under = Array.from({ length: faces }, (_, f) => cut.indices[cut.faceGroups[2 * f]] * 3).filter((i) => cut.normals[i + 2] < -0.99 && cut.positions[i + 2] > bar.bbox[5] - 0.1);
+    assert.deepEqual(under, [], `a lid on the pocket in ${20 + k * 0.1}`);
+    const above = await run('xform', { key: small.key, steps: [{ t: [0, -15, bar.bbox[5] - small.bbox[2]] }] });
+    close((await run('bool', { op: 'fuse', keys: [bar.key, above.key] })).volume, bar.volume + small.volume);
+  }
+});
+
+kernelTest('a ring resting in a block is shared with it, cut from it and merged, and two rings are too', async () => {
+  const ring = (dia, tube) => run('prim', { kind: 'torus', p: { dia, tube }, steps: [] });
+  const bool = (op, ...parts) => run('bool', { op, keys: parts.map((one) => one.key) });
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 16 }, steps: [] });
+  const small = await ring(24, 4.139481);
+  // Its halves, parted where it touches the block's foot, came joined to a face with no triangles.
+  close((await bool('intersect', block, small)).volume, small.volume);
+  close((await bool('cut', block, small)).volume, block.volume - small.volume);
+  const [a, b] = [await ring(24, 4.300244), await ring(24, 7.342047)];
+  const [both, shared] = [await bool('fuse', a, b), await bool('intersect', a, b)];
+  close(both.volume + shared.volume, a.volume + b.volume, 5e-3);
+});
+
+kernelTest('a cut that loses more than there is of its tool is made another way', async () => {
+  // A ring through the sides of a stepped block once left a third of it.
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 8 }, steps: [] });
+  for (const tube of [6.8, 7.190165, 7.6]) {
+    const ring = await run('prim', { kind: 'torus', p: { dia: 24, tube }, steps: [] });
+    const [cut, shared] = [await run('bool', { op: 'cut', keys: [block.key, ring.key] }), await run('bool', { op: 'intersect', keys: [block.key, ring.key] })];
+    close(cut.volume + shared.volume, block.volume, 5e-3);
+  }
+});
+
+kernelTest('smooth lofts are merged, cut and parted, though the kernel misjudges their volume', async () => {
+  const loft = await run('prim', { kind: 'loft', p: { a: drawn(rect(0, 0, 18, 14)), b: drawn({ kind: 'poly', pts: [[-8, -8], [9, -6], [7, 8], [-3, 7]] }), h: 16, smooth: true }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 5, h: 40 }, steps: [{ t: [1, 1, -10] }] });
+  const [cut, joined, common] = [await run('bool', { op: 'cut', keys: [loft.key, post.key] }), await run('bool', { op: 'fuse', keys: [loft.key, post.key] }), await run('bool', { op: 'intersect', keys: [loft.key, post.key] })];
+  close(common.volume, Math.PI * 6.25 * 16, 0.01);
+  close(cut.volume, loft.volume - common.volume, 0.01);
+  close(joined.volume, loft.volume + post.volume - common.volume, 0.01);
+  const halves = (await run('split', { key: loft.key, o: [0, 0, 6], n: [0, 0, 1] })).flat();
+  close(halves.reduce((sum, half) => sum + half.volume, 0), loft.volume, 0.01);
+});
+
+kernelTest('an STL ball whose points at the poles are a rounding error apart is read', async () => {
+  const [rows, round] = [16, 32];
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i <= rows; i++) {
+    for (let j = 0; j < round; j++) {
+      const [a, b] = [(Math.PI * i) / rows, (2 * Math.PI * j) / round];
+      positions.push(20 * Math.sin(a) * Math.cos(b), 20 * Math.sin(a) * Math.sin(b), 20 * Math.cos(a));
+    }
+  }
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < round; j++) {
+      const [p, q] = [i * round + j, i * round + ((j + 1) % round)];
+      if (i) indices.push(p, p + round, q);
+      if (i < rows - 1) indices.push(q, p + round, q + round);
+    }
+  }
+  const ball = await run('importStl', { data: await stlOf({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }) });
+  close([ball].flat()[0].volume, (4 / 3) * Math.PI * 8000, 0.03);
+});
+
 kernelTest('a sweep is refused where the path bends too tightly for the section, or is no one outline', async () => {
   const failsWith = (p, code) => assert.rejects(() => sweep(p), (error) => error.message === code);
   await failsWith({ path: { profile: circle(0, 0, 2) }, section: 'round', size: 6 }, 'TIGHT_SWEEP');

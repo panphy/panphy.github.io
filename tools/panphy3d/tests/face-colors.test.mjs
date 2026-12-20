@@ -182,3 +182,27 @@ test('a ball has only seams, which are no edges to sweep along', () => {
   assert.equal(hasEdges(mesh()), false);
   assert.equal(hasEdges(mesh(0, -1, 0, 1)), true);
 });
+
+test('a face takes no color from a painted one beside it where an unpainted face fits better', () => {
+  // A low pyramid: near its point, every side is within reach of the others. One of its foot's edges moves.
+  const pyramid = (foot) => {
+    const at = (i) => [(i === 0 ? foot : 12) * Math.cos((Math.PI * i) / 4), 12 * Math.sin((Math.PI * i) / 4), 0];
+    return meshOf([...Array.from({ length: 8 }, (_, i) => [at(i), at((i + 1) % 8), [0, 0, 1.2], at(i)]), [at(7), at(5), at(3), at(1)]]);
+  };
+  const colors = carryFaceColors([{ mesh: pyramid(12), colors: { 3: RED } }], pyramid(11.9));
+  assert.deepEqual(colors, { 3: RED });
+});
+
+test('a flat face pulled out with a twist keeps its color, though it has turned off its place', () => {
+  const ell = [[0, 0], [20, 0], [20, 6], [6, 6], [6, 20], [0, 20]];
+  // Its ends as two quads each, one face; sides flat between, or turned by a quarter about the middle.
+  const solid = (z, turn) => {
+    const at = ([x, y], k) => { const [u, v] = [x - 10, y - 10]; return k ? [10 + u * Math.cos(turn) - v * Math.sin(turn), 10 + u * Math.sin(turn) + v * Math.cos(turn), z] : [x, y, 0]; };
+    const ends = [0, 1].flatMap((k) => [[0, 1, 2, 3], [0, 3, 4, 5]].map((quad) => (k ? quad : [...quad].reverse()).map((i) => at(ell[i], k))));
+    const mesh = meshOf([...ends, ...ell.map((p, i) => [at(p, 0), at(ell[(i + 1) % 6], 0), at(ell[(i + 1) % 6], 1), at(p, 1)])]);
+    const sides = ell.flatMap((_, i) => [24 + 6 * i, 6]);
+    return { ...mesh, faceGroups: Uint32Array.from([0, 12, 12, 12, ...sides]), facePlanar: Uint8Array.from([1, 1, ...ell.map(() => (turn ? 0 : 1))]) };
+  };
+  const colors = carryFaceColors([{ mesh: solid(8, 0), colors: { 1: RED } }], solid(16, Math.PI / 2));
+  assert.equal(colors?.[1], RED);
+});

@@ -239,8 +239,13 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Never call OpenCascade's `SimplifyResult`** on solids. It joins the pieces of round edges, breaking some
   merges and the input shapes (so Undo brought back broken ones). `faceBool` is the one exception: it
   combines freshly made flat faces of drawings, where joining is the point. `tidiedResult` joins faces and
-  straight edges only. `solidsBool` checks the result's volume, retries in halves (`inHalves`) and
-  fails rather than return a wrong solid. Merge and Subtract of several objects go in one operation
+  straight edges only. `solidsBool` fails rather than return a wrong solid. It checks the result's
+  volume, and where the kernel claims a cut took next to nothing, that nothing is shared or that all
+  but the largest lies inside it, asks the other way (`believed`): a ring and a block resting on the bed,
+  touching along a circle, gave nothing. What is not believed is tried again with the others a
+  millionth of a millimeter aside (`aside`), without the tolerance, and in halves (`inHalves`). Merge
+  and cut take what misses by `BOOL_FUZZ` as touching, since objects are lined up by boxes rounded to
+  the nearest millionth. Merge and Subtract of several objects go in one operation
   (`atOnce`); Intersect goes one by one, since OpenCascade's takes what the first shares with any.
 - **What the WebAssembly build lacks:** non-uniform scaling (a reshaped solid scales only as a
   whole; an edge length moves the face that ends it, `resizeEdge`, `resizeLine`, `taperLine`),
@@ -311,8 +316,10 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Sweep all edges** (`frameOf`) makes a round frame of straight edges as it is, without merging
   (`sewnFrame`, from `js/frame.js`): bars of one radius cross in planes half way between them. Bars too
   wide for that (`widest`) are merged, or refused where they are many (`THICK_FRAME`). Any other frame
-  (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result
-  only if it spans its pieces and holds half their volume, since both can drop pieces silently.
+  (`framed`) merges many pieces at once (`atOnce`) or in pairs, keeping a result only if it spans
+  its pieces, is in as many parts as they are and holds the middle of every bar (`holds`), since both
+  can drop pieces silently. Edges that run on smoothly into one another are one bar (`smoothRuns`), and
+  bars differ in width by up to 0.4%: tubes just as wide, ended on one circle, lost pieces.
 - **The section board** (`sectionBoard`, `state.sweepBoard`) puts its drawings in the document
   for undo, but Undo stops at `historyFloor`, nothing is saved while it is up, and `leaveBoard`
   removes them with their steps. `useSection` sweeps with the board still up, so a failed sweep
