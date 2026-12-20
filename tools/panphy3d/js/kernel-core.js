@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220j';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220j';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220j';
-import { readThreeMf } from './files.js?v=20261220j';
-import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, inPlane, level, INTO, lowPoly, lowPolyFace, moveBehind, onTriangle } from './low-poly.js?v=20261220j';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261220j';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220j';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220k';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220k';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220k';
+import { readThreeMf } from './files.js?v=20261220k';
+import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, level, INTO, lowPoly, lowPolyFace, moveBehind, onTriangle } from './low-poly.js?v=20261220k';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261220k';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220k';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -1229,6 +1229,11 @@ export function createKernel(r, { font } = {}) {
   // The facets of low-poly faces as they make faces: { list, loop, from }, the triangles of one, its
   // corners in order where it is of several (those side by side in one plane are one facet), and the
   // face it is from. round: the triangles with a round side, each by itself.
+  // Two low-poly faces meet at corners that joinedPatches makes one, moving one of the two by up to a
+  // millionth of a millimeter or two: a strip's two triangles are one facet as long as they are no
+  // further than that from one plane, or a face would have a facet more because a face beside it was
+  // made low poly too (two rounded edges meeting at a corner).
+  const JOINED_OFF = 2e-6;
   function facetGroups(P, F, faceOf, round) {
     const N = F.map(([a, b, c]) => unit(cross(sub(P[b], P[a]), sub(P[c], P[a]))));
     const up = F.map((_, i) => i);
@@ -1238,7 +1243,7 @@ export function createKernel(r, { font } = {}) {
     F.forEach((t, i) => t.forEach((a, k) => {
       const j = beside.get(`${t[(k + 1) % 3]},${a}`);
       if (j !== undefined && !round.has(i) && !round.has(j) && faceOf[i] === faceOf[j] && dot(N[i], N[j]) > 0.99
-        && inPlane(t.map((v) => P[v]), P[F[j].find((v) => !t.includes(v))])) up[root(i)] = root(j);
+        && Math.abs(dot(N[i], sub(P[F[j].find((v) => !t.includes(v))], P[t[0]]))) < JOINED_OFF) up[root(i)] = root(j);
     }));
     const groups = new Map();
     F.forEach((_, i) => { const g = root(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
