@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220c';
+import * as U from './units.js?v=20261220d';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1687,32 +1687,154 @@ export function boxCatch(box, others, offset, axes, reach, lines = []) {
   return { offset: out, caught };
 }
 
-// The gaps across the bed between a box and the nearest boxes beside it: along x, to the nearest
-// box on its left or right that it has beside it from front to back and from bottom to top, and
-// along y likewise. [{ axis, way, value, from, to }], at most one for each axis: way is 1 for a
-// box on the high side and -1 for one on the low side, value the gap (0 where they touch), from
-// and to the ends of the gap in the world, through the middle of where the two are side by side.
-export function boxGaps(box, others) {
+// ---------- Gaps between objects ----------
+
+// A display mesh's corners (each once), triangles and edge segments, for the gaps between
+// objects: { pts, tris, segs, mids, box }, each triangle and segment with the box around it, and
+// the middle of each triangle. Kept per mesh.
+const gapPartsOf = new WeakMap();
+function gapParts(mesh) {
+  let parts = gapPartsOf.get(mesh);
+  if (parts) return parts;
+  const { positions: at, indices } = mesh;
+  const point = (n) => [at[n * 3], at[n * 3 + 1], at[n * 3 + 2]];
+  const seen = new Map();
+  const pts = [];
+  for (let n = 0; n < at.length / 3; n++) {
+    const p = point(n);
+    const key = p.map((value) => Math.round(value * 1e5)).join();
+    if (!seen.has(key)) {
+      seen.set(key, true);
+      pts.push(p);
+    }
+  }
+  const boxOf = (list) => [0, 1, 2].map((k) => Math.min(...list.map((p) => p[k]))).concat([0, 1, 2].map((k) => Math.max(...list.map((p) => p[k]))));
+  const tris = [];
+  for (let n = 0; n < indices.length; n += 3) {
+    const corners = [point(indices[n]), point(indices[n + 1]), point(indices[n + 2])];
+    tris.push({ corners, box: boxOf(corners) });
+  }
+  const segs = [];
+  const lines = mesh.edgeLines || [];
+  for (let n = 0; n + 5 < lines.length; n += 6) {
+    const ends = [[lines[n], lines[n + 1], lines[n + 2]], [lines[n + 3], lines[n + 4], lines[n + 5]]];
+    segs.push({ ends, box: boxOf(ends) });
+  }
+  // Points within each face, to tell solids that overlap where no corner of either is inside the other.
+  const mids = tris.map(({ corners: [a, b, c] }) => a.map((value, k) => (value + b[k] + c[k]) / 3));
+  parts = { pts, tris, segs, mids, box: mesh.bbox };
+  gapPartsOf.set(mesh, parts);
+  return parts;
+}
+
+// Where the line through p along axis i meets the triangles of a mesh: the values of coordinate i
+// there. The line is moved by nudge (across it, [j, k]) to choose the triangles it meets: a hair
+// toward the middle of the solid the corner is on, so that one solid sliding past another face to
+// face does not meet it, and one beside it, its corners on the edges of the other's face, does.
+// The value is read where the line itself meets the triangle's plane.
+function crossings(parts, p, i, nudge = [0, 0]) {
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const [u, v] = [p[j] + nudge[0], p[k] + nudge[1]];
+  const found = [];
+  for (const { corners: [a, b, c], box } of parts.tris) {
+    if (u < box[j] - 1e-9 || u > box[j + 3] + 1e-9 || v < box[k] - 1e-9 || v > box[k + 3] + 1e-9) continue;
+    const area = (b[j] - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (b[k] - a[k]);
+    if (Math.abs(area) < 1e-12) continue; // a triangle seen edge on
+    const weights = (x, y) => [((x - a[j]) * (c[k] - a[k]) - (c[j] - a[j]) * (y - a[k])) / area, ((b[j] - a[j]) * (y - a[k]) - (x - a[j]) * (b[k] - a[k])) / area];
+    const [wb, wc] = weights(u, v);
+    if (wb < -1e-9 || wc < -1e-9 || wb + wc > 1 + 1e-9) continue;
+    const [xb, xc] = weights(p[j], p[k]);
+    found.push(a[i] + xb * (b[i] - a[i]) + xc * (c[i] - a[i]));
+  }
+  return found;
+}
+// The nudge, across axis i, from a corner p toward the middle of the box its solid is in.
+function inward(p, box, i) {
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const d = [(box[j] + box[j + 3]) / 2 - p[j], (box[k] + box[k + 3]) / 2 - p[k]];
+  const length = Math.hypot(...d);
+  return length < 1e-9 ? [0, 0] : d.map((value) => (value / length) * 1e-5);
+}
+
+// Whether a corner p of one solid lies inside another (parts): the line out from it crosses the
+// other's surface an odd number of times, nudged a hair either way across. The two nudges go
+// opposite ways, so a corner on a face of the other, inside by one and outside by the other, is not inside.
+const NUDGES = [[1.37e-6, 2.11e-6], [-2.29e-6, -1.13e-6]];
+function inside(parts, p, i) {
+  const b = parts.box;
+  if (p.some((value, k) => value < b[k] - 1e-9 || value > b[k + 3] + 1e-9)) return false;
+  return NUDGES.every((nudge) => {
+    const ahead = crossings(parts, p, i, nudge).filter((x) => x > p[i]);
+    return ahead.length % 2 === 1 && ahead.every((x) => x - p[i] > 1e-6);
+  });
+}
+
+// The gaps across the bed between solids that move together (meshes, their display meshes) and
+// the nearest solids beside them (others, their meshes): along x, how far they could slide right
+// or left before their surfaces met another's, the nearer of the two ways, and along y the same,
+// front or back. Each is the least move that brings a corner of one onto a face of the other, or
+// an edge of one across an edge of the other, so a solid inside a tray finds the tray's inner
+// walls. A solid that overlaps another, or a pair past a budget of work (two gears in full
+// detail), is passed over. [{ axis, way, value, from, to }], at most one for each axis: way is 1
+// for the high side and -1 for the low side, value the gap (0 where they touch), from and to
+// where it starts on the solids that move and ends on the other.
+const GAP_WORK = 2e7;
+export function meshGaps(meshes, others) {
   const found = [];
   for (const i of [0, 1]) {
-    const j = 1 - i;
+    const [j, k] = [(i + 1) % 3, (i + 2) % 3];
     let best = null;
-    for (const other of others) {
-      const lo = [j, 2].map((k) => Math.max(box[k], other[k]));
-      const hi = [j, 2].map((k) => Math.min(box[k + 3], other[k + 3]));
-      if (hi[0] - lo[0] < 1e-6 || hi[1] - lo[1] < -1e-6) continue;
-      for (const way of [1, -1]) {
-        const value = way > 0 ? other[i] - box[i + 3] : box[i] - other[i + 3];
-        if (value < -1e-6 || (best && value >= best.value)) continue;
-        const at = (x) => {
-          const p = [0, 0, 0];
-          p[i] = x;
-          p[j] = (lo[0] + hi[0]) / 2;
-          p[2] = (lo[1] + hi[1]) / 2;
-          return p;
-        };
-        const side = way > 0 ? box[i + 3] : box[i];
-        best = { axis: i, way, value: Math.max(0, value), from: at(side), to: at(side + way * Math.max(0, value)) };
+    let toward = 1; // where they touch, the way to the other's middle
+    let middle = [0, 0]; // across the axis, the middle of the solid that moves
+    // Of places as near, the one nearest the middle of the solid that moves, looking along the
+    // axis, so the gap is drawn across the middle of the faces that meet rather than at a corner.
+    const offCenter = (p) => Math.hypot(p[j] - middle[0], p[k] - middle[1]);
+    const offer = (way, value, from, to) => {
+      if (value < -1e-6 || (best && (value > best.value + 1e-6 || (value > best.value - 1e-6 && offCenter(from) >= offCenter(best.from))))) return;
+      best = { axis: i, way: value < 1e-6 ? toward : way, value: Math.max(0, value), from, to };
+    };
+    for (const mine of meshes.map(gapParts)) for (const other of others) {
+      const theirs = gapParts(other);
+      const [a, b] = [mine.box, theirs.box];
+      toward = b[i] + b[i + 3] >= a[i] + a[i + 3] ? 1 : -1;
+      middle = [(a[j] + a[j + 3]) / 2, (a[k] + a[k + 3]) / 2];
+      // Side by side along axis i only where they meet looking along it.
+      if (a[j] > b[j + 3] + 1e-6 || b[j] > a[j + 3] + 1e-6 || a[k] > b[k + 3] + 1e-6 || b[k] > a[k + 3] + 1e-6) continue;
+      if ((mine.pts.length + mine.tris.length) * theirs.tris.length + (theirs.pts.length + theirs.tris.length) * mine.tris.length + mine.segs.length * theirs.segs.length > GAP_WORK) continue;
+      // Solids that overlap have no gap: a corner or the middle of a face of one is inside the other.
+      const apart = [0, 1, 2].some((n) => a[n] > b[n + 3] - 1e-6 || b[n] > a[n + 3] - 1e-6);
+      if (!apart && [...mine.pts, ...mine.mids].some((p) => inside(theirs, p, i))) continue;
+      if (!apart && [...theirs.pts, ...theirs.mids].some((p) => inside(mine, p, i))) continue;
+      const along = (p, x) => {
+        const q = p.slice();
+        q[i] = x;
+        return q;
+      };
+      // My corners onto their faces, and their corners onto mine; the middles of faces too, so
+      // that faces that meet flat on are drawn from nearer their middles.
+      for (const p of [...mine.pts, ...mine.mids]) {
+        for (const x of crossings(theirs, p, i, inward(p, a, i))) offer(x >= p[i] ? 1 : -1, Math.abs(x - p[i]), p, along(p, x));
+      }
+      for (const q of [...theirs.pts, ...theirs.mids]) {
+        for (const x of crossings(mine, q, i, inward(q, b, i))) offer(q[i] >= x ? 1 : -1, Math.abs(q[i] - x), along(q, x), q);
+      }
+      // My edges across theirs: where the two cross, looking along the axis.
+      for (const { ends: [p, q], box: sa } of mine.segs) {
+        for (const { ends: [r, s], box: sb } of theirs.segs) {
+          if (sa[j] > sb[j + 3] + 1e-9 || sb[j] > sa[j + 3] + 1e-9 || sa[k] > sb[k + 3] + 1e-9 || sb[k] > sa[k + 3] + 1e-9) continue;
+          const da = [q[j] - p[j], q[k] - p[k]];
+          const db = [s[j] - r[j], s[k] - r[k]];
+          const det = db[0] * da[1] - da[0] * db[1];
+          if (Math.abs(det) < 1e-12) continue;
+          const w = [r[j] - p[j], r[k] - p[k]];
+          const t = (db[0] * w[1] - w[0] * db[1]) / det;
+          const u = (da[0] * w[1] - w[0] * da[1]) / det;
+          // Edges that meet at an end are the corners' to find, which tell grazing from meeting.
+          if (t < 1e-6 || t > 1 - 1e-6 || u < 1e-6 || u > 1 - 1e-6) continue;
+          const from = p.map((value, n) => value + t * (q[n] - value));
+          const to = r.map((value, n) => value + u * (s[n] - value));
+          offer(to[i] >= from[i] ? 1 : -1, Math.abs(to[i] - from[i]), from, to);
+        }
       }
     }
     if (best) found.push(best);

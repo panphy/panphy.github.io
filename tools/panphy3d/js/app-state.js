@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261220c';
-import { createHandles } from './handles.js?v=20261220c';
-import { createKernelClient } from './kernel.js?v=20261220c';
-import { STL_LIMIT } from './kernel-core.js?v=20261220c';
-import * as G from './geom.js?v=20261220c';
-import * as O from './objects.js?v=20261220c';
-import * as U from './units.js?v=20261220c';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261220c';
-import { failText } from './app-kernel.js?v=20261220c';
-import { numpad } from './app-values.js?v=20261220c';
+import { createView } from './view.js?v=20261220d';
+import { createHandles } from './handles.js?v=20261220d';
+import { createKernelClient } from './kernel.js?v=20261220d';
+import { STL_LIMIT } from './kernel-core.js?v=20261220d';
+import * as G from './geom.js?v=20261220d';
+import * as O from './objects.js?v=20261220d';
+import * as U from './units.js?v=20261220d';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261220d';
+import { failText } from './app-kernel.js?v=20261220d';
+import { numpad } from './app-values.js?v=20261220d';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
