@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220b';
+import * as U from './units.js?v=20261220c';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1418,9 +1418,8 @@ export function edgeMeasure(mesh, edge) {
   return round ? { kind: 'circle', value: radius, center } : null;
 }
 
-// A round edge, whole or an arc: { center, radius, axis, whole }, axis the unit way square to its
-// plane (either way), or null for any other edge. Read from the display mesh, whose points lie on
-// the curve.
+// A round edge, whole or an arc: { center, radius, whole }, or null for any other edge. Read from
+// the display mesh, whose points lie on the curve.
 export function roundEdge(mesh, edge) {
   const start = mesh.edgeGroups[edge * 2];
   const count = mesh.edgeGroups[edge * 2 + 1];
@@ -1438,7 +1437,7 @@ export function roundEdge(mesh, edge) {
   const axis = unit(n);
   const slack = 1e-3 + radius * 1e-4;
   if (!pts.every((p) => Math.abs(len(sub(p, center)) - radius) < slack && Math.abs(dot(sub(p, center), axis)) < slack)) return null;
-  return { center, radius, axis, whole: len(sub(last, first)) < slack };
+  return { center, radius, whole: len(sub(last, first)) < slack };
 }
 
 // The cells, size wide each way, that hold what lies within near of these values: one, or more
@@ -1650,24 +1649,6 @@ export function alignTarget(list, box, i, at) {
   if (at !== 0.5) return middle;
   const spanning = list.filter(({ bbox }) => bbox[i] <= box[i] + 1e-9 && bbox[i + 3] >= box[i + 3] - 1e-9);
   return spanning.length === 1 ? spanning[0].place : middle;
-}
-
-// Spread's shifts along axis i for things in boxes ([{ id, box }]): in the order of their middles
-// along the axis, the first and last stay, and the others move to leave equal gaps between each
-// and the next (gaps below 0 where they are too long for the room). A Map from id to shift.
-export function spreadShifts(list, i) {
-  const order = [...list].sort((a, b) => a.box[i] + a.box[i + 3] - (b.box[i] + b.box[i + 3]));
-  const shifts = new Map(order.map((one) => [one.id, 0]));
-  if (order.length < 3) return shifts;
-  const sizes = order.map((one) => one.box[i + 3] - one.box[i]);
-  const room = order[order.length - 1].box[i + 3] - order[0].box[i] - sizes.reduce((a, b) => a + b, 0);
-  const gap = room / (order.length - 1);
-  let at = order[0].box[i + 3] + gap;
-  for (let k = 1; k < order.length - 1; k++) {
-    shifts.set(order[k].id, at - order[k].box[i]);
-    at += sizes[k] + gap;
-  }
-  return shifts;
 }
 
 // ---------- Catching on other objects as one moves ----------
