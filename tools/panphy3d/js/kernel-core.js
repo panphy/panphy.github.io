@@ -5,13 +5,13 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220h';
-import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220h';
-import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220h';
-import { readThreeMf } from './files.js?v=20261220h';
-import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, inPlane, level, INTO, lowPoly, lowPolyFace, moveBehind, onTriangle } from './low-poly.js?v=20261220h';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261220h';
-import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220h';
+import { DOME_SECTIONS, acrossOf, box2d, domeMiddle, domeSection, faceTurns, fillRegion, flatness, gridTurns, loopCrosses, loopOrder, loopTriangles, loopsCross, meshFolds, movedPoints, straightBehind, threadProfile, vec, wallDepths } from './geom.js?v=20261220i';
+import { SPANS, planFace, polesThrough, sideMoves, splineKnots, splineMiss } from './corners.js?v=20261220i';
+import { FINE, borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, scaled, spanAt, stepsRound } from './sweep.js?v=20261220i';
+import { readThreeMf } from './files.js?v=20261220i';
+import { behindLayer, crossesItself, DETAIL, evenMesh, facetHollow, facetWalls, inPlane, level, INTO, lowPoly, lowPolyFace, moveBehind, onTriangle } from './low-poly.js?v=20261220i';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261220i';
+import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from './mesh-simplify.js?v=20261220i';
 
 const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -635,8 +635,11 @@ export function createKernel(r, { font } = {}) {
     let fine = 1; // how many times finer than the rest the face is meshed
     // The corners its neighbors have on the edges between, which are its own there.
     const fixed = new Map();
-    for (const { on, nearest } of borders) {
+    const slivers = sliversBeside(faces, borders, new Set([face]));
+    const made = new Map([...given, ...[...slivers.keys()].map((f) => [f, { P: [], F: [] }])]);
+    for (const { on, nearest, ends } of borders) {
       const other = [...on].find((f) => f !== face);
+      if (slivers.has(other)) fixed.set(other, ends);
       if (!given.has(other)) continue;
       const { P, F } = given.get(other);
       const rim = new Set(openSidesOf(F).flat());
@@ -648,7 +651,7 @@ export function createKernel(r, { font } = {}) {
       let best = null;
       for (let k = 0, tries = 0; k < layouts; tries++) {
         try {
-          const patch = facetsFor(mesh, borders, { near: 0.75 * size, finer: [1, 1.6, 2.5, 4][k], loose }, face, count, given, fixed);
+          const patch = facetsFor(mesh, borders, { near: 0.75 * size, finer: [1, 1.6, 2.5, 4][k], loose }, face, count, made, fixed);
           if (!best || patch.off < best.off) best = { ...withFacets(solid, new Map([...given, [face, patch]])), patch, off: patch.off };
           if (!best.off || (k && best.off === 1)) return best;
           k++; // not quite the number: another layout may have it
@@ -667,7 +670,7 @@ export function createKernel(r, { font } = {}) {
     };
     let out = tried(want);
     // Where it cannot have the number with just its neighbors' corners, it has others than theirs.
-    if (want && fixed.size && out?.off !== 0) {
+    if (fixed.size && (want ? out?.off !== 0 : !out)) {
       const own = tried(want, true);
       if (own && (!out || own.off < out.off)) out = own;
     }
@@ -805,6 +808,32 @@ export function createKernel(r, { font } = {}) {
     return borders;
   }
 
+  // The slivers (ledgeOf) that a solid was given beside a face (one of only) when the face past it was
+  // made low poly, where that has since become the solid's own, as when it is made a shell: as a Map of
+  // a sliver to its curved edge. It is no more than what is between that edge and a straight line, with
+  // a facet past it that meets the face nowhere else: the end of a slice of a post is as narrow, but
+  // the flat side past it runs along the round one.
+  function sliversBeside(faces, borders, only) {
+    const oc = r.getOC();
+    const out = new Map();
+    for (const one of borders) {
+      if (one.straight || one.closed) continue;
+      const f = [...one.on].find((g) => !only.has(g));
+      if (f === undefined) continue;
+      const edges = faces[f].edges.filter((edge) => !oc.BRep_Tool.Degenerated(edge.wrapped));
+      const side = edges.length === 2 && edges.find(straightEdge);
+      if (!side) continue;
+      const beside = faces[[...one.on].find((g) => only.has(g))];
+      const past = faces.find((face, g) => g !== f && face.edges.some((edge) => edge.isSame(side)));
+      if (!past || String(past.geomType) !== 'PLANE' || past.edges.some((edge) => beside.edges.some((other) => other.isSame(edge)))) continue;
+      const [a, b] = one.ends;
+      const way = unit(sub(b, a));
+      const sag = Math.max(...[0.25, 0.5, 0.75].map((s) => { const d = sub(one.at(s), a); return len(sub(d, mul(way, dot(d, way)))); }));
+      if (sag < 0.12 * len(sub(b, a)) && r.measureArea(faces[f]) < 0.03 * r.measureArea(beside)) out.set(f, one);
+    }
+    return out;
+  }
+
   // A solid with some of its faces facets (patches, a Map of a face to its { P, F }) and the rest its own
   // still: { solid, from, counts }, from: the face each face of it is from; counts: how many facets
   // each of those has. The facets' corners on the rim are on the solid's edges, with straight sides
@@ -817,7 +846,12 @@ export function createKernel(r, { font } = {}) {
     const faces = solid.faces;
     const only = new Set(patches.keys());
     const flat = faces.map((face) => String(face.geomType) === 'PLANE');
-    const borders = edgesRound(faces, only);
+    let borders = edgesRound(faces, only);
+    const slivers = sliversBeside(faces, borders, only);
+    if (slivers.size) {
+      for (const f of slivers.keys()) only.add(f);
+      borders = edgesRound(faces, only);
+    }
 
     const { placed, F, faceOf, rim } = joinedPatches(patches);
     const seams = []; // { one, side, s, t }: those on an edge that another low-poly face has other corners on
@@ -866,6 +900,14 @@ export function createKernel(r, { font } = {}) {
       }
     }
 
+    // A sliver goes where there is one facet along it, which then meets what is past the sliver. Where
+    // there are more, what is between them and its straight side is filled as between two such faces.
+    for (const f of slivers.keys()) {
+      const one = borders.find(({ on, straight }) => !straight && on.has(f));
+      const along = seams.filter((side) => side.one === one);
+      if (along.length === 1) seams.splice(seams.indexOf(along[0]), 1);
+      else seams.push({ one, face: f, s: 0, t: 1, p: one.ends[0], q: one.ends[1] });
+    }
     made.push(...seamFaces(seams));
 
     // The faces round them, made again where an edge has been replaced.
@@ -904,7 +946,7 @@ export function createKernel(r, { font } = {}) {
     const there = new Map();
     for (const f of sewn?.from || []) there.set(f, (there.get(f) || 0) + 1);
     if (!(now > 0.2 * was && now < 2 * was) || faces.some((_, f) => !only.has(f) && there.get(f) !== 1)) throw new Error('LOW_POLY_THIN');
-    const counts = new Map([...only].map((face) => [face, 0]));
+    const counts = new Map([...patches.keys()].map((face) => [face, 0]));
     for (const { from } of groups) counts.set(from, counts.get(from) + 1);
     return { solid: sewn.out, from: sewn.from, counts };
   }
@@ -1086,11 +1128,16 @@ export function createKernel(r, { font } = {}) {
     const holes = face.clone().innerWires().map(outline);
     const maker = new oc.BRepBuilderAPI_MakeFace(lent(oc.BRep_Tool.Surface(face.wrapped)), outer.wrapped, true);
     if (!maker.IsDone()) throw new Error('FAILED');
-    const area = holes.reduce((sum, hole) => sum - r.measureArea(r.makeFace(hole)), r.measureArea(new r.Face(maker.Face())));
+    const open = holes.map((hole) => r.measureArea(r.makeFace(hole)));
+    const area = open.reduce((sum, one) => sum - one, r.measureArea(new r.Face(maker.Face())));
+    // The edges of a shell's rim are a hair off each other at their corners, which adds up along them,
+    // but never to what a hole comes to that is missing or the wrong way round.
+    const round = [outer, ...holes].reduce((sum, wire) => sum + r.measureLength(wire), 0);
+    const slack = Math.max(1e-6 * area, Math.min(1e-4 * round, ...open.map((one) => 0.1 * one)));
     for (const hole of holes) maker.Add(hole.wrapped);
     // A hole that runs the wrong way round is no hole until it is turned over. A sound face is not
     // given to the fixer, which can spoil it.
-    const good = (out) => isValid(out) && Math.abs(r.measureArea(out) - area) < 1e-6 * area;
+    const good = (out) => isValid(out) && Math.abs(r.measureArea(out) - area) < slack;
     const plain = new r.Face(maker.Face());
     if (good(plain)) return plain;
     const fixer = new oc.ShapeFix_Face(lent(maker.Face()));

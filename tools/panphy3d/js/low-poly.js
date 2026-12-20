@@ -977,7 +977,7 @@ export function lowPolyFace(mesh, face, want, { corners = [], finer = 1, snap = 
   const whole = withCorners(plain, face, fixed);
   const { P, group, flat } = whole;
   // The flat faces are remeshed with it, since their outlines change; the curved ones that stay are not.
-  const stays = (g) => g !== face && !flat.get(g);
+  const stays = (g) => g !== face && (!flat.get(g) || made.has(g));
   const beside = new Map(); // an edge of a face that stays -> that face
   whole.F.forEach((t, i) => { if (stays(group[i])) t.forEach((a, k) => beside.set(edge(a, t[(k + 1) % 3]), group[i])); });
   const mine = whole.F.map((_, i) => i).filter((i) => !stays(group[i]));
