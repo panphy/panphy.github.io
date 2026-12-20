@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261220e';
-import * as G from './geom.js?v=20261220e';
-import * as O from './objects.js?v=20261220e';
-import * as U from './units.js?v=20261220e';
-import { createNumpad } from './numpad.js?v=20261220e';
+import './app-knobs.js?v=20261220f';
+import * as G from './geom.js?v=20261220f';
+import * as O from './objects.js?v=20261220f';
+import * as U from './units.js?v=20261220f';
+import { createNumpad } from './numpad.js?v=20261220f';
 import {
-  $, V, body, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
-  sweepPair, view, withSketch
-} from './app-state.js?v=20261220e';
-import { run, setFailText } from './app-kernel.js?v=20261220e';
-import { setDoc } from './app-document.js?v=20261220e';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220e';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220e';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220e';
-import { loftSketches, setEdgeSize, sweepLine } from './app-commands.js?v=20261220e';
-import { hollowCheck } from './app-hollow.js?v=20261220e';
-import { cutGuide, fontReady } from './app-panels.js?v=20261220e';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261220e';
+  $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
+  sweepPair, translation, view, withSketch
+} from './app-state.js?v=20261220f';
+import { run, setFailText } from './app-kernel.js?v=20261220f';
+import { setDoc } from './app-document.js?v=20261220f';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261220f';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261220f';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261220f';
+import { loftSketches, setEdgeSize, sweepLine, transformBodies } from './app-commands.js?v=20261220f';
+import { hollowCheck } from './app-hollow.js?v=20261220f';
+import { cutGuide, fontReady } from './app-panels.js?v=20261220f';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261220f';
 
 // ---------- Values on the canvas ----------
 
@@ -192,7 +192,7 @@ export function throughDepth(sketch) {
 // How far a selected drawing on a face is from the face's edges: from its two nearest straight
 // edges that are not parallel, so that both distances place it. A circle is measured from its
 // center, as holes are; any other shape from its nearest point. Typing a distance moves it.
-export let dists = []; // [{ name, label, mid?, value, min, max, apply, from, to }], from and to in the world; mid: a gap while objects are dragged, its chip beside the middle and not typed
+export let dists = []; // [{ name, label, mid?, edit?, value, min, max, apply, from, to }], from and to in the world; mid: a gap, its chip beside its middle; edit: one that can be typed
 function distList() {
   const s = state.sel;
   if (state.ready && s.type === 'bodies') return gapList(s.ids);
@@ -232,17 +232,55 @@ function distList() {
   }));
 }
 
-// While the selected objects are dragged, how far they are from the nearest objects beside them,
-// left or right and in front or behind, surface to surface (G.meshGaps), where the drag has them.
-// A turn has none.
+// How far the selected objects are from the nearest objects beside them, left or right and in
+// front or behind, surface to surface (G.meshGaps): while they are dragged, where the drag has
+// them (a turn has none); and once let go, where they are, until anything else is done
+// (gapsHeld), when a gap can be typed to move them that way.
 function gapList(ids) {
   const m = state.previewM && state.previewM.elements;
   const moving = m && ids.length && ids.every((id) => state.previewIds.includes(id));
-  if (!moving || [0, 1, 2, 4, 5, 6, 8, 9, 10].some((n) => Math.abs(m[n] - (n % 5 === 0 ? 1 : 0)) > 1e-9)) return [];
+  const sliding = moving && [0, 1, 2, 4, 5, 6, 8, 9, 10].every((n) => Math.abs(m[n] - (n % 5 === 0 ? 1 : 0)) <= 1e-9);
+  const held = !m && gapsHeld(ids);
+  if (!sliding && !held) return [];
   const list = ids.map(body).filter((b) => b && meshOf(b));
   const gone = new Set(ids);
   const others = O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)).map(meshOf);
-  return G.meshGaps(list.map(meshOf), others, [m[12], m[13], m[14]]).map((g) => ({ name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, from: g.from, to: g.to }));
+  const gaps = G.meshGaps(list.map(meshOf), others, sliding ? [m[12], m[13], m[14]] : [0, 0, 0]);
+  return gaps.map((g) => ({
+    name: 'Gap', label: `Gap along ${'XY'[g.axis]}`, mid: true, value: g.value, from: g.from, to: g.to,
+    ...(held ? {
+      edit: true, min: 0, max: 2000,
+      apply: (wanted) => {
+        const d = [0, 0, 0];
+        d[g.axis] = -g.way * (wanted - g.value);
+        return holdGaps(ids, transformBodies(ids, translation(...d)));
+      }
+    } : {})
+  }));
+}
+
+// The gaps stay after a drag (state.gapsHeld: { ids, docs }) while the same objects are selected
+// with the Select tool and the model is as the drag, or a gap typed since, left it (docs). A tap
+// on the model, Esc or another tool lets them go, and the sizes come back.
+export function holdGaps(ids, moving) {
+  const held = { ids: ids.slice(), docs: [state.doc] };
+  state.gapsHeld = held;
+  return Promise.resolve(moving).then(() => {
+    if (state.gapsHeld !== held) return;
+    held.docs.push(state.doc);
+    renderDists();
+  });
+}
+export function dropGaps() {
+  if (!state.gapsHeld) return false;
+  state.gapsHeld = null;
+  renderDims();
+  return true;
+}
+function gapsHeld(ids) {
+  const held = state.gapsHeld;
+  return Boolean(held && state.tool === 'select' && !state.live && !state.cut && held.docs.includes(state.doc)
+    && held.ids.length === ids.length && held.ids.every((id) => ids.includes(id)));
 }
 
 // A drawing slid across its own plane by (du, dv).
@@ -293,14 +331,22 @@ export function moveSketch(id, offset) {
 export function renderDists() {
   dists = distList();
   const root = $('dists');
-  if (root.children.length !== dists.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.kind !== (dists[i].mid ? 'gap' : 'edge'))) {
+  const kind = (d) => (d.edit ? 'gap-edit' : d.mid ? 'gap' : 'edge');
+  if (root.children.length !== dists.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.kind !== kind(dists[i]))) {
     root.replaceChildren(...dists.map((d, i) => {
-      // A gap shows while objects are dragged, and is not typed.
-      if (d.mid) return h('span', { class: 'dim', 'data-kind': 'gap' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
-      const chip = h('button', { type: 'button', class: 'dim', 'data-kind': 'edge' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+      // A gap shows as objects are dragged, and is typed once they are let go.
+      if (kind(d) === 'gap') return h('span', { class: 'dim', 'data-kind': 'gap' }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+      const chip = h('button', { type: 'button', class: 'dim', 'data-kind': kind(d) }, h('span', { class: 'dim-value' }), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
       chip.addEventListener('click', () => {
         const now = dists[i];
-        if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        if (!now) return;
+        // An object has no arrow for the pad to stand by: it stays up where the gap's chip was.
+        if (now.edit) {
+          const r = chip.getBoundingClientRect();
+          const origin = canvas.getBoundingClientRect();
+          holdPad(now.name, { x: r.right - origin.left, y: r.top - origin.top });
+        }
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
       });
       return chip;
     }));

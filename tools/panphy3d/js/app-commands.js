@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220e';
+import './app-live.js?v=20261220f';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220e';
-import { DETAIL } from './low-poly.js?v=20261220e';
-import * as G from './geom.js?v=20261220e';
-import * as O from './objects.js?v=20261220e';
-import * as U from './units.js?v=20261220e';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220e';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220f';
+import { DETAIL } from './low-poly.js?v=20261220f';
+import * as G from './geom.js?v=20261220f';
+import * as O from './objects.js?v=20261220f';
+import * as U from './units.js?v=20261220f';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220f';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup
-} from './app-state.js?v=20261220e';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220e';
-import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220e';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220e';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220e';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220e';
-import { endLive } from './app-live.js?v=20261220e';
-import { combined, framedAlong } from './app-hollow.js?v=20261220e';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220e';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220e';
-import { hover, hoverPos } from './app-gestures.js?v=20261220e';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220e';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220e';
+} from './app-state.js?v=20261220f';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220f';
+import { bodyForFeature, objectsBox, ownColors, refresh, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220f';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220f';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220f';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220f';
+import { endLive } from './app-live.js?v=20261220f';
+import { combined, framedAlong } from './app-hollow.js?v=20261220f';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220f';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220f';
+import { hover, hoverPos } from './app-gestures.js?v=20261220f';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220f';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220f';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220e';
+} from './app-panels.js?v=20261220f';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220e';
+} from './app-inspector.js?v=20261220f';
 
 // ---------- Commands ----------
 
