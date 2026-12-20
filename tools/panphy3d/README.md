@@ -456,6 +456,9 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 - **Parts** (springs, threads, gears, racks and worms; `isPart` in `js/app-state.js`) are made for what
   they do: Low poly, Sweep all edges and moving corners (`cornersOf` in `js/app-tools.js` lists none) are
   not offered for them, nor for any of their faces, until a part is merged with another solid or reshaped. The kernel itself still takes them, as merged gears need.
+- **Align's centers** (`alignBodies` in `js/app-commands.js`) are centroids, except for parts that turn
+  about an axis (`axisMiddle` in `js/geom.js`): a thread winds round its axis, so its centroid is up to a few
+  hundredths of a millimeter off it, and those parts center on the middle of the axis their prim places.
 - **Low poly** (`lowPolyButton`, `setDetail` in `js/app-commands.js`) makes a solid whose prim is
   `lowpoly`: `p` keeps the smooth solid's BREP text and prim, so Detail always starts from the smooth
   solid and Low poly can be turned off. The kernel (`lowPolyOf`) meshes the smooth solid, `lowPoly` in

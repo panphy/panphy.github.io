@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget, axisMiddle, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -606,6 +606,21 @@ test('Align centers on the one object that spans the rest, whatever order they w
   // Sides go to the sides of the box around them all.
   assert.equal(alignTarget([cube, post], [0, 0, 0, 70, 20, 40], 2, 1), 40);
   assert.equal(alignTarget([cube, post], [0, 0, 0, 70, 20, 40], 0, 0), 0);
+});
+
+test('a part that turns about an axis is centered on the middle of its axis', () => {
+  const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+  const rod = { kind: 'coil', p: { dia: 10, wire: 1.5, pitch: 1.75, turns: 5.25, shape: 'triangle', solid: true }, m: at(-15, 5, 0) };
+  assert.deepEqual(axisMiddle(rod), [-15, 5, 1.75 * 5.25 / 2]);
+  assert.deepEqual(axisMiddle({ kind: 'tapped', p: { h: 8 }, m: at(1, 2, 3) }), [1, 2, 7]);
+  assert.deepEqual(axisMiddle({ kind: 'worm', p: { length: 30 }, m: at(0, 0, 0) }), [0, 0, 15]);
+  // Laid on its side (z turned onto x), its axis runs along x from where it was placed.
+  const lying = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 10, 20, 5, 1];
+  assert.deepEqual(axisMiddle({ kind: 'gear', p: { h: 6 }, m: lying }), [13, 20, 5]);
+  // Anything else has none, and is centered by its centroid.
+  assert.equal(axisMiddle({ kind: 'box', p: { w: 10, d: 10, h: 10 }, m: at(0, 0, 0) }), null);
+  assert.equal(axisMiddle({ kind: 'rack', p: { teeth: 10, module: 2, w: 5 }, m: at(0, 0, 0) }), null);
+  assert.equal(axisMiddle(null), null);
 });
 
 test('past a limit, a move tries only the longest edges for a line', () => {
