@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220o';
+import './app-live.js?v=20261221a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220o';
-import { DETAIL } from './low-poly.js?v=20261220o';
-import * as G from './geom.js?v=20261220o';
-import * as O from './objects.js?v=20261220o';
-import * as U from './units.js?v=20261220o';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220o';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221a';
+import { DETAIL } from './low-poly.js?v=20261221a';
+import * as G from './geom.js?v=20261221a';
+import * as O from './objects.js?v=20261221a';
+import * as U from './units.js?v=20261221a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261220o';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220o';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220o';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220o';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220o';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220o';
-import { endLive } from './app-live.js?v=20261220o';
-import { combined, framedAlong } from './app-hollow.js?v=20261220o';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220o';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220o';
-import { hover, hoverPos } from './app-gestures.js?v=20261220o';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220o';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220o';
+} from './app-state.js?v=20261221a';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221a';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221a';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221a';
+import { endLive } from './app-live.js?v=20261221a';
+import { combined, framedAlong } from './app-hollow.js?v=20261221a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261221a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221a';
+import { hover, hoverPos } from './app-gestures.js?v=20261221a';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261221a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261221a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220o';
+} from './app-panels.js?v=20261221a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220o';
+} from './app-inspector.js?v=20261221a';
 
 // ---------- Commands ----------
 
@@ -221,6 +221,7 @@ export function transformEach(ids, matrixFor) {
 // base, so nothing drifts and no change counts twice; the Inspector offers them while the
 // document is still doc and the objects are still selected (mateShown).
 const MATE_START = { gap: 0, center: true, spin: 0 };
+export const SPIN_MAX = 180; // degrees either way a Face to face spin goes
 // A drawing that can be set on a face: a flat one, not on a round face, beside a Revolve axis or
 // on a sweep's board.
 const mateDrawing = (k) => Boolean(k) && !k.wrap && !k.axis && !onBoard(k);
@@ -379,7 +380,7 @@ export function previewMate(patch, reach = SPIN_CATCH, hold = false) {
       matrix = placeAt(spin);
     }
     let near = nearest(matrix);
-    if (near && Math.abs(near.turn) <= reach && Math.abs(spin + near.turn) <= 90 + 1e-9) {
+    if (near && Math.abs(near.turn) <= reach && Math.abs(spin + near.turn) <= SPIN_MAX + 1e-9) {
       spin = Math.round((spin + near.turn) * 1e6) / 1e6;
       matrix = placeAt(spin);
       near = nearest(matrix);
