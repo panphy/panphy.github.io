@@ -269,7 +269,7 @@
     // A pivot is nothing but rounding error once it is this far below its own row's entries.
     // (Judged against the whole matrix, a source with a very small resistance would hide the
     // leakage currents that hold the voltage of a node behind a junction.)
-    const scale = new Float64Array(n);
+    const scale = new Float64Array(n), entries = new Int32Array(n);
     for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) scale[r] = Math.max(scale[r], Math.abs(A[r * n + k]));
     for (let col = 0; col < n; col++) {
       let piv = col, best = Math.abs(A[col * n + col]);
@@ -284,10 +284,13 @@
         const t = z[col]; z[col] = z[piv]; z[piv] = t;
       }
       const d = A[col * n + col];
+      // A circuit's matrix is mostly zeros: work only on the pivot row's other entries.
+      let filled = 0;
+      for (let k = col + 1; k < n; k++) if (A[col * n + k] !== 0) entries[filled++] = k;
       for (let r = col + 1; r < n; r++) {
         const f = A[r * n + col] / d;
         if (f === 0) continue;
-        for (let k = col; k < n; k++) A[r * n + k] -= f * A[col * n + k];
+        for (let e = 0; e < filled; e++) A[r * n + entries[e]] -= f * A[col * n + entries[e]];
         z[r] -= f * z[col];
       }
     }
@@ -1136,9 +1139,15 @@
         if (!registry.get(m.comp.type).meter) continue;
         const W = meterPeriod(m.comp);
         if (!(W > 0)) continue;
-        const w = sim.meterWin[m.key] || (sim.meterWin[m.key] = { t: [], v: [] });
+        // An undefined reading breaks the average off; it starts again after it.
+        if (!Number.isFinite(m.value)) { delete sim.meterWin[m.key]; continue; }
+        // sum and sum2 are the integrals of v and v² from the window's start up to each sample.
+        const w = sim.meterWin[m.key] || (sim.meterWin[m.key] = { t: [], v: [], sum: [], sum2: [] });
+        const n = w.t.length;
+        const seg = n ? segment(w.t[n - 1], w.v[n - 1], result.t, m.value) : [0, 0];
         w.t.push(result.t); w.v.push(m.value);
-        while (w.t.length > 2 && w.t[1] <= result.t - W) { w.t.shift(); w.v.shift(); }
+        w.sum.push((n ? w.sum[n - 1] : 0) + seg[0]); w.sum2.push((n ? w.sum2[n - 1] : 0) + seg[1]);
+        while (w.t.length > 2 && w.t[1] <= result.t - W) for (const list of [w.t, w.v, w.sum, w.sum2]) list.shift();
       }
       tr.count++;
       if (tr.count % tr.every === 0 || tr.t.length === 0) {
@@ -1197,21 +1206,17 @@
       const w = sim.meterWin[key];
       if (!w || w.t.length < 3 || w.t[w.t.length - 1] - w.t[0] < W * 0.98) return { value: instantaneous, averaged: false, exact: false };
       // Integrate over exactly one period, interpolating into the oldest segment.
-      const tEnd = w.t[w.t.length - 1], tStart = tEnd - W;
-      let sum = 0, sum2 = 0, total = 0;
-      for (let i = 1; i < w.t.length; i++) {
-        let t0 = w.t[i - 1], v0 = w.v[i - 1];
-        const t1 = w.t[i], v1 = w.v[i];
-        if (t1 <= tStart) continue;
-        if (t0 < tStart) { v0 = v0 + (v1 - v0) * (tStart - t0) / (t1 - t0); t0 = tStart; }
-        const dt = t1 - t0;
-        sum += 0.5 * (v0 + v1) * dt;
-        sum2 += ((v0 * v0 + v0 * v1 + v1 * v1) / 3) * dt;
-        total += dt;
-      }
-      if (!(total > 0) || !Number.isFinite(sum)) return { value: NaN, averaged: true, exact: false };
-      return { value: mode === 'ac' ? Math.sqrt(sum2 / total) : sum / total, averaged: true, exact: true };
+      const last = w.t.length - 1, tStart = Math.max(w.t[0], w.t[last] - W);
+      const vStart = w.v[0] + (w.v[1] - w.v[0]) * (tStart - w.t[0]) / (w.t[1] - w.t[0]);
+      const first = segment(tStart, vStart, w.t[1], w.v[1]);
+      const sum = first[0] + w.sum[last] - w.sum[1], sum2 = first[1] + w.sum2[last] - w.sum2[1], total = w.t[last] - tStart;
+      return { value: mode === 'ac' ? Math.sqrt(Math.max(0, sum2) / total) : sum / total, averaged: true, exact: true };
     };
+    // The integrals of v and v² along a straight line between two samples.
+    function segment(t0, v0, t1, v1) {
+      const dt = t1 - t0;
+      return [0.5 * (v0 + v1) * dt, ((v0 * v0 + v0 * v1 + v1 * v1) / 3) * dt];
+    }
 
     return sim;
   }
