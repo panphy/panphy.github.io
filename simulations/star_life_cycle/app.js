@@ -1368,11 +1368,18 @@ $('mass-input').addEventListener('change', event => {
   const value = Number(event.target.value);
   setMass(Number.isFinite(value) && value > 0 ? value : state.mass);
 });
-$('mass-input').addEventListener('keydown', event => { if (event.key === 'Enter') event.target.blur(); });
 const massDown = () => [...MASS_STEPS].reverse().find(m => m < state.mass - 1e-9) ?? MASS_MIN;
 const massUp = () => MASS_STEPS.find(m => m > state.mass + 1e-9) ?? MASS_MAX;
 // Dragging snaps to two significant figures, so every readout shows the same tidy value.
 $('mass-slider').addEventListener('input', event => setMass(Number((10 ** Number(event.target.value)).toPrecision(2))));
+$('mass-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') event.target.blur();
+  // The arrow keys take the same steps as the buttons beside the box, from whatever has been typed.
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  if (Number(event.target.value) > 0) setMass(Number(event.target.value));
+  setMass(event.key === 'ArrowUp' ? massUp() : massDown());
+});
 // Arrow keys step through the same values as the − and + buttons.
 $('mass-slider').addEventListener('keydown', event => {
   const target = { ArrowRight: massUp, ArrowUp: massUp, PageUp: massUp, ArrowLeft: massDown, ArrowDown: massDown, PageDown: massDown,

@@ -550,6 +550,7 @@ function nuclideHTML({ A, Z, zText, symbol }, className = '') {
   return `<span class="nuclide ${className}"><span class="nums"><span>${A}</span><span>${z}</span></span>${symbol}</span>`;
 }
 const sign = (tex, plain) => `<span>${PanPhyMath.mathHtml(tex, plain)}</span>`;
+const withArticle = name => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
 let equationDone = null; // null until the equation is first shown
 onMathReady(() => { if (equationDone !== null) renderEquation(equationDone); });
 function renderEquation(done) {
@@ -581,7 +582,7 @@ function renderEquation(done) {
     : `<span class="nuclide antineutrino"><span class="nums"><span>0</span><span>0</span></span>${partner.plain}</span>`) : '';
   box.innerHTML = `<div class="eq">${left}${sign('\\(\\rightarrow\\)', '→')}${nuclideHTML(daughter)}${sign('\\(+\\)', '+')}${nuclideHTML(emitted, kind)}${partnerHTML}</div>`
     + `<div class="check">${PanPhyMath.mathMarkup(check, plainCheck)}</div>`;
-  box.setAttribute('aria-label', `Nuclear equation: ${data.parent.name} decays to ${daughter.name} plus a ${emitted.label}${partner ? ` plus ${/^[aeiou]/.test(partner.label) ? 'an' : 'a'} ${partner.label}` : ''}. Mass numbers: ${mass} equals ${daughter.A} plus ${emitted.A}${partner ? ' plus 0' : ''}. Atomic numbers: ${data.parent.Z} equals ${daughter.Z} plus ${emitted.Z}${partner ? ' plus 0' : ''}.`);
+  box.setAttribute('aria-label', `Nuclear equation: ${data.parent.name} decays to ${daughter.name} plus ${withArticle(emitted.label)}${partner ? ` plus ${withArticle(partner.label)}` : ''}. Mass numbers: ${mass} equals ${daughter.A} plus ${emitted.A}${partner ? ' plus 0' : ''}. Atomic numbers: ${data.parent.Z} equals ${daughter.Z} plus ${emitted.Z}${partner ? ' plus 0' : ''}.`);
 }
 
 // ---------- Flyers (particles leaving the nucleus) ----------
@@ -1436,7 +1437,8 @@ viewer.addEventListener('keydown', event => {
     Home: resetScene,
     0: resetScene
   };
-  if (!actions[event.key]) return;
+  // With a modifier the key is the browser's own shortcut, such as zooming the page.
+  if (!actions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   actions[event.key]();
 });
