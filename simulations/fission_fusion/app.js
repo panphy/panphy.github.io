@@ -68,6 +68,7 @@ const ROD_SITES = [[0.5, 0.5], [-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [1.5, -1.
 const FUSION = {
   startSeparation: 7,
   contact: 1.3, // center-to-center distance at which the strong force takes over
+  // The temperature sets the kinetic energy the pair starts with. Its potential energy there comes on top.
   mu: 0.1, // scaled reduced mass, sets the on-screen speed
   criticalTemp: 100, // million °C at which the nuclei just reach contact
   massD: 2,
@@ -103,6 +104,8 @@ placeGraph();
 phoneQuery.addEventListener('change', placeGraph);
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
+  // The banner's button makes the whole page fullscreen: nothing changes here, and it keeps the focus.
+  if (expanded === workspace.classList.contains('is-fullscreen')) return;
   workspace.classList.toggle('is-fullscreen', expanded);
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
@@ -155,6 +158,15 @@ controls.minDistance = 0.9;
 controls.maxDistance = 40;
 controls.enableDamping = true;
 controls.saveState();
+// A drag that is still coasting must not carry the view on after something else has moved it.
+function stopCoasting() {
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+}
+// Until the view is moved, a change in the viewer's shape (turning a tablet, fullscreen) frames the model again.
+let viewIsHome = false;
+controls.addEventListener('start', () => { viewIsHome = false; });
 // The wheel zooms only once the model has been clicked (or in fullscreen), so it never traps page scrolling.
 viewer.addEventListener('wheel', event => {
   if (!(workspace.classList.contains('is-fullscreen') || event.ctrlKey || document.activeElement === viewer)) event.stopPropagation();
@@ -164,7 +176,7 @@ const stage = new THREE.Group();
 scene.add(stage);
 
 // Blend glows and shadows against the viewer color, not a transparent canvas.
-let palette = readPalette();
+const palette = readPalette();
 scene.background = palette.background;
 let buildTextures = [];
 let pickables = [];
@@ -211,6 +223,41 @@ function readPalette() {
   };
 }
 
+// ---------- Theme colors ----------
+// A theme change recolors what is on screen, so that whatever is running carries on. Each material notes which
+// palette colors it uses, and its opacity in the light and the dark theme where they differ.
+const paletteKey = color => Object.keys(palette).find(key => palette[key] === color);
+function themed(material, { color, emissive, opacity, blend = false }) {
+  Object.assign(material.userData, { color: paletteKey(color), emissive: paletteKey(emissive), levels: opacity, blend });
+  return material;
+}
+const themeOpacity = levels => levels[palette.dark ? 1 : 0];
+const themeBlending = () => (palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending);
+function recolorScene() {
+  const wasDark = palette.dark;
+  // The colors change in place, because the drawings on the textures refer to them.
+  for (const [key, value] of Object.entries(readPalette())) {
+    if (value.isColor) palette[key].copy(value);
+    else palette[key] = value;
+  }
+  applyThemeToPersistent();
+  const materials = new Set();
+  scene.traverse(child => { if (child.material) materials.add(child.material); });
+  for (const material of materials) {
+    const { color, emissive, levels, blend } = material.userData;
+    if (color) material.color.copy(palette[color]);
+    if (emissive) material.emissive.copy(palette[emissive]);
+    if (blend) material.blending = themeBlending();
+    if (levels?.[0] && wasDark !== palette.dark) {
+      const change = themeOpacity(levels) / levels[wasDark ? 1 : 0];
+      material.opacity *= change;
+      if (material.userData.base !== undefined) material.userData.base *= change;
+    }
+  }
+  redrawTextures();
+}
+const redrawTextures = () => buildTextures.forEach(texture => texture.userData.redraw());
+
 // ---------- Textures ----------
 function canvasTexture(width, height, draw, track = true) {
   const canvas = document.createElement('canvas');
@@ -219,6 +266,12 @@ function canvasTexture(width, height, draw, track = true) {
   draw(canvas.getContext('2d'), width, height);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.userData.redraw = () => {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
+    draw(ctx, width, height);
+    texture.needsUpdate = true;
+  };
   if (track) buildTextures.push(texture);
   return texture;
 }
@@ -252,18 +305,27 @@ function labelSprite(text, color, width = 0.9) {
 }
 
 // ---------- Object helpers ----------
-function glow(color, size, opacity = palette.dark ? 0.6 : 0.3) {
-  const material = new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity, depthWrite: false, blending: palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending });
+function glow(color, size, opacity = [0.3, 0.6]) {
+  const material = themed(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: themeOpacity(opacity), depthWrite: false, blending: themeBlending() }), { color, opacity, blend: true });
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(size, size, 1);
   sprite.raycast = () => {};
+  return sprite;
+}
+// For a glow whose opacity is set frame by frame.
+const NO_GLOW = [0, 0];
+// A burst of light looks the same in both themes, so it always adds to what is behind it.
+function flashSprite(size) {
+  const sprite = glow(palette.flash, size, NO_GLOW);
+  sprite.material.blending = THREE.AdditiveBlending;
+  sprite.material.userData.blend = false;
   return sprite;
 }
 // Proton and neutron materials and textures are shared by a whole build.
 function nucleonMaterials() {
   const materials = {};
   for (const kind of ['proton', 'neutron']) {
-    materials[kind] = new THREE.MeshStandardMaterial({ color: 0xffffff, map: symbolTexture(palette[kind], kind === 'proton' ? '+' : '0'), roughness: 0.3, metalness: 0.15, emissive: palette[kind], emissiveIntensity: 0.04 });
+    materials[kind] = themed(new THREE.MeshStandardMaterial({ color: 0xffffff, map: symbolTexture(palette[kind], kind === 'proton' ? '+' : '0'), roughness: 0.3, metalness: 0.15, emissive: palette[kind], emissiveIntensity: 0.04 }), { emissive: palette[kind] });
   }
   return materials;
 }
@@ -297,7 +359,7 @@ function setWaveRibbon(geometry, points, view) {
 }
 const wavePoints = Array.from({ length: WAVE_POINTS }, () => new THREE.Vector3());
 function makeWave(color, opacity = 0.95) {
-  const line = new THREE.Mesh(waveRibbonGeometry(), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide }));
+  const line = new THREE.Mesh(waveRibbonGeometry(), themed(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide }), { color }));
   line.frustumCulled = false;
   line.userData.radius = 0.35;
   return line;
@@ -512,9 +574,9 @@ function straightFlight(object, { direction, speed, range, getPosition = () => o
 }
 // A short-lived burst of light that grows and fades.
 function flash(position, size, duration = 0.7) {
-  const sprite = glow(palette.flash, size, palette.dark ? 0.95 : 0.8);
+  const sprite = flashSprite(size);
+  sprite.material.opacity = palette.dark ? 0.95 : 0.8;
   sprite.position.copy(position);
-  sprite.material.blending = THREE.AdditiveBlending;
   let t = 0;
   addFlyer(sprite, delta => {
     t += delta;
@@ -573,11 +635,11 @@ function buildFission() {
   for (let slot = 0; slot < 236; slot++) if (slot !== incoming) nucleons.push(make(slot));
   const waiting = make(incoming);
   waiting.mesh.position.x -= FISSION.startGap;
-  waiting.glowSprite = glow(palette.neutron, 0.7, palette.dark ? 0.5 : 0.25);
+  waiting.glowSprite = glow(palette.neutron, 0.7, [0.25, 0.5]);
   waiting.mesh.add(waiting.glowSprite);
   waiting.name = 'incoming';
   const radius = Math.max(...points.map(point => point.length())) + R;
-  const glowSprite = glow(palette.photon, radius * 3.4, 0);
+  const glowSprite = glow(palette.photon, radius * 3.4, NO_GLOW);
   stage.add(glowSprite);
   const label = labelSprite('U-235', palette.line, 1.5);
   label.position.set(0, radius + 0.45, 0);
@@ -744,7 +806,7 @@ function splitNucleus() {
     stage.add(n.mesh);
     n.mesh.position.copy(n.current);
     n.mesh.material = n.mesh.material.clone();
-    n.mesh.add(glow(palette.neutron, 0.7, palette.dark ? 0.5 : 0.25));
+    n.mesh.add(glow(palette.neutron, 0.7, [0.25, 0.5]));
     n.free = true;
     addFlyer(n.mesh, straightFlight(n.mesh, { direction, speed: FISSION.neutronSpeed, range: 4.5 }));
     // Adopt the flyer's pick so the released neutron can still be tapped.
@@ -793,6 +855,7 @@ function stepSeparate() {
 // Chain reaction
 // ====================================================================
 const dummy = new THREE.Object3D();
+const fuelColor = value => [palette.fuel, palette.u238, palette.spent][value];
 function buildChain() {
   const { N, spacing, nucleusRadius } = CHAIN;
   const half = (N - 1) / 2;
@@ -817,13 +880,13 @@ function buildChain() {
     dummy.position.set((ix - half) * spacing, (iy - half) * spacing, (iz - half) * spacing);
     dummy.updateMatrix();
     fuel.setMatrixAt(i, dummy.matrix);
-    fuel.setColorAt(i, states[i] === 0 ? palette.fuel : palette.u238);
+    fuel.setColorAt(i, fuelColor(states[i]));
   }
   stage.add(fuel);
 
   // Faint outline of the block of fuel.
   const edge = N * spacing;
-  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(edge, edge, edge)), new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.4 }));
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(edge, edge, edge)), themed(new THREE.LineBasicMaterial({ color: palette.line, transparent: true, opacity: 0.4 }), { color: palette.line }));
   box.raycast = () => {};
   stage.add(box);
 
@@ -831,7 +894,7 @@ function buildChain() {
   const top = edge / 2 + 0.2;
   const length = edge + 0.4;
   const rodGeometry = new THREE.CylinderGeometry(CHAIN.rodDrawRadius, CHAIN.rodDrawRadius, 1, 16);
-  const rodMaterial = new THREE.MeshStandardMaterial({ color: palette.rod, roughness: 0.5, metalness: 0.3 });
+  const rodMaterial = themed(new THREE.MeshStandardMaterial({ color: palette.rod, roughness: 0.5, metalness: 0.3 }), { color: palette.rod });
   const capGeometry = new THREE.CylinderGeometry(CHAIN.rodDrawRadius + 0.035, CHAIN.rodDrawRadius + 0.035, 0.05, 16);
   const rods = ROD_SITES.map(([a, b], i) => {
     const mesh = new THREE.Mesh(rodGeometry, rodMaterial);
@@ -846,13 +909,12 @@ function buildChain() {
     return { mesh, x: a * spacing, z: b * spacing, insertion: 0, target: i < rodCount ? 1 : 0 };
   });
 
-  const neutrons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: palette.neutron }), CHAIN.maxNeutrons);
+  const neutrons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), themed(new THREE.MeshBasicMaterial({ color: palette.neutron }), { color: palette.neutron }), CHAIN.maxNeutrons);
   neutrons.count = 0;
   neutrons.frustumCulled = false;
   stage.add(neutrons);
   const flashes = Array.from({ length: 40 }, () => {
-    const sprite = glow(palette.flash, 1, 0);
-    sprite.material.blending = THREE.AdditiveBlending;
+    const sprite = flashSprite(1);
     sprite.visible = false;
     stage.add(sprite);
     return { sprite, t: 1 };
@@ -907,12 +969,17 @@ function fireBurst() {
     setMath(readout, 'There is no unsplit uranium-235 left. Reset to load fresh fuel.');
     return;
   }
+  // With no neutrons left the reaction is over, so this one counts its generations afresh. Otherwise k would go on
+  // comparing the last two generations of the old reaction.
+  if (!c.count) c.generations = [0];
+  // Neutrons added to a running reaction join the generation that is flying.
+  const generation = c.count ? oldestGeneration() : 0;
   // Fire along +x at randomly chosen uranium-235 nuclei, spaced out so they arrive one after another.
   for (let k = 0; k < CHAIN.burst; k++) {
     const i = targets[Math.floor(Math.random() * targets.length)];
     const iy = Math.floor(i / c.N) % c.N;
     const iz = Math.floor(i / (c.N * c.N));
-    spawnNeutron(-CHAIN.escapeRadius - k * 0.3, (iy - c.half) * c.spacing, (iz - c.half) * c.spacing, CHAIN.neutronSpeed, 0, 0, 0);
+    spawnNeutron(-CHAIN.escapeRadius - k * 0.3, (iy - c.half) * c.spacing, (iz - c.half) * c.spacing, CHAIN.neutronSpeed, 0, 0, generation);
   }
   c.started = true;
   c.over = false;
@@ -1027,10 +1094,17 @@ function stepChain(delta) {
   c.neutrons.count = c.count;
   c.neutrons.instanceMatrix.needsUpdate = true;
 }
-// Reproduction factor k: fissions in the newest complete generation divided by the one before it.
+// The generation of the slowest neutrons still flying. Those before it are complete.
+function oldestGeneration() {
+  let oldest = chain.generations.length;
+  for (let i = 0; i < chain.count; i++) oldest = Math.min(oldest, chain.gen[i]);
+  return oldest;
+}
+// Reproduction factor k: fissions in the newest complete generation divided by the one before it. A generation whose
+// neutrons are still flying has fissions to come, so counting it would make a growing reaction look like a dying one.
 function reproductionFactor() {
   const g = chain.generations;
-  const last = g.length - 2;
+  const last = oldestGeneration() - 1;
   if (last < 1 || !g[last - 1] || g[last - 1] < 4) return null;
   return (g[last] || 0) / g[last - 1];
 }
@@ -1039,7 +1113,7 @@ function updateChainStats() {
   const resolved = Object.values(c.fates).reduce((a, b) => a + b, 0);
   const pct = key => (resolved ? Math.round(100 * c.fates[key] / resolved) : 0);
   const k = reproductionFactor();
-  let verdict = 'Press “Start chain reaction”.';
+  let verdict = c.started ? 'too few fissions to tell' : 'Press “Start chain reaction”.';
   if (c.started && c.over) verdict = 'The reaction has stopped.';
   else if (k !== null) verdict = k > 1.15 ? 'k above 1: growing fast' : k < 0.85 ? 'k below 1: dying away' : 'k close to 1: steady';
   const kText = k === null ? '–' : k.toFixed(1);
@@ -1054,7 +1128,7 @@ function drawChainGraph() {
   if (!view) return;
   const { ctx, w, h } = view;
   const ink = palette.css;
-  const margin = { l: 30, r: 8, t: 8, b: 22 };
+  const margin = { l: 36, r: 12, t: 8, b: 26 };
   const plotW = w - margin.l - margin.r;
   const plotH = h - margin.t - margin.b;
   const visibleBins = 40;
@@ -1086,7 +1160,7 @@ function drawChainGraph() {
   ctx.textBaseline = 'top';
   ctx.fillText('time (s)', margin.l + plotW / 2, h - 11);
   for (const bin of [start, start + visibleBins / 2, start + visibleBins]) {
-    ctx.fillText(String(Math.round(bin * CHAIN.binTime)), margin.l + (bin - start) * barW, margin.t + plotH + 2);
+    ctx.fillText(String(bin * CHAIN.binTime), margin.l + (bin - start) * barW, margin.t + plotH + 4);
   }
   ctx.save();
   ctx.translate(9, margin.t + plotH / 2);
@@ -1101,10 +1175,15 @@ function drawChainGraph() {
 // ====================================================================
 const fusionUnits = () => ({ mu: FUSION.mu, k: FUSION.contact });
 function fusionEnergy(temperature) {
-  return temperature / FUSION.criticalTemp;
+  const start = FUSION.contact / FUSION.startSeparation;
+  return start + (1 - start) * temperature / FUSION.criticalTemp;
 }
+let chosenTemperature = 50;
+const cleanTemperature = value => THREE.MathUtils.clamp(Math.round(value * 10) / 10, FUSION.minTemp, FUSION.maxTemp);
 function currentTemperature() {
-  return THREE.MathUtils.clamp(Math.round(Number($('temp-input').value) || 0), FUSION.minTemp, FUSION.maxTemp);
+  // An emptied box keeps the temperature it had.
+  const typed = $('temp-input').value;
+  return typed === '' ? chosenTemperature : cleanTemperature(Number(typed));
 }
 function buildFusion() {
   const R = FUSION_RADIUS;
@@ -1123,7 +1202,7 @@ function buildFusion() {
       pickables.push(record.pick);
       return record;
     });
-    const halo = glow(palette.proton, 3.2, palette.dark ? 0.35 : 0.2);
+    const halo = glow(palette.proton, 3.2, [0.2, 0.35]);
     group.add(halo);
     const label = labelSprite(name, palette.line, 1.3);
     label.position.set(0, 1.6, 0);
@@ -1150,12 +1229,13 @@ function startFusion() {
   if (!f || f.phase !== 'idle') return;
   if (!state.playing) setPlaying(true);
   select(null);
-  f.energy = fusionEnergy(currentTemperature());
+  f.temperature = currentTemperature();
+  f.energy = fusionEnergy(f.temperature);
   const kinetic = f.energy - FUSION.contact / f.d;
   f.v = -Math.sqrt(2 * kinetic / FUSION.mu);
   f.phase = 'approach';
   f.closest = f.d;
-  const willFuse = f.energy >= 1;
+  const willFuse = f.temperature >= FUSION.criticalTemp;
   setMath(readout, `${currentTemperature()} MILLION °C · The two positive nuclei are pushed together. ${willFuse ? 'They have enough energy to reach the top of the barrier.' : 'Watch whether their energy is enough…'}`);
   updateFireButton();
   updateFusionControls();
@@ -1177,7 +1257,7 @@ function stepFusion(delta) {
       f.d += f.v * dt;
       f.closest = Math.min(f.closest, f.d);
       if (f.phase === 'approach') {
-        if (f.energy >= 1 && f.d <= FUSION.contact * 1.03) {
+        if (f.temperature >= FUSION.criticalTemp && f.d <= FUSION.contact * 1.03) {
           startMerge((steps - 1 - i) * dt);
           break;
         }
@@ -1226,7 +1306,7 @@ function startMerge(late) {
       f.helium.add(n.mesh);
     }
   }
-  f.heliumHalo = glow(palette.proton, 3.0, palette.dark ? 0.3 : 0.18);
+  f.heliumHalo = glow(palette.proton, 3.0, [0.18, 0.3]);
   f.helium.add(f.heliumHalo);
   // A five-nucleon shape: three around the middle, one at each end. Every nucleon goes to the place nearest to it,
   // so none has to cross the others. The tritium neutron on the far side is the one that will leave.
@@ -1302,7 +1382,7 @@ function release() {
   n.released = true;
   stage.add(n.mesh);
   n.mesh.material = n.mesh.material.clone();
-  n.mesh.add(glow(palette.neutron, 0.7, palette.dark ? 0.5 : 0.25));
+  n.mesh.add(glow(palette.neutron, 0.7, [0.25, 0.5]));
   const direction = f.axis.clone();
   const flyer = addFlyer(n.mesh, straightFlight(n.mesh, { direction, speed: FUSION.neutronSpeed, range: 9, move: step => n.mesh.position.addScaledVector(direction, step * speedUp(f.t)) }));
   flyer.pick = n.pick;
@@ -1408,9 +1488,11 @@ function drawFusionGraph() {
   ctx.fillStyle = ink.secondary;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'right';
-  ctx.fillText('top of barrier', w - margin.r - 2, py(1) + 11);
+  // The names sit between the two lines, or outside them when the total energy is just below the top.
+  const close = energy > 0.7 && energy < 1;
+  ctx.fillText('top of barrier', w - margin.r - 20, py(1) + (close ? -4 : 11));
   ctx.fillStyle = ink.accent;
-  ctx.fillText('total energy', w - margin.r - 2, py(energy) + (energy > 1.6 ? 11 : -3));
+  ctx.fillText('total energy', w - margin.r - 20, py(energy) + (close || energy > 1.6 ? 11 : -3));
   ctx.fillStyle = ink.proton;
   ctx.textAlign = 'left';
   ctx.fillText('repulsion', px(2.6), py(FUSION.contact / 2.6) - 9);
@@ -1428,7 +1510,7 @@ function drawFusionGraph() {
     : f.outcome === 'fused' || ['merge', 'released'].includes(f.phase) ? 'Fusion! The nuclei reached the strong force.'
     : f.outcome === 'rebound' || f.phase === 'rebound' ? `Closest approach ${f.closest.toFixed(1)}: bounced back.`
     : `Distance ${f.d.toFixed(1)} · kinetic energy ${Math.max(0, energy - FUSION.contact / f.d).toFixed(2)}`;
-  $('graph-stats').innerHTML = `Temperature <b>${f.phase === 'idle' ? temperature : Math.round(f.energy * FUSION.criticalTemp)} million °C</b> · fusion needs about ${FUSION.criticalTemp}<br>${status}`;
+  $('graph-stats').innerHTML = `Temperature <b>${f.phase === 'idle' ? temperature : f.temperature} million °C</b> · fusion needs about ${FUSION.criticalTemp}<br>${status}`;
 }
 
 // ====================================================================
@@ -1694,6 +1776,7 @@ function prepareCanvas(canvas) {
 
 // ---------- Camera ----------
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
+  viewIsHome = false;
   const spherical = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   spherical.theta += dTheta;
   spherical.phi = THREE.MathUtils.clamp(spherical.phi + dPhi, 0.1, Math.PI - 0.1);
@@ -1707,13 +1790,18 @@ function fitDistance({ w, h }) {
   return Math.max(h / tan, w / (tan * camera.aspect));
 }
 function resetView() {
+  stopCoasting();
   controls.reset();
   if (state.mode === 'energy') return;
+  placeHome();
+  select(null);
+}
+function placeHome() {
   const direction = new THREE.Vector3(...HOME_DIRECTION[state.mode]).normalize();
   controls.target.set(...HOME_TARGET[state.mode]);
   camera.position.copy(direction.multiplyScalar(fitDistance(HOME_EXTENT[state.mode]))).add(controls.target);
   controls.update();
-  select(null);
+  viewIsHome = true;
 }
 
 // ---------- Selection and picking ----------
@@ -1772,7 +1860,8 @@ function pick(clientX, clientY) {
   return best?.item;
 }
 let pointerStart = null;
-renderer.domElement.addEventListener('pointerdown', event => { pointerStart = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+renderer.domElement.addEventListener('pointerdown', event => { pointerStart = event.isPrimary ? [event.clientX, event.clientY] : null; });
 renderer.domElement.addEventListener('pointerup', event => {
   if (!pointerStart || Math.hypot(event.clientX - pointerStart[0], event.clientY - pointerStart[1]) > 6) return;
   pointerStart = null;
@@ -1858,8 +1947,8 @@ $('rods-slider').addEventListener('input', event => {
   if (chain) setMath(readout, `${rodCount} CONTROL ROD${rodCount === 1 ? '' : 'S'} · ${rodCount ? 'Rods absorb neutrons, so fewer cause fission.' : 'No rods: nothing absorbs neutrons except uranium-238 and the edge of the block.'}`);
 });
 function setTemperature(value) {
-  $('temp-input').value = THREE.MathUtils.clamp(Math.round(value), FUSION.minTemp, FUSION.maxTemp);
-  $('temp-slider').value = currentTemperature();
+  chosenTemperature = cleanTemperature(value);
+  $('temp-input').value = $('temp-slider').value = chosenTemperature;
   if (fusion && fusion.phase === 'idle') drawFusionGraph();
 }
 $('temp-slider').addEventListener('input', event => setTemperature(Number(event.target.value)));
@@ -1880,7 +1969,8 @@ viewer.addEventListener('keydown', event => {
     Home: resetScene,
     0: resetScene
   };
-  if (!actions[event.key]) return;
+  // With a modifier the key is the browser's own shortcut, such as zooming the page.
+  if (!actions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   actions[event.key]();
 });
@@ -1954,20 +2044,22 @@ document.querySelectorAll('.models [data-mode]').forEach(button => button.addEve
 
 // ---------- Theme ----------
 window.addEventListener('panphy:theme-change', () => {
-  palette = readPalette();
-  scene.background = palette.background;
-  applyThemeToPersistent();
-  if (state.mode === 'energy') {
-    drawBinding();
-    return;
+  recolorScene();
+  stepNucleus(0); // An excited nucleus sets its own glow, even while paused.
+  if (chain) {
+    chain.states.forEach((value, i) => chain.fuel.setColorAt(i, fuelColor(value)));
+    chain.fuel.instanceColor.needsUpdate = true;
+    drawChainGraph();
   }
-  buildMode(false);
-  setMath(readout, `The theme changed, so the scene was reset. ${DEFAULT_READOUT[state.mode]()}`);
+  if (fusion) drawFusionGraph();
+  if (state.mode === 'energy') drawBinding();
 });
 document.fonts?.ready.then(() => {
   // Redraw canvas labels once the mono font has loaded.
+  redrawTextures();
   if (state.mode === 'energy') drawBinding();
-  else if (!decay && !(chain?.started) && !(fusion && fusion.phase !== 'idle')) buildMode(false);
+  if (chain) drawChainGraph();
+  if (fusion) drawFusionGraph();
 });
 
 // ---------- Rendering ----------
@@ -1979,6 +2071,7 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (viewIsHome && state.mode !== 'energy') placeHome();
   if (state.mode === 'chain') drawChainGraph();
   if (state.mode === 'fusion') drawFusionGraph();
   // Resizing clears the canvas, so redraw now rather than show a blank frame.
@@ -1996,6 +2089,7 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
   $('load-status').hidden = false;
   $('load-status').textContent = 'The 3D view was interrupted. Reload this page to restore it.';
 });
+renderer.domElement.addEventListener('webglcontextrestored', () => { $('load-status').hidden = true; });
 
 setPlaying(state.playing);
 setTemperature(50);
@@ -2042,7 +2136,8 @@ function frame(time) {
       drawChainGraph();
     }
   }
-  if (fusion && state.playing) drawFusionGraph();
+  // Before a collision the graph changes only with the temperature, which redraws it itself.
+  if (fusion && state.playing && fusion.phase !== 'idle') drawFusionGraph();
   controls.update();
   renderer.render(scene, camera);
 }
