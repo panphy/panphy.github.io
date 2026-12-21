@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../js/embedded-images.js'), 'utf8').replace(/export /g, '');
 const { createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH } = vm.runInNewContext(`${source}\n({createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH})`, {
-  crypto: { randomUUID: () => 'test-session' }, Event
+  crypto: { randomUUID: () => 'test-session' }, Event, document: { execCommand: () => false }
 });
 const png = 'data:image/png;base64,' + 'Ab12+/'.repeat(1000) + '==';
 const svg = 'data:image/svg+xml;base64,PHN2Zy8+';
@@ -53,6 +53,7 @@ function harness() {
     addEventListener(type, callback) { events[type] = callback; },
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
     setRangeText(text, start, end) { this.value = this.value.slice(0, start) + text + this.value.slice(end); this.setSelectionRange(start, start); },
+    focus() {},
     dispatchEvent() { editor.compactInput(); }
   };
   let click;
@@ -104,6 +105,20 @@ test('copy and cut export actual image data instead of temporary references', ()
   }
 });
 
+
+test('pasted image data arrives already folded', () => {
+  const h = harness();
+  h.editor.value = 'Before after';
+  h.input.setSelectionRange(7, 7);
+  let prevented = false;
+  const paste = text => h.events.paste({ preventDefault() { prevented = true; }, clipboardData: { getData: () => text } });
+  paste('plain text');
+  assert.equal(prevented, false);
+  paste(`![x](${png})`);
+  assert.equal(prevented, true);
+  assert.ok(!h.input.value.includes('base64'));
+  assert.equal(h.editor.value, `Before ![x](${png})after`);
+});
 
 test('linked circuit images round-trip without depending on shared storage', () => {
   const markdown = `![Circuit diagram](${svg})`;

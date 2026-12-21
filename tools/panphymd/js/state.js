@@ -69,11 +69,22 @@ function safeRemoveStorageItem(key) {
 }
 
 /**
- * Save the current markdown draft to localStorage
+ * Save the current markdown draft to localStorage. Snapshots share the same
+ * storage, so the oldest make room when the draft does not fit.
  * @param {string} content - The markdown content to save
+ * @returns {boolean} Whether the draft was saved
  */
 export function saveDraft(content) {
-  safeSetStorageItem(STORAGE_KEYS.DRAFT, content);
+  if (safeSetStorageItem(STORAGE_KEYS.DRAFT, content)) return true;
+  const allSnapshots = safeGetStorageItem(STORAGE_KEYS.SNAPSHOTS);
+  const snapshots = loadSnapshots();
+  while (snapshots.length > 0) {
+    snapshots.shift();
+    safeSetStorageItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
+    if (safeSetStorageItem(STORAGE_KEYS.DRAFT, content)) return true;
+  }
+  if (allSnapshots !== null) safeSetStorageItem(STORAGE_KEYS.SNAPSHOTS, allSnapshots);
+  return false;
 }
 
 /**
@@ -267,7 +278,10 @@ function persistSnapshots(snapshots) {
     snapshots.shift();
     json = JSON.stringify(snapshots);
   }
-  safeSetStorageItem(STORAGE_KEYS.SNAPSHOTS, json);
+  while (!safeSetStorageItem(STORAGE_KEYS.SNAPSHOTS, json) && snapshots.length > 1) {
+    snapshots.shift();
+    json = JSON.stringify(snapshots);
+  }
 }
 
 /**

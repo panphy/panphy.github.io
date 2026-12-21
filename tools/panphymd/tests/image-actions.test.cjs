@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '../js/image-actions.js'), 'utf8').replace(/export /g, '');
+const source = fs.readFileSync(path.join(__dirname, '../js/image-actions.js'), 'utf8').replace(/^import .*$/gm, '').replace(/export /g, '');
 const { findSourceImages, locateSourceImage, rewriteSourceImage } = vm.runInNewContext(
   `${source}\n({ findSourceImages, locateSourceImage, rewriteSourceImage })`,
   { WeakMap }

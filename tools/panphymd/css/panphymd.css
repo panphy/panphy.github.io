@@ -2447,6 +2447,8 @@ mjx-container.copy-failed::after {
 .modal-overlay.visible {
   opacity: 1;
   visibility: visible;
+  /* Visible at once: nothing inside a hidden element can take focus. */
+  transition: opacity 0.2s ease, visibility 0s;
 }
 
 .modal-content {
