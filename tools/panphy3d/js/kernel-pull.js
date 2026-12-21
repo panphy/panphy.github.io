@@ -7,7 +7,7 @@ import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221k';
 
 export function pullParts(kernel) {
   const {
-    r, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
+    r, lent, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
     rounded, boundsOf, exactBox, shown, forget, movedPoint, partsOf, drop, emit
   } = kernel;
 
@@ -486,8 +486,11 @@ export function pullParts(kernel) {
       // A smooth loft's side begins on straight pieces, up to some hundredths of a millimeter off a round edge.
       for (const near of free ? [1e-4, 1e-2, 3e-2] : [1e-4]) {
         try {
-          const made = tidied(r, solidOfShells([sewnShell([...base.faces.filter((_, i) => i !== face), ...far], near)]));
+          const shell = sewnShell([...base.faces.filter((_, i) => i !== face), ...far], near);
+          lent(shell.wrapped); // or it keeps the faces in the engine, with the triangles they are weighed by
+          const made = tidied(r, solidOfShells([shell]));
           if (isValid(made) && Math.abs((free ? weighed(made) : r.measureVolume(made)) - want) < (free ? 0.02 * piece + 2e-3 * want : 1e-5 * want)) return made;
+          made.delete();
         } catch { /* not at this one */ }
       }
       return null;

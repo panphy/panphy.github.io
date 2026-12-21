@@ -238,6 +238,7 @@ export function baseParts(kernel) {
       const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
       return meshVolume(positions, indices);
     });
+    r.getOC().BRepTools.Clean(piece.wrapped, true); // done with: its triangles took megabytes until it was collected
     const change = way * (now - was);
     if (!(change > 0.02 * size) || change > 1.02 * size + 2e-3 * was) throw new Error('FAILED');
     // Those can hide that nothing changed: of a solid it measures exactly, the kernel is asked as well.

@@ -163,6 +163,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a tapered drawing': async (i) => freed(await run('extrude', { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 16 }, plane: FLAT, dist: 5 + (i % 4), taper: 10 })),
     'the outline of a face shrunk': async (i) => { await run('offsetFace', { key: box.key, face: topOf(box), dist: -1 - (i % 3), plane: { o: [0, 0, 20], x: [1, 0, 0], n: [0, 0, 1] } }); },
     'an edge rounded': async (i) => freed(await run('fillet', { key: box.key, edges: [0, 1], radius: 1 + (i % 4) * 0.5, chamfer: false })),
+    'a smooth loft from a face': async (i) => freed(await run('loftFace', { key: box.key, face: topOf(box), plane: { o: [0, 0, box.bbox[5]], x: [1, 0, 0], n: [0, 0, 1] }, b: { profile: { kind: 'circle', cx: 0, cy: 0, r: 4 } }, h: 5 + (i % 4), smooth: true })),
     'a face domed': async (i) => freed(await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height: 3 + (i % 4), top: null })),
     'two solids merged or cut': async (i) => freed(await run('bool', { op: i % 2 ? 'cut' : 'fuse', keys: [box.key, post.key] })),
     'the gap between two round solids': async (i) => { const side = (mesh) => [mesh.facePlanar.indexOf(0)]; await run('slideGap', { key: round.key, other: beside.key, mine: side(round), theirs: side(beside), axis: 0, way: 1, most: 60 + i }); },
