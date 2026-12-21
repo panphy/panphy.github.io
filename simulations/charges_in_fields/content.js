@@ -96,7 +96,7 @@ export const PARTS = {
   bfield: 'MAGNETIC FIELD · Uniform in the shaded region, along the arrows. At 90° the field lines point into the screen, away from you.',
   bfieldOut: 'MAGNETIC FIELD · Uniform in the shaded region, along the arrows. Reversed: at 90° the field lines now point out of the screen, towards you.',
   bfieldUp: 'MAGNETIC FIELD · Uniform and vertical through both dees. The field lines run up from the N pole to the S pole.',
-  particle: 'PARTICLE · Tap Fire again to send another. The arrows show its velocity (blue) and the force on it (magenta).',
+  particle: 'PARTICLE · Tap Fire again to send another. The magenta arrow shows the force on it.',
   particleSelector: 'PARTICLE · Its color shows its speed, from slow (blue) to fast (orange).',
   screen: 'FLUORESCENT SCREEN · Glows where a particle lands, marking how far the beam was deflected.',
   gun: 'PARTICLE SOURCE · Sends particles out at a chosen speed. For electrons this would be an electron gun.',

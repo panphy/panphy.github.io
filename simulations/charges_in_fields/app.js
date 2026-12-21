@@ -470,18 +470,15 @@ function newLab(kind) {
   const tracks = new THREE.Group();
   group.add(tracks);
   stage.add(group);
-  const velocity = makeArrow(palette.velocity, 0.045);
   const force = makeArrow(palette.force, 0.045);
-  for (const arrow of [velocity, force]) {
-    arrow.visible = false;
-    group.add(arrow);
-  }
+  force.visible = false;
+  group.add(force);
   // Everything drawn for a field (lines and region tint) sits in its group, so it can be hidden as one.
   const fieldGroups = { E: new THREE.Group(), B: new THREE.Group() };
   fieldGroups.E.visible = state.showE;
   fieldGroups.B.visible = state.showB;
   group.add(fieldGroups.E, fieldGroups.B);
-  lab = { kind, group, tracks, fieldGroups, tracers: [], arrows: { velocity, force }, spots: [], time: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
+  lab = { kind, group, tracks, fieldGroups, tracers: [], arrows: { force }, spots: [], time: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
   return group;
 }
 function plates(group, halfGap, length, { swap = false } = {}) {
@@ -880,20 +877,20 @@ function addSpot(tracer) {
   tracer.group.add(spot);
 }
 
-// ---------- Arrows on the newest particle ----------
+// ---------- Force arrow on the newest particle ----------
+// Only the force is drawn, so it cannot be mistaken for the direction of motion.
 // The velocity selector shows only the beam: its particles are colored by speed instead.
 const arrowOrigin = new THREE.Vector3();
 const forceVector = new THREE.Vector3();
 function updateArrows() {
-  const { velocity, force } = lab.arrows;
-  velocity.visible = force.visible = false;
+  const { force } = lab.arrows;
+  force.visible = false;
   if (state.mode === 'selector') return;
   const tracer = [...lab.tracers].reverse().find(t => t.alive);
   if (!tracer) return;
   arrowOrigin.copy(tracer.pos).multiplyScalar(tracer.scale);
   fields(tracer.pos, tracer.t);
   const size = state.mode === 'cyclotron' ? 1.1 : 1.3;
-  if (tracer.vel.lengthSq() > 1) setArrow(velocity, arrowOrigin, tracer.vel, size);
   forceVector.crossVectors(tracer.vel, B).add(E).multiplyScalar(tracer.q);
   if (forceVector.lengthSq() > 0) setArrow(force, arrowOrigin, forceVector, size * 0.85);
 }
@@ -1277,7 +1274,7 @@ $('fire').addEventListener('click', () => {
   const data = particleData();
   setMath(readout, state.mode === 'cyclotron'
     ? `${data.name.toUpperCase()} INJECTED · It starts at rest in the gap. Each time it crosses the gap it gains up to ${state.values.gap * Math.abs(data.q / 1.602177e-19)} keV.`
-    : `${data.name.toUpperCase()} FIRED · The blue arrow is its velocity and the magenta arrow is the force on it. The dots mark equal time intervals.`);
+    : `${data.name.toUpperCase()} FIRED · The magenta arrow is the force on it. The dots mark equal time intervals.`);
 });
 function clearTracks() {
   if (!lab) return;
@@ -1531,10 +1528,10 @@ const DEFAULT_READOUT = {
   cyclotron: 'CYCLOTRON · Two hollow dees between the poles of a magnet, with an alternating voltage across the gap. Inject a particle, then compare a stronger field, a bigger gap voltage or a mistuned frequency.'
 };
 const LEGEND = {
-  efield: ['efield', 'velocity', 'force'],
-  bfield: ['bfield', 'velocity', 'force'],
+  efield: ['efield', 'force'],
+  bfield: ['bfield', 'force'],
   selector: ['efield', 'bfield', 'speed'],
-  cyclotron: ['efield', 'bfield', 'velocity', 'force']
+  cyclotron: ['efield', 'bfield', 'force']
 };
 const GRAPH_LABELS = {
   efield: 'Graph of the velocity components against time',
