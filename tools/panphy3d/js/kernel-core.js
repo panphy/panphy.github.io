@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221k';
-import { scaled } from './sweep.js?v=20261221k';
-import { readThreeMf } from './files.js?v=20261221k';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221k';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221k';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221k';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221k';
-import { meshParts } from './kernel-mesh.js?v=20261221k';
-import { cornerParts } from './kernel-corners.js?v=20261221k';
-import { outlineParts } from './kernel-outline.js?v=20261221k';
-import { sweepParts } from './kernel-sweep.js?v=20261221k';
-import { readParts } from './kernel-read.js?v=20261221k';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261221k';
-import { primParts } from './kernel-prims.js?v=20261221k';
-import { pullParts } from './kernel-pull.js?v=20261221k';
-import { shellParts } from './kernel-shell.js?v=20261221k';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221l';
+import { scaled } from './sweep.js?v=20261221l';
+import { readThreeMf } from './files.js?v=20261221l';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221l';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221l';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221l';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221l';
+import { meshParts } from './kernel-mesh.js?v=20261221l';
+import { cornerParts } from './kernel-corners.js?v=20261221l';
+import { outlineParts } from './kernel-outline.js?v=20261221l';
+import { sweepParts } from './kernel-sweep.js?v=20261221l';
+import { readParts } from './kernel-read.js?v=20261221l';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261221l';
+import { primParts } from './kernel-prims.js?v=20261221l';
+import { pullParts } from './kernel-pull.js?v=20261221l';
+import { shellParts } from './kernel-shell.js?v=20261221l';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -47,7 +47,8 @@ export function createKernel(r, { font } = {}) {
     // unweighed: the solid has not been checked for being inside out or flat (firm), which takes
     // the kernel a while on such faces: the volume its mesh encloses says as much.
     swept: null,
-    nowhere: null // the engine's own place that is no move, made once
+    nowhere: null, // the engine's own place that is no move, made once
+    ownWall: false // whether the operation used the engine's own outline of a curved wall (see wallLoops)
   };
   for (const part of PARTS) Object.assign(kernel, part(kernel));
   const {
@@ -1019,13 +1020,15 @@ export function createKernel(r, { font } = {}) {
       const drawings = args ? [args.profile, args.b?.profile, args.section?.profile, args.p?.section?.profile, ...drawnIn(args.p)] : [];
       const lettered = args && ((op === 'prim' && args.kind === 'text') || drawings.some(hasText));
       if (lettered) await loadFont();
+      kernel.ownWall = false;
       const out = await ops[op](args || {});
       if (AS_IT_IS.has(op) || allDrawn(out)) return out;
       // Faces joined into one can come to a face the mesher leaves out, as the halves of a ring that
       // a cut had parted do, and now and then one is left out for where its edges fell: the operation
-      // is made again without the tolerance, with its faces as they came, or both.
+      // is made again without the tolerance, with its faces as they came, or both. A curved wall's own
+      // outline can leave one too, on a sliver of a side: that is drawn anew first.
       try {
-        for (const way of [{ near: false }, { join: false }, { near: false, join: false }]) {
+        for (const way of [...(kernel.ownWall ? [{ walls: false }] : []), { near: false }, { join: false }, { near: false, join: false }]) {
           Object.assign(how, BOOLS, way);
           const again = await ops[op](args || {});
           if (allDrawn(again)) return again;

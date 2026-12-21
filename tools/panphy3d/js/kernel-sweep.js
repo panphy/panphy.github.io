@@ -1,14 +1,14 @@
 /* PanPhy3D kernel: a section carried along a line, or along the edges of a solid. Part of
    kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221k';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261221k';
-import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221k';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221k';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221l';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261221l';
+import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221l';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221l';
 
 export function sweepParts(kernel) {
   const {
-    r, lent, get, fresh, lineEdge, placeOn, areaIn, sideEdge, smoothCurve, areasOf, together, openEdges, HOME, dist, near, pointsAround, isValid,
+    r, lent, get, fresh, lineEdge, placeOn, areaIn, sideEdge, smoothCurve, walled, areasOf, together, openEdges, HOME, dist, near, pointsAround, isValid,
     sound, straightEdge, sewnShells, solidOfShells, boundsOf, meshAt
   } = kernel;
 
@@ -406,7 +406,8 @@ export function sweepParts(kernel) {
   // A section (shape) carried along a spine, its middle on the spine and its own y kept along up,
   // which is square to a flat spine. The section's x points to the right of the way the spine
   // sets off, or to the outside of a closed one.
-  function pipedAlong(spine, up, shape) {
+  const pipedAlong = (...args) => walled(() => pipedWith(...args));
+  function pipedWith(spine, up, shape) {
     const { start, out, across } = spineStart(spine, up);
     const flat = areasOf(shape.profile, HOME, shape.wall);
     if (flat.length !== 1) throw new Error('NO_SWEEP');
