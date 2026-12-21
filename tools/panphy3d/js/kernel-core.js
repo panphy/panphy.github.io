@@ -216,7 +216,8 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
         const wire = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % 4])));
         tool = tool.fuse(r.revolution(r.makeFace(wire), from, down, 360));
       }
-      return emit(sound(get(key).cut(tool)));
+      // One drawn over an opening takes nothing away: it has failed (pulledInto).
+      return pulledInto(key, -depth, sound(get(key).cut(tool)));
     },
 
     // A threaded hole where a circle was drawn on a face: the threaded rod of that diameter,
@@ -232,7 +233,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const axis = cross([0, 0, 1], down);
       if (len(axis) > 1e-9) rod = rod.rotate((Math.acos(Math.max(-1, Math.min(1, down[2]))) * 180) / Math.PI, [0, 0, 0], unit(axis));
       else if (down[2] < 0) rod = rod.rotate(180, [0, 0, 0], [1, 0, 0]);
-      return emit(sound(get(key).cut(rod.translate(add(from, plane.n.map((v) => v * pitch))))));
+      return pulledInto(key, -depth, sound(get(key).cut(rod.translate(add(from, plane.n.map((v) => v * pitch))))));
     },
 
     // The solids of a STEP file, moved together so that they stand on the middle of the bed.
