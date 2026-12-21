@@ -18,8 +18,8 @@
 
 export const SWEEP_MESSAGES = {
   NO_SWEEP: 'A sweep carries a section of one outline along one line.',
-  NO_EDGE_PATH: 'A sweep follows edges that join end to end in one line.',
-  NO_SWEEP_EDGES: 'No edge of this object can take a section that wide. Make the section smaller.',
+  NO_EDGE_PATH: 'Those edges have no length to sweep along.',
+  NO_SWEEP_EDGES: 'No edge here can take a section that wide. Make the section smaller.',
   TIGHT_SWEEP: 'The path bends too tightly for a section that wide. Make the section smaller, or the bend wider.',
   SHARP_SWEEP: 'The line turns too sharply there for this section. Open up the corner, or choose a round section.'
 };
@@ -115,8 +115,8 @@ const sectionArt = (name) => `<svg viewBox="0 0 26 26" aria-hidden="true" focusa
 
 export function createSweep(app) {
   const { h, card, numField, segmented, readings } = app;
-  const choice = { section: 'round', size: 6, wall: 1.5, open: false }; // as last chosen, for the next sweep
-  const frame = { section: 'round', size: 6 }; // the same for a sweep along every edge
+  const choice = { section: 'round', size: 2, wall: 0.5, open: false }; // as last chosen, for the next sweep
+  const frame = { section: 'round', size: 2 }; // the same for a sweep along every edge
 
   const goButton = (run) => {
     const go = h('button', { type: 'button', class: 'btn-primary' }, 'Sweep');
@@ -153,8 +153,8 @@ export function createSweep(app) {
       goButton(() => app.sweep(id, null, choice)));
   }
 
-  // For edges of an object, selected: one of the common sections along them, or one drawn on the
-  // board, which stands where the edges begin.
+  // For edges of an object, selected, joined or apart: one of the common sections along them, or one
+  // drawn on the board, which stands where the first of them begin.
   function edgeCard(bodyId, edges) {
     return card('Sweep',
       picker(() => choice.section, (name) => {

@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261221i';
+import './app-state.js?v=20261221j';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261221i';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221i';
+import { autosave, fontStore } from './files.js?v=20261221j';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221j';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261221i';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221i';
-import { placeBusy } from './app-sizes.js?v=20261221i';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261221i';
-import { endPreview } from './app-commands.js?v=20261221i';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221i';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221i';
-import { setTool } from './app-tools.js?v=20261221i';
-import { updateChrome } from './app-chrome.js?v=20261221i';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221i';
+} from './app-state.js?v=20261221j';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221j';
+import { placeBusy } from './app-sizes.js?v=20261221j';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261221j';
+import { endPreview } from './app-commands.js?v=20261221j';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221j';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221j';
+import { setTool } from './app-tools.js?v=20261221j';
+import { updateChrome } from './app-chrome.js?v=20261221j';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221j';
 
 // ---------- Kernel calls and shape lifetime ----------
 

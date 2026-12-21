@@ -1,8 +1,8 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261221i';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221i';
+import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261221j';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221j';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -342,7 +342,9 @@ export function outlineParts(kernel) {
     } else areas = [{ outer: drawing(profile).sketchOnPlane(planeOf(plane)).wire, holes: [] }];
     if (!wall) return areas;
     const [{ outer }] = areas;
-    const other = offsetWire(outer, wall.t, wall.out);
+    // A circle's is a circle: the kernel moves none of radius 1 mm or less inward.
+    const radius = profile.kind === 'circle' && !profile.ry && profile.r + (wall.out ? wall.t : -wall.t);
+    const other = radius === false ? offsetWire(outer, wall.t, wall.out) : radius > TIGHT ? drawing({ ...profile, r: radius }).sketchOnPlane(planeOf(plane)).wire : null;
     if (!other) throw new Error('NO_WALL');
     return [wall.out ? { outer: other, holes: [reversed(outer)] } : { outer, holes: [reversed(other)] }];
   }

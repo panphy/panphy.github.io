@@ -2201,8 +2201,8 @@ const edgeEnds = (mesh) => Array.from({ length: mesh.edgeGroups.length / 2 }, (_
   return [at(mesh.edgeGroups[2 * i]), at(mesh.edgeGroups[2 * i] + mesh.edgeGroups[2 * i + 1] - 1)];
 });
 
-kernelTest('a section is swept along edges of an object that join end to end, as a solid of its own', async () => {
-  const sweepEdges = (key, edges, section, size) => run('sweepEdges', { key, edges, section, size });
+kernelTest('a section is swept along any edges of an object, joined or apart, as a solid of its own', async () => {
+  const sweepEdges = (key, edges, section, size) => run('sweepAll', { key, edges, section, size });
   const box = await run('prim', { kind: 'box', p: { w: 40, d: 30, h: 20 }, steps: [] });
   const ends = edgeEnds(box);
   const top = ends.map((pair, i) => (pair.every((p) => Math.abs(p[2] - 20) < 1e-6) ? i : -1)).filter((i) => i >= 0);
@@ -2216,10 +2216,34 @@ kernelTest('a section is swept along edges of an object that join end to end, as
   const [a, b] = ends[top[0]];
   const down = ends.findIndex((pair) => Math.abs(pair[0][2] - pair[1][2]) > 1 && pair.some((p) => [a, b].some((q) => p[0] === q[0] && p[1] === q[1])));
   close((await sweepEdges(box.key, [top[0], down], 'square', 4)).volume, (Math.hypot(b[0] - a[0], b[1] - a[1]) + 20) * 16);
-  // Edges that lie apart, or branch, are no path.
+  // Edges that lie apart are a bar each, and those that branch meet in one solid.
   const bottom = ends.findIndex((pair) => pair.every((p) => Math.abs(p[2]) < 1e-6) && pair.every((p) => ![a, b].some((q) => p[0] === q[0] && p[1] === q[1])));
-  await assert.rejects(sweepEdges(box.key, [top[0], bottom], 'square', 4), /NO_EDGE_PATH/);
-  await assert.rejects(sweepEdges(box.key, [...top, down], 'square', 4), /NO_EDGE_PATH/);
+  const lengthOf = (i) => Math.hypot(...ends[i][0].map((v, k) => v - ends[i][1][k]));
+  const apart = await sweepEdges(box.key, [top[0], bottom], 'square', 4);
+  close(apart.volume, (lengthOf(top[0]) + lengthOf(bottom)) * 16);
+  assert.deepEqual([apart.swept, apart.edges], [2, 2]);
+  const branched = await sweepEdges(box.key, [...top, down], 'square', 4);
+  close(branched.volume, 140 * 16 + 18 * 16); // the upright, less what is inside the rim
+  // Every path along the edges, out of any plane, and all edges but one, each corner mitered.
+  for (const section of ['square', 'round']) {
+    const area = section === 'square' ? 4 : Math.PI;
+    for (let i = 0; i < 12; i++) {
+      const path = [i];
+      for (const used = new Set(ends[i].map(String)); path.length < 6;) {
+        const last = ends[path[path.length - 1]];
+        const next = ends.findIndex((pair, k) => !path.includes(k) && pair.some((p) => last.some((q) => String(p) === String(q))) && pair.some((p) => !used.has(String(p))));
+        if (next < 0) break;
+        for (const p of ends[next]) used.add(String(p));
+        path.push(next);
+        const swept = await sweepEdges(box.key, path, section, 2);
+        assert.equal(swept.swept, path.length);
+        const whole = path.reduce((sum, k) => sum + lengthOf(k), 0) * area;
+        assert.ok(swept.volume > whole * 0.96 && swept.volume < whole * 1.001, `${section} ${path}: ${swept.volume} of ${whole}`);
+      }
+      const most = await sweepEdges(box.key, ends.map((_, k) => k).filter((k) => k !== i), section, 2);
+      assert.equal(most.swept, 11);
+    }
+  }
   // Round a cylinder's rim: a ring, and with a tube section, a pipe.
   const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 20 }, steps: [] });
   const rimOf = edgeEnds(post).findIndex((pair) => pair.every((p) => Math.abs(p[2] - 20) < 1e-6));
@@ -2227,6 +2251,22 @@ kernelTest('a section is swept along edges of an object that join end to end, as
   close(ring.volume, 2 * Math.PI * 15 * Math.PI * 4, 2e-3);
   const pipe = await sweepEdges(post.key, [rimOf], { profile: circle(0, 0, 3), wall: { t: 1, out: false } });
   close(pipe.volume, 2 * Math.PI * 15 * Math.PI * 5, 2e-3);
+  // Both rims of a tube 2 mm thick, with a section as wide: it touches itself all round.
+  const bore = await run('prim', { kind: 'cylinder', p: { dia: 26, h: 40 }, steps: [{ t: [0, 0, -10] }] });
+  const tube = await run('bool', { op: 'cut', keys: [post.key, bore.key] });
+  const rims = edgeEnds(tube).map((pair, i) => (pair.every((p) => Math.abs(p[2] - 20) < 1e-6) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(rims.length, 2);
+  close((await sweepEdges(tube.key, rims, 'round', 2)).volume, 2 * Math.PI * 28 * Math.PI, 2e-3);
+  // A section drawn wide at the bottom is that way up on every rim, as on the board for it.
+  const wedge = { profile: { kind: 'poly', pts: [[-1, -1], [1, -1], [-1, 1]] } };
+  for (const i of edgeEnds(tube).map((pair, k) => (Math.abs(pair[0][2] - pair[1][2]) < 1e-6 ? k : -1)).filter((k) => k >= 0)) {
+    const { o, x, n } = await run('edgeStart', { key: tube.key, edges: [i] });
+    close(G.cross(n, x)[2], 1);
+    const { positions } = await sweepEdges(tube.key, [i], wedge);
+    const reach = (z) => Math.max(...Array.from({ length: positions.length / 3 }, (_, k) => (Math.abs(positions[k * 3 + 2] - z) < 1e-3 ? Math.hypot(positions[k * 3], positions[k * 3 + 1]) : 0)));
+    close(reach(o[2] - 1), Math.hypot(o[0], o[1]) + 1);
+    close(reach(o[2] + 1), Math.hypot(o[0], o[1]) - 1);
+  }
   // The point a ball's side closes up at is no path.
   const ball = await run('prim', { kind: 'sphere', p: { dia: 30 }, steps: [] });
   const pole = edgeEnds(ball).findIndex(([p, q]) => p.every((v, i) => Math.abs(v - q[i]) < 1e-9));
@@ -2258,6 +2298,61 @@ kernelTest("a section along every edge of an object is a frame, and the board fo
   close(o[2], 20);
   close((x[0] * o[0] + x[1] * o[1]) / 15, 1);
   assert.ok(Math.abs(x[2]) < 1e-6 && Math.abs(n[2]) < 1e-6, `${x} ${n}`);
+});
+
+kernelTest('paths along straight and curved edges out of any plane keep the whole section, and leave the engine sound', async () => {
+  // A cylinder with one side cut flat: arcs, uprights and straight edges.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 20 }, steps: [] });
+  const side = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 60 }, steps: [{ t: [0, 32, -10] }] });
+  const solid = await run('bool', { op: 'cut', keys: [post.key, side.key] });
+  const lengths = lengthsOf(solid);
+  assert.equal(lengths.length, 8);
+  // Among them a path that came out half as thick, one that wrote over the engine's memory, bars
+  // whose ball at a corner was taken for a piece lost, and an arc that runs on at both its ends.
+  for (const edges of [[2, 3, 4, 6], [4, 5, 6], [2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6], [2, 3, 5], [0, 4, 7], [0, 1, 2, 4, 5], [0, 1, 4, 5, 7]]) {
+    for (const [section, area] of [['round', Math.PI], ['square', 4]]) {
+      const swept = await run('sweepAll', { key: solid.key, edges, section, size: 2 });
+      assert.equal(swept.swept, edges.length, `${section} ${edges}`);
+      const whole = edges.reduce((sum, e) => sum + lengths[e], 0) * area;
+      assert.ok(swept.volume > whole * 0.94 && swept.volume < whole * 1.01, `${section} ${edges}: ${swept.volume} of ${whole}`);
+    }
+  }
+});
+
+kernelTest('the rim of a hole bored across a cylinder is swept along, however steep', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 50 }, steps: [] });
+  for (const [dia, least] of [[20, 0.95], [29, 0.8]]) {
+    const bore = await run('prim', { kind: 'cylinder', p: { dia, h: 60 }, steps: [{ r: { angle: 90, axis: [1, 0, 0], center: [0, 0, 0] } }, { t: [0, 30, 25] }] });
+    const solid = await run('bool', { op: 'cut', keys: [post.key, bore.key] });
+    const rim = edgeEnds(solid).findIndex(([p, q]) => Math.hypot(...p.map((v, k) => v - q[k])) < 1e-6 && p[2] > 1 && p[2] < 49);
+    assert.ok(rim >= 0);
+    const length = lengthsOf(solid)[rim];
+    for (const [section, area] of [['round', Math.PI], ['square', 4]]) {
+      const ratio = (await run('sweepAll', { key: solid.key, edges: [rim], section, size: 2 })).volume / (length * area);
+      assert.ok(ratio > least && ratio < 1.05, `${section} ${dia}: ${ratio}`);
+    }
+  }
+});
+
+kernelTest('bars round many holes close together are merged where they run into each other', async () => {
+  const [across, down, pitch] = [5, 5, 7.2];
+  const keys = [(await run('prim', { kind: 'box', p: { w: 50, d: 50, h: 3 }, steps: [] })).key];
+  for (let i = 0; i < across * down; i++) keys.push((await run('prim', { kind: 'cylinder', p: { dia: 6, h: 20 }, steps: [{ t: [((i % across) - 2) * pitch, (Math.floor(i / across) - 2) * pitch, -5] }] })).key);
+  const plate = await run('bool', { op: 'cut', keys });
+  const edges = edgeEnds(plate).map(([p, q], i) => (Math.abs(p[2] - 3) < 1e-6 && Math.hypot(...p.map((v, k) => v - q[k])) < 1e-6 ? i : -1)).filter((i) => i >= 0);
+  assert.equal(edges.length, 25);
+  const rings = await run('sweepAll', { key: plate.key, edges, section: 'round', size: 2 });
+  assert.equal(rings.swept, 25);
+  const whole = 25 * 2 * Math.PI * 3 * Math.PI;
+  assert.ok(rings.volume < whole * 0.97 && rings.volume > whole * 0.9, `${rings.volume} of ${whole}`);
+});
+
+kernelTest('a tube section can be as narrow as its field allows', async () => {
+  for (const size of [0.2, 1, 2, 3]) {
+    const t = size / 4;
+    const tube = await run('prim', { kind: 'sweep', p: { path: linePath([[0, 0], [50, 0]]), section: { profile: circle(0, 0, size / 2), wall: { t, out: false } } }, steps: [] });
+    close(tube.volume, 50 * Math.PI * (size * t - t * t));
+  }
 });
 
 kernelTest('a frame of many pieces is merged whole, every bar in it', async () => {

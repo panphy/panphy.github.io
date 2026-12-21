@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261221i';
-import { createKernelClient } from './kernel.js?v=20261221i';
-import * as G from './geom.js?v=20261221i';
-import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221i';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261221i';
-import { isLowPoly, partOf } from './app-commands.js?v=20261221i';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261221i';
-import { renderDims } from './app-values.js?v=20261221i';
-import { endLive } from './app-live.js?v=20261221i';
-import { hollowWall } from './app-import.js?v=20261221i';
-import { updateChrome } from './app-chrome.js?v=20261221i';
+import './app-commands.js?v=20261221j';
+import { createKernelClient } from './kernel.js?v=20261221j';
+import * as G from './geom.js?v=20261221j';
+import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221j';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261221j';
+import { isLowPoly, partOf } from './app-commands.js?v=20261221j';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261221j';
+import { renderDims } from './app-values.js?v=20261221j';
+import { endLive } from './app-live.js?v=20261221j';
+import { hollowWall } from './app-import.js?v=20261221j';
+import { updateChrome } from './app-chrome.js?v=20261221j';
 
 // ---------- Shell checks ----------
 
@@ -375,12 +375,12 @@ async function loadedWhole(brep) {
   return mesh;
 }
 
-// A section along every edge of an object, in the same way: a gear's frame can take minutes. The
+// A section along every edge of an object, or those in edges, in the same way: a gear's frame can take minutes. The
 // limit leaves room for a tablet: a round frame on a gear of 20 teeth takes a fast computer a minute.
 const FRAME_LIMIT = 180000; // milliseconds
-export async function framedAlong({ key, section, size }) {
-  const { out, quick } = await triedFirst([key], ([copy]) => ['sweepAllBrep', { key: copy, section, size }], FRAME_LIMIT);
-  if (quick) return op('sweepAll', { key, section, size });
+export async function framedAlong({ key, section, size, edges }) {
+  const { out, quick } = await triedFirst([key], ([copy]) => ['sweepAllBrep', { key: copy, section, size, edges }], FRAME_LIMIT);
+  if (quick) return op('sweepAll', { key, section, size, edges });
   return { ...await loadedWhole(out.brep), swept: out.swept, edges: out.edges };
 }
 
