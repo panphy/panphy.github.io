@@ -932,6 +932,13 @@ function buildBallTabs(edited, focusTab) {
         tabs.appendChild(tab);
     }
     tabs.addEventListener('keydown', (event) => {
+        // The keyboard's way to remove a ball, which the pointer does by picking it in the view.
+        if (event.key === 'Delete' && event.target.getAttribute('role') === 'tab') {
+            event.preventDefault();
+            removeSphere(edited);
+            (ui.ballControlsList.querySelector('.ball-tab[aria-selected="true"]') || ui.controlsClose).focus({ preventScroll: true });
+            return;
+        }
         const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
         let next = -1;
         const current = spheres.indexOf(edited);
@@ -3880,8 +3887,7 @@ function disposeSphere(sphere) {
     }
 }
 
-function removeSelectedSphere() {
-    const target = state.selectedSphere;
+function removeSphere(target) {
     if (!target) {
         return;
     }
@@ -3893,7 +3899,9 @@ function removeSelectedSphere() {
     if (state.editedSphere === target) {
         state.editedSphere = spheres[Math.min(Math.max(idx, 0), spheres.length - 1)] || null;
     }
-    deselectSphere();
+    if (target === state.selectedSphere) {
+        deselectSphere();
+    }
     renderBallControls();
     updateAddBtnState();
     renderDataPanel(true);
@@ -4431,7 +4439,7 @@ ui.fullscreenBtn.addEventListener('click', toggleFullscreen);
 ui.fullscreenExitBtn.addEventListener('click', toggleFullscreen);
 
 ui.stage.addEventListener('pointerdown', handleStageClick);
-ui.removeTargetBtn.addEventListener('click', removeSelectedSphere);
+ui.removeTargetBtn.addEventListener('click', () => removeSphere(state.selectedSphere));
 ui.cancelTargetBtn.addEventListener('click', cancelSelection);
 ui.selectionOverlay.addEventListener('keydown', handleSelectionOverlayKeydown);
 ui.video.addEventListener('resize', () => {
