@@ -30,6 +30,7 @@
 
   const MAX_NEWTON = 120;
   const V_TOL = 1e-7;
+  const I_TOL = 1e-12;
   const EMF_TOL = 1e-9;
 
   // ---------- Compile ----------
@@ -256,18 +257,20 @@
   // Solve A x = z in place by Gaussian elimination with partial pivoting.
   // Returns null if the matrix is singular.
   function solveLinear(A, z, n) {
-    let scale = 0;
-    for (let i = 0; i < n * n; i++) scale = Math.max(scale, Math.abs(A[i]));
-    if (scale === 0) scale = 1;
-    const tiny = 1e-15 * scale;
+    // A pivot is nothing but rounding error once it is this far below its own row's entries.
+    // (Judged against the whole matrix, a source with a very small resistance would hide the
+    // leakage currents that hold the voltage of a node behind a junction.)
+    const scale = new Float64Array(n);
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) scale[r] = Math.max(scale[r], Math.abs(A[r * n + k]));
     for (let col = 0; col < n; col++) {
       let piv = col, best = Math.abs(A[col * n + col]);
       for (let r = col + 1; r < n; r++) {
         const v = Math.abs(A[r * n + col]);
         if (v > best) { best = v; piv = r; }
       }
-      if (best <= tiny) return null;
+      if (best <= 1e-15 * scale[piv]) return null;
       if (piv !== col) {
+        scale[piv] = scale[col];
         for (let k = 0; k < n; k++) { const t = A[col * n + k]; A[col * n + k] = A[piv * n + k]; A[piv * n + k] = t; }
         const t = z[col]; z[col] = z[piv]; z[piv] = t;
       }
@@ -377,9 +380,10 @@
 
   // ---------- Network solve ----------
 
-  // hold.freezeL: owners of inductors whose held current cannot flow (an open path, or series
-  // inductors holding different currents). Like an open transformer winding, each keeps its
-  // last p.d. as a voltage source and reports its stored current.
+  // hold.freezeL: owners of inductors and transformers whose held current cannot flow (an open
+  // path, or coils in series holding different currents). Each keeps its last p.d. as a voltage
+  // source and reports its stored current. hold.leak: a conductance from every node to the
+  // reference, for a node whose own leakage is lost to rounding.
   function solveNetwork(compiled, net, ctx, warm, lambda, hold = {}) {
     const { nodes } = compiled;
     const freezeL = hold.freezeL || new Set();
@@ -389,9 +393,10 @@
     // Frozen time (edits and pause): capacitors hold their stored p.d. as ideal
     // voltage sources; inductors hold their stored current as current sources.
     // That keeps readings at the committed energy state instead of advancing one
-    // backward-Euler step on every re-solve. An open transformer winding (only
-    // ideal meters) has nowhere for a held current to flow, so it freezes its
-    // last p.d. as a voltage source instead — otherwise the matrix is singular.
+    // backward-Euler step on every re-solve. A transformer winding with no path
+    // between its ends (nothing connected yet, or one lead only) has nowhere for a held
+    // current to flow, so it freezes its last p.d. as a voltage source instead —
+    // otherwise the matrix is singular.
     const holdCapVs = [];
     const holdT = new Map();
     if (ctx.method === 'hold') {
@@ -409,14 +414,7 @@
           const open = [];
           for (let k = 0; k < 2; k++) {
             const na = p.nodes[2 * k], nb = p.nodes[2 * k + 1];
-            const g0 = compiled.galvanicOf[na.n];
-            const closed = net.prims.some((q) => {
-              if (q === p) return false;
-              if (!(q.k === 'G' || q.k === 'V' || q.k === 'I' || q.k === 'C' || q.k === 'N' || q.k === 'L')) return false;
-              const qns = q.nodes || [q.a, q.b];
-              return qns.some((n) => compiled.galvanicOf[n.n] === g0);
-            });
-            if (closed) { open.push(null); continue; }
+            if (!freezeL.has(p.owner) && hasPath(net, p, na.n, nb.n)) { open.push(null); continue; }
             const va = warm.get(nodes[na.n].key) ?? 0;
             const vb = warm.get(nodes[nb.n].key) ?? 0;
             const edge = { k: 'V', a: na, b: nb, v: va - vb, owner: p.owner, holdWind: p };
@@ -549,42 +547,43 @@
     // Models with a stored state (a lamp's temperature) read it, and the step, from the context.
     for (const p of nl) if (p.model.prepare) p.model.prepare(p.st, ctx);
 
-    // An isolated inductor in hold mode stamps nothing: report stored current at 0 V.
+    // Nothing to solve for (an isolated inductor in hold mode, or a part whose terminals are all
+    // on one node, such as a cell shorted by a wire): the currents follow from the parts alone.
     let stamped = nl.length > 0;
     if (!stamped) {
       for (let i = 0; i < size * size && !stamped; i++) if (Alin[i] !== 0) stamped = true;
       for (let i = 0; i < size && !stamped; i++) if (zlin[i] !== 0) stamped = true;
     }
-    if (!stamped) {
-      const primI = new Map();
-      for (const p of net.prims) {
-        if (p.k === 'L') {
-          const info = indInfo.find((q) => q.p === p);
-          const ia = info ? info.ihist : 0;
-          primI.set(p, [ia, -ia]);
-        } else if (p.k === 'T') {
-          const info = indInfo.find((q) => q.p === p);
-          const ih = info && info.ih ? info.ih : [0, 0];
-          primI.set(p, [ih[0], -ih[0], ih[1], -ih[1]]);
-        } else {
-          const ns = p.nodes || [p.a, p.b];
-          primI.set(p, ns.map(() => 0));
-        }
-      }
-      return { ok: true, V, primI, loops, capInfo, indInfo };
-    }
-
-    let x = null;
+    if (hold.leak) for (let i = 0; i < nU; i++) Alin[i * size + i] += hold.leak;
+    // Current that rounding can hide in the largest conductance at 1 V.
+    let gMax = 0;
+    if (nl.length) for (let i = 0; i < nU; i++) gMax = Math.max(gMax, Math.abs(Alin[i * size + i]));
+    let x = stamped ? null : new Float64Array(size);
     let converged = nl.length === 0;
-    const maxIter = nl.length ? MAX_NEWTON : 1;
+    const last = new Map(); // nonlinear part → its currents and slopes in the last pass
+    const maxIter = !stamped ? 0 : nl.length ? MAX_NEWTON : 1;
     for (let iter = 0; iter < maxIter; iter++) {
       const A = Alin.slice();
       const z = zlin.slice();
       let limited = false;
+      // Converged once every nonlinear part carries the current its last linear model gave it.
+      // The voltages alone cannot tell: behind a junction that is off, a node is held by
+      // picoamperes, and rounding in a large neighboring conductance moves it every time.
+      let settled = iter > 1;
       for (const p of nl) {
         const vs = p.nodes.map((t) => V[t.n]);
         const res = p.model.eval(vs, p.st);
         if (p.st.limited) limited = true;
+        const was = last.get(p);
+        last.set(p, res);
+        if (settled && was) {
+          const tol = I_TOL + 4e-16 * gMax * Math.max(1, ...vs.map(Math.abs));
+          for (let k = 0; k < vs.length; k++) {
+            let predicted = was.i[k];
+            for (let j = 0; j < vs.length; j++) predicted += was.J[k][j] * (vs[j] - was.v0[j]);
+            if (!(Math.abs(res.i[k] - predicted) <= tol + 1e-9 * Math.abs(predicted))) settled = false;
+          }
+        }
         p.nodes.forEach((tk, k) => {
           const r = idx(tk.n);
           if (r < 0) return;
@@ -597,6 +596,7 @@
           z[r] -= lin;
         });
       }
+      if (nl.length && settled && !limited) { converged = true; break; }
       x = solveLinear(A, z, size);
       if (!x) return { ok: false, singular: true };
       let maxDelta = 0;
@@ -656,23 +656,19 @@
     return { ok: true, V, primI, loops, capInfo, indInfo };
   }
 
-  // Inductors whose two ends are joined by nothing that can carry a current except themselves
-  // (current sources cannot): their held current has nowhere to go.
-  function openInductors(net, ls) {
-    const open = new Set();
-    for (const p of ls) {
-      const parent = new Map();
-      const find = (i) => { if (!parent.has(i)) parent.set(i, i); while (parent.get(i) !== i) i = parent.get(i); return i; };
-      const join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
-      for (const q of net.prims) {
-        if (q === p || q.k === 'I') continue;
-        if (q.k === 'T') { join(q.nodes[0].n, q.nodes[1].n); join(q.nodes[2].n, q.nodes[3].n); continue; }
-        const ns = q.nodes || [q.a, q.b];
-        for (let j = 1; j < ns.length; j++) join(ns[0].n, ns[j].n);
-      }
-      if (find(p.a.n) !== find(p.b.n)) open.add(p.owner);
+  // True if something other than part `p` can carry a current between nodes a and b (current
+  // sources cannot).
+  function hasPath(net, p, a, b) {
+    const parent = new Map();
+    const find = (i) => { if (!parent.has(i)) parent.set(i, i); while (parent.get(i) !== i) i = parent.get(i); return i; };
+    const join = (x, y) => { const rx = find(x), ry = find(y); if (rx !== ry) parent.set(rx, ry); };
+    for (const q of net.prims) {
+      if (q === p || q.k === 'I') continue;
+      if (q.k === 'T') { join(q.nodes[0].n, q.nodes[1].n); join(q.nodes[2].n, q.nodes[3].n); continue; }
+      const ns = q.nodes || [q.a, q.b];
+      for (let j = 1; j < ns.length; j++) join(ns[0].n, ns[j].n);
     }
-    return open;
+    return find(a) === find(b);
   }
 
   // Solve every network, with logic settling and source stepping as needed.
@@ -684,17 +680,30 @@
       let hold = {};
       let r = solveNetwork(compiled, net, ctx, warm, 1, hold);
       // Held inductor currents that cannot flow make the equations singular: freeze first
-      // the inductors with no complete path, then every inductor in the network.
+      // the inductors with no complete path, then every inductor, then every transformer too.
       if (!r.ok && r.singular && ctx.method === 'hold') {
         const ls = net.prims.filter((p) => p.k === 'L');
-        const open = openInductors(net, ls);
-        for (const set of [open, new Set(ls.map((p) => p.owner))]) {
+        const open = ls.filter((p) => !hasPath(net, p, p.a.n, p.b.n));
+        const coils = net.prims.filter((p) => p.k === 'L' || p.k === 'T');
+        for (const set of [open, ls, coils].map((list) => new Set(list.map((p) => p.owner)))) {
           if (!set.size) continue;
           const tryHold = { freezeL: set };
           const r2 = solveNetwork(compiled, net, ctx, warm, 1, tryHold);
           if (r2.ok || !r2.singular) { r = r2; hold = tryHold; break; }
         }
         if (r.ok && hold.freezeL) r.frozenL = [...hold.freezeL];
+      }
+      // Every loop and every current with nowhere to go has been dealt with, so what is still
+      // singular has only lost a node's leakage to rounding (a large capacitor in series with
+      // a diode that is off, say).
+      if (!r.ok && r.singular) {
+        let g = 0;
+        for (const p of net.prims) {
+          if (p.k === 'G') g = Math.max(g, valueOf(p.g, ctx, 1));
+          if (p.k === 'C') g = Math.max(g, 1.5 * p.c / ctx.dt);
+        }
+        hold = Object.assign({}, hold, { leak: Math.max(1e-12, 1e-14 * g) });
+        r = solveNetwork(compiled, net, ctx, warm, 1, hold);
       }
       if (!r.ok && r.noConvergence) {
         // Source stepping: ramp all sources from 10 % to 100 %.
