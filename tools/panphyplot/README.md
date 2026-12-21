@@ -1,60 +1,60 @@
 # PanPhyPlot
 
-PanPhyPlot is a column-based graphing and fitting workspace for tablets and computers at `tools/panphyplot.html`, available offline through the root service worker. Small screens show a laptop/tablet recommendation with Continue and Not now choices; Continue opens this same workspace. Not now returns to the homepage.
+A graphing and curve-fitting workspace built on sheets of columns. Entry point: `tools/panphyplot.html`. What
+each tool does is in the manual (`manual.html`), and formula syntax is in `math_ref.html`. This file is for
+whoever changes the code: how it fits together and what to watch for. Why a function works as it does is in the
+comment above it.
 
-Saved trial work continues under `panphyplot-neo-state-v1`, with no migration or deletion. Pane widths and tour-seen preferences also keep their original storage keys. All tabs share the workspace: a tab pauses saving when another tab saves, and offers to reload or keep its own version. The one-time original-data offer reads `panphyplot-state-v2`, appends nonempty datasets as new sheets, and records acceptance or decline atomically with the workspace. Draft cell text, names, units, titles, and absolute/percentage uncertainties are preserved; disabled uncertainty columns import as Ignore. The complete original save stays untouched. The introductory PanPhyPlotOG copies its previously active dataset into a separate save and restores basic fits only. Neither app writes the other's storage key.
+## How it fits together
 
-The toolbar's File menu holds Open, Save and CSV export. File → Save project downloads a complete `.ppplot` project (versioned JSON): all sheets, draft cell text, formulas, graph titles, edited axis labels and zoom ranges, hidden series, fitted curves and results, fit models and extensions, custom bounds, equation symbols and current fit controls. File → Open takes a project or a CSV (by extension, else by whether the file starts with `{`): a project is validated before it asks to replace the current sheets, and invalid files and storage failures leave the current project intact; a CSV goes to the import dialog. File → Export this sheet as CSV writes one sheet of values.
+Classic scripts that share globals, no build step.
 
-Each tab is a sheet of columns. A column's role is X, Y, ±ΔX or ±ΔY (absolute or %), or Ignore. Pairing follows Origin: a Y column plots against the nearest X column to its left, a ΔY column belongs to the nearest Y to its left and a ΔX column to the nearest X. Axis titles are built from names and units as `name / unit`. Tapping an axis title on the main graph edits it in place: the typed label is kept in the sheet's `axisLabels` with a key of the headers it replaced (`axisHeaderKey` in `js/plot.js`) and stands until those headers change, or until the field is cleared.
+- **A sheet** is a scatter graph or a bar chart. In a scatter sheet each column has a role, and a Y column plots
+  against the nearest X column to its left. In a bar sheet each column is a bar and its rows are repeat
+  readings.
+- **Fits** belong to a Y column and are keyed `<sheet id>:<Y column id>`. A fit is marked outdated when its data
+  changes.
+- **Heavy fits** run in a worker (`js/fit-worker.js`) that uses the same numerical core as the page.
+- **The workspace** is saved in this browser and shared by every tab. A tab stops saving when another tab saves.
+- **Project files** (`.ppplot`) are versioned JSON. They hold data and settings only, and are checked before they
+  replace anything.
 
-Reset to a blank sheet restores 10 rows and the two default columns, x and y, even when the sheet is already empty.
+| File | Holds |
+| --- | --- |
+| `js/model.js`, `js/stats.js` | Columns, formulas, CSV, bars; statistics. Pure functions |
+| `js/state.js`, `js/project.js`, `js/legacy-import.js` | Saved state, project files, data from the original app |
+| `js/fit-core.js`, `js/fit-worker.js`, `js/fitting.js` | Numerical core, worker, fits and their uncertainties |
+| `js/plot.js` | Graphs, color swatches, publication downloads |
+| `js/ui.js`, `js/dialogs.js`, `js/copy.js`, `js/panes.js` | Table and menus, dialogs, copying, pane dividers |
+| `js/tour.js` | The guided tour at `?tour=columns`, on practice data that is never saved |
+| `css/theme.css` | Tokens added to `/assets/design.css`; the app, the manual and the formula reference use them |
 
-Both Clear choices remove the active sheet's fits and custom fit drafts, cancel pending fits, reset its zoom and axis ranges to automatic scaling including zero, and reset the Sinusoidal and Gaussian starting parameters, including hidden fields. Other sheets' saved fits stay intact.
+## When you change something
 
-A formula column (such as `T^2` or `mean(B, C, D)`) is recalculated from its sheet whenever the data changes. Formulas refer to columns by letter, or by name when the name is a valid, unique identifier, and letters are rewritten when columns move or are deleted. A row with a blank or invalid input stays blank. Mean of Repeats adds such a column, plus an optional ±Δ column of half the spread between the largest and smallest readings. A formula column can also have a ±Δ column that carries the uncertainties through: Δf = √Σ(∂f/∂x · Δx)², using each input's own ±Δ column (by the pairing rule), with the derivatives taken numerically and shown symbolically in the formula dialog.
+- **`fit-core.js`** must stay identical to `misc/panphyplotog/js/fit-core.js` (a test checks). PanPhyPlotOG, the
+  introductory app, also has its own copies of math.js, `math_ref.html` and `tour.css`: carry a fix across
+  by hand.
+- **Storage keys** all begin `panphyplot-neo-`. Renaming one loses people's work. `panphyplot-state-v2` belongs
+  to the original app and is only ever read.
+- **The `neo-` prefix** in ids and class names is a leftover name. Leave it.
+- **Colors** are saved as swatch names, never hex values; `SWATCHES` in `js/plot.js` gives each its light, dark
+  and print color.
+- **Data from other apps** arrives as `panphyplot.html#import=<JSON>` (PanPhyTrack, PanPhyMech, PanPhyCircuits).
+  A change to that format means changing `importLinkedData` in `js/ui.js` and all three senders.
+- **Layout widths:** three panes from 1280px, two columns from 1000px, one below that. The same widths are in
+  `css/panphyplot.css`, `js/panes.js` and `TOUR_NARROW_WIDTH` in `js/tour.js`.
+- **The manual** has a Scatter and a Bar guide. Content marked `data-mode` shows in its own guide only; the rest
+  shows in both. Retake the screenshots when the interface changes ([`manual/README.md`](manual/README.md)).
+- **Any new file** goes in `ASSETS_TO_CACHE` in `sw.js` and in the app's offline requirements in `index.html`.
+  Then bump `BUILD_ID`.
 
-Weight by uncertainties weights every fit type by 1/σ², with σ² = ΔY² + (f′(x)·ΔX)², re-weighted as the fit settles. Every fit reports its parameters as value ± uncertainty using the equation’s selected decimal places (scientific notation preserves small nonzero values). Uncertainties come from the covariance matrix: with weights, σ is taken as a standard uncertainty; without, the uncertainty comes from the scatter. χ²/ν is shown when every point has a ±ΔY or ±ΔX. In formulas, `mean`, `median`, `min`, `max` and `halfspread` leave out blank readings among their inputs, and renaming a column rewrites the formulas that use its name.
+## Tests
 
-The Result card’s collapsible Equation symbols fields set display-only notation for the paired columns, independently of their names and units. Symbols persist with each column; blank fields use a one-letter column name or fall back to x/y. Simple LaTeX supports Greek letters, subscripts and powers, with live previews and validation. The copied equation uses the same notation. Custom fit formulas still use `x`.
+```sh
+node --test tools/panphyplot/tests/*.test.cjs misc/panphyplotog/tests/regression.test.cjs
+```
 
-CSV import shows a preview in which every column's role is chosen; the suggested roles come only from clear headings. CSV export writes `name / unit` headings, which import reads back. PanPhyTrack's Export to PanPhyPlot opens `panphyplot.html#import=<JSON>`; `importLinkedData` in `js/ui.js` puts the columns (names, units, roles, hidden series) into an empty or new sheet and clears the hash. The data travels in the link, not in storage, so it also reaches a tab with separate storage.
+## Third-party licenses
 
-- `js/model.js`: the column model and formula engine, pure and testable in node.
-- `js/stats.js`: weighted straight lines, parameter uncertainties and χ², also pure.
-- `js/project.js`: versioned project validation, model restoration and the File menu and its Open dispatch. Files contain data and settings; graphs are rebuilt, and no saved JavaScript or HTML is executed.
-- `js/legacy-import.js`: pure conversion of original datasets into sheets.
-- `js/state.js`: saved state, and the globals the fitting code reads. Fits are keyed `<sheet id>:<Y column id>`. How far each fit line extends beyond its data is saved in `extents`; curves also keep full-precision model descriptions so their evaluation functions can be restored after reloading or opening a project. Older saved fits without a recoverable model remain visible but may need fitting again before extending. A curved fit saved with fewer than 300 points is redrawn from its model at 300 when it loads, so fits from older versions draw smoothly. When the graph is zoomed in on x, `zoomedCurve` in `js/plot.js` redraws each fit line from its fit function at 1,500 points across the view and one view width either side, so fast curves such as many-cycle sinusoids stay smooth; the saved curve is unchanged.
-- `js/fit-core.js`: shared numerical routines, copied identically to PanPhyPlotOG. Built-in nonlinear fits use scaled coordinates and variable projection: QR solves the linear coefficients while the search refines frequency/damping, Gaussian center/log-width, exponential rate, or power-law shift/exponent. For at least 128 near-uniform samples, a zero-padded FFT supplies frequency starts, including rounded Sound Analyzer timestamps; every candidate and refinement still uses every original x-y point. Other grids retain the frequency scan. Sinusoidal profiles use allocation-light, reorthogonalized QR with a bounded cache. Automatic searches stop at the uniform-grid Nyquist limit (median-spacing limit for irregular samples); a larger manual frequency extends the search. This cannot remove sampling ambiguity. Gaussian starts handle signed peaks and nonzero baselines; power-law refinement keeps its base positive.
-- `js/fitting.js`: fits the selected Y series and records its source data. `finalizeParametricFit` applies requested effective-variance weighting and calculates parameter uncertainties. Exponential amplitude is reported at the fixed reference x shown in its equation. Straight lines, like polynomials, are fitted in x − x̄ and carried back to x with their covariance, so x values far from zero (years, timestamps) keep their precision. A Power fit whose A or b has a ± larger than its value reports that the parameters are not pinned down. Custom formulas use expression-aware scales, multiple starts, optional saved Min/Max bounds, and a direct QR solution when symbolic derivatives show linearity in the parameters. Worker and fallback paths use the same core. Advanced guesses are calculated when their tab is visible, reused for unchanged data, and sent to the worker for 128 or more points; stale replies cannot overwrite edits or another series. Sinusoidal lines use up to 3,000 samples to draw many cycles clearly. OG exposes only basic fits; keep numerical-core fixes in step manually.
-- `js/plot.js`, `js/ui.js`, `js/dialogs.js`, `js/main.js`: graph, table, the formula, mean and CSV dialogs, and start-up. The Download button in the graph pane's header, beside Maximize, opens Download graph: PNG or SVG, in Screen style (as shown) or Publication style, an Origin-like 640×480 figure on white built by `buildPublicationFigure` from the graph's visible traces and current zoom. It is drawn off-screen first so its margins can be measured and set to an even gap around the labels, and its fit lines are redrawn from their fit functions at 1,500 points. The All sheets window has the same Download button and dialog. The last choice is kept under `panphyplot-neo-export`. The header row works like a collapsed ribbon: folded to role and label, it opens for a quick edit (a label or the corner button) and folds again on Enter or when focus or a click leaves it. The corner button then pins it open, remembered under `panphyplot-neo-header-pinned`. The graph's Reset axes button is PanPhyPlot's own (axes icon, autorange including zero), not Plotly's `resetScale2d`. Sheets above 200 rows render a visible window with spacers; keyboard navigation brings target rows into view, while selection, copying, formulas, fitting and export read the complete model. CSV import renders the new sheet once.
-- `js/copy.js`: View Table (copy for a spreadsheet, as an image, Markdown or LaTeX) and copying the fitted equation as an image or LaTeX. Its clipboard and SVG-to-PNG helpers are independent of the introductory OG app.
-- `js/tour.js`: the guided tour at `?tour=columns`, from repeat readings to weighted fits, equation symbols and project saving, on practice data with saving switched off. Its card and spotlight engine is copied from `misc/panphyplotog/js/tour.js` and uses `tools/panphyplot/css/tour.css`.
-- `js/panes.js`: the draggable dividers between panes (from 1000px), on the PanPhyMD model. It also holds Maximize: the data section fills the workspace, while the graph section fills the window, hiding the app bar, toolbar and status bar. They snap onto their starting positions within 16px, and widths are kept per layout under `panphyplot-neo-panes` in this browser. The main graph/residual split has a draggable horizontal divider with Up/Down controls and Enter or double-click to reset; its height is remembered in the same storage entry. Residuals keep a 260px minimum height so axis labels remain readable. Column widths are saved with each column.
-- `manual.html`: illustrated manual with a continuous six-step pendulum walkthrough and expandable reference topics. `manual/manual.css` and `manual/manual.js` provide the layout, Contents dialog, anchor navigation and accessible screenshot zoom. Light/dark screenshot pairs follow the shared theme; the manual imports the same `css/theme.css` tokens as the app. The Manual control opens it in a large overlay, full-screen on small screens, with an Open in new tab option. All support files are precached.
-
-- `math_ref.html`: formula syntax reference with topic navigation, column-based examples and custom fit guidance. `css/math-reference.css` imports the shared theme tokens; both files are precached.
-
-Each app owns separate copies of `fit-core.js`, math.js, `math_ref.html` and `tour.css`; keep necessary solver fixes in step manually. PanPhyPlot also owns its fit worker, advanced/custom fitting and mathematical rendering; it loads no OG scripts. The page and support resources in this folder are precached. The internal `neo-` CSS/DOM prefixes remain to avoid changing layout selectors. The app, manual and math reference load the shared Spectrum tokens and fonts from `/assets/design.css` first; `css/theme.css` adds only PanPhyPlot's graph-paper, series-role, size and control tokens. `js/plot.js` reads the graph fonts from `--font-body` and `--font-mono`. The app layout is styled by `css/panphyplot.css`: an app shell with a toolbar, data, graph and inspector panes, and a status bar. Its layout has three panes from 1280px, data beside a scrolling graph-and-cards column from 1000px (the tour's `TOUR_NARROW_WIDTH`), and one column below that.
-
-Automatic-start regressions cover shifted/signed Gaussian peaks, sine aliases and damping, unit changes, exponential translation, power-law domains, custom bounds and linear custom formulas. Run the tests with `node --test tools/panphyplot/tests/*.test.cjs misc/panphyplotog/tests/regression.test.cjs`.
-
-The manual overlay uses `/assets/manual-overlay.js` and `/assets/manual-overlay.css`; the guide's Search (`/assets/manual-search.js` and `.css`) works in both. It loads the standalone guide on first use and keeps it mounted so reading position and expanded topics survive closing and reopening. Escape closes the guide after any open Search, Contents or screenshot dialog and any search highlights; closing restores focus to Manual. Same-tab links back to the app close the guide; explicit new-tab links and links to other pages open separately to preserve the workspace.
-
-## Colors and shapes
-
-A Y column's `style` holds its chosen `color`, `symbol` and `fitColor`; empty means automatic. A color is a swatch name from `STYLE_COLORS` in `js/model.js`, never a hex value: `SWATCHES` in `js/plot.js` gives each its light, dark and print colors and its automatic fit colors, so a choice works in both themes and in a Publication download. `assignSeriesColors` shares the six automatic colors among the series without a chosen one, leaving out the chosen colors. On a bar sheet `style.color` is the bar's color, and the sheet's `variedBars` gives every bar its own (`assignBarColors`); All sheets keeps its automatic bar colors, which there mean a sheet or a bar name. `copySheetAs` does not carry styles.
-
-The choices open in the shared `#neo-menu` panel (`openStylePopover` in `js/ui.js`), from a series' marker in the Series card or the column's ⋯ menu; `applyStyleChange` redraws the graph and the color keys and keeps the panel open. Each trace carries its print colors and chosen shape as `panphyStyle`, which `buildPublicationFigure` reads; shapes not chosen are shared out in order as before.
-
-Scatter legends in the main graph and All sheets show visible data and their fit lines, labeling stale fits as Outdated fit. Hidden and empty series have no legend entries. A lone series without a fit needs no legend. Clicking a data or fit entry hides that series and its fit; restore it from the Series card.
-
-## Bar charts
-
-Each sheet has a `chartType`, `scatter` or `bar`, chosen in the toolbar. An empty sheet switches in place (`setChartType`). A sheet with data keeps its kind: `setSheetChartType` in `js/ui.js` opens a dialog that adds a blank sheet of the other kind or a copy made by `copySheetAs`, which carries column names and cell values only. On a bar sheet each column is a bar named by its column name, in column order, and rows are repeat readings. `getBars` in `js/model.js` gives each bar's mean and, with two or more readings, its uncertainty (half the spread). The Mean and Uncertainty rows are a table footer drawn by `renderBarSummary` in `js/ui.js` and are never stored, so formulas, row counts and CSV export see readings only; View Table adds a Mean row. The sheet's `valueAxis` (name and unit) and `categoryTitle` label the axes, since a column's own unit has no meaning on a shared value axis. The inspector is hidden by `[data-chart="bar"]` on `.neo-app`.
-
-Bars are drawn at whole-number positions with their names as tick labels (`barTrace` and `buildBarLayout` in `js/plot.js`), so two bars with the same name stay apart. A bar chart does not zoom or pan: both axes are fixed, and its only button is Auto-scale (`barConfig`), which fits the value axis closely to the bars, or returns it to zero, and is remembered in the sheet's `graphView`. All sheets draws scatter sheets together or bar sheets together: `getCombinedMode` returns `mixed` when sheets with data differ in kind, which switches the button off. For bar sheets `getCombinedBars` matches bars across sheets by name, and the window's Group bars by choice (`combinedGroupBy`) sets whether column names or sheets form the groups.
-
-Every sheet's table ends with a `+` row (`buildAddRow`) that adds a row, like the `+` column at the right.
-
-The manual has two guides, Scatter and Bar, chosen by the switch in its top bar. Content marked `data-mode="scatter"` or `data-mode="bar"` shows in its own guide only; unmarked content, such as Save and open projects, shows in both. A standalone page keeps the choice as `?mode=bar`. Inside the app's overlay, `manual/manual.js` follows `data-chart` on the app, so the guide matches the open sheet, and leaves the address alone, because the overlay opens links with a different query in a new tab. A link to a topic of the other guide switches guides.
+`js/vendor/math.min.js` is [math.js](https://mathjs.org) 11.5.0. Its license, and those of the libraries bundled
+in it, are in `js/vendor/math-LICENSE.txt`.

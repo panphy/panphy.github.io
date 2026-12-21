@@ -19,7 +19,7 @@ Work out which parts contain the change (a unit's `parts` in `assets/book.js` ma
 
 - Build on a Mac. The PDFs embed Arial and Arial Black; a Linux container lacks them and would print substitute fonts, so do not rebuild there. Say which PDFs are stale instead.
 - Serve the repository root: `python3 -m http.server 8000`. MathJax comes from a CDN, so the build needs a network connection.
-- From the unit folder, run `sh build-pdfs.sh`. Some scripts can build less; read the script's header for its options. Year 9's take `ONLY_PART=2` (one part and its answer edition) and `ONLY_REVIEW=1`, and Year 9 Energy's also `ONLY_REVISION=1` (the revision exercises and their 2-up copy, which needs `pdfjam`). The others rebuild the whole unit. The scripts shrink each PDF with Ghostscript when it is installed.
+- From the unit folder, run `sh build-pdfs.sh`. Some scripts can build less; read the script's header for its options. Year 9's take `ONLY_PART=2` (one part and its answer edition) and `ONLY_REVIEW=1`, and Year 9 Energy's also `ONLY_REVISION=1` (the revision exercises and their 2-up copy, which needs `pdfjam`). The others rebuild everything, or only the booklets named, such as `sh build-pdfs.sh p1 p3 review`. The scripts shrink each PDF with Ghostscript when it is installed.
 
 ## Check
 
