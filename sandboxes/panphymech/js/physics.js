@@ -349,7 +349,7 @@
       }, A, B);
       // lambda: the rope's tension impulse in the latest step (never negative).
       // turn: the wrap angle, followed continuously from step to step (see S.pulleyGeometry).
-      const st = { joint, wind, turn: S.pulleyGeometry(c, l.r, pa0, pb0, wind).turn, L: l.length, lambda: 0, ua: { x: 0, y: 0 }, ub: { x: 0, y: 0 }, C: 0 };
+      const st = { joint, wind, turn: S.pulleyGeometry(c, l.r, pa0, pb0, wind).turn, L: l.length, lambda: 0, after: 0, ua: { x: 0, y: 0 }, ub: { x: 0, y: 0 }, C: 0 };
       const ends = [
         { body: joint.m_bodyA, local: joint.m_localAnchorA },
         { body: joint.m_bodyB, local: joint.m_localAnchorB }
@@ -415,7 +415,7 @@
         return C < pl.Settings.linearSlop;
       };
       // Planck reports the force on body B.
-      joint.getReactionForce = (inv) => pl.Vec2(-st.lambda * inv * st.ub.x, -st.lambda * inv * st.ub.y);
+      joint.getReactionForce = (inv) => pl.Vec2(-(st.lambda + st.after) * inv * st.ub.x, -(st.lambda + st.after) * inv * st.ub.y);
       joint.getReactionTorque = () => 0;
       joints.set(l.id, world.createJoint(joint));
       pulleys.set(l.id, st);
@@ -877,6 +877,14 @@
       });
       return [...new Set(group.values())].map((g) => ({ ...g, bodies: [...g.bodies] }));
     })();
+    // A joint's force and torque in a step are those of the solver and of the impulses that bring
+    // the velocities back into agreement after it (j.after: force on body B, and torque).
+    swingJoints.forEach(({ j }) => {
+      const force = j.getReactionForce, torque = j.getReactionTorque;
+      j.after = { x: 0, y: 0, z: 0 };
+      j.getReactionForce = function getReactionForce(inv) { const f = force.call(j, inv); return pl.Vec2(f.x + inv * j.after.x, f.y + inv * j.after.y); };
+      j.getReactionTorque = function getReactionTorque(inv) { return torque.call(j, inv) + inv * j.after.z; };
+    });
     // Gears and running motors also tie spins together, which this would undo.
     const tiedSpins = new Set();
     scene.links.forEach((l) => { if (l.kind === 'gear') [l.a, l.b].forEach((id) => tiedSpins.add(bodies.get(id))); });
@@ -885,6 +893,7 @@
       swingGroups.forEach((g) => { if (!g.pinned) g.bodies.forEach((pb) => { const c = pb.getWorldCenter(); centersBefore.set(pb, { x: c.x, y: c.y }); }); });
     }
     function keepSwingSpeeds() {
+      swingGroups.forEach((g) => g.joints.forEach(({ j }) => { j.after.x = 0; j.after.y = 0; j.after.z = 0; }));
       const touching = new Set();
       if (swingGroups.length) contactForces.forEach((f) => { touching.add(f.A); touching.add(f.B); });
       swingGroups.forEach((g) => {
@@ -903,18 +912,19 @@
           const ax = pa.x - a.cx, ay = pa.y - a.cy, bx = pb.x - b.cx, by = pb.y - b.cy;
           const k11 = a.im + b.im + a.ii * ay * ay + b.ii * by * by, k22 = a.im + b.im + a.ii * ax * ax + b.ii * bx * bx;
           const k12 = -a.ii * ax * ay - b.ii * bx * by;
-          return { a, b, weld, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12 };
+          return { j, a, b, weld, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12, Px: 0, Py: 0, L: 0 };
         }).filter((p) => p.det > 0);
         const tiny = 1e-18 * before;
         for (let pass = 0; pass < 20; pass++) {
           let worst = 0;
           pins.forEach((p) => {
             const { a, b } = p;
-            if (p.weld && a.ii + b.ii > 0) { const L = (a.w - b.w) / (a.ii + b.ii); a.w -= a.ii * L; b.w += b.ii * L; }
+            if (p.weld && a.ii + b.ii > 0) { const L = (a.w - b.w) / (a.ii + b.ii); a.w -= a.ii * L; b.w += b.ii * L; p.L += L; }
             const dx = b.x - b.w * p.by - a.x + a.w * p.ay, dy = b.y + b.w * p.bx - a.y - a.w * p.ax;
             const Px = (p.k12 * dy - p.k22 * dx) / p.det, Py = (p.k12 * dx - p.k11 * dy) / p.det;
             a.x -= a.im * Px; a.y -= a.im * Py; a.w -= a.ii * (p.ax * Py - p.ay * Px);
             b.x += b.im * Px; b.y += b.im * Py; b.w += b.ii * (p.bx * Py - p.by * Px);
+            p.Px += Px; p.Py += Py;
             worst = Math.max(worst, dx * dx + dy * dy);
           });
           if (worst < tiny) break;
@@ -947,6 +957,7 @@
           if (s.ii > 0) s.w = whole.w + extra + k * dw;
         });
         at.forEach((s, pb) => { pb.setLinearVelocity(pl.Vec2(s.x, s.y)); pb.setAngularVelocity(s.w); });
+        pins.forEach((p) => { p.j.after.x = p.Px; p.j.after.y = p.Py; p.j.after.z = p.L; });
       });
     }
 
@@ -954,6 +965,7 @@
     // the speed at which the rope would lengthen goes back to the motion it allows.
     function keepPulleySpeeds() {
       pulleys.forEach((st, id) => {
+        st.after = 0;
         if (!(st.lambda > 0)) return;
         const l = S.linkById(scene, id);
         const ends = [st.joint.getBodyA(), st.joint.getBodyB()];
@@ -975,6 +987,7 @@
         sides.forEach((e) => { e.x -= e.im * P * e.u.x; e.y -= e.im * P * e.u.y; e.w -= e.ii * P * e.cr; });
         const after = energy();
         if (!(after > 0.99 * before)) return; // a jolt, such as the rope going taut
+        st.after = P; // the rope's pull in this, as in the step (readings)
         const f = Math.sqrt(before / after);
         sides.forEach((e) => { if (e.im > 0) { e.pb.setLinearVelocity(pl.Vec2(e.x * f, e.y * f)); if (e.ii > 0) e.pb.setAngularVelocity(e.w * f); } });
       });
@@ -1210,9 +1223,9 @@
       // Newton's method on the gaps: while they close fast, the rows at the start of the step
       // serve; once they stop doing so (a fast turn), the rows are made afresh at each pass.
       let before = Infinity, fresh = false;
-      // Like a real rope, a solid one stretches a little, by its pull × ROPE_STRETCH at each pin
-      // (as XPBD does): so a rope pulled straight between fixed points sags a little under a
-      // load instead of pulling without limit.
+      // While something presses on it, a solid rope stretches a little, as a real one does, by
+      // its pull × ROPE_STRETCH at each pin (as XPBD does): so a rope pulled straight between
+      // fixed points sags a little under a load instead of pulling without limit.
       const pulled = new Float64Array(N);
       let give = 0;
       master.solvePositionConstraints = (step) => {
@@ -1221,7 +1234,7 @@
         if (!passes++) {
           before = Infinity; fresh = false;
           for (let r = 0; r < N; r++) pulled[r] = step.dt * (lam[r] + g.post[r]);
-          give = ROPE_STRETCH * g.segLength * step.inv_dt * step.inv_dt;
+          give = g.ropes.some((rope) => rope.limits.length) ? ROPE_STRETCH * g.segLength * step.inv_dt * step.inv_dt : 0;
           // While something presses on a rope, its gaps are closed by moving its own segments
           // only: a contact that can never let go (a knot inside another object) would otherwise
           // shift the objects on the rope at every step, and keep feeding them energy.
@@ -1358,7 +1371,8 @@
         const W = g.rows, was = g.was, V = g.V, P = g.P, V1 = g.V1, Vp = g.Vp;
         // Something pressing on a rope can hold its pins open through the step (a knot, a rope
         // tied inside another object); the rope then lets it through rather than come apart.
-        if (g.ropes.some((rope) => rope.limits.length)) {
+        const pressed = g.ropes.some((rope) => rope.limits.length);
+        if (pressed) {
           g.pinRows.fill(afterStep, true);
           if (g.pinRows.gap.some((C) => Math.abs(C) > pl.Settings.linearSlop)) closeGaps(g, g.pinRows, 4);
         }
@@ -1663,7 +1677,7 @@
           // Tension along each straight part, toward its tangent point on the wheel.
           const ps = pulleys.get(l.id);
           if (!ps) return;
-          const T = ps.lambda * inv;
+          const T = (ps.lambda + ps.after) * inv;
           const g = S.pulleyGeometry({ x: l.px, y: l.py }, l.r, pa, pbw, ps.wind, ps.turn);
           if (atA) add('T', surfacePoint(pa, g.ta), -T * g.ua.x, -T * g.ua.y);
           if (atB) add('T', surfacePoint(pbw, g.tb), -T * g.ub.x, -T * g.ub.y);
@@ -1734,7 +1748,7 @@
         // One tension all along an ideal rope over a frictionless wheel.
         const ps = pulleys.get(id);
         const path = sim.pulleyPath(id);
-        const force = ps && sim.t > 0 ? ps.lambda / sim.lastH : 0;
+        const force = ps && sim.t > 0 ? (ps.lambda + ps.after) / sim.lastH : 0;
         return { length: path.total, slack: Math.max(0, l.length - path.total), sideA: path.segA, sideB: path.segB, force, pa: path.pa, pb: path.pb };
       }
       if (l.kind === 'gear') {

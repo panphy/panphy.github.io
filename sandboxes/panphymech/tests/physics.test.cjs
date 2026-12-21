@@ -1216,6 +1216,31 @@ test('planks swinging on hinges, one or two in a chain, keep their energy', () =
   }
 });
 
+test('a hinge reads m(g + v²/r) at the bottom of a swing, and exactly the weight at rest', () => {
+  const swing = emptyScene();
+  const plank = S.makeBody(swing, 'plank', 0.5, 0); plank.w = 1;
+  swing.bodies.push(plank);
+  const pin = S.makeLink(swing, 'hinge', plank.id, { x: -0.5, y: 0 }, null, { x: 0, y: 0 });
+  swing.links.push(pin);
+  const sim = P.createSim(swing);
+  let bottom = null;
+  run(sim, 1.5, () => { const b = sim.readBody(plank.id); if (!bottom || b.y < bottom.y) bottom = { y: b.y, F: sim.readLink(pin.id).force, expected: plank.mass * (9.81 + b.speed * b.speed / 0.5) }; });
+  assert.ok(Math.abs(bottom.F / bottom.expected - 1) < 0.01, `hinge force ${bottom.F} N, expected ${bottom.expected} N`);
+
+  // Hanging still, and a wheel spinning on its axle: the weight, at every step.
+  for (const [kind, spin] of [['plank', 0], ['ball', 20]]) {
+    const still = emptyScene();
+    const body = S.makeBody(still, kind, 0, kind === 'plank' ? -0.5 : 0);
+    if (kind === 'plank') { body.w = 1; body.angle = -Math.PI / 2; }
+    body.omega = spin;
+    still.bodies.push(body);
+    const axle = S.makeLink(still, 'hinge', body.id, kind === 'plank' ? { x: 0.5, y: 0 } : { x: 0, y: 0 }, null, { x: 0, y: 0 });
+    still.links.push(axle);
+    const s2 = P.createSim(still);
+    run(s2, 2, () => assert.ok(Math.abs(s2.readLink(axle.id).force - body.mass * 9.81) < 1e-9, `${kind}: ${s2.readLink(axle.id).force} N at ${s2.t} s`));
+  }
+});
+
 test('hinged planks tumbling in free flight keep momentum, angular momentum and energy', () => {
   const scene = emptyScene();
   scene.world.gravity = 0;
